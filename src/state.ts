@@ -13,6 +13,10 @@ export type RunState = {
   reason?: string;
   detail?: string;
   visits: Map<string, number>;
+  /** Execuções extras que as respostas de pessoas deram a cada passo, além de `max_visits`. */
+  extra: Map<string, number>;
+  /** Quantas vezes seguidas cada passo devolveu a mesma falha. */
+  streaks: Map<string, { verdict: string; failure: string; count: number }>;
   results: Map<string, Result>;
   previous: Result | null;
   answers: Answer[];
@@ -32,6 +36,8 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     current: flow.start,
     started: false,
     visits: new Map(),
+    extra: new Map(),
+    streaks: new Map(),
     results: new Map(),
     previous: null,
     answers: [],
@@ -63,7 +69,20 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         data: event.data ?? {},
         ...(event.failure === undefined ? {} : { failure: event.failure }),
       });
-      state.current = destination(flow, event.step, event.verdict);
+      const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
+      state.current = follow(flow, state, destination(flow, event.step, repeated ? 'repeated' : event.verdict));
+      return;
+    }
+    case 'asked':
+      state.status = 'waiting';
+      return;
+    case 'answered': {
+      const { step, verdict, text, at } = event;
+      state.status = 'running';
+      state.answers.push({ step, verdict, text, at });
+      finish(state, { step, verdict, summary: text, data: {} });
+      grantExtraVisits(flow, state);
+      state.current = follow(flow, state, destination(flow, step, verdict));
       return;
     }
     case 'failed':
@@ -87,6 +106,45 @@ function destination(flow: Flow, step: string, verdict: string): string {
   const target = own(own(flow.steps, step)?.next ?? {}, verdict);
   if (target === undefined) throw new UnreadableJournal(`o fluxo não tem destino para ${step}: ${verdict}`);
   return target;
+}
+
+/** Conta a falha e diz se ela chegou ao limite de `max_same_failure`. */
+function countRepetition(flow: Flow, state: RunState, name: string, verdict: string, failure?: string): boolean {
+  if (failure === undefined) {
+    state.streaks.delete(name);
+    return false;
+  }
+  const last = state.streaks.get(name);
+  const count = last?.verdict === verdict && last.failure === failure ? last.count + 1 : 1;
+  state.streaks.set(name, { verdict, failure, count });
+  const step = own(flow.steps, name);
+  return step !== undefined && step.kind !== 'person' && count >= (step.max_same_failure ?? Infinity);
+}
+
+/** Troca um passo esgotado pelo destino de `exhausted`, quantas vezes for preciso. */
+function follow(flow: Flow, state: RunState, target: string): string {
+  const skipped = new Set<string>();
+  while (isSpent(flow, state, target)) {
+    if (skipped.has(target)) throw new UnreadableJournal(`o fluxo dá voltas em ${target} sem executar nada`);
+    skipped.add(target);
+    target = destination(flow, target, 'exhausted');
+  }
+  return target;
+}
+
+/**
+ * A resposta de uma pessoa libera mais uma execução de cada passo esgotado, e não só do próximo:
+ * se o conserto ganhasse uma tentativa e a prova não, a tentativa nunca seria provada.
+ */
+function grantExtraVisits(flow: Flow, state: RunState): void {
+  const spent = Object.keys(flow.steps).filter((name) => isSpent(flow, state, name));
+  for (const name of spent) state.extra.set(name, (state.extra.get(name) ?? 0) + 1);
+}
+
+function isSpent(flow: Flow, state: RunState, name: string): boolean {
+  const step = own(flow.steps, name);
+  if (step === undefined || step.kind === 'person' || step.max_visits === undefined) return false;
+  return visitsOf(state, name) >= step.max_visits + (state.extra.get(name) ?? 0);
 }
 
 function visitsOf(state: RunState, step: string): number {
