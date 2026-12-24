@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { oneLine, Refused } from './errors.ts';
-import { approvalStep, checkFlow, checkProject, type Flow, type Project } from './flow.ts';
+import { approvalStep, checkFlow, checkProject, type Flow, own, type Project } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
+import { findNames } from './names.ts';
 import { readTicket } from './ticket.ts';
 import { sha256 } from './versions.ts';
 
@@ -28,8 +29,8 @@ export function loadFlow(flowPath: string): { flow: Flow; text: string } {
 }
 
 /** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
-export function loadRequest(projectPath: string, ticketPath: string): Request {
-  const request = checkRequest(projectPath, ticketPath);
+export async function loadRequest(projectPath: string, ticketPath: string): Promise<Request> {
+  const request = await checkRequest(projectPath, ticketPath);
   const agents = Object.entries(request.flow.steps).filter(([, step]) => step.kind === 'agent');
   if (agents.length > 0) {
     throw new Refused(...agents.map(([name]) => `passo ${oneLine(name)}: passos agent ainda não são executados`));
@@ -38,7 +39,7 @@ export function loadRequest(projectPath: string, ticketPath: string): Request {
 }
 
 /** Confere projeto, fluxo e ticket. Aceita passos agent, que o `check` já aceita e o `run` ainda não. */
-export function checkRequest(projectPath: string, ticketPath: string): Request {
+export async function checkRequest(projectPath: string, ticketPath: string): Promise<Request> {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
   if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
@@ -57,16 +58,29 @@ export function checkRequest(projectPath: string, ticketPath: string): Request {
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
   const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket };
   if (approvalStep(flow) !== undefined) {
-    request.version = { ...checkTicket(ticket, 1), source: path.resolve(ticketPath) };
+    request.version = { ...(await checkTicket(ticket, 1, project.repository)), source: path.resolve(ticketPath) };
   }
   return request;
 }
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
-function checkTicket(text: string, version: number): TicketVersion {
-  const { errors } = readTicket(text);
+async function checkTicket(text: string, version: number, repository: string): Promise<TicketVersion> {
+  const { ticket, errors } = readTicket(text);
+  const defined = new Set(ticket.names.map(({ name }) => name));
+  const wanted = new Set(ticket.cases.flatMap(({ uses }) => uses).filter((name) => !defined.has(name)));
+  // Com o formato errado, os nomes lidos podem não ser os que a pessoa quis escrever.
+  const found = errors.length > 0 ? {} : await findNames(repository, [...wanted]);
+  if (errors.length === 0) {
+    for (const { id, uses } of ticket.cases) {
+      for (const name of uses.filter((name) => wanted.has(name) && own(found, name) === undefined)) {
+        errors.push(
+          `caso ${id}: ${name} não existe no último commit de ${repository}; defina o nome em ## Names, ou use algo público no caso`,
+        );
+      }
+    }
+  }
   if (errors.length > 0) throw new Refused(...errors.map((error) => `ticket: ${error}`));
-  return { version, sha256: sha256(text), found: {} };
+  return { version, sha256: sha256(text), found };
 }
 
 /** Copia a pasta do fluxo. O arquivo do fluxo sai do texto já conferido, não de uma nova leitura. */

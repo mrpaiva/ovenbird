@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { checkFlow } from '../src/flow.ts';
 import { readTicket } from '../src/ticket.ts';
-import { approval, approvedFlow, approvedScripts, caseText, ticket } from './tickets.ts';
+import { approval, approvedFlow, approvedScripts, caseText, commit, ticket } from './tickets.ts';
 import { flow, person, script, World } from './world.ts';
 
 const errorsOf = (parts: Parameters<typeof ticket>[0]) => readTicket(ticket(parts)).errors;
@@ -226,5 +226,6 @@ test('T13: o exemplo de docs/ticket.md é um ticket válido', (t) => {
   const doc = fs.readFileSync(new URL('../docs/ticket.md', import.meta.url), 'utf8');
   const example = /````markdown\n([^]*?)````/.exec(doc)![1]!;
   const world = new World(t).write({ ticket: example, flow: approvedFlow(), scripts: approvedScripts });
+  commit(world, { 'src/color.ts': '' });
   assert.deepEqual(world.cli('check', 'project.json', 'ticket.md'), { code: 0, out: 'válido\n', err: '' });
 });

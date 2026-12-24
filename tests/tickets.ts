@@ -1,4 +1,7 @@
-import { flow, person, script } from './world.ts';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { flow, person, script, type World } from './world.ts';
 
 /** Um ticket válido, que não depende do repositório. Cada parte pode ser trocada. */
 export function ticket({
@@ -51,3 +54,19 @@ export const approvedScripts = {
   build: `reply({ verdict: 'done' });`,
   prove: `reply({ verdict: 'passed' });`,
 };
+
+/** Grava os arquivos no repositório do projeto e faz um commit. */
+export function commit(world: World, files: Record<string, string>): void {
+  const repo = world.path('repo');
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(repo, name)), { recursive: true });
+    fs.writeFileSync(path.join(repo, name), text);
+  }
+  const git = (...args: string[]) => {
+    const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: repo, env: world.env, encoding: 'utf8' });
+    if (result.status !== 0) throw new Error(result.stderr);
+  };
+  git('init', '-q');
+  git('add', '--', ...Object.keys(files).slice(0, 1000), ...(Object.keys(files).length > 1000 ? ['.'] : []));
+  git('commit', '-q', '-m', 'x');
+}

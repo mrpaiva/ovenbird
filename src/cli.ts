@@ -26,7 +26,7 @@ async function main(args: string[]): Promise<void> {
   switch (command) {
     case 'check':
       if (rest.length !== 2) return check(exactly(rest, 1)[0]!);
-      checkRequest(rest[0]!, rest[1]!);
+      await checkRequest(rest[0]!, rest[1]!);
       console.log('válido');
       return;
     case 'run': {
@@ -64,8 +64,8 @@ function check(flowPath: string): void {
   console.log('válido');
 }
 
-function run(projectPath: string, ticketPath: string): void {
-  const request = loadRequest(projectPath, ticketPath);
+async function run(projectPath: string, ticketPath: string): Promise<void> {
+  const request = await loadRequest(projectPath, ticketPath);
   const draft = draftRun();
   let started: RunDir;
   let lock: number;
