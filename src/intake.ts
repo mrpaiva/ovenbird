@@ -29,6 +29,16 @@ export function loadFlow(flowPath: string): { flow: Flow; text: string } {
 
 /** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
 export function loadRequest(projectPath: string, ticketPath: string): Request {
+  const request = checkRequest(projectPath, ticketPath);
+  const agents = Object.entries(request.flow.steps).filter(([, step]) => step.kind === 'agent');
+  if (agents.length > 0) {
+    throw new Refused(...agents.map(([name]) => `passo ${oneLine(name)}: passos agent ainda não são executados`));
+  }
+  return request;
+}
+
+/** Confere projeto, fluxo e ticket. Aceita passos agent, que o `check` já aceita e o `run` ainda não. */
+export function checkRequest(projectPath: string, ticketPath: string): Request {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
   if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
@@ -43,11 +53,6 @@ export function loadRequest(projectPath: string, ticketPath: string): Request {
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const agents = Object.entries(flow.steps).filter(([, step]) => step.kind === 'agent');
-  if (agents.length > 0) {
-    throw new Refused(...agents.map(([name]) => `passo ${oneLine(name)}: passos agent ainda não são executados`));
-  }
-
   const ticket = readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
   const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket };

@@ -34,13 +34,26 @@ export function readTicket(text: string): { ticket: Ticket; errors: string[] } {
   }
 
   const criteria = readCriteria(sections.criteria ?? [], errors);
-  const cases = readCases(sections.cases ?? [], errors);
+  const cases = readCases(sections.cases ?? [], criteria, errors);
   const names = readNames(sections.names ?? [], errors);
+  if (criteria.length > 0 && cases.length > 0) errors.push(...checkCoverage(kind, criteria, cases));
   for (const [section, found] of [['criteria', criteria.length], ['cases', cases.length]] as const) {
     if (sections[section] === undefined) errors.push(`falta a seção ${title(section)}`);
     else if (found === 0) errors.push(`a seção ${title(section)} está vazia`);
   }
   return { ticket: { kind, criteria, cases, names }, errors };
+}
+
+/** O que só aparece olhando o ticket inteiro: critério sem prova, caso sem critério e defeito que não se mostra. */
+function checkCoverage(kind: string, criteria: Criterion[], cases: Case[]): string[] {
+  const errors: string[] = [];
+  for (const { id } of criteria) {
+    if (!cases.some(({ criterion }) => criterion === id)) errors.push(`critério ${id}: nenhum caso o prova`);
+  }
+  if (kind === 'defect' && !cases.some(({ old_code }) => old_code === 'fails')) {
+    errors.push('um defeito precisa de ao menos um caso com "old_code: fails", que falhe no código antigo');
+  }
+  return errors;
 }
 
 function title(section: Section): string {
@@ -164,7 +177,7 @@ const FIELD_LINE = /^-\s+([A-Za-z_]+):(?:\s+(.*))?$/;
 type RawField = { number: number; first: string; rest: string[] };
 type RawCase = { id: string; number: number; fields: Map<string, RawField> };
 
-function readCases(lines: Line[], errors: string[]): Case[] {
+function readCases(lines: Line[], criteria: Criterion[], errors: string[]): Case[] {
   const raw: RawCase[] = [];
   let field: RawField | undefined;
   for (const { number, text, heading } of lines) {
@@ -204,10 +217,10 @@ function readCases(lines: Line[], errors: string[]): Case[] {
     else if (current.fields.has(name)) refuse(`caso ${current.id}: o campo ${name} aparece duas vezes`);
     else current.fields.set(name, field);
   }
-  return raw.map((item) => toCase(item, errors));
+  return raw.map((item) => toCase(item, criteria, errors));
 }
 
-function toCase({ id, number, fields }: RawCase, errors: string[]): Case {
+function toCase({ id, number, fields }: RawCase, criteria: Criterion[], errors: string[]): Case {
   const value = (name: string): string => {
     const field = fields.get(name);
     return field === undefined ? '' : joinItem(field.first, field.rest);
@@ -220,6 +233,13 @@ function toCase({ id, number, fields }: RawCase, errors: string[]): Case {
       if (REQUIRED.includes(name)) refuse(name, `falta o campo ${name}`);
     } else if (value(name) === '') refuse(name, `o campo ${name} está vazio`);
   }
+  const criterion = value('criterion');
+  if (/[\s,;]/.test(criterion)) refuse('criterion', `criterion precisa ser um só número, e está "${oneLine(criterion)}"`);
+  else if (criterion !== '' && !criteria.some((item) => item.id === criterion)) {
+    refuse('criterion', `criterion aponta para o critério ${oneLine(criterion)}, que não existe`);
+  }
+  const vague = findVague(value('expected'));
+  if (vague !== undefined) refuse('expected', `expected diz "${vague}", que não dá para observar; diga o que precisa aparecer`);
   const level = value('level');
   if (level !== '' && !LEVELS.includes(level)) {
     refuse('level', `level precisa ser ${LEVELS.join(', ')}, e está "${oneLine(level)}"`);
@@ -228,13 +248,27 @@ function toCase({ id, number, fields }: RawCase, errors: string[]): Case {
   if (oldCode !== '' && oldCode !== 'fails') refuse('old_code', `old_code só pode ser fails, e está "${oneLine(oldCode)}"`);
   return {
     id,
-    criterion: value('criterion'),
+    criterion,
     level,
     action: value('action'),
     expected: value('expected'),
     uses: readUses(value('uses'), (why) => refuse('uses', why)),
     ...(oldCode === 'fails' ? { old_code: 'fails' as const } : {}),
   };
+}
+
+const VAGUE = [
+  'corretamente', 'como esperado', 'conforme esperado', 'adequadamente', 'normalmente', 'correctly', 'as expected', 'properly',
+].map((term) => new RegExp(`(?<![\\p{L}\\p{N}_])${term.replace(' ', '\\s+')}(?![\\p{L}\\p{N}_])`, 'iu'));
+
+/** Termo que não diz o que observar. Entre crases ele é um texto literal, que dá para conferir. */
+function findVague(expected: string): string | undefined {
+  const prose = expected.replace(/(`+)[^`]+\1/g, '``');
+  for (const term of VAGUE) {
+    const found = term.exec(prose)?.[0];
+    if (found !== undefined) return oneLine(found);
+  }
+  return undefined;
 }
 
 function readUses(value: string, refuse: (why: string) => void): string[] {

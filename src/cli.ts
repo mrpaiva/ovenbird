@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { BadUsage, oneLine, Refused } from './errors.ts';
 import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own } from './flow.ts';
-import { copyFlow, loadFlow, loadRequest } from './intake.ts';
+import { checkRequest, copyFlow, loadFlow, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
@@ -14,6 +14,7 @@ import { copyProblem, readCopy, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
   ovenbird check <fluxo.json>
+  ovenbird check <projeto.json> <ticket.md>
   ovenbird run <projeto.json> <ticket.md>
   ovenbird status [execução] [--json]
   ovenbird answer <execução> <resposta> [texto]
@@ -24,7 +25,10 @@ async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   switch (command) {
     case 'check':
-      return check(exactly(rest, 1)[0]!);
+      if (rest.length !== 2) return check(exactly(rest, 1)[0]!);
+      checkRequest(rest[0]!, rest[1]!);
+      console.log('válido');
+      return;
     case 'run': {
       const [project, ticket] = exactly(rest, 2);
       return run(project!, ticket!);

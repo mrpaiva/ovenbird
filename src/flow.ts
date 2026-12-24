@@ -101,7 +101,37 @@ export function checkFlow(value: unknown): string[] {
   if (typeof value.start === 'string' && value.start.trim() !== '' && own(value.steps, value.start) === undefined) {
     errors.push(`start: o passo ${oneLine(value.start)} não existe`);
   }
-  return [...errors, ...checkPaths(value.start, value.steps)];
+  return [...errors, ...checkApproval(value.start, value.steps), ...checkPaths(value.start, value.steps)];
+}
+
+/**
+ * Num fluxo com aprovação, nada roda sem ela: é o primeiro passo, só `approved` sai dela para outro passo
+ * e só a resposta de uma pessoa volta a ela, porque é na resposta que o ticket novo é lido e conferido.
+ */
+function checkApproval(start: unknown, steps: Fields): string[] {
+  const approvals = Object.entries(steps).filter(([, step]) => isRecord(step) && step.kind === 'person' && Object.hasOwn(step, 'approves'));
+  const [first, ...others] = approvals;
+  if (first === undefined) return [];
+  const name = first[0];
+  const next = (first[1] as Fields).next;
+  const errors = others.map(([other]) => `passo ${oneLine(other)}: só pode haver um passo de aprovação, e já existe ${oneLine(name)}`);
+  if (start !== name) errors.push(`passo ${oneLine(name)}: a aprovação precisa ser o start do fluxo`);
+  if (isRecord(next)) {
+    if (own(next, APPROVED) === undefined) errors.push(`passo ${oneLine(name)}: falta o destino de ${APPROVED} em next`);
+    for (const [verdict, target] of Object.entries(next)) {
+      if (verdict === APPROVED && target === name) errors.push(`passo ${oneLine(name)}: next.${APPROVED} volta à própria aprovação`);
+      if (verdict !== APPROVED && target !== name && target !== 'cancelled') {
+        errors.push(`passo ${oneLine(name)}: next.${oneLine(verdict)} só pode levar a ${oneLine(name)} ou cancelled, porque nada roda sem aprovação`);
+      }
+    }
+  }
+  for (const [other, step] of Object.entries(steps)) {
+    if (!isRecord(step) || step.kind === 'person' || !isRecord(step.next)) continue;
+    for (const [verdict, target] of Object.entries(step.next)) {
+      if (target === name) errors.push(`passo ${oneLine(other)}: next.${oneLine(verdict)} leva à aprovação, e só a resposta de uma pessoa pode levar a ela`);
+    }
+  }
+  return errors;
 }
 
 export function checkProject(value: unknown): string[] {
