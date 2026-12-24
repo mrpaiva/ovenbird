@@ -1,0 +1,21 @@
+{
+  "name": "ovenbird",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Conduz um processo descrito em arquivo, passo a passo, e para quando precisa de uma pessoa",
+  "type": "module",
+  "bin": {
+    "ovenbird": "src/cli.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test --test-reporter=spec 'tests/*.test.ts'",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.1.2"
+  }
+}

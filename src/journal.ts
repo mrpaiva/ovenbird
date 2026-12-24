@@ -1,0 +1,99 @@
+import fs from 'node:fs';
+
+type Base = { v: 1; seq: number; at: string; discarded?: string };
+export type EventBody =
+  | { type: 'run_created'; project: string; flow: string }
+  | { type: 'step_started'; step: string; visit: number; interrupted: boolean }
+  | { type: 'step_finished'; step: string; verdict: string; failure?: string; summary?: string; data?: unknown }
+  | { type: 'asked'; step: string; question: string; options: string[] }
+  | { type: 'answered'; step: string; verdict: string; text: string }
+  | { type: 'failed'; step: string; reason: string; detail: string }
+  | { type: 'resumed'; step: string; reason: string }
+  | { type: 'ended'; state: 'delivered' | 'cancelled' };
+export type RunEvent = Base & EventBody;
+
+const TYPES = ['run_created', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'resumed', 'ended'];
+
+export class UnreadableJournal extends Error {}
+
+export type ParsedJournal = {
+  events: RunEvent[];
+  /** Tamanho em bytes da parte íntegra do arquivo. */
+  goodBytes: number;
+  /** Última linha incompleta, deixada por uma escrita interrompida. */
+  torn?: string;
+};
+
+/** Só a última linha pode estar incompleta. Qualquer outro defeito torna o registro ilegível. */
+export function parseJournal(content: Buffer): ParsedJournal {
+  const events: RunEvent[] = [];
+  let start = 0;
+  while (start < content.length) {
+    const newline = content.indexOf(0x0a, start);
+    const end = newline === -1 ? content.length : newline;
+    const text = content.toString('utf8', start, end);
+    const value = parseLine(text);
+    if (newline === -1 || (value === undefined && newline === content.length - 1)) {
+      return { events, goodBytes: start, torn: text };
+    }
+    const line = events.length + 1;
+    if (value === undefined) throw new UnreadableJournal(`linha ${line} de events.jsonl é ilegível`);
+    const event = value as Partial<RunEvent>;
+    if (event.v !== 1 || typeof event.at !== 'string' || !TYPES.includes(event.type ?? '')) {
+      throw new UnreadableJournal(`linha ${line} de events.jsonl não é um evento conhecido`);
+    }
+    if (event.seq !== line) {
+      throw new UnreadableJournal(`linha ${line} de events.jsonl tem seq ${event.seq}, e o esperado era ${line}`);
+    }
+    events.push(event as RunEvent);
+    start = end + 1;
+  }
+  return { events, goodBytes: start };
+}
+
+function parseLine(text: string): object | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Escreve eventos. Só quem tem a trava da execução pode abrir um `Journal`. */
+export class Journal {
+  readonly events: RunEvent[];
+  readonly path: string;
+  #goodBytes: number;
+  #torn: string | undefined;
+
+  constructor(path: string) {
+    const parsed = parseJournal(fs.existsSync(path) ? fs.readFileSync(path) : Buffer.alloc(0));
+    this.path = path;
+    this.events = parsed.events;
+    this.#goodBytes = parsed.goodBytes;
+    this.#torn = parsed.torn;
+  }
+
+  /** Volta só depois que o evento está em disco. */
+  append(body: EventBody): RunEvent {
+    const event = {
+      v: 1,
+      seq: this.events.length + 1,
+      at: new Date().toISOString(),
+      ...body,
+      ...(this.#torn !== undefined ? { discarded: this.#torn.slice(0, 2000) } : {}),
+    } as RunEvent;
+    const fd = fs.openSync(this.path, 'a');
+    try {
+      if (this.#torn !== undefined) fs.ftruncateSync(fd, this.#goodBytes);
+      fs.writeFileSync(fd, JSON.stringify(event) + '\n');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    this.#torn = undefined;
+    this.events.push(event);
+    return event;
+  }
+}
