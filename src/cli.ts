@@ -8,6 +8,7 @@ import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { printRun, printRuns } from './report.ts';
 import { computeState, type RunState } from './state.ts';
+import { calledAt } from './process.ts';
 import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
 
 const USAGE = `uso:
@@ -142,12 +143,20 @@ async function cancel(id: string): Promise<void> {
  * recusa, para uma resposta atrasada não cair na pergunta seguinte.
  */
 async function takeOver(run: RunDir, seen: RunState): Promise<{ lock: number; journal: Journal }> {
+  // Chamado antes de a execução parar neste ponto, o comando era para uma parada anterior, que outro já resolveu.
+  // Um evento no futuro só quer dizer que o relógio da máquina foi atrasado.
+  const stoppedAt = Date.parse(seen.lastAt);
+  if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);
   // Um condutor que acabou de parar pode levar um instante para soltar a trava.
   const lock = await acquireIdle(run.lock, 1);
   if (lock === undefined) throw new Refused(`a execução ${run.id} já tem um condutor ou passo vivo`);
   const journal = new Journal(run.events);
-  if (journal.events.length !== seen.lastSeq) throw new Refused(`a execução ${run.id} mudou agora há pouco; veja o status`);
+  if (journal.events.length !== seen.lastSeq) throw changed(run);
   return { lock, journal };
+}
+
+function changed(run: RunDir): Refused {
+  return new Refused(`a execução ${run.id} mudou agora há pouco; veja o status`);
 }
 
 function readable(id: string): { run: RunDir; flow: Flow; state: RunState } {

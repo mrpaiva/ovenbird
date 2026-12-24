@@ -22,6 +22,13 @@ export function killProcess(id: ProcessId): void {
   }
 }
 
+/** Hora em que este programa foi chamado, mesmo que a máquina ocupada o tenha feito demorar a começar. */
+export function calledAt(): number {
+  const uptime = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
+  // O kernel conta o nascimento do processo em centésimos de segundo desde que a máquina ligou.
+  return Date.now() - (uptime - Number(readStat(process.pid)!.born) / 100) * 1000;
+}
+
 /** Outros processos que têm este arquivo aberto no descritor `fd`. */
 export function holders(file: string, fd: number): { id: ProcessId; name: string }[] {
   const real = fs.realpathSync(file);

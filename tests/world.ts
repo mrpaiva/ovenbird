@@ -200,7 +200,9 @@ import { spawn } from 'node:child_process';
 const home = process.env.HOME;
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const count = fs.readdirSync(home + '/seen').filter((f) => f.startsWith(input.step + '-')).length + 1;
-fs.writeFileSync(home + '/seen/' + input.step + '-' + String(count).padStart(3, '0') + '.json', JSON.stringify(input));
+// Escreve com outro nome e renomeia, para o teste nunca ler o arquivo pela metade.
+fs.writeFileSync(home + '/seen/.new', JSON.stringify(input));
+fs.renameSync(home + '/seen/.new', home + '/seen/' + input.step + '-' + String(count).padStart(3, '0') + '.json');
 const reply = (value) => fs.writeSync(1, JSON.stringify(value));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 `;

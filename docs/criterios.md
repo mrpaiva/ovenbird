@@ -1,6 +1,6 @@
 # Os 32 critérios
 
-Resultado de 2026-12-24, com Node 24.24.0, bubblewrap 0.9.0 e util-linux 2.39.3, no Linux 6.18 em uma máquina na nuvem. A suíte tem 126 testes e passou inteira como administrador e como usuário comum. O número no começo do nome de cada teste é o critério que ele confere: `node --test --test-name-pattern='^15:' 'tests/*.test.ts'`.
+Resultado de 2026-12-24, com Node 24.24.0, bubblewrap 0.9.0 e util-linux 2.39.3, no Linux 6.18 em uma máquina na nuvem. A suíte tem 127 testes e passou inteira como administrador e como usuário comum. O número no começo do nome de cada teste é o critério que ele confere: `node --test --test-name-pattern='^15:' 'tests/*.test.ts'`.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ Resultado de 2026-12-24, com Node 24.24.0, bubblewrap 0.9.0 e util-linux 2.39.3,
 | 19 | `status` mostra a pergunta | passou | 1 em `s4-person.test.ts`, como "status mostra a pergunta, o resumo do passo anterior e as respostas" |
 | 20 | espera sem prazo | passou | 1 em `s4-person.test.ts`, como "pergunta feita há 30 dias continua em waiting e ainda aceita resposta" |
 | 21 | `answer` continua e entrega a resposta | passou | 3 em `s4-person.test.ts`, como "answer grava o texto, segue o destino e entrega a resposta aos passos seguintes" |
-| 22 | resposta recusada não grava | passou | 3 em `s4-person.test.ts`, como "resposta não declarada sai com 1, lista as possíveis e não grava" |
+| 22 | resposta recusada não grava | passou | 4 em `s4-person.test.ts`, como "resposta não declarada sai com 1, lista as possíveis e não grava" |
 | 23 | notificação | passou com um `notify-send` de teste; o aviso na tela **não foi executado** | 6 em `s4-person.test.ts`, como "waiting, failed e delivered avisam com o título e o motivo" |
 | 24 | `interrupted` sem gravar | passou | 3 em `crash-window.test.ts`, `s5-resume.test.ts`, como "vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e resume funciona" |
 | 25 | linha incompleta e registro ilegível | passou | 7 em `journal.test.ts`, `s5-resume.test.ts`, como "a última linha incompleta é separada do que é íntegro" |

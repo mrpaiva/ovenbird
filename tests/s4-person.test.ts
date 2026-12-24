@@ -159,6 +159,28 @@ test('22: de duas respostas ao mesmo tempo, uma é gravada e a outra sai com 1',
   }
 });
 
+test('22: resposta chamada antes de a pergunta existir não vale para ela, por mais que demore a começar', async (t) => {
+  const world = new World(t).write({
+    flow: flow('ask', { ask: person({ continue: 'quick', cancel: 'cancelled' }), quick: script('quick', { done: 'ask' }) }),
+    scripts: { quick: `reply({ verdict: 'done' });` },
+  });
+  const id = world.run();
+  await world.settled(id);
+  // Como numa máquina ocupada: o programa é chamado agora, mas só começa quando o arquivo aparece.
+  fs.writeFileSync(world.path('late.mjs'), `import fs from 'node:fs'; while (!fs.existsSync(process.env.HOME + '/start')) await new Promise((r) => setTimeout(r, 10));`);
+  world.env.NODE_OPTIONS = `--import ${world.path('late.mjs')}`;
+  const late = world.cliAsync('answer', id, 'continue', 'atrasada');
+  delete world.env.NODE_OPTIONS;
+  assert.equal(world.cli('answer', id, 'continue', 'primeira').code, 0);
+  await until(() => world.events(id).filter((e) => e.type === 'asked').length === 2);
+  fs.writeFileSync(world.path('start'), '');
+  const result = await late;
+  assert.equal(result.code, 1);
+  assert.match(result.err, /mudou agora há pouco/);
+  assert.equal(world.events(id).filter((e) => e.type === 'answered').length, 1);
+  assert.equal(world.cli('answer', id, 'cancel').code, 0);
+});
+
 test('23: waiting, failed e delivered avisam com o título e o motivo', async (t) => {
   const [world, id] = await waiting(t);
   const texts = () => world.notices().map((args) => args.slice(args.indexOf('--') + 1));
