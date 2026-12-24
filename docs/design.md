@@ -34,7 +34,7 @@ Hoje uma pessoa acompanha cada sessão de agente e decide sozinha se o resultado
 
 **Por que uma equipe de agentes não resolve.** Com o mesmo modelo, arquiteturas com vários agentes ficaram de 2% a 15% abaixo de um agente só, gastando de 58% a 515% mais tokens.
 
-**O que se reaproveita.** O TLC para escrever o ticket, o método `delivery-test` para provar, o ai-memory para lembrar e as ideias de fluxo do zeroshot. Fontes em [Referências](#referências).
+**O que se reaproveita.** O TLC para escrever o ticket, o método `delivery-test` do Saíde para provar, o ai-memory para lembrar e as ideias de fluxo do zeroshot. Fontes em [Referências](#referências).
 
 ## Como saberemos que funcionou
 
@@ -664,6 +664,7 @@ Segue a ideia de LLM Wiki do Andrej Karpathy: fontes brutas intocadas, páginas 
 ### Fontes
 
 - [zeroshot](https://github.com/the-open-engine/zeroshot) — inspiração do fluxo; documentação lida em 2026-12-23, versão 18.3.3.
+- delivery-test, do Saíde — método de roteiro, cobertura e antes e depois.
 - [LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) — conceito da memória.
 - [ai-memory](https://github.com/akitaonrails/ai-memory) — wiki em Markdown com servidor próprio, licença MIT.
 - [agent-workspace-linux](https://github.com/agent-sh/agent-workspace-linux) — candidato para desktop nativo; só a documentação foi lida.

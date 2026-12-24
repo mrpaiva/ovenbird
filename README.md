@@ -98,6 +98,10 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - `run` promete responder em 2 segundos. Com 60 mil arquivos na pasta do fluxo, ele demorou de 2 a 5.
 - Dentro de um contêiner, `/proc/locks` pode não mostrar a trava, e o `status` mostraria uma execução viva como interrompida. O programa foi feito para rodar direto na máquina.
 
+## Créditos
+
+O método `delivery-test`, usado aqui para provar as entregas, é do Saíde.
+
 ## Licença
 
 [MIT](LICENSE).
