@@ -58,6 +58,13 @@ export function isApproval(step: Step): boolean {
   return step.kind === 'person' && step.approves !== undefined;
 }
 
+/** As respostas de um passo que trazem um ticket novo: as que levam à aprovação, qualquer que seja o nome delas. */
+export function ticketChanges(flow: Flow, step: Step): string[] {
+  const approval = approvalStep(flow);
+  if (step.kind !== 'person' || approval === undefined) return [];
+  return Object.keys(step.next).filter((verdict) => step.next[verdict] === approval);
+}
+
 export const DEFAULT_TIMEOUT_SECONDS = 1800;
 
 export function timeoutSeconds(step: ScriptStep): number {

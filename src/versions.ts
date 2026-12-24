@@ -25,11 +25,26 @@ export function copyProblem(run: RunDir, ticket: TicketState, copy: Copy): strin
   return `a cópia da versão ${ticket.version} do ticket ${what}: ${run.ticketVersion(ticket.version)}`;
 }
 
+/** Linhas em que o TLC anota o andamento, antes da primeira seção. Mudar uma delas não muda o que se espera. */
+const PROGRESS = /^\*\*(Approved|Review|Fix pass|Break the plan)(\*\*:|:\*\*)/;
+
+function withoutProgress(text: string): string {
+  const lines = text.split('\n');
+  const body = lines.findIndex((line) => line.startsWith('## '));
+  return lines.filter((line, index) => (body !== -1 && index >= body) || !PROGRESS.test(line)).join('\n');
+}
+
+/** O original ainda diz o mesmo que a versão atual? Sem a cópia dela, só um texto idêntico conta como igual. */
+export function isSameTicket(original: string, ticket: TicketState, copy: Copy): boolean {
+  if (sha256(original) === ticket.sha256) return true;
+  return copy.state === 'ok' && withoutProgress(original) === withoutProgress(copy.text);
+}
+
 export function readIfThere(file: string): string | undefined {
   try {
     return fs.readFileSync(file, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined;
     throw error;
   }
 }

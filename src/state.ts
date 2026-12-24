@@ -93,6 +93,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'answered': {
       const { step, verdict, text, at } = event;
       state.status = 'running';
+      if (event.ticket !== undefined && state.ticket !== undefined) Object.assign(state.ticket, event.ticket, { approved: false });
       if (event.verdict === APPROVED && isApproval(flow.steps[step]!)) approve(state);
       state.answers.push({ step, verdict, text, at });
       finish(state, { step, verdict, summary: text, data: {} });
@@ -117,10 +118,16 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
   }
 }
 
+/**
+ * Aprovar recomeça o trabalho: limite gasto, prova, plano e aceite de um ticket antigo não valem para o novo.
+ * O histórico inteiro continua nos eventos.
+ */
 function approve(state: RunState): void {
   if (state.ticket === undefined) throw new UnreadableJournal('aprovação de um ticket sem versão gravada');
   state.ticket.approved = true;
   state.ticket.lastApproved = state.ticket.version;
+  for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
+  state.answers = [];
 }
 
 function finish(state: RunState, result: Result): void {

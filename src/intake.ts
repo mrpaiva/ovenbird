@@ -5,7 +5,9 @@ import { approvalStep, checkFlow, checkProject, type Flow, own, type Project } f
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { readTicket } from './ticket.ts';
-import { sha256 } from './versions.ts';
+import type { TicketState } from './state.ts';
+import { readProject, type RunDir } from './store.ts';
+import { isSameTicket, readCopy, sha256 } from './versions.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
@@ -61,6 +63,20 @@ export async function checkRequest(projectPath: string, ticketPath: string): Pro
     request.version = { ...(await checkTicket(ticket, 1, project.repository)), source: path.resolve(ticketPath) };
   }
   return request;
+}
+
+/** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
+export async function loadNextVersion(run: RunDir, ticket: TicketState): Promise<{ text: string; version: TicketVersion }> {
+  const text = readText(ticket.source, 'o ticket');
+  if (isSameTicket(text, ticket, readCopy(run, ticket))) {
+    throw new Refused(`o ticket não mudou desde a versão ${ticket.version}; edite o arquivo antes de responder: ${ticket.source}`);
+  }
+  try {
+    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository) };
+  } catch (error) {
+    if (error instanceof Refused) throw new Refused(error.message, `corrija o arquivo e responda de novo: ${ticket.source}`);
+    throw error;
+  }
 }
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */

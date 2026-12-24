@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { BadUsage, oneLine, Refused } from './errors.ts';
-import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own } from './flow.ts';
-import { checkRequest, copyFlow, loadFlow, loadRequest } from './intake.ts';
+import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import { checkRequest, copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
@@ -10,7 +10,7 @@ import { printRun, printRuns } from './report.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
-import { copyProblem, readCopy, saveVersion } from './versions.ts';
+import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
   ovenbird check <fluxo.json>
@@ -110,18 +110,41 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
   if (!options.includes(verdict)) {
     throw new Refused(`"${oneLine(verdict)}" não é uma resposta possível`, `respostas possíveis: ${options.map(oneLine).join(', ')}`);
   }
+  const next = ticketChanges(flow, step).includes(verdict) ? await nextTicket(run, state, text) : undefined;
   const { lock, journal } = await takeOver(run, state);
-  if (isApproval(step) && verdict === APPROVED) checkApprovable(run, state);
-  journal.append({ type: 'answered', step: state.current, verdict, text });
+  if (isApproval(step) && verdict === APPROVED) checkApprovable(run, flow, state);
+  // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
+  if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
+  journal.append({
+    type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version }),
+  });
   relaunch(run, lock);
   console.log(`resposta gravada; a execução ${id} continua`);
 }
 
-/** Só se aprova a versão que está guardada, do jeito que foi conferida. */
-function checkApprovable(run: RunDir, { ticket }: RunState): void {
+async function nextTicket(run: RunDir, { ticket }: RunState, text: string): ReturnType<typeof loadNextVersion> {
+  if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a mudar`);
+  if (text.trim() !== '') {
+    throw new Refused(`esta resposta não aceita texto, porque ele não passaria pela aprovação; escreva no ticket: ${ticket.source}`);
+  }
+  return loadNextVersion(run, ticket);
+}
+
+/** Só se aprova a versão que está guardada, do jeito que foi conferida, e se ela é a que está no arquivo da pessoa. */
+function checkApprovable(run: RunDir, flow: Flow, { ticket, current }: RunState): void {
   if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a aprovar`);
-  const problem = copyProblem(run, ticket, readCopy(run, ticket));
+  const copy = readCopy(run, ticket);
+  const problem = copyProblem(run, ticket, copy);
   if (problem !== undefined) throw new Refused(`${problem}; restaure a cópia ou cancele a execução`);
+  const original = readIfThere(ticket.source);
+  if (original === undefined || isSameTicket(original, ticket, copy)) return;
+  const [change] = ticketChanges(flow, own(flow.steps, current)!);
+  throw new Refused(
+    `o ticket mudou depois da versão ${ticket.version}, que está em aprovação: ${ticket.source}`,
+    change === undefined
+      ? 'restaure o arquivo para aprovar essa versão, ou cancele a execução'
+      : `para carregar o texto novo: ovenbird answer ${run.id} ${change}`,
+  );
 }
 
 async function resume(id: string): Promise<void> {
