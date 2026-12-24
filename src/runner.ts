@@ -7,6 +7,7 @@ export const MAX_OUTPUT_BYTES = 1024 * 1024;
 export type Verdict = { verdict: string; failure?: string; summary?: string; data?: unknown };
 export type Outcome =
   | { kind: 'verdict'; value: Verdict }
+  | { kind: 'cancelled' }
   | { kind: 'failed'; reason: 'step_broken' | 'invalid_verdict' | 'timeout'; detail: string };
 
 /** Interpreta o que o script imprimiu. `declared` são os vereditos que ele pode devolver. */
@@ -53,7 +54,11 @@ export type ScriptRun = {
   input: unknown;
   logPath: string;
   lockFd: number;
+  timeoutSeconds: number;
+  isCancelled: () => boolean;
 };
+
+const CHECK_EVERY_MS = 200;
 
 /** Executa um script no `bwrap` e só volta quando nenhum processo dele está vivo. */
 export async function runScript(options: ScriptRun): Promise<Outcome> {
@@ -81,11 +86,11 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
   const [stdin, stdout, info] = [child.stdin!, child.stdout!, child.stdio[4] as NodeJS.ReadableStream];
 
   let stopped: Outcome | undefined;
-  let init: number | undefined;
+  let init: { pid: number; born: string | undefined } | undefined;
   const kill = (): void => {
     // Antes de informar o processo 1, o bwrap ainda não ligou a morte dele à sua; espera-se o aviso.
     if (init === undefined) return;
-    killProcess(init);
+    killProcess(init.pid);
     child.kill('SIGKILL');
   };
   const stop = (outcome: Outcome): void => {
@@ -98,9 +103,16 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
     infoText += chunk;
     const pid = /"child-pid": (\d+)/.exec(infoText)?.[1];
     if (pid === undefined || init !== undefined) return;
-    init = Number(pid);
+    init = { pid: Number(pid), born: processStat(Number(pid))?.born };
     if (stopped) kill();
   });
+  const deadline = performance.now() + options.timeoutSeconds * 1000;
+  const watch = setInterval(() => {
+    if (options.isCancelled()) stop({ kind: 'cancelled' });
+    else if (performance.now() >= deadline) {
+      stop({ kind: 'failed', reason: 'timeout', detail: `passou de ${options.timeoutSeconds} s` });
+    }
+  }, CHECK_EVERY_MS);
   const chunks: Buffer[] = [];
   let size = 0;
   stdout.on('data', (chunk: Buffer) => {
@@ -114,8 +126,8 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
   const { code, signal } = await new Promise<{ code: number | null; signal: string | null }>((resolve, reject) => {
     child.on('error', reject);
     child.on('close', (code, signal) => resolve({ code, signal }));
-  });
-  if (init !== undefined) await waitUntilDead(init);
+  }).finally(() => clearInterval(watch));
+  if (init !== undefined) await waitUntilDead(init.pid, init.born);
 
   if (stopped) return stopped;
   if (code !== 0) return broken(code === null ? `o passo morreu com ${signal}` : `o passo saiu com código ${code}`);
@@ -134,8 +146,7 @@ function killProcess(pid: number): void {
  * O kernel só dá o processo 1 por encerrado depois de encerrar todos os do mesmo isolamento.
  * Seguir antes disso deixaria processos do passo vivos, então aqui não há prazo.
  */
-async function waitUntilDead(pid: number): Promise<void> {
-  const born = processStat(pid)?.born;
+async function waitUntilDead(pid: number, born: string | undefined): Promise<void> {
   for (;;) {
     const now = processStat(pid);
     if (now === undefined || now.born !== born || now.state === 'Z' || now.state === 'X') return;

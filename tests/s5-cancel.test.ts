@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test, type TestContext } from 'node:test';
+import { timeoutSeconds } from '../src/flow.ts';
+import { flow, kill, person, script, until, World } from './world.ts';
+
+/** `a` termina; `b` espera o arquivo `go` e só então responde. */
+const pausing = () =>
+  flow('a', {
+    a: script('a', { done: 'b' }),
+    b: script('b', { done: 'c', exhausted: 'cancelled' }, { max_visits: 5 }),
+    c: script('c', { done: 'delivered' }),
+  });
+const done = `reply({ verdict: 'done' });`;
+const PAUSE = `while (!fs.existsSync(home + '/go')) await sleep(20); ${done}`;
+
+async function inStepB(t: TestContext): Promise<[World, string]> {
+  const world = new World(t).write({ flow: pausing(), scripts: { a: done, b: PAUSE, c: done } });
+  const id = world.run();
+  await until(() => world.seen('b').length === 1);
+  return [world, id];
+}
+async function crashed(t: TestContext): Promise<[World, string]> {
+  const [world, id] = await inStepB(t);
+  kill(world.conductor());
+  await until(() => world.processes().length === 0);
+  return [world, id];
+}
+const go = (world: World) => fs.writeFileSync(world.path('go'), '');
+
+test('28: passar de timeout_seconds encerra o passo inteiro e marca timeout', async (t) => {
+  const world = new World(t).write({
+    flow: flow('a', { a: script('a', { done: 'delivered' }, { timeout_seconds: 1 }) }),
+    scripts: { a: `spawn('setsid', ['sleep', '9873'], { detached: true, stdio: 'ignore' }).unref(); await sleep(60000);` },
+  });
+  const id = world.run();
+  const status = await world.settled(id);
+  assert.deepEqual([status.state, status.reason], ['failed', 'timeout']);
+  assert.deepEqual(world.processes(), []);
+  const [started, failed] = world.events(id).slice(-2).map((e) => Date.parse(e.at));
+  assert.ok(failed! - started! >= 1000 && failed! - started! < 2500, `${failed! - started!} ms`);
+});
+
+test('28: sem o campo, o prazo é de 1800 segundos', () => {
+  assert.equal(timeoutSeconds({ kind: 'script', command: ['x'], next: {} }), 1800);
+  assert.equal(timeoutSeconds({ kind: 'script', command: ['x'], next: {}, timeout_seconds: 7 }), 7);
+});
+
+test('29: cancel faz o condutor encerrar o passo e gravar ended, sem processo vivo em 5 s', async (t) => {
+  const world = new World(t).write({
+    flow: flow('a', { a: script('a', { done: 'delivered' }) }),
+    scripts: { a: `spawn('setsid', ['sleep', '9874'], { detached: true, stdio: 'ignore' }).unref(); await sleep(60000);` },
+  });
+  const id = world.run();
+  await until(() => world.processes('sleep 9874').length > 0);
+  const start = performance.now();
+  const result = world.cli('cancel', id);
+  assert.equal(result.code, 0, result.err);
+  await until(() => world.processes().length === 0, 1);
+  assert.ok(performance.now() - start < 5000);
+  assert.deepEqual(world.story(id).slice(-2), ['step_started a', 'ended cancelled']);
+  assert.equal(world.status(id).state, 'cancelled');
+});
+
+test('29: em waiting, failed e interrupted, o próprio comando grava', async (t) => {
+  const world = new World(t).write({
+    flow: flow('a', { a: script('a', { done: 'ask' }), ask: person({ ok: 'delivered' }) }), scripts: { a: done },
+  });
+  const waiting = world.run();
+  await world.settled(waiting);
+  world.write({ scripts: { a: `process.exit(3);` } });
+  const failed = world.run();
+  await world.settled(failed);
+  world.write({ scripts: { a: `await sleep(60000);` } });
+  const interrupted = world.run();
+  await until(() => world.seen('a').length === 3);
+  kill(world.conductor());
+  await world.settled(interrupted);
+  for (const id of [waiting, failed, interrupted]) {
+    assert.equal(world.cli('cancel', id).code, 0);
+    assert.equal(world.story(id).at(-1), 'ended cancelled');
+    // Terminada, não se cancela de novo.
+    const again = world.cli('cancel', id);
+    assert.equal(again.code, 1);
+    assert.match(again.err, /já terminou/);
+    assert.equal(world.story(id).filter((e) => e === 'ended cancelled').length, 1);
+  }
+});
+
+test('29: em delivered sai com 1', async (t) => {
+  const world = new World(t).write({ flow: flow('a', { a: script('a', { done: 'delivered' }) }), scripts: { a: done } });
+  const id = world.run();
+  await world.settled(id);
+  assert.equal(world.cli('cancel', id).code, 1);
+  assert.equal(world.story(id).at(-1), 'ended delivered');
+});
+
+test('29: condutor que não atende em 5 s faz cancel sair com 1 e dizer isso', async (t) => {
+  const [world, id] = await inStepB(t);
+  const conductor = world.conductor();
+  process.kill(conductor, 'SIGSTOP');
+  const start = performance.now();
+  const result = world.cli('cancel', id);
+  assert.equal(result.code, 1);
+  assert.match(result.err, /não atendeu em 5 segundos/);
+  assert.ok(performance.now() - start < 7000);
+  // O pedido fica na pasta: quando o condutor volta, ele atende.
+  process.kill(conductor, 'SIGCONT');
+  assert.equal((await world.settled(id)).state, 'cancelled');
+});
+
+test('29: um pedido de cancelamento antigo não derruba a retomada', async (t) => {
+  const [world, id] = await inStepB(t);
+  const conductor = world.conductor();
+  process.kill(conductor, 'SIGSTOP');
+  world.cli('cancel', id);
+  kill(conductor);
+  await until(() => world.processes().length === 0);
+  assert.ok(fs.existsSync(world.runPath(id, 'cancel')));
+  go(world);
+  assert.equal(world.cli('resume', id).code, 0);
+  assert.equal((await world.settled(id)).state, 'delivered');
+});
+
+test('30: consultas durante a retomada a mostram como running e não a impedem', async (t) => {
+  const [world, id] = await crashed(t);
+  let resumed = false;
+  let polls = 0;
+  const states: string[] = [];
+  const poll = async () => {
+    while (polls++ < 60) {
+      const after = resumed;
+      const { out } = await world.cliAsync('status', id, '--json');
+      const { state } = JSON.parse(out);
+      if (after) states.push(state);
+    }
+  };
+  const resume = async () => {
+    const result = await world.cliAsync('resume', id);
+    resumed = true;
+    return result;
+  };
+  const [result] = await Promise.all([resume(), poll(), poll(), poll()]);
+  assert.equal(result.code, 0);
+  assert.deepEqual([...new Set(states)], ['running']);
+  go(world);
+  assert.equal((await world.settled(id)).state, 'delivered');
+});
+

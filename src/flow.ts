@@ -40,6 +40,12 @@ export function own<T>(record: Record<string, T>, key: string): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
+export const DEFAULT_TIMEOUT_SECONDS = 1800;
+
+export function timeoutSeconds(step: ScriptStep): number {
+  return step.timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS;
+}
+
 /** Vereditos que o próprio passo pode devolver. */
 export function declaredVerdicts(step: Step): string[] {
   return Object.keys(step.next).filter((verdict) => step.kind === 'person' || !isLimitVerdict(verdict));

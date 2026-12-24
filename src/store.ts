@@ -22,6 +22,8 @@ export function runDir(dir: string) {
     ticket: path.join(dir, 'ticket.md'),
     events: path.join(dir, 'events.jsonl'),
     lock: path.join(dir, 'lock'),
+    /** Pedido de cancelamento: existe quando alguém pediu e o condutor precisa atender. */
+    cancel: path.join(dir, 'cancel'),
     logs: path.join(dir, 'logs'),
     log: (seq: number, step: string) =>
       path.join(dir, 'logs', `${seq}-${step.replace(/[^\p{L}\p{N}._-]/gu, '_').slice(0, 60)}.log`),

@@ -93,6 +93,12 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.reason = event.reason;
       state.detail = event.detail;
       return;
+    case 'resumed':
+      // `started` continua valendo: o passo que não terminou roda de novo na mesma visita.
+      state.status = 'running';
+      delete state.reason;
+      delete state.detail;
+      return;
     case 'ended':
       state.status = event.state;
       return;

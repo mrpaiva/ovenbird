@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { Journal } from './journal.ts';
-import { declaredVerdicts, type Flow, own } from './flow.ts';
+import { declaredVerdicts, type Flow, own, timeoutSeconds } from './flow.ts';
 import { notify, reasonToNotify } from './notify.ts';
 import { runScript } from './runner.ts';
 import { computeState, nextAction, type RunState } from './state.ts';
@@ -16,6 +16,10 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
   for (;;) {
     const state = computeState(flow, journal.events);
     if (state.status !== 'running') return;
+    if (fs.existsSync(run.cancel)) {
+      journal.append({ type: 'ended', state: 'cancelled' });
+      return;
+    }
     const action = nextAction(flow, state);
 
     if (action.do === 'end') {
@@ -37,10 +41,12 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       input: { v: 1, run: run.id, step: action.step, visit, interrupted, run_dir: run.dir, ticket, project, ...history(state) },
       logPath: run.log(started.seq, action.step),
       lockFd: LOCK_FD,
+      timeoutSeconds: timeoutSeconds(step),
+      isCancelled: () => fs.existsSync(run.cancel),
     });
     if (outcome.kind === 'verdict') {
       journal.append({ type: 'step_finished', step: action.step, ...outcome.value });
-    } else {
+    } else if (outcome.kind === 'failed') {
       journal.append({ type: 'failed', step: action.step, reason: outcome.reason, detail: outcome.detail });
     }
   }

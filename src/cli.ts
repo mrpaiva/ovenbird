@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { BadUsage, oneLine, Refused } from './errors.ts';
-import { declaredVerdicts, type Flow, own } from './flow.ts';
+import { declaredVerdicts, type Flow, isTerminal, own } from './flow.ts';
 import { copyFlow, loadFlow, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireLock } from './lock.ts';
 import { printRun, printRuns } from './report.ts';
-import type { RunState } from './state.ts';
+import { computeState, type RunState } from './state.ts';
 import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
 
 const USAGE = `uso:
   ovenbird check <fluxo.json>
   ovenbird run <projeto.json> <ticket.md>
   ovenbird status [execução] [--json]
-  ovenbird answer <execução> <resposta> [texto]`;
+  ovenbird answer <execução> <resposta> [texto]
+  ovenbird resume <execução>
+  ovenbird cancel <execução>`;
 
-function main(args: string[]): void {
+async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   switch (command) {
     case 'check':
@@ -32,6 +35,10 @@ function main(args: string[]): void {
       if (rest.length < 2) throw new BadUsage('faltam a execução e a resposta');
       return answer(rest[0]!, rest[1]!, rest[2] ?? '');
     }
+    case 'resume':
+      return resume(exactly(rest, 1)[0]!);
+    case 'cancel':
+      return cancel(exactly(rest, 1)[0]!);
     case 'help':
     case '--help':
     case '-h':
@@ -93,8 +100,45 @@ function answer(id: string, verdict: string, text: string): void {
   }
   const { lock, journal } = takeOver(run, state);
   journal.append({ type: 'answered', step: state.current, verdict, text });
-  launchConductor(run, lock);
+  relaunch(run, lock);
   console.log(`resposta gravada; a execução ${id} continua`);
+}
+
+function resume(id: string): void {
+  const { run, state } = readable(id);
+  if (state.status !== 'failed') throw new Refused(`só dá para retomar uma execução failed; ${id} está ${state.status}`);
+  const { lock, journal } = takeOver(run, state);
+  journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '' });
+  relaunch(run, lock);
+  console.log(`a execução ${id} foi retomada`);
+}
+
+/** Um pedido de cancelamento antigo, que ninguém atendeu, não vale para o novo condutor. */
+function relaunch(run: RunDir, lock: number): void {
+  fs.rmSync(run.cancel, { force: true });
+  launchConductor(run, lock);
+}
+
+const CANCEL_SECONDS = 5;
+
+async function cancel(id: string): Promise<void> {
+  const { run, flow, state } = readable(id);
+  if (isTerminal(state.status)) throw new Refused(`a execução ${id} já terminou: ${state.status}`);
+
+  const deadline = performance.now() + CANCEL_SECONDS * 1000;
+  // Ter a trava prova que não há condutor nem passo vivo. Enquanto ela tem dono, é ele quem encerra.
+  while (acquireLock(run.lock) === undefined) {
+    if (performance.now() >= deadline) {
+      throw new Refused(`o condutor não atendeu em ${CANCEL_SECONDS} segundos; o pedido continua valendo para ele`);
+    }
+    fs.writeFileSync(run.cancel, '');
+    await sleep(100);
+  }
+  const journal = new Journal(run.events);
+  const { status } = computeState(flow, journal.events);
+  if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);
+  if (status !== 'cancelled') journal.append({ type: 'ended', state: 'cancelled' });
+  console.log(`a execução ${id} foi cancelada`);
 }
 
 /**
@@ -127,7 +171,7 @@ function existing(id: string): RunDir {
 }
 
 try {
-  main(process.argv.slice(2));
+  await main(process.argv.slice(2));
 } catch (error) {
   console.error((error as Error).message);
   if (error instanceof BadUsage) console.error(USAGE);
