@@ -100,9 +100,14 @@ export function currentTitle(run: RunDir, { ticket }: RunState): string {
   return titleIfThere(run.ticketVersion(ticket.version)) ?? titleIfThere(run.ticket) ?? '(ticket sem cópia)';
 }
 
+/** Um título que não dá para ler não pode impedir de ver nem de cancelar a execução. */
 function titleIfThere(file: string): string | undefined {
-  const text = readIfThere(file);
-  return text === undefined ? undefined : ticketTitle(text);
+  try {
+    const text = readIfThere(file);
+    return text === undefined ? undefined : ticketTitle(text);
+  } catch {
+    return undefined;
+  }
 }
 
 export function ticketTitle(ticket: string): string {

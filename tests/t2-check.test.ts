@@ -84,6 +84,11 @@ for (const [name, criteria] of [
   ['SHALL num subtítulo', '1. The system SHALL a\n\n### The system SHALL b'],
   ['número repetido', '1. The system SHALL a\n1. The system SHALL b'],
   ['número sem texto', '1. The system SHALL a\n2.'],
+  ['linha colada à continuação depois de um branco', '1. The system SHALL a\n\n   segundo parágrafo\ne apagar o log'],
+  ['marcador recuado sem critério acima', '1. The system SHALL a\n\nUm contexto.\n\n  - o botão fica azul'],
+  ['número em negrito', '1. a\n\n**2.** b'],
+  ['número numa citação', '1. a\n\n> 2. b'],
+  ['número depois de espaço de largura zero', '1. a\n\n\u200b2. b'],
 ] as const) {
   test(`T10: em Criteria, ${name} é recusado com o número da linha`, () => {
     const text = ticket({ criteria });
@@ -112,6 +117,7 @@ for (const [name, line] of [
   ['campo recuado', '  - old_code: fails'],
   ['subtítulo de outro nível', '#### case-9'],
   ['caso com espaço no nome', '### case 9'],
+  ['caso recuado', '  ### case-9'],
 ] as const) {
   test(`T10: em Cases, ${name} é recusado com o número da linha`, () => {
     const text = ticket({ cases: `${caseText('case-1', { old_code: 'fails' })}${line}\n\n${caseText('case-2', { criterion: '2' })}` });
@@ -150,12 +156,12 @@ test('T11: defeito sem caso que falhe no código antigo é recusado; funcionalid
 });
 
 test('T12: expected vago é recusado com o caso e o termo; entre crases é texto literal', () => {
-  for (const term of ['corretamente', 'como esperado', 'conforme esperado', 'adequadamente', 'normalmente', 'correctly', 'as expected', 'properly', 'Corretamente']) {
+  for (const term of ['corretamente', 'como esperado', 'conforme esperado', 'adequadamente', 'normalmente', 'correctly', 'as expected', 'properly', 'Corretamente', 'como\n  esperado']) {
     const errors = withCase({ expected: `o botão funciona ${term}.` });
     assert.equal(errors.length, 1, term);
-    assert.ok(errors[0]!.includes(`caso case-1: expected diz "${term}"`), errors[0]);
+    assert.ok(errors[0]!.includes(`caso case-1: expected diz "${term.replace(/\s+/, ' ')}"`), errors[0]);
   }
-  for (const expected of ['mostra `salvo corretamente`', 'mostra ``a `b` como esperado``', 'a tela `incorretamente` some', 'aparece anormalmente grande: 40px']) {
+  for (const expected of ['mostra `salvo corretamente`', 'mostra ``a `b` como esperado``', 'a tela `incorretamente` some', 'incorretamente some', 'aparece anormalmente grande: 40px']) {
     assert.deepEqual(withCase({ expected }), [], expected);
   }
 });
@@ -228,4 +234,57 @@ test('T13: o exemplo de docs/ticket.md é um ticket válido', (t) => {
   const world = new World(t).write({ ticket: example, flow: approvedFlow(), scripts: approvedScripts });
   commit(world, { 'src/color.ts': '' });
   assert.deepEqual(world.cli('check', 'project.json', 'ticket.md'), { code: 0, out: 'válido\n', err: '' });
+});
+
+test('T10: título recuado é parte do item, e o que vem depois dele não some', () => {
+  const read = withCriteria('1. The system SHALL a\n   ## Observação\n   # nota\n   vale no claro\n\n2. The system SHALL b', ['1', '2']);
+  assert.deepEqual(read.errors, []);
+  assert.deepEqual(read.ticket.criteria, [
+    { id: '1', text: 'The system SHALL a\n## Observação\n# nota\nvale no claro' }, { id: '2', text: 'The system SHALL b' },
+  ]);
+  const cases = readTicket(ticket({ cases: `${caseText('case-1', { action: 'rodar:\n  # nota' })}- old_code: fails\n\n${caseText('case-2', { criterion: '2' })}` }));
+  assert.deepEqual(cases.errors, []);
+  assert.deepEqual(cases.ticket.cases.map((c) => [c.id, c.old_code, c.action]), [
+    ['case-1', 'fails', 'rodar:\n# nota'], ['case-2', undefined, 'rodar `npm run theme -- dark`'],
+  ]);
+});
+
+test('T10: texto depois de um parágrafo ou subtítulo não gruda no critério de antes', () => {
+  const { ticket: read, errors } = withCriteria('1. The system SHALL a\n\nUm contexto.\n\n   recuado do contexto\n\n### S2\n\n   recuado do subtítulo');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(read.criteria, [{ id: '1', text: 'The system SHALL a' }]);
+});
+
+test('T10: caso ou critério que ficou fora da seção, por um título errado, é recusado', () => {
+  const lostCase = ticket({ cases: `${caseText('case-1', { old_code: 'fails' })}\n${caseText('case-2', { criterion: '2' })}\n#${caseText('case-3').slice(2)}` });
+  assert.ok(readTicket(lostCase).errors.some((error) => /^linha \d+: um caso fora de ## Cases/.test(error)), readTicket(lostCase).errors.join('\n'));
+  const lostCriterion = ticket({ criteria: '1. The system SHALL a\n\n## S2: Outra\n\n2. The system SHALL b' });
+  assert.ok(readTicket(lostCriterion).errors.some((error) => /^linha \d+: um critério fora de ## Criteria/.test(error)));
+});
+
+test('T10: só a mesma marca fecha um bloco de código', () => {
+  for (const [open, inner] of [['~~~', '```'], ['````', '```']]) {
+    const text = ticket().replace('Texto livre.', `${open}\n${inner}\n## Cases\n${inner}\n${open}`);
+    assert.deepEqual(readTicket(text).errors, [], open);
+  }
+});
+
+test('T9: Kind só vale uma vez, antes da primeira seção e fora de bloco de código', () => {
+  const errors = (kind: string, body = 'Texto livre.') => readTicket(ticket({ kind }).replace('Texto livre.', body)).errors;
+  assert.deepEqual(errors('**Kind**: defect\n**Kind**: feature'), ['linha 4: **Kind** aparece duas vezes']);
+  assert.match(errors('', '**Kind**: defect').join(), /falta a linha \*\*Kind\*\*/);
+  assert.match(errors('```\n**Kind**: defect\n```').join(), /falta a linha \*\*Kind\*\*/);
+  assert.deepEqual(errors('```\n**Kind**: feature\n```\n**Kind**: defect'), []);
+});
+
+test('T12: ênfase do Markdown não esconde o termo vago', () => {
+  for (const expected of ['funciona _corretamente_', 'funciona **corretamente**']) assert.equal(withCase({ expected }).length, 1, expected);
+});
+
+test('T13: ticket que não é arquivo comum, ou não está em UTF-8, é recusado', (t) => {
+  const world = new World(t).write({ ticket: ticket(), flow: approvedFlow(), scripts: approvedScripts });
+  fs.writeFileSync(world.path('latin.md'), Buffer.from(ticket(), 'latin1'));
+  assert.match(world.cli('check', 'project.json', 'latin.md').err, /o ticket não está em UTF-8/);
+  assert.match(world.cli('run', 'project.json', '/dev/stdin').err, /o ticket precisa ser um arquivo comum/);
+  assert.match(world.cli('run', 'project.json', 'repo').err, /o ticket precisa ser um arquivo comum/);
 });

@@ -8,7 +8,18 @@ export class Refused extends Error {
 /** Os argumentos estão errados: saída 2. */
 export class BadUsage extends Error {}
 
-/** Texto que veio de fora não pode trazer quebra de linha nem sequência de controle ao terminal. */
+/**
+ * Texto que veio de fora não pode trazer quebra de linha nem sequência de controle ao terminal.
+ * Os caracteres que invertem a direção do texto aparecem pelo código: eles fariam a tela mostrar outra coisa.
+ */
 export function oneLine(text: string): string {
-  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+  return text
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (char) => `<U+${char.charCodeAt(0).toString(16).toUpperCase()}>`)
+    .trim();
+}
+
+/** Uma palavra pronta para colar num comando do terminal. */
+export function shellWord(text: string): string {
+  return /^[\p{L}\p{N}_./-]+$/u.test(text) ? text : `'${oneLine(text).replaceAll("'", "'\\''")}'`;
 }

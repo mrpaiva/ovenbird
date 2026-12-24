@@ -93,3 +93,28 @@ test('T18: 10 nomes em 20 mil arquivos cabem nos 2 s do run', (t) => {
   }
   assert.ok(fastest < 2000, `${fastest} ms`);
 });
+
+test('T16: o mesmo caminho escrito de dois jeitos, e nomes que parecem caminho de fora, padrão ou opção', async (t) => {
+  const world = repository(t);
+  commit(world, { 'src/api.ts': "get('/api/users'); import '../shared/a'; // :!x --flag\n", 'LEIAME.MD': 'soNoDocumento\n', 'src/bin.dat': 'a\0soNoBinario\n' });
+  const names = ['src/color.ts', './src/color.ts', '/api/users', '../shared/a', ':!x', '--flag', '..', '/etc/hosts', '../project.json', 'soNoDocumento', 'soNoBinario'];
+  const found = await findNames(world.path('repo'), names);
+  assert.deepEqual(found, {
+    'src/color.ts': 'src/color.ts', './src/color.ts': 'src/color.ts', '/api/users': 'src/api.ts:1', '../shared/a': 'src/api.ts:1',
+    ':!x': 'src/api.ts:1', '--flag': 'src/api.ts:1', ...('..' in found ? { '..': found['..'] } : {}),
+  });
+});
+
+test('T16: parte de uma palavra acentuada não é a palavra', async (t) => {
+  const world = repository(t);
+  commit(world, { 'src/acento.ts': 'const formação = 1; const não = 2;\n' });
+  assert.deepEqual(await findNames(world.path('repo'), ['forma', 'formação', 'não', 'n']), {
+    'formação': 'src/acento.ts:1', 'não': 'src/acento.ts:1',
+  });
+});
+
+test('T16: chamado de dentro de um gancho do git, procura no repositório do projeto', (t) => {
+  const world = repository(t).write({ ticket: uses('parseColor') });
+  Object.assign(world.env, { GIT_DIR: '/nada', GIT_WORK_TREE: '/nada', GIT_INDEX_FILE: '/nada' });
+  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
+});

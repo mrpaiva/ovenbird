@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { BadUsage, oneLine, Refused } from './errors.ts';
+import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import { checkRequest, copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
@@ -136,14 +136,19 @@ function checkApprovable(run: RunDir, flow: Flow, { ticket, current }: RunState)
   const copy = readCopy(run, ticket);
   const problem = copyProblem(run, ticket, copy);
   if (problem !== undefined) throw new Refused(`${problem}; restaure a cópia ou cancele a execução`);
-  const original = readIfThere(ticket.source);
+  let original: string | undefined;
+  try {
+    original = readIfThere(ticket.source);
+  } catch (error) {
+    throw new Refused(`não consegui comparar com o original do ticket: ${(error as Error).message}`);
+  }
   if (original === undefined || isSameTicket(original, ticket, copy)) return;
   const [change] = ticketChanges(flow, own(flow.steps, current)!);
   throw new Refused(
     `o ticket mudou depois da versão ${ticket.version}, que está em aprovação: ${ticket.source}`,
     change === undefined
       ? 'restaure o arquivo para aprovar essa versão, ou cancele a execução'
-      : `para carregar o texto novo: ovenbird answer ${run.id} ${change}`,
+      : `para carregar o texto novo: ovenbird answer ${run.id} ${shellWord(change)}`,
   );
 }
 

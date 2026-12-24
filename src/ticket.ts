@@ -17,7 +17,7 @@ export type Ticket = { kind: string; criteria: Criterion[]; cases: Case[]; names
 const KINDS = ['feature', 'defect'];
 const SECTIONS = ['criteria', 'cases', 'names'] as const;
 type Section = (typeof SECTIONS)[number];
-type Line = { number: number; text: string; heading?: { level: number; text: string } };
+type Line = { number: number; text: string; fenced?: true; heading?: { level: number; text: string } };
 
 /**
  * Lê um ticket no formato do `plan.md` do TLC, com `**Kind**`, `## Cases` e `## Names`.
@@ -69,13 +69,14 @@ function readLines(text: string, errors: string[]): Line[] {
     if (fence !== undefined) {
       const closes = mark?.startsWith(fence.mark) && line.trim() === mark;
       if (closes) fence = undefined;
-      return { number, text: line };
+      return { number, text: line, fenced: true };
     }
     if (mark !== undefined) {
       fence = { mark, number };
-      return { number, text: line };
+      return { number, text: line, fenced: true };
     }
-    const heading = /^ {0,3}(#{1,6})(?:\s+(.*))?$/.exec(line);
+    // Um título recuado é parte do item em que está: se fechasse a seção, o que vem depois sumiria.
+    const heading = /^(#{1,6})(?:\s+(.*))?$/.exec(line);
     if (heading === null) return { number, text: line };
     const content = (heading[2] ?? '').replace(/\s+#+\s*$/, '').trim();
     return { number, text: line, heading: { level: heading[1]!.length, text: content } };
@@ -89,7 +90,8 @@ function splitSections(lines: Line[], errors: string[]): Partial<Record<Section,
   let current: Line[] | undefined;
   for (const line of lines) {
     if (line.heading === undefined || line.heading.level > 2) {
-      current?.push(line);
+      if (current !== undefined) current.push(line);
+      else if (!line.fenced) checkLost(line, errors);
       continue;
     }
     current = undefined;
@@ -102,11 +104,19 @@ function splitSections(lines: Line[], errors: string[]): Partial<Record<Section,
   return found;
 }
 
+/** Um caso ou critério escrito depois de um título errado, como `## case-2`, ficaria fora da conferência. */
+function checkLost({ number, text }: Line, errors: string[]): void {
+  if (/^-\s+criterion:/.test(text)) errors.push(`linha ${number}: um caso fora de ## Cases: ${oneLine(text).slice(0, 80)}`);
+  else if (NUMBERED.test(text) && /\bSHALL\b/.test(text)) {
+    errors.push(`linha ${number}: um critério fora de ## Criteria: ${oneLine(text).slice(0, 80)}`);
+  }
+}
+
 function readKind(lines: Line[], errors: string[]): string {
   const firstSection = lines.findIndex(({ heading }) => heading?.level === 2);
   const header = firstSection === -1 ? lines : lines.slice(0, firstSection);
-  const found = header.flatMap(({ number, text }) => {
-    const value = /^\*\*Kind\*\*:(.*)$/.exec(text)?.[1];
+  const found = header.flatMap(({ number, text, fenced }) => {
+    const value = fenced ? undefined : /^\*\*Kind\*\*:(.*)$/.exec(text)?.[1];
     return value === undefined ? [] : [{ number, value: value.trim() }];
   });
   const [first, second] = found;
@@ -153,8 +163,10 @@ function readCriteria(lines: Line[], errors: string[]): Criterion[] {
     }
     if (/^\s/.test(text) && heading === undefined) {
       if (/^\s+\d+[a-z]?[.)](\s|$)/i.test(text)) refuse('um critério não pode vir recuado');
-      else if (open !== undefined) open.rest.push(text);
-      else if (looksLikeItem(text)) refuse('não é um critério nem a continuação de um');
+      else if (open !== undefined) {
+        open.rest.push(text);
+        glued = true;
+      } else if (looksLikeItem(text)) refuse('não é um critério nem a continuação de um');
       continue;
     }
     if (heading === undefined && glued) refuse('parece continuar o critério de cima: recue a linha, ou separe com uma linha em branco');
@@ -165,8 +177,9 @@ function readCriteria(lines: Line[], errors: string[]): Criterion[] {
   return items.map(({ id, first, rest }) => ({ id, text: joinItem(first, rest) }));
 }
 
+/** Vale também o número que vem depois de negrito, citação, tabela ou caractere invisível. */
 function looksLikeItem(line: string): boolean {
-  return /^\s*(\d|[-*+](\s|$))/.test(line) || /\bSHALL\b/.test(line);
+  return /^\s*(\d|[-*+](\s|$))/.test(line) || /^[\s>*_|\p{Cf}]+\d+[a-z]?[.)]/iu.test(line) || /\bSHALL\b/.test(line);
 }
 
 const FIELDS = ['criterion', 'level', 'action', 'expected', 'uses', 'old_code'];
@@ -201,6 +214,7 @@ function readCases(lines: Line[], criteria: Criterion[], errors: string[]): Case
     }
     if (/^\s/.test(text)) {
       if (FIELDS.some((name) => new RegExp(`^\\s+[-*+]\\s+${name}:`).test(text))) refuse('um campo não pode vir recuado');
+      else if (/^\s+###\s/.test(text)) refuse('um caso não pode vir recuado');
       else if (field !== undefined) field.rest.push(text);
       else refuse('linha recuada sem um campo acima');
       continue;
@@ -259,7 +273,7 @@ function toCase({ id, number, fields }: RawCase, criteria: Criterion[], errors: 
 
 const VAGUE = [
   'corretamente', 'como esperado', 'conforme esperado', 'adequadamente', 'normalmente', 'correctly', 'as expected', 'properly',
-].map((term) => new RegExp(`(?<![\\p{L}\\p{N}_])${term.replace(' ', '\\s+')}(?![\\p{L}\\p{N}_])`, 'iu'));
+].map((term) => new RegExp(`(?<![\\p{L}\\p{N}])${term.replace(' ', '\\s+')}(?![\\p{L}\\p{N}])`, 'iu'));
 
 /** Termo que não diz o que observar. Entre crases ele é um texto literal, que dá para conferir. */
 function findVague(expected: string): string | undefined {

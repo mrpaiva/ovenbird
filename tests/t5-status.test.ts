@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { approvedFlow, approvedScripts, ticket } from './tickets.ts';
-import { until, World } from './world.ts';
+import { CLI, until, World } from './world.ts';
 
 const edited = ticket({ title: 'A cor nova' });
 
@@ -111,3 +112,34 @@ for (const [name, command, end] of [
     }
   });
 }
+
+test('T27: resposta com espaço no nome sai entre aspas, e o comando mostrado funciona', async (t) => {
+  const value = approvedFlow({ approve: { kind: 'person', approves: 'ticket', question: 'Aprova?', next: { approved: 'build', "mudar d'água": 'approve', cancel: 'cancelled' } } });
+  const world = new World(t).write({ ticket: ticket(), flow: value, scripts: approvedScripts });
+  const id = world.run();
+  await world.settled(id);
+  world.write({ ticket: edited });
+  const command = /rode ovenbird (.*)\n$/.exec(world.cli('status', id).out)![1]!;
+  assert.ok(world.cli('answer', id, 'approved').err.includes(`ovenbird ${command}\n`));
+  const result = spawnSync('sh', ['-c', `"${process.execPath}" "${CLI}" ${command}`], { env: world.env, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal((await world.settled(id)).ticket.version, 2);
+});
+
+test('T2: status mantém o recuo com tabulação e mostra os caracteres que invertem o texto', async (t) => {
+  const world = new World(t).write({
+    ticket: ticket({ criteria: '1. The system SHALL:\n\t- pai\n\t\t- filho\n2. The system SHALL \u202eb' }), flow: approvedFlow(), scripts: approvedScripts,
+  });
+  const id = world.run();
+  await world.settled(id);
+  const { out } = world.cli('status', id);
+  assert.match(out, /critério 1: The system SHALL:\n {2}- pai\n {6}- filho\n/);
+  assert.match(out, /critério 2: The system SHALL <U\+202E>b\n/);
+});
+
+test('T25: um cano no lugar do original não prende o status', async (t) => {
+  const [world, id] = await start(t);
+  fs.rmSync(world.path('ticket.md'));
+  assert.equal(spawnSync('mkfifo', [world.path('ticket.md')]).status, 0);
+  assert.equal(world.status(id).ticket.source_state, 'missing');
+});

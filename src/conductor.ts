@@ -11,9 +11,10 @@ import { copyProblem, readCopy } from './versions.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
-  const given = readGiven(run, computeState(flow, journal.events).ticket);
-  if (given.problem !== undefined) {
-    const { current } = computeState(flow, journal.events);
+  const { current, ticket } = computeState(flow, journal.events);
+  const given = readGiven(run, ticket);
+  // Cancelar não usa o ticket, e é a saída de quem não consegue restaurar a cópia.
+  if (given.problem !== undefined && current !== 'cancelled') {
     journal.append({ type: 'failed', step: current, reason: 'ticket_altered', detail: given.problem });
     return;
   }
@@ -37,7 +38,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       return;
     }
     if (action.do !== 'run' || step.kind !== 'script') throw new Error(`passo ${step.kind} não é executado aqui`);
-    if (state.ticket?.approved === false) throw new Error(`o passo ${action.step} não pode rodar sem o ticket aprovado`);
+    if (given.problem !== undefined || state.ticket?.approved === false) throw new Error(`o passo ${action.step} não pode rodar sem o ticket aprovado`);
     const { visit, interrupted } = action;
     const started = journal.append({ type: 'step_started', step: action.step, visit, interrupted });
     const outcome = await runScript({

@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-24 - pelo dono do projeto: "aprovo com as 5"
 **Settled mid-build:** none
-**Review:** ainda não feita
-**Fix pass:** ainda não feito
+**Review:** 2026-12-24, por um agente que não escreveu o código: 12 defeitos confirmados (critérios 2, 5, 9, 10, 12, 16, 24, 25 e 27), em `review.md`
+**Fix pass:** 2026-12-24, uma passada: os 12 corrigidos, cada um com teste
 **Break the plan:** round 1 - critical: 1, high: 10 - o crítico: uma resposta da aprovação que não fosse `approved` podia levar a um script; agora só leva à própria aprovação ou a `cancelled` (critério 14). Os altos, todos aceitos: entrada dos passos sem campo novo em fluxo sem aprovação (critério 15); critério recuado ou colado ao anterior sumia sem erro (critério 10); número com letra e formato do `tlc-spec-driven` (critério 10, Q1); texto dado na resposta que muda o ticket se perdia (critério 20); arquivos deixados pelo trabalho antigo (critério 3, Q3); ordem de gravação da versão (critério 23); nome que só existe como palavra comum (critérios 2 e 16); busca de vários nomes em uma chamada (critério 18); linhas de andamento do TLC contavam como edição (critério 25); cópia apagada impedia o `cancel` (critério 5)
 
 ## Problem

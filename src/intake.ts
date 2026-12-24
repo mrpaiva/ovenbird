@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { oneLine, Refused } from './errors.ts';
@@ -56,10 +57,11 @@ export async function checkRequest(projectPath: string, ticketPath: string): Pro
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const ticket = readText(ticketPath, 'o ticket');
+  const approval = approvalStep(flow) !== undefined;
+  const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
   const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket };
-  if (approvalStep(flow) !== undefined) {
+  if (approval) {
     request.version = { ...(await checkTicket(ticket, 1, project.repository)), source: path.resolve(ticketPath) };
   }
   return request;
@@ -67,7 +69,7 @@ export async function checkRequest(projectPath: string, ticketPath: string): Pro
 
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
 export async function loadNextVersion(run: RunDir, ticket: TicketState): Promise<{ text: string; version: TicketVersion }> {
-  const text = readText(ticket.source, 'o ticket');
+  const text = readTicketFile(ticket.source);
   if (isSameTicket(text, ticket, readCopy(run, ticket))) {
     throw new Refused(`o ticket não mudou desde a versão ${ticket.version}; edite o arquivo antes de responder: ${ticket.source}`);
   }
@@ -90,7 +92,7 @@ async function checkTicket(text: string, version: number, repository: string): P
     for (const { id, uses } of ticket.cases) {
       for (const name of uses.filter((name) => wanted.has(name) && own(found, name) === undefined)) {
         errors.push(
-          `caso ${id}: ${name} não existe no último commit de ${repository}; defina o nome em ## Names, ou use algo público no caso`,
+          `caso ${oneLine(id)}: ${name} não existe no último commit de ${repository}; defina o nome em ## Names, ou use algo público no caso`,
         );
       }
     }
@@ -139,6 +141,14 @@ function listFlowFiles(root: string): FlowFiles {
   };
   walk('', []);
   return found;
+}
+
+/** O ticket que vai à aprovação é relido depois, e a cópia dele precisa ser igual ao original, byte a byte. */
+function readTicketFile(file: string): string {
+  if (fs.statSync(file, { throwIfNoEntry: false })?.isFile() === false) throw new Refused(`o ticket precisa ser um arquivo comum: ${file}`);
+  const text = readText(file, 'o ticket');
+  if (!isUtf8(fs.readFileSync(file))) throw new Refused(`o ticket não está em UTF-8: ${file}`);
+  return text;
 }
 
 function readText(file: string, what: string): string {

@@ -1,4 +1,4 @@
-import { oneLine } from './errors.ts';
+import { oneLine, shellWord } from './errors.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import type { RunState } from './state.ts';
 import type { RunDir, RunView } from './store.ts';
@@ -155,7 +155,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`respostas possíveis: ${row.options.map(oneLine).join(', ')}`);
   console.log(`para responder: ovenbird answer ${row.id} <resposta> [texto]`);
   for (const verdict of row.ticket_changes ?? []) {
-    console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${oneLine(verdict)}`);
+    console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${shellWord(verdict)}`);
   }
 }
 
@@ -201,7 +201,7 @@ function printCase(item: Case, { names = [], found = {} }: TicketInfo): void {
 /** Texto de várias linhas, com as seguintes recuadas. Cada linha é limpa por conta própria. */
 function indented(text: string, spaces: number): string {
   const [first = '', ...rest] = text.split('\n');
-  const lines = rest.map((line) => ' '.repeat(spaces + (/^ */.exec(line)![0].length)) + oneLine(line));
+  const lines = rest.map((line) => ' '.repeat(spaces + /^\s*/.exec(line)![0].replaceAll('\t', '    ').length) + oneLine(line));
   return [oneLine(first), ...lines.map((line) => line.trimEnd())].join('\n');
 }
 

@@ -59,8 +59,10 @@ export function sourceState(ticket: TicketState, copy: Copy): SourceState {
   return isSameTicket(original, ticket, copy) ? 'same' : 'changed';
 }
 
+/** Uma pasta ou um cano no lugar do arquivo conta como ausente: ler um cano ficaria esperando para sempre. */
 export function readIfThere(file: string): string | undefined {
   try {
+    if (!fs.statSync(file).isFile()) return undefined;
     return fs.readFileSync(file, 'utf8');
   } catch (error) {
     if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined;

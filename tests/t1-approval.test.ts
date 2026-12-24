@@ -109,6 +109,7 @@ test('T4: só ovenbird answer aprova: nem a linha Approved do arquivo, nem o tem
 for (const [name, damage] of [
   ['alterada', (file: string) => fs.appendFileSync(file, '\n3. The system SHALL apagar tudo\n')],
   ['apagada', (file: string) => fs.rmSync(file)],
+  ['trocada por uma pasta', (file: string) => { fs.rmSync(file); fs.mkdirSync(file); }],
 ] as const) {
   test(`T5: com a cópia ${name}, approved é recusado, status avisa e cancel funciona`, async (t) => {
     const [world, id] = await approving(t);
@@ -122,8 +123,10 @@ for (const [name, damage] of [
     assert.match(out, /aviso: a cópia da versão 1 do ticket (foi alterada|sumiu)/);
     assert.match(out, /pergunta: Aprova o ticket e o roteiro\?/);
     assert.doesNotMatch(out, /critério|apagar tudo/);
-    assert.equal(world.cli('cancel', id).code, 0);
-    assert.equal(world.status(id).state, 'cancelled');
+    assert.equal(world.status(id).state, 'waiting');
+    // As duas saídas funcionam: o comando e a resposta que cancela.
+    assert.equal(world.cli(...(name === 'alterada' ? ['cancel', id] : ['answer', id, 'cancel'])).code, 0);
+    assert.equal((await world.settled(id)).state, 'cancelled');
   });
 }
 
@@ -138,6 +141,7 @@ test('T5: resume com a cópia alterada vira ticket_altered sem executar passo; r
   const copy = world.runPath(id, 'ticket.md');
   fs.writeFileSync(copy, ticket({ title: 'Outro' }));
   for (let i = 0; i < 2; i++) {
+    if (i === 1) fs.rmSync(copy);
     assert.equal(world.cli('resume', id).code, 0);
     const status = await world.settled(id);
     assert.equal(status.state, 'failed');

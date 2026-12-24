@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import type { Flow } from '../src/flow.ts';
@@ -248,4 +249,44 @@ test('T24, T25: linha de andamento do TLC não conta como edição; decisão nov
   assert.equal(world.cli('answer', id, 'approved').code, 1);
   world.write({ ticket: ticket().replace('**Kind**: defect\n', '**Kind**: defect\n**Approved**: 2026-12-24\n**Review:** x\n**Fix pass:** y\n**Break the plan:** z\n') });
   assert.equal(world.cli('answer', id, 'approved').code, 0);
+});
+
+test('T24: linha com cara de andamento no meio do texto conta como edição', async (t) => {
+  const world = new World(t).write({ ticket: ticket(), flow: approvedFlow(), scripts: approvedScripts });
+  const id = world.run();
+  await world.settled(id);
+  world.write({ ticket: ticket().replace('Texto livre.', 'Texto livre.\n**Approved**: só com a cor nova') });
+  assert.equal(world.cli('answer', id, 'approved').code, 1);
+});
+
+test('T23: quem não consegue a trava não toca nos arquivos de versão', async (t) => {
+  const [world, id] = await asking(t);
+  world.write({ ticket: edited });
+  const holder = spawn('flock', [world.runPath(id, 'lock'), 'sleep', '30'], { env: world.env });
+  await until(() => world.processes('sleep').length > 0);
+  const result = world.cli('answer', id, 'change_ticket');
+  holder.kill();
+  assert.equal(result.code, 1);
+  assert.match(result.err, /já tem um condutor ou passo vivo/);
+  assert.deepEqual(fs.readdirSync(world.runPath(id)).filter((name) => name.startsWith('ticket')), ['ticket.md']);
+});
+
+test('T22: uma resposta chamada approved numa pergunta comum não aprova nem recomeça', async (t) => {
+  const value = approvedFlow({ ask: person({ approved: 'build', change_ticket: 'approve', cancel: 'cancelled' }) });
+  const [world, id] = await asking(t, failing, value);
+  world.cli('answer', id, 'approved', 'de novo');
+  await world.settled(id);
+  const last = world.seen('build').at(-1)!;
+  assert.deepEqual([last.visit, last.answers.length, Object.keys(last.results).sort()], [2, 2, ['approve', 'ask', 'build', 'prove']]);
+});
+
+test('T21, T25: com a cópia estragada, um original intacto continua sendo o mesmo ticket', async (t) => {
+  const [world, id] = await asking(t);
+  fs.writeFileSync(world.runPath(id, 'ticket.md'), 'estragada');
+  assert.equal(world.status(id).ticket.source_state, 'same');
+  assert.match(world.cli('answer', id, 'change_ticket').err, /o ticket não mudou desde a versão 1/);
+  // Com texto novo, trocar de versão também é uma saída.
+  world.write({ ticket: edited });
+  assert.equal(world.cli('answer', id, 'change_ticket').code, 0);
+  assert.equal((await world.settled(id)).ticket.version, 2);
 });

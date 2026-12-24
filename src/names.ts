@@ -11,30 +11,45 @@ import { oneLine, Refused } from './errors.ts';
  */
 export async function findNames(repository: string, names: string[]): Promise<Record<string, string>> {
   const found = new Map<string, string>();
-  if (names.length === 0) return {};
-  const paths = new Map(names.map((name) => [path.posix.normalize(name), name]));
-  await git(repository, ['ls-tree', '-z', 'HEAD', '--', ...paths.keys()], '\0', (entry) => {
-    const [, type, file] = /^\d+ (\w+) [0-9a-f]+\t(.*)$/s.exec(entry) ?? [];
-    const name = paths.get(file ?? '');
-    if (type === 'blob' && name !== undefined && !file!.startsWith('../')) found.set(name, file!);
-    return true;
-  });
-
-  // Onde dois nomes se sobrepõem, como `Color` e `Color.parse`, o git mostra só um: procura de novo os que faltam.
-  for (let before = -1; before !== found.size && found.size < names.length;) {
-    before = found.size;
-    const missing = names.filter((name) => !found.has(name));
-    const args = [
-      'grep', '-z', '-n', '-o', '-I', '-F', '-w', '--no-color', '--no-column', '--no-recurse-submodules',
-      ...missing.flatMap((name) => ['-e', name]), 'HEAD', '--', ':(exclude,icase)*.md',
-    ];
-    await git(repository, args, '\n', (entry) => {
-      const [where = '', line, name = ''] = entry.split('\0');
-      if (missing.includes(name) && !found.has(name)) found.set(name, `${where.slice('HEAD:'.length)}:${line}`);
-      return found.size < names.length;
+  // Um nome pode ser um caminho dentro do repositório, e o mesmo caminho pode estar escrito de dois jeitos.
+  const paths = Map.groupBy(names, (name) => path.posix.normalize(name));
+  const inside = [...paths.keys()].filter((file) => !/^(\.|\.\.|\/.*|\.\.\/.*)$/s.test(file));
+  if (inside.length > 0) {
+    await git(repository, ['ls-tree', '-z', 'HEAD', '--', ...inside.map((file) => `./${file}`)], '\0', (entry) => {
+      const [, type, file = ''] = /^\d+ (\w+) [0-9a-f]+\t(.*)$/s.exec(entry) ?? [];
+      if (type === 'blob') for (const name of paths.get(file) ?? []) found.set(name, file);
+      return true;
     });
   }
+
+  const missing = new Set(names.filter((name) => !found.has(name)));
+  if (missing.size === 0) return Object.fromEntries(found);
+  const args = [
+    'grep', '-z', '-n', '-I', '-F', '-w', '--no-color', '--no-column', '--no-recurse-submodules',
+    ...[...missing].flatMap((name) => ['-e', name]), 'HEAD', '--', ':(exclude,icase)*.md',
+  ];
+  await git(repository, args, '\n', (entry) => {
+    const [where = '', line, text = ''] = entry.split('\0');
+    for (const name of missing) {
+      if (!hasWord(text, name)) continue;
+      found.set(name, `${where.slice('HEAD:'.length)}:${line}`);
+      missing.delete(name);
+    }
+    return missing.size > 0;
+  });
   return Object.fromEntries(found);
+}
+
+/** O git trata letra acentuada como fim de palavra, e acharia `forma` em `formação`. */
+function hasWord(text: string, word: string): boolean {
+  for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+    const end = at + word.length;
+    // Duas unidades bastam para uma letra fora do plano básico.
+    if (!/[\p{L}\p{N}\p{M}_]$/u.test(text.slice(Math.max(0, at - 2), at)) && !/^[\p{L}\p{N}\p{M}_]/u.test(text.slice(end, end + 2))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Entrega cada pedaço da saída a `each`, que devolve `false` quando não precisa de mais. */
