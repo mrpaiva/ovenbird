@@ -1,0 +1,3 @@
+{"v":1,"seq":1,"at":"2026-12-24T22:09:30.235Z","type":"run_created","project":"antigo","flow":"antigo"}
+{"v":1,"seq":2,"at":"2026-12-24T22:09:30.360Z","type":"step_started","step":"prove","visit":1,"interrupted":false}
+{"v":1,"seq":3,"at":"2026-12-24T22:09:30.411Z","type":"failed","step":"prove","reason":"step_broken","detail":"o passo saiu com código 3"}

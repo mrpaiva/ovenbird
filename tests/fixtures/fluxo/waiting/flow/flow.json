@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "flow": "antigo",
+  "start": "prove",
+  "steps": {
+    "prove": { "kind": "script", "command": ["node", "steps/prove.mjs"], "next": { "passed": "delivered", "failed": "ask" } },
+    "ask": { "kind": "person", "question": "Como seguir?", "next": { "continue": "prove", "cancel": "cancelled" } }
+  }
+}

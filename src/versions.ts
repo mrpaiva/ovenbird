@@ -13,7 +13,12 @@ export type Copy = { state: 'ok'; text: string } | { state: 'altered' | 'missing
 
 /** Lê a cópia da versão atual e confere com o resumo gravado no evento que a citou. */
 export function readCopy(run: RunDir, ticket: TicketState): Copy {
-  const text = readIfThere(run.ticketVersion(ticket.version));
+  let text: string | undefined;
+  try {
+    text = readIfThere(run.ticketVersion(ticket.version));
+  } catch {
+    return { state: 'altered' };
+  }
   if (text === undefined) return { state: 'missing' };
   return sha256(text) === ticket.sha256 ? { state: 'ok', text } : { state: 'altered' };
 }
@@ -38,6 +43,20 @@ function withoutProgress(text: string): string {
 export function isSameTicket(original: string, ticket: TicketState, copy: Copy): boolean {
   if (sha256(original) === ticket.sha256) return true;
   return copy.state === 'ok' && withoutProgress(original) === withoutProgress(copy.text);
+}
+
+export type SourceState = 'same' | 'changed' | 'missing';
+
+/** Compara o original com a versão atual só para avisar: um arquivo que não dá para ler conta como ausente. */
+export function sourceState(ticket: TicketState, copy: Copy): SourceState {
+  let original: string | undefined;
+  try {
+    original = readIfThere(ticket.source);
+  } catch {
+    return 'missing';
+  }
+  if (original === undefined) return 'missing';
+  return isSameTicket(original, ticket, copy) ? 'same' : 'changed';
 }
 
 export function readIfThere(file: string): string | undefined {

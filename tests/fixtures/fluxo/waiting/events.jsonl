@@ -1,0 +1,4 @@
+{"v":1,"seq":1,"at":"2026-12-24T22:09:30.102Z","type":"run_created","project":"antigo","flow":"antigo"}
+{"v":1,"seq":2,"at":"2026-12-24T22:09:30.255Z","type":"step_started","step":"prove","visit":1,"interrupted":false}
+{"v":1,"seq":3,"at":"2026-12-24T22:09:30.309Z","type":"step_finished","step":"prove","verdict":"failed","summary":"v run step visit interrupted run_dir ticket project previous results answers"}
+{"v":1,"seq":4,"at":"2026-12-24T22:09:30.310Z","type":"asked","step":"ask","question":"Como seguir?","options":["continue","cancel"]}

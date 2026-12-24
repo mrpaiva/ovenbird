@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "name": "antigo",
+  "repository": "/srv/antigo/repo",
+  "flow": "/srv/antigo/fluxo/flow.json"
+}

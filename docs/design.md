@@ -345,6 +345,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
       "max_visits": 3,
       "next": {
         "done": "prove",
+        "contradiction": "ask_work",
         "blocked": "plan",
         "no_change": "plan",
         "exhausted": "ask_work"
