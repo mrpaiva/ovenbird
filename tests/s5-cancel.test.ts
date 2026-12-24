@@ -46,6 +46,20 @@ test('28: sem o campo, o prazo é de 1800 segundos', () => {
   assert.equal(timeoutSeconds({ kind: 'script', command: ['x'], next: {}, timeout_seconds: 7 }), 7);
 });
 
+test('28: o condutor aplica o prazo de 1800 segundos quando o fluxo não traz o campo', async (t) => {
+  const world = new World(t).write({ flow: flow('a', { a: script('a', { done: 'delivered' }) }), scripts: { a: `await sleep(60000);` } });
+  // Um relógio mil vezes mais rápido, só para os programas deste teste.
+  fs.writeFileSync(world.path('clock.mjs'), `const real = performance.now.bind(performance); performance.now = () => real() * 1000;`);
+  world.env.NODE_OPTIONS = `--import ${world.path('clock.mjs')}`;
+  const id = world.run();
+  await until(() => world.story(id).length === 3);
+  const [started, failed] = world.events(id).slice(-2);
+  assert.equal((failed as { reason: string }).reason, 'timeout');
+  assert.equal((failed as { detail: string }).detail, 'passou de 1800 s');
+  const elapsed = Date.parse(failed!.at) - Date.parse(started!.at);
+  assert.ok(elapsed >= 1800 && elapsed < 4000, `${elapsed} ms`);
+});
+
 test('29: cancel faz o condutor encerrar o passo e gravar ended, sem processo vivo em 5 s', async (t) => {
   const world = new World(t).write({
     flow: flow('a', { a: script('a', { done: 'delivered' }) }),
@@ -93,6 +107,32 @@ test('29: em delivered sai com 1', async (t) => {
   await world.settled(id);
   assert.equal(world.cli('cancel', id).code, 1);
   assert.equal(world.story(id).at(-1), 'ended delivered');
+});
+
+test('29: se a execução termina enquanto cancel espera, ele sai com 1 e não grava outro fim', async (t) => {
+  const [world, id] = await inStepB(t);
+  process.kill(world.conductor(), 'SIGSTOP');
+  const cancelling = world.cliAsync('cancel', id);
+  await until(() => fs.existsSync(world.runPath(id, 'cancel')));
+  // Põe no lugar do condutor alguém que grava o fim e solta a trava.
+  const ended = { v: 1, seq: world.events(id).length + 1, at: new Date().toISOString(), type: 'ended', state: 'delivered' };
+  fs.appendFileSync(world.runPath(id, 'events.jsonl'), JSON.stringify(ended) + '\n');
+  kill(world.conductor());
+  const result = await cancelling;
+  assert.equal(result.code, 1);
+  assert.match(result.err, /terminou antes do cancelamento/);
+  assert.deepEqual(world.story(id).filter((e) => e.startsWith('ended')), ['ended delivered']);
+});
+
+test('29: com o aviso travado depois de uma queda, cancel ainda deixa zero processos em 5 s', async (t) => {
+  const [world, id] = await inStepB(t);
+  fs.writeFileSync(world.path('bin/notify-send'), '#!/bin/sh\ntrap "" TERM\nsleep 600\n', { mode: 0o755 });
+  kill(world.conductor());
+  await until(() => world.status(id).state === 'failed');
+  const start = performance.now();
+  assert.equal(world.cli('cancel', id).code, 0);
+  await until(() => world.processes().length === 0);
+  assert.ok(performance.now() - start < 5000);
 });
 
 test('29: condutor que não atende em 5 s faz cancel sair com 1 e dizer isso', async (t) => {

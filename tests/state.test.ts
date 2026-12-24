@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { type Action, computeState, nextAction } from '../src/state.ts';
+import { type Action, computeState, nextAction, type RunState } from '../src/state.ts';
+import { currentState } from '../src/store.ts';
 import { flow, person, script } from './world.ts';
 
 type Reply = string | { verdict: string; failure?: string };
@@ -56,6 +57,21 @@ const build = (limits: { implement?: number; prove?: number; same?: number }) =>
     }),
     ask: person({ continue: 'implement', cancel: 'cancelled' }),
   });
+
+test('30: só é interrupted quando nada mudou entre duas leituras', () => {
+  const at = (status: string, lastSeq: number) => ({ status, lastSeq }) as RunState;
+  const read = (steps: [boolean, RunState][]) => {
+    let i = 0;
+    return currentState(() => steps[i]![0], () => steps[i++]![1]);
+  };
+  // O condutor terminou entre a consulta da trava e a leitura dos eventos.
+  assert.equal(read([[false, at('delivered', 9)]]).status, 'delivered');
+  // Alguém respondeu entre as duas: a trava já tem dono na segunda leitura.
+  assert.equal(read([[false, at('running', 5)], [true, at('running', 5)]]).status, 'running');
+  // Respondeu e já andou: a primeira leitura não prova nada.
+  assert.equal(read([[false, at('running', 5)], [false, at('running', 7)], [true, at('running', 7)]]).status, 'running');
+  assert.equal(read([[false, at('running', 5)], [false, at('running', 5)]]).reason, 'interrupted');
+});
 
 test('15: max_visits 3 roda três vezes, e a quarta chegada segue exhausted', () => {
   const drive = new Drive(build({ implement: 3 }));

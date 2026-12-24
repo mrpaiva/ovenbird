@@ -2,7 +2,7 @@
 
 Conduz um processo descrito num arquivo, passo a passo, e para quando precisa de uma pessoa. Você inicia, fecha o terminal e volta depois: encontra o trabalho terminado ou uma pergunta esperando, com tudo registrado.
 
-Esta é a primeira fatia, a **Fluxo**: os passos são scripts e perguntas. Passos `agent` já são aceitos pelo `check`, mas o `run` ainda os recusa. O que precisa ser verdade está em [plan.md](.specs/features/fluxo/plan.md), e o desenho completo, em [design.md](docs/design.md).
+Esta é a primeira fatia, a **Fluxo**: os passos são scripts e perguntas. Passos `agent` já são aceitos pelo `check`, mas o `run` ainda os recusa. O que precisa ser verdade está em [plan.md](.specs/features/fluxo/plan.md), e o desenho completo, em [design.md](docs/design.md). O resultado de cada critério está em [criterios.md](docs/criterios.md), e a revisão, em [review.md](.specs/features/fluxo/review.md).
 
 ## O que a máquina precisa ter
 
@@ -85,7 +85,8 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/store.ts` | pasta da execução e leitura do estado atual |
 | `src/journal.ts` | gravação e leitura de `events.jsonl` |
 | `src/lock.ts` | trava da execução |
-| `src/launch.ts`, `src/watch.sh` | lançam o condutor solto do terminal e percebem a morte dele |
+| `src/process.ts` | identificar e encerrar processos |
+| `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
 | `src/notify.ts` | aviso na área de trabalho |
@@ -94,4 +95,5 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 
 - Um contêiner Docker iniciado por um passo não morre com ele. O script limpa os seus quando recebe `interrupted: true`.
 - Depois de reiniciar a máquina ninguém avisa: a execução aparece como `failed (interrupted)` no `status`, e a retomada é manual.
+- `run` promete responder em 2 segundos. Com 60 mil arquivos na pasta do fluxo, ele demorou de 2 a 5.
 - Dentro de um contêiner, `/proc/locks` pode não mostrar a trava, e o `status` mostraria uma execução viva como interrompida. O programa foi feito para rodar direto na máquina.

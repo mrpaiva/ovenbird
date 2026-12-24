@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-23, pelo dono do projeto
 **Settled mid-build:** 2026-12-23, depois da aprovação e antes da construção: o projeto se chama Ovenbird; o comando é `ovenbird` e a pasta de estado é `~/.local/state/ovenbird`
-**Review:** ainda não enviada
-**Fix pass:** ainda não feita
+**Review:** 2026-12-24, por um agente que não escreveu o código: 6 defeitos confirmados (critérios 1, 10, 23, 26, 28 e 29), em `review.md`
+**Fix pass:** 2026-12-24, uma passada: os 6 corrigidos, cada um com teste; o do critério 1 segue com um limite, descrito em `review.md`
 **Break the plan:** round 1 - critical: 0, high: 6 - todos aceitos: faltava dizer qual fluxo o projeto usa e onde os scripts rodam (door 7, critérios 2 e 14); "continuar" podia nunca chegar à prova (critério 17); queda do condutor não avisava ninguém (critério 23; reinício da máquina virou a pergunta Q3); `status` podia impedir uma execução de começar (door 4, critério 30); contêiner Docker escapa do encerramento (Must never e Out of scope); `cancel` não tinha como alcançar o condutor (door 3, critério 29)
 
 ## Problem

@@ -79,11 +79,25 @@ test('21: answer grava o texto, segue o destino e entrega a resposta aos passos 
   assert.equal(world.seen('fix')[0]!.results.prove!.summary, 'a cor não mudou');
 });
 
+test('21: cada passo recebe todas as respostas, em ordem', async (t) => {
+  const world = new World(t).write({
+    flow: flow('one', { one: person({ go: 'two' }), two: person({ on: 'a' }), a: script('a', { done: 'delivered' }) }), scripts: { a: scripts.fix },
+  });
+  const id = world.run();
+  await world.settled(id);
+  world.cli('answer', id, 'go', 'primeira');
+  await world.settled(id);
+  world.cli('answer', id, 'on', 'segunda');
+  await world.settled(id);
+  assert.deepEqual(world.seen('a')[0]!.answers.map((a) => [a.step, a.verdict, a.text]), [['one', 'go', 'primeira'], ['two', 'on', 'segunda']]);
+});
+
 test('21: resposta que leva a cancelled encerra a execução', async (t) => {
   const [world, id] = await waiting(t);
   assert.equal(world.cli('answer', id, 'cancel').code, 0);
   assert.equal((await world.settled(id)).state, 'cancelled');
   assert.equal(world.story(id).at(-1), 'ended cancelled');
+  assert.equal(world.notices().length, 1); // Só o da pergunta: quem cancelou não precisa de aviso.
 });
 
 test('17: na execução de verdade, continue libera conserto e prova, e nova falha volta a perguntar', async (t) => {
@@ -172,14 +186,27 @@ test('23: condutor morto com kill -9 é avisado pelo vigia, sem segurar a trava'
   assert.equal(world.status(id).reason, 'interrupted');
 });
 
+test('23: condutor morto enquanto avisa não vira um aviso falso de queda', async (t) => {
+  const world = new World(t).write({
+    flow: flow('a', { a: script('a', { done: 'delivered' }) }), scripts: { a: `reply({ verdict: 'done' });` },
+  });
+  fs.appendFileSync(world.path('bin/notify-send'), 'sleep 1\n');
+  const id = world.run();
+  await until(() => world.notices().length === 1);
+  kill(world.conductor());
+  await world.settled(id);
+  for (const args of world.notices()) assert.equal(args.at(-1), 'terminou (delivered)');
+});
+
 for (const [name, body] of [
   ['falha', '#!/bin/sh\nexit 1\n'],
   ['trava', '#!/bin/sh\ntrap "" TERM\nsleep 600\n'],
-  ['nem abre', '#!/programa/que/nao/existe\n'],
+  ['não existe na máquina', null],
 ] as const) {
   test(`23: se a notificação ${name}, o estado não muda`, async (t) => {
     const world = new World(t).write({ flow: asking(), scripts });
-    fs.writeFileSync(world.path('bin/notify-send'), body, { mode: 0o755 });
+    if (body === null) world.onlyPrograms('node', 'sh', 'flock', 'bwrap');
+    else fs.writeFileSync(world.path('bin/notify-send'), body, { mode: 0o755 });
     const id = world.run();
     await until(() => world.status(id).state === 'waiting');
     // A trava já está solta: dá para responder sem esperar o aviso terminar.

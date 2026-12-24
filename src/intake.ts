@@ -5,7 +5,7 @@ import { checkFlow, checkProject, type Flow, type Project } from './flow.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
-type FlowFiles = { dirs: string[]; files: string[] };
+type FlowFiles = { dirs: string[]; files: { name: string; mode: number }[] };
 export type Request = { project: Project; flow: Flow; flowText: string; flowFiles: FlowFiles; ticket: string };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -46,7 +46,10 @@ export function loadRequest(projectPath: string, ticketPath: string): Request {
 export function copyFlow({ project, flowText, flowFiles }: Request, target: string): void {
   const source = path.dirname(project.flow);
   for (const dir of flowFiles.dirs) fs.mkdirSync(path.join(target, dir), { recursive: true });
-  for (const file of flowFiles.files) fs.copyFileSync(path.join(source, file), path.join(target, file));
+  for (const { name, mode } of flowFiles.files) {
+    // Ler e gravar custa um terço de `copyFileSync` por arquivo, e uma pasta pode ter dezenas de milhares.
+    fs.writeFileSync(path.join(target, name), fs.readFileSync(path.join(source, name)), { mode });
+  }
   const copy = path.join(target, path.basename(project.flow));
   fs.rmSync(copy, { force: true });
   fs.writeFileSync(copy, flowText);
@@ -74,7 +77,7 @@ function listFlowFiles(root: string): FlowFiles {
       if (!stat.isFile()) throw new Refused(`a pasta do fluxo tem algo que não é arquivo nem pasta: ${relative}`);
       bytes += stat.size;
       if (bytes > MAX_FLOW_BYTES) throw new Refused(`a pasta do fluxo passa de 10 MiB: ${root}`);
-      found.files.push(relative);
+      found.files.push({ name: relative, mode: stat.mode & 0o777 });
     }
   };
   walk('', []);

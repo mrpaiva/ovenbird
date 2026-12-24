@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import type { Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { killOrphans, LOCK_FD, recordStep } from './lock.ts';
+import { identify, isAlive, killProcess, type ProcessId } from './process.ts';
 
 export const MAX_OUTPUT_BYTES = 1024 * 1024;
 
@@ -53,7 +56,8 @@ export type ScriptRun = {
   cwd: string;
   input: unknown;
   logPath: string;
-  lockFd: number;
+  /** Arquivo da trava, que já está presa em `LOCK_FD`. */
+  lockPath: string;
   timeoutSeconds: number;
   isCancelled: () => boolean;
 };
@@ -78,19 +82,23 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
     [
       '--dev-bind', '/', '/', '--proc', '/proc', '--unshare-pid', '--die-with-parent',
       // O processo 1 do isolamento segura a trava, então o script não consegue soltá-la.
-      '--sync-fd', '3', '--info-fd', '4',
+      '--sync-fd', String(LOCK_FD),
+      // O script só começa quando o condutor já sabe, e já anotou, qual é o processo 1.
+      '--info-fd', '4', '--block-fd', '5',
       '--', ...options.command,
     ],
-    { cwd: options.cwd, stdio: ['pipe', 'pipe', log, options.lockFd, 'pipe'] },
+    { cwd: options.cwd, stdio: ['pipe', 'pipe', log, LOCK_FD, 'pipe', 'pipe'] },
   );
-  const [stdin, stdout, info] = [child.stdin!, child.stdout!, child.stdio[4] as NodeJS.ReadableStream];
+  const [stdin, stdout] = [child.stdin!, child.stdout!];
+  const info = child.stdio[4] as NodeJS.ReadableStream;
+  const block = (child.stdio as unknown[])[5] as Writable;
 
   let stopped: Outcome | undefined;
-  let init: { pid: number; born: string | undefined } | undefined;
+  let init: ProcessId | undefined;
   const kill = (): void => {
     // Antes de informar o processo 1, o bwrap ainda não ligou a morte dele à sua; espera-se o aviso.
     if (init === undefined) return;
-    killProcess(init.pid);
+    killProcess(init);
     child.kill('SIGKILL');
   };
   const stop = (outcome: Outcome): void => {
@@ -103,7 +111,10 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
     infoText += chunk;
     const pid = /"child-pid": (\d+)/.exec(infoText)?.[1];
     if (pid === undefined || init !== undefined) return;
-    init = { pid: Number(pid), born: processStat(Number(pid))?.born };
+    init = identify(Number(pid));
+    if (init === undefined) return;
+    recordStep(options.lockPath, init);
+    block.end('x');
     if (stopped) kill();
   });
   const deadline = performance.now() + options.timeoutSeconds * 1000;
@@ -120,46 +131,32 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
     if (size > MAX_OUTPUT_BYTES) stop(broken('a saída passou de 1 MiB'));
     else chunks.push(chunk);
   });
-  stdin.on('error', () => {}); // O script pode terminar sem ler a entrada.
+  // O script pode terminar sem ler a entrada, e o bwrap pode morrer antes de liberar o início.
+  stdin.on('error', () => {});
+  block.on('error', () => {});
   stdin.end(JSON.stringify(options.input));
 
   const { code, signal } = await new Promise<{ code: number | null; signal: string | null }>((resolve, reject) => {
     child.on('error', reject);
+    child.on('exit', () => {
+      // Sem o bwrap de fora, ninguém mais encerra o de dentro: ele seguraria a saída e o passo não acabaria nunca.
+      if (init === undefined) killOrphans(options.lockPath);
+      else killProcess(init);
+      block.destroy();
+    });
     child.on('close', (code, signal) => resolve({ code, signal }));
   }).finally(() => clearInterval(watch));
-  if (init !== undefined) await waitUntilDead(init.pid, init.born);
+  if (init !== undefined) await waitUntilDead(init);
 
   if (stopped) return stopped;
   if (code !== 0) return broken(code === null ? `o passo morreu com ${signal}` : `o passo saiu com código ${code}`);
   return readVerdict(Buffer.concat(chunks), options.declared);
 }
 
-function killProcess(pid: number): void {
-  try {
-    process.kill(pid, 'SIGKILL');
-  } catch {
-    // Já tinha terminado.
-  }
-}
-
 /**
  * O kernel só dá o processo 1 por encerrado depois de encerrar todos os do mesmo isolamento.
  * Seguir antes disso deixaria processos do passo vivos, então aqui não há prazo.
  */
-async function waitUntilDead(pid: number, born: string | undefined): Promise<void> {
-  for (;;) {
-    const now = processStat(pid);
-    if (now === undefined || now.born !== born || now.state === 'Z' || now.state === 'X') return;
-    await sleep(2);
-  }
-}
-
-function processStat(pid: number): { state: string; born: string } | undefined {
-  try {
-    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    return { state: fields[0]!, born: fields[19]! };
-  } catch {
-    return undefined;
-  }
+async function waitUntilDead(init: ProcessId): Promise<void> {
+  while (isAlive(init)) await sleep(2);
 }

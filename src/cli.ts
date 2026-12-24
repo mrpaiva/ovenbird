@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { BadUsage, oneLine, Refused } from './errors.ts';
 import { declaredVerdicts, type Flow, isTerminal, own } from './flow.ts';
 import { copyFlow, loadFlow, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
-import { acquireLock } from './lock.ts';
+import { acquireIdle, acquireLock } from './lock.ts';
 import { printRun, printRuns } from './report.ts';
 import { computeState, type RunState } from './state.ts';
 import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
@@ -65,11 +64,12 @@ function run(projectPath: string, ticketPath: string): void {
   let started: RunDir;
   let lock: number;
   try {
+    lock = acquireLock(draft.lock)!;
+    // Antes das cópias: gravar em disco depois delas esperaria também por todos os arquivos copiados.
+    new Journal(draft.events).append({ type: 'run_created', project: request.project.name, flow: request.flow.flow });
     copyFlow(request, draft.flowDir);
     fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');
     fs.writeFileSync(draft.ticket, request.ticket);
-    lock = acquireLock(draft.lock)!;
-    new Journal(draft.events).append({ type: 'run_created', project: request.project.name, flow: request.flow.flow });
     started = publishRun(draft);
   } catch (error) {
     fs.rmSync(draft.dir, { recursive: true, force: true });
@@ -90,7 +90,7 @@ function status(args: string[]): void {
   printRun(viewRun(existing(id)), json);
 }
 
-function answer(id: string, verdict: string, text: string): void {
+async function answer(id: string, verdict: string, text: string): Promise<void> {
   const { run, flow, state } = readable(id);
   if (state.status !== 'waiting') throw new Refused(`a execução ${id} não espera resposta: está ${describe(state)}`);
   const step = own(flow.steps, state.current)!;
@@ -98,16 +98,16 @@ function answer(id: string, verdict: string, text: string): void {
   if (!options.includes(verdict)) {
     throw new Refused(`"${oneLine(verdict)}" não é uma resposta possível`, `respostas possíveis: ${options.map(oneLine).join(', ')}`);
   }
-  const { lock, journal } = takeOver(run, state);
+  const { lock, journal } = await takeOver(run, state);
   journal.append({ type: 'answered', step: state.current, verdict, text });
   relaunch(run, lock);
   console.log(`resposta gravada; a execução ${id} continua`);
 }
 
-function resume(id: string): void {
+async function resume(id: string): Promise<void> {
   const { run, state } = readable(id);
   if (state.status !== 'failed') throw new Refused(`só dá para retomar uma execução failed; ${id} está ${state.status}`);
-  const { lock, journal } = takeOver(run, state);
+  const { lock, journal } = await takeOver(run, state);
   journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '' });
   relaunch(run, lock);
   console.log(`a execução ${id} foi retomada`);
@@ -125,14 +125,10 @@ async function cancel(id: string): Promise<void> {
   const { run, flow, state } = readable(id);
   if (isTerminal(state.status)) throw new Refused(`a execução ${id} já terminou: ${state.status}`);
 
-  const deadline = performance.now() + CANCEL_SECONDS * 1000;
   // Ter a trava prova que não há condutor nem passo vivo. Enquanto ela tem dono, é ele quem encerra.
-  while (acquireLock(run.lock) === undefined) {
-    if (performance.now() >= deadline) {
-      throw new Refused(`o condutor não atendeu em ${CANCEL_SECONDS} segundos; o pedido continua valendo para ele`);
-    }
-    fs.writeFileSync(run.cancel, '');
-    await sleep(100);
+  const lock = await acquireIdle(run.lock, CANCEL_SECONDS, () => fs.writeFileSync(run.cancel, ''));
+  if (lock === undefined) {
+    throw new Refused(`o condutor não atendeu em ${CANCEL_SECONDS} segundos; o pedido continua valendo para ele`);
   }
   const journal = new Journal(run.events);
   const { status } = computeState(flow, journal.events);
@@ -145,9 +141,9 @@ async function cancel(id: string): Promise<void> {
  * Pega a trava de uma execução parada. A decisão foi tomada sobre `seen`; se algo aconteceu desde então,
  * recusa, para uma resposta atrasada não cair na pergunta seguinte.
  */
-function takeOver(run: RunDir, seen: RunState): { lock: number; journal: Journal } {
+async function takeOver(run: RunDir, seen: RunState): Promise<{ lock: number; journal: Journal }> {
   // Um condutor que acabou de parar pode levar um instante para soltar a trava.
-  const lock = acquireLock(run.lock, 1);
+  const lock = await acquireIdle(run.lock, 1);
   if (lock === undefined) throw new Refused(`a execução ${run.id} já tem um condutor ou passo vivo`);
   const journal = new Journal(run.events);
   if (journal.events.length !== seen.lastSeq) throw new Refused(`a execução ${run.id} mudou agora há pouco; veja o status`);

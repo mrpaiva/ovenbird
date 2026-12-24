@@ -66,6 +66,13 @@ test('9: dois ciclos separados dão duas linhas', () => {
   );
 });
 
+test('9: ciclos que dividem um passo aparecem cada um na sua linha', () => {
+  refuses(
+    flow('a', { a: script('a', { x: 'b', y: 'c', z: 'delivered' }), b: script('b', { x: 'a' }), c: script('c', { x: 'a' }) }),
+    /em a → b → a$/, /em a → c → a$/,
+  );
+});
+
 test('10: cada defeito de caminho vira uma linha com o nome do passo', () => {
   const ok = script('x', { done: 'delivered' });
   refuses(flow('a', { a: ok, solto: ok }), /^passo solto: não pode ser alcançado a partir de a$/);

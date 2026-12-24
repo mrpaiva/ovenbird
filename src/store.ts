@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
-import { isLocked } from './lock.ts';
-import { parseJournal, UnreadableJournal } from './journal.ts';
+import { isConducted } from './lock.ts';
+import { parseJournal } from './journal.ts';
 import { computeState, type RunState } from './state.ts';
 
 const ID = /^[a-z0-9]{6}$/;
@@ -66,18 +66,19 @@ export function publishRun(draft: RunDir): RunDir {
       if (code === 'ENOTEMPTY' || code === 'EEXIST') continue;
       throw error;
     }
-    syncDir(dir);
-    syncDir(runsRoot());
     return runDir(dir);
   }
 }
 
-function syncDir(dir: string): void {
-  const fd = fs.openSync(dir, 'r');
-  try {
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
+/** Garante que a pasta da execução, com este nome, sobrevive a uma queda de energia. */
+export function syncRun(run: RunDir): void {
+  for (const dir of [run.dir, path.dirname(run.dir)]) {
+    const fd = fs.openSync(dir, 'r');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 }
 
@@ -115,25 +116,27 @@ export function viewRun(run: RunDir): RunView {
   try {
     title = readTitle(run);
     const flow = readFlow(run);
-    return { run, title, flow, state: currentState(run, flow) };
+    return { run, title, flow, state: currentState(() => isConducted(run.lock), () => readState(run, flow)) };
   } catch (error) {
-    if (error instanceof UnreadableJournal || error instanceof SyntaxError || 'code' in (error as object)) {
-      return { run, title, problem: (error as Error).message };
-    }
-    throw error;
+    // Uma execução com arquivos estragados não pode esconder as outras do `status`.
+    return { run, title, problem: (error as Error).message };
   }
 }
 
+function readState(run: RunDir, flow: Flow): RunState {
+  return computeState(flow, parseJournal(fs.readFileSync(run.events)).events);
+}
+
 /**
- * Uma execução `running` sem dono da trava foi interrompida. Como a leitura dos eventos e a da trava
+ * Uma execução `running` sem condutor foi interrompida. Como a leitura dos eventos e a da trava
  * são dois instantes, só vale quando nada mudou entre duas leituras seguidas.
  */
-function currentState(run: RunDir, flow: Flow): RunState {
+export function currentState(isConducted: () => boolean, read: () => RunState): RunState {
   let lastSeq = -1;
   for (;;) {
-    const locked = isLocked(run.lock);
-    const state = computeState(flow, parseJournal(fs.readFileSync(run.events)).events);
-    if (state.status !== 'running' || locked) return state;
+    const conducted = isConducted();
+    const state = read();
+    if (state.status !== 'running' || conducted) return state;
     if (state.lastSeq === lastSeq) return { ...state, status: 'failed', reason: 'interrupted', detail: 'o condutor morreu' };
     lastSeq = state.lastSeq;
   }

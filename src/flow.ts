@@ -170,13 +170,8 @@ function checkPaths(start: unknown, steps: Fields): string[] {
     }
   }
 
-  const reported = new Set<string>();
-  for (const name of spent.keys()) {
-    if (reported.has(name)) continue;
-    const cycle = shortestCycle(spent, name);
-    if (cycle === undefined || cycle.some((step) => reported.has(step))) continue;
-    for (const step of cycle) reported.add(step);
-    errors.push(`passo ${oneLine(name)}: repetição sem limite em ${[...cycle, name].map(oneLine).join(' → ')}`);
+  for (const cycle of cycles(spent)) {
+    errors.push(`passo ${oneLine(cycle[0]!)}: repetição sem limite em ${[...cycle, cycle[0]!].map(oneLine).join(' → ')}`);
   }
   return errors;
 }
@@ -201,20 +196,34 @@ function reach(graph: Graph, from: string[]): Set<string> {
   return seen;
 }
 
-function shortestCycle(graph: Graph, start: string): string[] | undefined {
-  const cameFrom = new Map<string, string>();
-  const queue = [start];
-  for (const name of queue) {
-    for (const target of graph.get(name) ?? []) {
-      if (target === start) {
-        const path = [name];
-        while (path[0] !== start) path.unshift(cameFrom.get(path[0]!)!);
-        return path;
-      }
-      if (cameFrom.has(target)) continue;
-      cameFrom.set(target, name);
-      queue.push(target);
+/**
+ * Os ciclos do grafo, sem repetir. Podem ser muitos quando se cruzam, então para cada ligação vale o
+ * ciclo mais curto que passa por ela: toda ligação que faz parte de uma repetição aparece em algum.
+ */
+function cycles(graph: Graph): string[][] {
+  const order = [...graph.keys()];
+  const found = new Map<string, string[]>();
+  for (const [from, targets] of graph) {
+    for (const to of targets) {
+      const path = shortestPath(graph, to, from);
+      if (path === undefined) continue;
+      const first = path.reduce((a, b) => (order.indexOf(b) < order.indexOf(a) ? b : a));
+      const cycle = [...path.slice(path.indexOf(first)), ...path.slice(0, path.indexOf(first))];
+      found.set(JSON.stringify(cycle), cycle);
     }
+  }
+  return [...found.values()];
+}
+
+function shortestPath(graph: Graph, from: string, to: string): string[] | undefined {
+  const cameFrom = new Map<string, string | undefined>([[from, undefined]]);
+  for (const name of cameFrom.keys()) {
+    if (name === to) {
+      const path: string[] = [];
+      for (let step: string | undefined = to; step !== undefined; step = cameFrom.get(step)) path.unshift(step);
+      return path;
+    }
+    for (const target of graph.get(name) ?? []) if (!cameFrom.has(target)) cameFrom.set(target, name);
   }
   return undefined;
 }

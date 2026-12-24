@@ -1,14 +1,18 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { holders, isAlive, killProcess, type ProcessId } from './process.ts';
+
+/** Condutor, vigia e `bwrap` recebem a trava sempre neste descritor. */
+export const LOCK_FD = 3;
 
 /**
  * Pega a trava exclusiva e devolve o descritor aberto, ou `undefined` se ela já tem dono.
  * A trava vale enquanto alguém mantiver o descritor aberto: quem o herda também a segura.
  */
-export function acquireLock(path: string, waitSeconds = 0): number | undefined {
+export function acquireLock(path: string): number | undefined {
   const fd = fs.openSync(path, 'a');
-  const args = waitSeconds > 0 ? ['-w', String(waitSeconds), '3'] : ['-n', '3'];
-  const result = spawnSync('flock', args, { stdio: ['ignore', 'ignore', 'pipe', fd], encoding: 'utf8' });
+  const result = spawnSync('flock', ['-n', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd], encoding: 'utf8' });
   if (result.status === 0) return fd;
   fs.closeSync(fd);
   if (result.status === 1) return undefined;
@@ -16,7 +20,53 @@ export function acquireLock(path: string, waitSeconds = 0): number | undefined {
 }
 
 /**
- * Diz se a trava está presa sem tentar pegá-la, para nunca atrapalhar quem está começando.
+ * Pega a trava de uma execução já criada e só a devolve quando nenhum processo do último passo está vivo.
+ * Devolve `undefined` se isso não acontece em `seconds`. `waiting` roda a cada tentativa sem sucesso.
+ */
+export async function acquireIdle(path: string, seconds: number, waiting = (): void => {}): Promise<number | undefined> {
+  const deadline = performance.now() + seconds * 1000;
+  for (;;) {
+    killOrphans(path);
+    const fd = acquireLock(path);
+    // O kernel solta a trava de um processo que morre um pouco antes de encerrar o isolamento inteiro.
+    if (fd !== undefined && !lastStepAlive(path)) return fd;
+    if (fd !== undefined) fs.closeSync(fd);
+    else waiting();
+    if (performance.now() >= deadline) return undefined;
+    await sleep(50);
+  }
+}
+
+/** Guarda no arquivo da trava qual é o processo 1 do passo que vai começar. */
+export function recordStep(path: string, init: ProcessId): void {
+  fs.writeFileSync(path, JSON.stringify(init));
+}
+
+function lastStepAlive(path: string): boolean {
+  const text = fs.readFileSync(path, 'utf8');
+  return text !== '' && isAlive(JSON.parse(text) as ProcessId);
+}
+
+/** Há condutor cuidando da execução? Só lê, para nunca atrapalhar quem está começando. */
+export function isConducted(path: string): boolean {
+  return isLocked(path) && orphans(path).length === 0;
+}
+
+/**
+ * Se o condutor morre enquanto o `bwrap` se prepara, este pode ficar parado para sempre segurando a trava.
+ * Um condutor vivo sempre a segura também, então só `bwrap` com ela quer dizer que ninguém cuida do passo.
+ */
+function orphans(path: string): ProcessId[] {
+  const found = holders(path, LOCK_FD);
+  return found.every(({ name }) => name === 'bwrap') ? found.map(({ id }) => id) : [];
+}
+
+export function killOrphans(path: string): void {
+  orphans(path).forEach(killProcess);
+}
+
+/**
+ * Consulta `/proc/locks` sem tentar pegar a trava.
  * O dispositivo vem do ponto de montagem porque o de `stat` difere do que o kernel mostra em btrfs.
  */
 export function isLocked(path: string): boolean {

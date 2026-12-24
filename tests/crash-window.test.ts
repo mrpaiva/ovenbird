@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { acquireLock } from '../src/lock.ts';
-import { World } from './world.ts';
+import { flow, kill, script, until, World } from './world.ts';
 
 const SRC = path.join(import.meta.dirname, '..', 'src');
 
@@ -19,18 +19,20 @@ test('6, 26: condutor morto enquanto o bwrap começa não deixa processo nem tra
     const dir = world.path(`queda-${round}`);
     fs.mkdirSync(dir);
     const lock = acquireLock(path.join(dir, 'lock'))!;
-    fs.writeFileSync(path.join(dir, 'conductor.mjs'), `
-      import { runScript } from ${JSON.stringify(path.join(SRC, 'runner.ts'))};
+    // O programa de verdade, com um condutor que morre sozinho pouco depois de abrir o passo.
+    fs.cpSync(SRC, path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'conductor.ts'), `
+      import { runScript } from './runner.ts';
       setTimeout(() => process.kill(process.pid, 'SIGKILL'), ${(round % 24) / 2});
       runScript({ command: ['sleep', '9875'], declared: [], cwd: '/', input: {}, logPath: ${JSON.stringify(path.join(dir, 'log'))},
-        lockFd: 3, timeoutSeconds: 99, isCancelled: () => false });
+        lockPath: ${JSON.stringify(path.join(dir, 'lock'))}, timeoutSeconds: 99, isCancelled: () => false });
     `);
-    const watcher = spawn('sh', [path.join(SRC, 'watch.sh'), 'Queda', 'motivo', process.execPath, path.join(dir, 'conductor.mjs')], {
+    const watcher = spawn('sh', [path.join(dir, 'src', 'watch.sh'), process.execPath, dir], {
       detached: true, env: world.env, stdio: ['ignore', 'ignore', 'ignore', lock],
     });
     fs.closeSync(lock);
     await new Promise((resolve) => watcher.on('exit', resolve));
-    await sleep(100);
+    await sleep(50);
     const free = acquireLock(path.join(dir, 'lock'));
     assert.notEqual(free, undefined, `queda ${round}: a trava ficou presa`);
     fs.closeSync(free!);
@@ -40,5 +42,38 @@ test('6, 26: condutor morto enquanto o bwrap começa não deixa processo nem tra
     for (let round = rounds.pop(); round !== undefined; round = rounds.pop()) await crash(round);
   }));
   assert.deepEqual(world.processes(), []);
-  assert.equal(world.notices().length, 96);
 });
+
+/** Um `bwrap` parado na preparação: segura a trava e a saída, e não diz qual é o processo 1. */
+const STUCK = `(exec 5<&-; read _ < "$HOME/fifo") &\n`;
+const single = () => flow('a', { a: script('a', { done: 'delivered' }, { timeout_seconds: 1 }) });
+
+function withStuckBwrap(t: TestContext, end: string): World {
+  const world = new World(t).write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
+  spawnSync('mkfifo', [world.path('fifo')]);
+  fs.writeFileSync(world.path('bin/bwrap'), `#!/bin/sh\n${STUCK}${end}\n`, { mode: 0o755 });
+  return world;
+}
+
+test('28: se só o bwrap de fora morre na preparação, o passo falha em vez de rodar para sempre', async (t) => {
+  const world = withStuckBwrap(t, 'sleep 0.3; kill -9 $$');
+  const status = await world.settled(world.run());
+  assert.deepEqual([status.state, status.reason], ['failed', 'step_broken']);
+});
+
+for (const command of ['resume', 'cancel']) {
+  test(`24, 26, 29: vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e ${command} funciona`, async (t) => {
+    const world = withStuckBwrap(t, 'wait');
+    const id = world.run();
+    await until(() => world.processes('bwrap').length >= 2);
+    for (const pid of [...world.processes('watch.sh'), world.conductor()]) kill(pid);
+    await until(() => world.processes('conductor.ts').length === 0);
+    // O bwrap parado segue vivo e com a trava, mas ninguém cuida da execução.
+    assert.ok(world.processes('bwrap').length > 0);
+    assert.equal(world.status(id).reason, 'interrupted');
+    fs.rmSync(world.path('bin/bwrap'));
+    const result = world.cli(command, id);
+    assert.equal(result.code, 0, result.err);
+    assert.equal((await world.settled(id)).state, command === 'resume' ? 'delivered' : 'cancelled');
+  });
+}

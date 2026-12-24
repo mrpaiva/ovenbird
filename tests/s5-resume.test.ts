@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import { acquireLock } from '../src/lock.ts';
+import { acquireLock, recordStep } from '../src/lock.ts';
+import { identify } from '../src/process.ts';
 import { flow, kill, person, script, until, World } from './world.ts';
 
 /** `a` termina; `b` espera o arquivo `go` e só então responde. */
@@ -146,6 +148,34 @@ test('26: o processo do passo segura a trava, e o script não consegue soltá-la
   assert.ok(names.filter((name) => name === 'bwrap').length >= 1, names.join());
   assert.ok(!names.includes('sh'), 'o vigia não pode segurar a trava');
   assert.equal(fs.existsSync(world.path('vazou')), false);
+});
+
+test('26: com a trava livre e um processo do passo antigo ainda morrendo, resume sai com 1', async (t) => {
+  const [world, id] = await crashed(t);
+  // O kernel solta a trava antes de encerrar o isolamento inteiro; um processo preso em disco demora a morrer.
+  const old = spawn('sleep', ['9876'], { env: world.env, stdio: 'ignore' });
+  recordStep(world.runPath(id, 'lock'), identify(old.pid!)!);
+  const before = world.story(id);
+  const refused = world.cli('resume', id);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /já tem um condutor ou passo vivo/);
+  assert.deepEqual(world.story(id), before);
+  old.kill('SIGKILL');
+  go(world);
+  assert.equal(world.cli('resume', id).code, 0);
+  assert.equal((await world.settled(id)).state, 'delivered');
+});
+
+test('26: o condutor anota o processo 1 do passo antes de o script começar', async (t) => {
+  const world = new World(t).write({
+    flow: flow('a', { a: script('a', { done: 'delivered' }) }),
+    scripts: { a: `reply({ verdict: 'done', summary: fs.readFileSync(input.run_dir + '/lock', 'utf8') });` },
+  });
+  const id = world.run();
+  await world.settled(id);
+  const seen = (world.events(id).at(-2) as { summary: string }).summary;
+  assert.match(seen, /^\{"pid":\d+,"born":"\d+"\}$/);
+  assert.equal(seen, fs.readFileSync(world.runPath(id, 'lock'), 'utf8'));
 });
 
 test('26: de várias retomadas ao mesmo tempo, só uma vale', async (t) => {

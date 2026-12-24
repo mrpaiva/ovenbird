@@ -1,13 +1,11 @@
 import fs from 'node:fs';
 import { Journal } from './journal.ts';
 import { declaredVerdicts, type Flow, own, timeoutSeconds } from './flow.ts';
+import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
 import { runScript } from './runner.ts';
 import { computeState, nextAction, type RunState } from './state.ts';
-import { readFlow, readProject, readTitle, type RunDir, runDir } from './store.ts';
-
-/** Descritor da trava, recebido já preso de quem iniciou o condutor. */
-const LOCK_FD = 3;
+import { readFlow, readProject, readTitle, type RunDir, runDir, syncRun } from './store.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -40,7 +38,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       cwd: run.flowDir,
       input: { v: 1, run: run.id, step: action.step, visit, interrupted, run_dir: run.dir, ticket, project, ...history(state) },
       logPath: run.log(started.seq, action.step),
-      lockFd: LOCK_FD,
+      lockPath: run.lock,
       timeoutSeconds: timeoutSeconds(step),
       isCancelled: () => fs.existsSync(run.cancel),
     });
@@ -61,6 +59,8 @@ function history(state: RunState) {
 
 const run = runDir(process.argv[2]!);
 const flow = readFlow(run);
+// Fica aqui, e não no `run`, porque com muitos arquivos copiados o disco demora mais que os 2 s do início.
+syncRun(run);
 const journal = new Journal(run.events);
 await conduct(run, flow, journal);
 

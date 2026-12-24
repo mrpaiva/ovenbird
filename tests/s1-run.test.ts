@@ -17,6 +17,18 @@ test('1: run imprime o identificador em até 2 s', async (t) => {
   assert.equal(world.status(result.out.trim()).state, 'running');
 });
 
+test('1: run também cabe em 2 s com uma pasta de 10 mil arquivos', (t) => {
+  const world = new World(t).write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
+  for (let dir = 0; dir < 10; dir++) {
+    fs.mkdirSync(world.path('flow', `d${dir}`));
+    for (let file = 0; file < 1000; file++) fs.writeFileSync(world.path('flow', `d${dir}`, `f${file}`), 'x'.repeat(100));
+  }
+  const start = performance.now();
+  const id = world.run();
+  assert.ok(performance.now() - start < 2000, `${performance.now() - start} ms`);
+  assert.equal(fs.readdirSync(world.runPath(id, 'flow', 'd9')).length, 1000);
+});
+
 test('1: a execução continua depois que o terminal fecha', async (t) => {
   const world = new World(t).write({ flow: single(), scripts: { a: `await sleep(1000); reply({ verdict: 'done' });` } });
   // `script` abre um terminal de verdade; ao sair, o terminal deixa de existir e o kernel manda SIGHUP.
@@ -143,6 +155,14 @@ test('5: comando que não existe é falha do bwrap e vira step_broken', async (t
   assert.match(fs.readFileSync(world.runPath(id, 'logs', '2-a.log'), 'utf8'), /bwrap.*nao-existe-mesmo/);
 });
 
+test('5: sem o bwrap na máquina, o passo vira step_broken', async (t) => {
+  const world = new World(t).write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
+  world.onlyPrograms('node', 'sh', 'flock', 'notify-send');
+  const status = await world.settled(world.run());
+  assert.equal(status.reason, 'step_broken');
+  assert.match(status.detail, /bwrap/);
+});
+
 test('6: nenhum processo do passo sobrevive, nem os destacados', async (t) => {
   const world = new World(t).write({
     flow: flow('a', { a: script('a', { done: 'b' }), b: script('b', { done: 'delivered' }) }),
@@ -159,6 +179,30 @@ test('6: nenhum processo do passo sobrevive, nem os destacados', async (t) => {
   await until(() => world.story(id).includes('step_finished a done'));
   assert.deepEqual(world.processes('sleep 9871'), []);
   assert.equal(world.status(id).state, 'running');
+});
+
+test('6: processo do passo preso gravando em disco demora a morrer, e o passo seguinte espera', async (t) => {
+  const world = new World(t).write({
+    flow: flow('a', { a: script('a', { done: 'b' }), b: script('b', { done: 'delivered' }) }),
+    scripts: {
+      a: `spawn('setsid', ['node', 'steps/disk.mjs', 'preso-no-disco'], { detached: true, stdio: 'ignore' }).unref();
+          while (!fs.existsSync(home + '/ready')) await sleep(5);
+          reply({ verdict: 'done' }); process.exit();`,
+      b: `reply({ verdict: 'done' });`,
+    },
+  });
+  fs.writeFileSync(world.path('flow/steps/disk.mjs'), `
+    import fs from 'node:fs';
+    const fd = fs.openSync(process.env.HOME + '/big', 'w');
+    const block = Buffer.alloc(256 * 1024 * 1024, 1);
+    fs.writeSync(fd, block, 0, block.length, 0);
+    fs.writeFileSync(process.env.HOME + '/ready', '');
+    for (;;) { fs.fsyncSync(fd); fs.writeSync(fd, block, 0, block.length, 0); }
+  `);
+  const id = world.run();
+  await until(() => world.seen('b').length === 1);
+  assert.deepEqual(world.processes('preso-no-disco'), []);
+  assert.equal((await world.settled(id)).state, 'delivered');
 });
 
 test('7: step_finished está em disco antes de o passo seguinte começar', async (t) => {
@@ -200,6 +244,26 @@ test('8: status mostra id, título, estado, passo e tempo, da mais recente para 
   ]);
   const lines = world.cli('status').out.split('\n');
   assert.match(lines[2]!, new RegExp(`^${ids[1]} +failed \\(invalid_verdict\\) +a +há \\d+ s +Segundo$`));
+});
+
+test('8, 30: status nunca tenta pegar a trava', async (t) => {
+  const world = new World(t).write({ flow: single(), scripts: { a: `await sleep(60000);` } });
+  const id = world.run();
+  fs.writeFileSync(world.path('bin/flock'), '#!/bin/sh\ntouch "$HOME/usou-flock"\nexit 1\n', { mode: 0o755 });
+  assert.equal(world.status(id).state, 'running');
+  assert.equal(world.cli('status').code, 0);
+  assert.equal(fs.existsSync(world.path('usou-flock')), false);
+});
+
+test('8: uma execução com arquivos estragados não esconde as outras', async (t) => {
+  const world = new World(t).write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
+  const [good, bad] = [world.run(), world.run()];
+  await world.settled(good);
+  for (const content of ['null', '{', '{}']) {
+    fs.writeFileSync(world.runPath(bad, 'project.json'), content);
+    const rows = JSON.parse(world.cli('status', '--json').out);
+    assert.deepEqual(new Map(rows.map((r: any) => [r.id, r.state])), new Map([[good, 'delivered'], [bad, 'failed']]));
+  }
 });
 
 test('argumentos errados saem com 2 e execução inexistente com 1', (t) => {

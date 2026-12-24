@@ -23,5 +23,5 @@ export function notify(title: string, reason: string, urgent: boolean): void {
   // O corpo do aviso aceita marcação, então o texto que veio do fluxo ou do script é escapado.
   const body = oneLine(reason).slice(0, 500).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const args = ['--app-name=Ovenbird', `--urgency=${urgent ? 'critical' : 'normal'}`, '--', title, body];
-  spawnSync('notify-send', args, { stdio: 'ignore', timeout: 5000, killSignal: 'SIGKILL' });
+  spawnSync('notify-send', args, { stdio: 'ignore', timeout: 2000, killSignal: 'SIGKILL' });
 }

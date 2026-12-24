@@ -46,6 +46,18 @@ export class World {
     return path.join(this.home, ...parts);
   }
 
+  /** Deixa só estes programas ao alcance, como numa máquina em que falta algum. */
+  onlyPrograms(...names: string[]): void {
+    const dir = this.path('only');
+    fs.mkdirSync(dir);
+    for (const name of names) {
+      const found = this.env.PATH!.split(':').map((p) => path.join(p, name)).find((file) => fs.existsSync(file));
+      if (found === undefined) throw new Error(`não achei ${name} no PATH`);
+      fs.symlinkSync(found, path.join(dir, name));
+    }
+    this.env.PATH = dir;
+  }
+
   write({ flow, scripts = {}, ticket = '# Um ticket\n', project = {} }: Written): this {
     fs.mkdirSync(this.path('flow', 'steps'), { recursive: true });
     if (flow) fs.writeFileSync(this.path('flow', 'flow.json'), JSON.stringify(flow));
