@@ -18,10 +18,13 @@ export function reasonToNotify(flow: Flow, state: RunState): string | undefined 
   }
 }
 
-/** Avisar é cortesia: se falhar ou travar, a execução segue como estava. */
-export function notify(title: string, reason: string, urgent: boolean): void {
+/**
+ * Avisar é cortesia: se falhar ou travar, a execução segue como estava.
+ * Todo aviso é `critical`: um `normal` passa sem ser visto atrás da pergunta que ainda está na tela.
+ */
+export function notify(title: string, reason: string): void {
   // O corpo do aviso aceita marcação, então o texto que veio do fluxo ou do script é escapado.
   const body = oneLine(reason).slice(0, 500).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const args = ['--app-name=Ovenbird', `--urgency=${urgent ? 'critical' : 'normal'}`, '--', title, body];
+  const args = ['--app-name=Ovenbird', '--urgency=critical', '--', title, body];
   spawnSync('notify-send', args, { stdio: 'ignore', timeout: 2000, killSignal: 'SIGKILL' });
 }

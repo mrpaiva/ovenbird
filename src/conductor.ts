@@ -68,4 +68,4 @@ await conduct(run, flow, journal);
 fs.closeSync(LOCK_FD);
 const state = computeState(flow, journal.events);
 const reason = reasonToNotify(flow, state);
-if (reason !== undefined) notify(readTitle(run), reason, state.status !== 'delivered');
+if (reason !== undefined) notify(readTitle(run), reason);

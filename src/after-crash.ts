@@ -14,4 +14,4 @@ for (let i = 0; i < 40 && view.state?.status === 'running'; i++) {
   view = viewRun(run);
 }
 const reason = view.flow && view.state && reasonToNotify(view.flow, view.state);
-if (reason !== undefined) notify(view.title, reason, view.state?.status !== 'delivered');
+if (reason !== undefined) notify(view.title, reason);

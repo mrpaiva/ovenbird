@@ -26,7 +26,7 @@ Resultado de 2026-12-24, com Node 24.24.0, bubblewrap 0.9.0 e util-linux 2.39.3,
 | 20 | espera sem prazo | passou | 1 em `s4-person.test.ts`, como "pergunta feita há 30 dias continua em waiting e ainda aceita resposta" |
 | 21 | `answer` continua e entrega a resposta | passou | 3 em `s4-person.test.ts`, como "answer grava o texto, segue o destino e entrega a resposta aos passos seguintes" |
 | 22 | resposta recusada não grava | passou | 4 em `s4-person.test.ts`, como "resposta não declarada sai com 1, lista as possíveis e não grava" |
-| 23 | notificação | passou com um `notify-send` de teste; o aviso na tela **não foi executado** | 6 em `s4-person.test.ts`, como "waiting, failed e delivered avisam com o título e o motivo" |
+| 23 | notificação | passou com um `notify-send` de teste e, para `waiting` e `delivered`, na tela de um Ubuntu | 6 em `s4-person.test.ts`, como "waiting, failed e delivered avisam com o título e o motivo" |
 | 24 | `interrupted` sem gravar | passou | 3 em `crash-window.test.ts`, `s5-resume.test.ts`, como "vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e resume funciona" |
 | 25 | linha incompleta e registro ilegível | passou | 7 em `journal.test.ts`, `s5-resume.test.ts`, como "a última linha incompleta é separada do que é íntegro" |
 | 26 | nunca dois condutores nem dois passos | passou | 9 em `crash-window.test.ts`, `s5-resume.test.ts`, como "condutor morto enquanto o bwrap começa não deixa processo nem trava" |
@@ -39,7 +39,7 @@ Resultado de 2026-12-24, com Node 24.24.0, bubblewrap 0.9.0 e util-linux 2.39.3,
 
 ## O que não deu para testar
 
-- **Aviso na área de trabalho (23).** A máquina da nuvem não tem área de trabalho. Os testes conferem que o `notify-send` é chamado uma vez, com o título do ticket e o motivo, e que falhar ou travar não muda nada. Falta ver o aviso aparecer.
+- **Aviso de `failed` na tela (23).** Os de `waiting` e `delivered` foram vistos num Ubuntu. O de `failed` só foi conferido com um `notify-send` de teste.
 - **Versões mais novas.** A spec foi verificada com bubblewrap 0.11.1 e util-linux 2.41.3. Os mesmos comportamentos foram conferidos aqui, mas em versões mais antigas.
 - **Projeto em NTFS.** O estado foi testado em ext4. Ler o fluxo a partir de um disco NTFS não foi testado.
 - **Queda de energia e reinício da máquina.** Só foram simuladas mortes de processo.
