@@ -88,6 +88,10 @@ export function readFlow(run: RunDir): Flow {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Flow;
 }
 
+export function readTitle(run: RunDir): string {
+  return ticketTitle(fs.readFileSync(run.ticket, 'utf8'));
+}
+
 export function ticketTitle(ticket: string): string {
   const lines = ticket.split('\n').map((line) => line.trim()).filter((line) => line !== '');
   const line = lines.find((l) => /^#+\s+\S/.test(l)) ?? lines[0] ?? '';
@@ -97,6 +101,7 @@ export function ticketTitle(ticket: string): string {
 export type RunView = {
   run: RunDir;
   title: string;
+  flow?: Flow;
   /** Ausente quando os arquivos da execução não podem ser lidos. */
   state?: RunState;
   problem?: string;
@@ -106,8 +111,9 @@ export type RunView = {
 export function viewRun(run: RunDir): RunView {
   let title = '';
   try {
-    title = ticketTitle(fs.readFileSync(run.ticket, 'utf8'));
-    return { run, title, state: currentState(run) };
+    title = readTitle(run);
+    const flow = readFlow(run);
+    return { run, title, flow, state: currentState(run, flow) };
   } catch (error) {
     if (error instanceof UnreadableJournal || error instanceof SyntaxError || 'code' in (error as object)) {
       return { run, title, problem: (error as Error).message };
@@ -120,8 +126,7 @@ export function viewRun(run: RunDir): RunView {
  * Uma execução `running` sem dono da trava foi interrompida. Como a leitura dos eventos e a da trava
  * são dois instantes, só vale quando nada mudou entre duas leituras seguidas.
  */
-function currentState(run: RunDir): RunState {
-  const flow = readFlow(run);
+function currentState(run: RunDir, flow: Flow): RunState {
   let lastSeq = -1;
   for (;;) {
     const locked = isLocked(run.lock);

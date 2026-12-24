@@ -1,5 +1,5 @@
 import { oneLine } from './errors.ts';
-import { isTerminal } from './flow.ts';
+import { declaredVerdicts, isTerminal, own } from './flow.ts';
 import type { RunState } from './state.ts';
 import type { RunView } from './store.ts';
 
@@ -13,6 +13,27 @@ type Row = {
   last_event_at: string | null;
   idle_seconds: number | null;
 };
+
+type Details = Row & {
+  question?: string;
+  options?: string[];
+  previous?: RunState['previous'];
+  log?: string;
+};
+
+function toDetails(view: RunView): Details {
+  const row = toRow(view);
+  const { run, flow, state } = view;
+  if (flow === undefined || state === undefined) return row;
+  const step = own(flow.steps, state.current);
+  if (state.status === 'waiting' && step?.kind === 'person') {
+    return { ...row, question: step.question, options: declaredVerdicts(step), previous: state.previous };
+  }
+  if (state.status === 'failed' && state.started && state.startedSeq !== undefined) {
+    return { ...row, log: run.log(state.startedSeq, state.current) };
+  }
+  return row;
+}
 
 function toRow({ run, title, state, problem }: RunView): Row {
   if (state === undefined) {
@@ -57,7 +78,7 @@ export function printRuns(views: RunView[], json: boolean): void {
 }
 
 export function printRun(view: RunView, json: boolean): void {
-  const row = toRow(view);
+  const row = toDetails(view);
   if (json) {
     console.log(JSON.stringify(row, null, 2));
     return;
@@ -68,6 +89,15 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.detail) console.log(`detalhe: ${oneLine(row.detail)}`);
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   console.log(`último evento: ${idleText(row)}`);
+  if (row.log) console.log(`log do passo: ${row.log}`);
+  if (row.question === undefined || row.options === undefined) return;
+  const { previous } = row;
+  const summary = oneLine(previous?.summary ?? '') || '(sem resumo)';
+  console.log('');
+  console.log(`pergunta: ${oneLine(row.question)}`);
+  console.log(`passo anterior: ${previous ? `${oneLine(previous.step)} (${oneLine(previous.verdict)}): ${summary}` : '(nenhum)'}`);
+  console.log(`respostas possíveis: ${row.options.map(oneLine).join(', ')}`);
+  console.log(`para responder: ovenbird answer ${row.id} <resposta> [texto]`);
 }
 
 function stateText(row: Row): string {

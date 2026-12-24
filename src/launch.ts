@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import type { RunDir } from './store.ts';
+import { readTitle, type RunDir } from './store.ts';
 
 const here = import.meta.dirname;
 
@@ -8,7 +8,11 @@ const here = import.meta.dirname;
 export function launchConductor(run: RunDir, lockFd: number): void {
   const child = spawn(
     'sh',
-    [path.join(here, 'watch.sh'), process.execPath, path.join(here, 'conductor.ts'), run.dir],
+    [
+      path.join(here, 'watch.sh'),
+      readTitle(run), 'parou: o condutor morreu no meio do trabalho (interrupted)',
+      process.execPath, path.join(here, 'conductor.ts'), run.dir,
+    ],
     { cwd: run.dir, detached: true, stdio: ['ignore', 'ignore', 'ignore', lockFd] },
   );
   if (child.pid === undefined) throw new Error('não consegui iniciar o condutor');

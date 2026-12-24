@@ -1,0 +1,27 @@
+import { spawnSync } from 'node:child_process';
+import { oneLine } from './errors.ts';
+import { type Flow, own } from './flow.ts';
+import type { RunState } from './state.ts';
+
+/** O motivo a avisar para o estado em que o condutor parou, se ele merece um aviso. */
+export function reasonToNotify(flow: Flow, state: RunState): string | undefined {
+  const step = own(flow.steps, state.current);
+  switch (state.status) {
+    case 'waiting':
+      return `espera sua resposta: ${step?.kind === 'person' ? step.question : ''}`;
+    case 'failed':
+      return `parou no passo ${state.current} (${state.reason}): ${state.detail}`;
+    case 'delivered':
+      return 'terminou (delivered)';
+    default:
+      return undefined;
+  }
+}
+
+/** Avisar é cortesia: se falhar ou travar, a execução segue como estava. */
+export function notify(title: string, reason: string, urgent: boolean): void {
+  // O corpo do aviso aceita marcação, então o texto que veio do fluxo ou do script é escapado.
+  const body = oneLine(reason).slice(0, 500).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const args = ['--app-name=Ovenbird', `--urgency=${urgent ? 'critical' : 'normal'}`, '--', title, body];
+  spawnSync('notify-send', args, { stdio: 'ignore', timeout: 5000, killSignal: 'SIGKILL' });
+}

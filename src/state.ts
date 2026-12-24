@@ -20,6 +20,8 @@ export type RunState = {
   results: Map<string, Result>;
   previous: Result | null;
   answers: Answer[];
+  /** `seq` do último início de passo: dá nome ao log dele. */
+  startedSeq?: number;
   lastSeq: number;
   lastAt: string;
 };
@@ -60,6 +62,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'step_started':
       if (!state.started) state.visits.set(event.step, visitsOf(state, event.step) + 1);
       state.started = true;
+      state.startedSeq = event.seq;
       return;
     case 'step_finished': {
       finish(state, {

@@ -1,15 +1,15 @@
 import fs from 'node:fs';
 import { Journal } from './journal.ts';
-import { declaredVerdicts, own } from './flow.ts';
+import { declaredVerdicts, type Flow, own } from './flow.ts';
+import { notify, reasonToNotify } from './notify.ts';
 import { runScript } from './runner.ts';
 import { computeState, nextAction, type RunState } from './state.ts';
-import { readFlow, readProject, type RunDir, runDir } from './store.ts';
+import { readFlow, readProject, readTitle, type RunDir, runDir } from './store.ts';
 
 /** Descritor da trava, recebido já preso de quem iniciou o condutor. */
 const LOCK_FD = 3;
 
-async function conduct(run: RunDir, journal: Journal): Promise<void> {
-  const flow = readFlow(run);
+async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
   const ticket = fs.readFileSync(run.ticket, 'utf8');
 
@@ -23,9 +23,11 @@ async function conduct(run: RunDir, journal: Journal): Promise<void> {
       return;
     }
     const step = own(flow.steps, action.step)!;
-    if (action.do === 'ask' || step.kind !== 'script') {
-      throw new Error(`o condutor ainda não executa passos ${step.kind}`);
+    if (step.kind === 'person') {
+      journal.append({ type: 'asked', step: action.step, question: step.question, options: declaredVerdicts(step) });
+      return;
     }
+    if (action.do !== 'run' || step.kind !== 'script') throw new Error(`passo ${step.kind} não é executado aqui`);
     const { visit, interrupted } = action;
     const started = journal.append({ type: 'step_started', step: action.step, visit, interrupted });
     const outcome = await runScript({
@@ -52,4 +54,12 @@ function history(state: RunState) {
 }
 
 const run = runDir(process.argv[2]!);
-await conduct(run, new Journal(run.events));
+const flow = readFlow(run);
+const journal = new Journal(run.events);
+await conduct(run, flow, journal);
+
+// Solta a trava antes de avisar: quem responder na hora não pode esbarrar num condutor que já parou.
+fs.closeSync(LOCK_FD);
+const state = computeState(flow, journal.events);
+const reason = reasonToNotify(flow, state);
+if (reason !== undefined) notify(readTitle(run), reason, state.status !== 'delivered');
