@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { Journal } from './journal.ts';
-import { own } from './flow.ts';
+import { declaredVerdicts, own } from './flow.ts';
 import { runScript } from './runner.ts';
 import { computeState, nextAction, type RunState } from './state.ts';
 import { readFlow, readProject, type RunDir, runDir } from './store.ts';
@@ -30,7 +30,7 @@ async function conduct(run: RunDir, journal: Journal): Promise<void> {
     const started = journal.append({ type: 'step_started', step: action.step, visit, interrupted });
     const outcome = await runScript({
       command: step.command,
-      declared: Object.keys(step.next).filter((verdict) => verdict !== 'exhausted' && verdict !== 'repeated'),
+      declared: declaredVerdicts(step),
       cwd: run.flowDir,
       input: { v: 1, run: run.id, step: action.step, visit, interrupted, run_dir: run.dir, ticket, project, ...history(state) },
       logPath: run.log(started.seq, action.step),

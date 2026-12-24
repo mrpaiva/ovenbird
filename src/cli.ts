@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import path from 'node:path';
-import type { Flow, Project } from './flow.ts';
+import { BadUsage, Refused } from './errors.ts';
+import { copyFlow, loadFlow, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireLock } from './lock.ts';
@@ -9,19 +9,19 @@ import { printRun, printRuns } from './report.ts';
 import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
 
 const USAGE = `uso:
+  ovenbird check <fluxo.json>
   ovenbird run <projeto.json> <ticket.md>
   ovenbird status [execução] [--json]`;
-
-/** O pedido foi entendido e recusado: saída 1. */
-class Refused extends Error {}
-/** Os argumentos estão errados: saída 2. */
-class BadUsage extends Error {}
 
 function main(args: string[]): void {
   const [command, ...rest] = args;
   switch (command) {
-    case 'run':
-      return run(...exactly(rest, 2));
+    case 'check':
+      return check(exactly(rest, 1)[0]!);
+    case 'run': {
+      const [project, ticket] = exactly(rest, 2);
+      return run(project!, ticket!);
+    }
     case 'status':
       return status(rest);
     case 'help':
@@ -34,26 +34,27 @@ function main(args: string[]): void {
   }
 }
 
-function exactly(args: string[], count: number): [string, string] {
-  if (args.length !== count) throw new BadUsage(`esperava ${count} argumentos e recebi ${args.length}`);
-  return args as [string, string];
+function exactly(args: string[], count: number): string[] {
+  if (args.length !== count) throw new BadUsage(`esperava ${count} argumento(s) e recebi ${args.length}`);
+  return args;
+}
+
+function check(flowPath: string): void {
+  loadFlow(flowPath);
+  console.log('válido');
 }
 
 function run(projectPath: string, ticketPath: string): void {
-  const base = path.dirname(path.resolve(projectPath));
-  const given = JSON.parse(fs.readFileSync(projectPath, 'utf8')) as Project;
-  const project = { ...given, repository: path.resolve(base, given.repository), flow: path.resolve(base, given.flow) };
-  const flow = JSON.parse(fs.readFileSync(project.flow, 'utf8')) as Flow;
-
+  const request = loadRequest(projectPath, ticketPath);
   const draft = draftRun();
   let started: RunDir;
   let lock: number;
   try {
-    fs.cpSync(path.dirname(project.flow), draft.flowDir, { recursive: true });
-    fs.writeFileSync(draft.project, JSON.stringify(project, null, 2) + '\n');
-    fs.copyFileSync(ticketPath, draft.ticket);
+    copyFlow(request, draft.flowDir);
+    fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');
+    fs.writeFileSync(draft.ticket, request.ticket);
     lock = acquireLock(draft.lock)!;
-    new Journal(draft.events).append({ type: 'run_created', project: project.name, flow: flow.flow });
+    new Journal(draft.events).append({ type: 'run_created', project: request.project.name, flow: request.flow.flow });
     started = publishRun(draft);
   } catch (error) {
     fs.rmSync(draft.dir, { recursive: true, force: true });

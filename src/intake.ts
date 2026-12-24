@@ -1,0 +1,100 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { oneLine, Refused } from './errors.ts';
+import { checkFlow, checkProject, type Flow, type Project } from './flow.ts';
+
+const MAX_FLOW_BYTES = 10 * 1024 * 1024;
+
+type FlowFiles = { dirs: string[]; files: string[] };
+export type Request = { project: Project; flow: Flow; flowText: string; flowFiles: FlowFiles; ticket: string };
+
+export function loadFlow(flowPath: string): { flow: Flow; text: string } {
+  const text = readText(flowPath, 'o fluxo');
+  const flow = parse(text, `o fluxo ${flowPath}`);
+  const errors = checkFlow(flow);
+  if (errors.length > 0) throw new Refused(...errors);
+  return { flow: flow as Flow, text };
+}
+
+/** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
+export function loadRequest(projectPath: string, ticketPath: string): Request {
+  const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
+  const errors = checkProject(given);
+  if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
+
+  // A cópia guardada na execução já não sabe de que pasta partia o caminho relativo.
+  const base = path.dirname(path.resolve(projectPath));
+  const project = { ...(given as Project) };
+  project.repository = path.resolve(base, project.repository);
+  project.flow = path.resolve(base, project.flow);
+  if (!fs.statSync(project.repository, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Refused(`projeto: repository não é uma pasta que existe: ${project.repository}`);
+  }
+
+  const { flow, text: flowText } = loadFlow(project.flow);
+  const agents = Object.entries(flow.steps).filter(([, step]) => step.kind === 'agent');
+  if (agents.length > 0) {
+    throw new Refused(...agents.map(([name]) => `passo ${oneLine(name)}: passos agent ainda não são executados`));
+  }
+
+  const ticket = readText(ticketPath, 'o ticket');
+  if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
+  return { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket };
+}
+
+/** Copia a pasta do fluxo. O arquivo do fluxo sai do texto já conferido, não de uma nova leitura. */
+export function copyFlow({ project, flowText, flowFiles }: Request, target: string): void {
+  const source = path.dirname(project.flow);
+  for (const dir of flowFiles.dirs) fs.mkdirSync(path.join(target, dir), { recursive: true });
+  for (const file of flowFiles.files) fs.copyFileSync(path.join(source, file), path.join(target, file));
+  const copy = path.join(target, path.basename(project.flow));
+  fs.rmSync(copy, { force: true });
+  fs.writeFileSync(copy, flowText);
+}
+
+/**
+ * Lista a pasta seguindo links, para a cópia não depender de nada que fique fora dela.
+ * Para assim que passa do limite, porque a pasta errada pode ser enorme.
+ */
+function listFlowFiles(root: string): FlowFiles {
+  const found: FlowFiles = { dirs: [], files: [] };
+  let bytes = 0;
+  const walk = (dir: string, parents: string[]): void => {
+    const real = fs.realpathSync(path.join(root, dir));
+    if (parents.includes(real)) throw new Refused(`a pasta do fluxo tem um link em círculo: ${dir}`);
+    found.dirs.push(dir);
+    for (const name of fs.readdirSync(path.join(root, dir))) {
+      const relative = path.join(dir, name);
+      const stat = fs.statSync(path.join(root, relative), { throwIfNoEntry: false });
+      if (stat === undefined) throw new Refused(`a pasta do fluxo tem um link quebrado: ${relative}`);
+      if (stat.isDirectory()) {
+        walk(relative, [...parents, real]);
+        continue;
+      }
+      if (!stat.isFile()) throw new Refused(`a pasta do fluxo tem algo que não é arquivo nem pasta: ${relative}`);
+      bytes += stat.size;
+      if (bytes > MAX_FLOW_BYTES) throw new Refused(`a pasta do fluxo passa de 10 MiB: ${root}`);
+      found.files.push(relative);
+    }
+  };
+  walk('', []);
+  return found;
+}
+
+function readText(file: string, what: string): string {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    const why = { ENOENT: 'não existe', EISDIR: 'é uma pasta', EACCES: 'sem permissão de leitura' }[code ?? ''];
+    throw new Refused(`não consegui ler ${what}: ${file} ${why ?? code}`);
+  }
+}
+
+function parse(text: string, what: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Refused(`${what} não é um JSON válido: ${oneLine((error as Error).message)}`);
+  }
+}

@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { oneLine } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import { isLocked } from './lock.ts';
 import { parseJournal, UnreadableJournal } from './journal.ts';
@@ -91,11 +92,6 @@ export function ticketTitle(ticket: string): string {
   const lines = ticket.split('\n').map((line) => line.trim()).filter((line) => line !== '');
   const line = lines.find((l) => /^#+\s+\S/.test(l)) ?? lines[0] ?? '';
   return oneLine(line.replace(/^#+\s+/, '')).slice(0, 200);
-}
-
-/** Texto que veio de fora não pode trazer quebra de linha nem sequência de controle ao terminal. */
-export function oneLine(text: string): string {
-  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
 }
 
 export type RunView = {

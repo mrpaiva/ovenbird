@@ -1,6 +1,7 @@
+import { oneLine } from './errors.ts';
 import { isTerminal } from './flow.ts';
 import type { RunState } from './state.ts';
-import { oneLine, type RunView } from './store.ts';
+import type { RunView } from './store.ts';
 
 type Row = {
   id: string;
