@@ -2,6 +2,7 @@
   "name": "ovenbird",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Conduz um processo descrito em arquivo, passo a passo, e para quando precisa de uma pessoa",
   "type": "module",
   "bin": {
