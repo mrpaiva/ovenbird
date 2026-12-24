@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 
 type Base = { v: 1; seq: number; at: string; discarded?: string };
+/** Uma versão do ticket: a cópia guardada, o resumo do texto e onde cada nome citado foi achado. */
+export type TicketVersion = { version: number; sha256: string; found: Record<string, string> };
 export type EventBody =
-  | { type: 'run_created'; project: string; flow: string }
+  | { type: 'run_created'; project: string; flow: string; ticket?: TicketVersion & { source: string } }
   | { type: 'step_started'; step: string; visit: number; interrupted: boolean }
   | { type: 'step_finished'; step: string; verdict: string; failure?: string; summary?: string; data?: unknown }
   | { type: 'asked'; step: string; question: string; options: string[] }
-  | { type: 'answered'; step: string; verdict: string; text: string }
+  | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion }
   | { type: 'failed'; step: string; reason: string; detail: string }
   | { type: 'resumed'; step: string; reason: string }
   | { type: 'ended'; state: 'delivered' | 'cancelled' };

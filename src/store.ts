@@ -7,6 +7,7 @@ import type { Flow, Project } from './flow.ts';
 import { isConducted } from './lock.ts';
 import { parseJournal } from './journal.ts';
 import { computeState, type RunState } from './state.ts';
+import { readIfThere } from './versions.ts';
 
 const ID = /^[a-z0-9]{6}$/;
 
@@ -20,6 +21,8 @@ export function runDir(dir: string) {
     flowDir: path.join(dir, 'flow'),
     project: path.join(dir, 'project.json'),
     ticket: path.join(dir, 'ticket.md'),
+    /** A versão 1 é o próprio `ticket.md`, como em toda execução; as seguintes têm arquivo próprio. */
+    ticketVersion: (version: number) => path.join(dir, version === 1 ? 'ticket.md' : `ticket-${version}.md`),
     events: path.join(dir, 'events.jsonl'),
     lock: path.join(dir, 'lock'),
     /** Pedido de cancelamento: existe quando alguém pediu e o condutor precisa atender. */
@@ -91,8 +94,15 @@ export function readFlow(run: RunDir): Flow {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Flow;
 }
 
-export function readTitle(run: RunDir): string {
-  return ticketTitle(fs.readFileSync(run.ticket, 'utf8'));
+/** Título da versão atual do ticket. Sem a cópia dela, vale o da primeira: serve para reconhecer a execução. */
+export function currentTitle(run: RunDir, { ticket }: RunState): string {
+  if (ticket === undefined) return ticketTitle(fs.readFileSync(run.ticket, 'utf8'));
+  return titleIfThere(run.ticketVersion(ticket.version)) ?? titleIfThere(run.ticket) ?? '(ticket sem cópia)';
+}
+
+function titleIfThere(file: string): string | undefined {
+  const text = readIfThere(file);
+  return text === undefined ? undefined : ticketTitle(text);
 }
 
 export function ticketTitle(ticket: string): string {
@@ -114,9 +124,10 @@ export type RunView = {
 export function viewRun(run: RunDir): RunView {
   let title = '';
   try {
-    title = readTitle(run);
+    title = titleIfThere(run.ticket) ?? '';
     const flow = readFlow(run);
-    return { run, title, flow, state: currentState(() => isConducted(run.lock), () => readState(run, flow)) };
+    const state = currentState(() => isConducted(run.lock), () => readState(run, flow));
+    return { run, title: currentTitle(run, state), flow, state };
   } catch (error) {
     // Uma execução com arquivos estragados não pode esconder as outras do `status`.
     return { run, title, problem: (error as Error).message };

@@ -4,12 +4,19 @@ import { declaredVerdicts, type Flow, own, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
 import { runScript } from './runner.ts';
-import { computeState, nextAction, type RunState } from './state.ts';
-import { readFlow, readProject, readTitle, type RunDir, runDir, syncRun } from './store.ts';
+import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
+import { currentTitle, readFlow, readProject, type RunDir, runDir, syncRun } from './store.ts';
+import { type Ticket, readTicket } from './ticket.ts';
+import { copyProblem, readCopy } from './versions.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
-  const ticket = fs.readFileSync(run.ticket, 'utf8');
+  const given = readGiven(run, computeState(flow, journal.events).ticket);
+  if (given.problem !== undefined) {
+    const { current } = computeState(flow, journal.events);
+    journal.append({ type: 'failed', step: current, reason: 'ticket_altered', detail: given.problem });
+    return;
+  }
 
   for (;;) {
     const state = computeState(flow, journal.events);
@@ -30,13 +37,14 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       return;
     }
     if (action.do !== 'run' || step.kind !== 'script') throw new Error(`passo ${step.kind} não é executado aqui`);
+    if (state.ticket?.approved === false) throw new Error(`o passo ${action.step} não pode rodar sem o ticket aprovado`);
     const { visit, interrupted } = action;
     const started = journal.append({ type: 'step_started', step: action.step, visit, interrupted });
     const outcome = await runScript({
       command: step.command,
       declared: declaredVerdicts(step),
       cwd: run.flowDir,
-      input: { v: 1, run: run.id, step: action.step, visit, interrupted, run_dir: run.dir, ticket, project, ...history(state) },
+      input: { v: 1, run: run.id, step: action.step, visit, interrupted, run_dir: run.dir, ...given.input, project, ...history(state) },
       logPath: run.log(started.seq, action.step),
       lockPath: run.lock,
       timeoutSeconds: timeoutSeconds(step),
@@ -48,6 +56,19 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       journal.append({ type: 'failed', step: action.step, reason: outcome.reason, detail: outcome.detail });
     }
   }
+}
+
+type Approved = Ticket & { version: number; path: string; found: Record<string, string> };
+type Given = { problem: string } | { problem?: undefined; input: { ticket: string; approved?: Approved } };
+
+/** O ticket que os passos recebem. Ele só muda com uma resposta, e nenhuma chega enquanto há condutor. */
+function readGiven(run: RunDir, ticket: TicketState | undefined): Given {
+  if (ticket === undefined) return { input: { ticket: fs.readFileSync(run.ticket, 'utf8') } };
+  const copy = readCopy(run, ticket);
+  if (copy.state !== 'ok') return { problem: copyProblem(run, ticket, copy)! };
+  const { version, found } = ticket;
+  const approved = { version, path: run.ticketVersion(version), ...readTicket(copy.text).ticket, found };
+  return { input: { ticket: copy.text, approved } };
 }
 
 function history(state: RunState) {
@@ -68,4 +89,4 @@ await conduct(run, flow, journal);
 fs.closeSync(LOCK_FD);
 const state = computeState(flow, journal.events);
 const reason = reasonToNotify(flow, state);
-if (reason !== undefined) notify(readTitle(run), reason);
+if (reason !== undefined) notify(currentTitle(run, state), reason);

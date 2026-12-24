@@ -1,8 +1,17 @@
-import { type Flow, isTerminal, own, type Terminal } from './flow.ts';
-import { type RunEvent, UnreadableJournal } from './journal.ts';
+import { APPROVED, type Flow, isApproval, isTerminal, own, type Terminal } from './flow.ts';
+import { type RunEvent, type TicketVersion, UnreadableJournal } from './journal.ts';
 
 export type Result = { step: string; verdict: string; summary: string; data: unknown; failure?: string };
 export type Answer = { step: string; verdict: string; text: string; at: string };
+
+/** A versão atual do ticket. Só existe em fluxo com passo de aprovação. */
+export type TicketState = TicketVersion & {
+  /** Arquivo original, de onde o ticket foi lido. */
+  source: string;
+  approved: boolean;
+  /** Última versão aprovada, que pode ser uma anterior à atual. */
+  lastApproved?: number;
+};
 
 export type RunState = {
   status: 'running' | 'waiting' | 'failed' | Terminal;
@@ -20,6 +29,7 @@ export type RunState = {
   results: Map<string, Result>;
   previous: Result | null;
   answers: Answer[];
+  ticket?: TicketState;
   /** `seq` do último início de passo: dá nome ao log dele. */
   startedSeq?: number;
   lastSeq: number;
@@ -58,6 +68,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
 function apply(flow: Flow, state: RunState, event: RunEvent): void {
   switch (event.type) {
     case 'run_created':
+      if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       return;
     case 'step_started':
       if (!state.started) state.visits.set(event.step, visitsOf(state, event.step) + 1);
@@ -82,6 +93,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'answered': {
       const { step, verdict, text, at } = event;
       state.status = 'running';
+      if (event.verdict === APPROVED && isApproval(flow.steps[step]!)) approve(state);
       state.answers.push({ step, verdict, text, at });
       finish(state, { step, verdict, summary: text, data: {} });
       grantExtraVisits(flow, state);
@@ -103,6 +115,12 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.status = event.state;
       return;
   }
+}
+
+function approve(state: RunState): void {
+  if (state.ticket === undefined) throw new UnreadableJournal('aprovação de um ticket sem versão gravada');
+  state.ticket.approved = true;
+  state.ticket.lastApproved = state.ticket.version;
 }
 
 function finish(state: RunState, result: Result): void {

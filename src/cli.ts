@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { BadUsage, oneLine, Refused } from './errors.ts';
-import { declaredVerdicts, type Flow, isTerminal, own } from './flow.ts';
+import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own } from './flow.ts';
 import { copyFlow, loadFlow, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
@@ -10,6 +10,7 @@ import { printRun, printRuns } from './report.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
+import { copyProblem, readCopy, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
   ovenbird check <fluxo.json>
@@ -66,11 +67,17 @@ function run(projectPath: string, ticketPath: string): void {
   let lock: number;
   try {
     lock = acquireLock(draft.lock)!;
+    if (request.version !== undefined) saveVersion(draft.ticketVersion(1), request.ticket);
     // Antes das cópias: gravar em disco depois delas esperaria também por todos os arquivos copiados.
-    new Journal(draft.events).append({ type: 'run_created', project: request.project.name, flow: request.flow.flow });
+    new Journal(draft.events).append({
+      type: 'run_created',
+      project: request.project.name,
+      flow: request.flow.flow,
+      ...(request.version === undefined ? {} : { ticket: request.version }),
+    });
     copyFlow(request, draft.flowDir);
     fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');
-    fs.writeFileSync(draft.ticket, request.ticket);
+    if (request.version === undefined) fs.writeFileSync(draft.ticket, request.ticket);
     started = publishRun(draft);
   } catch (error) {
     fs.rmSync(draft.dir, { recursive: true, force: true });
@@ -100,9 +107,17 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
     throw new Refused(`"${oneLine(verdict)}" não é uma resposta possível`, `respostas possíveis: ${options.map(oneLine).join(', ')}`);
   }
   const { lock, journal } = await takeOver(run, state);
+  if (isApproval(step) && verdict === APPROVED) checkApprovable(run, state);
   journal.append({ type: 'answered', step: state.current, verdict, text });
   relaunch(run, lock);
   console.log(`resposta gravada; a execução ${id} continua`);
+}
+
+/** Só se aprova a versão que está guardada, do jeito que foi conferida. */
+function checkApprovable(run: RunDir, { ticket }: RunState): void {
+  if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a aprovar`);
+  const problem = copyProblem(run, ticket, readCopy(run, ticket));
+  if (problem !== undefined) throw new Refused(`${problem}; restaure a cópia ou cancele a execução`);
 }
 
 async function resume(id: string): Promise<void> {

@@ -1,0 +1,283 @@
+import { oneLine } from './errors.ts';
+
+export type Criterion = { id: string; text: string };
+export type Case = {
+  id: string;
+  criterion: string;
+  level: string;
+  action: string;
+  expected: string;
+  /** Nomes internos de que o caso depende. Vazio quando ele só usa o que é público. */
+  uses: string[];
+  old_code?: 'fails';
+};
+export type DefinedName = { name: string; text: string };
+export type Ticket = { kind: string; criteria: Criterion[]; cases: Case[]; names: DefinedName[] };
+
+const KINDS = ['feature', 'defect'];
+const SECTIONS = ['criteria', 'cases', 'names'] as const;
+type Section = (typeof SECTIONS)[number];
+type Line = { number: number; text: string; heading?: { level: number; text: string } };
+
+/**
+ * Lê um ticket no formato do `plan.md` do TLC, com `**Kind**`, `## Cases` e `## Names`.
+ * Dentro das três seções, uma linha que não foi entendida é um erro, e nunca é ignorada:
+ * um critério perdido em silêncio chegaria à aprovação sem prova.
+ */
+export function readTicket(text: string): { ticket: Ticket; errors: string[] } {
+  const errors: string[] = [];
+  const lines = readLines(text, errors);
+  const sections = splitSections(lines, errors);
+  const kind = readKind(lines, errors);
+  if (!lines.some(({ heading }) => heading?.level === 1 && heading.text !== '')) {
+    errors.unshift('falta o título: uma linha que começa com "# "');
+  }
+
+  const criteria = readCriteria(sections.criteria ?? [], errors);
+  const cases = readCases(sections.cases ?? [], errors);
+  const names = readNames(sections.names ?? [], errors);
+  for (const [section, found] of [['criteria', criteria.length], ['cases', cases.length]] as const) {
+    if (sections[section] === undefined) errors.push(`falta a seção ${title(section)}`);
+    else if (found === 0) errors.push(`a seção ${title(section)} está vazia`);
+  }
+  return { ticket: { kind, criteria, cases, names }, errors };
+}
+
+function title(section: Section): string {
+  return `## ${section[0]!.toUpperCase()}${section.slice(1)}`;
+}
+
+/** Separa as linhas e acha os títulos. O que parece título dentro de um bloco de código não é um. */
+function readLines(text: string, errors: string[]): Line[] {
+  let fence: { mark: string; number: number } | undefined;
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).map((line, index): Line => {
+    const number = index + 1;
+    const mark = /^ {0,3}(`{3,}(?!.*`)|~{3,})/.exec(line)?.[1];
+    if (fence !== undefined) {
+      const closes = mark?.startsWith(fence.mark) && line.trim() === mark;
+      if (closes) fence = undefined;
+      return { number, text: line };
+    }
+    if (mark !== undefined) {
+      fence = { mark, number };
+      return { number, text: line };
+    }
+    const heading = /^ {0,3}(#{1,6})(?:\s+(.*))?$/.exec(line);
+    if (heading === null) return { number, text: line };
+    const content = (heading[2] ?? '').replace(/\s+#+\s*$/, '').trim();
+    return { number, text: line, heading: { level: heading[1]!.length, text: content } };
+  });
+  if (fence !== undefined) errors.push(`linha ${fence.number}: o bloco de código aberto aqui não foi fechado`);
+  return lines;
+}
+
+function splitSections(lines: Line[], errors: string[]): Partial<Record<Section, Line[]>> {
+  const found: Partial<Record<Section, Line[]>> = {};
+  let current: Line[] | undefined;
+  for (const line of lines) {
+    if (line.heading === undefined || line.heading.level > 2) {
+      current?.push(line);
+      continue;
+    }
+    current = undefined;
+    const name = line.heading.text.toLowerCase() as Section;
+    if (line.heading.level !== 2 || !SECTIONS.includes(name)) continue;
+    if (found[name] !== undefined) errors.push(`linha ${line.number}: a seção ${title(name)} aparece duas vezes`);
+    current = [];
+    found[name] ??= current;
+  }
+  return found;
+}
+
+function readKind(lines: Line[], errors: string[]): string {
+  const firstSection = lines.findIndex(({ heading }) => heading?.level === 2);
+  const header = firstSection === -1 ? lines : lines.slice(0, firstSection);
+  const found = header.flatMap(({ number, text }) => {
+    const value = /^\*\*Kind\*\*:(.*)$/.exec(text)?.[1];
+    return value === undefined ? [] : [{ number, value: value.trim() }];
+  });
+  const [first, second] = found;
+  if (first === undefined) {
+    errors.push('falta a linha **Kind**: feature, ou **Kind**: defect, antes da primeira seção');
+    return '';
+  }
+  if (second !== undefined) errors.push(`linha ${second.number}: **Kind** aparece duas vezes`);
+  if (!KINDS.includes(first.value)) {
+    errors.push(`linha ${first.number}: **Kind** precisa ser feature ou defect, e está "${oneLine(first.value)}"`);
+  }
+  return first.value;
+}
+
+/** Junta a primeira linha de um item com as recuadas que o continuam, sem o recuo que elas têm em comum. */
+function joinItem(first: string, rest: string[]): string {
+  const indents = rest.filter((line) => line.trim() !== '').map((line) => /^\s*/.exec(line)![0].length);
+  const indent = Math.min(...indents);
+  return [first, ...rest.map((line) => line.slice(indent))].join('\n').trim();
+}
+
+const NUMBERED = /^(\d+[a-z]?)\.\s+(\S.*)$/;
+
+function readCriteria(lines: Line[], errors: string[]): Criterion[] {
+  const items: { id: string; first: string; rest: string[] }[] = [];
+  let open: { rest: string[] } | undefined;
+  let glued = false;
+  for (const { number, text, heading } of lines) {
+    const refuse = (why: string): void => void errors.push(`linha ${number}: ${why}: ${oneLine(text).slice(0, 80)}`);
+    if (text.trim() === '') {
+      open?.rest.push('');
+      glued = false;
+      continue;
+    }
+    const numbered = NUMBERED.exec(text);
+    if (numbered !== null) {
+      const id = numbered[1]!;
+      if (items.some((item) => item.id === id)) refuse(`o critério ${id} aparece duas vezes`);
+      const item = { id, first: numbered[2]!, rest: [] };
+      items.push(item);
+      open = item;
+      glued = true;
+      continue;
+    }
+    if (/^\s/.test(text) && heading === undefined) {
+      if (/^\s+\d+[a-z]?[.)](\s|$)/i.test(text)) refuse('um critério não pode vir recuado');
+      else if (open !== undefined) open.rest.push(text);
+      else if (looksLikeItem(text)) refuse('não é um critério nem a continuação de um');
+      continue;
+    }
+    if (heading === undefined && glued) refuse('parece continuar o critério de cima: recue a linha, ou separe com uma linha em branco');
+    else if (looksLikeItem(text)) refuse('parece um critério, mas não segue o formato "<número>. <texto>"');
+    open = undefined;
+    glued = false;
+  }
+  return items.map(({ id, first, rest }) => ({ id, text: joinItem(first, rest) }));
+}
+
+function looksLikeItem(line: string): boolean {
+  return /^\s*(\d|[-*+](\s|$))/.test(line) || /\bSHALL\b/.test(line);
+}
+
+const FIELDS = ['criterion', 'level', 'action', 'expected', 'uses', 'old_code'];
+const REQUIRED = FIELDS.filter((field) => field !== 'old_code');
+const LEVELS = ['command', 'api', 'screen'];
+const FIELD_LINE = /^-\s+([A-Za-z_]+):(?:\s+(.*))?$/;
+
+type RawField = { number: number; first: string; rest: string[] };
+type RawCase = { id: string; number: number; fields: Map<string, RawField> };
+
+function readCases(lines: Line[], errors: string[]): Case[] {
+  const raw: RawCase[] = [];
+  let field: RawField | undefined;
+  for (const { number, text, heading } of lines) {
+    const refuse = (why: string): void => void errors.push(`linha ${number}: ${why}: ${oneLine(text).slice(0, 80)}`);
+    const current = raw.at(-1);
+    if (text.trim() === '') {
+      field?.rest.push('');
+      continue;
+    }
+    if (heading !== undefined) {
+      field = undefined;
+      if (heading.level !== 3 || !/^\S+$/.test(heading.text)) {
+        refuse('um caso começa com "### <identificador>", sem espaços');
+        // O que vem depois é deste caso, e não do anterior.
+        raw.push({ id: heading.text, number, fields: new Map() });
+        continue;
+      }
+      if (raw.some(({ id }) => id === heading.text)) refuse(`o caso ${heading.text} aparece duas vezes`);
+      raw.push({ id: heading.text, number, fields: new Map() });
+      continue;
+    }
+    if (/^\s/.test(text)) {
+      if (FIELDS.some((name) => new RegExp(`^\\s+[-*+]\\s+${name}:`).test(text))) refuse('um campo não pode vir recuado');
+      else if (field !== undefined) field.rest.push(text);
+      else refuse('linha recuada sem um campo acima');
+      continue;
+    }
+    const match = FIELD_LINE.exec(text);
+    if (match === null || current === undefined) {
+      field = undefined;
+      refuse(current === undefined ? 'linha antes do primeiro caso' : `caso ${oneLine(current.id)}: não segue o formato "- <campo>: <valor>"`);
+      continue;
+    }
+    const name = match[1]!;
+    field = { number, first: match[2] ?? '', rest: [] };
+    if (!FIELDS.includes(name)) refuse(`caso ${current.id}: campo desconhecido ${name}`);
+    else if (current.fields.has(name)) refuse(`caso ${current.id}: o campo ${name} aparece duas vezes`);
+    else current.fields.set(name, field);
+  }
+  return raw.map((item) => toCase(item, errors));
+}
+
+function toCase({ id, number, fields }: RawCase, errors: string[]): Case {
+  const value = (name: string): string => {
+    const field = fields.get(name);
+    return field === undefined ? '' : joinItem(field.first, field.rest);
+  };
+  const refuse = (name: string, why: string): void => {
+    errors.push(`linha ${fields.get(name)?.number ?? number}: caso ${oneLine(id)}: ${why}`);
+  };
+  for (const name of FIELDS) {
+    if (!fields.has(name)) {
+      if (REQUIRED.includes(name)) refuse(name, `falta o campo ${name}`);
+    } else if (value(name) === '') refuse(name, `o campo ${name} está vazio`);
+  }
+  const level = value('level');
+  if (level !== '' && !LEVELS.includes(level)) {
+    refuse('level', `level precisa ser ${LEVELS.join(', ')}, e está "${oneLine(level)}"`);
+  }
+  const oldCode = value('old_code');
+  if (oldCode !== '' && oldCode !== 'fails') refuse('old_code', `old_code só pode ser fails, e está "${oneLine(oldCode)}"`);
+  return {
+    id,
+    criterion: value('criterion'),
+    level,
+    action: value('action'),
+    expected: value('expected'),
+    uses: readUses(value('uses'), (why) => refuse('uses', why)),
+    ...(oldCode === 'fails' ? { old_code: 'fails' as const } : {}),
+  };
+}
+
+function readUses(value: string, refuse: (why: string) => void): string[] {
+  if (value === '') return [];
+  const names = value.split(',').map(bareName);
+  if (names.length === 1 && names[0] === 'none') return [];
+  for (const name of names) {
+    if (name === '') refuse('uses tem um nome vazio');
+    else if (name === 'none') refuse('uses é none ou uma lista de nomes, não os dois');
+    else if (/[\s\p{Cc}]/u.test(name)) refuse(`uses: "${oneLine(name)}" não é um nome; separe os nomes com vírgula`);
+  }
+  return [...new Set(names)];
+}
+
+/** O nome pode vir entre crases, como se escreve código em Markdown. */
+function bareName(text: string): string {
+  return text.trim().replace(/^`(.*)`$/s, '$1').trim();
+}
+
+function readNames(lines: Line[], errors: string[]): DefinedName[] {
+  const names: { name: string; first: string; rest: string[] }[] = [];
+  let open: { rest: string[] } | undefined;
+  for (const { number, text, heading } of lines) {
+    const refuse = (why: string): void => void errors.push(`linha ${number}: ${why}: ${oneLine(text).slice(0, 80)}`);
+    if (text.trim() === '') {
+      open?.rest.push('');
+      continue;
+    }
+    if (/^\s/.test(text) && heading === undefined && open !== undefined) {
+      if (/^\s+[-*+]\s+\S+:\s/.test(text)) refuse('um nome não pode vir recuado');
+      else open.rest.push(text);
+      continue;
+    }
+    const match = /^-\s+(`[^`\s]+`|[^`\s]+?):\s+(\S.*)$/.exec(text);
+    if (match === null) {
+      open = undefined;
+      refuse('em ## Names, cada linha é "- <nome>: <o que é>"');
+      continue;
+    }
+    const item = { name: bareName(match[1]!), first: match[2]!, rest: [] };
+    if (names.some(({ name }) => name === item.name)) refuse(`o nome ${item.name} aparece duas vezes`);
+    names.push(item);
+    open = item;
+  }
+  return names.map(({ name, first, rest }) => ({ name, text: joinItem(first, rest) }));
+}

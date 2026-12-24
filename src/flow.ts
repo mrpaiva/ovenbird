@@ -18,7 +18,13 @@ export type AgentStep = {
   max_same_failure?: number;
   next: Record<string, string>;
 };
-export type PersonStep = { kind: 'person'; question: string; next: Record<string, string> };
+export type PersonStep = {
+  kind: 'person';
+  question: string;
+  /** Este passo aprova o ticket: `approved` libera os outros passos, e chegar aqui pede uma aprovação nova. */
+  approves?: 'ticket';
+  next: Record<string, string>;
+};
 export type Step = ScriptStep | AgentStep | PersonStep;
 
 export type Flow = { version: 1; flow: string; start: string; steps: Record<string, Step> };
@@ -40,6 +46,18 @@ export function own<T>(record: Record<string, T>, key: string): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
+/** A única resposta com nome fixo: a que aprova o ticket, no passo de aprovação. */
+export const APPROVED = 'approved';
+
+/** O passo de aprovação do ticket, se o fluxo tem um. */
+export function approvalStep(flow: Flow): string | undefined {
+  return Object.keys(flow.steps).find((name) => isApproval(flow.steps[name]!));
+}
+
+export function isApproval(step: Step): boolean {
+  return step.kind === 'person' && step.approves !== undefined;
+}
+
 export const DEFAULT_TIMEOUT_SECONDS = 1800;
 
 export function timeoutSeconds(step: ScriptStep): number {
@@ -57,6 +75,7 @@ type Check = (value: unknown) => string | undefined;
 const text: Check = (v) => (typeof v === 'string' && v.trim() !== '' ? undefined : 'precisa ser um texto');
 const limit: Check = (v) => (Number.isSafeInteger(v) && (v as number) >= 1 ? undefined : 'precisa ser um inteiro a partir de 1');
 const version: Check = (v) => (v === 1 ? undefined : 'precisa ser 1');
+const approves: Check = (v) => (v === 'ticket' ? undefined : 'só pode ser "ticket"');
 const record: Check = (v) => (isRecord(v) ? undefined : 'precisa ser um objeto');
 const command: Check = (v) =>
   Array.isArray(v) && v.length > 0 && v[0] !== '' && v.every((part) => typeof part === 'string' && !part.includes('\0'))
@@ -67,7 +86,7 @@ const optional = { max_visits: limit, max_same_failure: limit };
 const KINDS: Record<string, { required: Record<string, Check>; optional: Record<string, Check> }> = {
   script: { required: { command, next: record }, optional: { ...optional, timeout_seconds: limit } },
   agent: { required: { role: text, next: record }, optional },
-  person: { required: { question: text, next: record }, optional: {} },
+  person: { required: { question: text, next: record }, optional: { approves } },
 };
 
 /** Confere um fluxo inteiro e devolve um erro por linha. Lista vazia quer dizer válido. */

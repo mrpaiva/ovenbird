@@ -1,7 +1,20 @@
 import { oneLine } from './errors.ts';
-import { declaredVerdicts, isTerminal, own } from './flow.ts';
+import { declaredVerdicts, isApproval, isTerminal, own } from './flow.ts';
 import type { RunState } from './state.ts';
 import type { RunView } from './store.ts';
+import { type Case, readTicket, type Ticket } from './ticket.ts';
+import { copyProblem, readCopy } from './versions.ts';
+
+/** O ticket de uma execução com aprovação. Critérios e casos só vêm enquanto ele espera ser aprovado. */
+type TicketInfo = {
+  version: number;
+  approved: boolean;
+  path: string;
+  /** Última versão aprovada, quando não é a atual. */
+  approved_path?: string;
+  problem?: string;
+  found?: Record<string, string>;
+} & Partial<Ticket>;
 
 type Row = {
   id: string;
@@ -19,11 +32,13 @@ type Details = Row & {
   options?: string[];
   previous?: RunState['previous'];
   log?: string;
+  ticket?: TicketInfo;
 };
 
 function toDetails(view: RunView): Details {
-  const row = toRow(view);
   const { run, flow, state } = view;
+  const ticket = toTicketInfo(view);
+  const row = { ...toRow(view), ...(ticket === undefined ? {} : { ticket }) };
   if (flow === undefined || state === undefined) return row;
   const step = own(flow.steps, state.current);
   if (state.status === 'waiting' && step?.kind === 'person') {
@@ -33,6 +48,24 @@ function toDetails(view: RunView): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+function toTicketInfo({ run, flow, state }: RunView): TicketInfo | undefined {
+  if (flow === undefined || state?.ticket === undefined) return undefined;
+  const { version, approved, lastApproved, found } = state.ticket;
+  const info: TicketInfo = {
+    version,
+    approved,
+    path: run.ticketVersion(version),
+    ...(lastApproved === undefined || lastApproved === version ? {} : { approved_path: run.ticketVersion(lastApproved) }),
+  };
+  if (isTerminal(state.status)) return info;
+  const copy = readCopy(run, state.ticket);
+  // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
+  if (copy.state !== 'ok') return { ...info, problem: copyProblem(run, state.ticket, copy)! };
+  const step = own(flow.steps, state.current);
+  if (state.status !== 'waiting' || step === undefined || !isApproval(step)) return info;
+  return { ...info, ...readTicket(copy.text).ticket, found };
 }
 
 function toRow({ run, title, state, problem }: RunView): Row {
@@ -90,6 +123,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   console.log(`último evento: ${idleText(row)}`);
   if (row.log) console.log(`log do passo: ${row.log}`);
+  if (row.ticket) printTicket(row.ticket);
   if (row.question === undefined || row.options === undefined) return;
   const { previous } = row;
   const summary = oneLine(previous?.summary ?? '') || '(sem resumo)';
@@ -98,6 +132,43 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`passo anterior: ${previous ? `${oneLine(previous.step)} (${oneLine(previous.verdict)}): ${summary}` : '(nenhum)'}`);
   console.log(`respostas possíveis: ${row.options.map(oneLine).join(', ')}`);
   console.log(`para responder: ovenbird answer ${row.id} <resposta> [texto]`);
+}
+
+function printTicket(ticket: TicketInfo): void {
+  const { version, approved, path, approved_path: before, problem, kind, criteria = [], cases = [], names = [] } = ticket;
+  console.log(`versão do ticket: ${version} (${approved ? 'aprovada' : 'espera aprovação'}): ${path}`);
+  if (before !== undefined) console.log(`última versão aprovada: ${before}`);
+  if (problem !== undefined) console.log(`aviso: ${problem}`);
+  if (kind === undefined) return;
+  console.log(`tipo: ${kind}`);
+  for (const { id, text } of criteria) {
+    console.log('');
+    console.log(`critério ${id}: ${indented(text, 2)}`);
+    for (const item of cases.filter(({ criterion }) => criterion === id)) printCase(item, ticket);
+  }
+  if (names.length === 0) return;
+  console.log('');
+  console.log('nomes que o ticket define:');
+  for (const { name, text } of names) console.log(`  ${oneLine(name)}: ${indented(text, 4)}`);
+}
+
+function printCase(item: Case, { names = [], found = {} }: TicketInfo): void {
+  const uses = item.uses.map((name) => {
+    const where = names.some((defined) => defined.name === name) ? 'definido no ticket' : own(found, name);
+    return `${oneLine(name)}${where === undefined ? '' : ` (${oneLine(where)})`}`;
+  });
+  console.log(`  ${oneLine(item.id)} (${item.level})`);
+  console.log(`    ação: ${indented(item.action, 6)}`);
+  console.log(`    esperado: ${indented(item.expected, 6)}`);
+  console.log(`    usa: ${uses.length === 0 ? 'nada interno' : uses.join(', ')}`);
+  if (item.old_code !== undefined) console.log('    código antigo: precisa falhar');
+}
+
+/** Texto de várias linhas, com as seguintes recuadas. Cada linha é limpa por conta própria. */
+function indented(text: string, spaces: number): string {
+  const [first = '', ...rest] = text.split('\n');
+  const lines = rest.map((line) => ' '.repeat(spaces + (/^ */.exec(line)![0].length)) + oneLine(line));
+  return [oneLine(first), ...lines.map((line) => line.trimEnd())].join('\n');
 }
 
 function stateText(row: Row): string {

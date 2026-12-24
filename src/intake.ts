@@ -1,12 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { oneLine, Refused } from './errors.ts';
-import { checkFlow, checkProject, type Flow, type Project } from './flow.ts';
+import { approvalStep, checkFlow, checkProject, type Flow, type Project } from './flow.ts';
+import type { TicketVersion } from './journal.ts';
+import { readTicket } from './ticket.ts';
+import { sha256 } from './versions.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
 type FlowFiles = { dirs: string[]; files: { name: string; mode: number }[] };
-export type Request = { project: Project; flow: Flow; flowText: string; flowFiles: FlowFiles; ticket: string };
+export type Request = {
+  project: Project;
+  flow: Flow;
+  flowText: string;
+  flowFiles: FlowFiles;
+  ticket: string;
+  /** Só quando o fluxo tem aprovação: sem ela, o ticket é texto livre. */
+  version?: TicketVersion & { source: string };
+};
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
   const text = readText(flowPath, 'o fluxo');
@@ -39,7 +50,18 @@ export function loadRequest(projectPath: string, ticketPath: string): Request {
 
   const ticket = readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
-  return { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket };
+  const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket };
+  if (approvalStep(flow) !== undefined) {
+    request.version = { ...checkTicket(ticket, 1), source: path.resolve(ticketPath) };
+  }
+  return request;
+}
+
+/** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
+function checkTicket(text: string, version: number): TicketVersion {
+  const { errors } = readTicket(text);
+  if (errors.length > 0) throw new Refused(...errors.map((error) => `ticket: ${error}`));
+  return { version, sha256: sha256(text), found: {} };
 }
 
 /** Copia a pasta do fluxo. O arquivo do fluxo sai do texto já conferido, não de uma nova leitura. */
