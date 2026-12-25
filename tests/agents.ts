@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -113,4 +114,31 @@ export class AgentWorld extends World {
 export function flag(call: Seen, name: string): string | undefined {
   const at = call.args.indexOf(name);
   return at === -1 ? undefined : call.args[at + 1];
+}
+
+/** Os resultados de um passo, em ordem. */
+export const finished = (world: AgentWorld, id: string, step: string): any[] =>
+  world.events(id).filter((event) => event.type === 'step_finished' && event.step === step);
+
+/** Uma resposta do implementador que para com este `stop`. */
+export const stopped = (stop: unknown, extra = ''): string => `answer('contradiction', { summary: 'azul ou verde?', stop: ${JSON.stringify(stop)}${extra} });`;
+/** O programa que gastou tudo o que podia. */
+export const spentOut = `end({ subtype: 'error_max_budget_usd', is_error: true });`;
+/** A pergunta fixa de quem chegou a um limite. */
+export const QUESTION = 'antes de continuar: a premissa do ticket ou o desenho da solução pode estar errado?';
+
+/** Separa o texto como o Markdown faz: uma cerca só termina numa linha com o mesmo tanto de crases, ou mais. */
+export function split(prompt: string): { inside: string; outside: string } {
+  const parts = { inside: '', outside: '' };
+  let fence = '';
+  for (const line of prompt.split('\n')) {
+    const [, run = '', rest = ''] = /^(`{3,})(.*)$/.exec(line) ?? [];
+    if (fence === '' && run !== '') {
+      assert.equal(rest, 'dado');
+      fence = run;
+    } else if (fence !== '' && run.length >= fence.length && rest.trim() === '') fence = '';
+    else parts[fence === '' ? 'outside' : 'inside'] += `${line}\n`;
+  }
+  assert.equal(fence, '', 'uma cerca ficou aberta');
+  return parts;
 }

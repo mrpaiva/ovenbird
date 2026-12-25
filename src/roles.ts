@@ -48,8 +48,13 @@ function readRoles(dir: string, roles: readonly Role[]): RoleFiles {
   const files: RoleFiles = {};
   for (const name of [COMMON, ...roles.map((role) => `${role}.md`)]) {
     const file = path.join(dir, name);
-    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    if (text.trim() === '') problems.push(`a instrução ${file} falta ou está vazia`);
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      // Sumiu, virou pasta ou não pode ser lido: para quem conserta dá no mesmo.
+    }
+    if (text.trim() === '') problems.push(`a instrução ${file} falta, está vazia ou não pode ser lida`);
     files[name] = text;
   }
   if (problems.length === 0) {

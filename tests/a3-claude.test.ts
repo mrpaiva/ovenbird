@@ -103,7 +103,7 @@ test('A3, A19: o programa de verdade devolve ao modelo a resposta fora do format
       { ...asks, stop: { reason: 'missing', tried } }, { ...asks, stop: { reason: 'missing', tried } }],
     ['planner', [{ ...asks, stop: { reason: 'missing', tried: [] } }, planned, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [] } }, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse: { ...reuse, platform: '' } } }],
       { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse } }, { ...planned, plan: { reason: '', files: ['a'], steps: ['b'], avoid: [], reuse } }],
-    ['implementer', [blocked, { ...blocked, stop: { tried: [] } }, { ...blocked, verdict: 'contradiction', stop: { tried } }, { ...blocked, verdict: 'no_change' }],
+    ['implementer', [blocked, { ...blocked, stop: { tried: [' '] } }, { ...blocked, verdict: 'contradiction', stop: { tried } }, { ...blocked, verdict: 'no_change' }],
       { ...blocked, stop: { tried } }, { ...blocked, stop: { tried } }],
   ] as const) {
     const socket = path.join(bench.box, 'run.sock');

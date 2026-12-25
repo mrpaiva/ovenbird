@@ -20,8 +20,8 @@ const TOOLS: Record<Worker, string[]> = {
 
 const text = { type: 'string' };
 const texts = { type: 'array', items: text };
-const some = { type: 'array', items: text, minItems: 1 };
-const filled = { type: 'string', minLength: 1 };
+const filled = { type: 'string', pattern: '\\S' };
+const some = { type: 'array', items: filled, minItems: 1 };
 /**
  * O que o programa obriga o modelo a responder: cada veredito com o que ele precisa trazer. As formas ficam dentro de
  * `answer` porque a API não aceita alternativas no primeiro nível do formato de uma ferramenta.

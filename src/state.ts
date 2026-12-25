@@ -206,6 +206,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       return;
     }
     case 'failed':
+      noteSpoken(state, event.usage);
       addUsage(state, event.usage);
       // Se foi a cópia que não pôde ser conferida, a resposta continua valendo: já foi paga, e está no disco.
       if (event.reason !== 'copy_broken') state.unread = false;
@@ -215,6 +216,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.detail = event.detail;
       return;
     case 'paused':
+      noteSpoken(state, event.usage);
       addUsage(state, event.usage);
       state.status = 'waiting';
       state.reason = event.reason;
@@ -285,6 +287,11 @@ function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step
   openUsage(state);
   state.unread = true;
   state.probed = true;
+}
+
+/** Se o modelo respondeu algo depois de ouvir a recusa, ela não precisa ser dita de novo. */
+function noteSpoken(state: RunState, usage: Usage | undefined): void {
+  if (state.spender !== 'probe' && usage !== undefined && usage.models.length > 0) delete state.untold;
 }
 
 function openUsage(state: RunState): void {

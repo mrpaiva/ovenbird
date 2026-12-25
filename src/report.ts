@@ -109,7 +109,7 @@ const MAX_SUMMARY = 200;
 function toTried({ step, verdict, failure = '', summary }: Result, blockedBy?: string): Tried {
   const first = summary.split('\n').find((line) => line.trim() !== '') ?? '';
   return {
-    step, verdict, ...(failure.trim() === '' ? {} : { failure }),
+    step, verdict, ...(oneLine(failure) === '' ? {} : { failure }),
     summary: verdict === 'blocked' && blockedBy !== undefined ? blockedBy : [...oneLine(first)].slice(0, MAX_SUMMARY).join(''),
   };
 }

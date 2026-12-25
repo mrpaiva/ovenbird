@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
@@ -34,7 +35,7 @@ export type Copy = {
   protects: (file: string) => boolean;
   /** Caminhos de `readonly`: o `bwrap` cria um arquivo ou pasta vazia no lugar deles. */
   placeholders: string[];
-  /** Arquivos que o git diz mudados mesmo sem ninguém tocar neles, com o que ele vê em cada um. */
+  /** Arquivos que o git diz mudados na cópia recém-criada, com o resumo do conteúdo de cada um no disco. */
   untouched: Map<string, string>;
 };
 
@@ -195,8 +196,10 @@ export function createCopy(run: RunDir, version: number, base: string, project: 
   // Os arquivos saem com a mesma configuração com que serão comparados: um filtro que só valesse aqui pareceria mudança do agente.
   git(['read-tree', base], { copy: created });
   git(['checkout-index', '--all', '--force'], { copy: created });
-  // Um arquivo salvo com CRLF e depois marcado como texto parece mudado ao git desde o começo, sem ninguém tocar nele.
-  for (const { file, now } of listEntries(created, base, snapshot(created))) created.untouched.set(file, now);
+  for (const entry of listEntries(created, base, snapshot(created))) {
+    const raw = rawId(created, entry);
+    if (raw !== undefined) created.untouched.set(entry.file, raw);
+  }
   fs.writeFileSync(untouchedPath(run, version), JSON.stringify([...created.untouched]), { flush: true });
   return created;
 }
@@ -207,7 +210,7 @@ export function openCopy(run: RunDir, version: number, base: string, project: Pr
   if (gitDir === undefined || !fs.existsSync(copy.dir)) throw new BrokenCopy(`a cópia de trabalho sumiu: ${copy.dir}`);
   dropIndexes(run);
   const noted = untouchedPath(run, version);
-  if (fs.existsSync(noted)) for (const [file, now] of JSON.parse(fs.readFileSync(noted, 'utf8')) as [string, string][]) copy.untouched.set(file, now);
+  if (fs.existsSync(noted)) for (const [file, raw] of JSON.parse(fs.readFileSync(noted, 'utf8')) as [string, string][]) copy.untouched.set(file, raw);
   return { ...copy, gitDir };
 }
 
@@ -315,15 +318,33 @@ export function snapshot(copy: Copy): string {
   git(['read-tree', copy.base], { copy });
   git(['add', '--all', '--', '.'], { copy });
   const tree = git(['write-tree'], { copy }).trim();
-  if (copy.untouched.size === 0) return tree;
-  const same = listEntries(copy, copy.base, tree).filter(({ file, now }) => copy.untouched.get(file) === now);
+  const same = listEntries(copy, copy.base, tree).filter((entry) => isUntouched(copy, entry));
   if (same.length === 0) return tree;
   git(['update-index', '-z', '--index-info'], { copy, input: Buffer.from(same.map(({ file, before }) => `${before}\t${file}\0`).join(''), 'latin1') });
   return git(['write-tree'], { copy }).trim();
 }
 
+/**
+ * O conteúdo no disco ainda é o do commit de partida, ou o que o git pôs ali ao criar a cópia? O git compara depois de
+ * converter: com um arquivo salvo com CRLF e marcado como texto, ele vê mudança onde não há e não vê a de quem tira o CR.
+ */
+function isUntouched(copy: Copy, entry: Entry): boolean {
+  const raw = rawId(copy, entry);
+  return raw !== undefined && (raw === entry.before.split(' ')[1] || raw === copy.untouched.get(entry.file));
+}
+
+/** O nome que o git daria a este conteúdo sem converter nada. Só de um arquivo comum que continua comum, com a mesma permissão. */
+function rawId(copy: Copy, { file, before, now }: Entry): string | undefined {
+  const [mode, id = ''] = before.split(' ');
+  if (!mode!.startsWith('100') || !now.startsWith(`${mode} `)) return undefined;
+  const content = fs.readFileSync(locate(copy.dir, file));
+  return createHash(id.length === 64 ? 'sha256' : 'sha1').update(`blob ${content.length}\0`).update(content).digest('hex');
+}
+
+type Entry = { file: string; before: string; now: string };
+
 /** Os arquivos que diferem entre duas árvores, com o modo e o conteúdo de antes e de agora. */
-function listEntries(copy: Copy, from: string, to: string): { file: string; before: string; now: string }[] {
+function listEntries(copy: Copy, from: string, to: string): Entry[] {
   const items = gitList(['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', from, to], { copy });
   return Array.from({ length: items.length / 2 }, (_, i) => {
     const [mode, newMode, id, newId] = items[2 * i]!.slice(1).split(' ');
