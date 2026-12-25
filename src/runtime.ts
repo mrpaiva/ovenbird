@@ -33,9 +33,9 @@ function agentSteps(flow: Flow): [string, AgentStep][] {
   return Object.entries(flow.steps).filter((entry): entry is [string, AgentStep] => entry[1].kind === 'agent');
 }
 
-/** Papéis que vão chamar um modelo, na ordem do fluxo e sem repetir. A revisão desligada não chama. */
+/** Papéis que vão chamar um modelo, na ordem do fluxo e sem repetir. Os outros são recusados, ou estão desligados. */
 export function rolesInUse(flow: Flow): Role[] {
-  return [...new Set(agentSteps(flow).map(([, step]) => step.role as Role))].filter((role) => role !== 'reviewer');
+  return [...new Set(agentSteps(flow).map(([, step]) => step.role as Role))].filter((role) => VERDICTS[role] !== undefined);
 }
 
 /** O que um fluxo com passos `agent` precisa além do formato: aprovação, papéis conhecidos e os vereditos de cada um. */

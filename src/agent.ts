@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { type AgentOutcome, agentArgs, type Finished, readOutcome, runClaude, type Worker } from './claude.ts';
+import {
+  type AgentOutcome, agentArgs, type Finished, PROBE_PROMPT, probeArgs, readOutcome, runClaude, type Worker,
+} from './claude.ts';
 import type { AgentStep, Flow } from './flow.ts';
-import type { Journal, Usage } from './journal.ts';
+import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
 import { writePrompt } from './prompt.ts';
-import { balance, type RuntimePlan } from './runtime.ts';
+import { balance, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { programBox, writeBoxFiles } from './sandbox.ts';
 import type { Action, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
@@ -22,20 +24,35 @@ export type AgentWork = {
   approved: Ticket & { found: Record<string, string> };
 };
 
-/** Roda um passo `agent` e grava o resultado. */
-export async function runAgent(work: AgentWork, state: RunState, step: AgentStep, action: Action & { do: 'run' }): Promise<void> {
+/**
+ * Roda um passo `agent` e grava o resultado. Se foi cancelado, não grava nada e devolve o gasto,
+ * para quem encerra a execução.
+ */
+export async function runAgent(work: AgentWork, state: RunState, step: AgentStep, action: Action & { do: 'run' }): Promise<Usage | undefined> {
   const { run, journal, runtime, copy } = work;
   const worker = step.role as Worker;
   const { model, effort } = runtime.roles[worker]!;
   const left = balance(runtime, state);
+  writeBoxFiles(run.box);
+  fs.mkdirSync(run.sessions, { recursive: true });
+  let probes: Usage | undefined;
+  if (!state.probed) {
+    const { outcome, usage } = await probeModels(work, left);
+    if (outcome.kind === 'cancelled') return usage;
+    if (outcome.kind !== 'verdict') {
+      recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage);
+      return undefined;
+    }
+    probes = usage;
+    left.usd = Math.max(0, Number((left.usd - usage.usd).toFixed(4)));
+    left.seconds = Math.max(0, left.seconds - usage.seconds);
+  }
   clean(copy);
   const tree = snapshot(copy);
   const session = randomUUID();
   const { seq } = journal.append({
-    type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session, tree,
+    type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session, tree, ...withUsage(probes),
   });
-  writeBoxFiles(run.box);
-  fs.mkdirSync(run.sessions, { recursive: true });
   const finished = await runClaude({
     box: programBox({
       boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions,
@@ -55,13 +72,48 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   });
   const usage = measure(finished, 0);
   const outcome = readOutcome(finished, worker);
+  if (outcome.kind === 'cancelled') return usage;
   if (outcome.kind === 'verdict') recordVerdict(work, state, action.step, outcome, usage);
-  else if (outcome.kind === 'paused') {
-    const { kind: _, ...pause } = outcome;
-    journal.append({ type: 'paused', step: action.step, ...pause, ...withUsage(usage) });
-  } else if (outcome.kind === 'failed') {
-    journal.append({ type: 'failed', step: action.step, reason: outcome.reason, detail: outcome.detail, ...withUsage(usage) });
+  else recordStop(journal, action.step, outcome, usage);
+  return undefined;
+}
+
+type Halted = { kind: 'paused'; reason: Pause; detail: string; resets_at?: string } | { kind: 'failed'; reason: string; detail: string };
+
+function recordStop(journal: Journal, step: string, { kind, ...rest }: Halted, usage: Usage | undefined): void {
+  journal.append({ type: kind, step, ...rest, ...withUsage(usage) } as EventBody);
+}
+
+/**
+ * Antes do primeiro agente, pergunta a cada modelo do fluxo se ele responde: um nome errado no implementador
+ * precisa aparecer antes de o planejador gastar. Para no primeiro que não responde.
+ */
+async function probeModels({ run, flow, runtime }: AgentWork, left: { usd: number; seconds: number }): Promise<{ outcome: AgentOutcome; usage: Usage }> {
+  const total: Usage = { usd: 0, seconds: 0, models: [] };
+  let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
+  for (const model of new Set(rolesInUse(flow).map((role) => runtime.roles[role]!.model))) {
+    const finished = await runClaude({
+      box: programBox({ boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions }),
+      args: probeArgs(model, left.usd - total.usd),
+      prompt: PROBE_PROMPT,
+      streamPath: run.probe(model, 'jsonl'),
+      logPath: run.probe(model, 'log'),
+      lockPath: run.lock,
+      cwd: run.dir,
+      seconds: left.seconds - total.seconds,
+      isCancelled: () => fs.existsSync(run.cancel),
+      check: () => undefined,
+    });
+    const usage = measure(finished, 0);
+    total.usd = Number((total.usd + (usage?.usd ?? 0)).toFixed(6));
+    total.seconds += Math.round(finished.seconds);
+    total.models.push(...finished.stream.models);
+    outcome = readOutcome(finished);
+    if (outcome.kind === 'verdict') continue;
+    if (outcome.kind === 'failed') outcome = { ...outcome, detail: `o modelo ${model} não respondeu ao pedido mínimo: ${outcome.detail}` };
+    break;
   }
+  return { outcome, usage: total };
 }
 
 function recordVerdict({ journal }: AgentWork, state: RunState, step: string, outcome: AgentOutcome & { kind: 'verdict' }, usage?: Usage): void {

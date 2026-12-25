@@ -6,6 +6,7 @@ import { oneLine, Refused } from './errors.ts';
 import { approvalStep, checkFlow, checkProject, type Flow, needsCopy, own, type Project } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
+import { checkMachine } from './preflight.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
@@ -58,7 +59,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const work: Pick<Request, 'base' | 'runtime'> = needsCopy(flow) ? prepareWork(project, flow) : {};
+  const work: Pick<Request, 'base' | 'runtime'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -70,7 +71,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-function prepareWork(project: Project, flow: Flow): Pick<Request, 'base' | 'runtime'> {
+async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'runtime'>> {
   const errors = checkRoles(flow, project);
   const roles = rolesInUse(flow);
   let runtime: RuntimePlan | undefined;
@@ -97,9 +98,12 @@ function prepareWork(project: Project, flow: Flow): Pick<Request, 'base' | 'runt
     errors.push(`projeto: base: ${oneLine(project.base ?? 'HEAD')} não é um commit de ${project.repository} (${(error as Error).message})`);
   }
   if (errors.length > 0) throw new Refused(...errors);
-  if (runtime === undefined) return { base };
-  runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
-  return { base, runtime };
+  if (runtime !== undefined) {
+    runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
+  }
+  const problems = await checkMachine(runtime);
+  if (problems.length > 0) throw new Refused(...problems);
+  return { base, ...(runtime === undefined ? {} : { runtime }) };
 }
 
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */

@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { Journal } from './journal.ts';
+import { Journal, type Usage } from './journal.ts';
 import { runAgent } from './agent.ts';
 import { dropLeftovers, endRun, workVersion } from './ending.ts';
 import { declaredVerdicts, type Flow, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
@@ -10,7 +10,7 @@ import { computeState, nextAction, type RunState, type TicketState } from './sta
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
-import { type Copy, createCopy, openCopy } from './worktree.ts';
+import { BrokenCopy, type Copy, createCopy, openCopy } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -22,11 +22,13 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     return;
   }
 
+  /** Gasto de um agente cancelado, que nenhum evento contou ainda. */
+  let spent: Usage | undefined;
   for (;;) {
     const state = computeState(flow, journal.events);
     if (state.status !== 'running') return;
     if (fs.existsSync(run.cancel)) {
-      endRun(run, flow, journal, 'cancelled');
+      endRun(run, flow, journal, 'cancelled', spent);
       return;
     }
     const action = nextAction(flow, state);
@@ -42,10 +44,21 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     }
     if (action.do !== 'run') throw new Error(`não sei executar ${action.do} num passo ${step.kind}`);
     if (given.problem !== undefined || state.ticket?.approved === false) throw new Error(`o passo ${action.step} não pode rodar sem o ticket aprovado`);
+    if (step.kind === 'agent' && step.role === 'reviewer') {
+      // A revisão só chega aqui desligada no projeto: a conferência do `run` recusa a outra.
+      journal.append({ type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted });
+      journal.append({ type: 'step_finished', step: action.step, verdict: 'skipped', summary: 'revisão desligada no projeto' });
+      continue;
+    }
     if (step.kind === 'agent') {
       const { ticket: text, approved } = given.input;
-      const copy = prepareCopy(run, state, project);
-      await runAgent({ run, flow, journal, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
+      try {
+        const copy = prepareCopy(run, state, project);
+        spent = await runAgent({ run, flow, journal, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
+      } catch (error) {
+        if (!(error instanceof BrokenCopy)) throw error;
+        journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
+      }
       continue;
     }
     const { visit, interrupted } = action;

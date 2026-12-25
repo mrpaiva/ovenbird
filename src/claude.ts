@@ -54,6 +54,12 @@ export function agentArgs({ worker, model, effort, usd, session, resume }: Call)
   ];
 }
 
+/** O menor pedido possível: só mostra se o modelo existe e o login serve. */
+export function probeArgs(model: string, usd: number): string[] {
+  return [...closedArgs(model, usd), '--tools', '', '--mcp-config', '{"mcpServers":{}}'];
+}
+export const PROBE_PROMPT = 'Responda só com: OK\n';
+
 type Result = {
   subtype: string; is_error: boolean; api_error_status?: number | null; result?: string; errors?: string[];
   structured_output?: unknown; total_cost_usd?: number; modelUsage?: Record<string, unknown>;
@@ -229,12 +235,17 @@ export type AgentOutcome =
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
 
-/** Decide o que a conversa quer dizer. Limite nunca é veredito, e o que não é um veredito do papel nunca é aprovação. */
-export function readOutcome({ stream, stop, problem }: Finished, worker: Worker): AgentOutcome {
+/**
+ * Decide o que a conversa quer dizer. Limite nunca é veredito, e o que não é um veredito do papel nunca é aprovação.
+ * Sem `worker`, é o pedido mínimo, em que basta ter respondido.
+ */
+export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker): AgentOutcome {
   const { result } = stream;
   if (stop === 'cancelled') return { kind: 'cancelled' };
   if (stream.overage) return { kind: 'paused', reason: 'paid_credits', detail: 'o limite do plano acabou, e o programa passou a usar créditos pagos' };
-  if (result?.subtype === 'success' && !result.is_error) return readAnswer(result, worker);
+  if (result?.subtype === 'success' && !result.is_error) {
+    return worker === undefined ? { kind: 'verdict', verdict: 'available', summary: '' } : readAnswer(result, worker);
+  }
   if (stream.rejected !== undefined) {
     const { resetsAt } = stream.rejected;
     return { kind: 'paused', reason: 'usage_limit', detail: 'o limite de uso do plano acabou', ...(resetsAt === undefined ? {} : { resets_at: resetsAt }) };

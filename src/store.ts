@@ -35,6 +35,7 @@ export function runDir(dir: string) {
     /** Tudo o que o programa do agente disse, um JSON por linha. */
     stream: (seq: number, step: string) => log(seq, step, 'jsonl'),
     commandsLog: (seq: number, step: string) => log(seq, step, 'commands.log'),
+    probe: (model: string, ending: string) => path.join(dir, 'logs', `probe-${model.replace(/[^\w.-]/g, '_')}.${ending}`),
     runtime: path.join(dir, 'runtime.json'),
     /** Uma cópia de trabalho para cada versão do ticket. */
     copy: (version: number) => path.join(dir, `worktree-${version}`),

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Flow, isTerminal, needsCopy, type Terminal } from './flow.ts';
-import type { EventBody, Journal } from './journal.ts';
+import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
@@ -39,7 +39,7 @@ export function dropLeftovers(): void {
  * Encerra a execução. A mudança é gravada e conferida antes do evento, e a cópia só é apagada depois dele,
  * e só quando não há mais nada nela a perder. Quem chama tem a trava.
  */
-export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal): void {
+export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal, usage?: Usage): void {
   if (!needsCopy(flow)) {
     journal.append({ type: 'ended', state: end });
     return;
@@ -56,6 +56,6 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal)
     if (!(error instanceof BrokenCopy) && (error as NodeJS.ErrnoException).code === undefined) throw error;
     result = { changes: 'unsaved', detail: (error as Error).message };
   }
-  journal.append({ type: 'ended', state: end, ...result });
+  journal.append({ type: 'ended', state: end, ...result, ...(usage === undefined ? {} : { usage }) });
   if (result.changes !== 'unsaved' && copy !== undefined) dropCopy(copy.dir, copy.commonDir);
 }
