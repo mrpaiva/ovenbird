@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Status** | confirmado pelo dono do projeto, 2026-12-23, com TypeScript, worktrees e várias execuções simultâneas |
-| **Pronto para planejar?** | 7 fatias claras (5 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
-| **Trava o uso real** | confirmar a regra de uso da assinatura em execução automática |
+| **Pronto para planejar?** | 7 fatias claras (4 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
+| **Trava o uso real** | um teste com o Claude de verdade, que gasta do plano do dono do projeto |
 | **Revisão** | depois das duas primeiras issues do banco de prova - dono do projeto |
 
 **Nome.** Ovenbird é o projeto e o comando `ovenbird`. No texto, "a fábrica" é ele. O nome vem do joão-de-barro, que constrói a própria casa.
@@ -239,9 +239,9 @@ São as decisões difíceis de desfazer. As fatias as citam pelo código.
 
 ### D5 — Cada agente trabalha preso na sua worktree
 
-**Regra.** Cada `Run` tem uma worktree e uma branch só dela. O agente enxerga apenas os arquivos dessa worktree: sem o repositório principal, sem histórico, sem credenciais do projeto e sem a pasta pessoal. Os comandos que ele roda não têm rede. Só o condutor usa git.
+**Regra.** Cada `Run` tem uma worktree só dela. A branch nasce na Entrega, junto com o commit. O agente enxerga apenas os arquivos dessa worktree: sem o repositório principal, sem histórico, sem credenciais do projeto e sem a pasta pessoal. Os comandos que ele roda não têm rede. Só o condutor usa git.
 
-**Consequência.** Dez execuções não se atropelam, e uma ruim é descartada sem tocar no trabalho em andamento. Dependências são compartilhadas só para leitura. A worktree é apagada ao fim, e a evidência fica.
+**Consequência.** Dez execuções não se atropelam, e uma ruim é descartada sem tocar no trabalho em andamento. Dependências são compartilhadas só para leitura. A mudança é gravada em arquivo antes de a worktree ser apagada, e a evidência fica.
 
 **Cuidado.** Uma worktree comum enxerga todo o histórico, inclusive uma correção futura. Por isso o repositório principal nunca entra no isolamento. Testado no Linux: dentro dele o git não abre, e fora dele o condutor continua vendo as mudanças.
 
@@ -282,7 +282,7 @@ O que precisa de alguém para avançar.
 | Item | Situação | Trava | Onde |
 |---|---|---|---|
 | Abrir a aplicação de referência em tela oculta no Linux e mostrar um item com dados falsos | spike | a spec de Tela e a issue B no Banco de prova | [Tela](#tela) |
-| A assinatura cobre execução automática pessoal? | lida em 2026-12-23: a documentação não responde de forma direta; pendente com o dono do projeto | o go-live de Agente, no uso contínuo; o banco são poucas execuções iniciadas à mão | [Agente](#agente) |
+| A assinatura cobre execução automática pessoal? | lida em 2026-12-25: `claude -p` com o login do plano sai dos limites do plano, e isso está documentado; até onde um uso contínuo ainda é "comum e individual", não. O dono do projeto decidiu usar o login dele, em execuções que ele mesmo inicia | nada nas execuções iniciadas à mão; volta em Paralelo, com o uso contínuo | [Agente](#agente) |
 | Dez entregas seguidas é o número certo para discutir merge automático? | proposta, pendente com o dono do projeto | nada na primeira versão | [Entrega](#entrega) |
 
 ## Fatias
@@ -291,7 +291,7 @@ O que precisa de alguém para avançar.
 |---|---|---|
 | [Fluxo](#fluxo) | um fluxo só com scripts e perguntas roda, para e continua | clara |
 | [Ticket](#ticket) | ticket e roteiro conferidos e aprovados de uma vez | clara — 1 default assumido |
-| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | clara — 2 defaults assumidos; go-live aguarda a regra da assinatura |
+| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | clara; vai ao ar depois de um teste com o Claude de verdade |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara — 2 defaults assumidos |
 | [Entrega](#entrega) | branch ou PR com a prova anexada | clara — 1 default assumido |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
@@ -427,7 +427,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 ### Agente
 
 > **Entrega:** um papel do fluxo é executado por um agente isolado, com modelo e limites definidos fora do fluxo.
-> **Status:** clara — 2 defaults assumidos; go-live aguarda a regra da assinatura · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
+> **Status:** clara; vai ao ar depois de um teste com o Claude de verdade · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
 
 **Comportamento**
 
@@ -442,7 +442,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 
 **Contrato**
 
-O condutor entrega ao agente o papel, o ticket congelado, a última falha e a worktree. Recebe de volta um veredito e um resumo. O programa do agente fala com o modelo e guarda o login; os comandos do projeto rodam à parte, isolados e sem rede. O rascunho já separa os dois assim no Linux. Cada programa de agente tem um adaptador que cumpre esse contrato, e o primeiro é o Claude Code já logado na máquina.
+O condutor entrega ao agente o papel, o ticket congelado, a última falha e a worktree. Recebe de volta um veredito e um resumo. O programa do agente fala com o modelo e guarda o login; os comandos do projeto rodam à parte, isolados e sem rede. O rascunho já separa os dois assim no Linux. Cada programa de agente tem um adaptador que cumpre esse contrato, e o primeiro é o Claude Code já logado na máquina, com o resto da pasta pessoal dele coberto. Um script do fluxo que roda código escrito pelo agente entra na mesma caixa sem rede (`isolated`).
 
 **Dados**
 
@@ -450,7 +450,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 |---|---|
 | `RuntimePlan.roles` | programa, modelo e esforço de cada papel: planejador, testador, implementador e revisor |
 | `Plan` | arquivos a mudar, passos na ordem e o que não mexer; cada revisão guarda a anterior e o motivo |
-| `RuntimePlan.limits` | custo e tempo máximos por ticket |
+| `RuntimePlan.limits` | custo e tempo de agente máximos por ticket; ao chegar neles a `Run` espera, e `resume` libera mais um igual |
 | `Project.protected` | arquivos que o agente não pode mudar, como configuração de testes e de CI |
 | `Project.review` | liga ou desliga a revisão |
 
@@ -458,7 +458,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 
 - O modelo forte assume a última tentativa — vence se o barato falhar muito mesmo com o plano revisado.
 
-**Em aberto — defaults assumidos**
+**Confirmado pelo dono do projeto em 2026-12-24**
 
 1. Qual modelo forte usar. **Default: Opus 5.6 para planejar, provar e revisar.** O executor já está decidido: Haiku 5.5 pela assinatura, escolha do dono do projeto em 2026-12-23. Modelo aberto por API ou no PC fica para depois, e exigiria outro programa de agente.
 2. Limite por ticket. **Default: US$ 5 estimados.** É arbitrário e deve ser trocado pelos dados das primeiras execuções.
