@@ -14,7 +14,7 @@ import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
 import type { Action, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { clean, type Copy, ignoredFiles, lockedPaths, snapshot, undoProtected } from './worktree.ts';
+import { baseTree, clean, type Copy, diffSummary, ignoredFiles, lockedPaths, readDiff, snapshot, undoProtected } from './worktree.ts';
 
 export type AgentWork = {
   run: RunDir;
@@ -72,7 +72,10 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     }),
     args: agentArgs({ worker, model, effort, usd: left.usd, session, resume: false }),
     prompt: writePrompt({
-      worker, ticket: work.ticket, found: work.approved.found, answers: state.answers, ...(state.plan === undefined ? {} : { plan: state.plan }),
+      worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers,
+      ...(state.plan === undefined ? {} : { plan: state.plan }),
+      ...(state.lastWork === undefined ? {} : { lastWork: state.lastWork }),
+      ...(worker === 'planner' && tree !== baseTree(copy) ? { diff: describeDiff(copy, tree) } : {}),
     }),
     streamPath: run.stream(seq, action.step),
     logPath: run.log(seq, action.step),
@@ -86,7 +89,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const outcome = readOutcome(finished, worker);
   if (outcome.kind === 'cancelled') return usage;
   if (outcome.kind === 'verdict') {
-    recordVerdict(work, state, action.step, worker === 'implementer' ? inspect(copy, outcome) : outcome, usage);
+    recordVerdict(work, state, action.step, worker === 'implementer' ? inspect(copy, outcome, tree) : outcome, usage);
   }
   else recordStop(journal, action.step, outcome, usage);
   return undefined;
@@ -133,7 +136,7 @@ async function probeModels({ run, flow, runtime }: AgentWork, left: { usd: numbe
 const MAX_LISTED = 20;
 
 /** Confere o que ficou na cópia, porque o relato do agente não prova nada. Desfaz o proibido e, se houve algum, o veredito vira `blocked`. */
-function inspect(copy: Copy, outcome: AgentOutcome & { kind: 'verdict' }): AgentOutcome & { kind: 'verdict' } {
+function inspect(copy: Copy, outcome: AgentOutcome & { kind: 'verdict' }, before: string): AgentOutcome & { kind: 'verdict' } {
   const planted = clean(copy);
   const undone = undoProtected(copy);
   const ignored = ignoredFiles(copy);
@@ -145,12 +148,28 @@ function inspect(copy: Copy, outcome: AgentOutcome & { kind: 'verdict' }): Agent
     notes.push(`o git ignora estes arquivos, que ficam fora da mudança: ${ignored.slice(0, MAX_LISTED).join(', ')}${more}`);
   }
   const summary = notes.filter((note) => note !== '').join('\n');
-  if (undone.length === 0 && planted.length === 0) return { ...outcome, summary };
+  if (undone.length === 0 && planted.length === 0) {
+    // "Terminei" sem ter mudado nada desde o começo da visita não é ter terminado.
+    const idle = outcome.verdict === 'done' && snapshot(copy) === before;
+    return { ...outcome, summary, ...(idle ? { verdict: 'no_change' } : {}) };
+  }
   return { kind: 'verdict', verdict: 'blocked', failure: undone.length > 0 ? 'protected_files' : 'nested_git', summary };
+}
+
+/** Passando disso, o planejador recebe só a lista do que mudou. */
+export const MAX_DIFF_BYTES = 100 * 1024;
+
+function describeDiff(copy: Copy, tree: string): { text: string; cut: boolean } {
+  const text = readDiff(copy, tree, MAX_DIFF_BYTES);
+  return text === undefined ? { text: diffSummary(copy, tree), cut: true } : { text, cut: false };
 }
 
 function recordVerdict({ journal }: AgentWork, state: RunState, step: string, outcome: AgentOutcome & { kind: 'verdict' }, usage?: Usage): void {
   const { verdict, summary, failure, plan } = outcome;
+  if (plan !== undefined && state.plan !== undefined && plan.reason.trim() === '') {
+    recordStop(journal, step, { kind: 'failed', reason: 'invalid_verdict', detail: 'o plano revisado não diz por que mudou (reason)' }, usage);
+    return;
+  }
   journal.append({
     type: 'step_finished', step, verdict, summary,
     ...(failure === undefined ? {} : { failure }),

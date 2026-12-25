@@ -206,6 +206,11 @@ export function snapshot(copy: Copy): string {
   return git(['write-tree'], { copy }).trim();
 }
 
+/** A árvore do commit de partida. */
+export function baseTree(copy: Copy): string {
+  return git(['rev-parse', `${copy.base}^{tree}`], { copy }).trim();
+}
+
 /** Arquivos ignorados pelo git. Uma pasta inteira vem como uma linha só. */
 export function ignoredFiles(copy: Copy): string[] {
   git(['read-tree', copy.base], { copy });
@@ -275,11 +280,11 @@ export function lockedPaths(copy: Copy): string[] {
 }
 
 /** Opções que anulam o gosto da pessoa, para o arquivo servir em qualquer lugar. */
-const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--submodule=short', '-U3', '--src-prefix=a/', '--dst-prefix=b/'];
+const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/'];
 
 /** A mudança em texto, para um agente ler, ou `undefined` se ela passa de `limit` bytes. */
 export function readDiff(copy: Copy, tree: string, limit: number): string | undefined {
-  const text = git([...DIFF, copy.base, tree], { copy });
+  const text = git([...DIFF, '-U3', copy.base, tree], { copy });
   return Buffer.byteLength(text) > limit ? undefined : text;
 }
 
@@ -297,11 +302,11 @@ export function saveChanges(copy: Copy, target: string): boolean {
   undoProtected(copy);
   const tree = snapshot(copy);
   fs.rmSync(target, { force: true });
-  if (tree === git(['rev-parse', `${copy.base}^{tree}`], { copy }).trim()) return false;
+  if (tree === baseTree(copy)) return false;
   const draft = `${target}.new`;
   const fd = fs.openSync(draft, 'w');
   try {
-    git([...DIFF, '--binary', '--full-index', copy.base, tree], { copy, stdout: fd });
+    git([...DIFF, '-U3', '--binary', '--full-index', copy.base, tree], { copy, stdout: fd });
     fs.fsyncSync(fd);
   } finally {
     fs.closeSync(fd);
