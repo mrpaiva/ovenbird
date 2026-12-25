@@ -11,7 +11,7 @@ import { computeState, nextAction, type RunState, type TicketState } from './sta
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
-import { BrokenCopy, clean, type Copy, createCopy, dropIgnored, lockedPaths, onCopy, openCopy, restore, snapshot } from './worktree.ts';
+import { BrokenCopy, type Copy, createCopy, keepDeliverable, lockedPaths, onCopy, openCopy, restore } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -107,9 +107,7 @@ function isolate(copy: Copy, state: RunState, interrupted: boolean): { copy: Cop
     restore(copy, state.tree);
     return { copy, tree: state.tree };
   }
-  clean(copy);
-  dropIgnored(copy);
-  return { copy, tree: snapshot(copy) };
+  return { copy, tree: keepDeliverable(copy) };
 }
 
 function isolatedBox(run: RunDir, { readonly = {}, tools = [] }: Project, copy: Copy): string[] {

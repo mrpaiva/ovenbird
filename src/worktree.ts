@@ -337,8 +337,16 @@ function isUntouched(copy: Copy, entry: Entry): boolean {
 function rawId(copy: Copy, { file, before, now }: Entry): string | undefined {
   const [mode, id = ''] = before.split(' ');
   if (!mode!.startsWith('100') || !now.startsWith(`${mode} `)) return undefined;
-  const content = fs.readFileSync(locate(copy.dir, file));
-  return createHash(id.length === 64 ? 'sha256' : 'sha1').update(`blob ${content.length}\0`).update(content).digest('hex');
+  // Aos pedaços, porque o Node não lê de uma vez um arquivo de mais de 2 GiB.
+  const fd = fs.openSync(locate(copy.dir, file), 'r');
+  try {
+    const hash = createHash(id.length === 64 ? 'sha256' : 'sha1').update(`blob ${fs.fstatSync(fd).size}\0`);
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) hash.update(buffer.subarray(0, size));
+    return hash.digest('hex');
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 type Entry = { file: string; before: string; now: string };
@@ -363,9 +371,19 @@ export function ignoredFiles(copy: Copy): string[] {
   return gitList(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory'], { copy }).map(toText);
 }
 
-export function dropIgnored(copy: Copy): void {
+/**
+ * Deixa a cópia só com o que `changes.patch` leva, e devolve a árvore dela. Sai o que o git ignora, e cada arquivo é
+ * escrito de novo a partir do git: um CR que ele tira ao guardar não chega à pessoa, e não pode fazer uma prova passar.
+ */
+export function keepDeliverable(copy: Copy): string {
+  clean(copy);
   git(['read-tree', copy.base], { copy });
   git(['clean', '-ffdqX'], { copy });
+  const tree = snapshot(copy);
+  // Com o índice lido de novo, o git não toma nenhum arquivo por já igual.
+  git(['read-tree', tree], { copy });
+  git(['checkout-index', '--all', '--force'], { copy });
+  return tree;
 }
 
 /** Devolve a cópia à árvore dada, sem nada além dela. */

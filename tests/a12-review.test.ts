@@ -260,3 +260,26 @@ test('A6: arquivo que o git converte ao criar a cópia também não conta como m
   assert.equal((await world.settled(id)).state, 'delivered');
   assert.deepEqual(fs.readFileSync(world.runPath(id, 'changes.patch'), 'utf8').match(/(?<=^diff --git a\/)\S+/gm), ['src/color.ts']);
 });
+
+test('A17: o script isolado vê o que o patch leva: um CR que o git tira não faz a prova passar', async (t) => {
+  const world = new AgentWorld(t, {
+    files: { 'abre.bat': 'um\n', '.gitattributes': '* text=auto\n' },
+    steps: agentSteps({ prove: script('prove', { passed: 'delivered', failed: 'ask' }, { isolated: true }) }),
+    script: { implementer: [`fs.writeFileSync('abre.bat', 'um\\r\\n'); ${EDIT} answer('done');`] },
+  });
+  fs.writeFileSync(world.path('flow/steps/prove.mjs'), `import fs from 'node:fs'; const cr = fs.readFileSync('/work/abre.bat', 'latin1').includes('\\r'); const cor = fs.readFileSync('/work/src/color.ts', 'latin1').includes('#0af'); console.log(JSON.stringify({ verdict: cr ? 'passed' : 'failed', failure: cor ? 'sem-cr' : 'sem-nada' }));`);
+  const id = await world.approved();
+  const status = await world.settled(id);
+  assert.deepEqual([status.step, status.previous.failure], ['ask', 'sem-cr']);
+});
+
+test('A6: num repositório sha256, um arquivo com CRLF que ninguém tocou também não conta como mudado', async (t) => {
+  const world = new AgentWorld(t);
+  fs.rmSync(world.path('repo/.git'), { recursive: true });
+  world.git('init', '-q', '--object-format=sha256');
+  commit(world, { 'fica.sh': CRLF, 'src/color.ts': 'velho\n', 'package.json': '{}\n' });
+  commit(world, { '.gitattributes': '*.sh text\n' });
+  const id = await world.approved();
+  assert.equal((await world.settled(id)).state, 'delivered');
+  assert.deepEqual(fs.readFileSync(world.runPath(id, 'changes.patch'), 'utf8').match(/(?<=^diff --git a\/)\S+/gm), ['src/color.ts']);
+});
