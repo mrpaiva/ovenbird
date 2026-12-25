@@ -64,7 +64,7 @@ As respostas do dono do projeto foram seguidas: sem `login`, vale o login da pes
 
 ## Correções
 
-Feitas em 2026-12-25 por quem construiu, em uma passada. Os testes estão em `tests/a9-review.test.ts` e falham no código revisado. Ninguém revisou as correções.
+Feitas em 2026-12-25 por quem construiu, em uma passada. Os testes estão em `tests/a9-review.test.ts` e falham no código revisado. Elas passaram pela segunda revisão, abaixo.
 
 | # | O que mudou |
 | --- | --- |
@@ -84,3 +84,53 @@ Feitas em 2026-12-25 por quem construiu, em uma passada. Os testes estão em `te
 | 14 | `.git` com qualquer mistura de maiúsculas é apagado, e pastas fundas não derrubam o condutor. Codificação trocada em `.gitattributes` continua parando com `copy_broken`, com a cópia guardada |
 
 Das notas, também mudaram: `[ ]` em `protected` é recusado, scripts isolados usam o mesmo registro do 4, e a tabela de critérios existe.
+
+## Segunda revisão: as correções
+
+Feita em `068965c` por dois agentes que não escreveram o código. Achou uma falha crítica, cinco médias e quatro baixas, corrigidas em `d6c1c52`. Os testes estão em `tests/a10-review.test.ts`.
+
+| Gravidade | O que acontecia | O que mudou |
+| --- | --- | --- |
+| crítica | um trecho vazio em `LD_LIBRARY_PATH` fazia o git do condutor carregar uma biblioteca deixada na cópia | o git recebe só `PATH`, `HOME` e `XDG_CONFIG_HOME`, e começa fora da cópia |
+| média | uma falha ao gravar o registro o deixava ilegível | a linha incompleta é descartada na gravação seguinte |
+| média | uma trava do git deixada por uma queda recusava todo `resume` | índice e trava nascem de novo a cada uso |
+| média | uma resposta já paga era paga de novo depois de `copy_broken` | ela é conferida de novo, sem chamar o agente |
+| média | nomes de arquivo que não são UTF-8 se perdiam | os nomes são tratados byte a byte |
+| média | `copy_broken` perdia o gasto do passo | o gasto vai no evento |
+| baixa | quatro casos de aviso errado, trava solta pelo agente e queda ao desfazer um protegido | corrigidos, um teste para cada |
+
+Um terceiro agente conferiu `d6c1c52` e achou seis pontos menores, corrigidos em `19fdf59`. Um quarto conferiu `19fdf59` e achou dois baixos, corrigidos em `f890a27`.
+
+## Terceira revisão: os textos acrescentados depois
+
+Os critérios 2, 3, 14, 19 e 38 mudaram e o 41 e o 42 nasceram depois da construção. O código deles, `b86ad3e`, foi revisado por dois agentes que não o escreveram: um contra os textos aprovados, outro contra conteúdo hostil, quedas e regressões. Nada crítico nem alto. Os testes das correções estão em `tests/a12-review.test.ts`.
+
+| Gravidade | O que acontecia | O que mudou |
+| --- | --- | --- |
+| média | uma parada com motivo inválido passava no formato do programa, e só o condutor recusava | cada veredito tem a sua forma, e o modelo corrige na mesma conversa |
+| média | uma queda perdia o motivo da recusa, ou repetia um antigo | vale o que está no disco, e só até o agente voltar a falar |
+| média | um script podia fazer o `status` falhar com um `data.stop` estranho | motivo e decisões só vêm de agente |
+| média | o resumo de um passo podia imitar uma resposta da pessoa | cada um vai na sua cerca |
+| média | instruções da execução estragadas levavam um texto vazio ao modelo, pago | a execução para com `roles_broken` antes de gastar |
+| média | arquivo salvo com CRLF e depois marcado como texto contava como mudado, e protegido travava o ticket | vale o conteúdo no disco, e não o que o git converte |
+| baixas | lista do que foi desfeito cortada ou forjada, tentativas escondidas por um script, `failure` em branco | corrigidas |
+
+As correções foram conferidas quatro vezes, por um agente diferente a cada vez, porque três delas abriram um defeito novo:
+
+| Commit conferido | O que apareceu | O que mudou |
+| --- | --- | --- |
+| `783da65` | alta: tirar o CR de um arquivo não chegava ao `changes.patch` | a comparação passou a usar o conteúdo cru (`b5dfbcd`) |
+| `b5dfbcd` | média: a prova isolada via um CR que a pessoa não receberia | a cópia era reescrita antes da prova (`7fbe771`) |
+| `7fbe771` | alta: uma queda durante essa reescrita estragava o trabalho do agente | a prova ganhou uma pasta só dela, `deliverable/`, e a cópia não é mais tocada (`137da0b`) |
+| `137da0b` | nada que impeça a entrega | seis notas, abaixo |
+
+**Veredito da última conferência:** pode ser entregue, e é seguro rodar o roteiro com o login de verdade. A suíte passou, 475 de 475, como administrador e como usuário comum, e `testar.sh` terminou em `TUDO CERTO` com o Claude Code de verdade, sem rede e com API de mentira.
+
+O que ficou como está:
+
+- Se a mudança mexe em `.gitattributes`, `git apply` pode deixar no disco um fim de linha diferente do que a prova leu. Depois do commit, o conteúdo é o mesmo.
+- Regra de `info/attributes`, que só existe no repositório da pessoa, vale na prova e não num clone de outra pessoa.
+- Uma prova que deixa uma pasta impossível de apagar deixa também `deliverable-<número>` na pasta da execução. Só ocupa disco.
+- Se a pasta da execução perde a permissão de escrita no meio de uma prova, o condutor cai. Devolvida a permissão, `resume` termina.
+- Se o agente fala e morre sem dizer o gasto, e a retomada seguinte cai antes de falar, uma recusa antiga pode ser dita de novo.
+- Numa das sondagens, o Claude Code de verdade abriu uma vez por versão numa caixa com rede, com um login de mentira. Respondeu que não havia login, e nenhuma resposta de modelo apareceu.
