@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "flow": "exemplo",
+  "start": "approve",
+  "steps": {
+    "approve": {
+      "kind": "person",
+      "approves": "ticket",
+      "question": "Aprova o ticket e o roteiro?",
+      "next": { "approved": "plan", "change_ticket": "approve", "cancel": "cancelled" }
+    },
+    "plan": {
+      "kind": "agent",
+      "role": "planner",
+      "next": { "planned": "implement", "product_question": "ask" }
+    },
+    "implement": {
+      "kind": "agent",
+      "role": "implementer",
+      "max_visits": 3,
+      "next": { "done": "prove", "contradiction": "ask", "blocked": "plan", "no_change": "plan", "exhausted": "ask" }
+    },
+    "prove": {
+      "kind": "script",
+      "isolated": true,
+      "command": ["node", "steps/prove.mjs"],
+      "timeout_seconds": 60,
+      "max_same_failure": 2,
+      "next": { "passed": "review", "failed": "plan", "repeated": "ask" }
+    },
+    "review": {
+      "kind": "agent",
+      "role": "reviewer",
+      "next": { "skipped": "delivered" }
+    },
+    "ask": {
+      "kind": "person",
+      "question": "Como seguir?",
+      "next": { "continue": "plan", "change_ticket": "approve", "cancel": "cancelled" }
+    }
+  }
+}

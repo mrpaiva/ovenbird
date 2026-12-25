@@ -50,9 +50,8 @@ export class Bench {
       '-keyout', path.join(dir, 'key.pem'), '-out', path.join(dir, 'cert.pem'),
     ], { encoding: 'utf8' });
     if (made.status !== 0) throw new Error(`não consegui criar o certificado de teste: ${made.error?.message ?? made.stderr}`);
-    fs.writeFileSync(path.join(dir, 'hosts'), '127.0.0.1 localhost platform.claude.com claude.ai api.anthropic.com console.anthropic.com\n');
     return [
-      '--cap-add', 'CAP_NET_BIND_SERVICE', '--bind', dir, '/test/oauth', '--ro-bind', path.join(dir, 'hosts'), '/etc/hosts',
+      '--bind', dir, '/test/oauth', '--setenv', 'HTTPS_PROXY', 'http://127.0.0.1:8100', '--setenv', 'NO_PROXY', '127.0.0.1',
       '--setenv', 'OAUTH', '/test/oauth', '--setenv', 'NODE_EXTRA_CA_CERTS', '/test/oauth/cert.pem',
     ];
   }

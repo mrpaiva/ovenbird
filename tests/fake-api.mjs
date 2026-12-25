@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import net from 'node:net';
 
 // Com OAUTH, também um serviço de login em que cada token de renovação vale uma vez, contado numa pasta que as caixas dividem.
 const oauth = process.env.OAUTH;
@@ -27,7 +28,13 @@ if (oauth !== undefined) {
         token_type: 'Bearer', access_token: 'acesso-novo', refresh_token: 'renovar-novo', expires_in: 28800, scope: 'user:inference user:profile user:sessions:claude_code',
       }), 1000);
     });
-  }).listen(443, '127.0.0.1');
+  }).listen(8443, '127.0.0.1');
+  // O programa fala com o endereço de verdade do login por um proxy, que entrega tudo ao serviço acima.
+  http.createServer().on('connect', (request, socket) => {
+    const inside = net.connect(8443, '127.0.0.1', () => socket.write('HTTP/1.1 200 OK\r\n\r\n'));
+    inside.pipe(socket).pipe(inside);
+    for (const side of [inside, socket]) side.on('error', () => {});
+  }).listen(8100, '127.0.0.1');
 }
 
 const [planPath, program, ...args] = process.argv.slice(2);
