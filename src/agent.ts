@@ -8,10 +8,11 @@ import { serveCommands } from './commands.ts';
 import type { AgentStep, Flow, Project } from './flow.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
-import { CONTINUE, writePrompt } from './prompt.ts';
+import { writeContinue, writePrompt } from './prompt.ts';
+import { readInstructions } from './roles.ts';
 import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
-import type { Action, RunState } from './state.ts';
+import { type Action, FORBIDDEN_NOTES, type RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
 import { baseTree, BrokenCopy, clean, type Copy, diffSummary, ignoredFiles, lockedPaths, onCopy, readDiff, snapshot, undoProtected } from './worktree.ts';
@@ -45,7 +46,10 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     if (answered.kind === 'verdict') {
       const file = fs.statSync(run.stream(state.startedSeq!, action.step));
       const seconds = state.open ? Math.max(0, (file.mtimeMs - Date.parse(state.startedAt!)) / 1000) : 0;
-      conclude(work, state, action.step, worker, session, answered, measure({ stream, seconds, problem: '' }, counted), state.tree!);
+      const usage = measure({ stream, seconds, problem: '' }, counted);
+      // Um trecho já contado não pode somar os ciclos de novo.
+      if (usage !== undefined && !state.open) usage.cycles = 0;
+      conclude(work, state, action.step, worker, session, answered, usage, state.tree!);
       return undefined;
     }
   }
@@ -89,9 +93,11 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   }
   const resume = session !== undefined && hasSession(run.sessions, session);
   const id = resume ? session : randomUUID();
-  const prompt = resume ? CONTINUE : writePrompt({
+  const instructions = readInstructions(run.roles, worker);
+  const prompt = resume ? writeContinue(instructions, state.rejected) : writePrompt(instructions, {
     lost: action.interrupted,
-    worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers,
+    worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers, decisions: state.decisions,
+    ...(state.rejected === undefined ? {} : { rejected: state.rejected }),
     ...(state.plan === undefined ? {} : { plan: state.plan }),
     ...(state.lastWork === undefined ? {} : { lastWork: state.lastWork }),
     ...onCopy(() => (worker === 'planner' && tree !== baseTree(copy) ? { diff: describeDiff(copy, tree) } : {})),
@@ -209,8 +215,8 @@ function inspect(copy: Copy, notePath: string, session: string, outcome: AgentOu
   const { planted, undone } = found;
   const ignored = ignoredFiles(copy);
   const notes = [outcome.summary];
-  if (undone.length > 0) notes.push(`arquivos protegidos mudados, e já desfeitos: ${undone.join(', ')}`);
-  if (planted.length > 0) notes.push(`.git criado dentro da pasta de trabalho, e já apagado: ${planted.join(', ')}`);
+  if (undone.length > 0) notes.push(`${FORBIDDEN_NOTES.undone}: ${undone.join(', ')}`);
+  if (planted.length > 0) notes.push(`${FORBIDDEN_NOTES.planted}: ${planted.join(', ')}`);
   if (ignored.length > 0) {
     const more = ignored.length > MAX_LISTED ? ` e mais ${ignored.length - MAX_LISTED}` : '';
     notes.push(`o git ignora estes arquivos, que ficam fora da mudança: ${ignored.slice(0, MAX_LISTED).join(', ')}${more}`);
@@ -221,7 +227,11 @@ function inspect(copy: Copy, notePath: string, session: string, outcome: AgentOu
     const idle = outcome.verdict === 'done' && snapshot(copy) === before;
     return { ...outcome, summary, ...(idle ? { verdict: 'no_change' } : {}) };
   }
-  return { kind: 'verdict', verdict: 'blocked', failure: undone.length > 0 ? 'protected_files' : 'nested_git', summary };
+  const { decisions } = outcome;
+  return {
+    kind: 'verdict', verdict: 'blocked', failure: undone.length > 0 ? 'protected_files' : 'nested_git', summary,
+    ...(decisions === undefined ? {} : { decisions }),
+  };
 }
 
 /** O que uma conversa deixou de proibido na cópia. */
@@ -259,15 +269,20 @@ function conclude(
     recordStop(journal, step, { kind: 'failed', reason: 'copy_broken', detail: error.message }, usage);
     return;
   }
-  const { verdict, summary, failure, plan } = checked;
+  const { verdict, summary, failure, plan, stop, decisions } = checked;
   if (plan !== undefined && state.plan !== undefined && plan.reason.trim() === '') {
     recordStop(journal, step, { kind: 'failed', reason: 'invalid_verdict', detail: 'o plano revisado não diz por que mudou (reason)' }, usage);
     return;
   }
+  const data = {
+    ...(plan === undefined ? {} : { plan: { revision: (state.plan?.revision ?? 0) + 1, ...plan } }),
+    ...(stop === undefined ? {} : { stop }),
+    ...(decisions === undefined ? {} : { decisions }),
+  };
   journal.append({
     type: 'step_finished', step, verdict, summary,
     ...(failure === undefined ? {} : { failure }),
-    ...(plan === undefined ? {} : { data: { plan: { revision: (state.plan?.revision ?? 0) + 1, ...plan } } }),
+    ...(Object.keys(data).length === 0 ? {} : { data }),
     ...withUsage(usage),
   });
 }
@@ -282,5 +297,5 @@ function measure({ stream, seconds }: Finished, counted: number): Usage | undefi
   if (total === undefined) return undefined;
   // Depois de uma morte à força o programa recomeça a conta do zero, e o total fica menor que o já contado.
   const usd = total >= counted ? total - counted : total;
-  return { usd: Number(usd.toFixed(6)), seconds: Number(seconds.toFixed(1)), models: stream.models, session_usd: total };
+  return { usd: Number(usd.toFixed(6)), seconds: Number(seconds.toFixed(1)), models: stream.models, session_usd: total, cycles: stream.cycles };
 }

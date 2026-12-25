@@ -3,8 +3,8 @@ import fs from 'node:fs';
 type Base = { v: 1; seq: number; at: string; discarded?: string };
 /** Uma versão do ticket: a cópia guardada, o resumo do texto e onde cada nome citado foi achado. */
 export type TicketVersion = { version: number; sha256: string; found: Record<string, string> };
-/** Gasto de um trecho de agente, estimado pelo programa a preço de API. `session_usd` é o total da conversa até ali; `incomplete`, que uma parte não foi dita. */
-export type Usage = { usd: number; seconds: number; models: string[]; session_usd?: number; incomplete?: true };
+/** Gasto de um trecho de agente, estimado pelo programa a preço de API. `session_usd` é o total da conversa até ali; `incomplete`, que uma parte não foi dita; `cycles`, os ciclos de editar e rodar, que o pedido mínimo não tem. */
+export type Usage = { usd: number; seconds: number; models: string[]; session_usd?: number; incomplete?: true; cycles?: number };
 export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'] as const;
 export type Pause = (typeof PAUSES)[number];
 export type EventBody =

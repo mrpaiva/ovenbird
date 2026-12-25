@@ -37,6 +37,8 @@ export function runDir(dir: string) {
     commandsLog: (seq: number, step: string) => log(seq, step, 'commands.log'),
     probe: (model: string, ending: string) => path.join(dir, 'logs', `probe-${model.replace(/[^\w.-]/g, '_')}.${ending}`),
     runtime: path.join(dir, 'runtime.json'),
+    /** As instruções dos papéis, como estavam no `run`. */
+    roles: path.join(dir, 'roles'),
     /** Uma cópia de trabalho para cada versão do ticket. */
     copy: (version: number) => path.join(dir, `worktree-${version}`),
     /** Objetos do git que nascem na execução, para nenhum entrar no repositório da pessoa. */

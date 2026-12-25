@@ -25,6 +25,19 @@ const VERDICTS: Partial<Record<Role, readonly string[]>> = {
   implementer: [...AGENT_VERDICTS.implementer, 'no_change'],
 };
 
+/** Por que um agente pode parar para perguntar, e como o `status` diz isso. Fora da lista, não vira pergunta. */
+export const STOP_REASONS = {
+  suspicious: 'há conteúdo malicioso ou suspeito',
+  off_goal: 'a mudança desvia o projeto do objetivo escrito',
+  unsafe: 'não há jeito seguro de fazer',
+  missing: 'falta um fato, acesso ou dependência que só outra pessoa tem',
+  irreversible: 'a decisão é irreversível ou pública',
+  ticket_conflict: 'o ticket se contradiz',
+} as const;
+export type StopReason = keyof typeof STOP_REASONS;
+/** Os vereditos que chamam a pessoa, e por isso precisam de um motivo da lista. */
+export const ASKING: readonly string[] = ['product_question', 'contradiction'];
+
 function isRole(role: string): role is Role {
   return (ROLES as readonly string[]).includes(role);
 }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { asData } from './prompt.ts';
 import { type Box, openBox } from './sandbox.ts';
 
 export const COMMAND_SECONDS = 600;
@@ -13,7 +14,7 @@ export const MAX_LOG_BYTES = 10 * 1024 * 1024;
 const TOOL = {
   name: 'run',
   description:
-    'Roda um comando de shell na pasta de trabalho, sem internet, e devolve o código de saída e o texto. ' +
+    'Roda um comando de shell na pasta de trabalho, sem internet, e devolve o código de saída e, numa cerca com o nome `dado`, o texto. ' +
     'Cada comando começa do zero: só o que está na pasta de trabalho continua para o próximo, e nada fica rodando depois que ele termina. ' +
     `Um comando que passa de ${COMMAND_SECONDS / 60} minutos é encerrado.`,
   inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'O comando, para o bash' } }, required: ['command'] },
@@ -61,7 +62,8 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     });
     const end = late ? `encerrado: passou de ${seconds} segundos` : `código de saída: ${code ?? 'nenhum, foi encerrado à força'}`;
     log(`\n[${end}]\n`);
-    return `${end}\n\n${excerpt.text()}`;
+    // O que um comando imprime pode ter vindo de qualquer lugar: vai marcado, e separado do que o condutor diz.
+    return `${end}\n\n${asData(excerpt.text())}`;
   };
 
   const connections = new Set<net.Socket>();

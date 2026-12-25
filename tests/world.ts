@@ -20,6 +20,8 @@ type CliResult = { code: number | null; out: string; err: string };
 export class World {
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
+  /** O Ovenbird que roda. Um teste que muda um arquivo dele usa uma cópia. */
+  program = CLI;
 
   constructor(t: TestContext) {
     this.home = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-'));
@@ -73,12 +75,12 @@ export class World {
   }
 
   cli(...args: string[]): CliResult {
-    const result = spawnSync(process.execPath, [CLI, ...args], { cwd: this.home, env: this.env, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [this.program, ...args], { cwd: this.home, env: this.env, encoding: 'utf8' });
     return { code: result.status, out: result.stdout, err: result.stderr };
   }
 
   cliAsync(...args: string[]): Promise<CliResult> {
-    const child = spawn(process.execPath, [CLI, ...args], { cwd: this.home, env: this.env });
+    const child = spawn(process.execPath, [this.program, ...args], { cwd: this.home, env: this.env });
     const result: CliResult = { code: null, out: '', err: '' };
     child.stdout.on('data', (chunk) => (result.out += chunk));
     child.stderr.on('data', (chunk) => (result.err += chunk));

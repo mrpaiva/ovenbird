@@ -67,7 +67,9 @@ test('A38: status mostra gasto e tempo contra os limites, e o papel e o modelo d
   const id = await world.approved();
   await world.called(id, 'implementer');
   const { usage, usage_incomplete } = world.status(id);
-  assert.deepEqual({ ...usage, seconds: 0 }, {
+  const { by_role: parts, ...total } = usage;
+  assert.deepEqual(Object.keys(parts), ['probe', 'planner', 'implementer']);
+  assert.deepEqual({ ...total, seconds: 0 }, {
     usd: 1.256, seconds: 0, models: ['forte', 'barato'], limits: { usd: 5, minutes: 60 }, estimate: true, role: 'implementer', model: 'barato',
   });
   assert.equal(usage_incomplete, false);

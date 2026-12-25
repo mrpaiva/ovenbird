@@ -46,19 +46,23 @@ test('A2: o nome citado num caso chega com o lugar em que foi achado', async (t)
   assert.match(world.calls(id, 'planner')[0]!.prompt, /`formatColor`: src\/color\.ts:1/);
 });
 
+const REUSE = { project: 'corDoMenu em src/menu.ts', platform: 'Intl', dependencies: 'nenhuma serve' };
+
 test('A3: o plano fica em data.plan e chega inteiro ao implementador', async (t) => {
-  const world = new AgentWorld(t, { script: { planner: [`plan({ reason: 'porque sim', files: ['a.ts', 'b.ts'], steps: ['um', 'dois'], avoid: ['c.ts'] });`] } });
+  const world = new AgentWorld(t, { script: { planner: [`plan({ reason: 'porque sim', files: ['a.ts', 'b.ts'], steps: ['um', 'dois'], avoid: ['c.ts'], reuse: ${JSON.stringify(REUSE)} });`] } });
   const id = await world.approved();
   await world.settled(id);
   const planned = world.events(id).find((event) => event.type === 'step_finished') as { data?: unknown };
-  assert.deepEqual(planned.data, { plan: { revision: 1, reason: 'porque sim', files: ['a.ts', 'b.ts'], steps: ['um', 'dois'], avoid: ['c.ts'] } });
+  assert.deepEqual(planned.data, { plan: { revision: 1, reason: 'porque sim', files: ['a.ts', 'b.ts'], steps: ['um', 'dois'], avoid: ['c.ts'], reuse: REUSE } });
   const { prompt } = world.calls(id, 'implementer')[0]!;
-  assert.match(prompt, /Revisão 1: porque sim\n\nArquivos:\n- a\.ts\n- b\.ts\n\nPassos:\n1\. um\n2\. dois\n\nNão mexer:\n- c\.ts/);
+  assert.match(prompt, /Revisão 1: porque sim\n\nArquivos:\n- a\.ts\n- b\.ts\n\nPassos:\n1\. um\n2\. dois\n\nNão mexer:\n- c\.ts\n\nJá existe pronto:\n- no projeto: corDoMenu em src\/menu\.ts\n- na linguagem: Intl\n- nas dependências: nenhuma serve\n```/);
 });
 
 for (const [name, plan] of [
   ['files', '{ steps: ["x"], avoid: [] }'], ['steps', '{ files: ["x"], avoid: [] }'], ['avoid', '{ files: ["x"], steps: ["x"] }'],
   ['files', '{ files: [], steps: ["x"], avoid: [] }'], ['steps', '{ files: ["x"], steps: "x", avoid: [] }'], ['files', 'undefined'],
+  ['reuse', '{ files: ["x"], steps: ["x"], avoid: [] }'], ['reuse', '{ files: ["x"], steps: ["x"], avoid: [], reuse: { project: "a", platform: "b" } }'],
+  ['reuse', '{ files: ["x"], steps: ["x"], avoid: [], reuse: { project: "a", platform: " ", dependencies: "c" } }'],
 ] as const) {
   test(`A3: plano sem ${name} (${plan}) é invalid_verdict, e o implementador não roda`, async (t) => {
     const world = new AgentWorld(t, { script: { planner: [`answer('planned', { plan: ${plan} });`] } });

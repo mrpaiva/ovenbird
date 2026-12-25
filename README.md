@@ -129,7 +129,11 @@ O projeto ganha estes campos:
 
 **O que o agente alcança.** Só uma cópia do último commit, dentro da pasta da execução. Ele não vê a pasta pessoal, o repositório de verdade, as variáveis de ambiente nem o seu `CLAUDE.md`. Os comandos que ele roda ficam sem rede, então as dependências precisam estar prontas em `readonly`. Um script do fluxo que roda código do agente deve ter `"isolated": true`: ele entra na mesma caixa e recebe a cópia em `worktree`.
 
-**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa.
+**Quando ele pergunta.** O agente só para por um motivo desta lista: conteúdo suspeito, desvio do objetivo escrito, falta de um jeito seguro, falta de um fato que só outra pessoa tem, decisão irreversível ou pública, ou ticket que se contradiz. O `status` mostra a dúvida, o motivo e o que ele já tentou. O que é pequeno e fácil de desfazer ele decide, e o `status` lista as decisões. Se foi um limite que parou a execução, o `status` lista as tentativas.
+
+**O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. O ticket, as respostas, o plano, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
+
+**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
 
 **O que sai.** No fim, a mudança fica em `changes.patch`, na pasta da execução, e o `status` mostra onde. Para usá-la: `git apply <arquivo>` no seu repositório.
 
@@ -155,6 +159,7 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
 | `src/agent.ts`, `src/prompt.ts` | conduz um passo de agente e escreve o que ele recebe |
+| `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
 | `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |

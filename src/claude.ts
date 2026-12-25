@@ -3,13 +3,15 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { oneLine } from './errors.ts';
 import { CHECK_EVERY_MS } from './runner.ts';
-import { AGENT_VERDICTS } from './runtime.ts';
+import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
+import type { Halt, Plan } from './state.ts';
 
 /** Papéis que chamam o Claude Code. */
 export type Worker = keyof typeof AGENT_VERDICTS;
 
 const COMMAND_TOOL = 'mcp__ovenbird__run';
+const EDIT_TOOLS = ['Edit', 'Write'];
 /** Ferramentas oferecidas a cada papel. O planejador só lê. */
 const TOOLS: Record<Worker, string[]> = {
   planner: ['Read', 'Glob', 'Grep'],
@@ -18,16 +20,31 @@ const TOOLS: Record<Worker, string[]> = {
 
 const text = { type: 'string' };
 const texts = { type: 'array', items: text };
+const some = { type: 'array', items: text, minItems: 1 };
+const filled = { type: 'string', minLength: 1 };
+/** Fora de uma parada não há motivo, e o campo diz isso: nem todo formato de ferramenta aceita uma exigência que depende do veredito. */
+const NO_REASON = 'none';
 /** O que o programa obriga o modelo a responder. */
 const SCHEMAS: Record<Worker, object> = {
   planner: answer(AGENT_VERDICTS.planner, {
-    plan: { type: 'object', properties: { reason: text, files: texts, steps: texts, avoid: texts }, required: ['files', 'steps', 'avoid'] },
+    plan: { type: 'object', 
+      properties: {
+        reason: text, files: texts, steps: texts, avoid: texts,
+        reuse: { type: 'object', properties: { project: filled, platform: filled, dependencies: filled }, required: ['project', 'platform', 'dependencies'] },
+      },
+      required: ['files', 'steps', 'avoid', 'reuse'],
+    },
   }),
   implementer: answer(AGENT_VERDICTS.implementer, { failure: text }),
 };
 
 function answer(verdicts: readonly string[], extra: object): object {
-  return { type: 'object', properties: { verdict: { enum: verdicts }, summary: text, ...extra }, required: ['verdict', 'summary'] };
+  const stop = { type: 'object', properties: { reason: { enum: [...Object.keys(STOP_REASONS), NO_REASON] }, tried: some }, required: ['reason', 'tried'] };
+  return {
+    type: 'object',
+    properties: { verdict: { enum: verdicts }, summary: text, stop, decisions: texts, ...extra },
+    required: ['verdict', 'summary', 'stop'],
+  };
 }
 
 /** Opções que fecham o que o Claude Code carrega e oferece, iguais em todo pedido. */
@@ -48,7 +65,7 @@ export function agentArgs({ worker, model, effort, usd, session, resume }: Call)
     '--effort', effort,
     '--tools', TOOLS[worker].join(','),
     '--mcp-config', JSON.stringify({ mcpServers: servers }),
-    ...(worker === 'implementer' ? ['--allowedTools', `${COMMAND_TOOL},Edit,Write`] : []),
+    ...(worker === 'implementer' ? ['--allowedTools', [COMMAND_TOOL, ...EDIT_TOOLS].join(',')] : []),
     '--json-schema', JSON.stringify(SCHEMAS[worker]),
     resume ? '--resume' : '--session-id', session,
   ];
@@ -76,11 +93,17 @@ export type Stream = {
   rejected?: { resetsAt?: string };
   /** Outro modelo respondeu no lugar do que foi pedido. */
   switched?: string;
+  /** Comandos rodados depois de ao menos uma edição aceita desde o comando anterior. */
+  cycles: number;
+  /** Houve uma edição aceita, e nenhum comando depois dela. */
+  edited: boolean;
+  /** Que ferramenta fez cada pedido que ainda não teve resposta. */
+  asked: Map<string, string>;
   result?: Result;
 };
 
 export function emptyStream(): Stream {
-  return { models: [], overage: false };
+  return { models: [], overage: false, cycles: 0, edited: false, asked: new Map() };
 }
 
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento conhecido não muda nada. */
@@ -101,7 +124,10 @@ export function readLine(stream: Stream, line: string): void {
     };
   } else if (event.type === 'system' && event.subtype === 'model_refusal_fallback') {
     stream.switched = String(event.fallback_model);
+  } else if (event.type === 'user') {
+    for (const block of blocks(event)) if (block.type === 'tool_result') countCycle(stream, block);
   } else if (event.type === 'assistant') {
+    for (const block of blocks(event)) if (block.type === 'tool_use') stream.asked.set(String(block.id), String(block.name));
     const model: unknown = event.message?.model;
     // `<synthetic>` é uma mensagem escrita pelo próprio programa, como a de um erro.
     if (typeof model !== 'string' || model.startsWith('<')) return;
@@ -117,6 +143,23 @@ export function readLine(stream: Stream, line: string): void {
   } else if (event.type === 'result') {
     stream.result = event as unknown as Result;
     for (const model of Object.keys(event.modelUsage ?? {})) if (!stream.models.includes(model)) stream.models.push(model);
+  }
+}
+
+function blocks(event: Record<string, any>): Record<string, unknown>[] {
+  const content: unknown = event.message?.content;
+  return Array.isArray(content) ? content.filter((block) => typeof block === 'object' && block !== null) : [];
+}
+
+/** Só conta o que deu certo: uma edição recusada não mudou nada, e um comando que não pôde rodar não testou nada. */
+function countCycle(stream: Stream, { tool_use_id: id, is_error: failed }: Record<string, unknown>): void {
+  const tool = stream.asked.get(String(id));
+  stream.asked.delete(String(id));
+  if (tool === undefined || failed === true) return;
+  if (EDIT_TOOLS.includes(tool)) stream.edited = true;
+  else if (tool === COMMAND_TOOL && stream.edited) {
+    stream.cycles++;
+    stream.edited = false;
   }
 }
 
@@ -230,7 +273,7 @@ function lastLine(file: string): string {
 }
 
 export type AgentOutcome =
-  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: { reason: string; files: string[]; steps: string[]; avoid: string[] } }
+  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[] }
   | { kind: 'cancelled' }
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
@@ -270,21 +313,44 @@ function describeError({ result, errors, subtype }: Result): string {
 function readAnswer({ structured_output: value, result }: Result, worker: Worker): AgentOutcome {
   const invalid = (detail: string): AgentOutcome => ({ kind: 'failed', reason: 'invalid_verdict', detail });
   if (typeof value !== 'object' || value === null) return invalid(`a resposta não traz um veredito: ${oneLine(result ?? '').slice(0, 500) || 'vazia'}`);
-  const { verdict, summary, failure, plan } = value as Record<string, unknown>;
+  const { verdict, summary, failure, plan, stop, decisions = [] } = value as Record<string, unknown>;
   const allowed: readonly string[] = AGENT_VERDICTS[worker];
   if (typeof verdict !== 'string' || !allowed.includes(verdict)) {
     return invalid(`veredito ${JSON.stringify(verdict) ?? 'ausente'}; o papel ${worker} responde ${allowed.join(', ')}`);
   }
+  const asks = ASKING.includes(verdict);
+  const { reason: cause, tried } = (stop ?? {}) as Record<string, unknown>;
+  if (asks && !isReason(cause)) {
+    return invalid(`motivo ${JSON.stringify(cause) ?? 'ausente'} em stop.reason; ${verdict} só vale por um destes: ${Object.keys(STOP_REASONS).join(', ')}`);
+  }
+  const attempts = isTexts(tried) ? tried.filter((item) => item.trim() !== '') : [];
+  if ((asks || verdict === 'blocked') && attempts.length === 0) return invalid(`${verdict} não diz o que já foi tentado (stop.tried)`);
+  if (!isTexts(decisions)) return invalid('decisions precisa ser uma lista de textos');
+  const taken = decisions.filter((item) => item.trim() !== '');
   const outcome = {
     kind: 'verdict' as const, verdict, summary: typeof summary === 'string' ? summary : '',
     ...(typeof failure === 'string' && failure !== '' ? { failure } : {}),
+    ...(asks ? { stop: { reason: cause as StopReason, tried: attempts } } : verdict === 'blocked' ? { stop: { tried: attempts } } : {}),
+    ...(taken.length === 0 ? {} : { decisions: taken }),
   };
   if (verdict !== 'planned') return outcome;
-  const { reason = '', files, steps, avoid } = (plan ?? {}) as Record<string, unknown>;
+  const { reason = '', files, steps, avoid, reuse } = (plan ?? {}) as Record<string, unknown>;
   if (!isTexts(files) || files.length === 0) return invalid('o plano não diz os arquivos (files)');
   if (!isTexts(steps) || steps.length === 0) return invalid('o plano não diz os passos (steps)');
   if (!isTexts(avoid)) return invalid('o plano não diz o que evitar (avoid)');
-  return { ...outcome, plan: { reason: typeof reason === 'string' ? reason : '', files, steps, avoid } };
+  const { project, platform, dependencies } = (reuse ?? {}) as Record<string, unknown>;
+  if (!isFilled(project) || !isFilled(platform) || !isFilled(dependencies)) {
+    return invalid('o plano não diz que solução pronta foi procurada (reuse): project, platform e dependencies, os três preenchidos');
+  }
+  return { ...outcome, plan: { reason: typeof reason === 'string' ? reason : '', files, steps, avoid, reuse: { project, platform, dependencies } } };
+}
+
+function isReason(value: unknown): value is StopReason {
+  return typeof value === 'string' && Object.hasOwn(STOP_REASONS, value);
+}
+
+function isFilled(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
 }
 
 function isTexts(value: unknown): value is string[] {

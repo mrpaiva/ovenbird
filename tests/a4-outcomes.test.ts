@@ -21,7 +21,7 @@ for (const [name, scripts, step] of [
     world.cli('answer', id, 'continue', 'verde');
     assert.equal((await world.settled(id)).state, 'delivered');
     for (const role of ['planner', 'implementer'] as const) assert.match(world.calls(id, role).at(-1)!.prompt, /- em ask: continue, com o texto: verde/);
-    assert.match(world.calls(id, 'planner').at(-1)!.prompt, /respondeu \w+\.\n\n```\nazul ou verde\?\n```\n\nDepois disso, a pessoa respondeu:\n- em ask: continue/);
+    assert.match(world.calls(id, 'planner').at(-1)!.prompt, /```dado\nO passo \w+ respondeu \w+\.\n\nazul ou verde\?\n\nO que já foi tentado:\n- procurei no projeto\n\nDepois disso, a pessoa respondeu:\n- em ask: continue/);
   });
 }
 
@@ -41,8 +41,8 @@ test('A20, A21: depois da falha, o planejador recebe plano, resultado, respostas
 
   const [first, second, third] = world.calls(id, 'planner').map(({ prompt }) => prompt);
   assert.ok(!/Plano anterior|O que aconteceu|O que já mudou/.test(first!));
-  assert.match(second!, /# Plano anterior, a revisar\n\nRevisão 1: primeiro[^]*passo da revisão um/);
-  assert.match(second!, /O passo prove respondeu failed, com a falha case-1\.\n\n```\na cor saiu #000\n```/);
+  assert.match(second!, /# Plano anterior, a revisar\n\n```dado\nRevisão 1: primeiro[^]*passo da revisão um/);
+  assert.match(second!, /O passo prove respondeu failed, com a falha case-1\.\n\na cor saiu #000\n```/);
   assert.match(second!, /# O que já mudou na pasta de trabalho[^]*\+tentativa 1/);
   assert.match(third!, /Revisão 2: a prova falhou/);
   assert.ok(!third!.includes('passo da revisão um'));
@@ -76,7 +76,7 @@ test('A21: plano revisado sem reason é invalid_verdict', async (t) => {
   const status = await world.settled(id);
   assert.deepEqual([status.state, status.reason, status.step], ['failed', 'invalid_verdict', 'plan']);
   assert.match(status.detail, /reason/);
-  assert.match(world.calls(id, 'planner')[1]!.prompt, /O passo implement respondeu blocked, com a falha sem-saida\.\n\n```\nnão deu/);
+  assert.match(world.calls(id, 'planner')[1]!.prompt, /O passo implement respondeu blocked, com a falha sem-saida\.\n\nnão deu\n\nO que já foi tentado:\n- procurei no projeto\n```/);
 });
 
 for (const [name, body] of [

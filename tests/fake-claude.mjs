@@ -56,8 +56,10 @@ process.on('SIGINT', () => {
   process.exit(0);
 });
 const limit = (info) => say({ type: 'rate_limit_event', rate_limit_info: info });
-const answer = (verdict, extra = {}) => end({ structured_output: { verdict, summary: '', ...extra } });
-const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano', files: ['src/color.ts'], steps: ['trocar a cor'], avoid: ['o tema claro'], ...extra } });
+const STOP = { reason: 'missing', tried: ['procurei no projeto'] };
+const REUSE = { project: 'nada parecido', platform: 'não precisa', dependencies: 'nenhuma instalada' };
+const answer = (verdict, extra = {}) => end({ structured_output: { verdict, summary: '', stop: STOP, ...extra } });
+const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano', files: ['src/color.ts'], steps: ['trocar a cor'], avoid: ['o tema claro'], reuse: REUSE, ...extra } });
 
 const servers = Object.keys(JSON.parse(option('--mcp-config') ?? '{"mcpServers":{}}').mcpServers);
 const init = (extra = {}) => say({
@@ -65,6 +67,13 @@ const init = (extra = {}) => say({
   tools: [...tools, ...(role === 'probe' ? [] : ['StructuredOutput']), ...(servers.length > 0 ? ['mcp__ovenbird__run'] : [])],
   mcp_servers: servers.map((name) => ({ name, status: 'connected' })), ...extra,
 });
+/** Os dois eventos de uma ferramenta usada: o pedido do modelo e o que voltou. */
+let uses = 0;
+const used = (name, failed = false) => {
+  const id = `toolu_${++uses}`;
+  say({ type: 'assistant', message: { model, content: [{ type: 'tool_use', id, name, input: {} }] } });
+  say({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: '', ...(failed ? { is_error: true } : {}) }] } });
+};
 const speak = (text, as = model) => say({ type: 'assistant', message: { model: as, content: [{ type: 'text', text }] } });
 
 /** Usa a ferramenta de comando como o programa de verdade: pelo servidor que veio em --mcp-config. */
@@ -89,6 +98,7 @@ async function run(command) {
   relay.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const result = await ask(2, 'tools/call', { name: 'run', arguments: { command } });
   relay.stdin.end();
+  used('mcp__ovenbird__run', result.isError);
   return result.content[0].text;
 }
 
@@ -99,5 +109,5 @@ if (body === undefined) {
   process.exit(3);
 }
 if (!body.startsWith('// sem init')) init();
-const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, init, speak, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
+const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, init, speak, used, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
 await new (Object.getPrototypeOf(async () => {}).constructor)(...Object.keys(helpers), body)(...Object.values(helpers));

@@ -7,6 +7,7 @@ import { approvalStep, checkFlow, checkProject, type Flow, needsCopy, own, type 
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine } from './preflight.ts';
+import { checkInstructions } from './roles.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
@@ -72,8 +73,8 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
 async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'runtime'>> {
-  const errors = checkRoles(flow, project);
   const roles = rolesInUse(flow);
+  const errors = [...checkRoles(flow, project), ...checkInstructions(roles)];
   let runtime: RuntimePlan | undefined;
   if (roles.length > 0) {
     if (project.protected === undefined) errors.push('projeto: falta o campo protected: a lista do que o agente não pode mudar, que pode ser vazia');

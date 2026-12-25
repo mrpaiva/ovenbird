@@ -26,12 +26,16 @@ Deixe uma sessão comum do Claude Code aberta enquanto isso, e mande uma mensage
 - `login do Claude: continua valendo`, e a sua sessão comum responde.
 - `TUDO CERTO` na última linha.
 
+Se o `status` mostrar `decisões do agente`, são escolhas pequenas que um dos modelos fez sozinho. Vale ler se foram mesmo pequenas.
+
 ## Se parar
 
 | O que aparece | O que é |
 | --- | --- |
 | `a caixa ... não isola` | o Ubuntu não deixou o `bwrap` criar o isolamento; nada foi gasto |
 | `não há login do plano` | falta `claude auth login`; nada foi gasto |
+| `waiting`, com `motivo:` | um dos modelos tinha uma dúvida; o teste não passou, e o motivo e o que ele tentou estão no `status` |
+| `invalid_verdict` | um dos modelos respondeu fora do contrato; o `status` diz o que faltou |
 | `agent_unavailable` | um dos modelos não respondeu; o `status` traz a mensagem |
 | `cost_limit` | o modelo precisou de mais que US$ 0,45; o teste não passou, mas o limite funcionou |
 | `usage_limit` | o limite do plano acabou; o `status` diz quando volta |

@@ -1,8 +1,8 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
-import { checkRuntime, grantedLimits, type Role, type RuntimePlan } from './runtime.ts';
-import type { RunState } from './state.ts';
+import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
+import { type Decision, FORBIDDEN_NOTES, type Result, type RunState, type Share, stopOf } from './state.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
@@ -44,10 +44,18 @@ type Row = {
 
 /** Gasto e tempo dos agentes contra os limites já liberados. `role` e `model` são os do agente que está rodando. */
 type UsageInfo = {
-  usd: number; seconds: number; models: string[]; limits?: { usd: number; minutes: number }; estimate: true; role?: string; model?: string;
+  usd: number; seconds: number; models: string[]; limits?: { usd: number; minutes: number }; estimate: true;
+  by_role: Record<string, Share>; role?: string; model?: string;
 };
 
+/** O resultado de um passo numa linha. `verdict` é `null` numa visita interrompida. */
+type Tried = { step: string; verdict: string | null; failure?: string; summary: string };
+
 type Details = Row & {
+  /** O que os agentes escolheram por conta própria desde a aprovação. */
+  decisions?: Decision[];
+  /** Só quando a pessoa é chamada porque algum limite acabou. */
+  attempts?: (Tried & { check?: Tried })[];
   question?: string;
   options?: string[];
   previous?: RunState['previous'];
@@ -58,8 +66,13 @@ type Details = Row & {
 
 function toDetails(view: RunView): Details {
   const { run, flow, state } = view;
-  const row = toRow(view);
-  if (flow === undefined || state === undefined) return row;
+  const base = toRow(view);
+  if (flow === undefined || state === undefined) return base;
+  const row = {
+    ...base,
+    ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
+    ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
+  };
   const step = own(flow.steps, state.current);
   if (state.status === 'waiting' && step?.kind === 'person') {
     const changes = ticketChanges(flow, step);
@@ -76,6 +89,34 @@ function toDetails(view: RunView): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+/** A pessoa foi chamada porque o fluxo, o gasto ou o tempo chegou ao limite, e não por uma dúvida? */
+function isLimit({ status, reason, limited }: RunState): boolean {
+  return status === 'waiting' && (reason === undefined ? limited : reason === 'cost_limit' || reason === 'time_limit');
+}
+
+function toAttempts({ attempts }: RunState): Details['attempts'] {
+  return attempts.map(({ step, result, check }) => ({
+    ...(result === undefined ? { step, verdict: null, summary: '' } : toTried(result)),
+    ...(check === undefined ? {} : { check: toTried(check) }),
+  }));
+}
+
+const MAX_SUMMARY = 200;
+
+/** De uma visita que travou, o que ela tentou, ou o que o condutor desfez; das outras, o começo do resumo. */
+function toTried(result: Result): Tried {
+  const { step, verdict, failure, summary } = result;
+  const lines = summary.split('\n');
+  const notes = Object.values(FORBIDDEN_NOTES);
+  const undone = failure === 'protected_files' || failure === 'nested_git' ? lines.filter((line) => notes.some((note) => line.startsWith(note))) : [];
+  const text = undone.length > 0 ? undone.join('; ') : (lines.find((line) => line.trim() !== '') ?? '');
+  const tried = verdict === 'blocked' && undone.length === 0 ? stopOf(result)?.tried : undefined;
+  return {
+    step, verdict, ...(failure === undefined ? {} : { failure }),
+    summary: tried === undefined ? [...oneLine(text)].slice(0, MAX_SUMMARY).join('') : tried.map(oneLine).join('; '),
+  };
 }
 
 function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
@@ -129,7 +170,7 @@ function toRow(view: RunView): Row {
 
 function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_incomplete'> {
   if (state?.usage === undefined || flow === undefined) return {};
-  const { usd, seconds, models, incomplete } = state.usage;
+  const { usd, seconds, models, incomplete, byRole } = state.usage;
   const runtime = runtimeIfThere(run);
   const step = own(flow.steps, state.current);
   const running = state.status === 'running' && state.open && step?.kind === 'agent' ? step.role : undefined;
@@ -138,6 +179,7 @@ function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_inco
       usd: Number(usd.toFixed(4)), seconds: Math.round(seconds), models,
       ...(runtime === undefined ? {} : { limits: grantedLimits(runtime, state) }),
       estimate: true,
+      by_role: Object.fromEntries([...byRole].map(([role, share]) => [role, { ...share, usd: Number(share.usd.toFixed(4)), seconds: Math.round(share.seconds) }])),
       ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: runtime.roles[running as Role]?.model ?? '?' }) }),
     },
     usage_incomplete: incomplete || (state.open && state.status !== 'running'),
@@ -202,17 +244,39 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
   if (row.ticket) printTicket(row.ticket);
+  if (row.decisions) {
+    console.log('decisões do agente:');
+    for (const { step, text } of row.decisions) console.log(`- ${oneLine(step)}: ${oneLine(text)}`);
+  }
+  if (row.attempts) printAttempts(row);
   if (row.question === undefined || row.options === undefined) return;
   const { previous } = row;
   const summary = oneLine(previous?.summary ?? '') || '(sem resumo)';
   console.log('');
   console.log(`pergunta: ${oneLine(row.question)}`);
   console.log(`passo anterior: ${previous ? `${oneLine(previous.step)} (${oneLine(previous.verdict)}): ${summary}` : '(nenhum)'}`);
+  const stop = previous === null || previous === undefined ? undefined : stopOf(previous);
+  if (stop?.reason !== undefined) console.log(`motivo: ${own(STOP_REASONS, stop.reason) ?? oneLine(String(stop.reason))}`);
+  if (stop !== undefined) console.log(`já tentou: ${stop.tried.map(oneLine).join('; ')}`);
   console.log(`respostas possíveis: ${row.options.map(oneLine).join(', ')}`);
   console.log(`para responder: ovenbird answer ${row.id} <resposta> [texto]`);
   for (const verdict of row.ticket_changes ?? []) {
     console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${shellWord(verdict)}`);
   }
+}
+
+function printAttempts({ id, reason, attempts = [] }: Details): void {
+  console.log('');
+  console.log(`tentativas: ${attempts.length}`);
+  attempts.forEach(({ check, ...work }, i) => console.log(`${i + 1}. ${triedText(work)}${check === undefined ? '' : `; ${triedText(check)}`}`));
+  console.log('antes de continuar: a premissa do ticket ou o desenho da solução pode estar errado?');
+  if (reason === undefined) return;
+  console.log(`se estiver: ovenbird cancel ${id}, ajuste o ticket e rode de novo; o que foi feito, se houve algo, fica em changes.patch`);
+}
+
+function triedText({ step, verdict, failure, summary }: Tried): string {
+  const parts = [oneLine(step), verdict === null ? 'interrompido' : `${oneLine(verdict)}${failure === undefined ? '' : ` (${oneLine(failure)})`}`, summary];
+  return parts.filter((part) => part !== '').join(': ');
 }
 
 function printUsage({ usd, seconds, limits, role, model }: UsageInfo, incomplete: boolean): void {

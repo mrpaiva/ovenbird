@@ -8,6 +8,8 @@ import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { printRun, printRuns } from './report.ts';
+import { copyInstructions } from './roles.ts';
+import { rolesInUse } from './runtime.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
@@ -84,6 +86,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
     copyFlow(request, draft.flowDir);
     fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');
     if (request.runtime !== undefined) fs.writeFileSync(draft.runtime, JSON.stringify(request.runtime, null, 2) + '\n');
+    if (request.runtime !== undefined) copyInstructions(rolesInUse(request.flow), draft.roles);
     if (request.version === undefined) fs.writeFileSync(draft.ticket, request.ticket);
     started = publishRun(draft);
   } catch (error) {
