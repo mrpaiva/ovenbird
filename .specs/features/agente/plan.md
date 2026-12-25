@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-24 - pelo dono do projeto: "Aprovo o resto", depois de trocar o login separado pelo dele (Q1)
 **Settled mid-build:** 2026-12-25 - na door 4, `ended` ganha também `detail`, o motivo de `unsaved`; na door 6, a pasta da execução ganha `box/`, com o `/etc` mínimo que as caixas montam; `protected` só trata `*`, `**` e `?` como especiais, um padrão que casa com uma pasta vale para tudo dentro dela, e `{ }` e `!` são recusados em vez de lidos de outro jeito; um filtro de `.gitattributes` configurado no git da pessoa não roda na cópia, porque receberia código do agente fora da caixa
-**Review:**
+**Review:** sent at 9efc5f5
 **Fix pass:**
 **Break the plan:** round 1 - critical: 1, high: 8 - o crítico: `cancel` numa execução parada não gravava a mudança, e o `run` seguinte apagava a cópia com o trabalho; agora todo fim grava antes, e uma cópia que não foi salva nunca é apagada (critério 6, door 4). Os altos, todos aceitos: trabalho pronto virava `no_change` depois de uma queda, por falta da árvore do começo (door 4, critérios 17 e 22); limite do plano no pedido mínimo virava `failed` (critério 10); crédito pago vem no mesmo aviso que diz `rejected` (critério 29); arquivo ignorado pelo git entrava na prova e não na mudança (critérios 16 e 17); configuração de git da pessoa podia estragar o `changes.patch` (critério 6); depois de `continue`, o planejador não recebia a falha (critério 20); opções que fecham a lista de ferramentas não estavam escritas (critério 15); `SIGINT` no `bwrap` não chega ao programa (critério 28). A door 5 mudou depois da rodada, por decisão do dono do projeto (Q1), e foi conferida com o Claude Code de verdade e um serviço de login de mentira
 
