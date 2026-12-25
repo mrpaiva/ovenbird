@@ -53,8 +53,12 @@ export function boxFile(path: string): string {
 
 function lastStepAlive(path: string): boolean {
   if (boxHolders(path).length > 0) return true;
-  const text = fs.readFileSync(path, 'utf8');
-  return text !== '' && ([] as ProcessId[]).concat(JSON.parse(text) as ProcessId | ProcessId[]).some(isAlive);
+  try {
+    return ([] as ProcessId[]).concat(JSON.parse(fs.readFileSync(path, 'utf8')) as ProcessId | ProcessId[]).some(isAlive);
+  } catch {
+    // Vazio, ou cortado por uma queda. Um passo vivo ainda seguraria a trava, ou o arquivo que faz as vezes dela.
+    return false;
+  }
 }
 
 function boxHolders(path: string): ProcessId[] {

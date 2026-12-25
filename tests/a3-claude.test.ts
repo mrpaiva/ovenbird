@@ -66,7 +66,9 @@ test('A12, A15: o planejador de verdade só recebe leitura, e a resposta dele vi
   assert.equal(fs.existsSync(path.join(bench.work, 'x')), false);
 });
 
-const LIMIT = { 'anthropic-ratelimit-unified-status': 'rejected', 'anthropic-ratelimit-unified-reset': '1798200000', 'anthropic-ratelimit-unified-representative-claim': 'five_hour' };
+// Com a hora no passado, o programa entende que o limite já voltou e não avisa.
+const RESET = Math.ceil(Date.now() / 1000) + 3600;
+const LIMIT = { 'anthropic-ratelimit-unified-status': 'rejected', 'anthropic-ratelimit-unified-reset': String(RESET), 'anthropic-ratelimit-unified-representative-claim': 'five_hour' };
 
 test('A10, A29: o que o programa de verdade diz em cada falha vira o motivo certo', { skip }, async (t) => {
   const bench = new Bench(t);
@@ -76,7 +78,7 @@ test('A10, A29: o que o programa de verdade diz em cada falha vira o motivo cert
   assert.deepEqual([missing.kind, missing.reason], ['failed', 'agent_broken']);
   assert.match(missing.detail!, /model/);
   assert.deepEqual(await ask([{ status: 429, type: 'rate_limit_error', message: 'limite', headers: LIMIT }]), {
-    kind: 'paused', reason: 'usage_limit', detail: 'o limite de uso do plano acabou', resets_at: '2026-12-25T12:00:00.000Z',
+    kind: 'paused', reason: 'usage_limit', detail: 'o limite de uso do plano acabou', resets_at: new Date(RESET * 1000).toISOString(),
   });
   const overage = { ...LIMIT, 'anthropic-ratelimit-unified-overage-status': 'allowed', 'anthropic-ratelimit-unified-overage-in-use': 'true' };
   const paid = await ask([{ ...say('OK'), headers: overage } as never]) as Record<string, string>;

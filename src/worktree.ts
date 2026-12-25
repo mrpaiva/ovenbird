@@ -77,7 +77,7 @@ function locate(root: string, file: string): Buffer {
   return Buffer.concat([Buffer.from(root), Buffer.from(file === '' ? '' : `/${file}`, 'latin1')]);
 }
 
-function runGit(args: string[], { copy, index, cwd, stdout, input, ok = [0] }: GitOptions, config = safeConfig(copy?.repository ?? cwd!)): Buffer {
+function runGit(args: string[], { copy, index, cwd, stdout, input, ok = [0] }: GitOptions, config = safeConfig(copy === undefined ? { cwd: cwd! } : { copy })): Buffer {
   const env = personEnv();
   Object.assign(env, { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ATTR_NOSYSTEM: '1' });
   const pairs = Object.entries(config);
@@ -112,16 +112,17 @@ function personEnv(): Record<string, string> {
   return env;
 }
 
-const configs = new Map<string, Record<string, string>>();
-
-/** Um filtro de `.gitattributes` também é um programa, e o nome dele só se sabe perguntando. */
-function safeConfig(repository: string): Record<string, string> {
-  let config = configs.get(repository);
-  if (config === undefined) {
-    const names = git(['config', '-z', '--name-only', '--get-regexp', '^filter\\.'], { cwd: repository, ok: [0, 1] }, SAFE_CONFIG);
-    config = { ...SAFE_CONFIG };
-    for (const name of names.split('\0').filter((name) => name !== '')) config[name] = name.endsWith('.required') ? 'false' : '';
-    configs.set(repository, config);
+/**
+ * Um filtro de `.gitattributes` também é um programa, e o nome dele só se sabe perguntando. A pergunta é feita antes
+ * de cada uso e no mesmo lugar: a pessoa pode ter um que só vale nesta cópia, ou criar um com a execução andando.
+ */
+function safeConfig(where: Pick<GitOptions, 'copy' | 'cwd'>): Record<string, string> {
+  const names = git(['config', '-z', '--name-only', '--get-regexp', '^(filter|hook)\\.'], { ...where, ok: [0, 1] }, SAFE_CONFIG);
+  const config = { ...SAFE_CONFIG };
+  for (const name of names.split('\0').filter((name) => name !== '')) {
+    // Ganchos escritos na configuração não dependem de `core.hooksPath`.
+    if (name.startsWith('hook.')) config[name.replace(/\.[^.]*$/, '.enabled')] = 'false';
+    else config[name] = name.endsWith('.required') ? 'false' : '';
   }
   return config;
 }

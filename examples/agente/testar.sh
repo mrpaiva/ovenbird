@@ -23,15 +23,17 @@ mkdir -p "$dir"
 cp -R "$here/repo" "$here/flow" "$here/project.json" "$here/claude.json" "$here/ticket.md" "$dir/"
 git -C "$dir/repo" init -q
 git -C "$dir/repo" add .
-git -C "$dir/repo" -c user.name=teste -c user.email=teste@example.com commit -q -m 'exemplo'
+git -C "$dir/repo" -c user.name=teste -c user.email=teste@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m 'exemplo'
 
 ovenbird check "$dir/project.json" "$dir/ticket.md"
 printf 'O teste vai chamar o Claude, até cerca de US$ 0,90 somando as duas vezes. Enter para continuar, Ctrl+C para desistir: '
 read -r _
 
+# O `node` do PATH pode ser um atalho de um gerenciador de versões, que não funciona fora do lugar.
+node=$(node -p process.execPath)
 # O que o agente escreveu roda sem rede, sem escrita e sem a pasta pessoal.
 frete() {
-  bwrap --ro-bind / / --tmpfs "$HOME" --tmpfs /tmp --tmpfs /run --ro-bind "$(readlink -f "$(command -v node)")" /tmp/node --ro-bind "$1" /tmp/repo \
+  bwrap --ro-bind / / --tmpfs "$HOME" --tmpfs /tmp --tmpfs /run --ro-bind "$node" /tmp/node --ro-bind "$1" /tmp/repo \
     --unshare-all --die-with-parent --clearenv --chdir /tmp \
     /tmp/node --input-type=module -e "import { frete } from '/tmp/repo/src/frete.js'; console.log(frete(100))"
 }
