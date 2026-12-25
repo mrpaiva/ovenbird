@@ -73,6 +73,16 @@ for (const [name, before, during] of [
   });
 }
 
+test('A6: um filtro que só vale nas cópias não põe na mudança arquivos que o agente não tocou', async (t) => {
+  const world = new AgentWorld(t, { files: { '.gitattributes': 'dado.txt filter=troca\n', 'dado.txt': 'abc\n' } });
+  fs.writeFileSync(world.path('so-nas-copias'), '[filter "troca"]\n clean = tr A a\n smudge = tr a A\n');
+  fs.writeFileSync(world.path('.gitconfig'), '[includeIf "gitdir:**/worktrees/**"]\n path = ~/so-nas-copias\n');
+  const id = await world.approved();
+  assert.equal((await world.settled(id)).state, 'delivered');
+  const patch = fs.readFileSync(world.runPath(id, 'changes.patch'), 'utf8');
+  assert.deepEqual(patch.match(/^diff .*$/gm), ['diff --git a/src/color.ts b/src/color.ts']);
+});
+
 /** Processos com o arquivo dado no descritor 3. */
 function holding(file: string): number[] {
   return fs.readdirSync('/proc').filter((entry) => /^\d+$/.test(entry)).map(Number).filter((pid) => {
@@ -106,9 +116,12 @@ for (const command of ['resume', 'cancel']) {
   });
 }
 
-test('A33: um texto cortado na trava não impede resume nem cancel', async (t) => {
-  const world = new AgentWorld(t, { script: { implementer: [`${EDIT} answer('contradiction');`] } });
+test('A33: um texto cortado na trava não impede answer nem cancel', async (t) => {
+  const world = new AgentWorld(t, { script: { implementer: [`${EDIT} answer('contradiction');`], planner: ['plan();', `plan({ reason: 'x' });`] } });
   const id = await world.approved();
+  await world.settled(id);
+  fs.writeFileSync(world.runPath(id, 'lock'), '{"pid":12');
+  assert.equal(world.cli('answer', id, 'continue').code, 0);
   await world.settled(id);
   fs.writeFileSync(world.runPath(id, 'lock'), '{"pid":12');
   assert.equal(world.cli('cancel', id).code, 0);

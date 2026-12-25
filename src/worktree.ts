@@ -187,8 +187,12 @@ export function createCopy(run: RunDir, version: number, base: string, project: 
   dropCopy(copy.dir, copy.commonDir);
   fs.mkdirSync(run.objects, { recursive: true });
   dropIndexes(run);
-  git(['worktree', 'add', '--quiet', '--detach', copy.dir, base], { cwd: project.repository });
-  return { ...copy, gitDir: findGitDir(copy.commonDir, copy.dir)! };
+  git(['worktree', 'add', '--quiet', '--detach', '--no-checkout', copy.dir, base], { cwd: project.repository });
+  const created = { ...copy, gitDir: findGitDir(copy.commonDir, copy.dir)! };
+  // Os arquivos saem com a mesma configuração com que serão comparados: um filtro que só valesse aqui pareceria mudança do agente.
+  git(['read-tree', base], { copy: created });
+  git(['checkout-index', '--all', '--force'], { copy: created });
+  return created;
 }
 
 export function openCopy(run: RunDir, version: number, base: string, project: Project): Copy {

@@ -62,7 +62,7 @@ for round in normal queda; do
   ovenbird status "$id"
   patch=$HOME/.local/state/ovenbird/runs/$id/changes.patch
   check=$dir/conferir-$round
-  git -C "$dir/repo" worktree add -q --detach "$check"
+  git -C "$dir/repo" -c core.hooksPath=/dev/null worktree add -q --detach "$check"
   before=$(frete "$check")
   git -C "$check" apply "$patch"
   after=$(frete "$check")
