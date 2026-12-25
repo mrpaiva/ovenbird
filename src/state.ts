@@ -58,6 +58,8 @@ export type RunState = {
   tree?: string;
   /** Um agente começou e o gasto desse trecho ainda não foi gravado. */
   open: boolean;
+  /** O que o programa do agente gravou por último ainda não virou resultado nem falha. */
+  unread: boolean;
   /** Os modelos já responderam ao pedido mínimo, que vem antes do primeiro agente. */
   probed: boolean;
   /** Algum passo já usou a cópia de trabalho desta versão do ticket, então ela está completa. */
@@ -66,6 +68,7 @@ export type RunState = {
   changes?: { state: 'saved' | 'none' | 'unsaved'; detail?: string };
   /** `seq` do último início de passo: dá nome ao log dele. */
   startedSeq?: number;
+  startedAt?: string;
   lastSeq: number;
   lastAt: string;
 };
@@ -90,6 +93,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     sessions: new Map(),
     grants: { usd: 0, minutes: 0 },
     open: false,
+    unread: false,
     probed: false,
     copied: false,
     lastSeq: 0,
@@ -114,10 +118,12 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (!state.started) state.visits.set(event.step, visitsOf(state, event.step) + 1);
       state.started = true;
       state.startedSeq = event.seq;
+      state.startedAt = event.at;
       startAgent(state, event);
       return;
     case 'step_finished': {
       addUsage(state, event.usage);
+      state.unread = false;
       const result = {
         step: event.step,
         verdict: event.verdict,
@@ -149,6 +155,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     }
     case 'failed':
       addUsage(state, event.usage);
+      state.unread = false;
       state.status = 'failed';
       state.reason = event.reason;
       state.detail = event.detail;
@@ -198,6 +205,7 @@ function startAgent(state: RunState, event: RunEvent & { type: 'step_started' })
   state.session = event.session;
   state.usage ??= { usd: 0, seconds: 0, models: [], incomplete: false };
   state.open = true;
+  state.unread = true;
   state.probed = true;
 }
 

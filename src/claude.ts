@@ -288,7 +288,9 @@ function isTexts(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
-/** A conversa ainda está no disco? */
+/** A conversa está no disco e já tem uma mensagem? Sem nenhuma, o programa diz que ela não existe. */
 export function hasSession(sessions: string, id: string): boolean {
-  return fs.existsSync(sessions) && fs.readdirSync(sessions).some((folder) => fs.existsSync(path.join(sessions, folder, `${id}.jsonl`)));
+  if (!fs.existsSync(sessions)) return false;
+  return fs.readdirSync(sessions).map((folder) => path.join(sessions, folder, `${id}.jsonl`))
+    .some((file) => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('"type":"user"'));
 }

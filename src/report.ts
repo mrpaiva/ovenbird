@@ -1,8 +1,9 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import type { Role } from './runtime.ts';
 import type { RunState } from './state.ts';
-import type { RunDir, RunView } from './store.ts';
+import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 
@@ -32,6 +33,17 @@ type Row = {
   ticket?: TicketInfo;
   /** O que foi feito da mudança, quando a execução terminou. `path` é o arquivo dela, ou a cópia que não foi salva. */
   changes?: { state: 'saved' | 'none' | 'unsaved'; path?: string; detail?: string };
+  /** Só quando algum agente já rodou. */
+  usage?: UsageInfo;
+  /** Uma queda levou o gasto de algum trecho: `usage` é o mínimo. */
+  usage_incomplete?: boolean;
+  /** Quando o limite do plano volta. */
+  resets_at?: string;
+};
+
+/** Gasto e tempo dos agentes contra os limites já liberados. `role` e `model` são os do agente que está rodando. */
+type UsageInfo = {
+  usd: number; seconds: number; models: string[]; limits: { usd: number; minutes: number }; estimate: true; role?: string; model?: string;
 };
 
 type Details = Row & {
@@ -109,6 +121,25 @@ function toRow(view: RunView): Row {
     idle_seconds: Math.max(0, Math.round((Date.now() - Date.parse(state.lastAt)) / 1000)),
     ...(ticket === undefined ? {} : { ticket }),
     ...(state.changes === undefined ? {} : { changes: toChanges(run, state) }),
+    ...toUsage(view),
+    ...(state.resetsAt === undefined ? {} : { resets_at: state.resetsAt }),
+  };
+}
+
+function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_incomplete'> {
+  if (state?.usage === undefined || flow === undefined) return {};
+  const { usd, seconds, models, incomplete } = state.usage;
+  const { limits, roles } = readRuntime(run);
+  const step = own(flow.steps, state.current);
+  const running = state.status === 'running' && state.open && step?.kind === 'agent' ? step.role : undefined;
+  return {
+    usage: {
+      usd: Number(usd.toFixed(4)), seconds: Math.round(seconds), models,
+      limits: { usd: limits.usd * (1 + state.grants.usd), minutes: limits.minutes * (1 + state.grants.minutes) },
+      estimate: true,
+      ...(running === undefined ? {} : { role: running, model: roles[running as Role]!.model }),
+    },
+    usage_incomplete: incomplete || (state.open && state.status !== 'running'),
   };
 }
 
@@ -155,6 +186,9 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   console.log(`último evento: ${idleText(row)}`);
   if (row.log) console.log(`log do passo: ${row.log}`);
+  if (row.resets_at) console.log(`o limite volta em: ${new Date(row.resets_at).toLocaleString('pt-BR')}`);
+  if (row.usage) printUsage(row.usage, row.usage_incomplete === true);
+  if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
   if (row.ticket) printTicket(row.ticket);
   if (row.question === undefined || row.options === undefined) return;
@@ -168,6 +202,18 @@ export function printRun(view: RunView, json: boolean): void {
   for (const verdict of row.ticket_changes ?? []) {
     console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${shellWord(verdict)}`);
   }
+}
+
+function printUsage({ usd, seconds, limits, role, model }: UsageInfo, incomplete: boolean): void {
+  const atLeast = incomplete ? 'ao menos ' : '';
+  const running = role === undefined ? '' : ', sem contar o passo em andamento';
+  console.log(`gasto dos agentes: ${atLeast}US$ ${money(usd)} de ${money(limits.usd)}, estimado a preço de API${running}`);
+  console.log(`tempo dos agentes: ${atLeast}${(seconds / 60).toFixed(1).replace('.', ',')} de ${limits.minutes} min`);
+  if (role !== undefined) console.log(`agente em andamento: ${role}, com ${model}`);
+}
+
+function money(usd: number): string {
+  return usd.toFixed(2).replace('.', ',');
 }
 
 function changesText({ state, path, detail }: NonNullable<Row['changes']>): string {

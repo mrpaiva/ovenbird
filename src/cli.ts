@@ -108,6 +108,9 @@ function status(args: string[]): void {
 async function answer(id: string, verdict: string, text: string): Promise<void> {
   const { run, flow, state } = readable(id);
   if (state.status !== 'waiting') throw new Refused(`a execução ${id} não espera resposta: está ${describe(state)}`);
+  if (state.reason !== undefined) {
+    throw new Refused(`a execução ${id} parou num limite, e não numa pergunta: está ${describe(state)}`, `para continuar: ovenbird resume ${id}`);
+  }
   const step = own(flow.steps, state.current)!;
   const options = declaredVerdicts(step);
   if (!options.includes(verdict)) {
@@ -157,7 +160,8 @@ function checkApprovable(run: RunDir, flow: Flow, { ticket, current }: RunState)
 
 async function resume(id: string): Promise<void> {
   const { run, state } = readable(id);
-  if (state.status !== 'failed') throw new Refused(`só dá para retomar uma execução failed; ${id} está ${state.status}`);
+  const paused = state.status === 'waiting' && state.reason !== undefined;
+  if (state.status !== 'failed' && !paused) throw new Refused(`só dá para retomar uma execução failed ou parada num limite; ${id} está ${state.status}`);
   const { lock, journal } = await takeOver(run, state);
   journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '' });
   relaunch(run, lock);

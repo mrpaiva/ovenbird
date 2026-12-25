@@ -8,6 +8,7 @@ export function reasonToNotify(flow: Flow, state: RunState): string | undefined 
   const step = own(flow.steps, state.current);
   switch (state.status) {
     case 'waiting':
+      if (state.reason !== undefined) return `parou no passo ${state.current} (${state.reason}): ${state.detail}; para continuar, use ovenbird resume`;
       return `espera sua resposta: ${step?.kind === 'person' ? step.question : ''}`;
     case 'failed':
       return `parou no passo ${state.current} (${state.reason}): ${state.detail}`;

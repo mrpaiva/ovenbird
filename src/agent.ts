@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, type Finished, PROBE_PROMPT, probeArgs, readOutcome, runClaude, type Worker, wrongTools,
+  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, runClaude, type Worker, wrongTools,
 } from './claude.ts';
 import { serveCommands } from './commands.ts';
 import type { AgentStep, Flow, Project } from './flow.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
-import { writePrompt } from './prompt.ts';
+import { CONTINUE, writePrompt } from './prompt.ts';
 import { balance, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
 import type { Action, RunState } from './state.ts';
@@ -35,7 +35,27 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const { run, journal, runtime, copy } = work;
   const worker = step.role as Worker;
   const { model, effort } = runtime.roles[worker]!;
+  const session = action.interrupted ? state.session : undefined;
+  const counted = session === undefined ? 0 : (state.sessions.get(session) ?? 0);
+
+  // Um condutor pode ter morrido depois de o programa responder: a resposta já foi paga, e está no disco.
+  if (session !== undefined && state.unread) {
+    const stream = { ...readStream(run.stream(state.startedSeq!, action.step)), overage: false };
+    const answered = readOutcome({ stream, seconds: 0, problem: '' }, worker);
+    if (answered.kind === 'verdict') {
+      const file = fs.statSync(run.stream(state.startedSeq!, action.step));
+      const seconds = state.open ? Math.max(0, (file.mtimeMs - Date.parse(state.startedAt!)) / 1000) : 0;
+      conclude(work, state, action.step, worker, answered, measure({ stream, seconds, problem: '' }, counted), state.tree!);
+      return undefined;
+    }
+  }
+
   const left = balance(runtime, state);
+  const spentOut = limitReached(runtime, state, left);
+  if (spentOut !== undefined) {
+    recordStop(journal, action.step, spentOut, undefined);
+    return undefined;
+  }
   writeBoxFiles(run.box);
   fs.mkdirSync(run.sessions, { recursive: true });
   let probes: Usage | undefined;
@@ -50,11 +70,16 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     left.usd = Math.max(0, Number((left.usd - usage.usd).toFixed(4)));
     left.seconds = Math.max(0, left.seconds - usage.seconds);
   }
-  clean(copy);
-  const tree = snapshot(copy);
-  const session = randomUUID();
+  // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
+  let tree = action.interrupted ? state.tree : undefined;
+  if (tree === undefined) {
+    clean(copy);
+    tree = snapshot(copy);
+  }
+  const resume = session !== undefined && hasSession(run.sessions, session);
+  const id = resume ? session : randomUUID();
   const { seq } = journal.append({
-    type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session, tree, ...withUsage(probes),
+    type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id, tree, ...withUsage(probes),
   });
   const mounted = { dir: copy.dir, locked: worker === 'implementer' ? lockedPaths(copy) : [] };
   const socket = path.join(run.box, 'run.sock');
@@ -70,8 +95,9 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions, work: mounted,
       ...(commands === undefined ? {} : { writable: true, socket }),
     }),
-    args: agentArgs({ worker, model, effort, usd: left.usd, session, resume: false }),
-    prompt: writePrompt({
+    args: agentArgs({ worker, model, effort, usd: left.usd, session: id, resume }),
+    prompt: resume ? CONTINUE : writePrompt({
+      lost: action.interrupted,
       worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers,
       ...(state.plan === undefined ? {} : { plan: state.plan }),
       ...(state.lastWork === undefined ? {} : { lastWork: state.lastWork }),
@@ -85,13 +111,22 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     isCancelled: () => fs.existsSync(run.cancel),
     check: (stream) => wrongTools(stream, worker),
   }).finally(() => commands?.close());
-  const usage = measure(finished, 0);
+  const usage = measure(finished, resume ? counted : 0);
   const outcome = readOutcome(finished, worker);
   if (outcome.kind === 'cancelled') return usage;
-  if (outcome.kind === 'verdict') {
-    recordVerdict(work, state, action.step, worker === 'implementer' ? inspect(copy, outcome, tree) : outcome, usage);
-  }
+  if (outcome.kind === 'verdict') conclude(work, state, action.step, worker, outcome, usage, tree);
   else recordStop(journal, action.step, outcome, usage);
+  return undefined;
+}
+
+/** Sem saldo, o passo nem começa: a visita e a conversa ficam para depois do `resume`. */
+function limitReached({ limits }: RuntimePlan, state: RunState, left: { usd: number; seconds: number }): Halted | undefined {
+  if (left.usd <= 0) {
+    return { kind: 'paused', reason: 'cost_limit', detail: `os agentes já gastaram o limite de US$ ${limits.usd * (1 + state.grants.usd)}` };
+  }
+  if (left.seconds <= 0) {
+    return { kind: 'paused', reason: 'time_limit', detail: `os agentes já usaram o limite de ${limits.minutes * (1 + state.grants.minutes)} minutos` };
+  }
   return undefined;
 }
 
@@ -123,7 +158,7 @@ async function probeModels({ run, flow, runtime }: AgentWork, left: { usd: numbe
     });
     const usage = measure(finished, 0);
     total.usd = Number((total.usd + (usage?.usd ?? 0)).toFixed(6));
-    total.seconds += Math.round(finished.seconds);
+    total.seconds = Number((total.seconds + finished.seconds).toFixed(1));
     total.models.push(...finished.stream.models);
     outcome = readOutcome(finished);
     if (outcome.kind === 'verdict') continue;
@@ -164,8 +199,11 @@ function describeDiff(copy: Copy, tree: string): { text: string; cut: boolean } 
   return text === undefined ? { text: diffSummary(copy, tree), cut: true } : { text, cut: false };
 }
 
-function recordVerdict({ journal }: AgentWork, state: RunState, step: string, outcome: AgentOutcome & { kind: 'verdict' }, usage?: Usage): void {
-  const { verdict, summary, failure, plan } = outcome;
+/** Grava o veredito de uma visita, depois de conferir a cópia. `tree` é a árvore do começo dela. */
+function conclude(
+  { journal, copy }: AgentWork, state: RunState, step: string, worker: Worker, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string,
+): void {
+  const { verdict, summary, failure, plan } = worker === 'implementer' ? inspect(copy, answered, tree) : answered;
   if (plan !== undefined && state.plan !== undefined && plan.reason.trim() === '') {
     recordStop(journal, step, { kind: 'failed', reason: 'invalid_verdict', detail: 'o plano revisado não diz por que mudou (reason)' }, usage);
     return;
@@ -188,5 +226,5 @@ function measure({ stream, seconds }: Finished, counted: number): Usage | undefi
   if (total === undefined) return undefined;
   // Depois de uma morte à força o programa recomeça a conta do zero, e o total fica menor que o já contado.
   const usd = total >= counted ? total - counted : total;
-  return { usd: Number(usd.toFixed(6)), seconds: Math.round(seconds), models: stream.models, session_usd: total };
+  return { usd: Number(usd.toFixed(6)), seconds: Number(seconds.toFixed(1)), models: stream.models, session_usd: total };
 }

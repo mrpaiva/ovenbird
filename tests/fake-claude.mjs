@@ -34,18 +34,28 @@ fs.renameSync(seen + '/.new', seen + '/' + name);
 
 // A conversa guarda o gasto só quando o programa sai por conta própria, como no de verdade.
 const file = `${CONFIG}/projects/-work/${session}.jsonl`;
-const spent = option('--resume') && fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0;
+const spent = option('--resume') && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).spent : 0;
 fs.mkdirSync(CONFIG + '/projects/-work', { recursive: true });
-if (!fs.existsSync(file)) fs.writeFileSync(file, '0');
+const remember = (value) => fs.writeFileSync(file, JSON.stringify({ type: 'user', spent: value }));
+if (!fs.existsSync(file)) remember(0);
 
 const say = (event) => fs.writeSync(1, JSON.stringify(event) + '\n');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let usd = 0;
 const spend = (value) => (usd += value);
 const end = (event) => {
-  fs.writeFileSync(file, String(spent + usd));
+  remember(spent + usd);
   say({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: spent + usd, modelUsage: { [model]: {} }, ...event });
 };
+// Ao receber o pedido de encerrar, o de verdade sai com o gasto. `ignore()` faz um que não atende.
+let deaf = false;
+const ignore = () => (deaf = true);
+process.on('SIGINT', () => {
+  if (deaf) return;
+  end({ subtype: 'error_during_execution', is_error: true });
+  process.exit(0);
+});
+const limit = (info) => say({ type: 'rate_limit_event', rate_limit_info: info });
 const answer = (verdict, extra = {}) => end({ structured_output: { verdict, summary: '', ...extra } });
 const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano', files: ['src/color.ts'], steps: ['trocar a cor'], avoid: ['o tema claro'], ...extra } });
 
@@ -89,5 +99,5 @@ if (body === undefined) {
   process.exit(3);
 }
 if (!body.startsWith('// sem init')) init();
-const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, init, speak, run, spawn, option };
+const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, init, speak, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
 await new (Object.getPrototypeOf(async () => {}).constructor)(...Object.keys(helpers), body)(...Object.values(helpers));

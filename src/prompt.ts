@@ -2,8 +2,14 @@ import type { Worker } from './claude.ts';
 import { APPROVED } from './flow.ts';
 import type { Answer, Plan, Result } from './state.ts';
 
+/** Continua uma conversa que parou no meio, por queda ou por limite. */
+export const CONTINUE =
+  'O trabalho parou no meio e voltou agora. Continue de onde você estava: a pasta de trabalho está como ficou, e nenhum comando continua rodando. Termine com a resposta no formato pedido.\n';
+
 export type Briefing = {
   worker: Worker;
+  /** Outra conversa começou esta visita e não existe mais. */
+  lost: boolean;
   /** Texto do ticket aprovado. */
   ticket: string;
   /** Onde cada nome citado nos casos foi achado. */
@@ -41,9 +47,10 @@ Quem confere o resultado é outro programa. Não diga que terminou sem ter termi
 
 /** O texto entregue a um papel. Tudo o que ele precisa saber está aqui ou na pasta de trabalho. */
 export function writePrompt(briefing: Briefing): string {
-  const { worker, ticket, found, protects, answers, plan, lastWork, diff } = briefing;
+  const { worker, lost, ticket, found, protects, answers, plan, lastWork, diff } = briefing;
   return [
     ROLE[worker],
+    lost && 'Este trabalho já tinha começado, em uma conversa que se perdeu. A pasta de trabalho pode ter coisas feitas: confira o que há nela antes de continuar.',
     'As regras do projeto, se houver, estão em `AGENTS.md` e `CLAUDE.md`, na pasta de trabalho. Leia antes de começar.',
     section('Ticket aprovado', fenced(ticket)),
     section('Onde estão os nomes citados nos casos', Object.entries(found).map(([name, where]) => `- \`${name}\`: ${where}`).join('\n')),
