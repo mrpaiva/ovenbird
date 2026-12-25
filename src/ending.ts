@@ -4,7 +4,7 @@ import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
-import { BrokenCopy, dropCopy, findCommonDir, finishDrop, listCopies, onCopy, openCopy, restore, saveChanges } from './worktree.ts';
+import { BrokenCopy, discard, dropCopy, findCommonDir, finishDrop, listCopies, onCopy, openCopy, saveChanges } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */
 export function workVersion(state: RunState): number {
@@ -64,14 +64,14 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   }
   const state = computeState(flow, journal.events);
   const project = readProject(run);
+  // Encerrada no meio de um script isolado, a pasta dele ainda está lá.
+  discard(run.deliverable);
   let result: Pick<EventBody & { type: 'ended' }, 'changes' | 'detail'> = { changes: 'none' };
   try {
     onCopy(() => {
       retireCopies(run, state, project);
       if (!state.copied) return;
       const copy = openCopy(run, workVersion(state), state.base!, project);
-      // Encerrada no meio de um script isolado, a cópia ainda tem o que ele deixou.
-      if (state.started && state.session === undefined && state.tree !== undefined) restore(copy, state.tree);
       if (saveChanges(copy, run.changes)) result = { changes: 'saved' };
     });
   } catch (error) {

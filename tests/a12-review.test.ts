@@ -283,3 +283,68 @@ test('A6: num repositório sha256, um arquivo com CRLF que ninguém tocou també
   assert.equal((await world.settled(id)).state, 'delivered');
   assert.deepEqual(fs.readFileSync(world.runPath(id, 'changes.patch'), 'utf8').match(/(?<=^diff --git a\/)\S+/gm), ['src/color.ts']);
 });
+
+test('A17: o que não vai no patch, como pasta vazia e o que é ignorado, a prova isolada não vê, e o agente não perde', async (t) => {
+  const world = new AgentWorld(t, {
+    steps: agentSteps({ prove: script('prove', { passed: 'delivered', failed: 'plan', repeated: 'ask' }, { max_same_failure: 2, isolated: true }) }),
+    script: {
+      planner: ['plan();', `plan({ reason: 'x' });`],
+      implementer: [
+        `fs.mkdirSync('saida/logs', { recursive: true }); fs.mkdirSync('dist'); fs.writeFileSync('dist/cache', 'x'); ${EDIT} answer('done');`,
+        `answer('contradiction', { summary: ['saida/logs', 'dist/cache', 'sujeira'].map((name) => fs.existsSync(name)).join() });`,
+      ],
+    },
+  });
+  fs.writeFileSync(world.path('flow/steps/prove.mjs'), `import fs from 'node:fs'; fs.writeFileSync('/work/sujeira', ''); fs.writeFileSync('/work/src/color.ts', 'estragado'); console.log(JSON.stringify({ verdict: 'failed', failure: 'x', summary: fs.readdirSync('/work').filter((name) => ['saida', 'dist'].includes(name)).join() || 'nada' }));`);
+  const id = await world.approved();
+  const status = await world.settled(id);
+  assert.equal(finished(world, id, 'prove')[0].summary, 'nada');
+  assert.match(status.previous.summary, /^true,true,false\n/);
+  assert.equal(fs.readFileSync(world.runPath(id, 'worktree-1/src/color.ts'), 'utf8'), 'export const formatColor = () => "#0af";\n');
+  assert.equal(fs.existsSync(world.runPath(id, 'deliverable')), false);
+});
+
+for (const end of ['resume', 'cancel'] as const) {
+  test(`A6, A17: uma queda no meio da prova isolada, seguida de ${end}, não muda o trabalho do agente`, async (t) => {
+    const world = new AgentWorld(t, {
+      steps: agentSteps({ prove: script('prove', { passed: 'delivered', failed: 'ask' }, { isolated: true }) }),
+    });
+    fs.writeFileSync(world.path('flow/steps/prove.mjs'), `import fs from 'node:fs'; const input = JSON.parse(fs.readFileSync(0, 'utf8')); if (input.interrupted) console.log(JSON.stringify({ verdict: fs.existsSync('/work/sujeira') ? 'failed' : 'passed' })); else { fs.writeFileSync('/work/src/color.ts', ''); fs.writeFileSync('/work/sujeira', ''); setTimeout(() => {}, 60000); }`);
+    const id = await world.approved();
+    await until(() => fs.existsSync(world.runPath(id, 'deliverable/sujeira')));
+    process.kill(world.conductor(), 'SIGKILL');
+    await world.settled(id);
+    world.cli(end, id);
+    assert.equal((await world.settled(id)).state, end === 'resume' ? 'delivered' : 'cancelled');
+    assert.equal(world.delivered(id, 'src/color.ts'), 'export const formatColor = () => "#0af";\n');
+    assert.ok(!fs.readFileSync(world.runPath(id, 'changes.patch'), 'utf8').includes('sujeira'));
+    assert.equal(fs.existsSync(world.runPath(id, 'deliverable')), false);
+  });
+}
+
+test('A17: um .gitattributes que o git ignora não vai no patch, e não vale na prova', async (t) => {
+  const world = new AgentWorld(t, {
+    files: { '.gitignore': '.gitattributes\n' },
+    steps: agentSteps({ prove: script('prove', { passed: 'delivered', failed: 'ask' }, { isolated: true }) }),
+    script: { implementer: [`fs.writeFileSync('.gitattributes', '*.bat text eol=crlf\\n'); fs.writeFileSync('abre.bat', 'um\\r\\n'); answer('done');`] },
+  });
+  fs.writeFileSync(world.path('flow/steps/prove.mjs'), `import fs from 'node:fs'; console.log(JSON.stringify({ verdict: 'passed', summary: JSON.stringify(fs.readFileSync('/work/abre.bat', 'latin1')) }));`);
+  const id = await world.approved();
+  assert.equal((await world.settled(id)).state, 'delivered');
+  assert.equal(finished(world, id, 'prove')[0].summary, JSON.stringify(world.delivered(id, 'abre.bat')));
+});
+
+test('A17, A34: uma pasta de prova que não dá para apagar não impede o veredito, a prova seguinte nem o fim', async (t) => {
+  const world = new AgentWorld(t, {
+    steps: agentSteps({ prove: script('prove', { passed: 'again', failed: 'ask' }, { isolated: true }), again: script('again', { passed: 'ask', failed: 'ask' }, { isolated: true }) }),
+  });
+  const deep = `import fs from 'node:fs'; const left = fs.existsSync('/work/fundo'); process.chdir('/work'); fs.mkdirSync('fundo'); process.chdir('fundo'); for (let i = 0; i < 30; i++) { const name = 'x'.repeat(200); fs.mkdirSync(name); try { process.chdir(name); } catch { break; } } console.log(JSON.stringify({ verdict: left ? 'failed' : 'passed' }));`;
+  for (const name of ['prove', 'again']) fs.writeFileSync(world.path(`flow/steps/${name}.mjs`), deep);
+  const id = await world.approved();
+  const status = await world.settled(id);
+  assert.deepEqual([status.state, status.step, status.previous.step, status.previous.verdict], ['waiting', 'ask', 'again', 'passed']);
+  assert.ok(fs.readdirSync(world.runPath(id)).some((name) => /^deliverable-\d+$/.test(name)), 'o teste precisa de uma pasta que o Node não apaga');
+  assert.equal(world.cli('cancel', id).code, 0);
+  const end = await world.settled(id);
+  assert.deepEqual([end.state, end.changes.state], ['cancelled', 'saved']);
+});

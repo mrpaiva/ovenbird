@@ -46,6 +46,8 @@ export function runDir(dir: string) {
     /** As conversas dos agentes, no formato do Claude Code. */
     sessions: path.join(dir, 'sessions'),
     box: path.join(dir, 'box'),
+    /** O que a mudança leva, escrito para um script isolado julgar. Some quando ele termina. */
+    deliverable: path.join(dir, 'deliverable'),
     /** O que o agente deixou de proibido, anotado antes de ser desfeito: uma queda no meio não apaga a prova. */
     forbidden: path.join(dir, 'forbidden.json'),
     changes: path.join(dir, 'changes.patch'),

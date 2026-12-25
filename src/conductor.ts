@@ -11,7 +11,7 @@ import { computeState, nextAction, type RunState, type TicketState } from './sta
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
-import { BrokenCopy, type Copy, createCopy, keepDeliverable, lockedPaths, onCopy, openCopy, restore } from './worktree.ts';
+import { BrokenCopy, type Copy, createCopy, discard, exportDeliverable, lockedPaths, onCopy, openCopy } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -60,7 +60,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
         spent = await runAgent({ run, flow, journal, project, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
         continue;
       }
-      const isolated = step.isolated === true ? onCopy(() => isolate(prepareCopy(run, state, project), state, interrupted)) : undefined;
+      const isolated = step.isolated === true ? onCopy(() => isolate(run, prepareCopy(run, state, project))) : undefined;
       const started = journal.append({
         type: 'step_started', step: action.step, visit, interrupted, ...(isolated === undefined ? {} : { tree: isolated.tree }),
       });
@@ -79,8 +79,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
         isCancelled: () => fs.existsSync(run.cancel),
         ...(isolated === undefined ? {} : { box: onCopy(() => isolatedBox(run, project, isolated.copy)) }),
       });
-      // Um script julga a cópia, e não faz parte da mudança: o que ele deixou nela some antes do próximo passo.
-      if (isolated !== undefined) onCopy(() => restore(isolated.copy, isolated.tree));
+      if (isolated !== undefined) discard(run.deliverable);
     } catch (error) {
       if (!(error instanceof BrokenCopy)) throw error;
       journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
@@ -101,13 +100,9 @@ function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
   return open(run, workVersion(state), state.base!, project);
 }
 
-/** Deixa a cópia só com o que a mudança leva, para o script não passar com algo que ela não tem. */
-function isolate(copy: Copy, state: RunState, interrupted: boolean): { copy: Copy; tree: string } {
-  if (interrupted && state.tree !== undefined) {
-    restore(copy, state.tree);
-    return { copy, tree: state.tree };
-  }
-  return { copy, tree: keepDeliverable(copy) };
+/** O script julga uma pasta só dele, com o que a mudança leva. O que ele fizer nela some, e nunca faz parte da mudança. */
+function isolate(run: RunDir, copy: Copy): { copy: Copy; tree: string } {
+  return { tree: exportDeliverable(copy, run.deliverable), copy: { ...copy, dir: run.deliverable } };
 }
 
 function isolatedBox(run: RunDir, { readonly = {}, tools = [] }: Project, copy: Copy): string[] {

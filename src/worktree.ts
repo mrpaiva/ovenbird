@@ -372,27 +372,28 @@ export function ignoredFiles(copy: Copy): string[] {
 }
 
 /**
- * Deixa a cópia só com o que `changes.patch` leva, e devolve a árvore dela. Sai o que o git ignora, e cada arquivo é
- * escrito de novo a partir do git: um CR que ele tira ao guardar não chega à pessoa, e não pode fazer uma prova passar.
+ * Escreve em `target`, a partir do git, só o que `changes.patch` leva, e devolve a árvore. Quem julga a mudança usa essa
+ * pasta: nela não há o que o git ignora, nem um CR que ele tira ao guardar, e a cópia do agente nunca é tocada.
  */
-export function keepDeliverable(copy: Copy): string {
+export function exportDeliverable(copy: Copy, target: string): string {
   clean(copy);
-  git(['read-tree', copy.base], { copy });
-  git(['clean', '-ffdqX'], { copy });
   const tree = snapshot(copy);
-  // Com o índice lido de novo, o git não toma nenhum arquivo por já igual.
-  git(['read-tree', tree], { copy });
-  git(['checkout-index', '--all', '--force'], { copy });
+  discard(target);
+  fs.mkdirSync(target);
+  // Daqui o git só vê a pasta nova: um `.gitattributes` que o agente deixou e o git ignora não vai no patch, nem vale nela.
+  const written = { ...copy, dir: target };
+  git(['read-tree', tree], { copy: written });
+  git(['checkout-index', '--all', '--force'], { copy: written });
   return tree;
 }
 
-/** Devolve a cópia à árvore dada, sem nada além dela. */
-export function restore(copy: Copy, tree: string): void {
-  clean(copy);
-  const now = snapshot(copy);
-  git(['read-tree', tree], { copy });
-  git(['clean', '-ffdqx'], { copy });
-  checkout(copy, changedFiles(copy, now, tree));
+/** Apaga a pasta de um script. Se ele deixou algo que não dá para apagar, ela sai do lugar, e a execução segue. */
+export function discard(dir: string): void {
+  try {
+    removeTree(dir);
+  } catch {
+    if (fs.existsSync(dir)) fs.renameSync(dir, `${dir}-${Date.now()}`);
+  }
 }
 
 /** Os arquivos que diferem entre duas árvores. */

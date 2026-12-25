@@ -323,7 +323,7 @@ test('A17: script isolado morto no meio, ao retomar encontra a cópia como estav
     if (!input.interrupted) { fs.writeFileSync(file, 'estragado'); fs.writeFileSync(input.worktree + '/sobra', ''); await new Promise((r) => setTimeout(r, 60000)); }
     reply({ verdict: 'passed', data: { text, left: fs.existsSync(input.worktree + '/sobra') } });`, `${EDIT} answer('done');`);
   const id = await world.approved();
-  await until(() => fs.existsSync(world.runPath(id, 'worktree-1/sobra')));
+  await until(() => fs.existsSync(world.runPath(id, 'deliverable/sobra')));
   process.kill(world.conductor(), 'SIGKILL');
   assert.equal((await world.settled(id)).reason, 'interrupted');
   assert.equal(world.cli('resume', id).code, 0);
@@ -336,7 +336,7 @@ test('A17: script isolado morto no meio, ao retomar encontra a cópia como estav
 test('A17: cancelar no meio de um script isolado não leva o que ele deixou', async (t) => {
   const world = isolatedWorld(t, `fs.writeFileSync(input.worktree + '/sobra', ''); await new Promise((r) => setTimeout(r, 60000));`, `${EDIT} answer('done');`);
   const id = await world.approved();
-  await until(() => fs.existsSync(world.runPath(id, 'worktree-1/sobra')));
+  await until(() => fs.existsSync(world.runPath(id, 'deliverable/sobra')));
   assert.equal(world.cli('cancel', id).code, 0);
   assert.equal((await world.settled(id)).changes.state, 'saved');
   assert.ok(!fs.readFileSync(world.runPath(id, 'changes.patch'), 'utf8').includes('sobra'));
