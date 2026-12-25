@@ -7,7 +7,7 @@ import { approvalStep, checkFlow, checkProject, type Flow, needsCopy, own, type 
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine } from './preflight.ts';
-import { checkInstructions } from './roles.ts';
+import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
@@ -29,6 +29,8 @@ export type Request = {
   /** Só quando algum passo trabalha na cópia do projeto: o commit de onde ela parte. */
   base?: string;
   runtime?: RuntimePlan;
+  /** As instruções dos papéis que o fluxo usa. */
+  roleFiles?: RoleFiles;
 };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -60,7 +62,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const work: Pick<Request, 'base' | 'runtime'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
+  const work: Pick<Request, 'base' | 'runtime' | 'roleFiles'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -72,9 +74,16 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'runtime'>> {
+async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'runtime' | 'roleFiles'>> {
   const roles = rolesInUse(flow);
-  const errors = [...checkRoles(flow, project), ...checkInstructions(roles)];
+  const errors = checkRoles(flow, project);
+  let roleFiles: RoleFiles = {};
+  try {
+    roleFiles = loadRoles(roles);
+  } catch (error) {
+    if (!(error instanceof BrokenRoles)) throw error;
+    errors.push(...error.message.split('\n'));
+  }
   let runtime: RuntimePlan | undefined;
   if (roles.length > 0) {
     if (project.protected === undefined) errors.push('projeto: falta o campo protected: a lista do que o agente não pode mudar, que pode ser vazia');
@@ -107,7 +116,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   }
   const problems = await checkMachine(runtime);
   if (problems.length > 0) throw new Refused(...problems);
-  return { base, ...(runtime === undefined ? {} : { runtime }) };
+  return { base, roleFiles, ...(runtime === undefined ? {} : { runtime }) };
 }
 
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */

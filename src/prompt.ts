@@ -1,7 +1,7 @@
 import type { Worker } from './claude.ts';
 import { APPROVED } from './flow.ts';
 import type { Instructions } from './roles.ts';
-import { type Answer, type Decision, type Plan, type Result, stopOf } from './state.ts';
+import type { Answer, Decision, Halt, Plan, Result } from './state.ts';
 
 export type Briefing = {
   worker: Worker;
@@ -20,7 +20,7 @@ export type Briefing = {
   decisions: Decision[];
   plan?: Plan;
   /** O último passo que não é de pessoa, com as respostas dadas depois dele. */
-  lastWork?: { result: Result; answers: Answer[] };
+  lastWork?: { result: Result; answers: Answer[]; halt?: Halt };
   /** O que já mudou desde o commit de partida. `cut` quando passou do limite e só veio a lista. */
   diff?: { text: string; cut: boolean };
 };
@@ -46,25 +46,23 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
     data('Onde estão os nomes citados nos casos', Object.entries(found).map(([name, where]) => `- \`${name}\`: ${where}`).join('\n')),
     data('Respostas da pessoa, da mais antiga para a mais nova', answers.filter(({ verdict, text }) => verdict !== APPROVED || text !== '').map(describeAnswer).join('\n')),
     data('Decisões que os agentes já tomaram', decisions.map(({ step, text }) => `- em ${step}: ${text}`).join('\n')),
-    worker === 'implementer' && (plan === undefined ? section('Plano', 'Não há plano. Trabalhe a partir do ticket.') : data('Plano', describePlan(plan))),
+    worker === 'implementer' && (plan === undefined ? section('Plano', instructions.noPlan) : data('Plano', describePlan(plan))),
     worker === 'planner' && plan !== undefined && `${data('Plano anterior, a revisar', describePlan(plan))}\n\n${instructions.revise}`,
-    lastWork !== undefined && lastWork.result.verdict !== 'planned' && data('O que aconteceu por último', describeWork(lastWork)),
+    lastWork !== undefined && lastWork.result.verdict !== 'planned' && section('O que aconteceu por último', describeWork(lastWork)),
     diff !== undefined && (diff.cut
-      ? section('O que já mudou na pasta de trabalho', `A mudança é grande demais para vir inteira. Esta é a lista dos arquivos; leia os que importam.\n\n${asData(diff.text)}`)
+      ? section('O que já mudou na pasta de trabalho', `${instructions.bigDiff}\n\n${asData(diff.text)}`)
       : data('O que já mudou na pasta de trabalho', diff.text)),
   ].filter((part) => part !== '' && part !== false).join('\n\n') + '\n';
 }
 
-/** O resultado de um passo e o que a pessoa respondeu desde então. O do próprio planejador só interessa pela resposta. */
-function describeWork({ result, answers }: { result: Result; answers: Answer[] }): string {
-  const { step, verdict, failure, summary } = result;
-  const tried = stopOf(result)?.tried ?? [];
-  return [
+/** O resultado de um passo e o que a pessoa respondeu desde então, cada um na sua cerca: um não pode se passar pelo outro. */
+function describeWork({ result: { step, verdict, failure, summary }, answers, halt }: NonNullable<Briefing['lastWork']>): string {
+  const work = [
     `O passo ${step} respondeu ${verdict}${failure === undefined ? '' : `, com a falha ${failure}`}.`,
     summary,
-    tried.length === 0 ? '' : `O que já foi tentado:\n${tried.map((item) => `- ${item}`).join('\n')}`,
-    answers.length === 0 ? '' : `Depois disso, a pessoa respondeu:\n${answers.map(describeAnswer).join('\n')}`,
+    halt === undefined ? '' : `O que já foi tentado:\n${halt.tried.map((item) => `- ${item}`).join('\n')}`,
   ].filter((part) => part !== '').join('\n\n');
+  return answers.length === 0 ? asData(work) : `${asData(work)}\n\nDepois disso, a pessoa respondeu:\n\n${asData(answers.map(describeAnswer).join('\n'))}`;
 }
 
 function section(title: string, body: string): string {

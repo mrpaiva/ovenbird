@@ -186,6 +186,29 @@ test('A13, A14: nem um comando nem o programa do agente abre, pelo caminho de ve
   assert.deepEqual(targets(world.home).map((file) => fs.readFileSync(file, 'utf8')), before);
 });
 
+test('A13, A14: nas duas caixas só há o que está na lista delas, e nenhum poder de administrador', async (t) => {
+  const world = new AgentWorld(t, {
+    script: {
+      implementer: [`
+        const look = await run("ls -A / | tr '\\\\n' ' '; echo; ls -A /etc | tr '\\\\n' ' '; echo; grep CapEff /proc/self/status");
+        const caps = /CapEff:\\s*(\\w+)/.exec(fs.readFileSync('/proc/self/status', 'utf8'))[1];
+        ${save('l', '{ look, caps, root: fs.readdirSync("/"), etc: fs.readdirSync("/etc") }')} ${EDIT} answer('done');`],
+    },
+  });
+  const id = await world.approved();
+  await world.settled(id);
+  const { look, caps, root, etc } = saved(world, id, 'l');
+  const [, , , commandRoot, commandEtc, commandCaps] = look.split('\n');
+  const ROOT = ['bin', 'dev', 'etc', 'home', 'lib', 'lib32', 'lib64', 'libx32', 'opt', 'ovenbird', 'proc', 'sbin', 'tmp', 'usr', 'work'];
+  const ETC = ['alternatives', 'group', 'hosts', 'ld.so.cache', 'localtime', 'nsswitch.conf', 'passwd', 'pki', 'resolv.conf', 'ssl'];
+  for (const [given, allowed] of [[root, ROOT], [commandRoot.trim().split(' '), ROOT], [etc, ETC], [commandEtc.trim().split(' '), ETC]] as const) {
+    assert.deepEqual(given.filter((name: string) => !(allowed as readonly string[]).includes(name)), []);
+    assert.ok(given.length > 3, given.join());
+  }
+  assert.equal(Number.parseInt(caps, 16), 0);
+  assert.match(commandCaps, /^CapEff:\s*0+$/);
+});
+
 test('A15: ferramenta ou servidor diferente dos do papel encerra o programa com agent_broken', async (t) => {
   for (const [init, reason] of [
     [`{ tools: ['Read', 'Glob', 'Grep', 'StructuredOutput', 'Bash'] }`, /Bash/],

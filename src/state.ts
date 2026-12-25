@@ -33,7 +33,7 @@ export const FORBIDDEN_NOTES = {
 } as const;
 
 /** Uma visita do implementador, e o último script que rodou depois dela. Sem `result`, foi interrompida. */
-export type Attempt = { step: string; result?: Result; check?: Result };
+export type Attempt = { step: string; result?: Result; halt?: Halt; check?: Result };
 
 /** Gasto de um papel, ou dos pedidos mínimos, que não têm ciclos. */
 export type Share = { usd: number; seconds: number; cycles?: number };
@@ -71,12 +71,14 @@ export type RunState = {
   /** Do que foi decidido desde a aprovação, e as tentativas feitas. */
   decisions: Decision[];
   attempts: Attempt[];
-  /** O passo atual foi escolhido porque outro chegou ao limite: `repeated` ou `exhausted`. */
+  /** Um passo chegou ao limite, `repeated` ou `exhausted`, e nenhum agente rodou nem a pessoa respondeu desde então. */
   limited: boolean;
   /** O que faltou na última resposta do agente, que foi recusada. */
   rejected?: string;
+  /** O mesmo, quando a visita já recomeçou: só vale se o agente ainda não respondeu nada desde então. */
+  untold?: string;
   /** O último passo que não é de pessoa, e as respostas dadas desde então. */
-  lastWork?: { result: Result; answers: Answer[] };
+  lastWork?: { result: Result; answers: Answer[]; halt?: Halt };
   /** Ausente enquanto nenhum agente rodou. */
   usage?: TotalUsage;
   /** Total já contado de cada conversa. */
@@ -176,13 +178,14 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       };
       finish(state, result);
       delete state.rejected;
+      delete state.untold;
       state.lastWork = { result, answers: [] };
       noteWork(flow, state, result);
       if (roleOf(flow, event.step) === 'planner' && event.verdict === 'planned') state.plan = (result.data as { plan: Plan }).plan;
       const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
       state.current = follow(flow, state, target);
-      state.limited = repeated || state.current !== target;
+      state.limited = repeated || state.current !== target || (state.limited && !isWorker(flow, event.step));
       return;
     }
     case 'asked':
@@ -242,12 +245,7 @@ function roleOf(flow: Flow, name: string): string | undefined {
   return step?.kind === 'agent' ? step.role : undefined;
 }
 
-/** O motivo e as tentativas de um passo que parou, se ele disse. O `data` de um script pode ter qualquer coisa no lugar. */
-export function stopOf({ data }: Result): Halt | undefined {
-  const stop = (data as { stop?: Partial<Halt> | null } | null)?.stop;
-  return Array.isArray(stop?.tried) && stop.tried.every((item) => typeof item === 'string') ? (stop as Halt) : undefined;
-}
-
+/** Guarda o que só um agente diz. O `data` de um script pode ter os mesmos nomes, com qualquer coisa dentro. */
 function noteWork(flow: Flow, state: RunState, result: Result): void {
   const role = roleOf(flow, result.step);
   const attempt = state.attempts.at(-1);
@@ -255,9 +253,18 @@ function noteWork(flow: Flow, state: RunState, result: Result): void {
     if (attempt?.result !== undefined) attempt.check = result;
     return;
   }
-  if (role === 'implementer' && attempt !== undefined) attempt.result = result;
-  const { decisions = [] } = result.data as { decisions?: string[] };
-  state.decisions.push(...decisions.map((text) => ({ step: result.step, text })));
+  const { decisions = [], stop } = result.data as { decisions?: string[]; stop?: Halt };
+  if (role === 'implementer' && attempt !== undefined) {
+    attempt.result = result;
+    if (stop !== undefined) attempt.halt = stop;
+  }
+  if (stop !== undefined) state.lastWork!.halt = stop;
+  for (const text of decisions) state.decisions.push({ step: result.step, text });
+}
+
+function isWorker(flow: Flow, name: string): boolean {
+  const role = roleOf(flow, name);
+  return role === 'planner' || role === 'implementer';
 }
 
 function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step_started' }): void {
@@ -272,6 +279,8 @@ function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step
   }
   addUsage(state, event.usage);
   state.session = event.session;
+  if (state.rejected !== undefined) state.untold = state.rejected;
+  delete state.rejected;
   state.spender = roleOf(flow, event.step) ?? 'probe';
   openUsage(state);
   state.unread = true;

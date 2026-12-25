@@ -10,7 +10,6 @@ import { Bench, say, skip, structured, tool } from './real-claude.ts';
 
 // O Claude Code de verdade, numa caixa sem rede, falando com uma API de mentira: nenhum modelo é chamado e nada é gasto.
 
-const stop = { reason: 'none', tried: ['li o projeto'] };
 const reuse = { project: 'nada', platform: 'nada', dependencies: 'nada' };
 const call = { effort: 'medium', usd: 1, session: randomUUID(), resume: false };
 const read = (stream: Parameters<typeof findMismatch>[0], worker?: 'planner' | 'implementer') => readOutcome({ stream, seconds: 1, problem: '' }, worker);
@@ -41,7 +40,7 @@ test('A15: o Claude Code de verdade não carrega gancho nem MCP do projeto, e s�
     tool('mcp__ovenbird__run', { command: 'true' }),
     tool('Edit', { file_path: '/work/novo.txt', old_string: 'não existe no arquivo', new_string: 'x' }),
     tool('mcp__ovenbird__run', { command: 'true' }),
-    structured({ verdict: 'done', summary: 'feito', stop }),
+    structured({ answer: { verdict: 'done', summary: 'feito' } }),
     say('fim'),
   ], { writable: true, socket }).finally(() => commands.close());
   assert.equal(findMismatch(stream, 'implementer'), undefined, err);
@@ -66,7 +65,7 @@ test('A12, A15: o planejador de verdade só recebe leitura, e a resposta dele vi
   const bench = new Bench(t);
   const plan = { reason: 'r', files: ['a.ts'], steps: ['um'], avoid: [], reuse };
   const { stream } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
-    tool('Write', { file_path: '/work/x', content: 'x' }), structured({ verdict: 'planned', summary: '', stop, plan }), say('fim'),
+    tool('Write', { file_path: '/work/x', content: 'x' }), structured({ answer: { verdict: 'planned', summary: '', plan } }), say('fim'),
   ]);
   assert.equal(findMismatch(stream, 'planner'), undefined);
   assert.deepEqual(stream.init?.tools, ['Glob', 'Grep', 'Read', 'StructuredOutput']);
@@ -93,20 +92,35 @@ test('A10, A29: o que o programa de verdade diz em cada falha vira o motivo cert
   assert.deepEqual([paid.kind, paid.reason], ['paused', 'paid_credits']);
 });
 
-test('A19: o programa de verdade devolve ao modelo a parada fora do formato, e ele corrige na mesma conversa', { skip }, async (t) => {
+test('A3, A19: o programa de verdade devolve ao modelo a resposta fora do formato, e ele corrige na mesma conversa', { skip }, async (t) => {
   const bench = new Bench(t);
-  const ask = (given: object): ReturnType<typeof structured> => structured({ verdict: 'product_question', summary: 'azul?', ...given });
-  const { stream, out } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
-    ask({ stop: { reason: 'está grande', tried: ['x'] } }), ask({ stop: { reason: 'missing', tried: [] } }), ask({}), ask({ stop: { reason: 'missing', tried: ['procurei'] } }), say('fim'),
-  ]);
-  assert.equal(out.match(/"is_error":true/g)?.length, 3, out);
-  assert.deepEqual(read(stream, 'planner'), { kind: 'verdict', verdict: 'product_question', summary: 'azul?', stop: { reason: 'missing', tried: ['procurei'] } });
+  const asks = { verdict: 'product_question', summary: 'azul?' };
+  const planned = { verdict: 'planned', summary: '' };
+  const blocked = { verdict: 'blocked', summary: 'não deu' };
+  const tried = ['procurei'];
+  for (const [worker, wrong, right, outcome] of [
+    ['planner', [asks, { ...asks, stop: { tried } }, { ...asks, stop: { reason: 'está grande', tried } }, { ...asks, stop: { reason: 'missing' } }],
+      { ...asks, stop: { reason: 'missing', tried } }, { ...asks, stop: { reason: 'missing', tried } }],
+    ['planner', [{ ...asks, stop: { reason: 'missing', tried: [] } }, planned, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [] } }, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse: { ...reuse, platform: '' } } }],
+      { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse } }, { ...planned, plan: { reason: '', files: ['a'], steps: ['b'], avoid: [], reuse } }],
+    ['implementer', [blocked, { ...blocked, stop: { tried: [] } }, { ...blocked, verdict: 'contradiction', stop: { tried } }, { ...blocked, verdict: 'no_change' }],
+      { ...blocked, stop: { tried } }, { ...blocked, stop: { tried } }],
+  ] as const) {
+    const socket = path.join(bench.box, 'run.sock');
+    const commands = await serveCommands({ socketPath: socket, logPath: path.join(bench.dir, 'commands.log'), lockPath: path.join(bench.dir, 'lock'), box: () => [] });
+    const { stream, out } = await bench.claude(
+      agentArgs({ ...call, session: randomUUID(), worker, model: 'claude-opus-5-6' }), [...[...wrong, right].map((answer) => structured({ answer })), say('fim')],
+      worker === 'implementer' ? { writable: true, socket } : {},
+    ).finally(() => commands.close());
+    assert.equal(out.match(/"is_error":true/g)?.length, wrong.length, out);
+    assert.deepEqual(read(stream, worker), { kind: 'verdict', ...outcome });
+  }
 });
 
 test('A15, A24: o programa de verdade que responde com outro modelo não vale, mesmo com a resposta certa', { skip }, async (t) => {
   const bench = new Bench(t);
   const { stream } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
-    { ...structured({ verdict: 'planned', summary: '', stop, plan: { files: ['a'], steps: ['b'], avoid: [], reuse } }), model: 'claude-haiku-5-5' } as never,
+    { ...structured({ answer: { verdict: 'planned', summary: '', plan: { files: ['a'], steps: ['b'], avoid: [], reuse } } }), model: 'claude-haiku-5-5' } as never,
   ]);
   const outcome = read(stream, 'planner') as Record<string, string>;
   assert.deepEqual([outcome.kind, outcome.reason], ['failed', 'agent_broken']);
@@ -121,7 +135,7 @@ test('A27, A32: orçamento e conversa retomada no programa de verdade', { skip }
   assert.equal(first.stream.result?.subtype, 'error_max_budget_usd');
   assert.equal((read(first.stream, 'planner') as { reason: string }).reason, 'cost_limit');
   const plan = { files: ['a'], steps: ['b'], avoid: ['c'], reuse };
-  const second = await bench.claude(args({ resume: true, usd: 1 }), [structured({ verdict: 'planned', summary: '', stop, plan })]);
+  const second = await bench.claude(args({ resume: true, usd: 1 }), [structured({ answer: { verdict: 'planned', summary: '', plan } })]);
   assert.equal((read(second.stream, 'planner') as { verdict: string }).verdict, 'planned');
   assert.ok(second.stream.result!.total_cost_usd! > first.stream.result!.total_cost_usd!, 'o total da conversa inclui o que veio antes');
 });

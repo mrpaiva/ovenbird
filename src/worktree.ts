@@ -34,6 +34,8 @@ export type Copy = {
   protects: (file: string) => boolean;
   /** Caminhos de `readonly`: o `bwrap` cria um arquivo ou pasta vazia no lugar deles. */
   placeholders: string[];
+  /** Arquivos que o git diz mudados mesmo sem ninguém tocar neles, com o que ele vê em cada um. */
+  untouched: Map<string, string>;
 };
 
 type GitOptions = { copy?: Copy; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[] };
@@ -162,6 +164,7 @@ function describeCopy(run: RunDir, version: number, base: string, project: Proje
     commonDir: findCommonDir(project.repository),
     objects: run.objects,
     protects: matcher(project.protected ?? []),
+    untouched: new Map(),
     placeholders: Object.keys(project.readonly ?? {}).map((file) => file.replace(/\/$/, '')),
   };
 }
@@ -192,6 +195,9 @@ export function createCopy(run: RunDir, version: number, base: string, project: 
   // Os arquivos saem com a mesma configuração com que serão comparados: um filtro que só valesse aqui pareceria mudança do agente.
   git(['read-tree', base], { copy: created });
   git(['checkout-index', '--all', '--force'], { copy: created });
+  // Um arquivo salvo com CRLF e depois marcado como texto parece mudado ao git desde o começo, sem ninguém tocar nele.
+  for (const { file, now } of listEntries(created, base, snapshot(created))) created.untouched.set(file, now);
+  fs.writeFileSync(untouchedPath(run, version), JSON.stringify([...created.untouched]), { flush: true });
   return created;
 }
 
@@ -200,8 +206,12 @@ export function openCopy(run: RunDir, version: number, base: string, project: Pr
   const gitDir = findGitDir(copy.commonDir, copy.dir);
   if (gitDir === undefined || !fs.existsSync(copy.dir)) throw new BrokenCopy(`a cópia de trabalho sumiu: ${copy.dir}`);
   dropIndexes(run);
+  const noted = untouchedPath(run, version);
+  if (fs.existsSync(noted)) for (const [file, now] of JSON.parse(fs.readFileSync(noted, 'utf8')) as [string, string][]) copy.untouched.set(file, now);
   return { ...copy, gitDir };
 }
+
+const untouchedPath = ({ objects }: RunDir, version: number): string => path.join(objects, `untouched-${version}.json`);
 
 /** O índice nasce de novo a cada uso. Se um git morreu no meio, a trava que ele deixou recusaria todos os seguintes. */
 function dropIndexes({ objects }: RunDir): void {
@@ -304,7 +314,21 @@ function isTracked(copy: Copy, file: string): boolean {
 export function snapshot(copy: Copy): string {
   git(['read-tree', copy.base], { copy });
   git(['add', '--all', '--', '.'], { copy });
+  const tree = git(['write-tree'], { copy }).trim();
+  if (copy.untouched.size === 0) return tree;
+  const same = listEntries(copy, copy.base, tree).filter(({ file, now }) => copy.untouched.get(file) === now);
+  if (same.length === 0) return tree;
+  git(['update-index', '-z', '--index-info'], { copy, input: Buffer.from(same.map(({ file, before }) => `${before}\t${file}\0`).join(''), 'latin1') });
   return git(['write-tree'], { copy }).trim();
+}
+
+/** Os arquivos que diferem entre duas árvores, com o modo e o conteúdo de antes e de agora. */
+function listEntries(copy: Copy, from: string, to: string): { file: string; before: string; now: string }[] {
+  const items = gitList(['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', from, to], { copy });
+  return Array.from({ length: items.length / 2 }, (_, i) => {
+    const [mode, newMode, id, newId] = items[2 * i]!.slice(1).split(' ');
+    return { file: items[2 * i + 1]!, before: `${mode} ${id}`, now: `${newMode} ${newId}` };
+  });
 }
 
 /** A árvore do commit de partida. */

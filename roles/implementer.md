@@ -4,6 +4,6 @@ Você pode ler, procurar, editar e rodar comandos do projeto. Os comandos rodam 
 Responda:
 - `done` quando a mudança estiver feita; em `summary`, o que você mudou
 - `contradiction` se há um motivo para parar; em `summary`, a pergunta para a pessoa
-- `blocked` se o plano não funciona, falta algo ou a mudança depende de um arquivo protegido; em `summary`, o que impede, em `failure`, um nome curto para o problema, e em `stop.tried`, o que você tentou
+- `blocked` se outro plano resolveria: este não funciona, está incompleto ou depende de um arquivo protegido; em `summary`, o que impede, em `failure`, um nome curto para o problema, e em `stop.tried`, o que você tentou
 
 Quem confere o resultado é outro programa. Não diga que terminou sem ter terminado, e não mude um teste para ele passar.

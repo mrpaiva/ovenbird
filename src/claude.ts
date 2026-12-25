@@ -22,28 +22,44 @@ const text = { type: 'string' };
 const texts = { type: 'array', items: text };
 const some = { type: 'array', items: text, minItems: 1 };
 const filled = { type: 'string', minLength: 1 };
-/** Fora de uma parada não há motivo, e o campo diz isso: nem todo formato de ferramenta aceita uma exigência que depende do veredito. */
-const NO_REASON = 'none';
-/** O que o programa obriga o modelo a responder. */
+/**
+ * O que o programa obriga o modelo a responder: cada veredito com o que ele precisa trazer. As formas ficam dentro de
+ * `answer` porque a API não aceita alternativas no primeiro nível do formato de uma ferramenta.
+ */
 const SCHEMAS: Record<Worker, object> = {
-  planner: answer(AGENT_VERDICTS.planner, {
-    plan: { type: 'object', 
-      properties: {
-        reason: text, files: texts, steps: texts, avoid: texts,
-        reuse: { type: 'object', properties: { project: filled, platform: filled, dependencies: filled }, required: ['project', 'platform', 'dependencies'] },
+  planner: schema([
+    form('planned', {
+      plan: {
+        type: 'object',
+        properties: {
+          reason: text, files: some, steps: some, avoid: texts,
+          reuse: { type: 'object', properties: { project: filled, platform: filled, dependencies: filled }, required: ['project', 'platform', 'dependencies'] },
+        },
+        required: ['files', 'steps', 'avoid', 'reuse'],
       },
-      required: ['files', 'steps', 'avoid', 'reuse'],
-    },
-  }),
-  implementer: answer(AGENT_VERDICTS.implementer, { failure: text }),
+    }),
+    form('product_question', { stop: stopForm(true) }),
+  ]),
+  implementer: schema([form('done'), form('contradiction', { stop: stopForm(true) }), form('blocked', { stop: stopForm(false) }, { failure: text })]),
 };
 
-function answer(verdicts: readonly string[], extra: object): object {
-  const stop = { type: 'object', properties: { reason: { enum: [...Object.keys(STOP_REASONS), NO_REASON] }, tried: some }, required: ['reason', 'tried'] };
+function schema(forms: object[]): object {
+  return { type: 'object', properties: { answer: { anyOf: forms } }, required: ['answer'] };
+}
+
+function form(verdict: string, required: Record<string, object> = {}, optional: Record<string, object> = {}): object {
   return {
     type: 'object',
-    properties: { verdict: { enum: verdicts }, summary: text, stop, decisions: texts, ...extra },
-    required: ['verdict', 'summary', 'stop'],
+    properties: { verdict: { type: 'string', enum: [verdict] }, summary: text, decisions: texts, ...required, ...optional },
+    required: ['verdict', 'summary', ...Object.keys(required)],
+  };
+}
+
+function stopForm(asks: boolean): object {
+  return {
+    type: 'object',
+    properties: { ...(asks ? { reason: { type: 'string', enum: Object.keys(STOP_REASONS) } } : {}), tried: some },
+    required: [...(asks ? ['reason'] : []), 'tried'],
   };
 }
 
@@ -310,7 +326,8 @@ function describeError({ result, errors, subtype }: Result): string {
   return oneLine(result || errors?.join('; ') || subtype).slice(0, 1000);
 }
 
-function readAnswer({ structured_output: value, result }: Result, worker: Worker): AgentOutcome {
+function readAnswer({ structured_output: given, result }: Result, worker: Worker): AgentOutcome {
+  const value = (given as { answer?: unknown } | null | undefined)?.answer;
   const invalid = (detail: string): AgentOutcome => ({ kind: 'failed', reason: 'invalid_verdict', detail });
   if (typeof value !== 'object' || value === null) return invalid(`a resposta não traz um veredito: ${oneLine(result ?? '').slice(0, 500) || 'vazia'}`);
   const { verdict, summary, failure, plan, stop, decisions = [] } = value as Record<string, unknown>;

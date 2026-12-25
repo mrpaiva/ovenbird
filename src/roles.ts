@@ -4,7 +4,7 @@ import type { Role } from './runtime.ts';
 
 /** As instruções dos papéis moram fora do código, um arquivo por papel e um com o que vale para todos. */
 const SOURCE = path.join(import.meta.dirname, '..', 'roles');
-const COMMON = 'comum';
+const COMMON = 'comum.md';
 
 /** Partes de `comum.md`, pelo título de cada uma. */
 const PARTS = {
@@ -13,33 +13,54 @@ const PARTS = {
   refused: 'Depois de uma resposta recusada',
   lost: 'Quando a conversa se perdeu',
   revise: 'Ao revisar o plano',
+  noPlan: 'Quando não há plano',
+  bigDiff: 'Quando a mudança é grande demais',
 } as const;
 export type Instructions = { role: string } & Record<keyof typeof PARTS, string>;
+/** O texto de cada arquivo, pelo nome dele. */
+export type RoleFiles = Record<string, string>;
 
-/** O que falta nas instruções dos papéis que o fluxo usa. */
-export function checkInstructions(roles: readonly Role[]): string[] {
-  if (roles.length === 0) return [];
-  const missing = [COMMON, ...roles].map((name) => path.join(SOURCE, `${name}.md`)).filter((file) => !fs.existsSync(file));
-  if (missing.length > 0) return missing.map((file) => `falta a instrução ${file}, que faz parte do Ovenbird`);
-  const parts = readParts(SOURCE);
-  return Object.values(PARTS).filter((title) => (parts.get(title) ?? '') === '').map((title) => `falta a parte "# ${title}" em ${path.join(SOURCE, `${COMMON}.md`)}`);
+/** A instrução de um papel falta, ou não está inteira. */
+export class BrokenRoles extends Error {}
+
+/** Lê e confere as instruções dos papéis que o fluxo usa. O que a execução copia é o texto lido aqui. */
+export function loadRoles(roles: readonly Role[]): RoleFiles {
+  return roles.length === 0 ? {} : readRoles(SOURCE, roles);
 }
 
-/** Copia as instruções para a execução, que só usa as dela: editar as do Ovenbird não muda um trabalho em andamento. */
-export function copyInstructions(roles: readonly Role[], target: string): void {
-  if (roles.length === 0) return;
+/** Grava as instruções na execução, que só usa as dela: editar as do Ovenbird não muda um trabalho em andamento. */
+export function saveRoles(files: RoleFiles, target: string): void {
+  if (Object.keys(files).length === 0) return;
   fs.mkdirSync(target);
-  for (const name of [COMMON, ...roles]) fs.copyFileSync(path.join(SOURCE, `${name}.md`), path.join(target, `${name}.md`));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(target, name), text, { flush: true });
 }
 
+/** O que vai a um papel, das instruções guardadas na execução. */
 export function readInstructions(dir: string, role: Role): Instructions {
-  const parts = readParts(dir);
+  const files = readRoles(dir, [role]);
+  const parts = splitParts(files[COMMON]!);
   const common = Object.fromEntries(Object.entries(PARTS).map(([name, title]) => [name, parts.get(title)!])) as Record<keyof typeof PARTS, string>;
-  return { role: fs.readFileSync(path.join(dir, `${role}.md`), 'utf8').trim(), ...common };
+  return { role: files[`${role}.md`]!.trim(), ...common };
 }
 
-function readParts(dir: string): Map<string, string> {
-  const text = fs.readFileSync(path.join(dir, `${COMMON}.md`), 'utf8');
+function readRoles(dir: string, roles: readonly Role[]): RoleFiles {
+  const problems: string[] = [];
+  const files: RoleFiles = {};
+  for (const name of [COMMON, ...roles.map((role) => `${role}.md`)]) {
+    const file = path.join(dir, name);
+    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    if (text.trim() === '') problems.push(`a instrução ${file} falta ou está vazia`);
+    files[name] = text;
+  }
+  if (problems.length === 0) {
+    const parts = splitParts(files[COMMON]!);
+    for (const title of Object.values(PARTS)) if ((parts.get(title) ?? '') === '') problems.push(`falta a parte "# ${title}" em ${path.join(dir, COMMON)}`);
+  }
+  if (problems.length > 0) throw new BrokenRoles(problems.join('\n'));
+  return files;
+}
+
+function splitParts(text: string): Map<string, string> {
   return new Map(text.split(/^# /m).slice(1).map((part) => {
     const [title = '', ...body] = part.split('\n');
     return [title.trim(), body.join('\n').trim()];

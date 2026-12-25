@@ -21,7 +21,7 @@ for (const [name, scripts, step] of [
     world.cli('answer', id, 'continue', 'verde');
     assert.equal((await world.settled(id)).state, 'delivered');
     for (const role of ['planner', 'implementer'] as const) assert.match(world.calls(id, role).at(-1)!.prompt, /- em ask: continue, com o texto: verde/);
-    assert.match(world.calls(id, 'planner').at(-1)!.prompt, /```dado\nO passo \w+ respondeu \w+\.\n\nazul ou verde\?\n\nO que já foi tentado:\n- procurei no projeto\n\nDepois disso, a pessoa respondeu:\n- em ask: continue/);
+    assert.match(world.calls(id, 'planner').at(-1)!.prompt, /```dado\nO passo \w+ respondeu \w+\.\n\nazul ou verde\?\n\nO que já foi tentado:\n- procurei no projeto\n```\n\nDepois disso, a pessoa respondeu:\n\n```dado\n- em ask: continue/);
   });
 }
 
@@ -47,7 +47,7 @@ test('A20, A21: depois da falha, o planejador recebe plano, resultado, respostas
   assert.match(third!, /Revisão 2: a prova falhou/);
   assert.ok(!third!.includes('passo da revisão um'));
   // A segunda falha igual chamou a pessoa: o planejador recebe a falha de prove, e não a resposta no lugar dela.
-  assert.match(third!, /O passo prove respondeu failed, com a falha case-1\.[^]*Depois disso, a pessoa respondeu:\n- em ask: continue, com o texto: tente de novo/);
+  assert.match(third!, /O passo prove respondeu failed, com a falha case-1\.[^]*Depois disso, a pessoa respondeu:\n\n```dado\n- em ask: continue, com o texto: tente de novo/);
   assert.match(third!, /\+tentativa 2/);
 
   const works = world.calls(id, 'implementer').map(({ prompt }) => prompt);
@@ -66,7 +66,7 @@ test('A20: diferença de até 100 KiB vai inteira; maior, vai a lista de arquivo
   await world.settled(id);
   const [, whole, cut] = world.calls(id, 'planner').map(({ prompt }) => prompt);
   assert.equal(whole!.match(/^\+linha$/gm)!.length, 1000);
-  assert.match(cut!, /grande demais para vir inteira[^]*grande\.txt \| 20000 \+/);
+  assert.match(cut!, /# O que já mudou na pasta de trabalho\n\nA mudança é grande demais para vir inteira\. [^\n]*\n\n```dado\n[^`]*grande\.txt \| 20000 \+/);
   assert.equal(cut!.match(/^\+linha$/gm), null);
 });
 

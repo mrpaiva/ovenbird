@@ -5,11 +5,12 @@ import {
   type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, runClaude, type Worker,
 } from './claude.ts';
 import { serveCommands } from './commands.ts';
+import { oneLine } from './errors.ts';
 import type { AgentStep, Flow, Project } from './flow.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
 import { writeContinue, writePrompt } from './prompt.ts';
-import { readInstructions } from './roles.ts';
+import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, FORBIDDEN_NOTES, type RunState } from './state.ts';
@@ -39,11 +40,15 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const session = action.interrupted ? state.session : undefined;
   const counted = session === undefined ? 0 : (state.sessions.get(session) ?? 0);
 
-  // Um condutor pode ter morrido depois de o programa responder: a resposta já foi paga, e está no disco.
-  if (session !== undefined && state.unread) {
+  let { rejected } = state;
+  if (session !== undefined) {
     const stream = { ...readStream(run.stream(state.startedSeq!, action.step)), overage: false };
     const answered = readOutcome({ stream, seconds: 0, problem: '' }, worker);
-    if (answered.kind === 'verdict') {
+    // Uma resposta recusada também pode ter ficado só no disco. E a recusa anterior já não vale, se o agente voltou a falar.
+    if (answered.kind === 'failed' && answered.reason === 'invalid_verdict') rejected ??= answered.detail;
+    else if (stream.models.length === 0) rejected ??= state.untold;
+    // Um condutor pode ter morrido depois de o programa responder: a resposta já foi paga, e está no disco.
+    if (state.unread && answered.kind === 'verdict') {
       const file = fs.statSync(run.stream(state.startedSeq!, action.step));
       const seconds = state.open ? Math.max(0, (file.mtimeMs - Date.parse(state.startedAt!)) / 1000) : 0;
       const usage = measure({ stream, seconds, problem: '' }, counted);
@@ -54,6 +59,14 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     }
   }
 
+  let instructions: Instructions;
+  try {
+    instructions = readInstructions(run.roles, worker);
+  } catch (error) {
+    if (!(error instanceof BrokenRoles)) throw error;
+    recordStop(journal, action.step, { kind: 'failed', reason: 'roles_broken', detail: error.message.replaceAll('\n', '; ') }, undefined);
+    return undefined;
+  }
   const left = balance(runtime, state);
   let spentOut = limitReached(runtime, state, left);
   if (spentOut !== undefined) {
@@ -93,11 +106,10 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   }
   const resume = session !== undefined && hasSession(run.sessions, session);
   const id = resume ? session : randomUUID();
-  const instructions = readInstructions(run.roles, worker);
-  const prompt = resume ? writeContinue(instructions, state.rejected) : writePrompt(instructions, {
+  const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
     lost: action.interrupted,
     worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers, decisions: state.decisions,
-    ...(state.rejected === undefined ? {} : { rejected: state.rejected }),
+    ...(rejected === undefined ? {} : { rejected }),
     ...(state.plan === undefined ? {} : { plan: state.plan }),
     ...(state.lastWork === undefined ? {} : { lastWork: state.lastWork }),
     ...onCopy(() => (worker === 'planner' && tree !== baseTree(copy) ? { diff: describeDiff(copy, tree) } : {})),
@@ -215,11 +227,11 @@ function inspect(copy: Copy, notePath: string, session: string, outcome: AgentOu
   const { planted, undone } = found;
   const ignored = ignoredFiles(copy);
   const notes = [outcome.summary];
-  if (undone.length > 0) notes.push(`${FORBIDDEN_NOTES.undone}: ${undone.join(', ')}`);
-  if (planted.length > 0) notes.push(`${FORBIDDEN_NOTES.planted}: ${planted.join(', ')}`);
+  if (undone.length > 0) notes.push(`${FORBIDDEN_NOTES.undone}: ${undone.map(oneLine).join(', ')}`);
+  if (planted.length > 0) notes.push(`${FORBIDDEN_NOTES.planted}: ${planted.map(oneLine).join(', ')}`);
   if (ignored.length > 0) {
     const more = ignored.length > MAX_LISTED ? ` e mais ${ignored.length - MAX_LISTED}` : '';
-    notes.push(`o git ignora estes arquivos, que ficam fora da mudança: ${ignored.slice(0, MAX_LISTED).join(', ')}${more}`);
+    notes.push(`o git ignora estes arquivos, que ficam fora da mudança: ${ignored.slice(0, MAX_LISTED).map(oneLine).join(', ')}${more}`);
   }
   const summary = notes.filter((note) => note !== '').join('\n');
   if (undone.length === 0 && planted.length === 0) {

@@ -58,7 +58,7 @@ process.on('SIGINT', () => {
 const limit = (info) => say({ type: 'rate_limit_event', rate_limit_info: info });
 const STOP = { reason: 'missing', tried: ['procurei no projeto'] };
 const REUSE = { project: 'nada parecido', platform: 'não precisa', dependencies: 'nenhuma instalada' };
-const answer = (verdict, extra = {}) => end({ structured_output: { verdict, summary: '', stop: STOP, ...extra } });
+const answer = (verdict, extra = {}) => end({ structured_output: { answer: { verdict, summary: '', stop: STOP, ...extra } } });
 const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano', files: ['src/color.ts'], steps: ['trocar a cor'], avoid: ['o tema claro'], reuse: REUSE, ...extra } });
 
 const servers = Object.keys(JSON.parse(option('--mcp-config') ?? '{"mcpServers":{}}').mcpServers);

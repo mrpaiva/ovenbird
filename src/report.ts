@@ -2,7 +2,7 @@ import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
-import { type Decision, FORBIDDEN_NOTES, type Result, type RunState, type Share, stopOf } from './state.ts';
+import { type Decision, FORBIDDEN_NOTES, type Result, type RunState, type Share } from './state.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
@@ -97,26 +97,31 @@ function isLimit({ status, reason, limited }: RunState): boolean {
 }
 
 function toAttempts({ attempts }: RunState): Details['attempts'] {
-  return attempts.map(({ step, result, check }) => ({
-    ...(result === undefined ? { step, verdict: null, summary: '' } : toTried(result)),
+  return attempts.map(({ step, result, halt, check }) => ({
+    ...(result === undefined ? { step, verdict: null, summary: '' } : toTried(result, halt === undefined ? undoneText(result) : halt.tried.map(oneLine).join('; '))),
     ...(check === undefined ? {} : { check: toTried(check) }),
   }));
 }
 
 const MAX_SUMMARY = 200;
 
-/** De uma visita que travou, o que ela tentou, ou o que o condutor desfez; das outras, o começo do resumo. */
-function toTried(result: Result): Tried {
-  const { step, verdict, failure, summary } = result;
-  const lines = summary.split('\n');
-  const notes = Object.values(FORBIDDEN_NOTES);
-  const undone = failure === 'protected_files' || failure === 'nested_git' ? lines.filter((line) => notes.some((note) => line.startsWith(note))) : [];
-  const text = undone.length > 0 ? undone.join('; ') : (lines.find((line) => line.trim() !== '') ?? '');
-  const tried = verdict === 'blocked' && undone.length === 0 ? stopOf(result)?.tried : undefined;
+/** Um resultado numa linha. `blockedBy`, de uma visita que travou, é o que ela tentou ou o que o condutor desfez. */
+function toTried({ step, verdict, failure = '', summary }: Result, blockedBy?: string): Tried {
+  const first = summary.split('\n').find((line) => line.trim() !== '') ?? '';
   return {
-    step, verdict, ...(failure === undefined ? {} : { failure }),
-    summary: tried === undefined ? [...oneLine(text)].slice(0, MAX_SUMMARY).join('') : tried.map(oneLine).join('; '),
+    step, verdict, ...(failure.trim() === '' ? {} : { failure }),
+    summary: verdict === 'blocked' && blockedBy !== undefined ? blockedBy : [...oneLine(first)].slice(0, MAX_SUMMARY).join(''),
   };
+}
+
+/** As linhas em que o condutor disse o que desfez. Elas vêm depois do que o agente escreveu, que pode ter uma igual. */
+function undoneText({ failure, summary }: Result): string | undefined {
+  const lines = summary.split('\n');
+  const { undone, planted } = FORBIDDEN_NOTES;
+  if (failure === 'nested_git') return lines.findLast((line) => line.startsWith(planted));
+  const at = lines.findLastIndex((line) => line.startsWith(undone));
+  if (at === -1) return undefined;
+  return lines.slice(at, at + 2).filter((line, i) => i === 0 || line.startsWith(planted)).map(oneLine).join('; ');
 }
 
 function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
@@ -255,9 +260,10 @@ export function printRun(view: RunView, json: boolean): void {
   console.log('');
   console.log(`pergunta: ${oneLine(row.question)}`);
   console.log(`passo anterior: ${previous ? `${oneLine(previous.step)} (${oneLine(previous.verdict)}): ${summary}` : '(nenhum)'}`);
-  const stop = previous === null || previous === undefined ? undefined : stopOf(previous);
-  if (stop?.reason !== undefined) console.log(`motivo: ${own(STOP_REASONS, stop.reason) ?? oneLine(String(stop.reason))}`);
-  if (stop !== undefined) console.log(`já tentou: ${stop.tried.map(oneLine).join('; ')}`);
+  // Só do passo que chamou a pessoa: depois de uma resposta, `previous` é ela.
+  const halt = view.state?.lastWork?.result === previous ? view.state?.lastWork?.halt : undefined;
+  if (halt?.reason !== undefined) console.log(`motivo: ${STOP_REASONS[halt.reason]}`);
+  if (halt !== undefined) console.log(`já tentou: ${halt.tried.map(oneLine).join('; ')}`);
   console.log(`respostas possíveis: ${row.options.map(oneLine).join(', ')}`);
   console.log(`para responder: ovenbird answer ${row.id} <resposta> [texto]`);
   for (const verdict of row.ticket_changes ?? []) {
