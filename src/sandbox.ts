@@ -26,7 +26,11 @@ export type Box = {
 };
 
 type BoxOptions = {
-  args: string[];
+  /**
+   * Opções de uma caixa fechada. Sem elas, é o isolamento de um script comum: a máquina inteira,
+   * e só os processos separados.
+   */
+  args?: string[];
   command: string[];
   cwd: string;
   input: string;
@@ -36,26 +40,40 @@ type BoxOptions = {
   lockPath: string;
 };
 
+/** Um programa do PATH da pessoa. */
+export function findOnPath(name: string): string | undefined {
+  return (process.env.PATH ?? '').split(':').filter((dir) => dir !== '').map((dir) => path.join(dir, name)).find((file) => {
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      return fs.statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** As caixas abertas por este condutor. */
 const open = new Set<{ child: ChildProcess; init?: ProcessId }>();
 
 export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }: BoxOptions): Box {
-  const stdio: StdioOptions = ['pipe', stdout, stderr, LOCK_FD, 'pipe', 'pipe'];
+  const stdio: StdioOptions = ['pipe', stdout, stderr, LOCK_FD, 'pipe', 'pipe', 'pipe'];
   const child = spawn(
-    'bwrap',
+    findOnPath('bwrap') ?? 'bwrap',
     [
-      ...args,
+      // De dentro da caixa dá para ler o ambiente e os argumentos do próprio bwrap, em `/proc/1`. Numa caixa
+      // fechada, o ambiente vai vazio e os argumentos, que têm caminhos da pessoa, vão por um descritor.
+      ...(args === undefined ? OPEN_BOX : ['--die-with-parent', '--args', '6']),
       // O processo 1 do isolamento segura a trava, então o programa não consegue soltá-la.
       '--sync-fd', String(LOCK_FD),
       // O programa só começa quando o condutor já sabe, e já anotou, qual é o processo 1.
       '--info-fd', '4', '--block-fd', '5',
       '--', ...command,
     ],
-    { cwd, stdio },
+    { cwd, stdio, env: args === undefined ? process.env : {} },
   );
   const box: { child: ChildProcess; init?: ProcessId } = { child };
   open.add(box);
-  const [stdin, info, block] = [child.stdin!, child.stdio[4] as Readable, (child.stdio as unknown[])[5] as Writable];
+  const [stdin, info, block, given] = [child.stdin!, child.stdio[4] as Readable, ...(child.stdio as unknown[]).slice(5)] as [Writable, Readable, Writable, Writable];
 
   let killed = false;
   const kill = (): void => {
@@ -80,6 +98,8 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
   // O programa pode terminar sem ler a entrada, e o bwrap pode morrer antes de liberar o início.
   stdin.on('error', () => {});
   block.on('error', () => {});
+  given.on('error', () => {});
+  given.end((args ?? []).map((arg) => `${arg}\0`).join(''));
   stdin.end(input);
 
   const finished = new Promise<{ code: number | null; signal: string | null }>((resolve, reject) => {
@@ -109,8 +129,7 @@ async function waitUntilDead(init: ProcessId): Promise<void> {
   while (isAlive(init)) await sleep(2);
 }
 
-/** O isolamento de um script comum: a máquina inteira, e só os processos separados. */
-export const OPEN_BOX = ['--dev-bind', '/', '/', '--proc', '/proc', '--unshare-pid', '--die-with-parent'];
+const OPEN_BOX = ['--dev-bind', '/', '/', '--proc', '/proc', '--unshare-pid', '--die-with-parent'];
 
 const FILES = {
   passwd: () => `agent:x:${process.getuid!()}:${process.getgid!()}::${HOME}:/bin/sh\n`,
@@ -154,11 +173,20 @@ function closedBox(boxDir: string, env: Record<string, string>, bin: string[]): 
 /** A cópia de trabalho, com o `.git` coberto e os arquivos protegidos presos. */
 export type Mounted = { dir: string; locked: string[] };
 
+/**
+ * Nenhuma parte do caminho é um link. Entre um comando e outro o agente pode trocar uma pasta por um link
+ * para fora, e o `bwrap`, que monta do lado de fora, o seguiria.
+ */
+function isPlain(dir: string, file: string): boolean {
+  const parts = file.split('/');
+  return parts.every((_, i) => fs.lstatSync(path.join(dir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })?.isSymbolicLink() !== true);
+}
+
 function workArgs({ dir, locked }: Mounted, boxDir: string, writable: boolean): string[] {
   return [
     writable ? '--bind' : '--ro-bind', dir, WORK,
     '--ro-bind', path.join(boxDir, 'empty'), `${WORK}/.git`,
-    ...(writable ? locked.flatMap((file) => ['--ro-bind', path.join(dir, file), `${WORK}/${file}`]) : []),
+    ...(writable ? locked.filter((file) => isPlain(dir, file)).flatMap((file) => ['--ro-bind-try', path.join(dir, file), `${WORK}/${file}`]) : []),
     '--chdir', WORK,
   ];
 }
@@ -232,7 +260,8 @@ export function commandBox(options: {
     ...closedBox(boxDir, {}, bin),
     ...tools.flatMap((tool) => ['--ro-bind', tool, tool]),
     ...(work === undefined ? [] : workArgs(work, boxDir, true)),
-    ...Object.entries(readonly).flatMap(([inside, source]) => ['--ro-bind', source, `${WORK}/${inside}`]),
+    ...Object.entries(readonly).filter(([inside]) => work === undefined || isPlain(work.dir, inside))
+      .flatMap(([inside, source]) => ['--ro-bind', source, `${WORK}/${inside}`]),
     ...(flowDir === undefined ? [] : ['--ro-bind', flowDir, FLOW, '--chdir', FLOW]),
   ];
 }

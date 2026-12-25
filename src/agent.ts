@@ -1,23 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, type Finished, PROBE_PROMPT, probeArgs, readOutcome, runClaude, type Worker,
+  type AgentOutcome, agentArgs, type Finished, PROBE_PROMPT, probeArgs, readOutcome, runClaude, type Worker, wrongTools,
 } from './claude.ts';
-import type { AgentStep, Flow } from './flow.ts';
+import { serveCommands } from './commands.ts';
+import type { AgentStep, Flow, Project } from './flow.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
 import { writePrompt } from './prompt.ts';
 import { balance, rolesInUse, type RuntimePlan } from './runtime.ts';
-import { programBox, writeBoxFiles } from './sandbox.ts';
+import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
 import type { Action, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { clean, type Copy, lockedPaths, snapshot } from './worktree.ts';
+import { clean, type Copy, ignoredFiles, lockedPaths, snapshot, undoProtected } from './worktree.ts';
 
 export type AgentWork = {
   run: RunDir;
   flow: Flow;
   journal: Journal;
+  project: Project;
   runtime: RuntimePlan;
   copy: Copy;
   ticket: string;
@@ -53,10 +56,19 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const { seq } = journal.append({
     type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session, tree, ...withUsage(probes),
   });
+  const mounted = { dir: copy.dir, locked: worker === 'implementer' ? lockedPaths(copy) : [] };
+  const socket = path.join(run.box, 'run.sock');
+  const { readonly = {}, tools = [] } = work.project;
+  const commands = worker === 'implementer'
+    ? await serveCommands({
+        socketPath: socket, logPath: run.commandsLog(seq, action.step), lockPath: run.lock,
+        box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools }),
+      })
+    : undefined;
   const finished = await runClaude({
     box: programBox({
-      boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions,
-      work: { dir: copy.dir, locked: lockedPaths(copy) }, writable: worker === 'implementer',
+      boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions, work: mounted,
+      ...(commands === undefined ? {} : { writable: true, socket }),
     }),
     args: agentArgs({ worker, model, effort, usd: left.usd, session, resume: false }),
     prompt: writePrompt({
@@ -68,12 +80,14 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     cwd: run.dir,
     seconds: left.seconds,
     isCancelled: () => fs.existsSync(run.cancel),
-    check: () => undefined,
-  });
+    check: (stream) => wrongTools(stream, worker),
+  }).finally(() => commands?.close());
   const usage = measure(finished, 0);
   const outcome = readOutcome(finished, worker);
   if (outcome.kind === 'cancelled') return usage;
-  if (outcome.kind === 'verdict') recordVerdict(work, state, action.step, outcome, usage);
+  if (outcome.kind === 'verdict') {
+    recordVerdict(work, state, action.step, worker === 'implementer' ? inspect(copy, outcome) : outcome, usage);
+  }
   else recordStop(journal, action.step, outcome, usage);
   return undefined;
 }
@@ -114,6 +128,25 @@ async function probeModels({ run, flow, runtime }: AgentWork, left: { usd: numbe
     break;
   }
   return { outcome, usage: total };
+}
+
+const MAX_LISTED = 20;
+
+/** Confere o que ficou na cópia, porque o relato do agente não prova nada. Desfaz o proibido e, se houve algum, o veredito vira `blocked`. */
+function inspect(copy: Copy, outcome: AgentOutcome & { kind: 'verdict' }): AgentOutcome & { kind: 'verdict' } {
+  const planted = clean(copy);
+  const undone = undoProtected(copy);
+  const ignored = ignoredFiles(copy);
+  const notes = [outcome.summary];
+  if (undone.length > 0) notes.push(`arquivos protegidos mudados, e já desfeitos: ${undone.join(', ')}`);
+  if (planted.length > 0) notes.push(`.git criado dentro da pasta de trabalho, e já apagado: ${planted.join(', ')}`);
+  if (ignored.length > 0) {
+    const more = ignored.length > MAX_LISTED ? ` e mais ${ignored.length - MAX_LISTED}` : '';
+    notes.push(`o git ignora estes arquivos, que ficam fora da mudança: ${ignored.slice(0, MAX_LISTED).join(', ')}${more}`);
+  }
+  const summary = notes.filter((note) => note !== '').join('\n');
+  if (undone.length === 0 && planted.length === 0) return { ...outcome, summary };
+  return { kind: 'verdict', verdict: 'blocked', failure: undone.length > 0 ? 'protected_files' : 'nested_git', summary };
 }
 
 function recordVerdict({ journal }: AgentWork, state: RunState, step: string, outcome: AgentOutcome & { kind: 'verdict' }, usage?: Usage): void {

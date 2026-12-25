@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { RuntimePlan } from './runtime.ts';
-import { commandBox, PROGRAM, programBox, writeBoxFiles } from './sandbox.ts';
+import { commandBox, findOnPath, PROGRAM, programBox, writeBoxFiles } from './sandbox.ts';
 import { runsRoot } from './store.ts';
 
 const MIN_VERSION = '2.1.354';
@@ -15,17 +15,6 @@ const MIN_FREE_BYTES = 2 * 1024 ** 3;
 export function findProgram(): string | undefined {
   const file = findOnPath('claude');
   return file && fs.realpathSync(file);
-}
-
-function findOnPath(name: string): string | undefined {
-  return (process.env.PATH ?? '').split(':').filter((dir) => dir !== '').map((dir) => path.join(dir, name)).find((file) => {
-    try {
-      fs.accessSync(file, fs.constants.X_OK);
-      return fs.statSync(file).isFile();
-    } catch {
-      return false;
-    }
-  });
 }
 
 /** Confere a máquina sem gastar nada, e devolve um erro por linha, com o comando que resolve. Sem `runtime`, só a caixa dos comandos. */
@@ -124,7 +113,9 @@ async function checkIsolation(name: string, box: string[], outside: string, port
 }
 
 function runInBox(box: string[], command: string[]): Promise<{ out: string; err: string }> {
-  const child = spawn('bwrap', [...box, '--', ...command], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000, killSignal: 'SIGKILL' });
+  const child = spawn(findOnPath('bwrap')!, [...box, '--', ...command], {
+    env: {}, stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000, killSignal: 'SIGKILL',
+  });
   const result = { out: '', err: '' };
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => (result.out += chunk));
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => (result.err += chunk));

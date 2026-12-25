@@ -5,12 +5,13 @@ import { dropLeftovers, endRun, workVersion } from './ending.ts';
 import { declaredVerdicts, type Flow, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
-import { runScript } from './runner.ts';
+import { type Outcome, runScript } from './runner.ts';
+import { commandBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
-import { BrokenCopy, type Copy, createCopy, openCopy } from './worktree.ts';
+import { BrokenCopy, clean, type Copy, createCopy, dropIgnored, lockedPaths, openCopy, restore, snapshot } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -50,29 +51,41 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       journal.append({ type: 'step_finished', step: action.step, verdict: 'skipped', summary: 'revisão desligada no projeto' });
       continue;
     }
-    if (step.kind === 'agent') {
-      const { ticket: text, approved } = given.input;
-      try {
+    const { visit, interrupted } = action;
+    let outcome: Outcome;
+    try {
+      if (step.kind === 'agent') {
+        const { ticket: text, approved } = given.input;
         const copy = prepareCopy(run, state, project);
-        spent = await runAgent({ run, flow, journal, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
-      } catch (error) {
-        if (!(error instanceof BrokenCopy)) throw error;
-        journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
+        spent = await runAgent({ run, flow, journal, project, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
+        continue;
       }
+      const isolated = step.isolated === true ? isolate(prepareCopy(run, state, project), state, interrupted) : undefined;
+      const started = journal.append({
+        type: 'step_started', step: action.step, visit, interrupted, ...(isolated === undefined ? {} : { tree: isolated.tree }),
+      });
+      outcome = await runScript({
+        command: step.command,
+        declared: declaredVerdicts(step),
+        cwd: run.flowDir,
+        input: {
+          v: 1, run: run.id, step: action.step, visit, interrupted,
+          ...(isolated === undefined ? { run_dir: run.dir } : { worktree: WORK }),
+          ...given.input, project, ...history(state),
+        },
+        logPath: run.log(started.seq, action.step),
+        lockPath: run.lock,
+        timeoutSeconds: timeoutSeconds(step),
+        isCancelled: () => fs.existsSync(run.cancel),
+        ...(isolated === undefined ? {} : { box: isolatedBox(run, project, isolated.copy) }),
+      });
+      // Um script julga a cópia, e não faz parte da mudança: o que ele deixou nela some antes do próximo passo.
+      if (isolated !== undefined) restore(isolated.copy, isolated.tree);
+    } catch (error) {
+      if (!(error instanceof BrokenCopy)) throw error;
+      journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
       continue;
     }
-    const { visit, interrupted } = action;
-    const started = journal.append({ type: 'step_started', step: action.step, visit, interrupted });
-    const outcome = await runScript({
-      command: step.command,
-      declared: declaredVerdicts(step),
-      cwd: run.flowDir,
-      input: { v: 1, run: run.id, step: action.step, visit, interrupted, run_dir: run.dir, ...given.input, project, ...history(state) },
-      logPath: run.log(started.seq, action.step),
-      lockPath: run.lock,
-      timeoutSeconds: timeoutSeconds(step),
-      isCancelled: () => fs.existsSync(run.cancel),
-    });
     if (outcome.kind === 'verdict') {
       journal.append({ type: 'step_finished', step: action.step, ...outcome.value });
     } else if (outcome.kind === 'failed') {
@@ -85,6 +98,22 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
 function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
   const open = state.copied ? openCopy : createCopy;
   return open(run, workVersion(state), state.base!, project);
+}
+
+/** Deixa a cópia só com o que a mudança leva, para o script não passar com algo que ela não tem. */
+function isolate(copy: Copy, state: RunState, interrupted: boolean): { copy: Copy; tree: string } {
+  if (interrupted && state.tree !== undefined) {
+    restore(copy, state.tree);
+    return { copy, tree: state.tree };
+  }
+  clean(copy);
+  dropIgnored(copy);
+  return { copy, tree: snapshot(copy) };
+}
+
+function isolatedBox(run: RunDir, { readonly = {}, tools = [] }: Project, copy: Copy): string[] {
+  writeBoxFiles(run.box);
+  return commandBox({ boxDir: run.box, work: { dir: copy.dir, locked: lockedPaths(copy) }, readonly, tools, flowDir: run.flowDir });
 }
 
 type Approved = Ticket & { version: number; path: string; found: Record<string, string> };

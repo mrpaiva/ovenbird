@@ -1,0 +1,166 @@
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
+import { type Box, openBox } from './sandbox.ts';
+
+export const COMMAND_SECONDS = 600;
+/** O que o agente recebe da saída de um comando, em caracteres: metade do começo e metade do fim. */
+export const MAX_ANSWER_CHARS = 30_000;
+/** O que o log do passo guarda de todos os comandos. */
+export const MAX_LOG_BYTES = 10 * 1024 * 1024;
+
+const TOOL = {
+  name: 'run',
+  description:
+    'Roda um comando de shell na pasta de trabalho, sem internet, e devolve o código de saída e o texto. ' +
+    'Cada comando começa do zero: só o que está na pasta de trabalho continua para o próximo, e nada fica rodando depois que ele termina. ' +
+    `Um comando que passa de ${COMMAND_SECONDS / 60} minutos é encerrado.`,
+  inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'O comando, para o bash' } }, required: ['command'] },
+};
+
+type CommandOptions = {
+  socketPath: string;
+  logPath: string;
+  lockPath: string;
+  /** Opções da caixa, montadas de novo a cada comando: o anterior pode ter mudado a pasta. */
+  box: () => string[];
+  seconds?: number;
+};
+
+/** Atende a ferramenta de comando do agente, no protocolo MCP, um comando por vez. */
+export async function serveCommands(options: CommandOptions): Promise<{ close: () => Promise<void> }> {
+  const log = openLog(options.logPath);
+  let current: Box | undefined;
+  let closed = false;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const run = async (command: string): Promise<string> => {
+    if (closed) return 'o passo já terminou';
+    const excerpt = new Excerpt();
+    log(`$ ${command}\n`);
+    const box = openBox({
+      args: options.box(), command: ['bash', '-c', `exec 2>&1\n${command}`], cwd: '/', input: '', stdout: 'pipe', stderr: 'pipe', lockPath: options.lockPath,
+    });
+    current = box;
+    for (const stream of [box.child.stdout!, box.child.stderr!]) {
+      stream.on('data', (chunk: Buffer) => {
+        log(chunk);
+        excerpt.add(chunk);
+      });
+    }
+    const seconds = options.seconds ?? COMMAND_SECONDS;
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      box.kill();
+    }, seconds * 1000);
+    const { code } = await box.closed.finally(() => {
+      clearTimeout(timer);
+      current = undefined;
+    });
+    const end = late ? `encerrado: passou de ${seconds} segundos` : `código de saída: ${code ?? 'nenhum, foi encerrado à força'}`;
+    log(`\n[${end}]\n`);
+    return `${end}\n\n${excerpt.text()}`;
+  };
+
+  const connections = new Set<net.Socket>();
+  const server = net.createServer((socket) => {
+    connections.add(socket);
+    socket.on('close', () => connections.delete(socket));
+    socket.on('error', () => {});
+    readLines(socket, (line) => {
+      const request = parseRequest(line);
+      if (request?.id === undefined) return;
+      const reply = (result: object): boolean => socket.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n');
+      const command: unknown = request.params?.arguments?.command;
+      if (request.method === 'initialize') {
+        reply({ protocolVersion: request.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'ovenbird', version: '1' } });
+      } else if (request.method === 'tools/list') reply({ tools: [TOOL] });
+      else if (request.method !== 'tools/call') reply({});
+      else if (typeof command !== 'string' || command.trim() === '') reply(content('falta o texto do comando em command', true));
+      else {
+        queue = queue
+          .then(() => run(command))
+          .then((text) => reply(content(text, false)), (error: Error) => reply(content(`não consegui rodar o comando: ${error.message}`, true)));
+      }
+    });
+  });
+  fs.rmSync(options.socketPath, { force: true });
+  // O caminho de um socket não pode passar de cerca de cem letras; a partir da pasta da execução ele é curto.
+  server.listen(path.relative(process.cwd(), options.socketPath));
+  await new Promise((resolve, reject) => server.on('listening', resolve).on('error', reject));
+
+  return {
+    close: async () => {
+      closed = true;
+      current?.kill();
+      await queue;
+      for (const socket of connections) socket.destroy();
+      await new Promise((resolve) => server.close(resolve));
+      log.close();
+    },
+  };
+}
+
+function content(text: string, isError: boolean): object {
+  return { content: [{ type: 'text', text }], isError };
+}
+
+type Request = { id?: unknown; method?: string; params?: { protocolVersion?: string; arguments?: { command?: unknown } } };
+
+function parseRequest(line: string): Request | undefined {
+  try {
+    const value: unknown = JSON.parse(line);
+    return typeof value === 'object' && value !== null ? (value as Request) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readLines(socket: net.Socket, each: (line: string) => void): void {
+  let rest = '';
+  socket.setEncoding('utf8').on('data', (chunk: string) => {
+    const lines = (rest + chunk).split('\n');
+    rest = lines.pop()!;
+    lines.forEach(each);
+  });
+}
+
+/** Guarda só o começo e o fim de um texto que pode ser enorme. */
+class Excerpt {
+  #decoder = new StringDecoder('utf8');
+  #head = '';
+  #tail = '';
+  #total = 0;
+
+  add(chunk: Buffer): void {
+    this.#push(this.#decoder.write(chunk));
+  }
+
+  #push(text: string): void {
+    const half = MAX_ANSWER_CHARS / 2;
+    this.#total += text.length;
+    const room = half - this.#head.length;
+    this.#head += text.slice(0, Math.max(0, room));
+    this.#tail = (this.#tail + text.slice(Math.max(0, room))).slice(-half);
+  }
+
+  text(): string {
+    this.#push(this.#decoder.end());
+    const missing = this.#total - this.#head.length - this.#tail.length;
+    return missing === 0 ? this.#head + this.#tail : `${this.#head}\n[... ${missing} caracteres omitidos ...]\n${this.#tail}`;
+  }
+}
+
+/** O log para de crescer no limite: um comando pode imprimir sem parar. */
+function openLog(file: string): ((data: string | Buffer) => void) & { close: () => void } {
+  const fd = fs.openSync(file, 'a');
+  let left = MAX_LOG_BYTES - fs.fstatSync(fd).size;
+  const write = (data: string | Buffer): void => {
+    const bytes = Buffer.from(data);
+    if (left > 0) fs.writeSync(fd, bytes.subarray(0, left));
+    left -= bytes.length;
+  };
+  return Object.assign(write, { close: () => fs.closeSync(fd) });
+}

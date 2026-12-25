@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { OPEN_BOX, openBox } from './sandbox.ts';
+import { openBox } from './sandbox.ts';
 
 export const MAX_OUTPUT_BYTES = 1024 * 1024;
 
@@ -76,7 +76,7 @@ export async function runScript(options: ScriptRun): Promise<Outcome> {
 
 async function execute(options: ScriptRun, log: number): Promise<Outcome> {
   const box = openBox({
-    args: options.box ?? OPEN_BOX,
+    ...(options.box === undefined ? {} : { args: options.box }),
     command: options.command,
     cwd: options.cwd,
     input: JSON.stringify(options.input),

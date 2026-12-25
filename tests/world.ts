@@ -150,6 +150,18 @@ export class World {
     });
   }
 
+  /** Processos dentro das caixas deste mundo. Eles não têm o ambiente dele, mas têm as pastas dele montadas. */
+  boxed(match = ''): number[] {
+    return fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name)).map(Number).filter((pid) => {
+      try {
+        // Numa montagem, o quarto campo é o caminho de origem, sem a raiz do disco em que ele está.
+        return fs.readFileSync(`/proc/${pid}/mountinfo`, 'utf8').includes(`${path.basename(this.home)}/`) && command(pid).includes(match);
+      } catch {
+        return false;
+      }
+    });
+  }
+
   conductor(): number {
     const [pid] = this.processes('conductor.ts').filter((p) => !command(p).startsWith('sh '));
     if (pid === undefined) throw new Error('nenhum condutor vivo');
