@@ -185,8 +185,8 @@ export function checkProject(value: unknown): string[] {
 
 /** Só `*`, `**` e `?` são especiais. O que outra ferramenta entenderia de outro jeito é recusado, para nada ficar sem proteção. */
 function checkPattern(pattern: string): string[] {
-  const problem = /[{}]/.test(pattern)
-    ? 'não aceita { }; escreva um padrão para cada caso'
+  const problem = /[{}[\]]/.test(pattern)
+    ? 'não aceita { } nem [ ]; escreva um padrão para cada caso, ou ? no lugar de um caractere'
     : pattern.startsWith('!')
       ? 'não aceita exceção com !'
       : isInside(pattern)

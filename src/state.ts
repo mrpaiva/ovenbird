@@ -114,6 +114,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
       return;
+    case 'probing':
+      openUsage(state);
+      return;
     case 'step_started':
       if (!state.started) state.visits.set(event.step, visitsOf(state, event.step) + 1);
       state.started = true;
@@ -203,10 +206,15 @@ function startAgent(state: RunState, event: RunEvent & { type: 'step_started' })
   }
   addUsage(state, event.usage);
   state.session = event.session;
-  state.usage ??= { usd: 0, seconds: 0, models: [], incomplete: false };
-  state.open = true;
+  openUsage(state);
   state.unread = true;
   state.probed = true;
+}
+
+function openUsage(state: RunState): void {
+  addUsage(state, undefined);
+  state.usage ??= { usd: 0, seconds: 0, models: [], incomplete: false };
+  state.open = true;
 }
 
 /** Fecha o trecho de agente em andamento. Se ele não trouxe o gasto, o total passa a ser "ao menos". */

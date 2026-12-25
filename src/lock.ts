@@ -39,11 +39,25 @@ export async function acquireIdle(path: string, seconds: number, waiting = (): v
 
 /** Guarda no arquivo da trava qual é o processo 1 de cada isolamento aberto: um agente e o comando dele são dois. */
 export function recordStep(path: string, ...inits: ProcessId[]): void {
+  fs.rmSync(boxesFile(path), { force: true });
   fs.writeFileSync(path, JSON.stringify(inits.length === 1 ? inits[0] : inits));
 }
 
+/**
+ * O mesmo para as caixas fechadas, mas num arquivo à parte: de dentro delas, `/proc/1/fd/3` é o arquivo da trava
+ * e aceita escrita. Enquanto este existe, o que está no da trava não vale nada.
+ */
+export function recordBoxes(path: string, inits: ProcessId[]): void {
+  fs.writeFileSync(boxesFile(path), JSON.stringify(inits));
+}
+
+function boxesFile(path: string): string {
+  return `${path}.boxes`;
+}
+
 function lastStepAlive(path: string): boolean {
-  const text = fs.readFileSync(path, 'utf8');
+  const boxes = boxesFile(path);
+  const text = fs.readFileSync(fs.existsSync(boxes) ? boxes : path, 'utf8');
   return text !== '' && ([] as ProcessId[]).concat(JSON.parse(text) as ProcessId | ProcessId[]).some(isAlive);
 }
 

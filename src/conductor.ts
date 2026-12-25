@@ -11,7 +11,7 @@ import { computeState, nextAction, type RunState, type TicketState } from './sta
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
-import { BrokenCopy, clean, type Copy, createCopy, dropIgnored, lockedPaths, openCopy, restore, snapshot } from './worktree.ts';
+import { clean, type Copy, createCopy, dropIgnored, isCopyProblem, lockedPaths, openCopy, restore, snapshot } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -82,7 +82,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       // Um script julga a cópia, e não faz parte da mudança: o que ele deixou nela some antes do próximo passo.
       if (isolated !== undefined) restore(isolated.copy, isolated.tree);
     } catch (error) {
-      if (!(error instanceof BrokenCopy)) throw error;
+      if (!isCopyProblem(error)) throw error;
       journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
       continue;
     }

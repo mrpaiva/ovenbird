@@ -63,5 +63,6 @@ for round in normal queda; do
 done
 
 echo
-if claude auth status >/dev/null 2>&1; then echo 'login do Claude: continua valendo'; else echo 'FALHOU: o login do Claude caiu; entre de novo com: claude auth login'; exit 1; fi
+# O ambiente vazio é o mesmo que o Ovenbird usa: vale o login da pasta pessoal, e nada do terminal.
+if env -i HOME="$HOME" PATH="$PATH" claude auth status >/dev/null 2>&1; then echo 'login do Claude: continua valendo'; else echo 'FALHOU: o login do Claude caiu; entre de novo com: claude auth login'; exit 1; fi
 echo 'TUDO CERTO'

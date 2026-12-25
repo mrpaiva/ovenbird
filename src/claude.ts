@@ -133,16 +133,17 @@ export function readStream(file: string): Stream {
   return stream;
 }
 
-/** O programa abriu com alguma ferramenta ou servidor diferente dos do papel? */
-export function wrongTools({ init }: Stream, worker: Worker): string | undefined {
+/** O programa abriu com algo diferente do pedido, ou trocou de modelo? Sem `worker`, é o pedido mínimo, que não tem ferramenta. */
+export function findMismatch({ init, switched }: Stream, worker?: Worker): string | undefined {
   if (init === undefined) return undefined;
+  if (switched !== undefined) return `o programa trocou de modelo, para ${oneLine(switched)}`;
   if (init.keySource !== 'none') return `o programa usaria uma chave de API (${oneLine(init.keySource)}), e não o login do plano`;
   const servers = init.servers.map(({ name, status }) => `${name}: ${status}`).join(', ') || 'nenhum';
   const wantedServers = worker === 'implementer' ? 'ovenbird: connected' : 'nenhum';
   if (servers !== wantedServers) return `servidores do programa: ${oneLine(servers)}; o esperado era ${wantedServers}`;
-  const wanted = [...TOOLS[worker], 'StructuredOutput', ...(worker === 'implementer' ? [COMMAND_TOOL] : [])].sort();
+  const wanted = worker === undefined ? [] : [...TOOLS[worker], 'StructuredOutput', ...(worker === 'implementer' ? [COMMAND_TOOL] : [])].sort();
   const given = [...init.tools].sort();
-  return given.join() === wanted.join() ? undefined : `ferramentas do programa: ${oneLine(given.join(', '))}; o esperado era ${wanted.join(', ')}`;
+  return given.join() === wanted.join() ? undefined : `ferramentas do programa: ${oneLine(given.join(', ')) || 'nenhuma'}; o esperado era ${wanted.join(', ') || 'nenhuma'}`;
 }
 
 /** Por que o condutor encerrou o programa antes de ele terminar. */
@@ -160,7 +161,7 @@ export const CANCEL_GRACE_SECONDS = 3;
  */
 export async function runClaude(options: {
   box: string[]; args: string[]; prompt: string; streamPath: string; logPath: string; lockPath: string; cwd: string;
-  seconds: number; isCancelled: () => boolean; check: (stream: Stream) => string | undefined;
+  seconds: number; isCancelled: () => boolean; worker?: Worker;
 }): Promise<Finished> {
   const out = fs.openSync(options.streamPath, 'w');
   const log = fs.openSync(options.logPath, 'a');
@@ -182,13 +183,12 @@ export async function runClaude(options: {
     };
     const watch = setInterval(() => {
       const stream = reader.read();
-      const wrong = options.check(stream);
+      const wrong = findMismatch(stream, options.worker);
       if (options.isCancelled()) end('cancelled', CANCEL_GRACE_SECONDS);
       else if (stream.result !== undefined) {
         // Já respondeu: falta só ele sair.
         killAt = Math.min(killAt, elapsed() + GRACE_SECONDS);
       } else if (wrong !== undefined) end({ broken: wrong }, GRACE_SECONDS);
-      else if (stream.switched !== undefined) end({ broken: `o programa trocou de modelo, para ${oneLine(stream.switched)}` }, GRACE_SECONDS);
       else if (stream.overage) end('paid_credits', GRACE_SECONDS);
       else if (stream.rejected !== undefined) end('usage_limit', GRACE_SECONDS);
       else if (elapsed() >= options.seconds) end('time_limit', GRACE_SECONDS);
@@ -243,6 +243,9 @@ export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker
   const { result } = stream;
   if (stop === 'cancelled') return { kind: 'cancelled' };
   if (stream.overage) return { kind: 'paused', reason: 'paid_credits', detail: 'o limite do plano acabou, e o programa passou a usar créditos pagos' };
+  // A resposta pode ter chegado antes de o condutor olhar para o começo da saída.
+  const wrong = stream.init === undefined && result?.subtype === 'success' ? 'o programa respondeu sem dizer com que ferramentas abriu' : findMismatch(stream, worker);
+  if (wrong !== undefined) return { kind: 'failed', reason: 'agent_broken', detail: wrong };
   if (result?.subtype === 'success' && !result.is_error) {
     return worker === undefined ? { kind: 'verdict', verdict: 'available', summary: '' } : readAnswer(result, worker);
   }

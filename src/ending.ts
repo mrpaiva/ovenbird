@@ -1,20 +1,14 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import { type Flow, isTerminal, needsCopy, type Project, type Terminal } from './flow.ts';
 import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
-import { BrokenCopy, dropCopy, findCommonDir, openCopy, restore, saveChanges } from './worktree.ts';
+import { dropCopy, findCommonDir, isCopyProblem, listCopies, openCopy, restore, saveChanges } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */
 export function workVersion(state: RunState): number {
   return state.ticket?.lastApproved ?? 1;
-}
-
-/** As cópias que uma versão do ticket deixou nesta pasta. */
-function copies(run: RunDir): string[] {
-  return fs.readdirSync(run.dir).filter((name) => /^worktree-\d+$/.test(name)).map((name) => path.join(run.dir, name));
 }
 
 /**
@@ -22,7 +16,10 @@ function copies(run: RunDir): string[] {
  * para o texto antigo pode contrariar o novo, então a versão nova começa limpa.
  */
 export function retireCopies(run: RunDir, state: RunState, project: Project): void {
-  for (const dir of copies(run)) {
+  const { whole, dropping } = listCopies(run);
+  // Estas já tinham sido salvas quando a queda veio.
+  for (const dir of dropping) dropCopy(dir, findCommonDir(project.repository));
+  for (const dir of whole) {
     const version = Number(dir.slice(dir.lastIndexOf('-') + 1));
     if (version >= workVersion(state)) continue;
     const copy = openCopy(run, version, state.base!, project);
@@ -34,7 +31,8 @@ export function retireCopies(run: RunDir, state: RunState, project: Project): vo
 /** Apaga as cópias que uma queda deixou em execuções já encerradas, e só as que têm a mudança salva ou nada a salvar. */
 export function dropLeftovers(): void {
   for (const run of listRuns()) {
-    if (copies(run).length === 0) continue;
+    const { whole, dropping } = listCopies(run);
+    if (whole.length + dropping.length === 0) continue;
     const { state } = viewRun(run);
     if (state === undefined || !isTerminal(state.status) || state.changes === undefined || state.changes.state === 'unsaved') continue;
     const lock = acquireLock(run.lock);
@@ -47,7 +45,8 @@ export function dropLeftovers(): void {
 /** Uma cópia que não dá para apagar não muda o que já foi salvo, nem impede outra execução. */
 function dropCopies(run: RunDir, { repository }: Project): void {
   try {
-    for (const dir of copies(run)) dropCopy(dir, findCommonDir(repository));
+    const { whole, dropping } = listCopies(run);
+    for (const dir of [...dropping, ...whole]) dropCopy(dir, findCommonDir(repository));
   } catch {
     // O próximo `run` tenta de novo.
   }
@@ -74,8 +73,8 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
       if (saveChanges(copy, run.changes)) result = { changes: 'saved' };
     }
   } catch (error) {
-    if (!(error instanceof BrokenCopy) && (error as NodeJS.ErrnoException).code === undefined) throw error;
-    result = { changes: 'unsaved', detail: (error as Error).message };
+    if (!isCopyProblem(error)) throw error;
+    result = { changes: 'unsaved', detail: error.message };
   }
   journal.append({ type: 'ended', state: end, ...result, ...(usage === undefined ? {} : { usage }) });
   if (result.changes !== 'unsaved') dropCopies(run, project);

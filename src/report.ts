@@ -1,11 +1,12 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
-import type { Role } from './runtime.ts';
+import { grantedLimits, type Role, type RuntimePlan } from './runtime.ts';
 import type { RunState } from './state.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
+import { listCopies } from './worktree.ts';
 
 /** O ticket de uma execução com aprovação. Critérios e casos só vêm enquanto ele espera ser aprovado. */
 type TicketInfo = {
@@ -43,7 +44,7 @@ type Row = {
 
 /** Gasto e tempo dos agentes contra os limites já liberados. `role` e `model` são os do agente que está rodando. */
 type UsageInfo = {
-  usd: number; seconds: number; models: string[]; limits: { usd: number; minutes: number }; estimate: true; role?: string; model?: string;
+  usd: number; seconds: number; models: string[]; limits?: { usd: number; minutes: number }; estimate: true; role?: string; model?: string;
 };
 
 type Details = Row & {
@@ -129,15 +130,15 @@ function toRow(view: RunView): Row {
 function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_incomplete'> {
   if (state?.usage === undefined || flow === undefined) return {};
   const { usd, seconds, models, incomplete } = state.usage;
-  const { limits, roles } = readRuntime(run);
+  const runtime = runtimeIfThere(run);
   const step = own(flow.steps, state.current);
   const running = state.status === 'running' && state.open && step?.kind === 'agent' ? step.role : undefined;
   return {
     usage: {
       usd: Number(usd.toFixed(4)), seconds: Math.round(seconds), models,
-      limits: { usd: limits.usd * (1 + state.grants.usd), minutes: limits.minutes * (1 + state.grants.minutes) },
+      ...(runtime === undefined ? {} : { limits: grantedLimits(runtime, state) }),
       estimate: true,
-      ...(running === undefined ? {} : { role: running, model: roles[running as Role]!.model }),
+      ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: runtime.roles[running as Role]!.model }) }),
     },
     usage_incomplete: incomplete || (state.open && state.status !== 'running'),
   };
@@ -146,7 +147,16 @@ function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_inco
 function toChanges(run: RunDir, state: RunState): Row['changes'] {
   const changes = state.changes!;
   if (changes.state === 'none') return changes;
-  return { ...changes, path: changes.state === 'saved' ? run.changes : run.copy(workVersion(state)) };
+  return { ...changes, path: changes.state === 'saved' ? run.changes : (listCopies(run).whole[0] ?? run.copy(workVersion(state))) };
+}
+
+/** Uma execução com arquivos estragados não pode esconder as outras do `status`. */
+function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
+  try {
+    return readRuntime(run);
+  } catch {
+    return undefined;
+  }
 }
 
 /** Primeiro as que esperam pela pessoa; em cada grupo, da mais recente para a mais antiga. */
@@ -207,9 +217,9 @@ export function printRun(view: RunView, json: boolean): void {
 function printUsage({ usd, seconds, limits, role, model }: UsageInfo, incomplete: boolean): void {
   const atLeast = incomplete ? 'ao menos ' : '';
   const running = role === undefined ? '' : ', sem contar o passo em andamento';
-  console.log(`gasto dos agentes: ${atLeast}US$ ${money(usd)} de ${money(limits.usd)}, estimado a preço de API${running}`);
-  console.log(`tempo dos agentes: ${atLeast}${(seconds / 60).toFixed(1).replace('.', ',')} de ${limits.minutes} min`);
-  if (role !== undefined) console.log(`agente em andamento: ${role}, com ${model}`);
+  console.log(`gasto dos agentes: ${atLeast}US$ ${money(usd)}${limits === undefined ? '' : ` de ${money(limits.usd)}`}, estimado a preço de API${running}`);
+  console.log(`tempo dos agentes: ${atLeast}${(seconds / 60).toFixed(1).replace('.', ',')}${limits === undefined ? '' : ` de ${limits.minutes}`} min`);
+  if (role !== undefined) console.log(`agente em andamento: ${role}${model === undefined ? '' : `, com ${model}`}`);
 }
 
 function money(usd: number): string {

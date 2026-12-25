@@ -12,7 +12,7 @@ import { readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
-import { resolveBase } from './worktree.ts';
+import { isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
@@ -96,6 +96,9 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
     base = resolveBase(project.repository, project.base ?? 'HEAD');
   } catch (error) {
     errors.push(`projeto: base: ${oneLine(project.base ?? 'HEAD')} não é um commit de ${project.repository} (${(error as Error).message})`);
+  }
+  if (base !== '' && !isRoot(project.repository)) {
+    errors.push(`projeto: repository precisa ser a raiz do repositório, e não uma pasta de dentro dele: ${project.repository}`);
   }
   if (errors.length > 0) throw new Refused(...errors);
   if (runtime !== undefined) {

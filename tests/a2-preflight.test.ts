@@ -53,6 +53,7 @@ for (const [name, options, reason] of [
   ['sem runtime', { project: { runtime: undefined } }, /^projeto: falta o campo runtime/],
   ['sem protected', { project: { protected: undefined } }, /^projeto: falta o campo protected/],
   ['protected com chaves', { project: { protected: ['*.{json,yml}'] } }, /^projeto: protected: \*\.\{json,yml\} não aceita \{ \}/],
+  ['protected com colchetes', { project: { protected: ['vitest.config.[jt]s'] } }, /^projeto: protected: vitest\.config\.\[jt\]s não aceita \{ \} nem \[ \]/],
   ['protected para fora', { project: { protected: ['../x'] } }, /^projeto: protected: \.\.\/x precisa ser um caminho relativo dentro do repositório/],
   ['campo desconhecido no plano', { runtime: { ...RUNTIME, cor: 1 } }, /^RuntimePlan: campo desconhecido: cor\n$/],
   ['campo desconhecido num papel', { runtime: { ...RUNTIME, roles: { ...roles, planner: { ...roles.planner, cor: 1 } } } }, /^RuntimePlan: roles\.planner: campo desconhecido: cor\n$/],

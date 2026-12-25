@@ -121,7 +121,7 @@ O projeto ganha estes campos:
 | Campo | O que diz |
 | --- | --- |
 | `runtime` | o arquivo com o modelo de cada papel e os limites, como [este](examples/agente/claude.json); obrigatório |
-| `protected` | o que o agente não pode mudar, como configuração de testes e de CI; obrigatório, e pode ser `[]`. Valem `*`, `**` e `?`, e o nome de uma pasta vale para tudo dentro dela |
+| `protected` | o que o agente não pode mudar, como configuração de testes e de CI; obrigatório, e pode ser `[]`. Só `*`, `**` e `?` são especiais, e o nome de uma pasta vale para tudo dentro dela |
 | `base` | de que commit a cópia parte; sem ele, `HEAD` |
 | `readonly` | pastas prontas que os comandos enxergam dentro da cópia: `{ "node_modules": "/srv/deps/loja/node_modules" }` |
 | `tools` | programas fora de `/usr` que os comandos usam: `["/opt/python-3.13"]` |
@@ -172,6 +172,8 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 
 - O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
 - Uma queda bem no meio da renovação do login do Claude, que é rara, obriga a entrar de novo. É o mesmo que acontece numa sessão comum.
+- Um arquivo que outra sessão do Claude crie ou troque em `~/.claude` enquanto um agente roda aparece para o programa dele, na caixa. As ferramentas do agente continuam sem alcançar essa pasta.
+- O agente pode deixar na cópia algo que o git não aceita, como um arquivo marcado com uma codificação que não é a dele. A execução para com `copy_broken`, e a cópia fica guardada.
 - O programa do agente não usa um proxy configurado nas suas variáveis de ambiente.
 - Submódulos e Git LFS não são trazidos para a cópia.
 

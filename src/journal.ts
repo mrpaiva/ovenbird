@@ -9,6 +9,8 @@ export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'
 export type Pause = (typeof PAUSES)[number];
 export type EventBody =
   | { type: 'run_created'; project: string; flow: string; base?: string; ticket?: TicketVersion & { source: string } }
+  /** O pedido mínimo a cada modelo vai começar. O gasto dele vem no evento seguinte. */
+  | { type: 'probing'; step: string; models: string[] }
   /** `tree` é a cópia de trabalho no começo da visita; uma retomada repete a mesma. */
   | { type: 'step_started'; step: string; visit: number; interrupted: boolean; session?: string; tree?: string; usage?: Usage }
   | { type: 'step_finished'; step: string; verdict: string; failure?: string; summary?: string; data?: unknown; usage?: Usage }
@@ -20,7 +22,7 @@ export type EventBody =
   | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage };
 export type RunEvent = Base & EventBody;
 
-const TYPES = ['run_created', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended'];
+const TYPES = ['run_created', 'probing', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended'];
 
 export class UnreadableJournal extends Error {}
 

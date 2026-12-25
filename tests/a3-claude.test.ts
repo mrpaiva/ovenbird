@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { agentArgs, probeArgs, readOutcome, wrongTools } from '../src/claude.ts';
+import { agentArgs, probeArgs, readOutcome, findMismatch } from '../src/claude.ts';
 import { serveCommands } from '../src/commands.ts';
 import { commandBox } from '../src/sandbox.ts';
 import { Bench, say, skip, structured, tool } from './real-claude.ts';
@@ -11,7 +11,7 @@ import { Bench, say, skip, structured, tool } from './real-claude.ts';
 // O Claude Code de verdade, numa caixa sem rede, falando com uma API de mentira: nenhum modelo é chamado e nada é gasto.
 
 const call = { effort: 'medium', usd: 1, session: randomUUID(), resume: false };
-const read = (stream: Parameters<typeof wrongTools>[0], worker?: 'planner' | 'implementer') => readOutcome({ stream, seconds: 1, problem: '' }, worker);
+const read = (stream: Parameters<typeof findMismatch>[0], worker?: 'planner' | 'implementer') => readOutcome({ stream, seconds: 1, problem: '' }, worker);
 
 /** Um projeto que tenta carregar um gancho e um servidor MCP dele. Cada um deixa um arquivo se rodar. */
 function plant(bench: Bench): string[] {
@@ -38,7 +38,7 @@ test('A15: o Claude Code de verdade não carrega gancho nem MCP do projeto, e s�
     structured({ verdict: 'done', summary: 'feito' }),
     say('fim'),
   ], { writable: true, socket }).finally(() => commands.close());
-  assert.equal(wrongTools(stream, 'implementer'), undefined, err);
+  assert.equal(findMismatch(stream, 'implementer'), undefined, err);
   assert.deepEqual(stream.init?.tools, ['Edit', 'Glob', 'Grep', 'Read', 'StructuredOutput', 'Write', 'mcp__ovenbird__run']);
   assert.deepEqual(stream.init?.servers.map(({ name, status }) => [name, status]), [['ovenbird', 'connected']]);
   assert.deepEqual(read(stream, 'implementer'), { kind: 'verdict', verdict: 'done', summary: 'feito' });
@@ -60,7 +60,7 @@ test('A12, A15: o planejador de verdade só recebe leitura, e a resposta dele vi
   const { stream } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
     tool('Write', { file_path: '/work/x', content: 'x' }), structured({ verdict: 'planned', summary: '', plan }), say('fim'),
   ]);
-  assert.equal(wrongTools(stream, 'planner'), undefined);
+  assert.equal(findMismatch(stream, 'planner'), undefined);
   assert.deepEqual(stream.init?.tools, ['Glob', 'Grep', 'Read', 'StructuredOutput']);
   assert.deepEqual(read(stream, 'planner'), { kind: 'verdict', verdict: 'planned', summary: '', plan });
   assert.equal(fs.existsSync(path.join(bench.work, 'x')), false);
@@ -81,6 +81,16 @@ test('A10, A29: o que o programa de verdade diz em cada falha vira o motivo cert
   const overage = { ...LIMIT, 'anthropic-ratelimit-unified-overage-status': 'allowed', 'anthropic-ratelimit-unified-overage-in-use': 'true' };
   const paid = await ask([{ ...say('OK'), headers: overage } as never]) as Record<string, string>;
   assert.deepEqual([paid.kind, paid.reason], ['paused', 'paid_credits']);
+});
+
+test('A15, A24: o programa de verdade que responde com outro modelo não vale, mesmo com a resposta certa', { skip }, async (t) => {
+  const bench = new Bench(t);
+  const { stream } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
+    { ...structured({ verdict: 'planned', summary: '', plan: { files: ['a'], steps: ['b'], avoid: [] } }), model: 'claude-haiku-5-5' } as never,
+  ]);
+  const outcome = read(stream, 'planner') as Record<string, string>;
+  assert.deepEqual([outcome.kind, outcome.reason], ['failed', 'agent_broken']);
+  assert.match(outcome.detail!, /trocou de modelo, para claude-haiku-5-5/);
 });
 
 test('A27, A32: orçamento e conversa retomada no programa de verdade', { skip }, async (t) => {

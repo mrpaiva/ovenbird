@@ -90,12 +90,18 @@ export function checkRuntime(value: unknown, used: readonly Role[]): string[] {
   return errors;
 }
 
-/** O que resta de cada limite. Cada `resume` depois de uma pausa por limite libera mais um igual. */
-export function balance({ limits }: RuntimePlan, state: RunState): { usd: number; seconds: number } {
+/** Os limites que valem agora: cada `resume` depois de uma pausa por limite libera mais um igual. */
+export function grantedLimits({ limits }: RuntimePlan, { grants }: RunState): { usd: number; minutes: number } {
+  return { usd: limits.usd * (1 + grants.usd), minutes: limits.minutes * (1 + grants.minutes) };
+}
+
+/** O que resta de cada limite. */
+export function balance(runtime: RuntimePlan, state: RunState): { usd: number; seconds: number } {
+  const limits = grantedLimits(runtime, state);
   const { usd, seconds } = state.usage ?? { usd: 0, seconds: 0 };
   // Em dólares, a conta com frações deixaria sobras como 0.7999999999999998.
   return {
-    usd: Math.max(0, Number((limits.usd * (1 + state.grants.usd) - usd).toFixed(4))),
-    seconds: Math.max(0, limits.minutes * 60 * (1 + state.grants.minutes) - seconds),
+    usd: Math.max(0, Number((limits.usd - usd).toFixed(4))),
+    seconds: Math.max(0, limits.minutes * 60 - seconds),
   };
 }

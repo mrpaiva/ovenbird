@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, runClaude, type Worker, wrongTools,
+  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, runClaude, type Worker,
 } from './claude.ts';
 import { serveCommands } from './commands.ts';
 import type { AgentStep, Flow, Project } from './flow.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
 import { CONTINUE, writePrompt } from './prompt.ts';
-import { balance, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
 import type { Action, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
@@ -51,7 +51,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   }
 
   const left = balance(runtime, state);
-  const spentOut = limitReached(runtime, state, left);
+  let spentOut = limitReached(runtime, state, left);
   if (spentOut !== undefined) {
     recordStop(journal, action.step, spentOut, undefined);
     return undefined;
@@ -60,7 +60,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   fs.mkdirSync(run.sessions, { recursive: true });
   let probes: Usage | undefined;
   if (!state.probed) {
-    const { outcome, usage } = await probeModels(work, left);
+    const { outcome, usage } = await probeModels(work, action.step, left);
     if (outcome.kind === 'cancelled') return usage;
     if (outcome.kind !== 'verdict') {
       recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage);
@@ -69,6 +69,11 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     probes = usage;
     left.usd = Math.max(0, Number((left.usd - usage.usd).toFixed(4)));
     left.seconds = Math.max(0, left.seconds - usage.seconds);
+    spentOut = limitReached(runtime, state, left);
+    if (spentOut !== undefined) {
+      recordStop(journal, action.step, spentOut, usage);
+      return undefined;
+    }
   }
   // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
   let tree = action.interrupted ? state.tree : undefined;
@@ -109,7 +114,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     cwd: run.dir,
     seconds: left.seconds,
     isCancelled: () => fs.existsSync(run.cancel),
-    check: (stream) => wrongTools(stream, worker),
+    worker,
   }).finally(() => commands?.close());
   const usage = measure(finished, resume ? counted : 0);
   const outcome = readOutcome(finished, worker);
@@ -120,12 +125,13 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
 }
 
 /** Sem saldo, o passo nem começa: a visita e a conversa ficam para depois do `resume`. */
-function limitReached({ limits }: RuntimePlan, state: RunState, left: { usd: number; seconds: number }): Halted | undefined {
+function limitReached(runtime: RuntimePlan, state: RunState, left: { usd: number; seconds: number }): Halted | undefined {
+  const { usd, minutes } = grantedLimits(runtime, state);
   if (left.usd <= 0) {
-    return { kind: 'paused', reason: 'cost_limit', detail: `os agentes já gastaram o limite de US$ ${limits.usd * (1 + state.grants.usd)}` };
+    return { kind: 'paused', reason: 'cost_limit', detail: `os agentes já gastaram o limite de US$ ${usd}` };
   }
   if (left.seconds <= 0) {
-    return { kind: 'paused', reason: 'time_limit', detail: `os agentes já usaram o limite de ${limits.minutes * (1 + state.grants.minutes)} minutos` };
+    return { kind: 'paused', reason: 'time_limit', detail: `os agentes já usaram o limite de ${minutes} minutos` };
   }
   return undefined;
 }
@@ -140,10 +146,12 @@ function recordStop(journal: Journal, step: string, { kind, ...rest }: Halted, u
  * Antes do primeiro agente, pergunta a cada modelo do fluxo se ele responde: um nome errado no implementador
  * precisa aparecer antes de o planejador gastar. Para no primeiro que não responde.
  */
-async function probeModels({ run, flow, runtime }: AgentWork, left: { usd: number; seconds: number }): Promise<{ outcome: AgentOutcome; usage: Usage }> {
+async function probeModels({ run, flow, journal, runtime }: AgentWork, step: string, left: { usd: number; seconds: number }): Promise<{ outcome: AgentOutcome; usage: Usage }> {
   const total: Usage = { usd: 0, seconds: 0, models: [] };
   let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
-  for (const model of new Set(rolesInUse(flow).map((role) => runtime.roles[role]!.model))) {
+  const models = [...new Set(rolesInUse(flow).map((role) => runtime.roles[role]!.model))];
+  journal.append({ type: 'probing', step, models });
+  for (const model of models) {
     const finished = await runClaude({
       box: programBox({ boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions }),
       args: probeArgs(model, left.usd - total.usd),
@@ -154,7 +162,6 @@ async function probeModels({ run, flow, runtime }: AgentWork, left: { usd: numbe
       cwd: run.dir,
       seconds: left.seconds - total.seconds,
       isCancelled: () => fs.existsSync(run.cancel),
-      check: () => undefined,
     });
     const usage = measure(finished, 0);
     total.usd = Number((total.usd + (usage?.usd ?? 0)).toFixed(6));

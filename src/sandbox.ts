@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { killOrphans, LOCK_FD, recordStep } from './lock.ts';
+import { killOrphans, LOCK_FD, recordBoxes, recordStep } from './lock.ts';
 import { identify, interruptChildren, isAlive, killProcess, type ProcessId } from './process.ts';
 
 /** Onde a cópia de trabalho aparece dentro das caixas. */
@@ -40,9 +40,12 @@ type BoxOptions = {
   lockPath: string;
 };
 
-/** Um programa do PATH da pessoa. */
+/**
+ * Um programa do PATH da pessoa. Uma pasta relativa, como `./node_modules/.bin`, não conta: ela valeria dentro
+ * da cópia, onde quem escolhe os programas é o agente.
+ */
 export function findOnPath(name: string): string | undefined {
-  return (process.env.PATH ?? '').split(':').filter((dir) => dir !== '').map((dir) => path.join(dir, name)).find((file) => {
+  return (process.env.PATH ?? '').split(':').filter((dir) => path.isAbsolute(dir)).map((dir) => path.join(dir, name)).find((file) => {
     try {
       fs.accessSync(file, fs.constants.X_OK);
       return fs.statSync(file).isFile();
@@ -91,7 +94,9 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
     if (pid === undefined || box.init !== undefined) return;
     box.init = identify(Number(pid));
     if (box.init === undefined) return;
-    recordStep(lockPath, ...[...open].flatMap(({ init }) => init ?? []));
+    const inits = [...open].flatMap(({ init }) => init ?? []);
+    if (args === undefined) recordStep(lockPath, ...inits);
+    else recordBoxes(lockPath, inits);
     block.end('x');
     if (killed) kill();
   });
@@ -162,12 +167,26 @@ function closedBox(boxDir: string, env: Record<string, string>, bin: string[]): 
   }
   for (const name of ETC) args.push('--ro-bind-try', `/etc/${name}`, `/etc/${name}`);
   for (const name of Object.keys(FILES)) args.push('--ro-bind', path.join(boxDir, name), `/etc/${name}`);
-  const node = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
-  if (!node.startsWith('/usr')) args.push('--ro-bind', node, NODE);
+  const node = nodeArgs();
+  args.push(...node.args);
   args.push('--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--tmpfs', HOME);
-  const PATH = [`${node.startsWith('/usr') ? node : NODE}/bin`, ...bin, '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin'].join(':');
+  const PATH = [node.bin, ...bin, '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin'].join(':');
   for (const [name, value] of Object.entries({ PATH, HOME, LANG: 'C.UTF-8', ...env })) args.push('--setenv', name, value);
   return args;
+}
+
+/** Entram só o programa e o npm: a pasta em que o Node foi instalado pode ser `~/.local`, com coisas da pessoa. */
+function nodeArgs(): { args: string[]; bin: string } {
+  const program = fs.realpathSync(process.execPath);
+  const bin = path.dirname(program);
+  if (program.startsWith('/usr/')) return { args: [], bin };
+  const args = ['--ro-bind', program, `${NODE}/bin/node`];
+  const npm = path.join(path.dirname(bin), 'lib/node_modules/npm');
+  if (fs.existsSync(path.join(npm, 'bin/npm-cli.js'))) {
+    args.push('--ro-bind', npm, `${NODE}/lib/node_modules/npm`);
+    for (const name of ['npm', 'npx']) args.push('--symlink', `../lib/node_modules/npm/bin/${name}-cli.js`, `${NODE}/bin/${name}`);
+  }
+  return { args, bin: `${NODE}/bin` };
 }
 
 /** A cópia de trabalho, com o `.git` coberto e os arquivos protegidos presos. */
@@ -230,7 +249,9 @@ export const RELAY_COMMAND = ['node', `${OVENBIRD}/relay.ts`, `${OVENBIRD}/run.s
 
 /**
  * A pasta do login entra inteira, porque a trava que protege a renovação dele fica nela: com só o arquivo,
- * a caixa e a sessão do dia a dia se atropelariam. O resto do que há nela é coberto por algo vazio.
+ * a caixa e a sessão do dia a dia se atropelariam. O resto do que há nela é coberto por algo vazio. A cobertura
+ * é a do começo do passo: um arquivo que outra sessão crie ou troque depois aparece para o programa. O agente
+ * continua sem alcançá-lo, porque `--restricted` prende as ferramentas de arquivo dele à cópia.
  * Um link não precisa de cobertura: aponta para fora da caixa, ou para algo já coberto.
  */
 function loginArgs(login: string, boxDir: string, sessions: string | undefined): string[] {
@@ -241,7 +262,10 @@ function loginArgs(login: string, boxDir: string, sessions: string | undefined):
     if (entry.isDirectory()) args.push('--tmpfs', target);
     else args.push('--ro-bind', path.join(boxDir, 'empty'), target);
   }
-  args.push(...(sessions === undefined ? ['--tmpfs'] : ['--bind', sessions]), `${HOME}/.claude/projects`);
+  // Se `projects` é um link, não dá para montar em cima dele: monta-se no lugar para onde ele aponta.
+  const projects = path.join(login, 'projects');
+  const link = fs.lstatSync(projects, { throwIfNoEntry: false })?.isSymbolicLink() === true ? fs.readlinkSync(projects) : 'projects';
+  args.push(...(sessions === undefined ? ['--tmpfs'] : ['--bind', sessions]), path.resolve(HOME, '.claude', link));
   return args;
 }
 

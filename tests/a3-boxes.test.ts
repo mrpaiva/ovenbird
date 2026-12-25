@@ -77,7 +77,7 @@ test('A14: um comando roda sem rede, sem login e sem processo de fora, e devolve
   assert.match(text, /Connection refused[^]*Network is unreachable/);
   assert.equal(first, 'x\n');
   for (const secret of [world.home, 'plantado', 'credentials', '.claude']) assert.ok(!text.includes(secret), secret);
-  assert.match(fs.readFileSync(world.runPath(id, 'logs/6-implement.commands.log'), 'utf8'), /^\$ ls -A[^]*\[código de saída: 7\]\n$/);
+  assert.match(fs.readFileSync(world.runPath(id, 'logs/7-implement.commands.log'), 'utf8'), /^\$ ls -A[^]*\[código de saída: 7\]\n$/);
 });
 
 test('A14: um servidor deixado em segundo plano morre com o comando, e os comandos rodam um de cada vez', async (t) => {
@@ -118,7 +118,7 @@ test('A14: o log dos comandos de um passo para em 10 MiB', async (t) => {
   const world = new AgentWorld(t, { script: { implementer: [`await run('head -c 12000000 /dev/zero'); await run('echo depois'); answer('done');`] } });
   const id = await world.approved();
   await world.settled(id);
-  assert.equal(fs.statSync(world.runPath(id, 'logs/6-implement.commands.log')).size, 10485760);
+  assert.equal(fs.statSync(world.runPath(id, 'logs/7-implement.commands.log')).size, 10485760);
 });
 
 test('A14: um comando que passa do prazo é encerrado, e o agente recebe isso como resposta', async (t) => {
