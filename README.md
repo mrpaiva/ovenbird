@@ -173,7 +173,7 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
 - Uma queda bem no meio da renovação do login do Claude, que é rara, obriga a entrar de novo. É o mesmo que acontece numa sessão comum.
 - Um arquivo que outra sessão do Claude crie ou troque em `~/.claude` enquanto um agente roda aparece para o programa dele, na caixa. As ferramentas do agente continuam sem alcançar essa pasta.
-- O agente pode deixar na cópia algo que o git não aceita, como um arquivo marcado com uma codificação que não é a dele. A execução para com `copy_broken`, e a cópia fica guardada.
+- O agente pode deixar na cópia algo que o git não aceita, como um arquivo marcado com uma codificação que não é a dele. A execução para com `copy_broken`, e a cópia fica guardada. Conserte o arquivo nela e use `resume`, que confere de novo sem chamar o agente, ou `cancel`.
 - O programa do agente não usa um proxy configurado nas suas variáveis de ambiente.
 - Submódulos e Git LFS não são trazidos para a cópia.
 

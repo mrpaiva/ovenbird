@@ -85,11 +85,11 @@ test('A33: enquanto um processo de qualquer das duas caixas vive, resume recusa 
   await crash(world, id, wrote(world, id, '#0af'));
   const { spawn } = await import('node:child_process');
   const { identify } = await import('../src/process.ts');
-  const { recordBoxes } = await import('../src/lock.ts');
+  const { recordStep } = await import('../src/lock.ts');
   const alive = spawn('sleep', ['9874'], { env: world.env, stdio: 'ignore' });
   const dead = { pid: 1, born: 'nunca' };
   for (const order of [[dead, identify(alive.pid!)!], [identify(alive.pid!)!, dead]]) {
-    recordBoxes(world.runPath(id, 'lock'), order);
+    recordStep(world.runPath(id, 'lock'), ...order);
     const refused = world.cli('resume', id);
     assert.equal(refused.code, 1);
     assert.match(refused.err, /já tem um condutor ou passo vivo/);

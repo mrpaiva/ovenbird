@@ -75,15 +75,16 @@ test('A6, A36: queda enquanto a cópia antiga é apagada não estraga o trabalho
   assert.equal(world.git('worktree', 'list').trim().split('\n').length, 1);
 });
 
-// A segunda é a identidade de um processo vivo de verdade: quem acreditasse nela esperaria por ele para sempre.
+// A segunda é a identidade de um processo vivo de verdade: na trava, faria todo comando esperar por ele para sempre.
 for (const garbage of ['{lixo', JSON.stringify(identify(process.pid))]) {
-  test(`A33, A34: o que um comando do agente escreve na trava (${garbage.slice(0, 5)}) não impede answer nem cancel`, async (t) => {
+  test(`A33, A34: o que um comando do agente escreve no descritor 3 da caixa (${garbage.slice(0, 5)}) não chega à trava e não impede answer nem cancel`, async (t) => {
     const world = new AgentWorld(t, {
       script: { implementer: [`await run(${JSON.stringify(`printf '%s' '${garbage}' > /proc/1/fd/3`)}); ${EDIT} answer('contradiction');`] },
     });
     const id = await world.approved();
     await world.settled(id);
-    assert.ok(fs.readFileSync(world.runPath(id, 'lock'), 'utf8').includes(garbage), 'a sonda precisa alcançar a trava');
+    assert.ok(fs.readFileSync(world.runPath(id, 'lock.box'), 'utf8').includes(garbage), 'a sonda precisa escrever em algum lugar');
+    assert.ok(!fs.readFileSync(world.runPath(id, 'lock'), 'utf8').includes(garbage));
     assert.equal(world.cli('answer', id, 'continue').code, 0);
     await world.settled(id);
     assert.equal(world.cli('cancel', id).code, 0);

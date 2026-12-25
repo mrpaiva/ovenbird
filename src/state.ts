@@ -158,7 +158,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     }
     case 'failed':
       addUsage(state, event.usage);
-      state.unread = false;
+      // Se foi a cópia que não pôde ser conferida, a resposta continua valendo: já foi paga, e está no disco.
+      if (event.reason !== 'copy_broken') state.unread = false;
       state.status = 'failed';
       state.reason = event.reason;
       state.detail = event.detail;
@@ -225,6 +226,7 @@ function addUsage(state: RunState, usage: Usage | undefined): void {
   else {
     total.usd += usage.usd;
     total.seconds += usage.seconds;
+    total.incomplete ||= usage.incomplete === true;
     total.models = [...new Set([...total.models, ...usage.models])];
     if (usage.session_usd !== undefined && state.session !== undefined) state.sessions.set(state.session, usage.session_usd);
   }

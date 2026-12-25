@@ -9,9 +9,17 @@ import type { RunDir } from './store.ts';
 /** A cópia de trabalho não pôde ser usada. Nunca é culpa do agente nem do ticket. */
 export class BrokenCopy extends Error {}
 
-/** Um problema da cópia, ou do disco em que ela está. Para a execução, com o motivo, em vez de matar o condutor. */
-export function isCopyProblem(error: unknown): error is Error {
-  return error instanceof BrokenCopy || typeof (error as NodeJS.ErrnoException).code === 'string';
+/**
+ * Um erro do sistema enquanto se mexe na cópia para a execução com o motivo, em vez de matar o condutor. Só o que
+ * mexe nela passa por aqui: um evento que não pôde ser gravado, por exemplo, não é problema da cópia.
+ */
+export function onCopy<T>(work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    if (error instanceof BrokenCopy || typeof (error as NodeJS.ErrnoException).code !== 'string') throw error;
+    throw new BrokenCopy((error as Error).message, { cause: error });
+  }
 }
 
 /** A cópia do projeto em que os agentes trabalham, e onde o git guarda o que é dela. */
@@ -28,7 +36,7 @@ export type Copy = {
   placeholders: string[];
 };
 
-type GitOptions = { copy?: Copy; index?: string; cwd?: string; stdout?: number; input?: string; ok?: number[] };
+type GitOptions = { copy?: Copy; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[] };
 
 /**
  * O que muda na configuração da pessoa para o git não rodar programa nenhum nem depender do gosto dela:
@@ -48,10 +56,29 @@ const SAFE_CONFIG: Record<string, string> = {
   'worktree.useRelativePaths': 'false',
 };
 
-function git(args: string[], { copy, index, cwd, stdout, input, ok = [0] }: GitOptions, config = safeConfig(copy?.repository ?? cwd!)): string {
-  // Chamado de dentro de um gancho do git, as variáveis dele apontariam para outro repositório.
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-  env.PATH = (env.PATH ?? '').split(':').filter((dir) => path.isAbsolute(dir)).join(':');
+function git(args: string[], options: GitOptions, config?: Record<string, string>): string {
+  return runGit(args, options, config).toString('utf8');
+}
+
+/**
+ * Uma lista de arquivos do git, com cada byte do nome numa letra (latin1): um nome pode não ser UTF-8, e lido como
+ * texto ele não voltaria a ser o mesmo arquivo. Assim são os nomes dentro deste módulo; `toText` os mostra.
+ */
+function gitList(args: string[], options: GitOptions): string[] {
+  return runGit(args, options).toString('latin1').split('\0').filter((item) => item !== '');
+}
+
+function toText(file: string): string {
+  return Buffer.from(file, 'latin1').toString('utf8');
+}
+
+/** O caminho de um arquivo da cópia, para as funções do Node. */
+function locate(root: string, file: string): Buffer {
+  return Buffer.concat([Buffer.from(root), Buffer.from(file === '' ? '' : `/${file}`, 'latin1')]);
+}
+
+function runGit(args: string[], { copy, index, cwd, stdout, input, ok = [0] }: GitOptions, config = safeConfig(copy?.repository ?? cwd!)): Buffer {
+  const env = personEnv();
   Object.assign(env, { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ATTR_NOSYSTEM: '1' });
   const pairs = Object.entries(config);
   env.GIT_CONFIG_COUNT = String(pairs.length);
@@ -66,12 +93,23 @@ function git(args: string[], { copy, index, cwd, stdout, input, ok = [0] }: GitO
       GIT_ALTERNATE_OBJECT_DIRECTORIES: /[:"]/.test(alternate) ? JSON.stringify(alternate) : alternate,
     });
   }
-  const result = spawnSync(findOnPath('git') ?? 'git', args, {
-    cwd: cwd ?? copy!.dir, env, input: input ?? '', encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['pipe', stdout ?? 'pipe', 'pipe'],
+  // O git começa fora da cópia, e só depois de carregado entra nela: nada ali pode ser tomado por parte dele.
+  const result = spawnSync(findOnPath('git') ?? 'git', ['-C', cwd ?? copy!.dir, ...args], {
+    cwd: '/', env, input: input ?? '', maxBuffer: 2 ** 30, stdio: ['pipe', stdout ?? 'pipe', 'pipe'],
   });
   if (result.error) throw new BrokenCopy(`não consegui usar o git: ${result.error.message}`);
-  if (!ok.includes(result.status ?? -1)) throw new BrokenCopy(`git ${args[0]}: ${oneLine(result.stderr) || `saiu com ${result.status}`}`);
-  return result.stdout ?? '';
+  if (!ok.includes(result.status ?? -1)) throw new BrokenCopy(`git ${args[0]}: ${oneLine(result.stderr.toString('utf8')) || `saiu com ${result.status}`}`);
+  return result.stdout ?? Buffer.alloc(0);
+}
+
+/**
+ * Do ambiente da pessoa, o git recebe só onde ficam os programas e a configuração dela. O resto pode trazer para
+ * dentro dele algo da cópia: um trecho vazio em `LD_LIBRARY_PATH`, por exemplo, quer dizer a pasta atual.
+ */
+function personEnv(): Record<string, string> {
+  const env: Record<string, string> = { PATH: (process.env.PATH ?? '').split(':').filter((dir) => path.isAbsolute(dir)).join(':') };
+  for (const name of ['HOME', 'XDG_CONFIG_HOME']) if (path.isAbsolute(process.env[name] ?? '')) env[name] = process.env[name]!;
+  return env;
 }
 
 const configs = new Map<string, Record<string, string>>();
@@ -147,6 +185,7 @@ export function createCopy(run: RunDir, version: number, base: string, project: 
   const copy = describeCopy(run, version, base, project);
   dropCopy(copy.dir, copy.commonDir);
   fs.mkdirSync(run.objects, { recursive: true });
+  dropIndexes(run);
   git(['worktree', 'add', '--quiet', '--detach', copy.dir, base], { cwd: project.repository });
   return { ...copy, gitDir: findGitDir(copy.commonDir, copy.dir)! };
 }
@@ -155,7 +194,13 @@ export function openCopy(run: RunDir, version: number, base: string, project: Pr
   const copy = describeCopy(run, version, base, project);
   const gitDir = findGitDir(copy.commonDir, copy.dir);
   if (gitDir === undefined || !fs.existsSync(copy.dir)) throw new BrokenCopy(`a cópia de trabalho sumiu: ${copy.dir}`);
+  dropIndexes(run);
   return { ...copy, gitDir };
+}
+
+/** O índice nasce de novo a cada uso. Se um git morreu no meio, a trava que ele deixou recusaria todos os seguintes. */
+function dropIndexes({ objects }: RunDir): void {
+  for (const name of ['index', 'check-index']) for (const ending of ['', '.lock']) fs.rmSync(path.join(objects, name + ending), { force: true });
 }
 
 /** O nome que uma cópia ganha enquanto é apagada. */
@@ -166,23 +211,26 @@ const DROPPING = '.apagando';
  * Ela troca de nome antes: uma queda no meio não deixa uma cópia incompleta com cara de inteira.
  */
 export function dropCopy(dir: string, commonDir: string): void {
-  const dropping = dir + DROPPING;
   if (fs.existsSync(dir)) {
-    removeTree(dropping);
-    fs.renameSync(dir, dropping);
+    removeTree(dir + DROPPING);
+    fs.renameSync(dir, dir + DROPPING);
   }
-  const gitDir = findGitDir(commonDir, dir);
+  finishDrop(dir, commonDir);
+}
+
+/** Termina de apagar uma cópia que já trocou de nome. Se há uma inteira no lugar dela, essa fica como está. */
+export function finishDrop(dir: string, commonDir: string): void {
+  const gitDir = fs.existsSync(dir) ? undefined : findGitDir(commonDir, dir);
   if (gitDir !== undefined) {
     fs.rmSync(gitDir, { recursive: true, force: true });
     const root = path.dirname(gitDir);
     if (fs.readdirSync(root).length === 0) fs.rmdirSync(root);
   }
-  removeTree(dropping);
+  removeTree(dir + DROPPING);
 }
 
 function removeTree(dir: string): void {
-  if (!fs.existsSync(dir)) return;
-  walk(dir, () => {});
+  if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === true) walk(dir, () => {});
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -197,14 +245,14 @@ export function listCopies(run: RunDir): { whole: string[]; dropping: string[] }
 }
 
 /** Percorre a cópia sem seguir links, abrindo o que o agente fechou para leitura. `visit` devolve `false` para não entrar. */
-function walk(root: string, visit: (file: string, entry: fs.Dirent) => boolean | void): void {
+function walk(root: string, visit: (file: string, entry: fs.Dirent) => boolean | void, start = ''): void {
   // Com uma lista, e não com recursão: um agente pode deixar pastas dentro de pastas até estourar a pilha.
-  const dirs = [''];
+  const dirs = [start];
   for (let dir = dirs.pop(); dir !== undefined; dir = dirs.pop()) {
-    const full = path.join(root, dir);
+    const full = locate(root, dir);
     if ((fs.lstatSync(full).mode & 0o700) !== 0o700) fs.chmodSync(full, 0o700);
-    for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name);
+    for (const entry of fs.readdirSync(full, { withFileTypes: true, encoding: 'latin1' })) {
+      const file = dir === '' ? entry.name : `${dir}/${entry.name}`;
       if (visit(file, entry) !== false && entry.isDirectory()) dirs.push(file);
     }
   }
@@ -212,28 +260,35 @@ function walk(root: string, visit: (file: string, entry: fs.Dirent) => boolean |
 
 /**
  * Deixa a cópia num estado que o git pode ler: apaga qualquer `.git` plantado, que o faria seguir a configuração
- * dele, e os vazios que o `bwrap` cria. Devolve os plantados.
+ * dele, e os vazios que o `bwrap` cria. Devolve os plantados, e antes de apagá-los os diz a `announce`.
  */
-export function clean(copy: Copy): string[] {
+export function clean(copy: Copy, announce: (planted: string[]) => void = () => {}): string[] {
   const planted: string[] = [];
   walk(copy.dir, (file, entry) => {
     if (file === '.git') return false;
-    const full = path.join(copy.dir, file);
+    const full = locate(copy.dir, file);
     // O git recusa o nome com qualquer mistura de maiúsculas.
     if (entry.name.toLowerCase() === '.git') {
       planted.push(file);
-      if (entry.isDirectory()) walk(full, () => {});
-      fs.rmSync(full, { recursive: true, force: true });
       return false;
     }
     if (entry.isFile()) {
       const { mode, size } = fs.lstatSync(full);
       if ((mode & 0o400) === 0) fs.chmodSync(full, mode | 0o400);
-      if (size === 0 && copy.placeholders.includes(file) && !isTracked(copy, file)) fs.rmSync(full);
+      if (size === 0 && copy.placeholders.includes(toText(file)) && !isTracked(copy, toText(file))) fs.rmSync(full);
     }
     return true;
   });
-  return planted.sort();
+  const names = planted.map(toText).sort();
+  if (names.length > 0) announce(names);
+  for (const file of planted) removeInside(copy, file);
+  return names;
+}
+
+function removeInside(copy: Copy, file: string): void {
+  const full = locate(copy.dir, file);
+  if (fs.lstatSync(full, { throwIfNoEntry: false })?.isDirectory() === true) walk(copy.dir, () => {}, file);
+  fs.rmSync(full, { recursive: true, force: true });
 }
 
 function isTracked(copy: Copy, file: string): boolean {
@@ -255,7 +310,7 @@ export function baseTree(copy: Copy): string {
 /** Arquivos ignorados pelo git. Uma pasta inteira vem como uma linha só. */
 export function ignoredFiles(copy: Copy): string[] {
   git(['read-tree', copy.base], { copy });
-  return list(git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory'], { copy }));
+  return gitList(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory'], { copy }).map(toText);
 }
 
 export function dropIgnored(copy: Copy): void {
@@ -274,35 +329,37 @@ export function restore(copy: Copy, tree: string): void {
 
 /** Os arquivos que diferem entre duas árvores. */
 function changedFiles(copy: Copy, from: string, to: string): string[] {
-  return list(git(['diff-tree', '-r', '-z', '--name-only', '--no-renames', from, to], { copy }));
+  return gitList(['diff-tree', '-r', '-z', '--name-only', '--no-renames', from, to], { copy });
 }
 
 /** Traz do índice os arquivos que existem nele e apaga os outros. */
 function checkout(copy: Copy, files: string[]): void {
   if (files.length === 0) return;
-  const known = new Set(list(git(['ls-files', '-z'], { copy })));
-  for (const file of files) if (!known.has(file)) fs.rmSync(path.join(copy.dir, file), { recursive: true, force: true });
+  const known = new Set(gitList(['ls-files', '-z'], { copy }));
+  for (const file of files) if (!known.has(file)) removeInside(copy, file);
   const wanted = files.filter((file) => known.has(file));
-  if (wanted.length > 0) git(['checkout-index', '--force', '-z', '--stdin'], { copy, input: wanted.join('\0') + '\0' });
+  if (wanted.length > 0) git(['checkout-index', '--force', '-z', '--stdin'], { copy, input: Buffer.from(wanted.join('\0') + '\0', 'latin1') });
 }
 
-/** Desfaz o que mudou nos arquivos protegidos, inclusive os que o git ignora, e diz quais foram. */
-export function undoProtected(copy: Copy): string[] {
+/** Desfaz o que mudou nos arquivos protegidos, inclusive os que o git ignora, e diz quais foram. Antes, os diz a `announce`. */
+export function undoProtected(copy: Copy, announce: (changed: string[]) => void = () => {}): string[] {
   const tree = snapshot(copy);
   const kept = new Set(protectedFiles(copy));
-  const changed = new Set(changedFiles(copy, copy.base, tree).filter(copy.protects));
+  const changed = new Set(changedFiles(copy, copy.base, tree).filter((file) => copy.protects(toText(file))));
   walk(copy.dir, (file, entry) => {
     if (file === '.git') return false;
-    if (!entry.isDirectory() && copy.protects(file) && !kept.has(file)) changed.add(file);
+    if (!entry.isDirectory() && copy.protects(toText(file)) && !kept.has(file)) changed.add(file);
     return true;
   });
+  const names = [...changed].map(toText).sort();
+  if (names.length > 0) announce(names);
   git(['read-tree', copy.base], { copy });
   checkout(copy, [...changed]);
-  return [...changed].sort();
+  return names;
 }
 
 function protectedFiles(copy: Copy): string[] {
-  return list(git(['ls-tree', '-r', '-z', '--name-only', copy.base], { copy })).filter(copy.protects);
+  return gitList(['ls-tree', '-r', '-z', '--name-only', copy.base], { copy }).filter((file) => copy.protects(toText(file)));
 }
 
 /** O `bwrap` aceita poucos milhares de opções. O que passar disso ainda é conferido depois do passo. */
@@ -313,8 +370,9 @@ export function lockedPaths(copy: Copy): string[] {
   const locked: string[] = [];
   walk(copy.dir, (file, entry) => {
     if (file === '.git') return false;
-    if (!copy.protects(file) || entry.isSymbolicLink()) return true;
-    locked.push(file);
+    const name = toText(file);
+    if (!copy.protects(name) || entry.isSymbolicLink()) return true;
+    locked.push(name);
     return false;
   });
   return locked.slice(0, MAX_LOCKED);
@@ -358,8 +416,4 @@ export function saveChanges(copy: Copy, target: string): boolean {
   if (git(['write-tree'], { copy, index }).trim() !== tree) throw new BrokenCopy('a mudança gravada não dá o mesmo resultado que a cópia');
   fs.renameSync(draft, target);
   return true;
-}
-
-function list(output: string): string[] {
-  return output.split('\0').filter((item) => item !== '');
 }

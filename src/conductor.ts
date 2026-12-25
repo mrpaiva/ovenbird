@@ -11,7 +11,7 @@ import { computeState, nextAction, type RunState, type TicketState } from './sta
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
-import { clean, type Copy, createCopy, dropIgnored, isCopyProblem, lockedPaths, openCopy, restore, snapshot } from './worktree.ts';
+import { BrokenCopy, clean, type Copy, createCopy, dropIgnored, lockedPaths, onCopy, openCopy, restore, snapshot } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -56,11 +56,11 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     try {
       if (step.kind === 'agent') {
         const { ticket: text, approved } = given.input;
-        const copy = prepareCopy(run, state, project);
+        const copy = onCopy(() => prepareCopy(run, state, project));
         spent = await runAgent({ run, flow, journal, project, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
         continue;
       }
-      const isolated = step.isolated === true ? isolate(prepareCopy(run, state, project), state, interrupted) : undefined;
+      const isolated = step.isolated === true ? onCopy(() => isolate(prepareCopy(run, state, project), state, interrupted)) : undefined;
       const started = journal.append({
         type: 'step_started', step: action.step, visit, interrupted, ...(isolated === undefined ? {} : { tree: isolated.tree }),
       });
@@ -77,12 +77,12 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
         lockPath: run.lock,
         timeoutSeconds: timeoutSeconds(step),
         isCancelled: () => fs.existsSync(run.cancel),
-        ...(isolated === undefined ? {} : { box: isolatedBox(run, project, isolated.copy) }),
+        ...(isolated === undefined ? {} : { box: onCopy(() => isolatedBox(run, project, isolated.copy)) }),
       });
       // Um script julga a cópia, e não faz parte da mudança: o que ele deixou nela some antes do próximo passo.
-      if (isolated !== undefined) restore(isolated.copy, isolated.tree);
+      if (isolated !== undefined) onCopy(() => restore(isolated.copy, isolated.tree));
     } catch (error) {
-      if (!isCopyProblem(error)) throw error;
+      if (!(error instanceof BrokenCopy)) throw error;
       journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
       continue;
     }

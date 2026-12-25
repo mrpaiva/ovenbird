@@ -29,6 +29,13 @@ ovenbird check "$dir/project.json" "$dir/ticket.md"
 printf 'O teste vai chamar o Claude, até cerca de US$ 0,90 somando as duas vezes. Enter para continuar, Ctrl+C para desistir: '
 read -r _
 
+# O que o agente escreveu roda sem rede, sem escrita e sem a pasta pessoal.
+frete() {
+  bwrap --ro-bind / / --tmpfs "$HOME" --tmpfs /tmp --tmpfs /run --ro-bind "$(readlink -f "$(command -v node)")" /tmp/node --ro-bind "$1" /tmp/repo \
+    --unshare-all --die-with-parent --clearenv --chdir /tmp \
+    /tmp/node --input-type=module -e "import { frete } from '/tmp/repo/src/frete.js'; console.log(frete(100))"
+}
+
 for round in normal queda; do
   id=$(ovenbird run "$dir/project.json" "$dir/ticket.md")
   echo "== $round: execução $id"
@@ -54,10 +61,9 @@ for round in normal queda; do
   patch=$HOME/.local/state/ovenbird/runs/$id/changes.patch
   check=$dir/conferir-$round
   git -C "$dir/repo" worktree add -q --detach "$check"
-  frete="import { frete } from '$check/src/frete.js'; console.log(frete(100))"
-  before=$(node --input-type=module -e "$frete")
+  before=$(frete "$check")
   git -C "$check" apply "$patch"
-  after=$(node --input-type=module -e "$frete")
+  after=$(frete "$check")
   echo "frete(100) antes da mudança: $before; depois: $after"
   [ "$before" = 15 ] && [ "$after" = 0 ] || stop 'a mudança não corrige o defeito' "$id"
 done

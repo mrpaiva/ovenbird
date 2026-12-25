@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { killOrphans, LOCK_FD, recordBoxes, recordStep } from './lock.ts';
+import { boxFile, killOrphans, LOCK_FD, recordStep } from './lock.ts';
 import { identify, interruptChildren, isAlive, killProcess, type ProcessId } from './process.ts';
 
 /** Onde a cópia de trabalho aparece dentro das caixas. */
@@ -36,7 +36,7 @@ type BoxOptions = {
   input: string;
   stdout: 'pipe' | number;
   stderr: 'pipe' | number;
-  /** Arquivo da trava, que já está presa em `LOCK_FD`. */
+  /** Arquivo da trava, que já está presa em `LOCK_FD`. Uma caixa fechada não a recebe. */
   lockPath: string;
 };
 
@@ -59,7 +59,8 @@ export function findOnPath(name: string): string | undefined {
 const open = new Set<{ child: ChildProcess; init?: ProcessId }>();
 
 export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }: BoxOptions): Box {
-  const stdio: StdioOptions = ['pipe', stdout, stderr, LOCK_FD, 'pipe', 'pipe', 'pipe'];
+  const held = args === undefined ? LOCK_FD : fs.openSync(boxFile(lockPath), 'w');
+  const stdio: StdioOptions = ['pipe', stdout, stderr, held, 'pipe', 'pipe', 'pipe'];
   const child = spawn(
     findOnPath('bwrap') ?? 'bwrap',
     [
@@ -74,6 +75,7 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
     ],
     { cwd, stdio, env: args === undefined ? process.env : {} },
   );
+  if (held !== LOCK_FD) fs.closeSync(held);
   const box: { child: ChildProcess; init?: ProcessId } = { child };
   open.add(box);
   const [stdin, info, block, given] = [child.stdin!, child.stdio[4] as Readable, ...(child.stdio as unknown[]).slice(5)] as [Writable, Readable, Writable, Writable];
@@ -94,9 +96,7 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
     if (pid === undefined || box.init !== undefined) return;
     box.init = identify(Number(pid));
     if (box.init === undefined) return;
-    const inits = [...open].flatMap(({ init }) => init ?? []);
-    if (args === undefined) recordStep(lockPath, ...inits);
-    else recordBoxes(lockPath, inits);
+    recordStep(lockPath, ...[...open].flatMap(({ init }) => init ?? []));
     block.end('x');
     if (killed) kill();
   });

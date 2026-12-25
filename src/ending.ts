@@ -4,7 +4,7 @@ import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
-import { dropCopy, findCommonDir, isCopyProblem, listCopies, openCopy, restore, saveChanges } from './worktree.ts';
+import { BrokenCopy, dropCopy, findCommonDir, finishDrop, listCopies, onCopy, openCopy, restore, saveChanges } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */
 export function workVersion(state: RunState): number {
@@ -17,8 +17,8 @@ export function workVersion(state: RunState): number {
  */
 export function retireCopies(run: RunDir, state: RunState, project: Project): void {
   const { whole, dropping } = listCopies(run);
-  // Estas já tinham sido salvas quando a queda veio.
-  for (const dir of dropping) dropCopy(dir, findCommonDir(project.repository));
+  // Uma cópia só troca de nome depois de salva.
+  for (const dir of dropping) finishDrop(dir, findCommonDir(project.repository));
   for (const dir of whole) {
     const version = Number(dir.slice(dir.lastIndexOf('-') + 1));
     if (version >= workVersion(state)) continue;
@@ -46,7 +46,8 @@ export function dropLeftovers(): void {
 function dropCopies(run: RunDir, { repository }: Project): void {
   try {
     const { whole, dropping } = listCopies(run);
-    for (const dir of [...dropping, ...whole]) dropCopy(dir, findCommonDir(repository));
+    for (const dir of dropping) finishDrop(dir, findCommonDir(repository));
+    for (const dir of whole) dropCopy(dir, findCommonDir(repository));
   } catch {
     // O próximo `run` tenta de novo.
   }
@@ -65,15 +66,16 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   const project = readProject(run);
   let result: Pick<EventBody & { type: 'ended' }, 'changes' | 'detail'> = { changes: 'none' };
   try {
-    retireCopies(run, state, project);
-    if (state.copied) {
+    onCopy(() => {
+      retireCopies(run, state, project);
+      if (!state.copied) return;
       const copy = openCopy(run, workVersion(state), state.base!, project);
       // Encerrada no meio de um script isolado, a cópia ainda tem o que ele deixou.
       if (state.started && state.session === undefined && state.tree !== undefined) restore(copy, state.tree);
       if (saveChanges(copy, run.changes)) result = { changes: 'saved' };
-    }
+    });
   } catch (error) {
-    if (!isCopyProblem(error)) throw error;
+    if (!(error instanceof BrokenCopy)) throw error;
     result = { changes: 'unsaved', detail: error.message };
   }
   journal.append({ type: 'ended', state: end, ...result, ...(usage === undefined ? {} : { usage }) });

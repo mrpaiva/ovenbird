@@ -14,7 +14,7 @@ import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
 import type { Action, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { baseTree, clean, type Copy, diffSummary, ignoredFiles, lockedPaths, readDiff, snapshot, undoProtected } from './worktree.ts';
+import { baseTree, BrokenCopy, clean, type Copy, diffSummary, ignoredFiles, lockedPaths, onCopy, readDiff, snapshot, undoProtected } from './worktree.ts';
 
 export type AgentWork = {
   run: RunDir;
@@ -45,7 +45,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     if (answered.kind === 'verdict') {
       const file = fs.statSync(run.stream(state.startedSeq!, action.step));
       const seconds = state.open ? Math.max(0, (file.mtimeMs - Date.parse(state.startedAt!)) / 1000) : 0;
-      conclude(work, state, action.step, worker, answered, measure({ stream, seconds, problem: '' }, counted), state.tree!);
+      conclude(work, state, action.step, worker, session, answered, measure({ stream, seconds, problem: '' }, counted), state.tree!);
       return undefined;
     }
   }
@@ -60,7 +60,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   fs.mkdirSync(run.sessions, { recursive: true });
   let probes: Usage | undefined;
   if (!state.probed) {
-    const { outcome, usage } = await probeModels(work, action.step, left);
+    const { outcome, usage } = await probeModels(work, action.step, state, left);
     if (outcome.kind === 'cancelled') return usage;
     if (outcome.kind !== 'verdict') {
       recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage);
@@ -76,18 +76,29 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     }
   }
   // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
-  let tree = action.interrupted ? state.tree : undefined;
-  if (tree === undefined) {
+  const tree = (action.interrupted ? state.tree : undefined) ?? onCopy(() => {
     clean(copy);
-    tree = snapshot(copy);
+    return snapshot(copy);
+  });
+  const mounted = { dir: copy.dir, locked: worker === 'implementer' ? onCopy(() => lockedPaths(copy)) : [] };
+  const socket = path.join(run.box, 'run.sock');
+  const box = openProgram(work, { work: mounted, ...(worker === 'implementer' ? { writable: true, socket } : {}) });
+  if (typeof box === 'string') {
+    recordStop(journal, action.step, { kind: 'failed', reason: 'agent_broken', detail: box }, probes);
+    return undefined;
   }
   const resume = session !== undefined && hasSession(run.sessions, session);
   const id = resume ? session : randomUUID();
+  const prompt = resume ? CONTINUE : writePrompt({
+    lost: action.interrupted,
+    worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers,
+    ...(state.plan === undefined ? {} : { plan: state.plan }),
+    ...(state.lastWork === undefined ? {} : { lastWork: state.lastWork }),
+    ...onCopy(() => (worker === 'planner' && tree !== baseTree(copy) ? { diff: describeDiff(copy, tree) } : {})),
+  });
   const { seq } = journal.append({
     type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id, tree, ...withUsage(probes),
   });
-  const mounted = { dir: copy.dir, locked: worker === 'implementer' ? lockedPaths(copy) : [] };
-  const socket = path.join(run.box, 'run.sock');
   const { readonly = {}, tools = [] } = work.project;
   const commands = worker === 'implementer'
     ? await serveCommands({
@@ -96,18 +107,9 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       })
     : undefined;
   const finished = await runClaude({
-    box: programBox({
-      boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions, work: mounted,
-      ...(commands === undefined ? {} : { writable: true, socket }),
-    }),
+    box,
     args: agentArgs({ worker, model, effort, usd: left.usd, session: id, resume }),
-    prompt: resume ? CONTINUE : writePrompt({
-      lost: action.interrupted,
-      worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers,
-      ...(state.plan === undefined ? {} : { plan: state.plan }),
-      ...(state.lastWork === undefined ? {} : { lastWork: state.lastWork }),
-      ...(worker === 'planner' && tree !== baseTree(copy) ? { diff: describeDiff(copy, tree) } : {}),
-    }),
+    prompt,
     streamPath: run.stream(seq, action.step),
     logPath: run.log(seq, action.step),
     lockPath: run.lock,
@@ -119,9 +121,20 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const usage = measure(finished, resume ? counted : 0);
   const outcome = readOutcome(finished, worker);
   if (outcome.kind === 'cancelled') return usage;
-  if (outcome.kind === 'verdict') conclude(work, state, action.step, worker, outcome, usage, tree);
+  if (outcome.kind === 'verdict') conclude(work, state, action.step, worker, id, outcome, usage, tree);
   else recordStop(journal, action.step, outcome, usage);
   return undefined;
+}
+
+/** A caixa do programa, ou por que ela não pode ser montada: o programa ou a pasta do login podem ter sumido desde o `run`. */
+function openProgram({ run, runtime }: AgentWork, extra: Partial<Parameters<typeof programBox>[0]> = {}): string[] | string {
+  const program = findProgram();
+  if (program === undefined) return 'o programa claude não está mais no PATH';
+  try {
+    return programBox({ boxDir: run.box, program, login: runtime.login!, sessions: run.sessions, ...extra });
+  } catch (error) {
+    return `não consegui ler a pasta do login: ${(error as Error).message}`;
+  }
 }
 
 /** Sem saldo, o passo nem começa: a visita e a conversa ficam para depois do `resume`. */
@@ -146,24 +159,31 @@ function recordStop(journal: Journal, step: string, { kind, ...rest }: Halted, u
  * Antes do primeiro agente, pergunta a cada modelo do fluxo se ele responde: um nome errado no implementador
  * precisa aparecer antes de o planejador gastar. Para no primeiro que não responde.
  */
-async function probeModels({ run, flow, journal, runtime }: AgentWork, step: string, left: { usd: number; seconds: number }): Promise<{ outcome: AgentOutcome; usage: Usage }> {
+async function probeModels(work: AgentWork, step: string, state: RunState, left: { usd: number; seconds: number }): Promise<{ outcome: AgentOutcome; usage: Usage }> {
+  const { run, flow, journal, runtime } = work;
   const total: Usage = { usd: 0, seconds: 0, models: [] };
   let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
   const models = [...new Set(rolesInUse(flow).map((role) => runtime.roles[role]!.model))];
   journal.append({ type: 'probing', step, models });
   for (const model of models) {
+    const rest = { usd: Number((left.usd - total.usd).toFixed(4)), seconds: left.seconds - total.seconds };
+    const spentOut = limitReached(runtime, state, rest);
+    if (spentOut !== undefined) return { outcome: spentOut as AgentOutcome, usage: total };
+    const box = openProgram(work);
+    if (typeof box === 'string') return { outcome: { kind: 'failed', reason: 'agent_broken', detail: box }, usage: total };
     const finished = await runClaude({
-      box: programBox({ boxDir: run.box, program: findProgram()!, login: runtime.login!, sessions: run.sessions }),
-      args: probeArgs(model, left.usd - total.usd),
+      box,
+      args: probeArgs(model, rest.usd),
       prompt: PROBE_PROMPT,
       streamPath: run.probe(model, 'jsonl'),
       logPath: run.probe(model, 'log'),
       lockPath: run.lock,
       cwd: run.dir,
-      seconds: left.seconds - total.seconds,
+      seconds: rest.seconds,
       isCancelled: () => fs.existsSync(run.cancel),
     });
     const usage = measure(finished, 0);
+    if (usage === undefined) total.incomplete = true;
     total.usd = Number((total.usd + (usage?.usd ?? 0)).toFixed(6));
     total.seconds = Number((total.seconds + finished.seconds).toFixed(1));
     total.models.push(...finished.stream.models);
@@ -178,9 +198,15 @@ async function probeModels({ run, flow, journal, runtime }: AgentWork, step: str
 const MAX_LISTED = 20;
 
 /** Confere o que ficou na cópia, porque o relato do agente não prova nada. Desfaz o proibido e, se houve algum, o veredito vira `blocked`. */
-function inspect(copy: Copy, outcome: AgentOutcome & { kind: 'verdict' }, before: string): AgentOutcome & { kind: 'verdict' } {
-  const planted = clean(copy);
-  const undone = undoProtected(copy);
+function inspect(copy: Copy, notePath: string, session: string, outcome: AgentOutcome & { kind: 'verdict' }, before: string): AgentOutcome & { kind: 'verdict' } {
+  const found = readNote(notePath, session);
+  const note = (more: Partial<Forbidden>): void => {
+    for (const key of ['planted', 'undone'] as const) found[key] = [...new Set([...found[key], ...(more[key] ?? [])])].sort();
+    writeNote(notePath, found);
+  };
+  clean(copy, (planted) => note({ planted }));
+  undoProtected(copy, (undone) => note({ undone }));
+  const { planted, undone } = found;
   const ignored = ignoredFiles(copy);
   const notes = [outcome.summary];
   if (undone.length > 0) notes.push(`arquivos protegidos mudados, e já desfeitos: ${undone.join(', ')}`);
@@ -198,6 +224,21 @@ function inspect(copy: Copy, outcome: AgentOutcome & { kind: 'verdict' }, before
   return { kind: 'verdict', verdict: 'blocked', failure: undone.length > 0 ? 'protected_files' : 'nested_git', summary };
 }
 
+/** O que uma conversa deixou de proibido na cópia. */
+type Forbidden = { session: string; planted: string[]; undone: string[] };
+
+function readNote(file: string, session: string): Forbidden {
+  const note = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Forbidden) : undefined;
+  return note?.session === session ? note : { session, planted: [], undone: [] };
+}
+
+/** Grava inteira ou não grava: uma nota pela metade impediria a conferência de recomeçar. */
+function writeNote(file: string, note: Forbidden): void {
+  const draft = `${file}.new`;
+  fs.writeFileSync(draft, JSON.stringify(note), { flush: true });
+  fs.renameSync(draft, file);
+}
+
 /** Passando disso, o planejador recebe só a lista do que mudou. */
 export const MAX_DIFF_BYTES = 100 * 1024;
 
@@ -208,9 +249,17 @@ function describeDiff(copy: Copy, tree: string): { text: string; cut: boolean } 
 
 /** Grava o veredito de uma visita, depois de conferir a cópia. `tree` é a árvore do começo dela. */
 function conclude(
-  { journal, copy }: AgentWork, state: RunState, step: string, worker: Worker, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string,
+  { run, journal, copy }: AgentWork, state: RunState, step: string, worker: Worker, session: string, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string,
 ): void {
-  const { verdict, summary, failure, plan } = worker === 'implementer' ? inspect(copy, answered, tree) : answered;
+  let checked = answered;
+  try {
+    if (worker === 'implementer') checked = onCopy(() => inspect(copy, run.forbidden, session, answered, tree));
+  } catch (error) {
+    if (!(error instanceof BrokenCopy)) throw error;
+    recordStop(journal, step, { kind: 'failed', reason: 'copy_broken', detail: error.message }, usage);
+    return;
+  }
+  const { verdict, summary, failure, plan } = checked;
   if (plan !== undefined && state.plan !== undefined && plan.reason.trim() === '') {
     recordStop(journal, step, { kind: 'failed', reason: 'invalid_verdict', detail: 'o plano revisado não diz por que mudou (reason)' }, usage);
     return;

@@ -1,7 +1,7 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
-import { grantedLimits, type Role, type RuntimePlan } from './runtime.ts';
+import { checkRuntime, grantedLimits, type Role, type RuntimePlan } from './runtime.ts';
 import type { RunState } from './state.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
@@ -138,7 +138,7 @@ function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_inco
       usd: Number(usd.toFixed(4)), seconds: Math.round(seconds), models,
       ...(runtime === undefined ? {} : { limits: grantedLimits(runtime, state) }),
       estimate: true,
-      ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: runtime.roles[running as Role]!.model }) }),
+      ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: runtime.roles[running as Role]?.model ?? '?' }) }),
     },
     usage_incomplete: incomplete || (state.open && state.status !== 'running'),
   };
@@ -153,7 +153,8 @@ function toChanges(run: RunDir, state: RunState): Row['changes'] {
 /** Uma execução com arquivos estragados não pode esconder as outras do `status`. */
 function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
   try {
-    return readRuntime(run);
+    const runtime = readRuntime(run);
+    return checkRuntime(runtime, []).length === 0 ? runtime : undefined;
   } catch {
     return undefined;
   }
