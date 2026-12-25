@@ -40,6 +40,23 @@ export class Bench {
     fs.writeFileSync(path.join(this.login, '.credentials.json'), JSON.stringify({ claudeAiOauth: login }), { mode: 0o600 });
   }
 
+  /** Prepara o serviço de login de mentira e devolve as opções que o põem numa caixa. */
+  oauth(): string[] {
+    const dir = path.join(this.dir, 'oauth');
+    fs.mkdirSync(dir);
+    const made = spawnSync('openssl', [
+      'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=mentira',
+      '-addext', 'subjectAltName=DNS:platform.claude.com,DNS:claude.ai,DNS:api.anthropic.com,DNS:console.anthropic.com',
+      '-keyout', path.join(dir, 'key.pem'), '-out', path.join(dir, 'cert.pem'),
+    ], { encoding: 'utf8' });
+    if (made.status !== 0) throw new Error(`não consegui criar o certificado de teste: ${made.error?.message ?? made.stderr}`);
+    fs.writeFileSync(path.join(dir, 'hosts'), '127.0.0.1 localhost platform.claude.com claude.ai api.anthropic.com console.anthropic.com\n');
+    return [
+      '--cap-add', 'CAP_NET_BIND_SERVICE', '--bind', dir, '/test/oauth', '--ro-bind', path.join(dir, 'hosts'), '/etc/hosts',
+      '--setenv', 'OAUTH', '/test/oauth', '--setenv', 'NODE_EXTRA_CA_CERTS', '/test/oauth/cert.pem',
+    ];
+  }
+
   /** Roda o programa na caixa do agente, mas sem rede: a API é a de mentira, dentro dela. */
   async claude(args: string[], turns: Turn[], options: { writable?: boolean; socket?: string; extra?: string[] } = {}): Promise<{ stream: Stream; out: string; err: string }> {
     const { extra = [], ...given } = options;

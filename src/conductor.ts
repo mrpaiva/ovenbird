@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { Journal, type Usage } from './journal.ts';
 import { runAgent } from './agent.ts';
-import { dropLeftovers, endRun, workVersion } from './ending.ts';
+import { dropLeftovers, endRun, retireCopies, workVersion } from './ending.ts';
 import { declaredVerdicts, type Flow, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
@@ -96,6 +96,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
 
 /** A cópia desta versão do ticket. Antes de o primeiro passo usá-la, o que existir pode ter ficado pela metade. */
 function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
+  retireCopies(run, state, project);
   const open = state.copied ? openCopy : createCopy;
   return open(run, workVersion(state), state.base!, project);
 }
