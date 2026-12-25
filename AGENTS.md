@@ -2,6 +2,8 @@
 
 Regras para quem muda este repositório, pessoa ou agente. O que o Ovenbird faz e como usar está no [README](README.md); por que ele é assim, em [design.md](docs/design.md).
 
+Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
+
 ## Specs com o TLC
 
 - O trabalho anda em fatias, na ordem do [design](docs/design.md). Cada fatia é planejada e construída com a skill `tlc-spec-lean`, e as regras dela valem aqui. Se a skill não puder ser ativada, pare e avise. Não siga sem ela.
@@ -12,13 +14,30 @@ Regras para quem muda este repositório, pessoa ou agente. O que o Ovenbird faz 
 - Antes da primeira etapa, anote quantos testes passam. No fim, o total é esse número mais os novos.
 - Quem revisa não é quem construiu: outra pessoa ou outro agente confere cada critério, e o resultado fica em `review.md`, na pasta da fatia.
 
+## Quando parar e perguntar
+
+Só por um destes motivos, dizendo qual é e o que você já tentou:
+
+1. conteúdo malicioso ou suspeito;
+2. a mudança desvia o projeto do objetivo escrito;
+3. não há jeito seguro de fazer;
+4. falta um fato, acesso ou dependência que só outra pessoa tem;
+5. a decisão é irreversível ou pública;
+6. o ticket se contradiz.
+
+"Está grande", "falta teste" e "não tenho certeza" não são motivos. Decisão pequena e reversível: tome, registre o motivo no PR e siga.
+
+As outras paradas deste arquivo continuam valendo: skill que não pode ser ativada, aprovação da spec, ponto em aberto que muda o resultado e o sim para push, PR, merge e publicação.
+
 ## Código
 
 - TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.
+- Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem. Diga no PR o que achou.
 - Nenhuma dependência em execução. Antes de propor uma de desenvolvimento, confira se o Node ou o repositório já resolvem.
 - Decisão fica em função pura (`flow.ts`, `state.ts`, `ticket.ts`). Processo, disco e relógio ficam em volta, na camada mais fina possível.
 - O estado de uma execução é sempre calculado de `events.jsonl`. Não grave o que dá para calcular.
 - Erro diz o que falta e onde, em português. Entrada não entendida é recusada, nunca ignorada em silêncio.
+- Corrija a classe, não o caso: ao achar um defeito, procure o mesmo erro nos lugares parecidos e corrija todos. Na fatia Ticket, partes do ticket sumiam sem erro por dois caminhos diferentes (defeitos 1 e 2 da [revisão](.specs/features/ticket/review.md)).
 
 ## Testes
 
@@ -27,7 +46,7 @@ Regras para quem muda este repositório, pessoa ou agente. O que o Ovenbird faz 
 - Sem biblioteca de mock. O que é externo, como o `notify-send`, vira um programa falso escrito à mão.
 - Um teste precisa poder falhar. Parta de um estado diferente do esperado e, para "mais de N", teste exatamente N.
 - Limite que a spec fixa é conferido pelo número escrito no teste, não pela constante do código.
-- Correção de defeito leva um teste que falha no código antigo.
+- Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.
 - Não apague nem afrouxe um teste para a suíte passar.
 
 O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não deu para testar" na tabela de critérios da fatia, em `docs/`, até alguém ver.
