@@ -1,4 +1,5 @@
 import { oneLine, shellWord } from './errors.ts';
+import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import type { RunState } from './state.ts';
 import type { RunDir, RunView } from './store.ts';
@@ -29,6 +30,8 @@ type Row = {
   last_event_at: string | null;
   idle_seconds: number | null;
   ticket?: TicketInfo;
+  /** O que foi feito da mudança, quando a execução terminou. `path` é o arquivo dela, ou a cópia que não foi salva. */
+  changes?: { state: 'saved' | 'none' | 'unsaved'; path?: string; detail?: string };
 };
 
 type Details = Row & {
@@ -105,7 +108,14 @@ function toRow(view: RunView): Row {
     last_event_at: state.lastAt,
     idle_seconds: Math.max(0, Math.round((Date.now() - Date.parse(state.lastAt)) / 1000)),
     ...(ticket === undefined ? {} : { ticket }),
+    ...(state.changes === undefined ? {} : { changes: toChanges(run, state) }),
   };
+}
+
+function toChanges(run: RunDir, state: RunState): Row['changes'] {
+  const changes = state.changes!;
+  if (changes.state === 'none') return changes;
+  return { ...changes, path: changes.state === 'saved' ? run.changes : run.copy(workVersion(state)) };
 }
 
 /** Primeiro as que esperam pela pessoa; em cada grupo, da mais recente para a mais antiga. */
@@ -145,6 +155,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   console.log(`último evento: ${idleText(row)}`);
   if (row.log) console.log(`log do passo: ${row.log}`);
+  if (row.changes) console.log(changesText(row.changes));
   if (row.ticket) printTicket(row.ticket);
   if (row.question === undefined || row.options === undefined) return;
   const { previous } = row;
@@ -157,6 +168,12 @@ export function printRun(view: RunView, json: boolean): void {
   for (const verdict of row.ticket_changes ?? []) {
     console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${shellWord(verdict)}`);
   }
+}
+
+function changesText({ state, path, detail }: NonNullable<Row['changes']>): string {
+  if (state === 'none') return 'mudança: nenhuma';
+  if (state === 'saved') return `mudança: ${path}`;
+  return `mudança: não foi salva (${oneLine(detail ?? '')}); o trabalho continua em ${path}`;
 }
 
 function printTicket(ticket: TicketInfo): void {

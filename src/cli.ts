@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { endRun } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
-import { checkRequest, copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
+import { copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
@@ -26,7 +27,7 @@ async function main(args: string[]): Promise<void> {
   switch (command) {
     case 'check':
       if (rest.length !== 2) return check(exactly(rest, 1)[0]!);
-      await checkRequest(rest[0]!, rest[1]!);
+      await loadRequest(rest[0]!, rest[1]!);
       console.log('válido');
       return;
     case 'run': {
@@ -77,10 +78,12 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
       type: 'run_created',
       project: request.project.name,
       flow: request.flow.flow,
+      ...(request.base === undefined ? {} : { base: request.base }),
       ...(request.version === undefined ? {} : { ticket: request.version }),
     });
     copyFlow(request, draft.flowDir);
     fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');
+    if (request.runtime !== undefined) fs.writeFileSync(draft.runtime, JSON.stringify(request.runtime, null, 2) + '\n');
     if (request.version === undefined) fs.writeFileSync(draft.ticket, request.ticket);
     started = publishRun(draft);
   } catch (error) {
@@ -122,12 +125,12 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
   console.log(`resposta gravada; a execução ${id} continua`);
 }
 
-async function nextTicket(run: RunDir, { ticket }: RunState, text: string): ReturnType<typeof loadNextVersion> {
+async function nextTicket(run: RunDir, { ticket, base }: RunState, text: string): ReturnType<typeof loadNextVersion> {
   if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a mudar`);
   if (text.trim() !== '') {
     throw new Refused(`esta resposta não aceita texto, porque ele não passaria pela aprovação; escreva no ticket: ${ticket.source}`);
   }
-  return loadNextVersion(run, ticket);
+  return loadNextVersion(run, ticket, base);
 }
 
 /** Só se aprova a versão que está guardada, do jeito que foi conferida, e se ela é a que está no arquivo da pessoa. */
@@ -181,7 +184,7 @@ async function cancel(id: string): Promise<void> {
   const journal = new Journal(run.events);
   const { status } = computeState(flow, journal.events);
   if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);
-  if (status !== 'cancelled') journal.append({ type: 'ended', state: 'cancelled' });
+  if (status !== 'cancelled') endRun(run, flow, journal, 'cancelled');
   console.log(`a execução ${id} foi cancelada`);
 }
 

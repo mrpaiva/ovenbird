@@ -22,6 +22,22 @@ export function killProcess(id: ProcessId): void {
   }
 }
 
+/**
+ * Pede ao programa que o processo 1 do isolamento abriu que encerre por conta própria.
+ * O sinal vai a ele: o processo 1 o ignoraria, e o `bwrap` de fora morreria levando tudo.
+ */
+export function interruptChildren(init: ProcessId): void {
+  if (!isAlive(init)) return;
+  for (const entry of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry) || readStat(Number(entry))?.parent !== init.pid) continue;
+    try {
+      process.kill(Number(entry), 'SIGINT');
+    } catch {
+      // Terminou entre a conferência e o sinal.
+    }
+  }
+}
+
 /** Hora em que este programa foi chamado, mesmo que a máquina ocupada o tenha feito demorar a começar. */
 export function calledAt(): number {
   const uptime = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
@@ -46,11 +62,11 @@ export function holders(file: string, fd: number): { id: ProcessId; name: string
   });
 }
 
-function readStat(pid: number): { state: string; born: string } | undefined {
+function readStat(pid: number): { state: string; parent: number; born: string } | undefined {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
     const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    return { state: fields[0]!, born: fields[19]! };
+    return { state: fields[0]!, parent: Number(fields[1]), born: fields[19]! };
   } catch {
     return undefined;
   }

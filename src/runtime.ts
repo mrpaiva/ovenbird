@@ -1,0 +1,101 @@
+import { oneLine } from './errors.ts';
+import {
+  type AgentStep, approvalStep, type Check, checkFields, type Flow, isLimitVerdict, isRecord, own, type Project, record, text, version,
+} from './flow.ts';
+import type { RunState } from './state.ts';
+
+export const ROLES = ['planner', 'tester', 'implementer', 'reviewer'] as const;
+export type Role = (typeof ROLES)[number];
+export type RoleRuntime = { program: 'claude-code'; model: string; effort: string };
+export type RuntimePlan = {
+  version: 1;
+  roles: Partial<Record<Role, RoleRuntime>>;
+  limits: { usd: number; minutes: number };
+  /** Pasta de configuração do Claude Code com o login a usar. Sem ela, a da pessoa. */
+  login?: string;
+};
+
+/** O que o programa do agente pode responder. O condutor acrescenta os seus, que o agente não pode usar. */
+export const AGENT_VERDICTS = {
+  planner: ['planned', 'product_question'],
+  implementer: ['done', 'contradiction', 'blocked'],
+} as const;
+const VERDICTS: Partial<Record<Role, readonly string[]>> = {
+  planner: AGENT_VERDICTS.planner,
+  implementer: [...AGENT_VERDICTS.implementer, 'no_change'],
+};
+
+function isRole(role: string): role is Role {
+  return (ROLES as readonly string[]).includes(role);
+}
+
+function agentSteps(flow: Flow): [string, AgentStep][] {
+  return Object.entries(flow.steps).filter((entry): entry is [string, AgentStep] => entry[1].kind === 'agent');
+}
+
+/** Papéis que vão chamar um modelo, na ordem do fluxo e sem repetir. A revisão desligada não chama. */
+export function rolesInUse(flow: Flow): Role[] {
+  return [...new Set(agentSteps(flow).map(([, step]) => step.role as Role))].filter((role) => role !== 'reviewer');
+}
+
+/** O que um fluxo com passos `agent` precisa além do formato: aprovação, papéis conhecidos e os vereditos de cada um. */
+export function checkRoles(flow: Flow, project: Project): string[] {
+  const approved = approvalStep(flow) !== undefined;
+  return agentSteps(flow).flatMap(([name, step]) => {
+    const errors = checkRole(step, project);
+    if (!approved) errors.unshift('um passo agent só roda num fluxo com aprovação do ticket');
+    return errors.map((error) => `passo ${oneLine(name)}: ${error}`);
+  });
+}
+
+function checkRole({ role, next }: AgentStep, project: Project): string[] {
+  if (!isRole(role)) return [`papel desconhecido: ${oneLine(role)}; os papéis são ${ROLES.join(', ')}`];
+  if (role === 'tester') return ['o papel tester ainda não é executado'];
+  if (role === 'reviewer') {
+    if (project.review !== false) return ['o papel reviewer ainda não é executado; desligue com "review": false no projeto'];
+    return own(next, 'skipped') === undefined ? ['falta o destino de skipped em next, que a revisão desligada responde'] : [];
+  }
+  const expected = VERDICTS[role]!;
+  return [
+    ...expected.filter((verdict) => own(next, verdict) === undefined).map((verdict) => `falta o destino de ${verdict} em next, que o papel ${role} pode responder`),
+    ...Object.keys(next)
+      .filter((verdict) => !expected.includes(verdict) && !isLimitVerdict(verdict))
+      .map((verdict) => `next.${oneLine(verdict)} não é um veredito do papel ${role}`),
+  ];
+}
+
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const positive: Check = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? undefined : 'precisa ser um número maior que 0');
+const program: Check = (v) => (v === 'claude-code' ? undefined : 'só pode ser "claude-code"');
+const effort: Check = (v) => (EFFORTS.includes(v as string) ? undefined : `precisa ser um destes: ${EFFORTS.join(', ')}`);
+/** Vira argumento do programa: um texto que começa com `-` seria lido como opção. */
+const model: Check = (v) => text(v) ?? (/^[\w.[\]-]+$/.test(v as string) && !(v as string).startsWith('-') ? undefined : 'não parece o nome de um modelo');
+
+/** Confere o `RuntimePlan` e se ele diz o modelo de cada papel que o fluxo usa. */
+export function checkRuntime(value: unknown, used: readonly Role[]): string[] {
+  if (!isRecord(value)) return ['precisa ser um objeto JSON'];
+  const errors = checkFields(value, { version, roles: record, limits: record }, { login: text });
+  if (isRecord(value.limits)) {
+    errors.push(...checkFields(value.limits, { usd: positive, minutes: positive }).map((error) => `limits: ${error}`));
+  }
+  if (!isRecord(value.roles)) return errors;
+  for (const [role, given] of Object.entries(value.roles)) {
+    if (!isRole(role)) errors.push(`roles: papel desconhecido: ${oneLine(role)}`);
+    else if (!isRecord(given)) errors.push(`roles.${role} precisa ser um objeto`);
+    else errors.push(...checkFields(given, { program, model, effort }).map((error) => `roles.${role}: ${error}`));
+  }
+  for (const role of used) {
+    if (own(value.roles, role) === undefined) errors.push(`roles: falta o papel ${role}, que o fluxo usa`);
+  }
+  return errors;
+}
+
+/** O que resta de cada limite. Cada `resume` depois de uma pausa por limite libera mais um igual. */
+export function balance({ limits }: RuntimePlan, state: RunState): { usd: number; seconds: number } {
+  const { usd, seconds } = state.usage ?? { usd: 0, seconds: 0 };
+  // Em dólares, a conta com frações deixaria sobras como 0.7999999999999998.
+  return {
+    usd: Math.max(0, Number((limits.usd * (1 + state.grants.usd) - usd).toFixed(4))),
+    seconds: Math.max(0, limits.minutes * 60 * (1 + state.grants.minutes) - seconds),
+  };
+}

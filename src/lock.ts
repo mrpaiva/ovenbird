@@ -37,14 +37,14 @@ export async function acquireIdle(path: string, seconds: number, waiting = (): v
   }
 }
 
-/** Guarda no arquivo da trava qual é o processo 1 do passo que vai começar. */
-export function recordStep(path: string, init: ProcessId): void {
-  fs.writeFileSync(path, JSON.stringify(init));
+/** Guarda no arquivo da trava qual é o processo 1 de cada isolamento aberto: um agente e o comando dele são dois. */
+export function recordStep(path: string, ...inits: ProcessId[]): void {
+  fs.writeFileSync(path, JSON.stringify(inits.length === 1 ? inits[0] : inits));
 }
 
 function lastStepAlive(path: string): boolean {
   const text = fs.readFileSync(path, 'utf8');
-  return text !== '' && isAlive(JSON.parse(text) as ProcessId);
+  return text !== '' && ([] as ProcessId[]).concat(JSON.parse(text) as ProcessId | ProcessId[]).some(isAlive);
 }
 
 /** Há condutor cuidando da execução? Só lê, para nunca atrapalhar quem está começando. */
@@ -61,8 +61,9 @@ function orphans(path: string): ProcessId[] {
   return found.every(({ name }) => name === 'bwrap') ? found.map(({ id }) => id) : [];
 }
 
-export function killOrphans(path: string): void {
-  orphans(path).forEach(killProcess);
+/** `spared` são os processos de outro isolamento que segue de pé, com o condutor cuidando dele. */
+export function killOrphans(path: string, spared: readonly number[] = []): void {
+  orphans(path).filter(({ pid }) => !spared.includes(pid)).forEach(killProcess);
 }
 
 /**

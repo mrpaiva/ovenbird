@@ -1,14 +1,17 @@
 import { isUtf8 } from 'node:buffer';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { oneLine, Refused } from './errors.ts';
-import { approvalStep, checkFlow, checkProject, type Flow, own, type Project } from './flow.ts';
+import { approvalStep, checkFlow, checkProject, type Flow, needsCopy, own, type Project } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
+import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
+import { resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
@@ -21,6 +24,9 @@ export type Request = {
   ticket: string;
   /** Só quando o fluxo tem aprovação: sem ela, o ticket é texto livre. */
   version?: TicketVersion & { source: string };
+  /** Só quando algum passo trabalha na cópia do projeto: o commit de onde ela parte. */
+  base?: string;
+  runtime?: RuntimePlan;
 };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -33,16 +39,6 @@ export function loadFlow(flowPath: string): { flow: Flow; text: string } {
 
 /** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
 export async function loadRequest(projectPath: string, ticketPath: string): Promise<Request> {
-  const request = await checkRequest(projectPath, ticketPath);
-  const agents = Object.entries(request.flow.steps).filter(([, step]) => step.kind === 'agent');
-  if (agents.length > 0) {
-    throw new Refused(...agents.map(([name]) => `passo ${oneLine(name)}: passos agent ainda não são executados`));
-  }
-  return request;
-}
-
-/** Confere projeto, fluxo e ticket. Aceita passos agent, que o `check` já aceita e o `run` ainda não. */
-export async function checkRequest(projectPath: string, ticketPath: string): Promise<Request> {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
   if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
@@ -52,29 +48,68 @@ export async function checkRequest(projectPath: string, ticketPath: string): Pro
   const project = { ...(given as Project) };
   project.repository = path.resolve(base, project.repository);
   project.flow = path.resolve(base, project.flow);
+  if (project.runtime !== undefined) project.runtime = path.resolve(base, project.runtime);
+  if (project.tools !== undefined) project.tools = project.tools.map((tool) => path.resolve(base, tool));
+  if (project.readonly !== undefined) {
+    project.readonly = Object.fromEntries(Object.entries(project.readonly).map(([inside, source]) => [inside, path.resolve(base, source)]));
+  }
   if (!fs.statSync(project.repository, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Refused(`projeto: repository não é uma pasta que existe: ${project.repository}`);
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
+  const work: Pick<Request, 'base' | 'runtime'> = needsCopy(flow) ? prepareWork(project, flow) : {};
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
-  const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket };
+  const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket, ...work };
   if (approval) {
-    request.version = { ...(await checkTicket(ticket, 1, project.repository)), source: path.resolve(ticketPath) };
+    request.version = { ...(await checkTicket(ticket, 1, project.repository, work.base)), source: path.resolve(ticketPath) };
   }
   return request;
 }
 
+/** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
+function prepareWork(project: Project, flow: Flow): Pick<Request, 'base' | 'runtime'> {
+  const errors = checkRoles(flow, project);
+  const roles = rolesInUse(flow);
+  let runtime: RuntimePlan | undefined;
+  if (roles.length > 0) {
+    if (project.protected === undefined) errors.push('projeto: falta o campo protected: a lista do que o agente não pode mudar, que pode ser vazia');
+    if (project.runtime === undefined) errors.push('projeto: falta o campo runtime: o arquivo do RuntimePlan, com o modelo de cada papel e os limites');
+    else {
+      const given = parse(readText(project.runtime, 'o RuntimePlan'), `o RuntimePlan ${project.runtime}`);
+      const problems = checkRuntime(given, roles);
+      errors.push(...problems.map((problem) => `RuntimePlan: ${problem}`));
+      if (problems.length === 0) runtime = given as RuntimePlan;
+    }
+  }
+  for (const [inside, source] of Object.entries(project.readonly ?? {})) {
+    if (!fs.existsSync(source)) errors.push(`projeto: readonly: ${oneLine(inside)} aponta para ${source}, que não existe`);
+  }
+  for (const tool of project.tools ?? []) {
+    if (!fs.existsSync(tool)) errors.push(`projeto: tools: ${tool} não existe`);
+  }
+  let base = '';
+  try {
+    base = resolveBase(project.repository, project.base ?? 'HEAD');
+  } catch (error) {
+    errors.push(`projeto: base: ${oneLine(project.base ?? 'HEAD')} não é um commit de ${project.repository} (${(error as Error).message})`);
+  }
+  if (errors.length > 0) throw new Refused(...errors);
+  if (runtime === undefined) return { base };
+  runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
+  return { base, runtime };
+}
+
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
-export async function loadNextVersion(run: RunDir, ticket: TicketState): Promise<{ text: string; version: TicketVersion }> {
+export async function loadNextVersion(run: RunDir, ticket: TicketState, base?: string): Promise<{ text: string; version: TicketVersion }> {
   const text = readTicketFile(ticket.source);
   if (isSameTicket(text, ticket, readCopy(run, ticket))) {
     throw new Refused(`o ticket não mudou desde a versão ${ticket.version}; edite o arquivo antes de responder: ${ticket.source}`);
   }
   try {
-    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository) };
+    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository, base) };
   } catch (error) {
     if (error instanceof Refused) throw new Refused(error.message, `corrija o arquivo e responda de novo: ${ticket.source}`);
     throw error;
@@ -82,17 +117,17 @@ export async function loadNextVersion(run: RunDir, ticket: TicketState): Promise
 }
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
-async function checkTicket(text: string, version: number, repository: string): Promise<TicketVersion> {
+async function checkTicket(text: string, version: number, repository: string, base?: string): Promise<TicketVersion> {
   const { ticket, errors } = readTicket(text);
   const defined = new Set(ticket.names.map(({ name }) => name));
   const wanted = new Set(ticket.cases.flatMap(({ uses }) => uses).filter((name) => !defined.has(name)));
   // Com o formato errado, os nomes lidos podem não ser os que a pessoa quis escrever.
-  const found = errors.length > 0 ? {} : await findNames(repository, [...wanted]);
+  const found = errors.length > 0 ? {} : await findNames(repository, [...wanted], base);
   if (errors.length === 0) {
     for (const { id, uses } of ticket.cases) {
       for (const name of uses.filter((name) => wanted.has(name) && own(found, name) === undefined)) {
         errors.push(
-          `caso ${oneLine(id)}: ${name} não existe no último commit de ${repository}; defina o nome em ## Names, ou use algo público no caso`,
+          `caso ${oneLine(id)}: ${name} não existe ${base === undefined ? 'no último commit' : `no commit ${base.slice(0, 12)}`} de ${repository}; defina o nome em ## Names, ou use algo público no caso`,
         );
       }
     }

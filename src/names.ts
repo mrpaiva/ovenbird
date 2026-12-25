@@ -3,19 +3,19 @@ import path from 'node:path';
 import { oneLine, Refused } from './errors.ts';
 
 /**
- * Procura nomes no último commit do repositório e devolve onde cada um foi achado: `arquivo:linha`, ou só o
+ * Procura nomes num commit do repositório e devolve onde cada um foi achado: `arquivo:linha`, ou só o
  * arquivo quando o nome é o caminho dele. Quem não foi achado fica de fora.
  *
  * A busca é por palavra inteira e não entende o código: um comentário também serve. Por isso o lugar é guardado,
  * para a pessoa conferir. Documentos `.md` não contam, porque o próprio ticket pode estar lá.
  */
-export async function findNames(repository: string, names: string[]): Promise<Record<string, string>> {
+export async function findNames(repository: string, names: string[], commit = 'HEAD'): Promise<Record<string, string>> {
   const found = new Map<string, string>();
   // Um nome pode ser um caminho dentro do repositório, e o mesmo caminho pode estar escrito de dois jeitos.
   const paths = Map.groupBy(names, (name) => path.posix.normalize(name));
   const inside = [...paths.keys()].filter((file) => !/^(\.|\.\.|\/.*|\.\.\/.*)$/s.test(file));
   if (inside.length > 0) {
-    await git(repository, ['ls-tree', '-z', 'HEAD', '--', ...inside.map((file) => `./${file}`)], '\0', (entry) => {
+    await git(repository, ['ls-tree', '-z', commit, '--', ...inside.map((file) => `./${file}`)], '\0', (entry) => {
       const [, type, file = ''] = /^\d+ (\w+) [0-9a-f]+\t(.*)$/s.exec(entry) ?? [];
       if (type === 'blob') for (const name of paths.get(file) ?? []) found.set(name, file);
       return true;
@@ -26,13 +26,13 @@ export async function findNames(repository: string, names: string[]): Promise<Re
   if (missing.size === 0) return Object.fromEntries(found);
   const args = [
     'grep', '-z', '-n', '-I', '-F', '-w', '--no-color', '--no-column', '--no-recurse-submodules',
-    ...[...missing].flatMap((name) => ['-e', name]), 'HEAD', '--', ':(exclude,icase)*.md',
+    ...[...missing].flatMap((name) => ['-e', name]), commit, '--', ':(exclude,icase)*.md',
   ];
   await git(repository, args, '\n', (entry) => {
     const [where = '', line, text = ''] = entry.split('\0');
     for (const name of missing) {
       if (!hasWord(text, name)) continue;
-      found.set(name, `${where.slice('HEAD:'.length)}:${line}`);
+      found.set(name, `${where.slice(commit.length + 1)}:${line}`);
       missing.delete(name);
     }
     return missing.size > 0;

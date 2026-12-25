@@ -1,7 +1,7 @@
 # Agente
 
 **Approved**: 2026-12-24 - pelo dono do projeto: "Aprovo o resto", depois de trocar o login separado pelo dele (Q1)
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-25 - na door 4, `ended` ganha também `detail`, o motivo de `unsaved`; na door 6, a pasta da execução ganha `box/`, com o `/etc` mínimo que as caixas montam; `protected` só trata `*`, `**` e `?` como especiais, um padrão que casa com uma pasta vale para tudo dentro dela, e `{ }` e `!` são recusados em vez de lidos de outro jeito
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 1, high: 8 - o crítico: `cancel` numa execução parada não gravava a mudança, e o `run` seguinte apagava a cópia com o trabalho; agora todo fim grava antes, e uma cópia que não foi salva nunca é apagada (critério 6, door 4). Os altos, todos aceitos: trabalho pronto virava `no_change` depois de uma queda, por falta da árvore do começo (door 4, critérios 17 e 22); limite do plano no pedido mínimo virava `failed` (critério 10); crédito pago vem no mesmo aviso que diz `rejected` (critério 29); arquivo ignorado pelo git entrava na prova e não na mudança (critérios 16 e 17); configuração de git da pessoa podia estragar o `changes.patch` (critério 6); depois de `continue`, o planejador não recebia a falha (critério 20); opções que fecham a lista de ferramentas não estavam escritas (critério 15); `SIGINT` no `bwrap` não chega ao programa (critério 28). A door 5 mudou depois da rodada, por decisão do dono do projeto (Q1), e foi conferida com o Claude Code de verdade e um serviço de login de mentira
@@ -74,13 +74,13 @@ Reaproveita o condutor, a trava, o registro, o `bwrap` e o passo de pessoa das f
 2. `intake` (exists) - com passo `agent` no fluxo, confere papéis e `RuntimePlan` por `runtime` (new, door 1), projeto (door 2) e máquina por `preflight` (new); com erro, nada é criado
 3. `conductor` (exists) - depois da aprovação, faz o pedido mínimo de cada modelo e prepara a cópia por `worktree` (new, door 6)
 4. `state` (exists) - calcula o saldo de gasto e de tempo a partir dos eventos (door 4)
-5. `agent` (new) - monta o texto do papel com ticket, plano, falha, diferença e respostas, e entrega ao adaptador
+5. `agent` (new) - junta ticket, plano, falha, diferença e respostas, escreve o texto do papel por `prompt` (new) e entrega ao adaptador
 6. `claude` (new) - o adaptador do Claude Code: abre o programa na primeira caixa de `sandbox` (new, door 5), com saída em arquivo, e lê os eventos dela
 7. `commands` (new) - atende a ferramenta de comando por um socket e roda cada comando na segunda caixa
 8. `worktree` (new) - compara a cópia antes e depois, desfaz o que não podia mudar e diz se algo mudou
 9. `journal` (exists) - grava `step_finished`, `failed` ou `paused`, com o gasto, e o condutor volta ao hop 4
 10. `runner` (exists) - um script `isolated` roda pela mesma segunda caixa (door 3)
-11. out: no fim, por veredito ou por `cancel`, `worktree` grava e confere `changes.patch` e apaga a cópia; `report` (exists) mostra gasto, tempo e pausa
+11. out: no fim, por veredito ou por `cancel`, `ending` (new) usa `worktree`, que grava e confere `changes.patch` e apaga a cópia; `report` (exists) mostra gasto, tempo e pausa
 
 ```mermaid
 flowchart TD
@@ -89,7 +89,7 @@ flowchart TD
   B --> C["conductor (exists): 3 aprovação, pedido mínimo, cópia"]
   C --> D["state (exists): 4 saldo"]
   D -->|sem saldo| P["journal (exists): 9 paused, espera a pessoa"]
-  D -->|passo agent| E["agent (new): 5 monta o texto do papel"]
+  D -->|passo agent| E["agent (new) e prompt (new): 5 monta o texto do papel"]
   E --> F["claude (new): 6 primeira caixa, com login e rede"]
   F <-->|socket| G["commands (new): 7 segunda caixa, sem login e sem rede"]
   F --> H["worktree (new): 8 compara e desfaz o proibido"]
@@ -97,7 +97,7 @@ flowchart TD
   D -->|script isolated| R["runner (exists): 10 segunda caixa"]
   R --> J
   J --> D
-  D -->|fim| Z["worktree (new): 11 changes.patch"]
+  D -->|fim| Z["ending (new) e worktree (new): 11 changes.patch"]
   Z --> S["report (exists): 11 status com gasto, tempo e pausa"]
   P --> S
 ```

@@ -1,13 +1,16 @@
 import fs from 'node:fs';
 import { Journal } from './journal.ts';
-import { declaredVerdicts, type Flow, own, timeoutSeconds } from './flow.ts';
+import { runAgent } from './agent.ts';
+import { dropLeftovers, endRun, workVersion } from './ending.ts';
+import { declaredVerdicts, type Flow, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
 import { runScript } from './runner.ts';
 import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
-import { currentTitle, readFlow, readProject, type RunDir, runDir, syncRun } from './store.ts';
+import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
+import { type Copy, createCopy, openCopy } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -23,13 +26,13 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     const state = computeState(flow, journal.events);
     if (state.status !== 'running') return;
     if (fs.existsSync(run.cancel)) {
-      journal.append({ type: 'ended', state: 'cancelled' });
+      endRun(run, flow, journal, 'cancelled');
       return;
     }
     const action = nextAction(flow, state);
 
     if (action.do === 'end') {
-      journal.append({ type: 'ended', state: action.state });
+      endRun(run, flow, journal, action.state);
       return;
     }
     const step = own(flow.steps, action.step)!;
@@ -37,8 +40,14 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       journal.append({ type: 'asked', step: action.step, question: step.question, options: declaredVerdicts(step) });
       return;
     }
-    if (action.do !== 'run' || step.kind !== 'script') throw new Error(`passo ${step.kind} não é executado aqui`);
+    if (action.do !== 'run') throw new Error(`não sei executar ${action.do} num passo ${step.kind}`);
     if (given.problem !== undefined || state.ticket?.approved === false) throw new Error(`o passo ${action.step} não pode rodar sem o ticket aprovado`);
+    if (step.kind === 'agent') {
+      const { ticket: text, approved } = given.input;
+      const copy = prepareCopy(run, state, project);
+      await runAgent({ run, flow, journal, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
+      continue;
+    }
     const { visit, interrupted } = action;
     const started = journal.append({ type: 'step_started', step: action.step, visit, interrupted });
     const outcome = await runScript({
@@ -57,6 +66,12 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       journal.append({ type: 'failed', step: action.step, reason: outcome.reason, detail: outcome.detail });
     }
   }
+}
+
+/** A cópia desta versão do ticket. Antes de o primeiro passo usá-la, o que existir pode ter ficado pela metade. */
+function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
+  const open = state.copied ? openCopy : createCopy;
+  return open(run, workVersion(state), state.base!, project);
 }
 
 type Approved = Ticket & { version: number; path: string; found: Record<string, string> };
@@ -83,6 +98,7 @@ const run = runDir(process.argv[2]!);
 const flow = readFlow(run);
 // Fica aqui, e não no `run`, porque com muitos arquivos copiados o disco demora mais que os 2 s do início.
 syncRun(run);
+if (needsCopy(flow)) dropLeftovers();
 const journal = new Journal(run.events);
 await conduct(run, flow, journal);
 

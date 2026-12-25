@@ -44,7 +44,7 @@ test('10: arquivo ausente ou que não é JSON sai com 1', (t) => {
 
 const refusals: [string, (world: World) => void, RegExp][] = [
   ['fluxo inválido', (w) => w.write({ flow: flow('a', { a: script('a', {}) }) }), /passo a: next está vazio/],
-  ['passo agent', (w) => w.write({ flow: agents() }), /passo plan: .*agent[^]*passo implement: .*agent/],
+  ['passo agent', (w) => w.write({ flow: agents() }), /passo plan: um passo agent só roda num fluxo com aprovação do ticket[^]*passo implement: um passo agent/],
   ['ticket inexistente', (w) => fs.rmSync(w.path('ticket.md')), /ticket.*não existe/],
   ['ticket vazio', (w) => w.write({ flow: good(), ticket: ' \n\n' }), /ticket está vazio/],
   ['projeto com campo desconhecido', (w) => w.write({ flow: good(), project: { cor: 'azul' } }), /projeto: campo desconhecido: cor/],

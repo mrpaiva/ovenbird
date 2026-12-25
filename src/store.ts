@@ -6,6 +6,7 @@ import { oneLine } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import { isConducted } from './lock.ts';
 import { parseJournal } from './journal.ts';
+import type { RuntimePlan } from './runtime.ts';
 import { computeState, type RunState } from './state.ts';
 import { readIfThere } from './versions.ts';
 
@@ -15,6 +16,8 @@ const ID = /^[a-z0-9]{6}$/;
 export type RunDir = ReturnType<typeof runDir>;
 
 export function runDir(dir: string) {
+  const log = (seq: number, step: string, ending = 'log'): string =>
+    path.join(dir, 'logs', `${seq}-${step.replace(/[^\p{L}\p{N}._-]/gu, '_').slice(0, 60)}.${ending}`);
   return {
     id: path.basename(dir),
     dir,
@@ -28,8 +31,21 @@ export function runDir(dir: string) {
     /** Pedido de cancelamento: existe quando alguém pediu e o condutor precisa atender. */
     cancel: path.join(dir, 'cancel'),
     logs: path.join(dir, 'logs'),
-    log: (seq: number, step: string) =>
-      path.join(dir, 'logs', `${seq}-${step.replace(/[^\p{L}\p{N}._-]/gu, '_').slice(0, 60)}.log`),
+    log,
+    /** Tudo o que o programa do agente disse, um JSON por linha. */
+    stream: (seq: number, step: string) => log(seq, step, 'jsonl'),
+    commandsLog: (seq: number, step: string) => log(seq, step, 'commands.log'),
+    runtime: path.join(dir, 'runtime.json'),
+    /** Uma cópia de trabalho para cada versão do ticket. */
+    copy: (version: number) => path.join(dir, `worktree-${version}`),
+    /** Objetos do git que nascem na execução, para nenhum entrar no repositório da pessoa. */
+    objects: path.join(dir, 'objects'),
+    /** As conversas dos agentes, no formato do Claude Code. */
+    sessions: path.join(dir, 'sessions'),
+    box: path.join(dir, 'box'),
+    changes: path.join(dir, 'changes.patch'),
+    /** O trabalho feito para uma versão do ticket que foi trocada. */
+    oldChanges: (version: number) => path.join(dir, `changes-${version}.patch`),
   };
 }
 
@@ -87,6 +103,10 @@ export function syncRun(run: RunDir): void {
 
 export function readProject(run: RunDir): Project {
   return JSON.parse(fs.readFileSync(run.project, 'utf8')) as Project;
+}
+
+export function readRuntime(run: RunDir): RuntimePlan {
+  return JSON.parse(fs.readFileSync(run.runtime, 'utf8')) as RuntimePlan;
 }
 
 export function readFlow(run: RunDir): Flow {

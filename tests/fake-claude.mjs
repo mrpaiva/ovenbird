@@ -1,0 +1,93 @@
+#!/usr/bin/env node
+// Um Claude Code de mentira: fala o mesmo formato, segue um roteiro e nunca usa a rede.
+// O teste põe o roteiro no lugar de SCRIPT. O que ele viu fica em `sessions/seen`, na pasta da execução.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+
+const SCRIPT = {};
+const CONFIG = process.env.HOME + '/.claude';
+const args = process.argv.slice(2);
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+
+if (args[0] === '--version') {
+  console.log(`${SCRIPT.version ?? '2.1.358'} (Claude Code)`);
+  process.exit(0);
+}
+if (args[0] === 'auth') {
+  const loggedIn = fs.existsSync(CONFIG + '/.credentials.json');
+  console.log(JSON.stringify({ loggedIn, authMethod: loggedIn ? SCRIPT.auth ?? 'claude.ai' : 'none' }));
+  process.exit(loggedIn ? 0 : 1);
+}
+
+const prompt = fs.readFileSync(0, 'utf8');
+const model = option('--model');
+const tools = option('--tools').split(',').filter((name) => name !== '');
+const role = tools.length === 0 ? 'probe' : tools.includes('Edit') ? 'implementer' : 'planner';
+const session = option('--resume') ?? option('--session-id') ?? 'nenhuma';
+
+const seen = CONFIG + '/projects/seen';
+fs.mkdirSync(seen, { recursive: true });
+const count = fs.readdirSync(seen).filter((name) => name.startsWith(role + '-')).length + 1;
+const name = `${role}-${String(count).padStart(3, '0')}.json`;
+fs.writeFileSync(seen + '/.new', JSON.stringify({ args, prompt, env: process.env }));
+fs.renameSync(seen + '/.new', seen + '/' + name);
+
+// A conversa guarda o gasto só quando o programa sai por conta própria, como no de verdade.
+const file = `${CONFIG}/projects/-work/${session}.jsonl`;
+const spent = option('--resume') && fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0;
+fs.mkdirSync(CONFIG + '/projects/-work', { recursive: true });
+if (!fs.existsSync(file)) fs.writeFileSync(file, '0');
+
+const say = (event) => fs.writeSync(1, JSON.stringify(event) + '\n');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let usd = 0;
+const spend = (value) => (usd += value);
+const end = (event) => {
+  fs.writeFileSync(file, String(spent + usd));
+  say({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: spent + usd, modelUsage: { [model]: {} }, ...event });
+};
+const answer = (verdict, extra = {}) => end({ structured_output: { verdict, summary: '', ...extra } });
+const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano', files: ['src/color.ts'], steps: ['trocar a cor'], avoid: ['o tema claro'], ...extra } });
+
+const servers = Object.keys(JSON.parse(option('--mcp-config') ?? '{"mcpServers":{}}').mcpServers);
+const init = (extra = {}) => say({
+  type: 'system', subtype: 'init', model, apiKeySource: 'none',
+  tools: [...tools, ...(role === 'probe' ? [] : ['StructuredOutput']), ...(servers.length > 0 ? ['mcp__ovenbird__run'] : [])],
+  mcp_servers: servers.map((name) => ({ name, status: 'connected' })), ...extra,
+});
+const speak = (text, as = model) => say({ type: 'assistant', message: { model: as, content: [{ type: 'text', text }] } });
+
+/** Usa a ferramenta de comando como o programa de verdade: pelo servidor que veio em --mcp-config. */
+async function run(command) {
+  const server = JSON.parse(option('--mcp-config')).mcpServers.ovenbird;
+  const relay = spawn(server.command, server.args, { stdio: ['pipe', 'pipe', 'inherit'] });
+  let text = '';
+  const waiting = new Map();
+  relay.stdout.setEncoding('utf8').on('data', (chunk) => {
+    const lines = (text + chunk).split('\n');
+    text = lines.pop();
+    for (const line of lines) {
+      const { id, result } = JSON.parse(line);
+      waiting.get(id)?.(result);
+    }
+  });
+  const ask = (id, method, params) => new Promise((resolve) => {
+    waiting.set(id, resolve);
+    relay.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  });
+  await ask(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '0' } });
+  relay.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+  const result = await ask(2, 'tools/call', { name: 'run', arguments: { command } });
+  relay.stdin.end();
+  return result.content[0].text;
+}
+
+const BODIES = SCRIPT[role] ?? (role === 'probe' ? [`end({ result: 'OK' });`] : []);
+const body = BODIES[Math.min(count, BODIES.length) - 1];
+if (body === undefined) {
+  console.error(`o teste não disse o que o ${role} faz na vez ${count}`);
+  process.exit(3);
+}
+if (!body.startsWith('// sem init')) init();
+const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, init, speak, run, spawn, option };
+await new (Object.getPrototypeOf(async () => {}).constructor)(...Object.keys(helpers), body)(...Object.values(helpers));
