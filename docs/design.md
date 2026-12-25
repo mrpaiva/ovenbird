@@ -434,7 +434,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 | Situação | O que acontece | Resposta |
 |---|---|---|
 | Sem login, modelo inexistente, pouco disco ou isolamento quebrado | descoberto antes do primeiro passo pago | erro com o que falta |
-| Modelo forte encontra dúvida de produto | pergunta à pessoa, sem escolher por ela | `product_question` |
+| Modelo forte encontra dúvida de produto | pergunta à pessoa, com o motivo e o que já tentou; o que é pequeno e reversível, decide e registra | `product_question` |
 | Executor trava ou termina sem alterar nada | volta ao modelo forte, que revisa o plano; conta como tentativa | `blocked` ou `no_change` |
 | Prova falha | o forte recebe a falha e o que foi mudado, e revisa o plano | nova tentativa do barato |
 | Limite de custo ou de tempo atingido | para e mostra até onde chegou | `waiting` |
@@ -442,14 +442,14 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 
 **Contrato**
 
-O condutor entrega ao agente o papel, o ticket congelado, a última falha e a worktree. Recebe de volta um veredito e um resumo. O programa do agente fala com o modelo e guarda o login; os comandos do projeto rodam à parte, isolados e sem rede. O rascunho já separa os dois assim no Linux. Cada programa de agente tem um adaptador que cumpre esse contrato, e o primeiro é o Claude Code já logado na máquina, com o resto da pasta pessoal dele coberto. Um script do fluxo que roda código escrito pelo agente entra na mesma caixa sem rede (`isolated`).
+O condutor entrega ao agente o papel, o ticket congelado, a última falha e a worktree. Recebe de volta um veredito, um resumo, as decisões pequenas que ele tomou e, quando para, o motivo e o que já tentou. O programa do agente fala com o modelo e guarda o login; os comandos do projeto rodam à parte, isolados e sem rede. O rascunho já separa os dois assim no Linux. Cada programa de agente tem um adaptador que cumpre esse contrato, e o primeiro é o Claude Code já logado na máquina, com o resto da pasta pessoal dele coberto. Um script do fluxo que roda código escrito pelo agente entra na mesma caixa sem rede (`isolated`).
 
 **Dados**
 
 | Campo ou restrição | O que significa |
 |---|---|
 | `RuntimePlan.roles` | programa, modelo e esforço de cada papel: planejador, testador, implementador e revisor |
-| `Plan` | arquivos a mudar, passos na ordem e o que não mexer; cada revisão guarda a anterior e o motivo |
+| `Plan` | arquivos a mudar, passos na ordem, o que não mexer e que solução pronta foi procurada; cada revisão guarda a anterior e o motivo |
 | `RuntimePlan.limits` | custo e tempo de agente máximos por ticket; ao chegar neles a `Run` espera, e `resume` libera mais um igual |
 | `Project.protected` | arquivos que o agente não pode mudar, como configuração de testes e de CI |
 | `Project.review` | liga ou desliga a revisão |

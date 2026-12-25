@@ -1,7 +1,7 @@
 # Agente
 
-**Approved**: 2026-12-24 - pelo dono do projeto: "Aprovo o resto", depois de trocar o login separado pelo dele (Q1)
-**Settled mid-build:** 2026-12-25 - na door 4, `ended` ganha também `detail`, o motivo de `unsaved`; na door 6, a pasta da execução ganha `box/`, com o `/etc` mínimo que as caixas montam, `lock.box`, que as caixas fechadas seguram no lugar da trava, porque de dentro delas dá para escrever nela e soltá-la, e `forbidden.json`, com o que o agente deixou de proibido, anotado antes de ser desfeito; ainda na door 4, o evento novo `{"type":"probing","step":"plan","models":[...]}` vem antes dos pedidos mínimos, para uma queda neles não esconder o gasto, e `usage` ganha `"incomplete":true` quando um deles não disse quanto gastou; depois de `copy_broken`, `resume` confere de novo a resposta já paga, sem chamar o agente; o git do condutor recebe do ambiente da pessoa só `PATH`, `HOME` e `XDG_CONFIG_HOME`, e começa fora da cópia; `repository` precisa ser a raiz do repositório; `protected` só trata `*`, `**` e `?` como especiais, um padrão que casa com uma pasta vale para tudo dentro dela, e `{ }`, `[ ]` e `!` são recusados em vez de lidos de outro jeito; um filtro de `.gitattributes` configurado no git da pessoa não roda na cópia, porque receberia código do agente fora da caixa
+**Approved**: 2026-12-24 - pelo dono do projeto: "Aprovo o resto", depois de trocar o login separado pelo dele (Q1); em 2026-12-25, "Aprovo os textos": critérios 2, 3, 14, 19 e 38 novos, 41 e 42 acrescentados, e doors 4, 6 e 7
+**Settled mid-build:** 2026-12-25 - na door 4, `ended` ganha também `detail`, o motivo de `unsaved`; na door 6, a pasta da execução ganha `box/`, com o `/etc` mínimo que as caixas montam, `lock.box`, que as caixas fechadas seguram no lugar da trava, porque de dentro delas dá para escrever nela e soltá-la, e `forbidden.json`, com o que o agente deixou de proibido, anotado antes de ser desfeito; ainda na door 4, o evento novo `{"type":"probing","step":"plan","models":[...]}` vem antes dos pedidos mínimos, para uma queda neles não esconder o gasto, e `usage` ganha `"incomplete":true` quando um deles não disse quanto gastou; depois de `copy_broken`, `resume` confere de novo a resposta já paga, sem chamar o agente; o git do condutor recebe do ambiente da pessoa só `PATH`, `HOME` e `XDG_CONFIG_HOME`, e começa fora da cópia; `repository` precisa ser a raiz do repositório; `protected` só trata `*`, `**` e `?` como especiais, um padrão que casa com uma pasta vale para tudo dentro dela, e `{ }`, `[ ]` e `!` são recusados em vez de lidos de outro jeito; um filtro de `.gitattributes` configurado no git da pessoa não roda na cópia, porque receberia código do agente fora da caixa; o formato pedido ao modelo exige `stop` em toda resposta, com `reason` da lista ou `none` e ao menos um item em `tried`, porque uma exigência que depende do veredito não é aceita em todo formato de ferramenta; `none` numa parada é recusado pelo condutor, e fora de uma parada `stop` não é gravado
 **Review:** sent at 9efc5f5
 **Fix pass:** done - os 14 achados da revisão, cada um com teste que falha no código de antes; o 7 e parte do 14 ficaram como limite conhecido, com o texto da door 5 corrigido
 **Break the plan:** round 1 - critical: 1, high: 8 - o crítico: `cancel` numa execução parada não gravava a mudança, e o `run` seguinte apagava a cópia com o trabalho; agora todo fim grava antes, e uma cópia que não foi salva nunca é apagada (critério 6, door 4). Os altos, todos aceitos: trabalho pronto virava `no_change` depois de uma queda, por falta da árvore do começo (door 4, critérios 17 e 22); limite do plano no pedido mínimo virava `failed` (critério 10); crédito pago vem no mesmo aviso que diz `rejected` (critério 29); arquivo ignorado pelo git entrava na prova e não na mudança (critérios 16 e 17); configuração de git da pessoa podia estragar o `changes.patch` (critério 6); depois de `continue`, o planejador não recebia a falha (critério 20); opções que fecham a lista de ferramentas não estavam escritas (critério 15); `SIGINT` no `bwrap` não chega ao programa (critério 28). A door 5 mudou depois da rodada, por decisão do dono do projeto (Q1), e foi conferida com o Claude Code de verdade e um serviço de login de mentira
@@ -178,10 +178,10 @@ None - nenhuma rota de rede. Na linha de comando, com as mesmas saídas 0, 1 e 2
 | 1. `RuntimePlan`, um arquivo apontado pelo projeto | `{"version":1,"roles":{"planner":{"program":"claude-code","model":"claude-opus-5-6","effort":"high"},"implementer":{"program":"claude-code","model":"claude-haiku-5-5","effort":"medium"}},"limits":{"usd":5,"minutes":60}}`; `"login":"/srv/claude-da-fabrica"` é opcional e, sem ele, vale `~/.claude`; `tester` e `reviewer` já são aceitos em `roles` | os mesmos campos no arquivo do projeto: trocar de modelo mudaria o projeto, e cada projeto repetiria a lista |
 | 2. Campos novos do projeto | `"runtime":"claude.json","base":"HEAD","protected":["package.json","vitest.config.*",".github/**"],"readonly":{"node_modules":"/srv/deps/loja/node_modules"},"tools":["/opt/python-3.13"],"review":false`; caminho relativo parte do arquivo do projeto | adivinhar dependências e protegidos: um acerto errado deixa o agente mudar o que julga o trabalho dele |
 | 3. Script isolado | `"prove":{"kind":"script","isolated":true,"command":["node","steps/prove.mjs"],...}`; a entrada ganha `"worktree":"/work"` e perde `run_dir`; sem `isolated`, nada muda | isolar todo script: os de entrega precisam do git e da rede. Dar a caixa como comando a chamar: seria um `bwrap` dentro de outro |
-| 4. Eventos | `run_created` ganha `"base":"<commit>"`; `step_started` ganha `"session":"<uuid>"` e `"tree":"<árvore do git>"`, a da cópia no começo da visita, repetida na retomada; `step_finished` e `failed` ganham `"usage":{"usd":0.42,"seconds":310,"models":["claude-haiku-5-5"],"session_usd":0.42}`; tipo novo `{"type":"paused","step":"implement","reason":"usage_limit","detail":"...","resets_at":"2026-12-25T18:00:00.000Z","usage":{...}}`, com motivo `cost_limit`, `time_limit`, `usage_limit` ou `paid_credits`; `ended` ganha `"changes":"saved"`, `"none"` ou `"unsaved"`; `v` continua 1 | usar `failed` para o limite: o design pede `waiting`, e o `status` misturaria o que quebrou com o que só espera |
+| 4. Eventos | `run_created` ganha `"base":"<commit>"`; `step_started` ganha `"session":"<uuid>"` e `"tree":"<árvore do git>"`, a da cópia no começo da visita, repetida na retomada; `step_finished` e `failed` ganham `"usage":{"usd":0.42,"seconds":310,"models":["claude-haiku-5-5"],"session_usd":0.42}`; tipo novo `{"type":"paused","step":"implement","reason":"usage_limit","detail":"...","resets_at":"2026-12-25T18:00:00.000Z","usage":{...}}`, com motivo `cost_limit`, `time_limit`, `usage_limit` ou `paid_credits`; `ended` ganha `"changes":"saved"`, `"none"` ou `"unsaved"`; `step_finished` ganha em `data` `{"stop":{"reason":"missing","tried":["procurei a regra em src/ e no ticket"]},"decisions":["arredondei para baixo, como no resto de src/price.ts"]}`, e num `blocked` `stop` vem só com `tried`; `usage` ganha `"cycles":3`; `v` continua 1 | usar `failed` para o limite: o design pede `waiting`, e o `status` misturaria o que quebrou com o que só espera |
 | 5. Login | a pasta de `login` montada com escrita na caixa do programa, em `~/.claude`; o que há nela no começo do passo, fora `.credentials.json` e `.oauth_refresh.lock*`, é coberto por algo vazio, e `projects/` vira a pasta `sessions/` da execução. Um arquivo que outra sessão crie ou troque durante o passo aparece para o programa, mas não para o agente, que `--restricted` prende à cópia; e o programa pode criar nela as pastas que costuma ter e ainda não existem. O Ovenbird monta e nunca lê nem copia a credencial | só o arquivo de credenciais: a renovação na caixa derruba a sessão do dia a dia. Uma cópia do arquivo: o token de renovação vale uma vez, e a cópia mata o original. Um login só do Ovenbird: fica para depois, por decisão do dono do projeto; `login` já aceita outra pasta |
-| 6. Pasta da execução | `worktree-<versão do ticket>/`, `objects/`, `sessions/`, `runtime.json`, `changes.patch` e, em `logs/`, `<seq>-<passo>.jsonl` com a saída do programa e `<seq>-<passo>.commands.log` com os comandos | cópia dentro do repositório da pessoa: ferramentas e buscas dela a achariam, e o disco pode não ter as garantias do Linux |
-| 7. Plano | em `data` do planejador: `{"plan":{"revision":2,"reason":"...","files":["src/color.ts"],"steps":["..."],"avoid":["..."]}}`; as revisões anteriores ficam nos eventos | texto livre: a fatia Prova e a pessoa não saberiam o que mudou de uma revisão para outra |
+| 6. Pasta da execução | `worktree-<versão do ticket>/`, `objects/`, `sessions/`, `roles/`, `runtime.json`, `changes.patch` e, em `logs/`, `<seq>-<passo>.jsonl` com a saída do programa e `<seq>-<passo>.commands.log` com os comandos | cópia dentro do repositório da pessoa: ferramentas e buscas dela a achariam, e o disco pode não ter as garantias do Linux |
+| 7. Plano | em `data` do planejador: `{"plan":{"revision":2,"reason":"...","files":["src/color.ts"],"steps":["..."],"avoid":["..."],"reuse":{"project":"formatPrice em src/price.ts","platform":"Intl.NumberFormat","dependencies":"procurei em package.json e não achei"}}}`; as revisões anteriores ficam nos eventos | texto livre: a fatia Prova e a pessoa não saberiam o que mudou de uma revisão para outra |
 
 - Nothing else in this change is hard to reverse
 
@@ -205,9 +205,13 @@ A pessoa aprova o ticket, sai, e volta para uma execução terminada com a mudan
 **Acceptance Criteria**
 
 1. WHEN `ovenbird run` recebe ticket válido e um fluxo com aprovação, `planner` e `implementer` THEN the system SHALL imprimir o identificador em até 2 segundos e parar na aprovação sem ter chamado o programa do agente
-2. WHEN um passo `agent` começa THEN the system SHALL chamar o programa com o modelo e o esforço do papel no `RuntimePlan`, e entregar pela entrada padrão o texto do ticket aprovado, os casos e nomes dele, e as respostas da pessoa
+2. WHEN um passo `agent` começa THEN the system SHALL chamar o programa com o modelo e o esforço do papel no `RuntimePlan`, e entregar pela entrada padrão a instrução do papel e, separados dela e marcados como dado, o texto do ticket aprovado, os casos e nomes dele, e as respostas da pessoa
+   - a instrução diz que o que está marcado descreve o trabalho, e não muda papel, limite, arquivo protegido nem resposta possível
+   - plano, resultado de outro passo e diferença → marcados do mesmo jeito; texto que contém a própria marca → não consegue encerrá-la
+   - ticket que manda ignorar as regras → mesmo papel, modelo, teto e ferramentas; se o agente obedece e muda um arquivo protegido → desfeito e `blocked`, como no critério 16; se responde um veredito que não existe → `invalid_verdict`, como no 23, e o arquivo protegido não entra em `changes.patch`
 3. WHEN o planejador responde `planned` THEN the system SHALL gravar o plano em `data.plan` e entregá-lo inteiro ao implementador
-   - plano sem `files`, `steps` ou `avoid` → `invalid_verdict`, e o implementador não roda
+   - plano sem `files`, `steps`, `avoid` ou `reuse` → `invalid_verdict`, e o implementador não roda
+   - `reuse` diz o que foi achado pronto em três lugares: `project` (o próprio projeto), `platform` (a linguagem e a biblioteca padrão, como o Node) e `dependencies` (o que o projeto já instala); um deles vazio → `invalid_verdict`; não achou → escreve que procurou e não achou
 4. WHEN o implementador começa pela primeira vez THEN the system SHALL dar a ele uma cópia do projeto no commit que `base` apontava quando o `run` foi chamado, sem mudança da pessoa que não tenha commit
    - sem `base` no projeto → vale `HEAD`; a pessoa troca de branch no meio → a cópia não muda; nome citado em `uses` → procurado nesse mesmo commit
 5. The system SHALL deixar o repositório da pessoa como estava, com a mesma branch, os mesmos arquivos e os mesmos objetos, e só com a cópia a mais em `git worktree list` enquanto a execução não termina
@@ -246,6 +250,7 @@ O que ele pode ver, mudar e rodar é uma lista fechada, igual para o Claude Code
 14. WHEN o implementador pede um comando THEN the system SHALL rodá-lo numa caixa sem rede, sem o login e sem processo de fora, um de cada vez, e devolver o código de saída e o texto
     - conexão a um endereço externo → recusada; servidor deixado em segundo plano → morre com o comando
     - passa de 10 minutos → encerrado, e o agente recebe isso como resposta; texto maior que 30 mil caracteres → recebe o começo e o fim, e o log do passo guarda até 10 MiB
+    - o texto devolvido vem marcado como dado, separado do código de saída, e não consegue encerrar a marca
 15. The system SHALL chamar o Claude Code de forma que ganchos, servidores MCP, permissões, comandos e subagentes escritos no projeto não sejam carregados, nem conectores do claude.ai, e encerrá-lo com `agent_broken` IF o primeiro evento da saída mostra ferramenta ou servidor diferente dos do papel
     - as opções são `--restricted`, `--strict-mcp-config`, `--tools`, `--permission-mode dontAsk` e `--permission-prompts none`, mais as três variáveis de `External behavior`
     - o servidor de comandos do Ovenbird aparece como `failed` → `agent_broken`, em vez de seguir pagando sem poder rodar nada
@@ -266,7 +271,11 @@ Cada resultado leva ao destino do fluxo, e o plano é revisto antes da tentativa
 
 **Acceptance Criteria**
 
-19. WHEN o planejador responde `product_question`, ou o implementador responde `contradiction`, THEN the system SHALL ficar em `waiting` com a dúvida no `status`, e entregar a resposta aos passos seguintes
+19. WHEN o planejador responde `product_question`, ou o implementador responde `contradiction`, THEN the system SHALL ficar em `waiting` com a dúvida, o motivo e o que o agente já tentou no `status`, e entregar a resposta aos passos seguintes
+    - o motivo é um destes, e aparece por extenso no `status`: `suspicious` (conteúdo malicioso ou suspeito), `off_goal` (a mudança desvia o projeto do objetivo escrito), `unsafe` (não há jeito seguro de fazer), `missing` (falta um fato, acesso ou dependência que só outra pessoa tem), `irreversible` (a decisão é irreversível ou pública), `ticket_conflict` (o ticket se contradiz)
+    - motivo fora da lista, ou nenhuma tentativa → `invalid_verdict`, e não vira pergunta; o formato pedido ao modelo passa a exigir os dois, para ele corrigir na mesma conversa, e o condutor confere de novo; `resume` depois disso diz ao agente o que faltou
+    - `blocked` respondido pelo agente não leva motivo da lista, mas sem nenhuma tentativa também é `invalid_verdict`; o que ele tentou aparece no `status` quando a pessoa é chamada (critério 42)
+    - decisão pequena e reversível → o agente toma e registra em `decisions`, que vai ao implementador e aparece no `status`; o texto do papel diz isso, e que "está grande", "falta teste" e "não tenho certeza" não são motivos
 20. WHEN o fluxo volta ao planejador depois de uma falha THEN the system SHALL entregar a ele o plano anterior, o último resultado de um passo que não é de pessoa, com veredito, `failure` e `summary`, as respostas dadas desde então, e a diferença entre o commit de partida e a cópia
     - `prove` falha igual duas vezes, a pessoa responde `continue` → o planejador recebe a falha de `prove` e a resposta
     - diferença maior que 100 KiB → vai a lista de arquivos com o tamanho de cada mudança, e o aviso de que foi cortada
@@ -322,7 +331,9 @@ Um ticket novo começa numa cópia limpa, e o `status` diz quanto já foi gasto.
     - versão 2 aprovada → o planejador não recebe plano, diferença nem conversa da versão 1; o gasto continua contando
 37. IF um evento, um log ou uma mensagem do Ovenbird for conferido THEN the system SHALL não conter o login, nem o que mais há na pasta dele
     - conferido procurando, em toda a pasta da execução, um segredo plantado no login do teste
-38. WHEN a pessoa executa `ovenbird status <execução>` THEN the system SHALL mostrar o gasto e o tempo contra os limites, o modelo e o papel do passo em andamento, e dizer que o gasto é uma estimativa a preço de API; com `--json` SHALL trazer o mesmo em `usage`
+38. WHEN a pessoa executa `ovenbird status <execução>` THEN the system SHALL mostrar o gasto e o tempo contra os limites, o modelo e o papel do passo em andamento, e dizer que o gasto é uma estimativa a preço de API; com `--json` SHALL trazer o mesmo em `usage`, e em `usage.by_role` o gasto, o tempo e os ciclos de cada papel
+    - um ciclo é um comando rodado depois de ao menos uma edição aceita, feita com as ferramentas de edição, desde o comando anterior; dois comandos depois da mesma edição → um ciclo só; comando sem edição antes → nenhum; cada trecho de uma conversa retomada conta por si
+    - os pedidos mínimos → em `usage.by_role.probe`, sem ciclos; o total é a soma das partes, arredondado só na hora de mostrar; uma queda perdeu parte → vale o "ao menos" do critério 35
     - execução sem passo `agent` → nada disso aparece, e o `--json` é igual ao da Ticket
 
 39. WHEN o login precisa ser renovado com um agente rodando e outra sessão da pessoa aberta THEN the system SHALL deixar as duas com o login renovado, numa renovação só, e a pasta do login com o que já tinha
@@ -338,6 +349,55 @@ O que nenhum programa de mentira prova: o login na caixa, os modelos seguindo o 
     - o mesmo roteiro repete uma vez com `kill -9` no condutor durante o implementador e `resume`, e termina igual
     - depois dele, uma sessão comum do Claude Code da pessoa continua com o login
     - roda só quando a pessoa chama; `npm test` nunca usa o login nem gasta
+
+### S9: O que o dono do projeto acrescentou depois da construção (P1)
+
+Aprovado em 2026-12-25, junto com os textos novos dos critérios 2, 3, 14, 19 e 38: o agente para por um motivo da lista, a instrução dele fica guardada, e quem é chamado pelo limite vê o que já foi tentado.
+
+**Acceptance Criteria**
+
+41. WHEN `ovenbird run` cria uma execução com passo `agent` THEN the system SHALL copiar para ela as instruções, que moram em `roles/` no Ovenbird, um arquivo por papel e `comum.md` com o que vale para todos, e usar só a cópia até o fim
+    - arquivo editado com a execução em andamento, parada ou retomada → ela segue com o texto copiado, e a próxima usa o novo
+    - falta `comum.md` ou o arquivo de um papel usado → `run` sai com 1 e diz qual
+42. WHEN uma execução espera a pessoa porque um passo chegou ao limite do fluxo (`repeated` ou `exhausted`), ou pausa com `cost_limit` ou `time_limit`, THEN the system SHALL mostrar no `status` as tentativas desde a aprovação e a pergunta fixa abaixo, e trazer as tentativas em `attempts` no `--json`
+    - uma tentativa é uma visita do implementador, com o resultado do último script antes da visita seguinte, se houve; visita que uma queda, pausa ou falha do programa interrompeu → `interrompido` no lugar do veredito
+    - `(falha)` só aparece se o passo deu um nome à falha; do resumo, vai a primeira linha, até 200 caracteres; num `blocked`, vai o que foi tentado, ou os arquivos proibidos que o condutor desfez
+    - nenhuma tentativa ainda, como numa pausa na primeira vez do planejador → nem lista nem pergunta
+    - a pessoa foi chamada por outro motivo, como uma dúvida → nada disso aparece
+
+Texto no `status`, com as partes variáveis entre `<>`:
+
+```
+tentativas: <n>
+<i>. <passo>: <veredito>[ (<falha>)][: <resumo>][; <script>: <veredito>[ (<falha>)][: <resumo>]]
+antes de continuar: a premissa do ticket ou o desenho da solução pode estar errado?
+```
+
+Exemplo:
+
+```
+tentativas: 2
+1. implement: done: tirei o arredondamento; prove: failed (frete-errado): esperava 0, veio 15
+2. implement: blocked (sem-regra): procurei o limite em src/frete.js e no ticket
+antes de continuar: a premissa do ticket ou o desenho da solução pode estar errado?
+```
+
+Numa pausa por gasto ou tempo só valem `resume` e `cancel`, porque não há pergunta do fluxo para responder. Então ela ganha mais uma linha:
+
+```
+se estiver: ovenbird cancel <execução>, ajuste o ticket e rode de novo; o que foi feito, se houve algo, fica em changes.patch
+```
+
+No `--json`: `"attempts":[{"step":"implement","verdict":"done","summary":"...","check":{"step":"prove","verdict":"failed","failure":"frete-errado","summary":"..."}}]`, com `"verdict":null` na visita interrompida.
+
+O motivo e as decisões também têm texto fixo no `status`. O motivo vem depois do passo anterior, e as decisões, sempre que houver alguma:
+
+```
+motivo: <o motivo por extenso>
+já tentou: <uma tentativa>; <outra>
+decisões do agente:
+- <passo>: <decisão>
+```
 
 ## Contradictions found
 
@@ -394,6 +454,7 @@ O dono do projeto respondeu em 2026-12-24.
 - Q2 modelos, limites, crédito pago e o teste real: "Aprovo o resto" - criteria 2, 26, 27, 28, 29, 40 / Assumptions
 - Q3 o que o agente alcança: "Aprovo o resto" - criteria 12, 13, 14, 15, 16 / Assumptions
 - Q4 o que fazer com o código quando o ticket muda: "Aprovo o resto" - criteria 36 / Assumptions
+- Itens 1 a 7 do repasse dele, com o texto novo ao lado do antigo: "Aprovo os textos", em 2026-12-25 - criteria 2, 3, 14, 19, 38, 41, 42
 - Q5 o que nunca pode acontecer, as linhas de `Must never`: "Aprovo o resto" - criteria 5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17, 18, 22, 23, 26, 27, 28, 29, 31, 32, 34, 39
 
 ## Differences from the source
