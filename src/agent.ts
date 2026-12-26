@@ -216,9 +216,7 @@ function brief(work: AgentWork, state: RunState, worker: Worker, step: string, t
   }
   if (worker === 'reviewer') return { diff: describeDiff(copy!, tree!), proof: describeProof(proof!.proof), results: describeResults(proof!) };
   // O que a prova mostrou no código antigo, quem planeja não precisa resolver.
-  // Só o condutor grava um `review` de verdade: um script da pessoa pode devolver um campo com esse nome.
-  const last = lastWork === undefined ? undefined : own(flow.steps, lastWork.result.step);
-  const review = last?.kind === 'agent' && last.role === 'reviewer' ? (lastWork!.result.data as { review?: ReviewResult }).review : undefined;
+  const review = lastWork !== undefined && isReview(flow, lastWork.result.step) ? (lastWork.result.data as { review?: ReviewResult }).review : undefined;
   const useful = lastWork !== undefined && lastWork.result.step !== proveStep(flow, 'old') ? lastWork : undefined;
   return {
     found: approved.found, protects: project.protected ?? [], decisions,
@@ -269,10 +267,16 @@ async function recheck(work: AgentWork, state: RunState, { step, visit, interrup
   return 'stopped';
 }
 
+/** Só o condutor grava um `review` de verdade: um script da pessoa pode devolver um campo com esse nome. */
+function isReview(flow: Flow, name: string): boolean {
+  const step = own(flow.steps, name);
+  return step?.kind === 'agent' && step.role === 'reviewer';
+}
+
 /** Os arquivos de uma revisão, como o evento dela os gravou. */
-function fileList({ journal }: AgentWork, number: number): Record<string, string> {
+function fileList({ journal, flow }: AgentWork, number: number): Record<string, string> {
   for (const event of journal.events) {
-    const review = event.type === 'step_finished' ? (event.data as { review?: ReviewResult } | undefined)?.review : undefined;
+    const review = event.type === 'step_finished' && isReview(flow, event.step) ? (event.data as { review?: ReviewResult } | undefined)?.review : undefined;
     if (review?.number === number) return review.files ?? {};
   }
   return {};
@@ -457,9 +461,12 @@ async function conclude(
 ): Promise<Usage | undefined> {
   const { run, journal, copy, approved, project } = work;
   let checked: AgentOutcome & { kind: 'verdict' } = answered;
-  let kept: { proof?: Proof; review?: ReviewResult } = {};
+  let kept: { proof?: Proof; review?: ReviewResult; changed?: true } = {};
   try {
-    if (worker === 'implementer') checked = onCopy(() => inspect(copy!, run.forbidden, session, answered, tree));
+    if (worker === 'implementer') {
+      checked = onCopy(() => inspect(copy!, run.forbidden, session, answered, tree));
+      if (copy!.proves && onCopy(() => snapshot(copy!)) !== tree) kept = { changed: true };
+    }
     if (answered.cases !== undefined) kept = { proof: onCopy(() => keepProof(run, state, answered.cases!, approved, project)) };
     if (answered.review !== undefined) {
       const { review, ...judged } = await checkFindings(work, state, answered.review, tree, seq);

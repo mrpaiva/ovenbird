@@ -268,13 +268,13 @@ function checkProof(start: unknown, given: Fields): string[] {
   for (const name of implementers) {
     if (without(isProven, [name]).has('delivered')) errors.push(`passo ${oneLine(name)}: chega a delivered sem passar de novo por passed de ${oneLine(after)} nem por ${ACCEPT}`);
   }
-  // Com o defeito ainda no código, uma revisão nunca responde `clean`: esse caminho não existe.
-  const isAnswered: Edge = (name, step, verdict) => isProven(name, step, verdict) || step.kind === 'person' || (reviewers.includes(name) && verdict === 'clean');
+  // A prova não viu o defeito, e passaria de novo com ele no código: só outra revisão, ou uma pessoa, encerra o assunto.
+  const isAnswered: Edge = (name, step) => step.kind === 'person' || reviewers.includes(name);
   for (const name of reviewers) {
     for (const verdict of ['defect', 'repeated', 'exhausted']) {
       const target = own(nextOf(name), verdict);
       if (typeof target !== 'string' || (target !== 'delivered' && !without(isAnswered, [target]).has('delivered'))) continue;
-      errors.push(`passo ${oneLine(name)}: next.${verdict} chega a delivered sem a resposta de uma pessoa, e só ela entrega com um defeito confirmado`);
+      errors.push(`passo ${oneLine(name)}: next.${verdict} chega a delivered sem outra revisão nem a resposta de uma pessoa, e o defeito confirmado seria entregue`);
     }
   }
   if (asking === undefined) return errors;

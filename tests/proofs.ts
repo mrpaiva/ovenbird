@@ -63,10 +63,10 @@ export const PROOF_RUNTIME = { ...RUNTIME, roles: { ...RUNTIME.roles, tester: ro
 
 /** Um projeto com um defeito de frete e um fluxo que prova. Por padrão, tudo dá certo de primeira e não há revisor. */
 export class ProofWorld extends AgentWorld {
-  constructor(t: TestContext, { script = {}, steps = proofSteps(), project = {}, files = {}, runtime = PROOF_RUNTIME }: Options = {}, text = freight()) {
+  constructor(t: TestContext, { script = {}, steps = proofSteps(), project = {}, files = {}, runtime = PROOF_RUNTIME, scripts = {} }: Options = {}, text = freight()) {
     super(t, {
       script: { tester: [proof()], planner: ['plan();', `plan({ reason: 'a prova falhou' });`], implementer: [done()], reviewer: [review()], ...script },
-      steps, runtime, files: { 'src/total.mjs': SOURCE, ...files }, project: { checks: [], review: false, ...project },
+      steps, runtime, scripts, files: { 'src/total.mjs': SOURCE, ...files }, project: { checks: [], review: false, ...project },
     });
     fs.writeFileSync(this.path('ticket.md'), text);
   }

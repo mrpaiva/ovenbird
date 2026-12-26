@@ -7,6 +7,7 @@ export type Report = Map<string, TestOutcome[]>;
 
 /** O Node conta no fim do relatório uma falha que ele não põe em nenhum `testcase`: a de um teste que tem outros dentro. */
 const UNNAMED = '(falha que o relatório conta e não nomeia)';
+const MAX_UNNAMED = 1000;
 
 type Open = { tag: string; name: string };
 type TestCase = { id: string; failed: boolean; skipped: boolean };
@@ -32,7 +33,11 @@ function parse(text: string): Report | undefined {
   let ended = false;
   let at = 0;
   let told = 0;
-  const add = (id: string, outcome: TestOutcome): void => void report.set(id, [...(report.get(id) ?? []), outcome]);
+  const add = (id: string, outcome: TestOutcome): void => {
+    const outcomes = report.get(id);
+    if (outcomes === undefined) report.set(id, [outcome]);
+    else outcomes.push(outcome);
+  };
   const finish = ({ id, failed, skipped }: TestCase): void => add(id, skipped ? 'skipped' : failed ? 'failed' : 'passed');
   while ((at = text.indexOf('<', at)) !== -1) {
     const skip = SKIPPED.find(([start]) => text.startsWith(start, at));
@@ -70,7 +75,9 @@ function parse(text: string): Report | undefined {
     ended = open.length === 0;
   }
   if (!ended) return undefined;
-  for (let unnamed = told - countOf(report, 'failed'); unnamed > 0; unnamed--) add(UNNAMED, 'failed');
+  // O número vem do relatório, que o código do projeto escreve.
+  const unnamed = Math.min(told - countOf(report, 'failed'), MAX_UNNAMED);
+  if (unnamed > 0) report.set(UNNAMED, Array(unnamed).fill('failed'));
   return report;
 }
 
@@ -130,12 +137,14 @@ export function compareReports(before: Report, now: Report): Comparison {
     const [old, current] = [before.get(id) ?? [], now.get(id) ?? []];
     const [oldPassed, oldFailed, passed, failed] = [tally(old, 'passed'), tally(old, 'failed'), tally(current, 'passed'), tally(current, 'failed')];
     const more = Math.max(0, failed - oldFailed);
-    const swapped = id === UNNAMED || current.some((outcome, i) => outcome === 'failed' && old[i] === 'passed');
+    // Com o mesmo nome, só a posição diz quem é quem, e só se nenhum entrou nem saiu.
+    const isSame = id !== UNNAMED && current.length === old.length && current.every((outcome, i) => outcome !== 'failed' || old[i] === 'failed');
     if (more > 0) result.worse.push(id);
-    else if (failed > 0) (swapped ? result.unclear : result.known).push(id);
+    else if (failed > 0) (isSame ? result.known : result.unclear).push(id);
     // Um que passou a falhar já foi dito: só some quem nem passa nem falha mais.
-    if (passed + more < oldPassed) result.missing.push(id);
-    else if (passed + failed < oldPassed + oldFailed) result.dropped.push(id);
+    const isFewer = passed + failed < oldPassed + oldFailed;
+    if (passed + more < oldPassed || (isFewer && oldPassed > 0)) result.missing.push(id);
+    else if (isFewer) result.dropped.push(id);
   }
   return result;
 }

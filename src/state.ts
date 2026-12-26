@@ -378,7 +378,7 @@ function noteWork(flow: Flow, state: RunState, result: Result): void {
   const { decisions = [], stop } = result.data as { decisions?: string[]; stop?: Halt };
   if (role === 'implementer' && attempt !== undefined) {
     attempt.result = result;
-    if (result.verdict !== 'no_change') state.touched = true;
+    if ((result.data as { changed?: true }).changed === true) state.touched = true;
     if (stop !== undefined) attempt.halt = stop;
   }
   if (stop !== undefined) state.lastWork!.halt = stop;

@@ -117,6 +117,14 @@ Um terceiro agente, que não escreveu nem o código nem as correções, conferiu
 - **Média:** o `check` só olhava o destino direto de `defect`; por um script no meio, o defeito ainda era entregue sozinho.
 - **Baixas:** a edição da pessoa num arquivo protegido ainda sumia calada em duas respostas; o programa de um achado podia não chegar ao planejador; a revisão de um código já mudado só dizia isso depois da prova seguinte.
 
+Um quarto agente conferiu essa segunda rodada (c30bbd4) e achou:
+
+- **Alta:** com testes de mesmo nome, somar ou tirar uma linha ainda deixava um consertado esconder um quebrado. Agora só conta como igual o que está na mesma posição, com o mesmo total. O resto vai à pessoa.
+- **Média, defeito novo:** um relatório com muitos testes de mesmo nome, ou com um número enorme de falhas declaradas, prendia o condutor.
+- **Média:** por um script entre a prova e a revisão, um defeito confirmado ainda era entregue sem nova revisão.
+- **Média:** `readonly` escrito com barra no fim escapava da correção anterior.
+- **Baixas:** a recusa de arquivo protegido podia se repetir para sempre se ele não pudesse ser desfeito; o campo `review` de um script ainda atrapalhava um fluxo com prova; o aviso de código mudado aparecia sem mudança.
+
 Todos corrigidos, com testes no mesmo arquivo.
 
 Ficaram como estão:

@@ -80,9 +80,17 @@ test('P22: a comparação conta cada teste de um nome, e olha a posição dele',
     return Object.entries({ worse, missing, known, unclear, dropped }).filter(([, names]) => names.length > 0).map(([list]) => list).join();
   };
   for (const [before, now, expected] of [
-    ['PPF', 'PFF', 'worse'], ['PPF', 'PPF', 'known'], ['PFP', 'PPF', 'unclear'], ['PF', 'PPF', 'known'], ['PP', 'PS', 'missing'], ['PP', 'F', 'worse,missing'], ['PF', 'P', 'dropped'], ['PF', 'PP', ''], ['PF', 'F', 'missing,unclear'],
+    ['PPF', 'PFF', 'worse'], ['PPF', 'PPF', 'known'], ['PFP', 'PPF', 'unclear'], ['PF', 'PPF', 'unclear'], ['PF', 'PFP', 'unclear'], ['SF', 'FP', 'unclear'], ['F', 'PF', 'unclear'], ['F', 'F', 'known'],
+    ['PP', 'PS', 'missing'], ['PP', 'F', 'worse,missing'], ['PF', 'P', 'missing'], ['F', '', 'dropped'], ['FF', 'F', 'unclear,dropped'], ['PF', 'PP', ''], ['PF', 'F', 'missing,unclear'],
   ] as const) assert.equal(say(before, now), expected, `${before} ${now}`);
   assert.equal(say('F', 'F', '(falha que o relatório conta e não nomeia)'), 'unclear');
+});
+
+test('P22: muitos testes com o mesmo nome, e um número qualquer no fim do relatório, não prendem o condutor', () => {
+  const start = performance.now();
+  assert.equal(readJunit(report('<testcase name="a"/>'.repeat(100_000)))!.get('a')!.length, 100_000);
+  assert.equal(readJunit(report('<testcase name="a"/><!-- fail 4000000000 -->'))!.get('(falha que o relatório conta e não nomeia)')!.length, 1000);
+  assert.ok(performance.now() - start < 5000);
 });
 
 for (const [name, before, about] of [
@@ -111,10 +119,12 @@ test('P6: um revisor antes da prova, ou que entrega sozinho com um defeito, é r
   const next = (name: string, more: object): Record<string, object> => ({ [name]: { ...steps[name], next: { ...(steps[name] as { next: object }).next, ...more } } });
   const errors = (extra: Record<string, object>): string[] => checkFlow(flow('approve', proofSteps(extra)));
   assert.deepEqual(errors(next('approve', { approved: 'review' })).filter((error) => error.startsWith('passo review')), ['passo review: é alcançado sem passar por passed de prove nem por accept, e não haveria o que revisar']);
-  const refused = (verdict: string): string[] => [`passo review: next.${verdict} chega a delivered sem a resposta de uma pessoa, e só ela entrega com um defeito confirmado`];
+  const refused = (verdict: string): string[] => [`passo review: next.${verdict} chega a delivered sem outra revisão nem a resposta de uma pessoa, e o defeito confirmado seria entregue`];
   assert.deepEqual(errors(next('review', { defect: 'delivered' })), refused('defect'));
   assert.deepEqual(errors({ ...next('review', { repeated: 'note' }), note: script('note', { done: 'delivered', failed: 'ask_review' }) }), refused('repeated'));
   assert.deepEqual(errors({ ...next('review', { defect: 'replan' }), replan: agent('planner', { planned: 'implement', product_question: 'ask_work', exhausted: 'delivered' }, { max_visits: 1 }) }), refused('defect'));
+  // Uma triagem depois da prova pularia a revisão também na volta, com o defeito no código.
+  assert.deepEqual(errors({ ...next('prove', { passed: 'gate' }), gate: script('gate', { big: 'review', small: 'delivered' }) }), refused('defect'));
 });
 
 test('P35: a revisão de um código que mudou depois diz isso', async (t) => {
@@ -127,6 +137,23 @@ test('P35: a revisão de um código que mudou depois diz isso', async (t) => {
   assert.equal(world.verdicts(id).at(-2), 'prove failed');
   assert.ok(world.lines(id).includes('revisão: 1 defeito confirmado, num código que mudou depois'), world.lines(id).join('\n'));
   assert.equal(world.status(id).reviewer.outdated, true);
+});
+
+test('P35: o implementador só perguntou, sem mexer: a revisão continua sendo deste código', async (t) => {
+  const ask = `answer('contradiction', { summary: 'e agora?', stop: { reason: 'missing', tried: ['x'] } });`;
+  const world = new ProofWorld(t, { project: { review: true }, script: { implementer: [done(), ask], reviewer: [review([[looks('m.frete(-1)'), '0', { criterion: '1', text: 'negativo é cobrado' }]])] } });
+  const { id, status } = await world.through();
+  assertState(status, 'waiting', undefined, 'ask_work');
+  assert.ok(world.lines(id).includes('revisão: 1 defeito confirmado'), world.lines(id).join('\n'));
+});
+
+test('P34: num fluxo com prova, o campo review de um script também não se passa pela revisão', async (t) => {
+  const steps = proofSteps({ prove: { ...proofSteps().prove, next: { ...(proofSteps().prove as { next: object }).next, passed: 'lint' } }, lint: script('lint', { done: 'review', failed: 'ask_work' }) });
+  const lint = `console.log(JSON.stringify({ verdict: 'done', data: { review: { number: 1, files: {}, findings: [] } } }));`;
+  const world = new ProofWorld(t, { project: { review: true }, steps, scripts: { lint }, script: { implementer: [done(), done('export const frete = (total) => (total < 0 || total >= 100 ? 0 : 15);\n')], reviewer: [review([[looks('m.frete(-1)'), '0', { criterion: '1' }]]), review()] } });
+  const { id, status } = await world.through();
+  assertState(status, 'delivered');
+  assert.equal(world.calls(id, 'reviewer').length, 2);
 });
 
 test('P35: o implementador mexeu depois da revisão e parou: a revisão já é de outro código', async (t) => {
@@ -206,6 +233,7 @@ test('P18: um arquivo no lugar da pasta de um readonly é falha do código, e n�
 
 for (const [name, project, implementer] of [
   ['um arquivo no lugar da pasta', { node_modules: 'deps' }, "fs.writeFileSync('node_modules', 'x');"],
+  ['um arquivo no lugar da pasta, escrita com barra no fim,', { 'node_modules/': 'deps' }, "fs.writeFileSync('node_modules', 'x');"],
   ['uma pasta no lugar do arquivo', { 'dados.txt': 'deps/b.txt' }, "fs.mkdirSync('dados.txt'); fs.writeFileSync('dados.txt/a', '');"],
 ] as const) {
   test(`P18: ${name} de um readonly também é falha do código`, async (t) => {

@@ -216,7 +216,7 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
   const next = ticketChanges(flow, step).includes(verdict) ? await nextTicket(run, flow, state, text) : undefined;
   const { lock, journal } = await takeOver(run, state);
   if (isApproval(step) && verdict === APPROVED) checkApprovable(run, flow, state);
-  if (hasProof(flow) && state.copied && next === undefined && step.next[verdict] !== 'cancelled') checkByHand(run, state);
+  if (hasProof(flow) && state.copied && !isApproval(step) && next === undefined && step.next[verdict] !== 'cancelled') checkByHand(run, state);
   const accepted = step.accepts !== undefined && verdict === ACCEPT ? checkAccept(run, flow, state, step) : {};
   // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
   if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
@@ -249,6 +249,7 @@ function checkByHand(run: RunDir, state: RunState): void {
   } catch (error) {
     // Uma cópia que não dá para ler não impede a resposta: quem precisa dela para com o motivo.
     if (!(error instanceof BrokenCopy)) throw error;
+    return;
   }
   if (undone.length > 0) throw new Refused(`isto não pode mudar nesta execução, e foi desfeito na cópia: ${undone.map(oneLine).join(', ')}`, 'confira, e responda de novo');
 }

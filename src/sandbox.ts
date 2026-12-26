@@ -224,7 +224,7 @@ function isPlain(dir: string, file: string): boolean {
 /** O que está no lugar de um `readonly` é do mesmo tipo dele: o `bwrap` não monta uma pasta sobre um arquivo, nem o contrário. */
 function hasPlace(dir: string, inside: string, source: string): boolean {
   if (!isPlain(dir, inside)) return false;
-  const [place, given] = [path.join(dir, inside), source].map((file) => fs.statSync(file, { throwIfNoEntry: false }));
+  const [place, given] = [path.join(dir, inside), source].map((file) => fs.statSync(path.resolve(file), { throwIfNoEntry: false }));
   return place === undefined || given === undefined || place.isDirectory() === given.isDirectory();
 }
 
