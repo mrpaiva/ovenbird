@@ -1,4 +1,4 @@
-import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own, type Terminal } from './flow.ts';
+import { APPROVED, type Flow, isApproval, isTerminal, own, type Terminal } from './flow.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import type { StopReason } from './runtime.ts';
 
@@ -66,7 +66,7 @@ export type ReviewState = 'unreviewed' | 'accepted' | 'defective' | 'refused';
 export type RunState = {
   project: string;
   createdAt: string;
-  /** Algum passo que não é de pessoa já começou, ou fez o pedido mínimo que vem antes dele. */
+  /** Algum passo que não é de pessoa já começou, ou a execução pausou no pedido mínimo, que vem antes dele. */
   worked: boolean;
   /** Toda vez que chamou a pessoa, fora a aprovação do ticket. */
   stops: Stop[];
@@ -94,7 +94,7 @@ export type RunState = {
   attempts: Attempt[];
   /** Um passo chegou ao limite, `repeated` ou `exhausted`, e nenhum agente rodou nem a pessoa respondeu desde então. */
   limited: boolean;
-  /** O dono do limite que levou até aqui. Some quando um passo depois dele escolhe entre mais de uma resposta. */
+  /** O passo dono do último limite que desviou o caminho. Só vale com `limited`. */
   limit?: { step: string; verdict: 'repeated' | 'exhausted' };
   /** O que faltou na última resposta do agente, que foi recusada. */
   rejected?: string;
@@ -191,7 +191,6 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.base !== undefined) state.base = event.base;
       return;
     case 'probing':
-      state.worked = true;
       state.spender = 'probe';
       openUsage(state);
       return;
@@ -223,7 +222,6 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       noteWork(flow, state, result);
       if (roleOf(flow, event.step) === 'planner' && event.verdict === 'planned') state.plan = (result.data as { plan: Plan }).plan;
       const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
-      if (declaredVerdicts(flow.steps[event.step]!).length > 1) delete state.limit;
       if (repeated) state.limit = { step: event.step, verdict: 'repeated' };
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
       state.current = follow(flow, state, target);
@@ -243,7 +241,6 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.lastWork?.answers.push({ step, verdict, text, at });
       finish(state, { step, verdict, summary: text, data: {} });
       grantExtraVisits(flow, state);
-      delete state.limit;
       const target = destination(flow, step, verdict);
       state.current = follow(flow, state, target);
       state.limited = state.current !== target;
@@ -261,6 +258,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       return;
     case 'paused':
       state.stops.push({ reason: event.reason });
+      state.worked = true;
       noteSpoken(state, event.usage);
       addUsage(state, event.usage);
       state.status = 'waiting';
@@ -313,8 +311,8 @@ export function reviewState({ accepted, items }: Review): ReviewState {
   return items.length > 0 ? 'defective' : 'accepted';
 }
 
-function whyAsked({ limit, previous, lastWork }: RunState, asking: string): Stop {
-  if (limit !== undefined) return limit;
+function whyAsked({ limited, limit, previous, lastWork }: RunState, asking: string): Stop {
+  if (limited && limit !== undefined) return limit;
   if (previous === null) return { step: asking, verdict: FLOW_START };
   const reason = lastWork?.result === previous ? lastWork.halt?.reason : undefined;
   return reason === undefined ? { step: previous.step, verdict: previous.verdict } : { reason };

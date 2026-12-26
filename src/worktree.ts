@@ -147,7 +147,7 @@ export function blobAt(repository: string, commit: string, file: string): string
   return readEntry(git(['ls-tree', '-z', commit, '--', `./${file}`], { cwd: repository }), file);
 }
 
-/** O mesmo, num commit com a mudança de uma entrega aplicada. Nada, se ela não toca no arquivo ou não se aplica mais. */
+/** O mesmo, num commit com a mudança de uma entrega aplicada. Nada, se ela não toca no arquivo. */
 export function patchedBlob(repository: string, commit: string, patch: string, file: string): string | undefined {
   let objects: string | undefined;
   try {
@@ -159,9 +159,6 @@ export function patchedBlob(repository: string, commit: string, patch: string, f
     const tree = git(['write-tree'], { copy }).trim();
     const after = readEntry(git(['ls-tree', '-z', tree, '--', `./${file}`], { copy }), file);
     return after === blobAt(repository, commit, file) ? undefined : after;
-  } catch (error) {
-    if (error instanceof BrokenCopy) return undefined;
-    throw error;
   } finally {
     if (objects !== undefined) fs.rmSync(objects, { recursive: true, force: true });
   }

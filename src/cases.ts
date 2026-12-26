@@ -19,22 +19,33 @@ export function findCase(given: string, { repository, base = 'HEAD' }: Project, 
   const known = start === undefined ? undefined : commitOf(repository, start);
   const before = known === undefined ? undefined : blobAt(repository, known, file);
   const found = commits.map((commit) => ({ commit, blob: blobAt(repository, commit, file) })).filter((one) => one.blob !== undefined);
-  if (found.length === 0) throw new Refused(`o caso precisa ser um arquivo com commit em ${where}: ${shown} ${whyMissing(path.join(repository, file))}`);
+  if (found.length === 0) throw new Refused(`o caso precisa ser um arquivo com commit em ${where}: ${shown} ${whyMissing(repository, file)}`);
   const fresh = found.filter(({ blob }) => blob !== before);
   if (fresh.length === 0) {
     throw new Refused(`${shown} está igual ao que era no começo da execução; ponha nele o caso novo e faça o commit antes`);
   }
 
   const recorded = item.commit === undefined ? undefined : commitOf(repository, item.commit);
-  const delivered = known === undefined || patch === undefined ? undefined : patchedBlob(repository, known, patch, file);
+  const { blob: delivered, failed } = known === undefined || patch === undefined ? {} : fromDelivery(repository, known, patch, file);
   const old = [recorded === undefined ? undefined : blobAt(repository, recorded, file), delivered].filter((blob) => blob !== undefined);
   const best = fresh.find(({ blob }) => !old.includes(blob!)) ?? fresh[0]!;
   const warnings: string[] = [];
   if (known === undefined) warnings.push(`atenção: não deu para saber se ${shown} é novo: a execução não tem um commit de partida que ainda exista`);
   if (old.includes(best.blob!)) {
     warnings.push(`atenção: ${shown} é o mesmo que a entrega escreveu, ou não mudou depois do registro de #${item.seq}; confira se ele falha sem a correção`);
-  } else if (recorded === undefined && delivered === undefined) warnings.push(`atenção: não deu para comparar ${shown} com o registro de #${item.seq}`);
+  } else if (failed || (recorded === undefined && delivered === undefined)) warnings.push(`atenção: não deu para comparar ${shown} com o registro de #${item.seq}`);
   return { file, commit: best.commit, warnings };
+}
+
+/** O arquivo como a entrega o deixou. Sem conseguir montar isso, quem chama avisa: calar faria o teste dela passar por caso novo. */
+function fromDelivery(repository: string, start: string, patch: string, file: string): { blob?: string; failed?: true } {
+  try {
+    const blob = patchedBlob(repository, start, patch, file);
+    return blob === undefined ? {} : { blob };
+  } catch (error) {
+    if (error instanceof BrokenCopy) return { failed: true };
+    throw error;
+  }
 }
 
 /** O commit que a base do projeto aponta agora, ou nada se o repositório não puder ser lido. */
@@ -73,7 +84,8 @@ function realPath(file: string): string {
   }
 }
 
-function whyMissing(file: string): string {
+function whyMissing(repository: string, name: string): string {
+  const file = path.join(repository, name);
   let stat: fs.Stats | undefined;
   try {
     stat = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -81,6 +93,7 @@ function whyMissing(file: string): string {
     // Um nome que o sistema não aceita também não existe.
   }
   if (stat === undefined) return 'não existe';
-  if (stat.isSymbolicLink()) return 'é um link; use o arquivo que ele aponta';
+  const throughLink = realPath(path.dirname(file)) !== path.join(realPath(repository), path.dirname(name));
+  if (stat.isSymbolicLink() || throughLink) return 'passa por um link; use o arquivo que ele aponta';
   return stat.isDirectory() ? 'é uma pasta' : 'ainda não tem commit';
 }
