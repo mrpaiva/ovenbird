@@ -309,7 +309,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-8b',
     breaks: 'um teste que piorou não conta',
-    edits: [{ file: 'src/junit.ts', find: 'const more = Math.max(0, failed - oldFailed);', put: 'const more = oldPassed > 0 ? 0 : Math.max(0, failed - oldFailed);' }],
+    edits: [{ file: 'src/junit.ts', find: 'const worse = failed > oldFailed;', put: 'const worse = failed > oldFailed && oldPassed === 0;' }],
     test: { file: 'tests/p5-checks.test.ts', name: 'P22: um teste que passava e agora falha: failed' },
   },
   {
@@ -369,7 +369,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-r4',
     breaks: 'um teste consertado esconde outro que quebrou, se os dois têm o mesmo nome',
-    edits: [{ file: 'src/junit.ts', find: 'id !== UNNAMED && current.length === old.length &&', put: 'id !== UNNAMED ||' }],
+    edits: [{ file: 'src/junit.ts', find: "unclear: !worse && (became('passed', 'failed') || became('skipped', 'failed'))", put: 'unclear: false' }],
     test: { file: 'tests/p10-review.test.ts', name: 'P22: um conserta e outro quebra, em um laço com o mesmo nome: a pessoa é que diz' },
   },
 ];

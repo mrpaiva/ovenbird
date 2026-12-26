@@ -80,16 +80,32 @@ test('P22: a comparação conta cada teste de um nome, e olha a posição dele',
     return Object.entries({ worse, missing, known, unclear, dropped }).filter(([, names]) => names.length > 0).map(([list]) => list).join();
   };
   for (const [before, now, expected] of [
-    ['PPF', 'PFF', 'worse'], ['PPF', 'PPF', 'known'], ['PFP', 'PPF', 'unclear'], ['PF', 'PPF', 'unclear'], ['PF', 'PFP', 'unclear'], ['SF', 'FP', 'unclear'], ['F', 'PF', 'unclear'], ['F', 'F', 'known'],
+    ['PPF', 'PFF', 'worse,known'], ['PPF', 'PPF', 'known'], ['PFP', 'PPF', 'unclear'], ['PF', 'PPF', 'unclear'], ['PF', 'PFP', 'unclear'], ['SF', 'FP', 'unclear'], ['F', 'PF', 'unclear'], ['F', 'F', 'known'],
     ['PP', 'PS', 'missing'], ['PP', 'F', 'worse,missing'], ['PF', 'P', 'missing'], ['F', '', 'dropped'], ['FF', 'F', 'unclear,dropped'], ['PF', 'PP', ''], ['PF', 'F', 'missing,unclear'],
+    ['PS', 'SP', 'missing'], ['PFS', 'SFP', 'missing,known'], ['PF', 'PS', 'dropped'], ['P', 'SP', 'missing'], ['F', 'S', 'dropped'], ['F', 'P', ''], ['S', 'P', ''], ['P', 'PP', ''],
   ] as const) assert.equal(say(before, now), expected, `${before} ${now}`);
   assert.equal(say('F', 'F', '(falha que o relatório conta e não nomeia)'), 'unclear');
+});
+
+test('P22: sem entrar nem sair teste, nenhum que passava deixa de passar calado, e nada para à toa', () => {
+  const all = (length: number): string[] => (length === 0 ? [''] : all(length - 1).flatMap((rest) => ['P', 'F', 'S'].map((letter) => letter + rest)));
+  const map = (text: string): never => new Map([['a', [...text].map((letter) => ({ P: 'passed', F: 'failed', S: 'skipped' })[letter])]]) as never;
+  for (const length of [1, 2, 3, 4]) {
+    for (const before of all(length)) {
+      for (const now of all(length)) {
+        const { worse, missing, unclear } = compareReports(map(before), map(now));
+        const pairs = [...before].map((letter, i) => letter + now[i]);
+        assert.equal(worse.length + missing.length + unclear.length > 0, pairs.some((pair) => ['PF', 'PS', 'SF'].includes(pair)), `${before} ${now}`);
+      }
+    }
+  }
 });
 
 test('P22: muitos testes com o mesmo nome, e um número qualquer no fim do relatório, não prendem o condutor', () => {
   const start = performance.now();
   assert.equal(readJunit(report('<testcase name="a"/>'.repeat(100_000)))!.get('a')!.length, 100_000);
   assert.equal(readJunit(report('<testcase name="a"/><!-- fail 4000000000 -->'))!.get('(falha que o relatório conta e não nomeia)')!.length, 1000);
+  assert.equal(readJunit(report(`${'<testsuite name="g">'.repeat(4000)}${'<testcase name="a"/>'.repeat(400)}${'</testsuite>'.repeat(4000)}`)), undefined);
   assert.ok(performance.now() - start < 5000);
 });
 
@@ -145,6 +161,9 @@ test('P35: o implementador só perguntou, sem mexer: a revisão continua sendo d
   const { id, status } = await world.through();
   assertState(status, 'waiting', undefined, 'ask_work');
   assert.ok(world.lines(id).includes('revisão: 1 defeito confirmado'), world.lines(id).join('\n'));
+  fs.writeFileSync(world.runPath(id, 'worktree-1/src/total.mjs'), `${FIXED}// à mão\n`);
+  assertState(await world.answer(id, 'continue'), 'waiting', undefined, 'ask_work');
+  assert.ok(world.lines(id).includes('revisão: 1 defeito confirmado, num código que mudou depois'), 'desta vez, quem mexeu foi a pessoa');
 });
 
 test('P34: num fluxo com prova, o campo review de um script também não se passa pela revisão', async (t) => {

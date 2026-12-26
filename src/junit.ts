@@ -8,6 +8,8 @@ export type Report = Map<string, TestOutcome[]>;
 /** O Node conta no fim do relatório uma falha que ele não põe em nenhum `testcase`: a de um teste que tem outros dentro. */
 const UNNAMED = '(falha que o relatório conta e não nomeia)';
 const MAX_UNNAMED = 1000;
+/** Grupos dentro de grupos. Nenhuma ferramenta chega perto disto, e o nome de cada teste traz todos. */
+const MAX_DEPTH = 100;
 
 type Open = { tag: string; name: string };
 type TestCase = { id: string; failed: boolean; skipped: boolean };
@@ -66,6 +68,7 @@ function parse(text: string): Report | undefined {
       else if (test !== undefined && tag === 'skipped') test.skipped = true;
       // A falha de um grupo inteiro, como a preparação dele.
       else if (test === undefined && (tag === 'failure' || tag === 'error')) add([...open.map(({ name }) => name).filter((name) => name !== ''), '(o grupo)'].join(' > '), 'failed');
+      if (open.length > MAX_DEPTH) return undefined;
       if (single !== '/') open.push({ tag, name: tag === 'testsuite' ? (readAttributes(attributes).name ?? '') : '' });
       else if (tag === 'testcase' && test !== undefined) {
         finish(test);
@@ -111,8 +114,8 @@ function identify({ name = '', file = '', classname = '' }: Record<string, strin
   const groups = open.map((parent) => parent.name).filter((group) => group !== '');
   // O Node diz `test` quando não há grupo: não é um lugar.
   const place = classname === 'test' ? '' : classname;
-  const parts = [file.replace(/^\/work\//, ''), ...groups, place, name].filter((part) => part !== '');
-  return parts.filter((part, i) => i === parts.length - 1 || !parts.slice(0, i).includes(part)).join(' > ');
+  const places = new Set([file.replace(/^\/work\//, ''), ...groups, place].filter((part) => part !== ''));
+  return [...places, name].join(' > ');
 }
 
 export type Comparison = {
@@ -132,19 +135,31 @@ export type Comparison = {
 /** Compara, teste a teste, o que o projeto mostrava antes com o que mostra agora. */
 export function compareReports(before: Report, now: Report): Comparison {
   const result: Comparison = { worse: [], missing: [], known: [], unclear: [], dropped: [], passed: countOf(now, 'passed') };
-  const tally = (outcomes: TestOutcome[], wanted: TestOutcome): number => outcomes.filter((outcome) => outcome === wanted).length;
+  const lists = ['worse', 'missing', 'known', 'unclear', 'dropped'] as const;
   for (const id of [...new Set([...before.keys(), ...now.keys()])].sort()) {
-    const [old, current] = [before.get(id) ?? [], now.get(id) ?? []];
-    const [oldPassed, oldFailed, passed, failed] = [tally(old, 'passed'), tally(old, 'failed'), tally(current, 'passed'), tally(current, 'failed')];
-    const more = Math.max(0, failed - oldFailed);
-    // Com o mesmo nome, só a posição diz quem é quem, e só se nenhum entrou nem saiu.
-    const isSame = id !== UNNAMED && current.length === old.length && current.every((outcome, i) => outcome !== 'failed' || old[i] === 'failed');
-    if (more > 0) result.worse.push(id);
-    else if (failed > 0) (isSame ? result.known : result.unclear).push(id);
-    // Um que passou a falhar já foi dito: só some quem nem passa nem falha mais.
-    const isFewer = passed + failed < oldPassed + oldFailed;
-    if (passed + more < oldPassed || (isFewer && oldPassed > 0)) result.missing.push(id);
-    else if (isFewer) result.dropped.push(id);
+    const found = compareName(before.get(id) ?? [], now.get(id) ?? [], id !== UNNAMED);
+    for (const list of lists) if (found[list]) result[list].push(id);
   }
   return result;
+}
+
+type Found = Record<'worse' | 'missing' | 'known' | 'unclear' | 'dropped', boolean>;
+
+/**
+ * Os testes de um nome só. Se nenhum entrou nem saiu, a posição diz quem é quem. Senão, só dá para contar, e o que a
+ * conta não explica vai à pessoa.
+ */
+function compareName(old: TestOutcome[], now: TestOutcome[], isNamed: boolean): Found {
+  const tally = (outcomes: TestOutcome[], wanted: TestOutcome): number => outcomes.filter((outcome) => outcome === wanted).length;
+  const [oldPassed, oldFailed, passed, failed] = [tally(old, 'passed'), tally(old, 'failed'), tally(now, 'passed'), tally(now, 'failed')];
+  const worse = failed > oldFailed;
+  if (isNamed && old.length === now.length) {
+    const became = (from: TestOutcome, to: TestOutcome): boolean => old.some((outcome, i) => outcome === from && now[i] === to);
+    return { worse, missing: became('passed', 'skipped'), known: became('failed', 'failed'), unclear: !worse && (became('passed', 'failed') || became('skipped', 'failed')), dropped: became('failed', 'skipped') };
+  }
+  const isFewer = passed + failed < oldPassed + oldFailed;
+  const isSkipping = tally(now, 'skipped') > tally(old, 'skipped');
+  // Um que passou a falhar já foi dito em `worse`.
+  const missing = oldPassed > 0 && (isFewer || isSkipping || passed + Math.max(0, failed - oldFailed) < oldPassed);
+  return { worse, missing, known: false, unclear: !worse && failed > 0, dropped: !missing && isFewer };
 }

@@ -243,14 +243,21 @@ function checkRedo(id: string, flow: Flow, { proof, lastWork }: RunState, { next
 
 /** Enquanto a execução espera, a pessoa pode mexer na cópia. O que é protegido seria desfeito adiante, sem ela saber. */
 function checkByHand(run: RunDir, state: RunState): void {
-  const undone: string[] = [];
-  try {
-    onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run)), (names) => undone.push(...names)));
-  } catch (error) {
-    // Uma cópia que não dá para ler não impede a resposta: quem precisa dela para com o motivo.
-    if (!(error instanceof BrokenCopy)) throw error;
-    return;
-  }
+  // Diz o que achou, tenha ou não conseguido desfazer. Uma cópia que não dá para ler não impede a resposta: quem precisa dela para com o motivo.
+  const undo = (): { names: string[]; isDone: boolean } => {
+    const names: string[] = [];
+    try {
+      onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run)), (found) => names.push(...found)));
+      return { names, isDone: true };
+    } catch (error) {
+      if (!(error instanceof BrokenCopy)) throw error;
+      return { names, isDone: false };
+    }
+  };
+  const { names, isDone } = undo();
+  // Só se fala do que foi mesmo desfeito: senão, a recusa se repetiria para sempre.
+  const stuck = isDone ? [] : undo().names;
+  const undone = names.filter((name) => !stuck.includes(name));
   if (undone.length > 0) throw new Refused(`isto não pode mudar nesta execução, e foi desfeito na cópia: ${undone.map(oneLine).join(', ')}`, 'confira, e responda de novo');
 }
 

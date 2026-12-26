@@ -378,7 +378,8 @@ function noteWork(flow: Flow, state: RunState, result: Result): void {
   const { decisions = [], stop } = result.data as { decisions?: string[]; stop?: Halt };
   if (role === 'implementer' && attempt !== undefined) {
     attempt.result = result;
-    if ((result.data as { changed?: true }).changed === true) state.touched = true;
+    // A pessoa também pode ter mexido na cópia antes de ele começar.
+    if ((result.data as { changed?: true }).changed === true || (state.reviewed !== undefined && state.tree !== state.reviewed)) state.touched = true;
     if (stop !== undefined) attempt.halt = stop;
   }
   if (stop !== undefined) state.lastWork!.halt = stop;

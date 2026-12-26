@@ -119,7 +119,7 @@ Um terceiro agente, que não escreveu nem o código nem as correções, conferiu
 
 Um quarto agente conferiu essa segunda rodada (c30bbd4) e achou:
 
-- **Alta:** com testes de mesmo nome, somar ou tirar uma linha ainda deixava um consertado esconder um quebrado. Agora só conta como igual o que está na mesma posição, com o mesmo total. O resto vai à pessoa.
+- **Alta:** com testes de mesmo nome, somar ou tirar uma linha ainda deixava um consertado esconder um quebrado. Agora só conta como igual o que está na mesma posição, com o mesmo total.
 - **Média, defeito novo:** um relatório com muitos testes de mesmo nome, ou com um número enorme de falhas declaradas, prendia o condutor.
 - **Média:** por um script entre a prova e a revisão, um defeito confirmado ainda era entregue sem nova revisão.
 - **Média:** `readonly` escrito com barra no fim escapava da correção anterior.
@@ -127,7 +127,16 @@ Um quarto agente conferiu essa segunda rodada (c30bbd4) e achou:
 
 Todos corrigidos, com testes no mesmo arquivo.
 
+Um quinto agente conferiu a terceira rodada (e913eca). Nada crítico nem alto. Achou, e foi corrigido:
+
+- **Média:** com testes de mesmo nome, um que passava e foi pulado sumia calado se outro deixasse de ser pulado.
+- **Baixas:** um teste já vermelho que era pulado parava a execução sem precisar; um arquivo protegido era desfeito sem aviso se outro não pudesse ser; o aviso de código mudado faltava quando quem mexeu foi a pessoa; um relatório com milhares de grupos um dentro do outro prendia o condutor.
+
+A regra da comparação foi reescrita, e um teste percorre todas as sequências de até quatro testes de mesmo nome.
+
 Ficaram como estão:
+
+- Com um defeito confirmado, qualquer resposta da pessoa vale para o `check`, e não só a que entrega. Num fluxo com uma triagem entre a prova e a revisão, responder `fix` e o implementador não mudar nada entrega com o defeito à vista. O fluxo do exemplo não tem isso, e o `status` mostra o defeito.
 
 - Com dois passos `reviewer`, o `status` mostra só o primeiro.
 - Um commit só para as etapas S1 a S8: as regras, a caixa e o estado da prova são os mesmos para todas, e nenhum corte menor passava nos testes.

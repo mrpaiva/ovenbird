@@ -275,7 +275,7 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - Um caso de `level: screen` ainda não tem quem o execute: a execução pergunta se você o aceita sem prova.
 - A prova mostra que o código responde o esperado naqueles casos. Um código que só copia o esperado passa por ela: quem procura isso é o revisor, e ele erra.
 - O relatório JUnit do Node não diz que um gancho `after` de um grupo falhou. Se o projeto já tinha um teste vermelho, essa piora não aparece.
-- Testes com o mesmo nome no mesmo arquivo só são distinguidos pela posição. Se algum já falha, uma mudança neles pode parar a execução para perguntar, e um teste vermelho do Node que tem outros dentro para sempre. Nomes diferentes resolvem.
+- Testes com o mesmo nome no mesmo arquivo só são distinguidos pela posição. Se algum já falha, uma mudança neles pode parar a execução para perguntar, e um teste vermelho do Node que tem outros dentro para sempre. E se um é apagado e outro entra no lugar, na mesma quantidade, a troca não aparece. Nomes diferentes resolvem.
 - O código do agente roda no mesmo processo do programa que o observa, e poderia gravar em `/out/observed` no lugar dele. O que a prova garante é que ele não muda o esperado, nem quem compara.
 - Uma versão antiga do Ovenbird não lê uma execução já avaliada.
 
