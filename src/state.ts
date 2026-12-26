@@ -48,7 +48,15 @@ export type TotalUsage = {
   byRole: Map<string, Share>;
 };
 
+/** O que a pessoa registrou da entrega, sem o que ela retirou. O número de cada registro é o `seq` do evento. */
+export type Review = {
+  /** O aceite. A data é a do primeiro, porque só há um de pé por vez. */
+  accepted?: { seq: number; text: string };
+};
+export type ReviewState = 'unreviewed' | 'accepted';
+
 export type RunState = {
+  project: string;
   status: 'running' | 'waiting' | 'failed' | Terminal;
   /** Passo em andamento, ou o próximo a executar. Vira um fim quando o fluxo acaba. */
   current: string;
@@ -103,8 +111,14 @@ export type RunState = {
   /** `seq` do último início de passo: dá nome ao log dele. */
   startedSeq?: number;
   startedAt?: string;
+  /** Quando a execução terminou. */
+  endedAt?: string;
+  review: Review;
   lastSeq: number;
+  /** Último evento da própria execução. Uma avaliação não conta: ela não mexe na ordem da lista. */
   lastAt: string;
+  /** Último evento de todos. */
+  writtenAt: string;
 };
 
 export type Action =
@@ -115,6 +129,7 @@ export type Action =
 /** Calcula o estado da execução só a partir do fluxo e dos eventos. */
 export function computeState(flow: Flow, events: readonly RunEvent[]): RunState {
   const state: RunState = {
+    project: '',
     status: 'running',
     current: flow.start,
     started: false,
@@ -134,14 +149,17 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     unread: false,
     probed: false,
     copied: false,
+    review: {},
     lastSeq: 0,
     lastAt: '',
+    writtenAt: '',
   };
   if (events[0]?.type !== 'run_created') throw new UnreadableJournal('events.jsonl não começa com run_created');
   for (const event of events) {
     apply(flow, state, event);
     state.lastSeq = event.seq;
-    state.lastAt = event.at;
+    state.writtenAt = event.at;
+    if (event.type !== 'reviewed') state.lastAt = event.at;
   }
   return state;
 }
@@ -149,6 +167,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
 function apply(flow: Flow, state: RunState, event: RunEvent): void {
   switch (event.type) {
     case 'run_created':
+      state.project = event.project;
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
       return;
@@ -235,11 +254,19 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'ended':
       addUsage(state, event.usage);
       state.status = event.state;
+      state.endedAt = event.at;
       if (event.changes !== undefined) {
         state.changes = { state: event.changes, ...(event.detail === undefined ? {} : { detail: event.detail }) };
       }
       return;
+    case 'reviewed':
+      state.review.accepted = { seq: event.seq, text: event.text };
+      return;
   }
+}
+
+export function reviewState({ accepted }: Review): ReviewState {
+  return accepted === undefined ? 'unreviewed' : 'accepted';
 }
 
 function roleOf(flow: Flow, name: string): string | undefined {

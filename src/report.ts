@@ -2,7 +2,8 @@ import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
-import { type Decision, FORBIDDEN_NOTES, type Result, type RunState, type Share } from './state.ts';
+import { type Decision, FORBIDDEN_NOTES, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { type Stats, TARGET } from './stats.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
@@ -51,7 +52,12 @@ type UsageInfo = {
 /** O resultado de um passo numa linha. `verdict` é `null` numa visita interrompida. */
 type Tried = { step: string; verdict: string | null; failure?: string; summary: string };
 
+/** O que a pessoa achou da entrega. `number` é o do registro que vale. */
+type ReviewInfo = { state: ReviewState; number: number | null; text: string };
+
 type Details = Row & {
+  /** Só numa entrega. */
+  review?: ReviewInfo;
   /** O que os agentes escolheram por conta própria desde a aprovação. */
   decisions?: Decision[];
   /** Só quando a pessoa é chamada porque algum limite acabou. */
@@ -71,6 +77,7 @@ function toDetails(view: RunView): Details {
   const row = {
     ...base,
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
+    ...(state.status === 'delivered' ? { review: toReview(state) } : {}),
     ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
   };
   const step = own(flow.steps, state.current);
@@ -89,6 +96,10 @@ function toDetails(view: RunView): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+function toReview({ review }: RunState): ReviewInfo {
+  return { state: reviewState(review), number: review.accepted?.seq ?? null, text: review.accepted?.text ?? '' };
 }
 
 /** A pessoa foi chamada porque o fluxo, o gasto ou o tempo chegou ao limite, e não por uma dúvida? */
@@ -254,6 +265,7 @@ export function printRun(view: RunView, json: boolean): void {
     for (const { step, text } of row.decisions) console.log(`- ${oneLine(step)}: ${oneLine(text)}`);
   }
   if (row.attempts) printAttempts(row);
+  if (row.review) printReview(row.id, row.review);
   if (row.question === undefined || row.options === undefined) return;
   const { previous } = row;
   const summary = oneLine(previous?.summary ?? '') || '(sem resumo)';
@@ -269,6 +281,50 @@ export function printRun(view: RunView, json: boolean): void {
   for (const verdict of row.ticket_changes ?? []) {
     console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${shellWord(verdict)}`);
   }
+}
+
+function printReview(id: string, { state, number }: ReviewInfo): void {
+  if (state === 'accepted') console.log(`avaliação: aceita (#${number})`);
+  else {
+    console.log('avaliação: não avaliada');
+    console.log(`para avaliar: ovenbird review ${id} aceitaria, ou recusaria <motivo>`);
+  }
+}
+
+/** As medidas dos projetos escolhidos. `all` serve para saber quando um nome sozinho não diz qual é o projeto. */
+export function printStats(all: Stats[], chosen: Stats[], json: boolean): void {
+  if (json) {
+    console.log(JSON.stringify({ projects: chosen }, null, 2));
+    return;
+  }
+  if (chosen.length === 0) console.log('nenhuma execução');
+  chosen.forEach((stats, i) => {
+    if (i > 0) console.log('');
+    const shared = all.filter(({ project }) => project === stats.project).length > 1;
+    console.log(`projeto: ${oneLine(stats.project)}${shared ? ` (${oneLine(stats.repository)})` : ''}`);
+    printStreak(stats);
+    console.log(`entregas: ${deliveriesText(stats)}`);
+    const { unreviewed } = stats.deliveries;
+    if (unreviewed.length > 0) console.log(`sem avaliação: ${upTo(unreviewed, 10)}`);
+  });
+}
+
+export function printStreak({ streak, held_by: held }: Stats): void {
+  console.log(`sequência: ${streak} de ${TARGET}${held === null ? '' : `, até avaliar ${held.run}`}`);
+}
+
+function deliveriesText({ deliveries: { accepted, unreviewed } }: Stats): string {
+  const parts = [
+    [accepted, 'aceita', 'aceitas'],
+    [unreviewed.length, 'não avaliada', 'não avaliadas'],
+  ] as const;
+  const total = parts.reduce((sum, [count]) => sum + count, 0);
+  if (total === 0) return 'nenhuma';
+  return `${total} (${parts.filter(([count]) => count > 0).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`).join(', ')})`;
+}
+
+function upTo(items: string[], limit: number): string {
+  return `${items.slice(0, limit).join(', ')}${items.length > limit ? ` e mais ${items.length - limit}` : ''}`;
 }
 
 function printAttempts({ id, reason, attempts = [] }: Details): void {

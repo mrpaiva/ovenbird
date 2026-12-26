@@ -7,11 +7,13 @@ import { copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
 import { Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
-import { printRun, printRuns } from './report.ts';
+import { printRun, printRuns, printStats, printStreak } from './report.ts';
+import { parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
-import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
+import { type Facts, projectStats, type Stats } from './stats.ts';
+import { draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
@@ -21,7 +23,9 @@ const USAGE = `uso:
   ovenbird status [execução] [--json]
   ovenbird answer <execução> <resposta> [texto]
   ovenbird resume <execução>
-  ovenbird cancel <execução>`;
+  ovenbird cancel <execução>
+  ovenbird review <execução> aceitaria [texto]
+  ovenbird stats [projeto] [--json]`;
 
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
@@ -46,6 +50,10 @@ async function main(args: string[]): Promise<void> {
       return resume(exactly(rest, 1)[0]!);
     case 'cancel':
       return cancel(exactly(rest, 1)[0]!);
+    case 'review':
+      return review(rest[0]!, parseReview(rest.slice(1)));
+    case 'stats':
+      return stats(rest);
     case 'help':
     case '--help':
     case '-h':
@@ -97,14 +105,54 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
 }
 
 function status(args: string[]): void {
-  const json = args.includes('--json');
-  const [id, ...extra] = args.filter((arg) => arg !== '--json');
-  if (extra.length > 0 || id?.startsWith('-')) throw new BadUsage(`argumento inesperado: ${extra[0] ?? id}`);
+  const [id, json] = oneAndJson(args);
   if (id === undefined) {
     printRuns(listRuns().map(viewRun), json);
     return;
   }
   printRun(viewRun(existing(id)), json);
+}
+
+/** Um argumento opcional e a opção `--json`, em qualquer ordem. */
+function oneAndJson(args: string[]): [string | undefined, boolean] {
+  const [one, ...extra] = args.filter((arg) => arg !== '--json');
+  if (extra.length > 0 || one?.startsWith('-')) throw new BadUsage(`argumento inesperado: ${extra[0] ?? one}`);
+  return [one, args.includes('--json')];
+}
+
+async function review(id: string, { result, text }: ReviewRequest): Promise<void> {
+  const { run, state } = readable(id);
+  if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
+  if (state.review.accepted !== undefined) {
+    console.log('nada mudou');
+    return;
+  }
+  const { journal } = await takeOver(run, state);
+  const { seq } = journal.append({ type: 'reviewed', result, text });
+  console.log(`avaliação gravada: aceitaria (#${seq})`);
+  const repository = readProject(run).repository;
+  const { projects } = readStats();
+  printStreak(projects.find((one) => one.project === state.project && one.repository === repository)!);
+}
+
+function stats(args: string[]): void {
+  const [name, json] = oneAndJson(args);
+  const { projects } = readStats();
+  const chosen = projects.filter(({ project }) => name === undefined || project === name);
+  if (name !== undefined && chosen.length === 0) {
+    const names = [...new Set(projects.map(({ project }) => oneLine(project)))];
+    throw new Refused(`nenhuma execução do projeto ${oneLine(name)}`, `projetos: ${names.join(', ') || 'nenhum'}`);
+  }
+  printStats(projects, chosen, json);
+}
+
+function readStats(): { projects: Stats[] } {
+  const facts: Facts[] = [];
+  for (const run of listRuns()) {
+    const { state } = viewRun(run);
+    if (state !== undefined) facts.push({ id: run.id, repository: readProject(run).repository, state });
+  }
+  return { projects: projectStats(facts) };
 }
 
 async function answer(id: string, verdict: string, text: string): Promise<void> {
@@ -201,7 +249,7 @@ async function cancel(id: string): Promise<void> {
 async function takeOver(run: RunDir, seen: RunState): Promise<{ lock: number; journal: Journal }> {
   // Chamado antes de a execução parar neste ponto, o comando era para uma parada anterior, que outro já resolveu.
   // Um evento no futuro só quer dizer que o relógio da máquina foi atrasado.
-  const stoppedAt = Date.parse(seen.lastAt);
+  const stoppedAt = Date.parse(seen.writtenAt);
   if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);
   // Um condutor que acabou de parar pode levar um instante para soltar a trava.
   const lock = await acquireIdle(run.lock, 1);

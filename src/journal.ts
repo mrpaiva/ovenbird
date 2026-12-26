@@ -19,10 +19,12 @@ export type EventBody =
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; usage?: Usage }
   | { type: 'resumed'; step: string; reason: string }
-  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage };
+  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage }
+  /** O que a pessoa achou da entrega. Vem depois de `ended`, e não muda nada da execução. */
+  | { type: 'reviewed'; result: 'accepted'; text: string };
 export type RunEvent = Base & EventBody;
 
-const TYPES = ['run_created', 'probing', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended'];
+const TYPES = ['run_created', 'probing', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed'];
 
 export class UnreadableJournal extends Error {}
 
