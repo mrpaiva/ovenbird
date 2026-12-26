@@ -67,7 +67,9 @@ function countStreak(deliveries: Delivery[]): Pick<Stats, 'streak' | 'held_by'> 
   const reviewed = deliveries.slice(newest);
   const stop = reviewed.findIndex(({ review }) => review !== 'accepted');
   if (stop === -1) return { streak: reviewed.length, held_by: null };
-  return { streak: stop, held_by: { run: reviewed[stop]!.id } };
+  const { id, review } = reviewed[stop]!;
+  // Uma recusa só chega aqui se o relógio voltou: ela interrompe, e não há o que avaliar nela.
+  return { streak: stop, held_by: review === 'unreviewed' ? { run: id } : null };
 }
 
 /** Entra a execução que já trabalhou e terminou, ou que já parou: a que ainda anda sem parar não diz nada. */

@@ -358,9 +358,11 @@ function reasonText(key: string): string {
 
 /** Uma execução ilegível pode ser uma recusa, e a sequência não a viu. */
 export function printUnreadable(unreadable: Unreadable[]): void {
-  for (const { run, problem } of unreadable) {
-    console.log(`aviso: não consegui ler ${run}: ${oneLine(problem)}; se ela era deste projeto, a sequência pode ser menor`);
-  }
+  for (const one of unreadable) console.log(unreadableText(one));
+}
+
+export function unreadableText({ run, problem }: Unreadable): string {
+  return `aviso: não consegui ler ${run}: ${oneLine(problem)}; se ela era deste projeto, a sequência pode ser menor`;
 }
 
 export function printStreak({ streak, held_by: held }: Stats): void {

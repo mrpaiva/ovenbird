@@ -172,7 +172,7 @@ sem caso:
 
 **A sequência** é quantas entregas você aceitou seguidas. Uma recusa ou um defeito zera, e dali em diante só contam entregas que terminaram depois dele, com o caso já registrado. Uma entrega sem avaliação no meio interrompe a conta; as mais novas, que você ainda não avaliou, só esperam. O número não dispara nada: serve para decidir, um dia, se o merge pode ser automático.
 
-**Um projeto** é o nome mais a pasta do repositório. Mudar o repositório de lugar começa outra conta.
+**Um projeto** é o nome mais a pasta do repositório. Mudar o repositório de lugar, ou chegar a ele por um link, começa outra conta.
 
 ## Onde fica cada coisa
 

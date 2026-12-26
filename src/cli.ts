@@ -8,7 +8,7 @@ import { copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
 import { type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
-import { printRun, printRuns, printStats, printStreak, printUnreadable } from './report.ts';
+import { printRun, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { findItem, fits, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
@@ -134,8 +134,10 @@ async function review(id: string, request: ReviewRequest): Promise<void> {
     return;
   }
   const { body, say } = toRecord(run, state, request);
-  const { journal } = await takeOver(run, state);
+  const { lock, journal } = await takeOver(run, state);
   const { seq } = journal.append(body);
+  // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
+  fs.closeSync(lock);
   for (const line of say(seq)) console.log(line);
   const repository = readProject(run).repository;
   const { projects, unreadable } = readStats();
@@ -181,7 +183,7 @@ function stats(args: string[]): void {
   const chosen = projects.filter(({ project }) => name === undefined || project === name);
   if (name !== undefined && chosen.length === 0) {
     const names = [...new Set(projects.map(({ project }) => oneLine(project)))];
-    throw new Refused(`nenhuma execução do projeto ${oneLine(name)}`, `projetos: ${names.join(', ') || 'nenhum'}`);
+    throw new Refused(`nenhuma execução do projeto ${oneLine(name)}`, `projetos: ${names.join(', ') || 'nenhum'}`, ...unreadable.map(unreadableText));
   }
   printStats(projects, chosen, unreadable, json);
 }

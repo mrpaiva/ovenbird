@@ -12,29 +12,28 @@ type Delivered = { start?: string; patch?: string };
 export function findCase(given: string, { repository, base = 'HEAD' }: Project, item: Item, { start, patch }: Delivered): { file: string; commit: string; warnings: string[] } {
   const file = inside(repository, given);
   const shown = oneLine(file);
+  const where = oneLine(repository);
   const commits = [...new Set([commitOf(repository, base), commitOf(repository, 'HEAD')])].filter((commit) => commit !== undefined);
-  if (commits.length === 0) throw new Refused(`não consegui ler um commit do repositório do projeto: ${repository}`);
+  if (commits.length === 0) throw new Refused(`não consegui ler um commit do repositório do projeto: ${where}`);
 
   const known = start === undefined ? undefined : commitOf(repository, start);
   const before = known === undefined ? undefined : blobAt(repository, known, file);
   const found = commits.map((commit) => ({ commit, blob: blobAt(repository, commit, file) })).filter((one) => one.blob !== undefined);
-  if (found.length === 0) throw new Refused(`o caso precisa ser um arquivo com commit em ${repository}: ${shown} ${whyMissing(path.join(repository, file))}`);
+  if (found.length === 0) throw new Refused(`o caso precisa ser um arquivo com commit em ${where}: ${shown} ${whyMissing(path.join(repository, file))}`);
   const fresh = found.filter(({ blob }) => blob !== before);
   if (fresh.length === 0) {
     throw new Refused(`${shown} está igual ao que era no começo da execução; ponha nele o caso novo e faça o commit antes`);
   }
 
   const recorded = item.commit === undefined ? undefined : commitOf(repository, item.commit);
-  const old = [
-    recorded === undefined ? undefined : blobAt(repository, recorded, file),
-    known === undefined || patch === undefined ? undefined : patchedBlob(repository, known, patch, file),
-  ].filter((blob) => blob !== undefined);
+  const delivered = known === undefined || patch === undefined ? undefined : patchedBlob(repository, known, patch, file);
+  const old = [recorded === undefined ? undefined : blobAt(repository, recorded, file), delivered].filter((blob) => blob !== undefined);
   const best = fresh.find(({ blob }) => !old.includes(blob!)) ?? fresh[0]!;
   const warnings: string[] = [];
   if (known === undefined) warnings.push(`atenção: não deu para saber se ${shown} é novo: a execução não tem um commit de partida que ainda exista`);
   if (old.includes(best.blob!)) {
     warnings.push(`atenção: ${shown} é o mesmo que a entrega escreveu, ou não mudou depois do registro de #${item.seq}; confira se ele falha sem a correção`);
-  } else if (recorded === undefined) warnings.push(`atenção: não deu para comparar ${shown} com o registro de #${item.seq}`);
+  } else if (recorded === undefined && delivered === undefined) warnings.push(`atenção: não deu para comparar ${shown} com o registro de #${item.seq}`);
   return { file, commit: best.commit, warnings };
 }
 
@@ -55,12 +54,33 @@ function commitOf(repository: string, name: string): string | undefined {
 /** O caminho a partir do repositório. Um caminho absoluto também serve, se estiver dentro dele. */
 function inside(repository: string, given: string): string {
   const file = path.relative(repository, path.resolve(repository, given));
-  if (file === '' || file === '..' || file.startsWith('../')) throw new Refused(`o caso precisa ser um arquivo de dentro do repositório ${repository}: ${oneLine(given)}`);
-  return file;
+  if (isWithin(file)) return file;
+  // O mesmo lugar pode ser escrito de dois jeitos, quando um link leva até ele.
+  const real = path.relative(realPath(repository), path.join(realPath(path.dirname(path.resolve(repository, given))), path.basename(given)));
+  if (path.isAbsolute(given) && isWithin(real)) return real;
+  throw new Refused(`o caso precisa ser um arquivo de dentro do repositório ${oneLine(repository)}: ${oneLine(given)}`);
+}
+
+function isWithin(file: string): boolean {
+  return file !== '' && file !== '..' && !file.startsWith('../');
+}
+
+function realPath(file: string): string {
+  try {
+    return fs.realpathSync(file);
+  } catch {
+    return file;
+  }
 }
 
 function whyMissing(file: string): string {
-  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  let stat: fs.Stats | undefined;
+  try {
+    stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  } catch {
+    // Um nome que o sistema não aceita também não existe.
+  }
   if (stat === undefined) return 'não existe';
+  if (stat.isSymbolicLink()) return 'é um link; use o arquivo que ele aponta';
   return stat.isDirectory() ? 'é uma pasta' : 'ainda não tem commit';
 }

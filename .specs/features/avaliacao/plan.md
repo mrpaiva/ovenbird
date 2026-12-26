@@ -1,9 +1,9 @@
 # Avaliação
 
 **Approved**: 2026-12-26 - pelo dono do projeto: "O plano foi aprovado. Pode executar"
-**Settled mid-build:** 2026-12-26 - antes do código, outro agente releu as últimas correções, e o texto ficou mais preciso sem mudar o que é aceito, recusado ou contado: critério 9 (o que sobra depois de um `engano`), 10 e 11 (qual item vale quando há mais de um), 12 (em qual commit o arquivo é procurado, e as linhas impressas); e as linhas de tela que faltavam nos critérios 3, 6, 10, 13, 14 e 15
+**Settled mid-build:** 2026-12-26 - antes do código, outro agente releu as últimas correções, e o texto ficou mais preciso sem mudar o que é aceito, recusado ou contado: critério 9 (o que sobra depois de um `engano`), 10 e 11 (qual item vale quando há mais de um), 12 (em qual commit o arquivo é procurado, e as linhas impressas); e as linhas de tela que faltavam nos critérios 3, 6, 10, 13, 14 e 15. Depois da revisão do código, sem mudar o que ele aprovou: o critério 14 conta a pausa no pedido mínimo, que vem antes do primeiro passo; o 15 diz até quando um limite é o motivo; o 12 recusa um link
 **Review:** sent at a0cda9e
-**Fix pass:**
+**Fix pass:** done - os 2 achados do primeiro revisor e os 6 do segundo (um é o mesmo), cada um com teste que falha no código de antes, menos o caractere de controle no caminho do repositório, corrigido sem teste; das notas, a trava solta logo depois de gravar também ficou sem teste, e `aceitaria --help` continua aceito como texto. Tudo em `review.md`
 **Break the plan:** round 1 - critical: 2, high: 6 - os críticos: `aceitaria` apagava recusa e defeito sem dizer, e agora só `engano`, item a item e com motivo, retira um (critérios 9 e 10); a sequência seguia a ordem em que a pessoa avaliava, e agora só conta entrega feita depois do último item, e uma sem avaliação no meio a interrompe (critério 8, Q4). Os altos, todos aceitos: `caso` aceitava arquivo antigo ou mudado sem commit, e agora ele precisa ser diferente do que era no começo da execução, e o commit fica gravado (critério 12); o número do item é obrigatório, e um caso errado pode ser trocado (critérios 4 e 12); a medida de paradas deixava de fora quem ainda espera (critério 14); tentativas esgotadas saíam com o nome do passo errado (critério 15); projetos de mesmo nome se somavam (critério 6); avaliar mudava a ordem da lista do `status` (critério 5). Outro agente conferiu as correções e achou mais seis pontos, também corrigidos: segunda recusa que sumia dentro da primeira (critério 9), caso que era o próprio teste da entrega (critério 12), texto de `Must never` diferente do critério 8, aceite dado por engano (critério 9), textos de tela que faltavam (critério 7) e a issue fechada cedo demais (`Out of scope`)
 
 ## Problem
@@ -165,6 +165,7 @@ O que a pessoa recusou não se perde, e a sequência só anda de novo depois que
    - a sequência passa de 10 → continua contando, e nada mais acontece
 9. WHEN a pessoa executa `engano` com o número de um registro e um motivo THEN the system SHALL retirar só ele das contas, imprimir `retirado: #<número> (<aceite, recusa ou defeito>): <texto>` e a linha `sequência`, e manter tudo em `events.jsonl`
    - recusa retirada → se há outra recusa não retirada, a entrega continua recusada; senão, vale o que dizem os registros não retirados: não avaliada, aceita ou com defeito; a sequência volta a ser a que seria sem a recusa
+   - aceite sem texto → `retirado: #<número> (aceite)`
    - aceite retirado → a entrega volta a não avaliada; aceite com defeito ou recusa por cima → sai com 1 e pede para retirar o que veio depois antes
    - dois defeitos, um por engano → o outro continua; número que não existe ou já foi retirado → sai com 1
    - `recusaria` numa entrega já recusada, com outro motivo → abre outro item e zera de novo, com ou sem caso no anterior; para corrigir o texto de uma recusa, `engano` nela e `recusaria` de novo, que conta como recusa nova: zera e pede o caso outra vez
@@ -174,12 +175,13 @@ O que a pessoa recusou não se perde, e a sequência só anda de novo depois que
     - caso registrado → as aceitas de entregas posteriores ao item passam a contar todas de uma vez
 12. WHEN a pessoa executa `caso` com um arquivo do repositório do projeto que tem commit e é novo ou mudou desde o commit de partida da execução, ou `sem-caso` com um motivo, THEN the system SHALL gravar `case_recorded`, com o commit em que o achou, fechar o item e imprimir `caso de #<item>: <arquivo>` ou `#<item> fica sem caso: <motivo>`, e a linha `sequência`
     - o arquivo é procurado no commit que `base` aponta agora e em `HEAD`: vale o primeiro em que ele está novo ou mudado sem pedir a linha `atenção` abaixo e, se não houver, o primeiro em que está novo ou mudado
-    - sem commit, mudado só no disco, igual ao do commit de partida, pasta com ou sem barra no fim, caminho fora do repositório, ou repositório que sumiu → sai com 1, diz qual foi o caso e não grava
+    - sem commit, mudado só no disco, igual ao do commit de partida, pasta com ou sem barra no fim, link simbólico, caminho fora do repositório, ou repositório que sumiu → sai com 1, diz qual foi o caso e não grava
     - execução sem commit de partida guardado, ou com um que não existe mais → basta ter commit, e sai também `atenção: não deu para saber se <arquivo> é novo: a execução não tem um commit de partida que ainda exista`
     - o arquivo é igual ao do commit guardado no item, ou ao que a entrega gravou em `changes.patch` → aceito, com `atenção: <arquivo> é o mesmo que a entrega escreveu, ou não mudou depois do registro de #<item>; confira se ele falha sem a correção`; item sem commit guardado, ou com um que não existe mais → só a comparação com `changes.patch` e, se ela não disser nada, `atenção: não deu para comparar <arquivo> com o registro de #<item>`; entrega sem `changes.patch` → só a comparação com o item
     - item que já tem caso → o novo substitui, e o anterior fica em `events.jsonl`; item retirado ou que não existe → sai com 1
     - o Ovenbird confere que o arquivo mudou, e não que ele prova o defeito: isso é da pessoa até a fatia Prova
 13. IF o registro de uma execução não pode ser lido THEN `ovenbird stats` SHALL seguir com as outras e terminar com `aviso: não consegui ler <execução>: <problema>; se ela era deste projeto, a sequência pode ser menor`
+    - `stats <projeto>` em que nenhuma execução legível tem esse nome → sai com 1, com o aviso junto
     - com `--json` → em `unreadable`; saída 0; o `review` mostra o mesmo aviso depois da linha `sequência`
 
 ### S3: O stats diz quanto a fábrica para, e por quê (P1)
@@ -189,12 +191,12 @@ A tendência aparece comparando as execuções recentes com as anteriores.
 **Acceptance Criteria**
 
 14. WHEN a pessoa executa `ovenbird stats` THEN the system SHALL mostrar quantas das últimas 10 execuções do projeto pararam para perguntar, quantas das 10 anteriores, e os motivos das paradas das últimas 10, do mais comum para o menos
-    - entra a execução que já iniciou um passo que não é de pessoa e que terminou, ou que já parou ao menos uma vez; a ordem é a de criação
+    - entra a execução que já iniciou um passo que não é de pessoa, ou fez o pedido mínimo que vem antes dele, e que terminou, ou que já parou ao menos uma vez; a ordem é a de criação
     - cinco entregues sem parar e cinco esperando resposta há um mês → `5 das últimas 10 execuções`; rodando sem nenhuma parada, ou em `failed` sem ter parado antes → ainda não entra
     - menos de 10 → usa as que há e diz quantas; nenhuma → `paradas para perguntar: nenhuma execução ainda`
     - uma execução que parou duas vezes conta uma vez no número, e as duas nos motivos
 15. The system SHALL contar como parada cada `asked` fora do passo de aprovação e cada `paused`, com um motivo tirado dos eventos e do fluxo guardado
-    - um limite desviou o caminho até a pergunta → `<passo>: mesma falha repetida` ou `<passo>: tentativas esgotadas`, com o passo que tem o limite, mesmo que ele não seja o que rodou por último: `plan` responde `planned` e `implement` já esgotou → `implement: tentativas esgotadas`
+    - um limite desviou o caminho até a pergunta → `<passo>: mesma falha repetida` ou `<passo>: tentativas esgotadas`, com o passo que tem o limite, mesmo que ele não seja o que rodou por último: `plan` responde `planned` e `implement` já esgotou → `implement: tentativas esgotadas`; com mais de um limite no caminho, o último; se depois do limite um passo escolheu entre mais de uma resposta, o motivo é a resposta dele
     - sem limite, e o passo anterior traz `data.stop.reason` → esse motivo, por extenso como no `status`; `paused` → `limite de gasto`, `limite de tempo`, `limite de uso do plano` ou `crédito pago em uso`; o fluxo começa por uma pergunta que não é a aprovação → `<passo>: começo do fluxo`; qualquer outro → `<passo>: <veredito>`
     - aprovação do ticket, inclusive a de uma versão nova → não conta; a pergunta que levou à mudança do ticket → conta
 

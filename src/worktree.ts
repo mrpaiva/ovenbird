@@ -53,6 +53,7 @@ const SAFE_CONFIG: Record<string, string> = {
   'core.excludesFile': '/dev/null',
   'core.attributesFile': '/dev/null',
   'core.sparseCheckout': 'false',
+  'core.splitIndex': 'false',
   'core.safecrlf': 'false',
   'core.fsync': 'loose-object',
   'submodule.recurse': 'false',
@@ -148,24 +149,27 @@ export function blobAt(repository: string, commit: string, file: string): string
 
 /** O mesmo, num commit com a mudança de uma entrega aplicada. Nada, se ela não toca no arquivo ou não se aplica mais. */
 export function patchedBlob(repository: string, commit: string, patch: string, file: string): string | undefined {
-  const objects = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-patch-'));
+  let objects: string | undefined;
   try {
-    const copy = { dir: repository, gitDir: findCommonDir(repository), commonDir: findCommonDir(repository), objects };
+    const commonDir = findCommonDir(repository);
+    objects = onCopy(() => fs.mkdtempSync(path.resolve(os.tmpdir(), 'ovenbird-patch-')));
+    const copy = { dir: repository, gitDir: commonDir, commonDir, objects };
     git(['read-tree', commit], { copy });
     git(['apply', '--cached', patch], { copy });
     const tree = git(['write-tree'], { copy }).trim();
-    const after = readEntry(git(['ls-tree', '-z', tree, '--', file], { copy }), file);
+    const after = readEntry(git(['ls-tree', '-z', tree, '--', `./${file}`], { copy }), file);
     return after === blobAt(repository, commit, file) ? undefined : after;
   } catch (error) {
     if (error instanceof BrokenCopy) return undefined;
     throw error;
   } finally {
-    fs.rmSync(objects, { recursive: true, force: true });
+    if (objects !== undefined) fs.rmSync(objects, { recursive: true, force: true });
   }
 }
 
+/** Um link simbólico também é um `blob`, e não é o arquivo que ele aponta. */
 function readEntry(listed: string, file: string): string | undefined {
-  const [, type, blob, name] = /^\d+ (\w+) ([0-9a-f]+)\t([^\0]*)\0$/.exec(listed) ?? [];
+  const [, type, blob, name] = /^100\d+ (\w+) ([0-9a-f]+)\t([^\0]*)\0$/.exec(listed) ?? [];
   return type === 'blob' && name === file ? blob : undefined;
 }
 
