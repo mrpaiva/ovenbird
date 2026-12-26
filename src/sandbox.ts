@@ -4,10 +4,13 @@ import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { boxFile, killOrphans, LOCK_FD, recordStep } from './lock.ts';
+import { PROOF_DIR } from './proof.ts';
 import { identify, interruptChildren, isAlive, killProcess, type ProcessId } from './process.ts';
 
 /** Onde a cópia de trabalho aparece dentro das caixas. */
 export const WORK = '/work';
+/** Onde um programa da prova grava o que viu. */
+export const OUT = '/out';
 /** A pasta do fluxo, na caixa de um script isolado. */
 export const FLOW = '/flow';
 const HOME = '/home/agent';
@@ -22,7 +25,8 @@ export type Box = {
   /** Pede ao programa que encerre por conta própria. */
   interrupt(): void;
   kill(): void;
-  closed: Promise<{ code: number | null; signal: string | null }>;
+  /** `started` só é falso quando o `bwrap` não chegou a começar o programa: a saída dele e o código não dizem isso. */
+  closed: Promise<{ code: number | null; signal: string | null; started: boolean }>;
 };
 
 type BoxOptions = {
@@ -60,7 +64,7 @@ const open = new Set<{ child: ChildProcess; init?: ProcessId }>();
 
 export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }: BoxOptions): Box {
   const held = args === undefined ? LOCK_FD : fs.openSync(boxFile(lockPath), 'w');
-  const stdio: StdioOptions = ['pipe', stdout, stderr, held, 'pipe', 'pipe', 'pipe'];
+  const stdio: StdioOptions = ['pipe', stdout, stderr, held, 'pipe', 'pipe', 'pipe', 'pipe'];
   const child = spawn(
     findOnPath('bwrap') ?? 'bwrap',
     [
@@ -71,6 +75,8 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
       '--sync-fd', String(LOCK_FD),
       // O programa só começa quando o condutor já sabe, e já anotou, qual é o processo 1.
       '--info-fd', '4', '--block-fd', '5',
+      // Só traz o código de saída se o programa começou.
+      '--json-status-fd', '7',
       '--', ...command,
     ],
     { cwd, stdio, env: args === undefined ? process.env : {} },
@@ -78,7 +84,7 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
   if (held !== LOCK_FD) fs.closeSync(held);
   const box: { child: ChildProcess; init?: ProcessId } = { child };
   open.add(box);
-  const [stdin, info, block, given] = [child.stdin!, child.stdio[4] as Readable, ...(child.stdio as unknown[]).slice(5)] as [Writable, Readable, Writable, Writable];
+  const [stdin, info, block, given, status] = [child.stdin!, child.stdio[4] as Readable, ...(child.stdio as unknown[]).slice(5)] as [Writable, Readable, Writable, Writable, Readable];
 
   let killed = false;
   const kill = (): void => {
@@ -100,6 +106,8 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
     block.end('x');
     if (killed) kill();
   });
+  let statusText = '';
+  status.on('data', (chunk) => (statusText += chunk));
   // O programa pode terminar sem ler a entrada, e o bwrap pode morrer antes de liberar o início.
   stdin.on('error', () => {});
   block.on('error', () => {});
@@ -120,7 +128,7 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
   const closed = finished
     .then(async (result) => {
       if (box.init !== undefined) await waitUntilDead(box.init);
-      return result;
+      return { ...result, started: killed || /"exit-code": \d+/.test(statusText) };
     })
     .finally(() => open.delete(box));
   return { child, kill, interrupt: () => box.init !== undefined && interruptChildren(box.init), closed };
@@ -190,22 +198,42 @@ function nodeArgs(): { args: string[]; bin: string } {
 }
 
 /** A cópia de trabalho, com o `.git` coberto e os arquivos protegidos presos. */
-export type Mounted = { dir: string; locked: string[] };
+export type Mounted = {
+  dir: string;
+  locked: string[];
+  /** Pasta que aparece em `.ovenbird`, só para leitura: quem implementa pode rodar a prova, e não mudá-la. */
+  proof?: string;
+};
 
 /**
  * Nenhuma parte do caminho é um link. Entre um comando e outro o agente pode trocar uma pasta por um link
  * para fora, e o `bwrap`, que monta do lado de fora, o seguiria.
  */
 function isPlain(dir: string, file: string): boolean {
-  const parts = file.split('/');
-  return parts.every((_, i) => fs.lstatSync(path.join(dir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })?.isSymbolicLink() !== true);
+  const parts = file.split('/').filter((part) => part !== '');
+  for (const i of parts.keys()) {
+    const stat = fs.lstatSync(path.join(dir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false });
+    if (stat === undefined) return true;
+    if (stat.isSymbolicLink()) return false;
+    // Um arquivo no lugar de uma pasta: não há onde montar, e quem o pôs ali fica sem o que ia aparecer dentro dela.
+    if (i < parts.length - 1 && !stat.isDirectory()) return false;
+  }
+  return true;
 }
 
-function workArgs({ dir, locked }: Mounted, boxDir: string, writable: boolean): string[] {
+/** O que está no lugar de um `readonly` é do mesmo tipo dele: o `bwrap` não monta uma pasta sobre um arquivo, nem o contrário. */
+function hasPlace(dir: string, inside: string, source: string): boolean {
+  if (!isPlain(dir, inside)) return false;
+  const [place, given] = [path.join(dir, inside), source].map((file) => fs.statSync(path.resolve(file), { throwIfNoEntry: false }));
+  return place === undefined || given === undefined || place.isDirectory() === given.isDirectory();
+}
+
+function workArgs({ dir, locked, proof }: Mounted, boxDir: string, writable: boolean): string[] {
   return [
     writable ? '--bind' : '--ro-bind', dir, WORK,
     '--ro-bind', path.join(boxDir, 'empty'), `${WORK}/.git`,
     ...(writable ? locked.filter((file) => isPlain(dir, file)).flatMap((file) => ['--ro-bind-try', path.join(dir, file), `${WORK}/${file}`]) : []),
+    ...(proof === undefined ? [] : ['--ro-bind', proof, `${WORK}/${PROOF_DIR}`]),
     '--chdir', WORK,
   ];
 }
@@ -277,15 +305,18 @@ export function commandBox(options: {
   readonly?: Record<string, string>;
   tools?: string[];
   flowDir?: string;
+  /** O que aparece em `/out`: uma pasta de fora, ou uma vazia que some com a caixa. */
+  out?: string | 'empty';
 }): string[] {
-  const { boxDir, work, readonly = {}, tools = [], flowDir } = options;
+  const { boxDir, work, readonly = {}, tools = [], flowDir, out } = options;
   const bin = tools.map((tool) => path.join(tool, 'bin')).filter((dir) => fs.existsSync(dir));
   return [
     ...closedBox(boxDir, {}, bin),
     ...tools.flatMap((tool) => ['--ro-bind', tool, tool]),
     ...(work === undefined ? [] : workArgs(work, boxDir, true)),
-    ...Object.entries(readonly).filter(([inside]) => work === undefined || isPlain(work.dir, inside))
+    ...Object.entries(readonly).filter(([inside, source]) => work === undefined || hasPlace(work.dir, inside, source))
       .flatMap(([inside, source]) => ['--ro-bind', source, `${WORK}/${inside}`]),
+    ...(out === undefined ? [] : out === 'empty' ? ['--tmpfs', OUT] : ['--bind', out, OUT]),
     ...(flowDir === undefined ? [] : ['--ro-bind', flowDir, FLOW, '--chdir', FLOW]),
   ];
 }

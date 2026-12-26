@@ -22,7 +22,8 @@ if (args[0] === 'auth') {
 const prompt = fs.readFileSync(0, 'utf8');
 const model = option('--model');
 const tools = option('--tools').split(',').filter((name) => name !== '');
-const role = tools.length === 0 ? 'probe' : tools.includes('Edit') ? 'implementer' : 'planner';
+const answers = option('--json-schema') ?? '';
+const role = tools.length === 0 ? 'probe' : !tools.includes('Edit') ? 'planner' : answers.includes('proof_ready') ? 'tester' : answers.includes('reviewed') ? 'reviewer' : 'implementer';
 const session = option('--resume') ?? option('--session-id') ?? 'nenhuma';
 
 const seen = CONFIG + '/projects/seen';
@@ -60,6 +61,20 @@ const STOP = { reason: 'missing', tried: ['procurei no projeto'] };
 const REUSE = { project: 'nada parecido', platform: 'não precisa', dependencies: 'nenhuma instalada' };
 const answer = (verdict, extra = {}) => end({ structured_output: { answer: { verdict, summary: '', stop: STOP, ...extra } } });
 const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano', files: ['src/color.ts'], steps: ['trocar a cor'], avoid: ['o tema claro'], reuse: REUSE, ...extra } });
+
+/** Grava os programas da prova e responde com eles: `{ 'case-1': [corpo, esperado] }`. Um texto no lugar do par é o motivo de não testar. */
+const prove = (cases, extra = {}) => {
+  for (const [id, given] of Object.entries(cases)) if (Array.isArray(given)) fs.writeFileSync(`.ovenbird/${id}.mjs`, given[0]);
+  answer('proof_ready', { cases: Object.entries(cases).map(([id, given]) => (Array.isArray(given) ? { case: id, command: ['node', `.ovenbird/${id}.mjs`], expected: given[1] } : { case: id, cannot: given })), ...extra });
+};
+/** Responde com achados: `[corpo, esperado, resto]`. */
+const review = (findings = [], extra = {}) => {
+  const list = findings.map(([body, expected, more = {}], i) => {
+    fs.writeFileSync(`.ovenbird/review/${i + 1}.mjs`, body);
+    return { text: `achado ${i + 1}`, at: 'src/color.ts:1', command: ['node', `.ovenbird/review/${i + 1}.mjs`], expected, ...more };
+  });
+  answer('reviewed', { findings: list, notes: [], guards: [], ...extra });
+};
 
 const servers = Object.keys(JSON.parse(option('--mcp-config') ?? '{"mcpServers":{}}').mcpServers);
 const init = (extra = {}) => say({
@@ -109,5 +124,5 @@ if (body === undefined) {
   process.exit(3);
 }
 if (!body.startsWith('// sem init')) init();
-const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, init, speak, used, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
+const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, prove, review, init, speak, used, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
 await new (Object.getPrototypeOf(async () => {}).constructor)(...Object.keys(helpers), body)(...Object.values(helpers));

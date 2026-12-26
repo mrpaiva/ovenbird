@@ -1,7 +1,8 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
-import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import { declaredVerdicts, hasProof, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import type { CaseRecord, Pause } from './journal.ts';
+import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo } from './proof-report.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { itemText, missingCase, newest } from './review.ts';
 import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
@@ -64,6 +65,12 @@ type ReviewInfo = {
 type Details = Row & {
   /** Só numa entrega. */
   review?: ReviewInfo;
+  /** O que a prova mostrou, num fluxo que prova. */
+  proof?: ProofInfo;
+  /** O que o revisor apontou, e o que o Ovenbird confirmou. */
+  reviewer?: ReviewerInfo;
+  /** Casos que ainda não há quem execute. Só na aprovação. */
+  screen_cases?: string[];
   /** O que os agentes escolheram por conta própria desde a aprovação. */
   decisions?: Decision[];
   /** Só quando a pessoa é chamada porque algum limite acabou. */
@@ -80,8 +87,14 @@ function toDetails(view: RunView): Details {
   const { run, flow, state } = view;
   const base = toRow(view);
   if (flow === undefined || state === undefined) return base;
+  // Com uma versão nova do ticket à espera, a prova que há é a da versão anterior, e a aprovação começa outra.
+  const shows = hasProof(flow) && state.ticket?.approved === true;
+  const proof = shows ? toProofInfo(run, flow, state, ticketCases(run, state)) : undefined;
+  const reviewer = shows ? toReviewerInfo(flow, state) : undefined;
   const row = {
     ...base,
+    ...(proof === undefined ? {} : { proof }),
+    ...(reviewer === undefined ? {} : { reviewer }),
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
     ...(state.status === 'delivered' ? { review: toReview(state) } : {}),
     ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
@@ -89,8 +102,10 @@ function toDetails(view: RunView): Details {
   const step = own(flow.steps, state.current);
   if (state.status === 'waiting' && step?.kind === 'person') {
     const changes = ticketChanges(flow, step);
+    const screen = isApproval(step) && hasProof(flow) ? ticketCases(run, state).filter(({ level }) => level === 'screen').map(({ id }) => id) : [];
     return {
       ...row,
+      ...(screen.length === 0 ? {} : { screen_cases: screen }),
       ...(row.ticket === undefined || !isApproval(step) ? {} : { ticket: withContents(run, state, row.ticket) }),
       question: step.question,
       options: declaredVerdicts(step),
@@ -102,6 +117,12 @@ function toDetails(view: RunView): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+/** Os casos da versão atual do ticket. Nenhum, se a cópia dela não é a que foi conferida: o aviso disso já aparece. */
+function ticketCases(run: RunDir, { ticket }: RunState): Case[] {
+  const copy = ticket === undefined ? undefined : readCopy(run, ticket);
+  return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : [];
 }
 
 function toReview({ review }: RunState): ReviewInfo {
@@ -271,6 +292,11 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
   if (row.ticket) printTicket(row.ticket);
+  for (const id of row.screen_cases ?? []) {
+    console.log(`aviso: ${oneLine(id)} é de tela, e ainda não há quem o execute: no fim, a execução vai perguntar se você o aceita sem prova`);
+  }
+  if (row.proof) console.log(proofLines(row.proof, ticketCases(view.run, view.state!)).join('\n'));
+  if (row.reviewer) console.log(reviewerLines(row.reviewer).join('\n'));
   if (row.decisions) {
     console.log('decisões do agente:');
     for (const { step, text } of row.decisions) console.log(`- ${oneLine(step)}: ${oneLine(text)}`);
@@ -324,6 +350,9 @@ export function printStats(all: Stats[], chosen: Stats[], unreadable: Unreadable
     printStreak(stats);
     console.log(`entregas: ${deliveriesText(stats)}`);
     const { unreviewed } = stats.deliveries;
+    const { cases, checks, deliveries } = stats.unproven;
+    const total = stats.deliveries.accepted + stats.deliveries.defective + stats.deliveries.refused + unreviewed.length;
+    if (cases + checks > 0) console.log(`aceitos sem prova: ${cases + checks} em ${deliveries} das ${total} entregas`);
     if (stats.defects > 0) console.log(`defeitos depois do aceite: ${stats.defects}`);
     printStops(stats.stops);
     if (unreviewed.length > 0) console.log(`sem avaliação: ${upTo(unreviewed, 10)}`);

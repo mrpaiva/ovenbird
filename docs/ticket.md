@@ -72,9 +72,16 @@ No tema escuro o botão fica da cor do fundo. Texto livre: aqui cabe tudo o que 
 | `criterion` | o número de um critério |
 | `level` | `command`, `api` ou `screen`; use o mais barato que prove o critério |
 | `action` | o que fazer |
-| `expected` | o que precisa ser observado. Termos como "corretamente" e "como esperado" são recusados fora de crases |
+| `expected` | o que precisa ser observado. Termos como "corretamente" e "como esperado" são recusados fora de crases. O valor exato vai entre crases |
 | `uses` | nomes internos de que o caso depende, separados por vírgula: função, tipo ou caminho de arquivo; ou `none` |
 | `old_code` | opcional; só `fails`: o caso precisa falhar no código antigo |
+
+**As crases** têm um papel quando o fluxo [prova a mudança](../README.md#provar-a-mudança):
+
+- No `expected`, o valor entre crases é comparado com o que a prova vai exigir. Se os dois não batem, ou se não há crases, o `status` avisa, para você conferir.
+- Se o defeito é um erro que aparece na tela, como `TypeError: x is not a function`, copie o texto dele entre crases no caso ou no critério. Sem isso, a resposta parece um programa que chama algo que não existe, e a prova é dada como quebrada.
+
+Um caso com `old_code: fails` não pode citar em `uses` um nome que só vai existir depois: no código antigo ele falharia por isso, e não pelo defeito.
 
 **`## Names`** define os nomes que ainda não existem, um por linha: `- <nome>: <o que é>`. Um nome citado em `uses` precisa estar aqui ou no último commit do repositório do projeto. Se ele não deveria ser combinado de antemão, troque o caso por algo público, como um comando ou uma tela.
 

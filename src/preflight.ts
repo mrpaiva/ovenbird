@@ -76,6 +76,21 @@ async function checkProgram(login: string, boxDir: string): Promise<string[]> {
   return errors;
 }
 
+/** Quais destes programas a caixa dos comandos não acha. */
+export async function findMissing(programs: string[], tools: string[]): Promise<Set<string>> {
+  if (programs.length === 0) return new Set();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-check-'));
+  try {
+    writeBoxFiles(dir);
+    const look = 'for program; do command -v -- "$program" > /dev/null && printf "%s\\0" "$program"; done';
+    const { out } = await runInBox(commandBox({ boxDir: dir, tools }), ['sh', '-c', look, 'sh', ...programs]);
+    const found = out.split('\0');
+    return new Set(programs.filter((program) => !found.includes(program)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function isOlder(version: string, minimum: string): boolean {
   return version.localeCompare(minimum, 'en', { numeric: true }) < 0;
 }

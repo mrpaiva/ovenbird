@@ -2,21 +2,27 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, runClaude, type Worker,
+  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, type Reviewed, runClaude, type Worker, writes,
 } from './claude.ts';
 import { serveCommands } from './commands.ts';
 import { oneLine } from './errors.ts';
-import type { AgentStep, Flow, Project } from './flow.ts';
+import { type Finding, findingProblem, judgeAgain, judgeFinding, judgeReview, type ReviewResult } from './findings.ts';
+import { type AgentStep, type Flow, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
-import { writeContinue, writePrompt } from './prompt.ts';
+import { type CaseProgram, type Proof, PROOF_DIR, proofProblems, REVIEW_DIR } from './proof.ts';
+import { type Briefing, writeContinue, writePrompt } from './prompt.ts';
+import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
+import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
-import { commandBox, programBox, writeBoxFiles } from './sandbox.ts';
+import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, FORBIDDEN_NOTES, type RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { baseTree, BrokenCopy, clean, type Copy, diffSummary, ignoredFiles, lockedPaths, onCopy, readDiff, snapshot, undoProtected } from './worktree.ts';
+import {
+  baseTree, BrokenCopy, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, lockedPaths, onCopy, openStore, readDiff, snapshot, treeOf, undoProtected,
+} from './worktree.ts';
 
 export type AgentWork = {
   run: RunDir;
@@ -24,7 +30,8 @@ export type AgentWork = {
   journal: Journal;
   project: Project;
   runtime: RuntimePlan;
-  copy: Copy;
+  /** A cópia de trabalho. O testador não a recebe: ele não pode ver o que já foi mudado. */
+  copy?: Copy;
   ticket: string;
   approved: Ticket & { found: Record<string, string> };
 };
@@ -34,7 +41,7 @@ export type AgentWork = {
  * para quem encerra a execução.
  */
 export async function runAgent(work: AgentWork, state: RunState, step: AgentStep, action: Action & { do: 'run' }): Promise<Usage | undefined> {
-  const { run, journal, runtime, copy } = work;
+  const { run, journal, runtime } = work;
   const worker = step.role as Worker;
   const { model, effort } = runtime.roles[worker]!;
   const session = action.interrupted ? state.session : undefined;
@@ -54,11 +61,17 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       const usage = measure({ stream, seconds, problem: '' }, counted);
       // Um trecho já contado não pode somar os ciclos de novo.
       if (usage !== undefined && !state.open) usage.cycles = 0;
-      conclude(work, state, action.step, worker, session, answered, usage, state.tree!);
-      return undefined;
+      return conclude(work, state, action.step, worker, session, answered, usage, state.tree ?? '', state.startedSeq!);
     }
   }
 
+  const altered = state.proof === undefined ? undefined : alteredFile(run.proof(state.proof.proof.number), state.proof.proof.files);
+  if (altered !== undefined) {
+    recordStop(journal, action.step, { kind: 'failed', reason: 'proof_altered', detail: altered }, undefined);
+    return undefined;
+  }
+  // O que já foi confirmado é visto de novo antes de pagar outra revisão. Numa conversa retomada, isso já aconteceu.
+  if (worker === 'reviewer' && session === undefined && state.confirmed.length > 0 && (await recheck(work, state, action)) !== 'fixed') return undefined;
   let instructions: Instructions;
   try {
     instructions = readInstructions(run.roles, worker);
@@ -93,13 +106,9 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     }
   }
   // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
-  const tree = (action.interrupted ? state.tree : undefined) ?? onCopy(() => {
-    clean(copy);
-    return snapshot(copy);
-  });
-  const mounted = { dir: copy.dir, locked: worker === 'implementer' ? onCopy(() => lockedPaths(copy)) : [] };
+  const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, action.interrupted, session !== undefined));
   const socket = path.join(run.box, 'run.sock');
-  const box = openProgram(work, { work: mounted, ...(worker === 'implementer' ? { writable: true, socket } : {}) });
+  const box = openProgram(work, { work: mounted, ...(writes(worker) ? { writable: true, socket } : {}) });
   if (typeof box === 'string') {
     recordStop(journal, action.step, { kind: 'failed', reason: 'agent_broken', detail: box }, probes);
     return undefined;
@@ -107,21 +116,19 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const resume = session !== undefined && hasSession(run.sessions, session);
   const id = resume ? session : randomUUID();
   const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
-    lost: action.interrupted,
-    worker, ticket: work.ticket, found: work.approved.found, protects: work.project.protected ?? [], answers: state.answers, decisions: state.decisions,
+    lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers,
     ...(rejected === undefined ? {} : { rejected }),
-    ...(state.plan === undefined ? {} : { plan: state.plan }),
-    ...(state.lastWork === undefined ? {} : { lastWork: state.lastWork }),
-    ...onCopy(() => (worker === 'planner' && tree !== baseTree(copy) ? { diff: describeDiff(copy, tree) } : {})),
+    ...onCopy(() => brief(work, state, worker, action.step, tree)),
   });
   const { seq } = journal.append({
-    type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id, tree, ...withUsage(probes),
+    type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
+    ...(tree === undefined ? {} : { tree }), ...withUsage(probes),
   });
   const { readonly = {}, tools = [] } = work.project;
-  const commands = worker === 'implementer'
+  const commands = writes(worker)
     ? await serveCommands({
         socketPath: socket, logPath: run.commandsLog(seq, action.step), lockPath: run.lock,
-        box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools }),
+        box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools, ...(state.proof === undefined && worker !== 'tester' ? {} : { out: 'empty' as const }) }),
       })
     : undefined;
   const finished = await runClaude({
@@ -139,10 +146,186 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const usage = measure(finished, resume ? counted : 0);
   const outcome = readOutcome(finished, worker);
   if (outcome.kind === 'cancelled') return usage;
-  if (outcome.kind === 'verdict') conclude(work, state, action.step, worker, id, outcome, usage, tree);
-  else recordStop(journal, action.step, outcome, usage);
+  if (outcome.kind === 'verdict') return conclude(work, state, action.step, worker, id, outcome, usage, tree ?? '', seq);
+  recordStop(journal, action.step, outcome, usage);
   return undefined;
 }
+
+type Folder = {
+  /** A árvore do começo da visita. O testador não tem uma: ele não mexe na cópia de trabalho. */
+  tree?: string;
+  mounted: Mounted;
+};
+
+/**
+ * A pasta de cada papel. O planejador e o implementador usam a cópia de trabalho, com a prova só para leitura. O testador
+ * e o revisor ganham uma escrita do git: a dele, do commit de partida; a do revisor, do que a mudança entrega. Uma visita
+ * retomada continua na pasta como estava.
+ */
+function prepareFolder(work: AgentWork, state: RunState, worker: Worker, interrupted: boolean, talked: boolean): Folder {
+  const { run, project, copy } = work;
+  const proof = state.proof?.proof;
+  const kept = talked && fs.existsSync(run.desk);
+  if (worker === 'tester') {
+    if (!kept) {
+      exportTree(openStore(run, project), treeOf(project.repository, state.base!), run.desk);
+      fs.mkdirSync(path.join(run.desk, PROOF_DIR));
+      if (proof !== undefined) layFiles(run.proof(proof.number), proof.files, path.join(run.desk, PROOF_DIR));
+    }
+    return { mounted: { dir: run.desk, locked: [] } };
+  }
+  const visited = interrupted ? state.tree : undefined;
+  if (worker === 'reviewer') {
+    const tree = visited ?? freeze(copy!);
+    if (!kept) {
+      exportTree(copy!, tree, run.desk);
+      fs.mkdirSync(path.join(run.desk, REVIEW_DIR), { recursive: true });
+      layFiles(run.proof(proof!.number), proof!.files, path.join(run.desk, PROOF_DIR));
+    }
+    return { tree, mounted: { dir: run.desk, locked: [] } };
+  }
+  const tree = visited ?? takeTree(copy!);
+  if (proof !== undefined) {
+    // O `bwrap` não consegue criar o lugar da prova numa cópia que é só para leitura.
+    const place = path.join(copy!.dir, PROOF_DIR);
+    if (fs.lstatSync(place, { throwIfNoEntry: false })?.isDirectory() !== true) fs.rmSync(place, { force: true });
+    fs.mkdirSync(place, { recursive: true });
+  }
+  return {
+    tree,
+    mounted: { dir: copy!.dir, locked: worker === 'implementer' ? lockedPaths(copy!) : [], ...(proof === undefined ? {} : { proof: run.proof(proof.number) }) },
+  };
+}
+
+function takeTree(copy: Copy): string {
+  clean(copy);
+  return snapshot(copy);
+}
+
+/** O que cada papel recebe além do ticket e das respostas da pessoa. O que falta aqui é o que ele não pode saber. */
+function brief(work: AgentWork, state: RunState, worker: Worker, step: string, tree: string | undefined): Partial<Briefing> {
+  const { run, project, copy, approved, flow } = work;
+  const { proof, plan, lastWork, decisions } = state;
+  if (worker === 'tester') {
+    return {
+      found: approved.found,
+      // A dúvida que ele mesmo levantou: sem ela, a resposta da pessoa não diz a que responde.
+      ...(lastWork?.result.step === step ? { lastWork } : {}),
+      ...(proof === undefined ? {} : { oldProof: describeOldProof(run, approved, proof) }),
+    };
+  }
+  if (worker === 'reviewer') return { diff: describeDiff(copy!, tree!), proof: describeProof(proof!.proof), results: describeResults(proof!) };
+  // O que a prova mostrou no código antigo, quem planeja não precisa resolver.
+  const review = lastWork !== undefined && isReview(flow, lastWork.result.step) ? (lastWork.result.data as { review?: ReviewResult }).review : undefined;
+  const useful = lastWork !== undefined && lastWork.result.step !== proveStep(flow, 'old') ? lastWork : undefined;
+  return {
+    found: approved.found, protects: project.protected ?? [], decisions,
+    ...(plan === undefined ? {} : { plan }),
+    ...(useful === undefined ? {} : { lastWork: useful }),
+    ...(proof === undefined ? {} : { proof: describeProof(proof.proof) }),
+    ...(proof !== undefined && useful?.result.step === proveStep(flow, 'new') ? { outputs: failedOutputs(run, approved, project, proof) } : {}),
+    ...(review === undefined ? {} : { programs: findingPrograms(run, review.findings, state.confirmed, (number) => fileList(work, number)) }),
+    ...(worker === 'planner' && tree !== baseTree(copy!) ? { diff: describeDiff(copy!, tree!) } : {}),
+  };
+}
+
+/** Os programas da revisão rodam com o prazo da prova. */
+function openBench({ run, project, flow, copy }: AgentWork): Bench {
+  return { run, project, store: copy!, seconds: timeoutSeconds(own(flow.steps, proveStep(flow, 'new')!) as ProveStep) };
+}
+
+/**
+ * Roda de novo os defeitos já confirmados. Se algum continua lá, responde por conta própria: nenhum modelo precisa
+ * dizer outra vez o que o Ovenbird consegue ver.
+ */
+async function recheck(work: AgentWork, state: RunState, { step, visit, interrupted }: Action & { do: 'run' }): Promise<'fixed' | 'stopped'> {
+  const { run, journal, copy } = work;
+  const tree = onCopy(() => freeze(copy!));
+  const { seq } = journal.append({ type: 'step_started', step, visit, interrupted, tree });
+  const findings: Finding[] = [];
+  try {
+    for (const [i, { finding, number }] of state.confirmed.entries()) {
+      const stage = layStage(work, state, number, fileList(work, number));
+      if (typeof stage === 'object') {
+        recordStop(journal, step, { kind: 'failed', reason: 'proof_altered', detail: stage.altered }, undefined);
+        return 'stopped';
+      }
+      const evidence = run.evidence(seq, evidenceName('finding', i, finding.id));
+      findings.push(judgeAgain(finding, await runAnswer(openBench(work), { command: finding.command, tree, proof: stage, evidence })));
+    }
+  } catch (error) {
+    if (error instanceof Cancelled) return 'stopped';
+    throw error;
+  } finally {
+    discard(run.stage);
+  }
+  const { verdict, ...rest } = judgeReview(findings);
+  if (verdict === 'clean') return 'fixed';
+  const { notes = [], guards = [] } = (state.results.get(step)?.data as { review?: ReviewResult } | undefined)?.review ?? {};
+  const review: ReviewResult = { findings, notes, guards, evidence: path.relative(run.dir, run.evidence(seq)) };
+  journal.append({ type: 'step_finished', step, verdict, ...rest, data: { review } });
+  return 'stopped';
+}
+
+/** Só o condutor grava um `review` de verdade: um script da pessoa pode devolver um campo com esse nome. */
+function isReview(flow: Flow, name: string): boolean {
+  const step = own(flow.steps, name);
+  return step?.kind === 'agent' && step.role === 'reviewer';
+}
+
+/** Os arquivos de uma revisão, como o evento dela os gravou. */
+function fileList({ journal, flow }: AgentWork, number: number): Record<string, string> {
+  for (const event of journal.events) {
+    const review = event.type === 'step_finished' && isReview(flow, event.step) ? (event.data as { review?: ReviewResult } | undefined)?.review : undefined;
+    if (review?.number === number) return review.files ?? {};
+  }
+  return {};
+}
+
+/** Junta a prova e os programas de uma revisão numa pasta, depois de conferir os dois. */
+function layStage({ run }: AgentWork, { proof }: RunState, number: number, files: Record<string, string>): string | { altered: string } {
+  const { number: current, files: proofFiles } = proof!.proof;
+  const altered = alteredFile(run.proof(current), proofFiles) ?? alteredFile(run.findings(number), files);
+  if (altered !== undefined) return { altered };
+  discard(run.stage);
+  fs.mkdirSync(run.stage);
+  layFiles(run.proof(current), proofFiles, run.stage);
+  layFiles(run.findings(number), files, run.stage);
+  return run.stage;
+}
+
+/** Guarda os programas do revisor e roda cada um nos dois códigos: só o que o Ovenbird vê bloqueia. */
+async function checkFindings(work: AgentWork, state: RunState, { findings, notes, guards }: Reviewed, tree: string, seq: number): Promise<{ verdict: string; summary: string; failure?: string; review: ReviewResult }> {
+  const { run, approved, project } = work;
+  const number = state.reviews + 1;
+  const { files, problems } = onCopy(() => keepFiles(run.desk, 'review', run.findings(number)));
+  const stage = layStage(work, state, number, files);
+  if (typeof stage === 'object') throw new AlteredProof(stage.altered);
+  const criteria = approved.criteria.map(({ id }) => id);
+  const before = treeOf(project.repository, state.base!);
+  const checked: Finding[] = [];
+  try {
+    for (const [i, given] of findings.entries()) {
+      const id = `r${number}-${i + 1}`;
+      const problem = findingProblem(given, criteria, files);
+      if (problem !== undefined) {
+        checked.push({ ...given, id, confirmed: false, reason: problem });
+        continue;
+      }
+      const evidence = (side: string): string => run.evidence(seq, evidenceName('finding', i, `${id}-${side}`));
+      const now = await runAnswer(openBench(work), { command: given.command, tree, proof: stage, evidence: evidence('new') });
+      const old = await runAnswer(openBench(work), { command: given.command, tree: before, proof: stage, evidence: evidence('old') });
+      checked.push(judgeFinding(given, id, now, old));
+    }
+  } finally {
+    discard(run.stage);
+  }
+  const lost = problems.map((problem) => `o Ovenbird não guardou tudo o que o revisor deixou: ${problem}`);
+  return { ...judgeReview(checked), review: { number, findings: checked, notes: [...notes, ...lost], guards, files, evidence: path.relative(run.dir, run.evidence(seq)) } };
+}
+
+/** A prova guardada mudou entre a conferência e o uso. */
+class AlteredProof extends Error {}
 
 /** A caixa do programa, ou por que ela não pode ser montada: o programa ou a pasta do login podem ter sumido desde o `run`. */
 function openProgram({ run, runtime }: AgentWork, extra: Partial<Parameters<typeof programBox>[0]> = {}): string[] | string {
@@ -181,7 +364,7 @@ async function probeModels(work: AgentWork, step: string, state: RunState, left:
   const { run, flow, journal, runtime } = work;
   const total: Usage = { usd: 0, seconds: 0, models: [] };
   let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
-  const models = [...new Set(rolesInUse(flow).map((role) => runtime.roles[role]!.model))];
+  const models = [...new Set(rolesInUse(flow, work.project).map((role) => runtime.roles[role]!.model))];
   journal.append({ type: 'probing', step, models });
   for (const model of models) {
     const rest = { usd: Number((left.usd - total.usd).toFixed(4)), seconds: left.seconds - total.seconds };
@@ -269,27 +452,44 @@ function describeDiff(copy: Copy, tree: string): { text: string; cut: boolean } 
   return text === undefined ? { text: diffSummary(copy, tree), cut: true } : { text, cut: false };
 }
 
-/** Grava o veredito de uma visita, depois de conferir a cópia. `tree` é a árvore do começo dela. */
-function conclude(
-  { run, journal, copy }: AgentWork, state: RunState, step: string, worker: Worker, session: string, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string,
-): void {
-  let checked = answered;
+/**
+ * Grava o veredito de uma visita, depois de conferir o que o agente deixou. `tree` é a árvore do começo dela, e `seq`, o
+ * evento que a começou. Se a pessoa cancelou no meio da conferência, não grava nada e devolve o gasto.
+ */
+async function conclude(
+  work: AgentWork, state: RunState, step: string, worker: Worker, session: string, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string, seq: number,
+): Promise<Usage | undefined> {
+  const { run, journal, copy, approved, project } = work;
+  let checked: AgentOutcome & { kind: 'verdict' } = answered;
+  let kept: { proof?: Proof; review?: ReviewResult; changed?: true } = {};
   try {
-    if (worker === 'implementer') checked = onCopy(() => inspect(copy, run.forbidden, session, answered, tree));
+    if (worker === 'implementer') {
+      checked = onCopy(() => inspect(copy!, run.forbidden, session, answered, tree));
+      if (copy!.proves && onCopy(() => snapshot(copy!)) !== tree) kept = { changed: true };
+    }
+    if (answered.cases !== undefined) kept = { proof: onCopy(() => keepProof(run, state, answered.cases!, approved, project)) };
+    if (answered.review !== undefined) {
+      const { review, ...judged } = await checkFindings(work, state, answered.review, tree, seq);
+      checked = { kind: 'verdict', ...judged };
+      kept = { review };
+    }
   } catch (error) {
-    if (!(error instanceof BrokenCopy)) throw error;
-    recordStop(journal, step, { kind: 'failed', reason: 'copy_broken', detail: error.message }, usage);
-    return;
+    if (error instanceof Cancelled) return usage;
+    const reason = error instanceof AlteredProof ? 'proof_altered' : 'copy_broken';
+    if (reason === 'copy_broken' && !(error instanceof BrokenCopy)) throw error;
+    recordStop(journal, step, { kind: 'failed', reason, detail: (error as Error).message }, usage);
+    return undefined;
   }
   const { verdict, summary, failure, plan, stop, decisions } = checked;
   if (plan !== undefined && state.plan !== undefined && plan.reason.trim() === '') {
     recordStop(journal, step, { kind: 'failed', reason: 'invalid_verdict', detail: 'o plano revisado não diz por que mudou (reason)' }, usage);
-    return;
+    return undefined;
   }
   const data = {
     ...(plan === undefined ? {} : { plan: { revision: (state.plan?.revision ?? 0) + 1, ...plan } }),
     ...(stop === undefined ? {} : { stop }),
     ...(decisions === undefined ? {} : { decisions }),
+    ...kept,
   };
   journal.append({
     type: 'step_finished', step, verdict, summary,
@@ -297,6 +497,17 @@ function conclude(
     ...(Object.keys(data).length === 0 ? {} : { data }),
     ...withUsage(usage),
   });
+  // Depois do evento: numa queda antes dele, a resposta seria lida de novo, e precisa da pasta como estava.
+  if (worker === 'tester' || worker === 'reviewer') discard(run.desk);
+  return undefined;
+}
+
+/** Guarda os programas do testador. O que está errado neles fica anotado, e a prova volta a ele sem rodar nada. */
+function keepProof(run: RunDir, state: RunState, cases: CaseProgram[], approved: Ticket, project: Project): Proof {
+  const number = state.proofs + 1;
+  const { files, modes, problems } = keepFiles(run.desk, '', run.proof(number));
+  const all = [...problems, ...proofProblems(cases, approved.cases, modes, Object.keys(project.readonly ?? {}))];
+  return { number, cases, files, ...(all.length === 0 ? {} : { problems: all }) };
 }
 
 function withUsage(usage: Usage | undefined): { usage?: Usage } {

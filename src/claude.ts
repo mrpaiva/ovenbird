@@ -5,6 +5,8 @@ import { oneLine } from './errors.ts';
 import { CHECK_EVERY_MS } from './runner.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
+import type { CaseProgram } from './proof.ts';
+import type { GivenFinding, Guard } from './findings.ts';
 import type { Halt, Plan } from './state.ts';
 
 /** Papéis que chamam o Claude Code. */
@@ -15,8 +17,15 @@ const EDIT_TOOLS = ['Edit', 'Write'];
 /** Ferramentas oferecidas a cada papel. O planejador só lê. */
 const TOOLS: Record<Worker, string[]> = {
   planner: ['Read', 'Glob', 'Grep'],
+  tester: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
   implementer: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
+  reviewer: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
 };
+
+/** O papel escreve na pasta em que trabalha e roda comandos nela? O planejador só lê. */
+export function writes(worker: Worker): boolean {
+  return worker !== 'planner';
+}
 
 const text = { type: 'string' };
 const texts = { type: 'array', items: text };
@@ -39,6 +48,22 @@ const SCHEMAS: Record<Worker, object> = {
       },
     }),
     form('product_question', { stop: stopForm(true) }),
+  ]),
+  tester: schema([
+    form('proof_ready', { cases: { type: 'array', items: { anyOf: [
+      { type: 'object', properties: { case: filled, command: some, expected: filled }, required: ['case', 'command', 'expected'] },
+      { type: 'object', properties: { case: filled, cannot: filled }, required: ['case', 'cannot'] },
+    ] } } }),
+    form('product_question', { stop: stopForm(true) }),
+  ]),
+  reviewer: schema([
+    form('reviewed', {
+      findings: { type: 'array', items: {
+        type: 'object', properties: { text: filled, at: text, criterion: text, command: some, expected: filled }, required: ['text', 'at', 'command', 'expected'],
+      } },
+      notes: texts,
+      guards: { type: 'array', items: { type: 'object', properties: { never: filled, code: text, test: text }, required: ['never', 'code', 'test'] } },
+    }),
   ]),
   implementer: schema([form('done'), form('contradiction', { stop: stopForm(true) }), form('blocked', { stop: stopForm(false) }, { failure: text })]),
 };
@@ -75,13 +100,13 @@ export type Call = { worker: Worker; model: string; effort: string; usd: number;
 
 export function agentArgs({ worker, model, effort, usd, session, resume }: Call): string[] {
   const [command, ...args] = RELAY_COMMAND;
-  const servers = worker === 'implementer' ? { ovenbird: { type: 'stdio', command, args } } : {};
+  const servers = writes(worker) ? { ovenbird: { type: 'stdio', command, args } } : {};
   return [
     ...closedArgs(model, usd),
     '--effort', effort,
     '--tools', TOOLS[worker].join(','),
     '--mcp-config', JSON.stringify({ mcpServers: servers }),
-    ...(worker === 'implementer' ? ['--allowedTools', [COMMAND_TOOL, ...EDIT_TOOLS].join(',')] : []),
+    ...(writes(worker) ? ['--allowedTools', [COMMAND_TOOL, ...EDIT_TOOLS].join(',')] : []),
     '--json-schema', JSON.stringify(SCHEMAS[worker]),
     resume ? '--resume' : '--session-id', session,
   ];
@@ -198,9 +223,9 @@ export function findMismatch({ init, switched }: Stream, worker?: Worker): strin
   if (switched !== undefined) return `o programa trocou de modelo, para ${oneLine(switched)}`;
   if (init.keySource !== 'none') return `o programa usaria uma chave de API (${oneLine(init.keySource)}), e não o login do plano`;
   const servers = init.servers.map(({ name, status }) => `${name}: ${status}`).join(', ') || 'nenhum';
-  const wantedServers = worker === 'implementer' ? 'ovenbird: connected' : 'nenhum';
+  const wantedServers = worker !== undefined && writes(worker) ? 'ovenbird: connected' : 'nenhum';
   if (servers !== wantedServers) return `servidores do programa: ${oneLine(servers)}; o esperado era ${wantedServers}`;
-  const wanted = worker === undefined ? [] : [...TOOLS[worker], 'StructuredOutput', ...(worker === 'implementer' ? [COMMAND_TOOL] : [])].sort();
+  const wanted = worker === undefined ? [] : [...TOOLS[worker], 'StructuredOutput', ...(writes(worker) ? [COMMAND_TOOL] : [])].sort();
   const given = [...init.tools].sort();
   return given.join() === wanted.join() ? undefined : `ferramentas do programa: ${oneLine(given.join(', ')) || 'nenhuma'}; o esperado era ${wanted.join(', ') || 'nenhuma'}`;
 }
@@ -288,8 +313,11 @@ function lastLine(file: string): string {
   return (lines.at(-1) ?? '').slice(0, 500);
 }
 
+/** O que o revisor aponta, antes de alguém conferir. */
+export type Reviewed = { findings: GivenFinding[]; notes: string[]; guards: Guard[] };
+
 export type AgentOutcome =
-  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[] }
+  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed }
   | { kind: 'cancelled' }
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
@@ -350,6 +378,14 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
     ...(asks ? { stop: { reason: cause as StopReason, tried: attempts } } : verdict === 'blocked' ? { stop: { tried: attempts } } : {}),
     ...(taken.length === 0 ? {} : { decisions: taken }),
   };
+  if (verdict === 'proof_ready') {
+    const cases = readCases((value as Record<string, unknown>).cases);
+    return cases === undefined ? invalid('a prova não diz os casos (cases): cada um com case, e com command e expected ou com cannot') : { ...outcome, cases };
+  }
+  if (verdict === 'reviewed') {
+    const review = readReviewed(value as Record<string, unknown>);
+    return typeof review === 'string' ? invalid(review) : { ...outcome, review };
+  }
   if (verdict !== 'planned') return outcome;
   const { reason = '', files, steps, avoid, reuse } = (plan ?? {}) as Record<string, unknown>;
   if (!isTexts(files) || files.length === 0) return invalid('o plano não diz os arquivos (files)');
@@ -360,6 +396,41 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
     return invalid('o plano não diz que solução pronta foi procurada (reuse): project, platform e dependencies, os três preenchidos');
   }
   return { ...outcome, plan: { reason: typeof reason === 'string' ? reason : '', files, steps, avoid, reuse: { project, platform, dependencies } } };
+}
+
+/** Só o formato: o que está errado numa prova volta ao testador, e não é uma resposta ilegível. */
+function readCases(value: unknown): CaseProgram[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const cases: CaseProgram[] = [];
+  for (const item of value as Record<string, unknown>[]) {
+    if (typeof item !== 'object' || item === null) return undefined;
+    const { case: id, command, expected, cannot } = item;
+    if (typeof id !== 'string' || !isOptional(expected) || !isOptional(cannot) || !(command === undefined || isTexts(command))) return undefined;
+    cases.push({ case: id, ...(command === undefined ? {} : { command }), ...(expected === undefined ? {} : { expected }), ...(cannot === undefined ? {} : { cannot }) });
+  }
+  return cases;
+}
+
+function readReviewed({ findings, notes = [], guards = [] }: Record<string, unknown>): Reviewed | string {
+  if (!isRecords(findings)) return 'a revisão não diz os achados (findings), que podem ser uma lista vazia';
+  if (!isTexts(notes)) return 'notes precisa ser uma lista de textos';
+  if (!isRecords(guards)) return 'guards precisa ser uma lista de objetos';
+  const say = (part: unknown): string => (typeof part === 'string' ? part : '');
+  return {
+    findings: findings.map(({ text, at, criterion, command, expected }) => ({
+      text: say(text), at: say(at), ...(say(criterion).trim() === '' ? {} : { criterion: say(criterion).trim() }), command: isTexts(command) ? command : [], expected: say(expected),
+    })),
+    notes: notes.filter((note) => note.trim() !== ''),
+    guards: guards.map(({ never, code, test }) => ({ never: say(never), code: say(code), test: say(test) })).filter(({ never }) => never.trim() !== ''),
+  };
+}
+
+function isRecords(value: unknown): value is Record<string, unknown>[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item));
+}
+
+function isOptional(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
 }
 
 function isReason(value: unknown): value is StopReason {

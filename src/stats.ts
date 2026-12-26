@@ -23,6 +23,8 @@ export type Stats = {
   /** O item sem caso que segura a sequência em 0, ou a entrega sem avaliação que a interrompe. */
   held_by: { run: string; item?: number } | null;
   deliveries: { accepted: number; defective: number; refused: number; unreviewed: string[] };
+  /** O que a pessoa aceitou sem prova nas entregas: casos do ticket, testes do projeto e em quantas entregas. */
+  unproven: { cases: number; checks: number; deliveries: number };
   defects: number;
   open_items: OpenItem[];
   /** As últimas execuções contra as de antes. `reasons` conta cada parada, da mais comum para a menos. */
@@ -54,9 +56,19 @@ function measure(facts: Facts[]): Stats {
     ...(open[0] === undefined ? countStreak(deliveries.filter(({ endedAt }) => endedAt > lastOpened)) : { streak: 0, held_by: { run: open[0].run, item: open[0].seq } }),
     target: TARGET,
     deliveries: { accepted: ids('accepted').length, defective: ids('defective').length, refused: ids('refused').length, unreviewed: ids('unreviewed') },
+    unproven: countUnproven(facts),
     defects: items.filter(({ kind }) => kind === 'defect').length,
     open_items: open.map(({ run, seq, kind, text }) => ({ run, item: seq, kind, text })),
     stops: countStops(facts),
+  };
+}
+
+function countUnproven(facts: Facts[]): Stats['unproven'] {
+  const accepted = facts.filter(({ state }) => state.status === 'delivered').flatMap(({ state }) => state.proof?.accepted ?? []);
+  return {
+    cases: accepted.reduce((sum, { cases }) => sum + cases.length, 0),
+    checks: accepted.reduce((sum, { checks }) => sum + checks.length, 0),
+    deliveries: accepted.filter(({ cases, checks }) => cases.length + checks.length > 0).length,
   };
 }
 
