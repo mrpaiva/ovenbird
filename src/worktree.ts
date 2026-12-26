@@ -46,7 +46,12 @@ export type Copy = {
   untouched: Map<string, string>;
 };
 
-type GitOptions = { copy?: Pick<Copy, 'dir' | 'gitDir' | 'commonDir' | 'objects'>; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[] };
+type GitOptions = {
+  copy?: Pick<Copy, 'dir' | 'gitDir' | 'commonDir' | 'objects'>; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[];
+  /** Configuração só desta chamada, por cima da segura. */
+  extra?: Record<string, string>;
+  env?: Record<string, string>;
+};
 
 /**
  * O que muda na configuração da pessoa para o git não rodar programa nenhum nem depender do gosto dela:
@@ -62,14 +67,18 @@ const SAFE_CONFIG: Record<string, string> = {
   'core.splitIndex': 'false',
   'core.safecrlf': 'false',
   'core.fsync': 'loose-object',
+  'i18n.commitEncoding': 'UTF-8',
   'submodule.recurse': 'false',
   'apply.whitespace': 'nowarn',
   'worktree.useRelativePaths': 'false',
 };
 
-function git(args: string[], options: GitOptions, config?: Record<string, string>): string {
+export function git(args: string[], options: GitOptions, config?: Record<string, string>): string {
   return runGit(args, options, config).toString('utf8');
 }
+
+/** O mesmo, sem ler a saída como texto. */
+git.raw = (args: string[], options: GitOptions): Buffer => runGit(args, options);
 
 /**
  * Uma lista de arquivos do git, com cada byte do nome numa letra (latin1): um nome pode não ser UTF-8, e lido como
@@ -88,10 +97,10 @@ function locate(root: string, file: string): Buffer {
   return Buffer.concat([Buffer.from(root), Buffer.from(file === '' ? '' : `/${file}`, 'latin1')]);
 }
 
-function runGit(args: string[], { copy, index, cwd, stdout, input, ok = [0] }: GitOptions, config = safeConfig(copy === undefined ? { cwd: cwd! } : { copy })): Buffer {
+function runGit(args: string[], { copy, index, cwd, stdout, input, ok = [0], extra = {}, env: more = {} }: GitOptions, config = safeConfig(copy === undefined ? { cwd: cwd! } : { copy })): Buffer {
   const env = personEnv();
-  Object.assign(env, { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ATTR_NOSYSTEM: '1' });
-  const pairs = Object.entries(config);
+  Object.assign(env, { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ATTR_NOSYSTEM: '1' }, more);
+  const pairs = Object.entries({ ...config, ...extra });
   env.GIT_CONFIG_COUNT = String(pairs.length);
   pairs.forEach(([key, value], i) => Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: key, [`GIT_CONFIG_VALUE_${i}`]: value }));
   if (copy !== undefined) {

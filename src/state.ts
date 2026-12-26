@@ -1,5 +1,5 @@
 import type { Kept, ReviewResult } from './findings.ts';
-import { APPROVED, type Flow, hasProof, isApproval, isProve, isTerminal, own, proveStep, type Terminal } from './flow.ts';
+import { APPROVED, type Flow, hasProof, isApproval, isDeliver, isProve, isTerminal, own, proveStep, type Terminal } from './flow.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { StopReason } from './runtime.ts';
@@ -55,6 +55,11 @@ export type ProofState = {
   flaky: string[];
 };
 
+/** Uma branch anunciada antes de ser criada: ela pode não existir. */
+export type Announced = { branch: string; commit: string; base: string };
+/** O que o passo de entrega deixou no repositório da pessoa. `from` é a branch de onde a execução partiu. */
+export type Delivery = Announced & { from?: string };
+
 /** Gasto de um papel, ou dos pedidos mínimos, que não têm ciclos. */
 export type Share = { usd: number; seconds: number; cycles?: number };
 
@@ -103,6 +108,12 @@ export type RunState = {
   ticket?: TicketState;
   /** Commit de onde parte a cópia de trabalho. */
   base?: string;
+  /** A branch que apontava para ele, como `refs/heads/main`. */
+  from?: string;
+  /** Todas as que foram anunciadas, em ordem e sem repetir o nome. */
+  branches: Announced[];
+  /** A entrega que vale. Cai se a cópia mudar antes do fim. */
+  delivery?: Delivery;
   plan?: Plan;
   proof?: ProofState;
   /** Quantas provas e quantas revisões já foram guardadas, em todas as versões do ticket: o número nunca se repete. */
@@ -190,6 +201,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     reviews: 0,
     touched: false,
     confirmed: [],
+    branches: [],
     limited: false,
     spender: 'probe',
     sessions: new Map(),
@@ -220,6 +232,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.createdAt = event.at;
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
+      if (event.from !== undefined) state.from = event.from;
       return;
     case 'baseline':
       state.baseline = { checks: event.checks, seq: event.seq };
@@ -258,12 +271,18 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.lastWork = { result, answers: [] };
       noteWork(flow, state, result);
       noteProof(flow, state, result);
+      if (isDeliver(own(flow.steps, event.step)!)) state.delivery = (result.data as { delivery: Delivery }).delivery;
       if (roleOf(flow, event.step) === 'planner' && event.verdict === 'planned') state.plan = (result.data as { plan: Plan }).plan;
       const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
       if (repeated) state.limit = { step: event.step, verdict: 'repeated' };
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
       state.current = follow(flow, state, target);
       state.limited = repeated || state.current !== target || (state.limited && !isWorker(flow, event.step));
+      return;
+    }
+    case 'branching': {
+      const { branch, commit, base } = event;
+      state.branches = [...state.branches.filter((other) => other.branch !== branch), { branch, commit, base }];
       return;
     }
     case 'asked':
@@ -297,7 +316,12 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.reason = event.reason;
       state.detail = event.detail;
       // O que ia ser entregue não é o que foi provado: retomar é provar de novo.
-      if (event.reason === 'changed_after_proof') state.current = proveStep(flow, 'new')!;
+      if (event.reason === 'changed_after_proof') {
+        state.current = proveStep(flow, 'new')!;
+        // Pode ter sido no meio da entrega, e a prova é uma visita nova.
+        state.started = false;
+        delete state.delivery;
+      }
       return;
     case 'paused':
       state.stops.push({ reason: event.reason });

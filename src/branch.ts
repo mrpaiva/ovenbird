@@ -1,0 +1,74 @@
+import { oneLine } from './errors.ts';
+import { BrokenCopy, git, type Store } from './worktree.ts';
+
+/** De quem é o commit: a identidade que o git da pessoa usaria naquele repositório. */
+type Signature = Record<string, string>;
+const PEOPLE = ['AUTHOR', 'COMMITTER'] as const;
+
+/** O que falta na configuração para o git saber em nome de quem gravar: `user.name`, `user.email`, os dois ou nada. */
+export function missingIdentity(repository: string): string[] {
+  const isSet = (key: string): boolean => git(['config', '--get', key], { cwd: repository, ok: [0, 1] }).trim() !== '';
+  return ['name', 'email'].filter((part) => !isSet(`user.${part}`) && !(isSet(`author.${part}`) && isSet(`committer.${part}`))).map((part) => `user.${part}`);
+}
+
+/** Lê a identidade sem deixar o git inventar uma com o nome da máquina. */
+function readSignature(repository: string): Signature {
+  return Object.fromEntries(PEOPLE.flatMap((who) => {
+    const ident = git(['var', `GIT_${who}_IDENT`], { cwd: repository, extra: { 'user.useConfigOnly': 'true' } }).trim();
+    const [, name, email, date] = /^(.*) <([^>]*)> (\d+ [+-]\d+)$/.exec(ident) ?? [];
+    if (name === undefined) throw new BrokenCopy(`não entendi a identidade do git: ${oneLine(ident)}`);
+    return [[`GIT_${who}_NAME`, name], [`GIT_${who}_EMAIL`, email!], [`GIT_${who}_DATE`, date!]];
+  }));
+}
+
+/** A branch por trás de um nome, como `refs/heads/main`. Nada, se ele é um commit, uma tag ou um `HEAD` solto. */
+export function branchBehind(repository: string, name: string): string | undefined {
+  const full = git(['rev-parse', '--symbolic-full-name', '--verify', '--end-of-options', name], { cwd: repository }).trim();
+  return /^refs\/(heads|remotes)\/./.test(full) ? full : undefined;
+}
+
+/** O commit em que uma referência está agora, ou nada, se ela não existe. */
+export function tipOf(repository: string, ref: string): string | undefined {
+  return git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`], { cwd: repository, ok: [0, 1] }).trim() || undefined;
+}
+
+/** O nome já é de uma branch, ou de uma pasta delas? */
+export function isTaken(repository: string, branch: string): boolean {
+  return git(['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/${branch}`], { cwd: repository }) !== '';
+}
+
+export type Contents = { tree: string; parent: string; message: string };
+
+/** Cria o commit entre os objetos da execução, sem tocar no repositório da pessoa. */
+export function createCommit(store: Store, repository: string, { tree, parent, message }: Contents): string {
+  const copy = { ...store, dir: repository };
+  const commit = git(['commit-tree', tree, '-p', parent], { copy, input: Buffer.from(message), env: readSignature(repository) }).trim();
+  // O que vale é o que ficou gravado, e não o que foi pedido.
+  if (!hasContents(git(['cat-file', 'commit', commit], { copy }), { tree, parent, message })) throw new BrokenCopy('o commit gravado não é o que foi provado');
+  return commit;
+}
+
+/** O commit existe no repositório da pessoa e é exatamente este? */
+export function isSame(repository: string, commit: string, contents: Contents): boolean {
+  return hasContents(git(['cat-file', 'commit', commit], { cwd: repository }), contents);
+}
+
+function hasContents(raw: string, { tree, parent, message }: Contents): boolean {
+  const end = raw.indexOf('\n\n');
+  const header = raw.slice(0, end).split('\n');
+  const parents = header.filter((line) => line.startsWith('parent '));
+  return header[0] === `tree ${tree}` && parents.length === 1 && parents[0] === `parent ${parent}` && raw.slice(end + 2) === message;
+}
+
+/**
+ * Leva o commit ao repositório da pessoa e cria a branch, que não pode existir. Nada mais é tocado: nem o índice, nem a
+ * pasta aberta, nem outra branch.
+ */
+export function createBranch(store: Store, repository: string, branch: string, commit: string, parent: string): void {
+  const pack = git.raw(['pack-objects', '--revs', '--stdout', '--quiet'], { copy: { ...store, dir: repository }, input: Buffer.from(`${commit}\n^${parent}\n`) });
+  git(['unpack-objects', '-q'], { cwd: repository, input: pack });
+  // Sem commit anterior, o git só aceita se ninguém criou a branch desde que o nome foi escolhido.
+  git(['update-ref', '-m', 'ovenbird: entrega', `refs/heads/${branch}`, commit, '0'.repeat(commit.length)], {
+    cwd: repository, env: readSignature(repository), extra: { 'core.fsync': 'loose-object,reference' },
+  });
+}

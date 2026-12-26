@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import { Journal, type Usage } from './journal.ts';
 import { runAgent } from './agent.ts';
+import { runDelivery } from './delivering.ts';
 import { dropLeftovers, endRun, retireCopies, workVersion } from './ending.ts';
-import { declaredVerdicts, type Flow, hasProof, isProve, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
+import { declaredVerdicts, type Flow, hasProof, isDeliver, isProve, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
 import { prepareBaseline, runProof } from './proving.ts';
@@ -73,6 +74,10 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
         }
         const copy = onCopy(() => prepareCopy(run, state, project));
         spent = await runAgent({ run, flow, journal, project, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
+        continue;
+      }
+      if (isDeliver(step)) {
+        runDelivery({ run, journal, project, ticket: text }, onCopy(() => prepareCopy(run, state, project)), state, action);
         continue;
       }
       const isolated = step.isolated === true ? onCopy(() => isolate(run, prepareCopy(run, state, project))) : undefined;

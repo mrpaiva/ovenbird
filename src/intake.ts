@@ -2,8 +2,9 @@ import { isUtf8 } from 'node:buffer';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { oneLine, Refused } from './errors.ts';
-import { approvalStep, checkFlow, checkProject, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
+import { branchBehind, missingIdentity, tipOf } from './branch.ts';
+import { oneLine, Refused, shellWord } from './errors.ts';
+import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine, findMissing } from './preflight.ts';
@@ -29,6 +30,8 @@ export type Request = {
   version?: TicketVersion & { source: string };
   /** Só quando algum passo trabalha na cópia do projeto: o commit de onde ela parte. */
   base?: string;
+  /** A branch que aponta para ele, se há uma. */
+  from?: string;
   runtime?: RuntimePlan;
   /** As instruções dos papéis que o fluxo usa. */
   roleFiles?: RoleFiles;
@@ -63,7 +66,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const work: Pick<Request, 'base' | 'runtime' | 'roleFiles'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
+  const work: Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -75,7 +78,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'runtime' | 'roleFiles'>> {
+async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles'>> {
   const roles = rolesInUse(flow, project);
   const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
@@ -114,6 +117,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   if (base !== '' && hasProof(flow) && hasEntry(project.repository, base, PROOF_DIR)) {
     errors.push(`projeto: o commit de partida já tem ${PROOF_DIR}, que é o lugar da prova; tire do repositório ou parta de outro commit`);
   }
+  if (base !== '' && deliverStep(flow) !== undefined) errors.push(...checkBranch(project.repository));
   if (errors.length > 0) throw new Refused(...errors);
   if (runtime !== undefined) {
     runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
@@ -122,7 +126,18 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   if (problems.length > 0) throw new Refused(...problems);
   const missing = await findPrograms(project, base);
   if (missing.length > 0) throw new Refused(...missing);
-  return { base, roleFiles, ...(runtime === undefined ? {} : { runtime }) };
+  const from = branchBehind(project.repository, project.base ?? 'HEAD');
+  return { base, ...(from === undefined ? {} : { from }), roleFiles, ...(runtime === undefined ? {} : { runtime }) };
+}
+
+/** O que impediria a entrega de criar a branch no fim, quando o trabalho já foi pago. */
+function checkBranch(repository: string): string[] {
+  return [
+    ...missingIdentity(repository).map((key) => (
+      `não sei em nome de quem gravar o commit em ${repository}; diga com: git -C ${shellWord(repository)} config ${key} "${key === 'user.name' ? '<seu nome>' : '<seu email>'}"`
+    )),
+    ...(tipOf(repository, 'refs/heads/ovenbird') === undefined ? [] : [`já existe uma branch chamada ovenbird em ${repository}, e o git não aceita outra que comece por ovenbird/; troque o nome dela`]),
+  ];
 }
 
 /** Os campos do projeto que só existem por causa da prova: num fluxo sem ela, seriam ignorados em silêncio. */

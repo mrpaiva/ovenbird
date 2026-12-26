@@ -11,7 +11,7 @@ export type Pause = (typeof PAUSES)[number];
 /** Em que terminou uma recusa ou um defeito: um caso novo no projeto, ou o motivo de não haver um. */
 export type CaseRecord = { file: string; commit: string } | { none: string };
 export type EventBody =
-  | { type: 'run_created'; project: string; flow: string; base?: string; ticket?: TicketVersion & { source: string } }
+  | { type: 'run_created'; project: string; flow: string; base?: string; from?: string; ticket?: TicketVersion & { source: string } }
   /** O pedido mínimo a cada modelo vai começar. O gasto dele vem no evento seguinte. */
   | { type: 'probing'; step: string; models: string[] }
   /** Os testes do projeto no código de partida, antes do primeiro agente. O relatório de cada um fica na evidência. */
@@ -19,6 +19,8 @@ export type EventBody =
   /** `tree` é a cópia de trabalho no começo da visita; uma retomada repete a mesma. */
   | { type: 'step_started'; step: string; visit: number; interrupted: boolean; session?: string; tree?: string; usage?: Usage }
   | { type: 'step_finished'; step: string; verdict: string; failure?: string; summary?: string; data?: unknown; usage?: Usage }
+  /** A branch da entrega vai ser criada: uma queda no meio não pode deixar uma que ninguém mostra. */
+  | { type: 'branching'; step: string; branch: string; commit: string; base: string }
   | { type: 'asked'; step: string; question: string; options: string[] }
   /** `unproven` e `unproven_checks` são o que a pessoa aceitou sem prova: casos e testes do projeto. */
   | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; unproven?: string[]; unproven_checks?: string[] }
@@ -35,7 +37,7 @@ export type EventBody =
   | { type: 'review_withdrawn'; review: number; text: string };
 export type RunEvent = Base & EventBody;
 
-const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn'];
+const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
 export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn'];
 

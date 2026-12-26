@@ -28,6 +28,11 @@ export function retireCopies(run: RunDir, state: RunState, project: Project): vo
   }
 }
 
+/** O detalhe de `changed_after_proof`, que o passo de entrega e o fim da execução podem dar. */
+export function changedText(id: string): string {
+  return `a cópia de trabalho mudou depois da prova, então o que seria entregue não foi provado; para provar de novo: ovenbird resume ${id}`;
+}
+
 /** Apaga as cópias que uma queda deixou em execuções já encerradas, e só as que têm a mudança salva ou nada a salvar. */
 export function dropLeftovers(): void {
   for (const run of listRuns()) {
@@ -81,8 +86,7 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
     });
   } catch (error) {
     if (error instanceof ChangedAfterProof) {
-      const detail = `a cópia de trabalho mudou depois da prova, então o que seria entregue não foi provado; para provar de novo: ovenbird resume ${run.id}`;
-      journal.append({ type: 'failed', step: state.previous!.step, reason: 'changed_after_proof', detail });
+      journal.append({ type: 'failed', step: state.previous!.step, reason: 'changed_after_proof', detail: changedText(run.id) });
       return;
     }
     if (!(error instanceof BrokenCopy)) throw error;

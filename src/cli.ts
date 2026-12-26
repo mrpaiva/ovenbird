@@ -96,6 +96,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
       project: request.project.name,
       flow: request.flow.flow,
       ...(request.base === undefined ? {} : { base: request.base }),
+      ...(request.from === undefined ? {} : { from: request.from }),
       ...(request.version === undefined ? {} : { ticket: request.version }),
     });
     copyFlow(request, draft.flowDir);

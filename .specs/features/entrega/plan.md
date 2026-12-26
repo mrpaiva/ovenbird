@@ -61,7 +61,7 @@ Reaproveita a mudança congelada e conferida de `worktree`, os resultados e avis
 2. `conductor` (exists) - depois da prova e da revisão, chega ao passo `"deliver"` e chama `delivering` (new)
 3. `worktree` (exists) - congela a mudança e a compara com a que foi provada; se a base andou, vê se a mudança entra nela
 4. `delivery` (new) - calcula o texto, as marcas, a mensagem e o nome da branch, a partir do ticket, dos eventos e da diferença (door 4)
-5. `delivering` (new) - grava `entrega.md`, cria o commit por `worktree` (exists), anuncia a branch nos eventos e só então a cria (door 2)
+5. `delivering` (new) - grava `entrega.md`, cria o commit por `branch` (new), anuncia a branch nos eventos e só então a cria (door 2)
 6. parte B: `delivering` (new) - se a base andou e a mudança entra, a cópia passa para a base nova e a prova roda de novo; se há conflito, a pessoa responde
 7. `ending` (exists) - confere de novo, grava `changes.patch` e `ended`
 8. out: `report` (exists) mostra branch, avisos e onde está o texto
