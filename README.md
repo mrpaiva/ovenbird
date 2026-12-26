@@ -2,12 +2,13 @@
 
 Conduz um processo descrito num arquivo, passo a passo, e para quando precisa de uma pessoa. Você inicia, fecha o terminal e volta depois: encontra o trabalho terminado ou uma pergunta esperando, com tudo registrado.
 
-Estão prontas as quatro primeiras fatias do [desenho completo](docs/design.md):
+Estão prontas as cinco primeiras fatias do [desenho completo](docs/design.md):
 
 - **Fluxo:** os passos são scripts e perguntas. [Spec](.specs/features/fluxo/plan.md), [resultado de cada critério](docs/criterios.md) e [revisão](.specs/features/fluxo/review.md).
 - **Ticket:** critérios e roteiro entram juntos, são conferidos e aprovados numa parada só. [Spec](.specs/features/ticket/plan.md), [resultado de cada critério](docs/criterios-ticket.md) e [revisão](.specs/features/ticket/review.md).
 - **Agente:** um modelo planeja, outro escreve o código numa cópia separada do projeto, e a mudança sai num arquivo. [Spec](.specs/features/agente/plan.md), [resultado de cada critério](docs/criterios-agente.md) e [revisão](.specs/features/agente/review.md). **Ainda não foi testada com o Claude de verdade**, nem num Ubuntu de mesa: o teste segue o [roteiro](docs/teste-agente.md) e ficou para depois.
 - **Avaliação:** você diz se aceitaria cada entrega, e um comando mostra as medidas do projeto. [Spec](.specs/features/avaliacao/plan.md), [resultado de cada critério](docs/criterios-avaliacao.md) e [revisão](.specs/features/avaliacao/review.md).
+- **Prova:** cada caso do ticket roda no código antigo e no novo, sem script seu, e um revisor procura o que os casos não viram. [Spec](.specs/features/prova/plan.md), [resultado de cada critério](docs/criterios-prova.md) e [revisão](.specs/features/prova/review.md). Também falta o teste com o Claude de verdade, que é o `examples/prova/testar.sh`.
 
 ## O que a máquina precisa ter
 
@@ -103,7 +104,7 @@ Um fluxo sem esse passo aceita qualquer texto como ticket.
 
 ## Passos de agente
 
-Um passo `agent` tem um papel, e não um modelo. O `planner` lê o código e escreve um plano; o `implementer` o executa. O fluxo precisa começar pela aprovação do ticket. Há um exemplo inteiro em [examples/agente](examples/agente).
+Um passo `agent` tem um papel, e não um modelo. O `planner` lê o código e escreve um plano; o `implementer` o executa. Num fluxo com prova há mais dois, o `tester` e o `reviewer`. O fluxo precisa começar pela aprovação do ticket. Há um exemplo inteiro em [examples/agente](examples/agente).
 
 ```json
 "plan": {
@@ -129,7 +130,8 @@ O projeto ganha estes campos:
 | `base` | de que commit a cópia parte; sem ele, `HEAD` |
 | `readonly` | pastas prontas que os comandos enxergam dentro da cópia: `{ "node_modules": "/srv/deps/loja/node_modules" }` |
 | `tools` | programas fora de `/usr` que os comandos usam: `["/opt/python-3.13"]` |
-| `review` | `false` faz um passo `reviewer` responder `skipped`; a revisão ligada ainda não existe |
+| `checks` | num fluxo com prova, os testes que o projeto já tem; veja [abaixo](#provar-a-mudança) |
+| `review` | num fluxo com `reviewer`, obrigatório: `true` chama o revisor, `false` faz o passo responder `skipped` |
 
 **O que o agente alcança.** Só uma cópia do último commit, dentro da pasta da execução. Ele não vê a pasta pessoal, o repositório de verdade, as variáveis de ambiente nem o seu `CLAUDE.md`. Os comandos que ele roda ficam sem rede, então as dependências precisam estar prontas em `readonly`. Um script do fluxo que roda código do agente deve ter `"isolated": true`: ele entra na mesma caixa e recebe a cópia em `worktree`.
 
@@ -140,6 +142,44 @@ O projeto ganha estes campos:
 **Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
 
 **O que sai.** No fim, a mudança fica em `changes.patch`, na pasta da execução, e o `status` mostra onde. Para usá-la: `git apply <arquivo>` no seu repositório.
+
+## Provar a mudança
+
+Sem prova no fluxo, quem confere o código é um script seu, como no exemplo acima. Com ela, o Ovenbird roda os casos do ticket por conta própria. O fluxo inteiro está em [examples/prova](examples/prova), e o miolo é este:
+
+1. O `tester` escreve um programa para cada caso, antes de existir código novo. O programa faz a ação e grava em `/out/observed` o que viu.
+2. Um passo `"prove": "old"` roda os programas no código antigo. O caso com `old_code: fails` precisa falhar ali, e pelo que ele observa: um import quebrado não conta como defeito.
+3. O planejador e o implementador recebem os programas só para leitura.
+4. Um passo `"prove": "new"` roda tudo no código novo, compara com o esperado fora da caixa, e confere se os testes do projeto pioraram.
+5. O `reviewer` procura o que os casos não viram. O que ele aponta só segura a entrega se o Ovenbird consegue repetir.
+
+```json
+"prove_old": { "kind": "script", "prove": "old",
+  "next": { "ready": "plan", "ready_changed": "prove", "not_reproduced": "ask_proof", "broken_proof": "write_proof", "environment": "ask_proof" } },
+"prove": { "kind": "script", "prove": "new", "max_same_failure": 2,
+  "next": { "passed": "review", "failed": "plan", "repeated": "ask_work", "inconclusive": "ask_unproven", "environment": "ask_unproven" } },
+"ask_unproven": { "kind": "person", "accepts": "unproven", "question": "Isto ficou sem prova. Aceita assim?",
+  "next": { "accept": "review", "recheck": "prove", "fix": "plan", "cancel": "cancelled" } }
+```
+
+`ovenbird check` recusa um fluxo em que dá para chegar a `delivered` sem passar pela prova ou pelo seu aceite.
+
+**O que ficou sem prova** é um caso de tela, um que o testador não conseguiu escrever, um teste do projeto que sumiu ou uma máquina que não rodou. A execução para e pergunta, e `ovenbird answer <execução> accept` aceita tudo o que o `status` mostrou. Se o código mudar depois, a pergunta volta. O `stats` conta quantas vezes isso aconteceu.
+
+**Os testes do projeto** vão em `checks`, no projeto. A lista é obrigatória e pode ser `[]`:
+
+```json
+"checks": [
+  { "name": "testes", "command": ["node", "--test", "--test-reporter=junit", "--test-reporter-destination=/out/junit.xml"], "junit": true },
+  { "name": "tipos", "command": ["npm", "run", "-s", "typecheck"] }
+]
+```
+
+Com `junit`, o comando grava o relatório em `/out/junit.xml`, e a comparação é teste a teste: o que já falhava não atrapalha, e o que sumiu ou foi pulado aparece. Sem ele, só o código de saída é comparado. Eles rodam no código antigo antes do primeiro modelo, para um erro de configuração aparecer sem gastar.
+
+- **Vitest:** com `node_modules` em `readonly`, ele precisa de `--configLoader runner`: `["npx", "vitest", "run", "--configLoader", "runner", "--reporter=junit", "--outputFile=/out/junit.xml"]`.
+
+**A evidência** fica em `evidence/`, na pasta da execução: o que cada programa imprimiu e respondeu, para cada vez que rodou.
 
 ## Avaliar uma entrega
 
@@ -198,7 +238,13 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
-| `src/agent.ts`, `src/prompt.ts` | conduz um passo de agente e escreve o que ele recebe |
+| `src/agent.ts`, `src/prompt.ts`, `src/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
+| `src/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
+| `src/junit.ts` | lê o relatório dos testes do projeto e compara o antes com o depois; funções puras |
+| `src/findings.ts` | decide se um achado do revisor bloqueia; funções puras |
+| `src/prover.ts` | roda um caso, um teste do projeto ou um achado, cada um numa caixa e numa pasta limpas, e guarda a evidência |
+| `src/proving.ts` | conduz os passos com `prove` |
+| `src/proof-report.ts` | o que o `status` diz da prova e da revisão |
 | `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
 | `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
@@ -226,6 +272,9 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - Submódulos e Git LFS não são trazidos para a cópia.
 - Os eventos são a única fonte das medidas. Apagar a pasta de uma execução recusada apaga a recusa junto, e a sequência pode subir.
 - `caso` confere que o arquivo mudou, e não que ele prova o defeito.
+- Um caso de `level: screen` ainda não tem quem o execute: a execução pergunta se você o aceita sem prova.
+- A prova mostra que o código responde o esperado naqueles casos. Um código que só copia o esperado passa por ela: quem procura isso é o revisor, e ele erra.
+- O código do agente roda no mesmo processo do programa que o observa, e poderia gravar em `/out/observed` no lugar dele. O que a prova garante é que ele não muda o esperado, nem quem compara.
 - Uma versão antiga do Ovenbird não lê uma execução já avaliada.
 
 ## Créditos
