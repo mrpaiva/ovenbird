@@ -1,9 +1,9 @@
 verified_sha: dcee505440a457f68e58fc562540d1ae95cd2b70
-fix_pass_sha: PENDENTE
+fix_pass_sha: 0e056399038bbe02cfefa4681b32af576e0d40ad
 
 # Revisão da fatia Entrega
 
-Dois leitores que não escreveram o código, um para cada parte da spec. Os textos deles estão como foram escritos. As correções foram conferidas depois por outro leitor, e o que ele achou está no fim.
+Dois leitores que não escreveram o código, um para cada parte da spec. Os textos deles estão como foram escritos. As correções foram conferidas por outros quatro leitores, um depois do outro, e o que eles acharam está no fim.
 
 ## Revisão da Entrega, parte A
 
@@ -178,3 +178,16 @@ As sondas ficaram fora do repositório. Cada uma roda o programa inteiro, com o 
 - Os testes `d7-publish` e `d8-moved` passaram aqui, sozinhos: 30 de 30. A suíte inteira, o typecheck e a sabotagem não foram rodados nesta revisão.
 - Nada foi visto com o GitHub nem com o `gh` de verdade. O que se diz deles vem da ajuda do `gh` 2.89.0 desta máquina.
 - O achado 5 também atinge o critério 15, da parte A. Do resto da parte A, só foi lido o código que a parte B usa.
+
+## Conferência das correções
+
+Cada rodada foi feita por um leitor novo, que não escreveu nem a fatia nem a correção. Os achados dele viraram teste e foram corrigidos antes da rodada seguinte.
+
+| Rodada | Conferiu | Achou |
+| --- | --- | --- |
+| 1 | `c59e5f8` | 8 dos 12 achados resolvidos e 4 em parte. Dois altos: uma prova refeita no meio da troca de base fazia a entrega apagar um arquivo novo da `main`, e a cor do gcc escondia a pasta pessoal. Um médio, a rede num clone parcial, e dois baixos |
+| 2 | `adf6a56` | Dois altos: a pasta pessoal ainda saía depois de `\u0027`, como o .NET escreve, e no meio de uma linha longa. Um médio, um clone sem as pastas, e dois baixos |
+| 3 | `e26abe2` | Nada crítico nem alto. Um médio: voltar para a base antiga podia levar junto arquivos da nova, num fluxo com script isolado. Três baixos |
+| 4 | `0e05639` | Nada crítico, alto nem médio. Dois baixos, que ficam: um caminho sem a primeira barra e cortado no meio ainda aparece; e, só num fluxo com script isolado antes de uma pergunta, uma mudança à mão na cópia some se os testes do projeto falham na base nova |
+
+A pasta pessoal deixou de depender de uma lista do que pode vir antes dela: no texto da entrega, ela é trocada em qualquer lugar em que apareça.
