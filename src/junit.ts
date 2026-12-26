@@ -13,7 +13,6 @@ const MAX_UNNAMED = 1000;
 const MAX_DEPTH = 100;
 const MAX_NAME = 500;
 
-type Open = { tag: string; name: string };
 type TestCase = { id: string; failed: boolean; skipped: boolean };
 
 /**
@@ -32,12 +31,13 @@ export function readJunit(text: string): Report | undefined {
 
 function parse(text: string): Report | undefined {
   const report: Report = new Map();
-  const open: Open[] = [];
+  /** As etiquetas abertas, e à parte os nomes dos grupos abertos: só eles entram no nome de um teste. */
+  const open: string[] = [];
+  const groups: string[] = [];
   let test: TestCase | undefined;
   let ended = false;
   let at = 0;
   let told = 0;
-  let groups = 0;
   const add = (id: string, outcome: TestOutcome): void => {
     const outcomes = report.get(id);
     if (outcomes === undefined) report.set(id, [outcome]);
@@ -59,22 +59,22 @@ function parse(text: string): Report | undefined {
     at = TAG.lastIndex;
     const [, closing, tag = '', attributes = '', single] = found;
     if (closing === '/') {
-      if (open.pop()?.tag !== tag) return undefined;
-      if (tag === 'testsuite') groups--;
+      if (open.pop() !== tag) return undefined;
+      if (tag === 'testsuite') groups.pop();
       if (tag === 'testcase' && test !== undefined) {
         finish(test);
         test = undefined;
       }
     } else {
       if (open.length === 0 && tag !== 'testsuites' && tag !== 'testsuite') return undefined;
-      if (tag === 'testcase') test = { id: identify(readAttributes(attributes), open), failed: false, skipped: false };
+      if (tag === 'testcase') test = { id: identify(readAttributes(attributes), groups), failed: false, skipped: false };
       else if (test !== undefined && (tag === 'failure' || tag === 'error')) test.failed = true;
       else if (test !== undefined && tag === 'skipped') test.skipped = true;
       // A falha de um grupo inteiro, como a preparação dele.
-      else if (test === undefined && (tag === 'failure' || tag === 'error')) add([...open.map(({ name }) => name).filter((name) => name !== ''), '(o grupo)'].join(' > '), 'failed');
+      else if (test === undefined && (tag === 'failure' || tag === 'error')) add(join([...groups, '(o grupo)']), 'failed');
       if (single !== '/') {
-        if (tag === 'testsuite' && ++groups > MAX_DEPTH) return undefined;
-        open.push({ tag, name: tag === 'testsuite' ? shorten(readAttributes(attributes).name ?? '') : '' });
+        if (tag === 'testsuite' && groups.push(shorten(readAttributes(attributes).name ?? '')) > MAX_DEPTH) return undefined;
+        open.push(tag);
       } else if (tag === 'testcase' && test !== undefined) {
         finish(test);
         test = undefined;
@@ -115,18 +115,21 @@ function unescape(text: string): string {
  * O arquivo e os grupos distinguem dois testes com o mesmo nome. Cada ferramenta os escreve num lugar: o Node traz
  * `file`, o Vitest põe o arquivo no nome do grupo e de novo em `classname`.
  */
-function identify({ name = '', file = '', classname = '' }: Record<string, string>, open: Open[]): string {
-  const groups = open.map((parent) => parent.name).filter((group) => group !== '');
+function identify({ name = '', file = '', classname = '' }: Record<string, string>, groups: string[]): string {
   // O Node diz `test` quando não há grupo: não é um lugar.
   const place = classname === 'test' ? '' : classname;
-  const places = new Set([shorten(file.replace(/^\/work\//, '')), ...groups, shorten(place)].filter((part) => part !== ''));
-  return [...places, shorten(name)].join(' > ');
+  return join([...new Set([shorten(file.replace(/^\/work\//, '')), ...groups, shorten(place)]), shorten(name)]);
+}
+
+/** O nome inteiro também tem limite: com cem grupos, ele passaria de 50 mil caracteres em cada teste. */
+function join(parts: string[]): string {
+  return shorten(parts.filter((part, i) => part !== '' || i === parts.length - 1).join(' > '), MAX_NAME * 4);
 }
 
 /** O nome vem do projeto, e pode ter qualquer tamanho. Cortado, ainda distingue dois que só mudam no fim. */
-function shorten(name: string): string {
-  if (name.length <= MAX_NAME) return name;
-  return `${name.slice(0, MAX_NAME)}… (${createHash('sha256').update(name).digest('hex').slice(0, 12)})`;
+function shorten(name: string, limit = MAX_NAME): string {
+  if (name.length <= limit) return name;
+  return `${name.slice(0, limit).toWellFormed()}… (${createHash('sha256').update(name).digest('hex').slice(0, 12)})`;
 }
 
 export type Comparison = {

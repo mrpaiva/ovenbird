@@ -111,6 +111,10 @@ test('P22: cem grupos um dentro do outro são lidos, e cento e um não; um nome 
   assert.ok(names.every((name) => name.startsWith('x'.repeat(500)) && name.length < 600));
   const start = performance.now();
   assert.equal(readJunit(report(`<testsuite name="${long}">${'<testcase name="a"><failure/></testcase>'.repeat(5000)}</testsuite>`))!.size, 1);
+  const groups = Array.from({ length: 100 }, (_, i) => `<testsuite name="${`${i}`.padEnd(499, 'y')}">`).join('');
+  const tests = Array.from({ length: 4000 }, (_, i) => `<testcase name="${i}"/>`).join('');
+  assert.equal(readJunit(report(`${groups}${tests}${'</testsuite>'.repeat(100)}`))!.size, 4000);
+  assert.equal(readJunit(report(`${'<a>'.repeat(60_000)}${'<testcase name="a"/>'.repeat(28_000)}${'</a>'.repeat(60_000)}`))!.size, 1);
   assert.equal(readJunit(report(`<testcase name="a">${'<a>'.repeat(80_000)}${'</a>'.repeat(80_000)}</testcase>`))!.size, 1);
   assert.ok(performance.now() - start < 5000);
 });

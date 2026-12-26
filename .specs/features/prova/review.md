@@ -138,6 +138,8 @@ Um sexto agente conferiu a quarta rodada (e68ec73). Só achou pontos baixos: um 
 
 Um sétimo agente leu esse ajuste (0694c04) e achou uma média e três baixas nele mesmo: o limite de grupos deixou lenta a leitura de outras etiquetas aninhadas, e o corte do nome juntava dois nomes que só mudam no fim e não valia para o grupo. Corrigido: a conta dos grupos é direta, e o nome cortado leva um resumo do nome inteiro.
 
+Um oitavo agente leu essa correção (baa826f). Nada quebrado por ela, mas dois relatórios de menos de 1 MB, feitos para isso, ainda prendiam a leitura por 30 s. Agora só os grupos abertos são percorridos, e o nome completo também tem limite.
+
 Ficaram como estão:
 
 - Com um defeito confirmado, qualquer resposta da pessoa vale para o `check`, e não só a que entrega. Num fluxo com uma triagem entre a prova e a revisão, responder `fix` e o implementador não mudar nada entrega com o defeito à vista. O fluxo do exemplo não tem isso, e o `status` mostra o defeito.
