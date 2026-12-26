@@ -15,6 +15,7 @@ export type Sabotage = {
 
 /**
  * As alterações descritas no `review.md` da Fluxo e no da Ticket. Uma correção é sabotada desfazendo o que ela fez.
+ * As da Prova têm o número da linha de `Must never` da spec, na ordem: `prova-3` tira a proteção da terceira.
  * Duas ficaram de fora, porque nenhum teste cai com elas:
  * - o defeito 3 da Fluxo, a cópia lenta: mesmo com a correção desfeita, os 3 mil arquivos do teste cabem em meio segundo;
  * - o `-I` do `git grep`: a revisão da Ticket já diz que tirá-lo não muda o resultado do teste.
@@ -226,5 +227,125 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'os caracteres que invertem a direção do texto chegam ao terminal',
     edits: [{ file: 'src/errors.ts', find: '\\u202a-\\u202e', put: '' }],
     test: { file: 'tests/t5-status.test.ts', name: 'T2: status mantém o recuo com tabulação e mostra os caracteres que invertem o texto' },
+  },
+  {
+    id: 'prova-1a',
+    breaks: 'um caso que não rodou esconde um que falhou',
+    edits: [{ file: 'src/proof.ts', find: "(['failed', 'environment', 'inconclusive'] as const)", put: "(['environment', 'inconclusive', 'failed'] as const)" }],
+    test: { file: 'tests/proof.test.ts', name: 'P4, P17: falha vence tudo, depois a máquina, depois o que não rodou; só tudo certo é passed' },
+  },
+  {
+    id: 'prova-1b',
+    breaks: 'o check aceita um fluxo que entrega sem passar pela prova',
+    edits: [{ file: 'src/flow.ts', find: "if (without(isProven, [name]).has('delivered'))", put: "if (without(isProven, [name]).has('nunca'))" }],
+    test: { file: 'tests/p2-check.test.ts', name: 'P6: outro implementador depois da prova é recusado, com o passo' },
+  },
+  {
+    id: 'prova-1c',
+    breaks: 'a pessoa aceita sem prova um código que não é o que ela viu',
+    edits: [{ file: 'src/cli.ts', find: 'if (tree !== now.tree) {', put: "if (tree === '') {" }],
+    test: { file: 'tests/p6-accept.test.ts', name: 'P28: mudou o código à mão enquanto esperava: accept é recusado, e recheck prova e entrega o que a pessoa fez' },
+  },
+  {
+    id: 'prova-1d',
+    breaks: 'uma falha do código novo pode ser aceita sem prova',
+    edits: [{ file: 'src/flow.ts', find: "(verdict === 'inconclusive' || verdict === 'environment')", put: "verdict !== 'passed'" }],
+    test: { file: 'tests/p2-check.test.ts', name: 'P6: falha que pode ser aceita é recusado, com o passo' },
+  },
+  {
+    id: 'prova-2a',
+    breaks: 'quem implementa consegue mudar a prova',
+    edits: [{ file: 'src/sandbox.ts', find: "['--ro-bind', proof, `${WORK}/${PROOF_DIR}`]", put: "['--bind', proof, `${WORK}/${PROOF_DIR}`]" }],
+    test: { file: 'tests/p3-apart.test.ts', name: 'P10: quem planeja e quem implementa leem e rodam a prova, e não conseguem mudá-la' },
+  },
+  {
+    id: 'prova-2b',
+    breaks: 'um arquivo da prova trocado roda como se fosse o original',
+    edits: [{ file: 'src/prover.ts', find: '    if (sha256(fs.readFileSync(file)) !== sum) return `mudou ${file}`;\n', put: '' }],
+    test: { file: 'tests/p3-apart.test.ts', name: 'P12: um arquivo da prova que mudou para a execução antes de rodar qualquer caso, e resume continua depois de restaurado' },
+  },
+  {
+    id: 'prova-3',
+    breaks: 'o testador recebe o que o código novo respondeu',
+    edits: [{ file: 'src/agent.ts', find: '...(lastWork?.result.step === step ? { lastWork } : {}),', put: '...(lastWork === undefined ? {} : { lastWork }),' }],
+    test: { file: 'tests/p3-apart.test.ts', name: 'P11: o testador que refaz a prova só vê o commit de partida, a prova dele e o que ela viu no código antigo' },
+  },
+  {
+    id: 'prova-4a',
+    breaks: 'um nome que não existe conta como o defeito',
+    edits: [{ file: 'src/proof.ts', find: "const term = side === 'old' ? missingCode(observed, about) : undefined;", put: 'const term = undefined as string | undefined;' }],
+    test: { file: 'tests/p4-routes.test.ts', name: 'P15: um import quebrado e um nome que não existe voltam ao testador, com o motivo e o fim da saída; na segunda, a pessoa é chamada' },
+  },
+  {
+    id: 'prova-4b',
+    breaks: 'um programa que não respondeu conta como o defeito',
+    edits: [{ file: 'src/proof.ts', find: "const broken = tried.filter(({ why }) => why !== 'different');", put: "const broken = tried.filter(({ why }) => why === 'missing_code');" }],
+    test: { file: 'tests/proof.test.ts', name: 'P3, P15, P16: no código antigo, o defeito precisa aparecer em todos os que deviam mostrá-lo' },
+  },
+  {
+    id: 'prova-5',
+    breaks: 'ninguém avisa que a prova espera outra coisa que não o que o ticket diz',
+    edits: [{ file: 'src/proof-report.ts', find: 'if (given === undefined || matchesTicket(expected, given)) continue;', put: "if (given !== '') continue;" }],
+    test: { file: 'tests/p1-proof.test.ts', name: 'P2: o status avisa quando o valor entre crases do ticket não é o que a prova espera, e quando não há nenhum' },
+  },
+  {
+    id: 'prova-6',
+    breaks: 'o que o programa imprime vira a resposta dele',
+    edits: [{ file: 'src/prover.ts', find: "const observed = shown.answer?.toString('utf8') ?? '';", put: 'const observed = shown.last;' }],
+    test: { file: 'tests/p3-apart.test.ts', name: 'P13: o resultado sai do que o programa gravou, e nunca do que ele imprimiu; a caixa não tem rede nem login' },
+  },
+  {
+    id: 'prova-7',
+    breaks: 'um código diferente do que foi provado é entregue',
+    edits: [{ file: 'src/worktree.ts', find: '  if (proven !== undefined && tree !== proven) throw new ChangedAfterProof();\n', put: '' }],
+    test: { file: 'tests/p6-accept.test.ts', name: 'P28: uma mudança depois da prova para no fim, e resume prova de novo' },
+  },
+  {
+    id: 'prova-8a',
+    breaks: 'um teste do projeto que sumiu passa em silêncio',
+    edits: [{ file: 'src/proof.ts', find: "found.missing.length > 0 ? 'inconclusive' : 'passed'", put: "'passed'" }],
+    test: { file: 'tests/p5-checks.test.ts', name: 'P22: um teste que sumiu: inconclusive' },
+  },
+  {
+    id: 'prova-8b',
+    breaks: 'um teste que piorou não conta',
+    edits: [{ file: 'src/junit.ts', find: "before.get(id) !== 'failed'", put: 'before.get(id) === undefined' }],
+    test: { file: 'tests/p5-checks.test.ts', name: 'P22: um teste que passava e agora falha: failed' },
+  },
+  {
+    id: 'prova-9a',
+    breaks: 'uma opinião do revisor sobre algo que já era assim segura a entrega',
+    edits: [{ file: 'src/findings.ts', find: "return note('o código antigo já não respondia o esperado, e nenhum critério do ticket fala disso');", put: 'return confirmed();' }],
+    test: { file: 'tests/p8-review.test.ts', name: 'P33: cada achado roda nos dois códigos, e só o confirmado bloqueia' },
+  },
+  {
+    id: 'prova-9b',
+    breaks: 'o mesmo achado com outra hora na resposta nunca chega à pessoa',
+    edits: [{ file: 'src/findings.ts', find: 'const ids = confirmed.map(({ id }) => id).sort();', put: 'const ids = confirmed.map(({ id, observed }) => [id, observed]);' }],
+    test: { file: 'tests/p8-review.test.ts', name: 'P34, P35: o mesmo achado pela segunda vez chama a pessoa sem pagar o modelo, qualquer que seja a resposta, e ela pode entregar assim' },
+  },
+  {
+    id: 'prova-10',
+    breaks: 'o que está em .ovenbird entra na mudança',
+    edits: [{ file: 'src/worktree.ts', find: '  if (copy.proves) removeInside(copy, PROOF_DIR);\n', put: '' }],
+    test: { file: 'tests/p6-accept.test.ts', name: 'P10: o que aparecer em .ovenbird na cópia nunca vira mudança' },
+  },
+  {
+    id: 'prova-11',
+    breaks: 'um link deixado em /out é tratado como arquivo',
+    edits: [{ file: 'src/prover.ts', find: '  if (!stat.isFile()) return `${name} não é um arquivo comum`;\n', put: '' }],
+    test: { file: 'tests/p3-apart.test.ts', name: 'P14: um link em /out/observed conta como não ter respondido, e o resultado diz' },
+  },
+  {
+    id: 'prova-12a',
+    breaks: 'um relatório que os testes do projeto não gravam só aparece depois de pagar um modelo',
+    edits: [{ file: 'src/prover.ts', find: 'if (check.junit === true && report === undefined) return broken(', put: 'if (check.junit === true && exit < 0) return broken(' }],
+    test: { file: 'tests/p5-checks.test.ts', name: 'P23: um item que não grava o relatório que promete para antes de qualquer modelo, e resume roda de novo' },
+  },
+  {
+    id: 'prova-12b',
+    breaks: 'a revisão que já estava no disco é paga de novo',
+    edits: [{ file: 'src/agent.ts', find: "if (state.unread && answered.kind === 'verdict') {", put: "if (state.unread && worker !== 'reviewer' && answered.kind === 'verdict') {" }],
+    test: { file: 'tests/p6-accept.test.ts', name: 'P29: morto com a resposta do reviewer já no disco, resume a usa sem chamar o modelo' },
   },
 ];
