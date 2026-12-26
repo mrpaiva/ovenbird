@@ -1,6 +1,11 @@
 import { APPROVED, type Flow, isApproval, isTerminal, own, type Terminal } from './flow.ts';
-import { type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
+import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import type { StopReason } from './runtime.ts';
+
+/** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */
+export type Stop = { reason: StopReason | Pause } | { step: string; verdict: string };
+/** O veredito de uma pergunta que abre o fluxo, sem nenhum passo antes. */
+export const FLOW_START = '(start)';
 
 export type Result = { step: string; verdict: string; summary: string; data: unknown; failure?: string };
 export type Answer = { step: string; verdict: string; text: string; at: string };
@@ -48,7 +53,23 @@ export type TotalUsage = {
   byRole: Map<string, Share>;
 };
 
+/** Uma recusa ou um defeito, que fica em aberto até ter `case`. */
+export type Item = { seq: number; kind: 'refusal' | 'defect'; text: string; at: string; commit?: string; case?: CaseRecord };
+
+/** O que a pessoa registrou da entrega, sem o que ela retirou. O número de cada registro é o `seq` do evento. */
+export type Review = {
+  accepted?: { seq: number; text: string };
+  items: Item[];
+};
+export type ReviewState = 'unreviewed' | 'accepted' | 'defective' | 'refused';
+
 export type RunState = {
+  project: string;
+  createdAt: string;
+  /** Algum passo que não é de pessoa já começou, ou a execução pausou no pedido mínimo, que vem antes dele. */
+  worked: boolean;
+  /** Toda vez que chamou a pessoa, fora a aprovação do ticket. */
+  stops: Stop[];
   status: 'running' | 'waiting' | 'failed' | Terminal;
   /** Passo em andamento, ou o próximo a executar. Vira um fim quando o fluxo acaba. */
   current: string;
@@ -73,6 +94,8 @@ export type RunState = {
   attempts: Attempt[];
   /** Um passo chegou ao limite, `repeated` ou `exhausted`, e nenhum agente rodou nem a pessoa respondeu desde então. */
   limited: boolean;
+  /** O passo dono do último limite que desviou o caminho. Só vale com `limited`. */
+  limit?: { step: string; verdict: 'repeated' | 'exhausted' };
   /** O que faltou na última resposta do agente, que foi recusada. */
   rejected?: string;
   /** O mesmo, quando a visita já recomeçou: só vale se o agente ainda não respondeu nada desde então. */
@@ -103,8 +126,14 @@ export type RunState = {
   /** `seq` do último início de passo: dá nome ao log dele. */
   startedSeq?: number;
   startedAt?: string;
+  /** Quando a execução terminou. */
+  endedAt?: string;
+  review: Review;
   lastSeq: number;
+  /** Último evento da própria execução. Uma avaliação não conta: ela não mexe na ordem da lista. */
   lastAt: string;
+  /** Último evento de todos. */
+  writtenAt: string;
 };
 
 export type Action =
@@ -115,6 +144,10 @@ export type Action =
 /** Calcula o estado da execução só a partir do fluxo e dos eventos. */
 export function computeState(flow: Flow, events: readonly RunEvent[]): RunState {
   const state: RunState = {
+    project: '',
+    createdAt: '',
+    worked: false,
+    stops: [],
     status: 'running',
     current: flow.start,
     started: false,
@@ -134,14 +167,17 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     unread: false,
     probed: false,
     copied: false,
+    review: { items: [] },
     lastSeq: 0,
     lastAt: '',
+    writtenAt: '',
   };
   if (events[0]?.type !== 'run_created') throw new UnreadableJournal('events.jsonl não começa com run_created');
   for (const event of events) {
     apply(flow, state, event);
     state.lastSeq = event.seq;
-    state.lastAt = event.at;
+    state.writtenAt = event.at;
+    if (!AFTER_END.includes(event.type)) state.lastAt = event.at;
   }
   return state;
 }
@@ -149,6 +185,8 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
 function apply(flow: Flow, state: RunState, event: RunEvent): void {
   switch (event.type) {
     case 'run_created':
+      state.project = event.project;
+      state.createdAt = event.at;
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
       return;
@@ -157,6 +195,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       openUsage(state);
       return;
     case 'step_started':
+      state.worked = true;
       if (!state.started) {
         state.visits.set(event.step, visitsOf(state, event.step) + 1);
         if (roleOf(flow, event.step) === 'implementer') state.attempts.push({ step: event.step });
@@ -183,12 +222,14 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       noteWork(flow, state, result);
       if (roleOf(flow, event.step) === 'planner' && event.verdict === 'planned') state.plan = (result.data as { plan: Plan }).plan;
       const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
+      if (repeated) state.limit = { step: event.step, verdict: 'repeated' };
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
       state.current = follow(flow, state, target);
       state.limited = repeated || state.current !== target || (state.limited && !isWorker(flow, event.step));
       return;
     }
     case 'asked':
+      if (!isApproval(flow.steps[event.step]!)) state.stops.push(whyAsked(state, event.step));
       state.status = 'waiting';
       return;
     case 'answered': {
@@ -216,6 +257,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.detail = event.detail;
       return;
     case 'paused':
+      state.stops.push({ reason: event.reason });
+      state.worked = true;
       noteSpoken(state, event.usage);
       addUsage(state, event.usage);
       state.status = 'waiting';
@@ -235,11 +278,44 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'ended':
       addUsage(state, event.usage);
       state.status = event.state;
+      state.endedAt = event.at;
       if (event.changes !== undefined) {
         state.changes = { state: event.changes, ...(event.detail === undefined ? {} : { detail: event.detail }) };
       }
       return;
+    case 'reviewed': {
+      const { seq, text, at } = event;
+      if (event.result === 'accepted') state.review.accepted = { seq, text };
+      else {
+        const kind = event.result === 'refused' ? 'refusal' : 'defect';
+        state.review.items.push({ seq, kind, text, at, ...(event.commit === undefined ? {} : { commit: event.commit }) });
+      }
+      return;
+    }
+    case 'case_recorded': {
+      const item = state.review.items.find(({ seq }) => seq === event.item);
+      if (item !== undefined) item.case = 'none' in event ? { none: event.none } : { file: event.file, commit: event.commit };
+      return;
+    }
+    case 'review_withdrawn':
+      if (state.review.accepted?.seq === event.review) delete state.review.accepted;
+      state.review.items = state.review.items.filter(({ seq }) => seq !== event.review);
+      return;
   }
+}
+
+/** Um defeito só existe depois de um aceite, e uma recusa vale mais do que ele. */
+export function reviewState({ accepted, items }: Review): ReviewState {
+  if (items.some(({ kind }) => kind === 'refusal')) return 'refused';
+  if (accepted === undefined) return 'unreviewed';
+  return items.length > 0 ? 'defective' : 'accepted';
+}
+
+function whyAsked({ limited, limit, previous, lastWork }: RunState, asking: string): Stop {
+  if (limited && limit !== undefined) return limit;
+  if (previous === null) return { step: asking, verdict: FLOW_START };
+  const reason = lastWork?.result === previous ? lastWork.halt?.reason : undefined;
+  return reason === undefined ? { step: previous.step, verdict: previous.verdict } : { reason };
 }
 
 function roleOf(flow: Flow, name: string): string | undefined {
@@ -374,6 +450,7 @@ function follow(flow: Flow, state: RunState, target: string): string {
   while (isSpent(flow, state, target)) {
     if (skipped.has(target)) throw new UnreadableJournal(`o fluxo dá voltas em ${target} sem executar nada`);
     skipped.add(target);
+    state.limit = { step: target, verdict: 'exhausted' };
     target = destination(flow, target, 'exhausted');
   }
   return target;

@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { currentCommit, findCase } from './cases.ts';
 import { endRun } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
-import { Journal } from './journal.ts';
+import { type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
-import { printRun, printRuns } from './report.ts';
+import { printRun, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
+import { findItem, fits, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
-import { draftRun, findRun, listRuns, publishRun, type RunDir, viewRun } from './store.ts';
+import { type Facts, projectStats, type Stats, type Unreadable } from './stats.ts';
+import { draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
@@ -21,7 +24,14 @@ const USAGE = `uso:
   ovenbird status [execução] [--json]
   ovenbird answer <execução> <resposta> [texto]
   ovenbird resume <execução>
-  ovenbird cancel <execução>`;
+  ovenbird cancel <execução>
+  ovenbird review <execução> aceitaria [texto]
+  ovenbird review <execução> recusaria <motivo>
+  ovenbird review <execução> defeito <o que aconteceu>
+  ovenbird review <execução> caso <item> <arquivo>
+  ovenbird review <execução> sem-caso <item> <motivo>
+  ovenbird review <execução> engano <número> <motivo>
+  ovenbird stats [projeto] [--json]`;
 
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
@@ -46,6 +56,10 @@ async function main(args: string[]): Promise<void> {
       return resume(exactly(rest, 1)[0]!);
     case 'cancel':
       return cancel(exactly(rest, 1)[0]!);
+    case 'review':
+      return review(rest[0]!, parseReview(rest.slice(1)));
+    case 'stats':
+      return stats(rest);
     case 'help':
     case '--help':
     case '-h':
@@ -97,14 +111,92 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
 }
 
 function status(args: string[]): void {
-  const json = args.includes('--json');
-  const [id, ...extra] = args.filter((arg) => arg !== '--json');
-  if (extra.length > 0 || id?.startsWith('-')) throw new BadUsage(`argumento inesperado: ${extra[0] ?? id}`);
+  const [id, json] = oneAndJson(args);
   if (id === undefined) {
     printRuns(listRuns().map(viewRun), json);
     return;
   }
   printRun(viewRun(existing(id)), json);
+}
+
+/** Um argumento opcional e a opção `--json`, em qualquer ordem. */
+function oneAndJson(args: string[]): [string | undefined, boolean] {
+  const [one, ...extra] = args.filter((arg) => arg !== '--json');
+  if (extra.length > 0 || one?.startsWith('-')) throw new BadUsage(`argumento inesperado: ${extra[0] ?? one}`);
+  return [one, args.includes('--json')];
+}
+
+async function review(id: string, request: ReviewRequest): Promise<void> {
+  const { run, state } = readable(id);
+  if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
+  if (!fits(id, state.review, request)) {
+    console.log('nada mudou');
+    return;
+  }
+  const { body, say } = toRecord(run, state, request);
+  const { lock, journal } = await takeOver(run, state);
+  const { seq } = journal.append(body);
+  // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
+  fs.closeSync(lock);
+  for (const line of say(seq)) console.log(line);
+  const repository = readProject(run).repository;
+  const { projects, unreadable } = readStats();
+  const mine = projects.find((one) => one.project === state.project && one.repository === repository);
+  if (mine !== undefined) printStreak(mine);
+  printUnreadable(unreadable);
+}
+
+/** O evento a gravar, e o que dizer depois, com o número que ele ganhou. */
+function toRecord(run: RunDir, { review, base }: RunState, request: ReviewRequest): { body: EventBody; say: (seq: number) => string[] } {
+  const saved = (seq: number): string => `avaliação gravada: ${request.verb} (#${seq})`;
+  switch (request.verb) {
+    case 'aceitaria':
+      return { body: { type: 'reviewed', result: 'accepted', text: request.text }, say: (seq) => [saved(seq)] };
+    case 'recusaria':
+    case 'defeito': {
+      const commit = currentCommit(readProject(run));
+      const result = request.verb === 'recusaria' ? 'refused' : 'defect';
+      return {
+        body: { type: 'reviewed', result, text: request.text, ...(commit === undefined ? {} : { commit }) },
+        say: (seq) => [saved(seq), missingCase(run.id, seq)],
+      };
+    }
+    case 'caso': {
+      const item = findItem(run.id, review.items, request.item);
+      const delivered = { ...(base === undefined ? {} : { start: base }), ...(fs.existsSync(run.changes) ? { patch: run.changes } : {}) };
+      const { file, commit, warnings } = findCase(request.file, readProject(run), item, delivered);
+      return { body: { type: 'case_recorded', item: item.seq, file, commit }, say: () => [`caso de #${item.seq}: ${oneLine(file)}`, ...warnings] };
+    }
+    case 'sem-caso':
+      return { body: { type: 'case_recorded', item: request.item, none: request.text }, say: () => [`#${request.item} fica sem caso: ${oneLine(request.text)}`] };
+    case 'engano': {
+      const { accepted, items } = review;
+      const gone = accepted?.seq === request.item ? `#${accepted.seq} (aceite): ${oneLine(accepted.text)}`.replace(/: $/, '') : itemText(findItem(run.id, items, request.item));
+      return { body: { type: 'review_withdrawn', review: request.item, text: request.text }, say: () => [`retirado: ${gone}`] };
+    }
+  }
+}
+
+function stats(args: string[]): void {
+  const [name, json] = oneAndJson(args);
+  const { projects, unreadable } = readStats();
+  const chosen = projects.filter(({ project }) => name === undefined || project === name);
+  if (name !== undefined && chosen.length === 0) {
+    const names = [...new Set(projects.map(({ project }) => oneLine(project)))];
+    throw new Refused(`nenhuma execução do projeto ${oneLine(name)}`, `projetos: ${names.join(', ') || 'nenhum'}`, ...unreadable.map(unreadableText));
+  }
+  printStats(projects, chosen, unreadable, json);
+}
+
+function readStats(): { projects: Stats[]; unreadable: Unreadable[] } {
+  const facts: Facts[] = [];
+  const unreadable: Unreadable[] = [];
+  for (const run of listRuns()) {
+    const { state, problem = '' } = viewRun(run);
+    if (state === undefined) unreadable.push({ run: run.id, problem });
+    else facts.push({ id: run.id, repository: readProject(run).repository, state });
+  }
+  return { projects: projectStats(facts), unreadable };
 }
 
 async function answer(id: string, verdict: string, text: string): Promise<void> {
@@ -201,7 +293,7 @@ async function cancel(id: string): Promise<void> {
 async function takeOver(run: RunDir, seen: RunState): Promise<{ lock: number; journal: Journal }> {
   // Chamado antes de a execução parar neste ponto, o comando era para uma parada anterior, que outro já resolveu.
   // Um evento no futuro só quer dizer que o relógio da máquina foi atrasado.
-  const stoppedAt = Date.parse(seen.lastAt);
+  const stoppedAt = Date.parse(seen.writtenAt);
   if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);
   // Um condutor que acabou de parar pode levar um instante para soltar a trava.
   const lock = await acquireIdle(run.lock, 1);

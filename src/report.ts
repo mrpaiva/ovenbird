@@ -1,8 +1,11 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import type { CaseRecord, Pause } from './journal.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
-import { type Decision, FORBIDDEN_NOTES, type Result, type RunState, type Share } from './state.ts';
+import { itemText, missingCase, newest } from './review.ts';
+import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
@@ -51,7 +54,16 @@ type UsageInfo = {
 /** O resultado de um passo numa linha. `verdict` é `null` numa visita interrompida. */
 type Tried = { step: string; verdict: string | null; failure?: string; summary: string };
 
+/** O que a pessoa achou da entrega. `number` é o do registro que vale. */
+type ReviewInfo = {
+  state: ReviewState; number: number | null; text: string;
+  /** O que foi registrado contra ela, do mais novo para o mais antigo. */
+  items: { item: number; kind: Item['kind']; text: string; case: CaseRecord | null }[];
+};
+
 type Details = Row & {
+  /** Só numa entrega. */
+  review?: ReviewInfo;
   /** O que os agentes escolheram por conta própria desde a aprovação. */
   decisions?: Decision[];
   /** Só quando a pessoa é chamada porque algum limite acabou. */
@@ -71,6 +83,7 @@ function toDetails(view: RunView): Details {
   const row = {
     ...base,
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
+    ...(state.status === 'delivered' ? { review: toReview(state) } : {}),
     ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
   };
   const step = own(flow.steps, state.current);
@@ -89,6 +102,15 @@ function toDetails(view: RunView): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+function toReview({ review }: RunState): ReviewInfo {
+  const items = newest(review.items);
+  const valid = items.find(({ kind }) => kind === 'refusal') ?? review.accepted;
+  return {
+    state: reviewState(review), number: valid?.seq ?? null, text: valid?.text ?? '',
+    items: items.map((item) => ({ item: item.seq, kind: item.kind, text: item.text, case: item.case ?? null })),
+  };
 }
 
 /** A pessoa foi chamada porque o fluxo, o gasto ou o tempo chegou ao limite, e não por uma dúvida? */
@@ -254,6 +276,7 @@ export function printRun(view: RunView, json: boolean): void {
     for (const { step, text } of row.decisions) console.log(`- ${oneLine(step)}: ${oneLine(text)}`);
   }
   if (row.attempts) printAttempts(row);
+  if (row.review) printReview(row.id, row.review);
   if (row.question === undefined || row.options === undefined) return;
   const { previous } = row;
   const summary = oneLine(previous?.summary ?? '') || '(sem resumo)';
@@ -269,6 +292,102 @@ export function printRun(view: RunView, json: boolean): void {
   for (const verdict of row.ticket_changes ?? []) {
     console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${shellWord(verdict)}`);
   }
+}
+
+function printReview(id: string, { state, number, text, items }: ReviewInfo): void {
+  const now = {
+    unreviewed: 'não avaliada', accepted: `aceita (#${number})`, defective: `aceita (#${number}), com defeito depois`, refused: `recusada (#${number}): ${oneLine(text)}`,
+  };
+  console.log(`avaliação: ${now[state]}`);
+  if (state === 'unreviewed') console.log(`para avaliar: ovenbird review ${id} aceitaria, ou recusaria <motivo>`);
+  if (items.length > 0) console.log('itens:');
+  for (const { item, kind, text, case: ending } of items) console.log(`  ${itemText({ seq: item, kind, text })}; ${endingText(ending)}`);
+  for (const { item, case: ending } of items) if (ending === null) console.log(missingCase(id, item));
+}
+
+function endingText(ending: CaseRecord | null): string {
+  if (ending === null) return 'sem caso ainda';
+  return 'none' in ending ? `fica sem caso: ${oneLine(ending.none)}` : `caso: ${oneLine(ending.file)}`;
+}
+
+/** As medidas dos projetos escolhidos. `all` serve para saber quando um nome sozinho não diz qual é o projeto. */
+export function printStats(all: Stats[], chosen: Stats[], unreadable: Unreadable[], json: boolean): void {
+  if (json) {
+    console.log(JSON.stringify({ projects: chosen, unreadable }, null, 2));
+    return;
+  }
+  if (chosen.length === 0 && unreadable.length === 0) console.log('nenhuma execução');
+  chosen.forEach((stats, i) => {
+    if (i > 0) console.log('');
+    const shared = all.filter(({ project }) => project === stats.project).length > 1;
+    console.log(`projeto: ${oneLine(stats.project)}${shared ? ` (${oneLine(stats.repository)})` : ''}`);
+    printStreak(stats);
+    console.log(`entregas: ${deliveriesText(stats)}`);
+    const { unreviewed } = stats.deliveries;
+    if (stats.defects > 0) console.log(`defeitos depois do aceite: ${stats.defects}`);
+    printStops(stats.stops);
+    if (unreviewed.length > 0) console.log(`sem avaliação: ${upTo(unreviewed, 10)}`);
+    if (stats.open_items.length > 0) console.log('sem caso:');
+    for (const { run, item, kind, text } of stats.open_items) console.log(`  ${run} ${itemText({ seq: item, kind, text })}`);
+  });
+  printUnreadable(unreadable);
+}
+
+function printStops({ last, before }: Stats['stops']): void {
+  if (last.runs === 0) {
+    console.log('paradas para perguntar: nenhuma execução ainda');
+    return;
+  }
+  const older = before.runs === 0 ? '' : `; ${before.stopped} ${before.runs === 1 ? 'da anterior' : `das ${before.runs} anteriores`}`;
+  console.log(`paradas para perguntar: ${last.stopped} ${last.runs === 1 ? 'da última execução' : `das últimas ${last.runs} execuções`}${older}`);
+  for (const [key, count] of Object.entries(last.reasons)) console.log(`  ${reasonText(key)}: ${count}`);
+}
+
+const PAUSE_TEXTS: Record<Pause, string> = {
+  cost_limit: 'limite de gasto', time_limit: 'limite de tempo', usage_limit: 'limite de uso do plano', paid_credits: 'crédito pago em uso',
+};
+const STEP_TEXTS: Record<string, string> = { repeated: 'mesma falha repetida', exhausted: 'tentativas esgotadas', [FLOW_START]: 'começo do fluxo' };
+
+/** Um motivo com nome, ou `<passo>: <veredito>`. */
+function reasonText(key: string): string {
+  const named = own<string>({ ...STOP_REASONS, ...PAUSE_TEXTS }, key);
+  if (named !== undefined) return named;
+  const [, step = '', verdict = ''] = /^(.*): (.*)$/s.exec(key) ?? [];
+  return `${oneLine(step)}: ${own(STEP_TEXTS, verdict) ?? oneLine(verdict)}`;
+}
+
+/** Uma execução ilegível pode ser uma recusa, e a sequência não a viu. */
+export function printUnreadable(unreadable: Unreadable[]): void {
+  for (const one of unreadable) console.log(unreadableText(one));
+}
+
+export function unreadableText({ run, problem }: Unreadable): string {
+  return `aviso: não consegui ler ${run}: ${oneLine(problem)}; se ela era deste projeto, a sequência pode ser menor`;
+}
+
+export function printStreak({ streak, held_by: held }: Stats): void {
+  console.log(`sequência: ${streak} de ${TARGET}${heldText(held)}`);
+}
+
+function heldText(held: Stats['held_by']): string {
+  if (held === null) return '';
+  return held.item === undefined ? `, até avaliar ${held.run}` : `, até registrar o caso de ${held.run} #${held.item}`;
+}
+
+function deliveriesText({ deliveries: { accepted, defective, refused, unreviewed } }: Stats): string {
+  const parts = [
+    [accepted, 'aceita', 'aceitas'],
+    [defective, 'com defeito', 'com defeito'],
+    [refused, 'recusada', 'recusadas'],
+    [unreviewed.length, 'não avaliada', 'não avaliadas'],
+  ] as const;
+  const total = parts.reduce((sum, [count]) => sum + count, 0);
+  if (total === 0) return 'nenhuma';
+  return `${total} (${parts.filter(([count]) => count > 0).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`).join(', ')})`;
+}
+
+function upTo(items: string[], limit: number): string {
+  return `${items.slice(0, limit).join(', ')}${items.length > limit ? ` e mais ${items.length - limit}` : ''}`;
 }
 
 function printAttempts({ id, reason, attempts = [] }: Details): void {

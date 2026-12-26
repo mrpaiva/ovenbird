@@ -7,6 +7,8 @@ export type TicketVersion = { version: number; sha256: string; found: Record<str
 export type Usage = { usd: number; seconds: number; models: string[]; session_usd?: number; incomplete?: true; cycles?: number };
 export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'] as const;
 export type Pause = (typeof PAUSES)[number];
+/** Em que terminou uma recusa ou um defeito: um caso novo no projeto, ou o motivo de não haver um. */
+export type CaseRecord = { file: string; commit: string } | { none: string };
 export type EventBody =
   | { type: 'run_created'; project: string; flow: string; base?: string; ticket?: TicketVersion & { source: string } }
   /** O pedido mínimo a cada modelo vai começar. O gasto dele vem no evento seguinte. */
@@ -19,10 +21,19 @@ export type EventBody =
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; usage?: Usage }
   | { type: 'resumed'; step: string; reason: string }
-  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage };
+  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage }
+  /** O que a pessoa achou da entrega. Vem depois de `ended`, e não muda nada da execução. */
+  | { type: 'reviewed'; result: 'accepted'; text: string }
+  /** Uma recusa, ou um defeito achado depois do aceite: abre um item. `commit` é o do repositório nessa hora. */
+  | { type: 'reviewed'; result: 'refused' | 'defect'; text: string; commit?: string }
+  | ({ type: 'case_recorded'; item: number } & CaseRecord)
+  /** O registro com este número foi um engano. */
+  | { type: 'review_withdrawn'; review: number; text: string };
 export type RunEvent = Base & EventBody;
 
-const TYPES = ['run_created', 'probing', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended'];
+const TYPES = ['run_created', 'probing', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn'];
+/** Eventos que vêm depois do fim, e só falam da entrega. */
+export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn'];
 
 export class UnreadableJournal extends Error {}
 
