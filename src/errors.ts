@@ -23,3 +23,12 @@ export function oneLine(text: string): string {
 export function shellWord(text: string): string {
   return /^[\p{L}\p{N}_./-]+$/u.test(text) ? text : `'${oneLine(text).replaceAll("'", "'\\''")}'`;
 }
+
+/** Uma pasta dentro de um texto: `/home/ana` não é achada em `/home/ana2`, nem em `/srv/home/ana`. */
+export function pathPattern(dir: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}_.~-])${dir.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'gu');
+}
+
+export function mentions(text: string, dir: string): boolean {
+  return pathPattern(dir).test(text);
+}

@@ -11,7 +11,7 @@ import { checkMachine, findMissing } from './preflight.ts';
 import { PROOF_DIR } from './proof.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
-import { readTicket } from './ticket.ts';
+import { type Hidden, readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
@@ -183,7 +183,8 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
 async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string): Promise<TicketVersion> {
-  const { ticket, errors } = readTicket(text);
+  const { ticket, errors, promiseErrors } = readTicket(text, privateDirs(repository));
+  if (deliverStep(flow) !== undefined) errors.push(...promiseErrors);
   const defined = new Set(ticket.names.map(({ name }) => name));
   const wanted = new Set(ticket.cases.flatMap(({ uses }) => uses).filter((name) => !defined.has(name)));
   const mustFail = hasProof(flow) ? ticket.cases.filter(({ old_code }) => old_code === 'fails') : [];
@@ -211,6 +212,13 @@ async function checkTicket(text: string, version: number, repository: string, fl
   }
   if (errors.length > 0) throw new Refused(...errors.map((error) => `ticket: ${error}`));
   return { version, sha256: sha256(text), found };
+}
+
+/** O que não pode ir para um texto que será publicado. */
+export function privateDirs(repository: string): Hidden[] {
+  const dirs = [{ path: repository, what: 'a pasta do repositório' }, { path: os.homedir(), what: 'a sua pasta pessoal' }];
+  // Uma pasta pessoal na raiz do disco casaria com qualquer caminho.
+  return dirs.filter(({ path: dir }) => dir.length > 1);
 }
 
 /** Copia a pasta do fluxo. O arquivo do fluxo sai do texto já conferido, não de uma nova leitura. */

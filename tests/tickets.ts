@@ -17,11 +17,12 @@ export function ticket({
     caseText('case-2', { criterion: '2', level: 'api', action: 'chamar `formatColor`', expected: 'devolve `#036`', uses: 'formatColor' }),
   ].join('\n'),
   names = '- formatColor: função exportada em `src/color.ts`; recebe o tema',
+  delivery = '',
 } = {}): string {
   return [
     `# ${title}`, '', kind, '', '## Problem', '', 'Texto livre.', '',
     '## Criteria', '', '### S1: O botão aparece (P1)', '', '**Acceptance Criteria**', '', criteria, '',
-    '## Cases', '', cases, ...(names === '' ? [] : ['', '## Names', '', names]), '',
+    '## Cases', '', cases, ...(names === '' ? [] : ['', '## Names', '', names]), ...(delivery === '' ? [] : ['', '## Delivery', '', delivery]), '',
   ].join('\n');
 }
 

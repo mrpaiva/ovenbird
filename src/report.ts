@@ -1,6 +1,6 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
-import { declaredVerdicts, hasProof, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import type { CaseRecord, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo } from './proof-report.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
@@ -8,7 +8,7 @@ import { itemText, missingCase, newest } from './review.ts';
 import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
-import { type Case, readTicket, type Ticket } from './ticket.ts';
+import { type Case, type Promised, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { listCopies } from './worktree.ts';
 
@@ -24,6 +24,8 @@ type TicketInfo = {
   source_state?: SourceState;
   problem?: string;
   found?: Record<string, string>;
+  /** O que a entrega vai dizer a quem a ler. Só num fluxo que entrega numa branch. */
+  delivery?: Promised;
 } & Partial<Ticket>;
 
 type Row = {
@@ -106,7 +108,7 @@ function toDetails(view: RunView): Details {
     return {
       ...row,
       ...(screen.length === 0 ? {} : { screen_cases: screen }),
-      ...(row.ticket === undefined || !isApproval(step) ? {} : { ticket: withContents(run, state, row.ticket) }),
+      ...(row.ticket === undefined || !isApproval(step) ? {} : { ticket: withContents(run, flow, state, row.ticket) }),
       question: step.question,
       options: declaredVerdicts(step),
       previous: state.previous,
@@ -184,10 +186,12 @@ function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
 }
 
 /** Na aprovação, critérios e casos vão junto: são o que a pessoa está aprovando. */
-function withContents(run: RunDir, { ticket }: RunState, info: TicketInfo): TicketInfo {
+function withContents(run: RunDir, flow: Flow, { ticket }: RunState, info: TicketInfo): TicketInfo {
   const copy = readCopy(run, ticket!);
   // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
-  return copy.state === 'ok' ? { ...info, ...readTicket(copy.text).ticket, found: ticket!.found } : info;
+  if (copy.state !== 'ok') return info;
+  const { ticket: contents, promise } = readTicket(copy.text);
+  return { ...info, ...contents, found: ticket!.found, ...(deliverStep(flow) === undefined ? {} : { delivery: promise }) };
 }
 
 function toRow(view: RunView): Row {
@@ -452,7 +456,7 @@ function changesText({ state, path, detail }: NonNullable<Row['changes']>): stri
 }
 
 function printTicket(ticket: TicketInfo): void {
-  const { version, approved, path, approved_path: before, problem, kind, criteria = [], cases = [], names = [] } = ticket;
+  const { version, approved, path, approved_path: before, problem, kind, criteria = [], cases = [], names = [], delivery } = ticket;
   console.log(`versão do ticket: ${version} (${approved ? 'aprovada' : 'espera aprovação'}): ${path}`);
   if (before !== undefined) console.log(`última versão aprovada: ${before}`);
   if (problem !== undefined) console.log(`aviso: ${problem}`);
@@ -460,6 +464,11 @@ function printTicket(ticket: TicketInfo): void {
   if (warning !== undefined) console.log(`aviso: ${warning}`);
   if (kind === undefined) return;
   console.log(`tipo: ${kind}`);
+  if (delivery !== undefined) {
+    console.log(`o que você vai receber: ${indented(delivery.title, 2)}`);
+    console.log(`o que muda para quem usa: ${indented(delivery.changes, 2)}`);
+    console.log(`como conferir à mão: ${indented(delivery.check, 2)}`);
+  }
   for (const { id, text } of criteria) {
     console.log('');
     console.log(`critério ${id}: ${indented(text, 2)}`);

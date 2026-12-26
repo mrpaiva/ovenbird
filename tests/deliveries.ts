@@ -1,8 +1,15 @@
 import type { TestContext } from 'node:test';
-import type { Options } from './agents.ts';
+import { agent, type Options } from './agents.ts';
 import { freight, proofSteps, ProofWorld } from './proofs.ts';
-import { agent } from './agents.ts';
 import { person } from './world.ts';
+
+export const TITLE = 'Frete grátis a partir de R$ 100';
+export const CHANGES = 'Quem compra exatamente R$ 100 deixa de pagar os R$ 15 de frete.';
+export const CHECK = 'abra o carrinho com R$ 100, e o frete aparece como `R$ 0,00`.\n1. Repita com R$ 99,99: continua `R$ 15,00`.';
+/** A seção `## Delivery` do ticket. A linha que continua um campo vem recuada. */
+export const promise = (fields: Record<string, string | undefined> = {}): string =>
+  Object.entries({ title: TITLE, changes: CHANGES, check: CHECK, ...fields }).filter(([, value]) => value !== undefined).map(([name, value]) => `- ${name}: ${value!.replaceAll('\n', '\n  ')}`).join('\n');
+export const promised = (parts: Parameters<typeof freight>[0] = {}): string => freight({ delivery: promise(), ...parts });
 
 /** O fluxo que prova, com a entrega numa branch no lugar de `delivered`. */
 export function deliverySteps(extra: Record<string, object> = {}): Record<string, object> {
@@ -16,7 +23,7 @@ export function deliverySteps(extra: Record<string, object> = {}): Record<string
 
 /** Um projeto que entrega numa branch, em nome da Ana. */
 export class DeliveryWorld extends ProofWorld {
-  constructor(t: TestContext, { steps = deliverySteps(), ...options }: Options = {}, text = freight()) {
+  constructor(t: TestContext, { steps = deliverySteps(), ...options }: Options = {}, text = promised()) {
     super(t, { steps, ...options }, text);
     this.git('branch', '-M', 'main');
     this.git('config', 'user.name', 'Ana');
@@ -41,5 +48,5 @@ export class DeliveryWorld extends ProofWorld {
   }
 }
 
-/** Com um passo novo de entrega, o caminho inteiro quando tudo dá certo. */
-export const BRANCH = (id: string): string => `ovenbird/${id}-o-frete-de-100-reais-e-cobrado`;
+/** O nome da branch quando ninguém o ocupou. */
+export const BRANCH = (id: string): string => `ovenbird/${id}-frete-gratis-a-partir-de-r-100`;

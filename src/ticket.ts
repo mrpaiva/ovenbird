@@ -1,4 +1,4 @@
-import { oneLine } from './errors.ts';
+import { mentions, oneLine } from './errors.ts';
 
 export type Criterion = { id: string; text: string };
 export type Case = {
@@ -14,6 +14,11 @@ export type Case = {
 export type DefinedName = { name: string; text: string };
 export type Ticket = { kind: string; criteria: Criterion[]; cases: Case[]; names: DefinedName[] };
 
+/** O que a pessoa promete a quem vai ler a entrega. Só é lido num fluxo que entrega numa branch. */
+export type Promised = { title: string; changes: string; check: string };
+/** Uma pasta da máquina que não pode aparecer num texto que vai ser publicado, e como dizer qual é. */
+export type Hidden = { path: string; what: string };
+
 const KINDS = ['feature', 'defect'];
 const SECTIONS = ['criteria', 'cases', 'names'] as const;
 type Section = (typeof SECTIONS)[number];
@@ -24,7 +29,7 @@ type Line = { number: number; text: string; fenced?: true; heading?: { level: nu
  * Dentro das três seções, uma linha que não foi entendida é um erro, e nunca é ignorada:
  * um critério perdido em silêncio chegaria à aprovação sem prova.
  */
-export function readTicket(text: string): { ticket: Ticket; errors: string[] } {
+export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[] } {
   const errors: string[] = [];
   const lines = readLines(text, errors);
   const sections = splitSections(lines, errors);
@@ -41,7 +46,10 @@ export function readTicket(text: string): { ticket: Ticket; errors: string[] } {
     if (sections[section] === undefined) errors.push(`falta a seção ${title(section)}`);
     else if (found === 0) errors.push(`a seção ${title(section)} está vazia`);
   }
-  return { ticket: { kind, criteria, cases, names }, errors };
+  // À parte, porque num fluxo sem entrega a seção é texto livre.
+  const promiseErrors: string[] = [];
+  const promise = readPromise(lines, hidden, promiseErrors);
+  return { ticket: { kind, criteria, cases, names }, errors, promise, promiseErrors };
 }
 
 /** O que só aparece olhando o ticket inteiro: critério sem prova, caso sem critério e defeito que não se mostra. */
@@ -328,4 +336,68 @@ function readNames(lines: Line[], errors: string[]): DefinedName[] {
     open = item;
   }
   return names.map(({ name, first, rest }) => ({ name, text: joinItem(first, rest) }));
+}
+
+/** Quantas letras cabem em cada campo da entrega. */
+const PROMISE_LIMITS = { title: 100, changes: 1000, check: 2000 } as const;
+type PromiseField = keyof typeof PROMISE_LIMITS;
+const PROMISE = '## Delivery';
+
+function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[]): Promised {
+  const starts = lines.flatMap(({ heading }, i) => (heading?.level === 2 && heading.text.toLowerCase() === 'delivery' ? [i] : []));
+  const names = Object.keys(PROMISE_LIMITS) as PromiseField[];
+  if (starts.length === 0) errors.push(`falta a seção ${PROMISE}, com ${names.map((name) => `"- ${name}: ..."`).join(', ')}: é o que vai na branch e no PR`);
+  if (starts[1] !== undefined) errors.push(`linha ${lines[starts[1]]!.number}: a seção ${PROMISE} aparece duas vezes`);
+  const fields = new Map<PromiseField, RawField>();
+  let field: RawField | undefined;
+  for (const { number, text, heading } of starts[0] === undefined ? [] : lines.slice(starts[0] + 1)) {
+    if (heading !== undefined && heading.level <= 2) break;
+    const refuse = (why: string): void => void errors.push(`linha ${number}: ${PROMISE}: ${why}: ${oneLine(text).slice(0, 80)}`);
+    if (text.trim() === '') {
+      field?.rest.push('');
+      continue;
+    }
+    if (/^\s/.test(text)) {
+      if (new RegExp(`^\\s+[-*+]\\s+(${names.join('|')}):`).test(text)) refuse('um campo não pode vir recuado');
+      else if (field === undefined) refuse('linha recuada sem um campo acima');
+      else field.rest.push(text);
+      continue;
+    }
+    const [, name = '', first = ''] = FIELD_LINE.exec(text) ?? [];
+    field = undefined;
+    if (name === '') refuse('não é "- <campo>: <valor>" nem a continuação de um campo, que vem recuada');
+    else {
+      // O que continua um campo errado é parte dele, e não outro erro.
+      field = { number, first, rest: [] };
+      const known = names.find((other) => other === name);
+      if (known === undefined) refuse(`campo desconhecido ${name}`);
+      else if (fields.has(known)) refuse(`o campo ${name} aparece duas vezes`);
+      else fields.set(known, field);
+    }
+  }
+  const value = (name: PromiseField): string => {
+    const given = fields.get(name);
+    if (given === undefined) {
+      if (starts.length > 0) errors.push(`linha ${lines[starts[0]!]!.number}: ${PROMISE}: falta o campo ${name}`);
+      return '';
+    }
+    const text = joinItem(given.first, given.rest);
+    errors.push(...promiseProblems(name, text, hidden).map((problem) => `linha ${given.number}: ${PROMISE}: ${problem}`));
+    return text;
+  };
+  return { title: value('title'), changes: value('changes'), check: value('check') };
+}
+
+function promiseProblems(name: PromiseField, text: string, hidden: readonly Hidden[]): string[] {
+  if (text === '') return [`o campo ${name} está vazio`];
+  const problems: string[] = [];
+  const limit = PROMISE_LIMITS[name];
+  if (name === 'title' && text.includes('\n')) problems.push('title precisa caber numa linha');
+  if ([...text].length > limit) problems.push(`${name} passa de ${limit} letras`);
+  const vague = name === 'title' ? undefined : findVague(text);
+  if (vague !== undefined) problems.push(`${name} diz "${vague}", que não dá para observar; diga o que aparece`);
+  for (const { path, what } of hidden) {
+    if (mentions(text, path)) problems.push(`${name} traz ${what}, e este texto pode ser publicado; use um caminho a partir do projeto: ${path}`);
+  }
+  return problems;
 }
