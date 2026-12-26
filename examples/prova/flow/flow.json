@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "flow": "com-prova",
+  "start": "approve",
+  "steps": {
+    "approve": { "kind": "person", "approves": "ticket", "question": "Aprova o ticket e o roteiro?",
+      "next": { "approved": "write_proof", "change_ticket": "approve", "cancel": "cancelled" } },
+    "write_proof": { "kind": "agent", "role": "tester", "max_visits": 2,
+      "next": { "proof_ready": "prove_old", "product_question": "ask_tester", "exhausted": "ask_proof" } },
+    "prove_old": { "kind": "script", "prove": "old",
+      "next": { "ready": "plan", "ready_changed": "prove", "not_reproduced": "ask_proof", "broken_proof": "write_proof", "environment": "ask_proof" } },
+    "plan": { "kind": "agent", "role": "planner", "max_visits": 3,
+      "next": { "planned": "implement", "product_question": "ask_work", "exhausted": "ask_work" } },
+    "implement": { "kind": "agent", "role": "implementer", "max_visits": 3,
+      "next": { "done": "prove", "contradiction": "ask_work", "blocked": "plan", "no_change": "prove", "exhausted": "ask_work" } },
+    "prove": { "kind": "script", "prove": "new", "max_same_failure": 2,
+      "next": { "passed": "review", "failed": "plan", "repeated": "ask_work", "inconclusive": "ask_unproven", "environment": "ask_unproven" } },
+    "review": { "kind": "agent", "role": "reviewer", "max_same_failure": 2,
+      "next": { "clean": "delivered", "skipped": "delivered", "defect": "plan", "repeated": "ask_review" } },
+    "ask_tester": { "kind": "person", "question": "Quem escreve a prova tem uma dúvida. Como seguir?",
+      "next": { "continue": "write_proof", "change_ticket": "approve", "cancel": "cancelled" } },
+    "ask_proof": { "kind": "person", "question": "A prova ainda não serve para julgar o código novo. Como seguir?",
+      "next": { "redo_proof": "write_proof", "recheck": "prove_old", "change_ticket": "approve", "cancel": "cancelled" } },
+    "ask_work": { "kind": "person", "question": "Como seguir?",
+      "next": { "continue": "plan", "recheck": "prove", "redo_proof": "write_proof", "change_ticket": "approve", "cancel": "cancelled" } },
+    "ask_unproven": { "kind": "person", "accepts": "unproven", "question": "Isto ficou sem prova. Aceita assim?",
+      "next": { "accept": "review", "recheck": "prove", "fix": "plan", "change_ticket": "approve", "cancel": "cancelled" } },
+    "ask_review": { "kind": "person", "question": "O mesmo defeito apontado pela revisão apareceu de novo. Como seguir?",
+      "next": { "deliver": "delivered", "fix": "plan", "change_ticket": "approve", "cancel": "cancelled" } }
+  }
+}

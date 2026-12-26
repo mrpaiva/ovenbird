@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "exemplo-prova",
+  "repository": "repo",
+  "flow": "flow/flow.json",
+  "runtime": "claude.json",
+  "protected": ["package.json"],
+  "checks": [
+    {
+      "name": "testes",
+      "command": ["node", "--test", "--test-reporter=junit", "--test-reporter-destination=/out/junit.xml"],
+      "junit": true
+    }
+  ],
+  "review": true
+}
