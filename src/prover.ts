@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { openLog } from './commands.ts';
-import { oneLine } from './errors.ts';
+import { oneLine, plain } from './errors.ts';
 import type { Project, ProjectCheck, Side } from './flow.ts';
 import { countOf, readJunit, type Report } from './junit.ts';
 import { aboutCase, type BaselineCheck, type CaseResult, type CheckRan, judgeCase, PROOF_DIR, type Proof, type Ran, screenResult, shorten } from './proof.ts';
@@ -161,7 +161,7 @@ function lastLine(file: string): string {
   const tail = readTail(file, 2000);
   // Uma linha maior que isto chega sem o começo, e a primeira palavra pode ser o meio de um caminho.
   const lines = [...tail].length < 2000 || tail.trimEnd().includes('\n') ? tail : tail.replace(/^\S+/, '[cortado]');
-  return lines.split('\n').map((line) => oneLine(line)).findLast((line) => line !== '') ?? '';
+  return lines.split('\n').map((line) => oneLine(plain(line))).findLast((line) => line !== '') ?? '';
 }
 
 /** O nome da pasta da evidência: o identificador vem do ticket ou do projeto, e pode trazer qualquer letra. */

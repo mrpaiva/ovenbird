@@ -102,7 +102,7 @@ A busca no repositório é por palavra inteira, fora dos arquivos `.md`: uma pal
 | `changes` | o que muda para quem usa, sem jargão, em até mil letras |
 | `check` | como conferir à mão, em até duas mil letras |
 
-Ela vai para o PR como você a escreveu: um `@nome` avisa a pessoa, e um `Closes #12` fecha a issue. Por isso um caminho da sua máquina é recusado.
+Ela vai para o PR como você a escreveu: um `@nome` avisa a pessoa, e um `Closes #12` fecha a issue. Por isso um caminho da sua máquina é recusado, e um comentário aberto com `<!--` e não fechado também, porque ele esconderia o resto do texto.
 
 ## O que não é lido
 

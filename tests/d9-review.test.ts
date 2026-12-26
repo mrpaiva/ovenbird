@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import type { Options } from './agents.ts';
+import { finished, type Options } from './agents.ts';
 import { cutPattern, mentions } from '../src/errors.ts';
 import { readTicket } from '../src/ticket.ts';
 import { BRANCH, DeliveryWorld, movingSteps, promise, promised } from './deliveries.ts';
@@ -13,7 +13,7 @@ import { caseText } from './tickets.ts';
 const HOME = '/home/ana';
 
 test('D8, D13: a pasta da pessoa é achada também colada numa opção, numa cor ou num \\n por extenso', () => {
-  for (const text of ['gcc -I/home/ana/inc', '-isystem/home/ana', '--dir=/home/ana/x', '[31m/home/ana/x', '\x1b[31m/home/ana', 'erro\\n/home/ana/x', 'file:///home/ana', '-Wl,-rpath,/home/ana', '(/home/ana)']) {
+  for (const text of ['\x1b[01m\x1b[K/home/ana/a.c', '[01m [K/home/ana/a.c', '-I2/home/ana', 'cwd.../home/ana', '{"dir":"\\/home\\/ana\\/x"}', 'gcc -I/home/ana/inc', '-isystem/home/ana', '--dir=/home/ana/x', '[31m/home/ana/x', '\x1b[31m/home/ana', 'erro\\n/home/ana/x', 'file:///home/ana', '-Wl,-rpath,/home/ana', '(/home/ana)']) {
     assert.equal(mentions(text, HOME), true, text);
   }
   for (const text of ['/home/ana2', '/srv/home/ana', 'src/home/ana', './home/ana', '~/home/ana', 'a-b/home/ana', '/home/ana-x']) assert.equal(mentions(text, HOME), false, text);
@@ -31,6 +31,7 @@ test('D13: o que um teste do projeto imprime não leva a pasta da pessoa ao text
   fs.mkdirSync(`${sdk}/bin`, { recursive: true });
   const bodies = {
     limpo: 'echo "$0: erro"', cor: `printf '\\033[31m%s: erro\\033[0m\\n' "$0"`, opcao: 'echo "gcc -I$(dirname $0)/include: erro"',
+    gcc: `printf '\\033[01m\\033[K%s:1:1:\\033[m\\033[K erro\\n' "$0"`,
     corte: `echo "${'x'.repeat(202 - world.home.length)} $0: erro"`, longa: `printf '%s%s\\n' "$0" "$(printf '%01990d' 0)"`,
   };
   for (const [name, body] of Object.entries(bodies)) fs.writeFileSync(`${sdk}/bin/${name}`, `#!/bin/sh\n${body}\nexit 1\n`, { mode: 0o755 });
@@ -40,14 +41,18 @@ test('D13: o que um teste do projeto imprime não leva a pasta da pessoa ao text
   assertState(status, 'delivered');
   const text = read(world.runPath(id, 'entrega.md'));
   for (const name of ['limpo', 'cor']) assert.ok(text.includes(`~/sdk/bin/${name}: erro`), text);
+  assert.ok(text.includes('~/sdk/bin/gcc:1:1: erro'), text);
   assert.ok(text.includes('gcc -I~/sdk/bin/include: erro'), text);
   // Nem um pedaço que diga o nome da pasta.
   assert.doesNotMatch(text, new RegExp(world.home.slice(0, -2)), text);
   assert.doesNotMatch(text, new RegExp(world.home.slice(6)), text);
 });
 
-test('D4, D15: num clone parcial, conferir se a mudança entra não busca nada na rede', async (t) => {
-  const world = new DeliveryWorld(t, { project: { base: 'origin/main' } });
+for (const [name, steps, file, end] of [
+  ['conferir se a mudança entra não busca nada na rede', undefined, 'src/total.mjs', 'não deu para conferir se há conflito'],
+  ['levar a mudança para a base nova não busca nada na rede, e a pessoa é chamada', movingSteps(), 'outro.txt', 'a mudança entra sem conflito'],
+] as const) test(`D4, D15: num clone parcial, ${name}`, async (t) => {
+  const world = new DeliveryWorld(t, { ...(steps === undefined ? {} : { steps }), files: { 'outro.txt': 'a\n' }, project: { base: 'origin/main' } });
   const [origin, repo] = [world.path('origem'), world.path('repo')];
   fs.renameSync(repo, origin);
   fs.mkdirSync(repo);
@@ -57,16 +62,22 @@ test('D4, D15: num clone parcial, conferir se a mudança entra não busca nada n
   world.git('config', 'user.email', 'ana@example.com');
   const id = world.run();
   await world.settled(id);
-  fs.appendFileSync(`${origin}/src/total.mjs`, '\n\n\n\n// da origem\n');
+  fs.appendFileSync(`${origin}/${file}`, '\n\n\n\n// da origem\n');
   world.git('-C', origin, 'commit', '-qam', 'andou');
   world.git('fetch', '-q');
   const spy = world.path('espiao');
   fs.writeFileSync(spy, `#!/bin/sh\necho rodou >> ${world.path('rede')}\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
   world.git('config', 'remote.origin.uploadpack', spy);
   world.approve(id);
-  assertState(await world.settled(id), 'delivered');
+  const status = await world.settled(id);
+  if (steps !== undefined) {
+    assertState(status, 'waiting', undefined, 'ask_base');
+    assert.equal(status.previous.summary, 'não deu para conferir se a mudança entra em origin/main: falta aqui o conteúdo de arquivos dela, num clone parcial');
+    await world.answer(id, 'as_is');
+  }
+  assertState(world.status(id), 'delivered');
   assert.equal(fs.existsSync(world.path('rede')), false);
-  assert.ok(world.lines(id).some((line) => line.startsWith('atenção: a origin/main andou 1 commit ') && line.endsWith('; não deu para conferir se há conflito')));
+  assert.ok(world.lines(id).some((line) => line.startsWith('atenção: a origin/main andou 1 commit ') && line.endsWith(`; ${end}`)));
 });
 
 /** Uma execução em que a pessoa muda a `main` antes de aprovar. */
@@ -174,12 +185,15 @@ test('D30: se os testes do projeto não rodam na base nova, retomar depois do co
   const status = await world.settled(id);
   assertState(status, 'failed', 'checks_broken', 'deliver');
   assert.ok(status.detail.endsWith(`, no commit ${broken.slice(0, 12)}, o último de main; a mudança provada voltou para a base anterior; conserte e use ovenbird resume ${id}, que tenta a entrega outra vez`), status.detail);
+  // Retomada antes do conserto, tenta outra vez e volta ao mesmo lugar.
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'failed', 'checks_broken', 'deliver');
   const tip = world.advance({ 'gera.sh': good });
   assert.equal(world.cli('resume', id).code, 0);
   const last = await world.settled(id);
   assertState(last, 'delivered');
   assert.equal(last.delivery.base, tip);
-  assert.deepEqual(world.verdicts(id).slice(STRAIGHT.length), ['deliver base_changed', 'deliver base_changed', 'prove_old ready_changed', 'prove passed', 'review skipped', 'deliver done']);
+  assert.deepEqual(world.verdicts(id).slice(STRAIGHT.length), ['deliver base_changed', 'deliver base_changed', 'deliver base_changed', 'prove_old ready_changed', 'prove passed', 'review skipped', 'deliver done']);
   assert.deepEqual([world.calls(id, 'planner').length, world.calls(id, 'implementer').length], [1, 1]);
 });
 
@@ -189,13 +203,15 @@ test('D30: se eles nunca voltam a rodar, a pessoa pode entregar na base provada,
   const id = world.run();
   await world.settled(id);
   const base = world.base(id);
-  world.advance({ 'gera.sh': 'exit 1\n' });
+  const broken = world.advance({ 'gera.sh': 'exit 1\n' });
   world.approve(id);
   for (let n = 1; n <= 2; n++) {
     assertState(await world.settled(id), 'failed', 'checks_broken', 'deliver');
     assert.equal(world.cli('resume', id).code, 0);
   }
-  assertState(await world.settled(id), 'waiting', undefined, 'ask_base');
+  const status = await world.settled(id);
+  assertState(status, 'waiting', undefined, 'ask_base');
+  assert.equal(status.previous.summary, `os testes do projeto não rodam na main, no commit ${broken.slice(0, 12)}`);
   assertState(await world.answer(id, 'as_is'), 'delivered');
   assert.equal(world.git('rev-parse', `${BRANCH(id)}^`).trim(), base);
 });
@@ -210,4 +226,28 @@ test('D32: um ticket trocado no meio da troca de base guarda a mudança antiga p
   await world.answer(id, 'approved');
   world.git('apply', '--index', world.runPath(id, 'changes-1.patch'));
   assert.deepEqual([read(world.path('repo/src/total.mjs')), read(world.path('repo/andou.txt'))], [FIXED, 'da pessoa\n']);
+});
+
+test('D30: uma prova refeita no meio da troca de base não entrega a cópia antiga como se fosse da base nova', async (t) => {
+  const { prove_old } = movingSteps() as { prove_old: { next: Record<string, string> } };
+  const steps = movingSteps({ prove_old: { ...prove_old, max_visits: 1, next: { ...prove_old.next, exhausted: 'ask_proof' } } });
+  const { world, id, status } = await moved(t, { steps }, (repo) => fs.writeFileSync(`${repo}/andou.txt`, 'da pessoa\n'));
+  assertState(status, 'waiting', undefined, 'ask_proof');
+  assertState(await world.answer(id, 'redo_proof', 'o caso precisa de outro valor'), 'delivered');
+  assert.deepEqual(diff(world, id), ['M\tsrc/total.mjs']);
+});
+
+test('D30: um arquivo que a base nova ignora, e que está na mudança, não é dito fora dela', async (t) => {
+  // Na base nova o frete vem de outro valor, e o implementador roda de novo.
+  const priced = (test: string, value = 'GRATIS'): string => `import { GRATIS } from './gratis.mjs';\n\n\n\nexport const frete = (total) => (total ${test} 100 ? ${value} : 15);\n`;
+  const { world, id, status } = await moved(t, {
+    files: { 'src/total.mjs': priced('>'), 'src/gratis.mjs': 'export const GRATIS = 0;\n' },
+    script: { planner: ['plan();', 'plan();'], implementer: [`${write('texto\n', 'manual.log')} ${done(priced('>='))}`, done(priced('>=', '0'))] },
+  }, (repo) => {
+    fs.writeFileSync(`${repo}/.gitignore`, '*.log\n');
+    fs.writeFileSync(`${repo}/src/gratis.mjs`, 'export const GRATIS = 1;\n');
+  });
+  assertState(status, 'delivered');
+  assert.deepEqual(diff(world, id), ['A\tmanual.log', 'M\tsrc/total.mjs']);
+  assert.equal(finished(world, id, 'implement').some(({ summary }) => summary.includes('manual.log')), false);
 });

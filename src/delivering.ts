@@ -12,7 +12,7 @@ import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised } from './ticket.ts';
 import { saveVersion } from './versions.ts';
-import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, lostIn, onCopy, readChanges, treeOf } from './worktree.ts';
+import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, isWhole, lostIn, onCopy, readChanges, treeOf } from './worktree.ts';
 
 type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; cases: Case[]; promise: Promised };
 
@@ -43,6 +43,8 @@ export function runDelivery(work: DeliveryWork, copy: Copy, state: RunState, { s
 type Ended = { verdict: 'done' | 'base_changed' | 'conflict'; summary: string; data?: { delivery: Delivery } | { base: string; tree: string } };
 /** Quantas vezes a prova é refeita porque a base andou, em cada versão do ticket. Depois disso, a pessoa decide. */
 const MAX_MOVES = 2;
+/** Quantas vezes os testes do projeto são tentados num mesmo commit da base que não os roda. */
+const MAX_TRIES = 2;
 
 function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Ended {
   const { repository } = project;
@@ -64,6 +66,8 @@ function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, 
     if (moved.conflicts.length > 0) return ask(`a mudança dá conflito com ${name} em ${conflictText(moved.conflicts)}`);
     if (merged === treeOf(repository, tip!)) return ask(`a ${name} já tem esta mudança, e não sobrou nada para provar nela`);
     if (hasEntry(repository, tip!, PROOF_DIR)) return ask(`a ${name} agora tem ${PROOF_DIR}, que é o lugar da prova`);
+    if (!isWhole(copy, merged!)) return ask(`não deu para conferir se a mudança entra em ${name}: falta aqui o conteúdo de arquivos dela, num clone parcial`);
+    if (state.broken?.base === tip && state.broken!.times >= MAX_TRIES) return ask(`os testes do projeto não rodam na ${name}, no commit ${shortId(tip!)}`);
     const lost = lostIn(copy, tip!, merged!, run.stage);
     if (lost.length > 0) return ask(`a mudança não entra inteira em ${name}: ela perderia ${conflictText(lost)}`);
     if (state.moves >= MAX_MOVES) return ask(`a ${name} andou de novo depois de duas provas refeitas`);

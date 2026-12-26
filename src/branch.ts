@@ -1,6 +1,6 @@
 import { oneLine } from './errors.ts';
 import type { Moved } from './state.ts';
-import { BrokenCopy, git, type Store, toText } from './worktree.ts';
+import { BrokenCopy, git, NO_NETWORK, type Store, toText } from './worktree.ts';
 
 /** De quem é o commit: a identidade que o git da pessoa usaria naquele repositório. */
 type Signature = Record<string, string>;
@@ -42,9 +42,6 @@ export function tipOf(repository: string, ref: string): string | undefined {
 export function isTaken(repository: string, branch: string): boolean {
   return git(['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/${branch}`], { cwd: repository }) !== '';
 }
-
-/** Num clone parcial, o git buscaria sozinho no remoto o conteúdo que falta. Sem transporte nenhum, ele para e diz. */
-const NO_NETWORK = { GIT_ALLOW_PROTOCOL: 'nenhum', GIT_NO_LAZY_FETCH: '1' };
 
 export type Contents = { tree: string; parent: string; message: string };
 

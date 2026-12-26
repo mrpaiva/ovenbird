@@ -517,4 +517,10 @@ export const SABOTAGES: Sabotage[] = [
     edits: [{ file: 'src/ending.ts', find: '    if (!state.copied && state.carried !== undefined) {\n      // Nenhuma pasta', put: '    if (state.copied && state.carried !== undefined) {\n      // Nenhuma pasta' }],
     test: { file: 'tests/d9-review.test.ts', name: 'D32: com o disco cheio na troca de base, cancel não perde a mudança: grava para a base nova, ou diz que não encerrou' },
   },
+  {
+    id: 'entrega-r6',
+    breaks: 'a entrega apaga um arquivo novo da main, porque a cópia antiga passa por nova',
+    edits: [{ file: 'src/state.ts', find: "usesCopy(own(flow.steps, event.step)!) && roleOf(flow, event.step) !== 'tester'", put: 'usesCopy(own(flow.steps, event.step)!)' }],
+    test: { file: 'tests/d9-review.test.ts', name: 'D30: uma prova refeita no meio da troca de base não entrega a cópia antiga como se fosse da base nova' },
+  },
 ];

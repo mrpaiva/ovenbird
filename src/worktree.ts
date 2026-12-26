@@ -419,7 +419,7 @@ export function baseTree(copy: Store & Pick<Copy, 'dir' | 'base'>): string {
 
 /** Arquivos ignorados pelo git. Uma pasta inteira vem como uma linha só. */
 export function ignoredFiles(copy: Copy): string[] {
-  git(['read-tree', copy.base], { copy });
+  git(['read-tree', copy.start ?? copy.base], { copy });
   return gitList(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory'], { copy }).map(toText);
 }
 
@@ -543,6 +543,20 @@ export function layTree(copy: Copy, tree: string): Copy {
   git(['read-tree', tree], { copy });
   checkout(copy, changedFiles(copy, copy.base, tree));
   return { ...copy, start: tree };
+}
+
+/** Num clone parcial, o git buscaria sozinho no remoto o conteúdo que falta. Sem transporte nenhum, ele para e diz. */
+export const NO_NETWORK = { GIT_ALLOW_PROTOCOL: 'nenhum', GIT_NO_LAZY_FETCH: '1' };
+
+/** Todo o conteúdo de uma árvore já está nesta máquina? Só pergunta, sem buscar nada. */
+export function isWhole(copy: Copy, tree: string): boolean {
+  const ids = git(['ls-tree', '-r', '--full-tree', tree], { copy, env: NO_NETWORK }).split('\n').flatMap((line) => /^\d+ blob ([0-9a-f]+)\t/.exec(line)?.[1] ?? []);
+  try {
+    return !git(['cat-file', '--batch-check=%(objecttype)'], { copy, env: NO_NETWORK, input: Buffer.from(ids.join('\n') + '\n') }).includes(' missing');
+  } catch (error) {
+    if (error instanceof BrokenCopy) return false;
+    throw error;
+  }
 }
 
 /**

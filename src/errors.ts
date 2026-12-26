@@ -19,6 +19,11 @@ export function oneLine(text: string): string {
     .trim();
 }
 
+/** Um texto sem as sequências que mudam a cor ou o lugar do que o terminal escreve: um caminho pode vir colado nelas. */
+export function plain(text: string): string {
+  return text.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[0-~])/g, '');
+}
+
 /** Uma palavra pronta para colar num comando do terminal. */
 export function shellWord(text: string): string {
   return /^[\p{L}\p{N}_./-]+$/u.test(text) ? text : `'${oneLine(text).replaceAll("'", "'\\''")}'`;
@@ -28,8 +33,9 @@ export function shellWord(text: string): string {
  * O que pode vir colado antes de um caminho sem fazer parte dele: nada, um sinal, uma opção como `-I`, uma cor do terminal ou
  * um `\n` escrito por extenso.
  */
-const BEFORE = '(?<=^|[^\\p{L}\\p{N}_.~-]|(?<![\\p{L}\\p{N}_./~-])--?\\p{L}*|\\[[\\d;]*m|\\\\[nrt])';
-const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+const BEFORE = '(?<=^|[^\\p{L}\\p{N}_.~-]|\\.\\.\\.|(?<![\\p{L}\\p{N}_./~-])--?[\\p{L}\\p{N}]*|\\[[\\d;:]*[A-Za-z]|\\\\[nrt])';
+/** Dentro de um JSON impresso, cada barra pode vir com uma invertida na frente. */
+const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, (sign) => (sign === '/' ? '\\\\*\\/' : `\\${sign}`));
 
 /** Uma pasta dentro de um texto: `/home/ana` não é achada em `/home/ana2`, nem em `/srv/home/ana`. */
 export function pathPattern(dir: string): RegExp {

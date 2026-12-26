@@ -398,7 +398,7 @@ O que chega à pessoa foi provado no código que ela tem hoje.
     - o defeito não aparece mais na base nova → `not_reproduced`, e a pessoa é chamada; algo passou a falhar → `failed`, e volta ao planejador como sempre
     - um aceite sem prova dado antes → é perguntado de novo
     - a base nova passou a ignorar um arquivo da mudança → ele continua nela
-    - os testes do projeto não rodam na base nova → `failed (checks_broken)`, com o commit; a mudança provada volta para a base anterior, e `resume` tenta a entrega outra vez, na branch como ela estiver
+    - os testes do projeto não rodam na base nova → `failed (checks_broken)`, com o commit; a mudança provada volta para a base anterior, e `resume` tenta a entrega outra vez, na branch como ela estiver; na segunda falha no mesmo commit, o `resume` seguinte pergunta, com `os testes do projeto não rodam na <branch>, no commit <12 letras>`
     - arquivo protegido que mudou na base → não conta como mudança do agente
 31. WHEN a prova passa na base nova THEN the system SHALL criar o commit em cima dela, e o texto SHALL trazer o que os casos mostraram nela
 32. IF o condutor morreu enquanto a mudança ia para a base nova THEN `ovenbird resume` SHALL terminar a mudança de base, sem perder o trabalho do implementador e sem entregar algo que a base nova ainda não provou
@@ -409,7 +409,7 @@ O que chega à pessoa foi provado no código que ela tem hoje.
     - a base nova já tem a mudança → `a <branch> já tem esta mudança, e não sobrou nada para provar nela`; tem `.ovenbird` → `a <branch> agora tem .ovenbird, que é o lugar da prova`; levou um arquivo da mudança para um lugar protegido → `a mudança não entra inteira em <branch>: ela perderia <até 5 arquivos>`
     - um conflito sem arquivo, como uma pasta que a base dividiu em duas → é conflito, com o nome da pasta
     - a branch de partida não existe mais → não há onde provar: entrega na base provada, com o aviso do critério 15
-    - `passo anterior:` diz `a mudança dá conflito com <branch> em <até 5 arquivos>`, `a <branch> andou de novo depois de duas provas refeitas`, `não deu para conferir se a mudança entra em <branch>`, quando o git não sabe juntar as duas, ou uma das frases abaixo; as tentativas e a pergunta sobre a premissa do ticket não aparecem, porque não é um limite do trabalho
+    - `passo anterior:` diz `a mudança dá conflito com <branch> em <até 5 arquivos>`, `a <branch> andou de novo depois de duas provas refeitas`, `não deu para conferir se a mudança entra em <branch>`, quando o git não sabe juntar as duas ou, num clone parcial, falta aqui o conteúdo da base nova, ou uma das frases que estão acima, neste critério e no 30; as tentativas e a pergunta sobre a premissa do ticket não aparecem, porque não é um limite do trabalho
     - o código muda depois do `as_is` → a escolha cai
 
 ## Contradictions found

@@ -1,5 +1,5 @@
 import type { Kept, ReviewResult } from './findings.ts';
-import { APPROVED, AS_IS, type Flow, hasProof, isApproval, isDeliver, isProve, isTerminal, own, proveStep, type Terminal } from './flow.ts';
+import { APPROVED, AS_IS, type Flow, hasProof, isApproval, isDeliver, isProve, isTerminal, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { StopReason } from './runtime.ts';
@@ -120,6 +120,8 @@ export type RunState = {
   laid?: string;
   /** De onde a última troca de base saiu, enquanto os testes do projeto não rodaram na base nova. */
   before?: { step: string; base: string; tree: string; baseline?: RunState['baseline'] };
+  /** Um commit da base em que os testes do projeto não rodaram, e quantas vezes isso já foi visto. */
+  broken?: { base: string; times: number };
   /** O trabalho da última versão trocada do ticket. Com `carried`, a mudança ainda não tinha sido escrita na cópia. */
   older?: { version: number; carried?: string; laid?: string };
   /** Quantas vezes a base mudou nesta versão do ticket, e a prova foi refeita. */
@@ -278,8 +280,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.started = true;
       state.startedSeq = event.seq;
       state.startedAt = event.at;
-      if (state.carried !== undefined) {
-        // Quem começou um passo já escreveu a cópia na base nova.
+      if (state.carried !== undefined && usesCopy(own(flow.steps, event.step)!) && roleOf(flow, event.step) !== 'tester') {
+        // Quem usa a cópia já a escreveu na base nova antes de começar. O testador não a vê.
         state.copied = true;
         delete state.carried;
       }
@@ -502,6 +504,9 @@ function noteDelivery(state: RunState, { step, verdict, data }: Result): void {
 }
 
 function goBack(state: RunState, { step, base, tree, baseline }: NonNullable<RunState['before']>): void {
+  state.broken = { base: state.base!, times: state.broken?.base === state.base ? state.broken!.times + 1 : 1 };
+  // A prova não chegou a ser refeita.
+  state.moves--;
   state.current = step;
   state.started = false;
   state.base = base;
@@ -596,6 +601,7 @@ function approve(state: RunState): void {
   delete state.carried;
   delete state.laid;
   delete state.before;
+  delete state.broken;
   delete state.asIs;
   delete state.plan;
   delete state.proof;
