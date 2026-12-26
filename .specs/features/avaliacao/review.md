@@ -1,5 +1,5 @@
 verified_sha: c670577a46eb1adf7ef6861e498cee0981f3ef4f
-fix_pass_sha: 0b847c9f6109bbc902a41773eaf3e895fc8cbb88
+fix_pass_sha: 3e01035abe64e5a6832db663e70d1bdcde636b74
 
 # Revisão da fatia Avaliação
 
@@ -49,4 +49,13 @@ Outro agente, que não viu a revisão acima, leu o mesmo commit e atacou por out
 
 ## Correções
 
-Os achados das duas revisões foram corrigidos em `fix_pass_sha`, com testes em `tests/v4-review.test.ts`. Dez dos onze falham no código revisado; o décimo primeiro guarda o que já funcionava, para a correção do limite antigo não passar do ponto. Das notas, também mudaram: a trava solta logo depois de gravar, o `não deu para comparar` sem necessidade, o caminho absoluto por um link, a pasta temporária que falta ou é relativa, a recusa que pedia avaliação com o relógio atrasado, e o texto da spec e do README onde não diziam o que acontece. Ficaram sem teste: a trava, o caractere de controle no caminho do repositório e o `não deu para comparar`.
+Os achados foram corrigidos em `fix_pass_sha`, com testes em `tests/v4-review.test.ts`: nove dos dez falham no código revisado, e o décimo guarda o comportamento do critério 15. Das notas, também mudaram: a trava solta logo depois de gravar, o `não deu para comparar` sem necessidade, o caminho absoluto por um link, a pasta temporária relativa, a recusa que pedia avaliação com o relógio atrasado, e linhas da spec e do README.
+
+Um terceiro agente, que não escreveu nem o código nem as correções, conferiu a primeira versão delas e achou:
+
+- **Média:** a correção do limite antigo escondia o limite quando um script de diagnóstico rodava antes da pergunta, e mudava o critério 15 aprovado. Desfeita: volta a valer o texto aprovado, e o caso do segundo revisor fica como limite conhecido em `docs/criterios-avaliacao.md`.
+- **Média:** com a pasta temporária inutilizável, o aviso do teste da própria entrega sumia calado. Agora sai `não deu para comparar`.
+- **Baixa:** uma execução cancelada no pedido mínimo, sem pausa, passou a entrar na conta, o que mudava o critério 14 aprovado. Agora só a pausa conta.
+- **Baixa:** arquivo dentro de uma pasta que é um link era recusado com o motivo errado.
+
+Ficaram sem teste a trava e o caractere de controle no caminho do repositório.
