@@ -3,6 +3,8 @@ fix_pass_sha: 0580e22e94d6bfd95dbc96a4edd54e76cb548a54
 
 # Revisão da fatia Agente
 
+Este começo é a primeira revisão, de antes das correções. O estado atual está em [Integração com a `main`](#integração-com-a-main), no fim.
+
 Feita em 2026-12-25 por um agente que não escreveu o código. Nenhum modelo foi chamado e nada foi gasto: as sondagens usaram o Claude de mentira dos testes ou o Claude Code de verdade numa caixa sem rede, com login e API de mentira.
 
 **Veredito: não está pronta.** O caminho normal funciona, e a suíte passa (366 de 366). Mas duas configurações comuns de máquina quebram o isolamento (1 e 2), uma queda apaga trabalho já salvo (3), e um comando do agente alcança um arquivo fora da cópia e tranca a execução (4). O roteiro com o Claude de verdade (critério 40) deve esperar ao menos esses quatro.
@@ -134,3 +136,16 @@ O que ficou como está:
 - Se a pasta da execução perde a permissão de escrita no meio de uma prova, o condutor cai. Devolvida a permissão, `resume` termina.
 - Se o agente fala e morre sem dizer o gasto, e a retomada seguinte cai antes de falar, uma recusa antiga pode ser dita de novo.
 - Numa das sondagens, o Claude Code de verdade abriu uma vez por versão numa caixa com rede, com um login de mentira. Respondeu que não havia login, e nenhuma resposta de modelo apareceu.
+
+## Integração com a `main`
+
+Em 2026-12-26 a branch recebeu a `main` com o CI, as regras novas do `AGENTS.md` e o `npm run sabotage`. Três sabotagens da Fluxo passaram a apontar para `src/sandbox.ts`, para onde a fatia levou o código delas. Um agente que não escreveu a integração conferiu `2c25223` e não achou nada que impeça a entrega. As 33 sabotagens são pegas pelo mesmo motivo de antes. Das 28 que ele fez no código desta fatia, 4 passaram sem ser notadas, e viraram os dois primeiros achados:
+
+| Gravidade | O que acontecia | O que mudou |
+| --- | --- | --- |
+| baixa | o teste da pasta trocada por um link passava mesmo sem a proteção, porque aceitava a falha do próprio `bwrap` | o teste exige que o comando tenha rodado |
+| baixa | três limites não eram testados no valor exato: 100 KiB de diferença, 20 arquivos ignorados e a versão mínima do Claude Code | um teste para cada; o código já estava certo |
+| baixa | no CI, sem o Claude Code instalado, o critério 39 não é conferido, e nada dizia isso | está escrito na tabela de critérios |
+| baixa | `docs/teste-agente.md` dizia que o roteiro nunca tinha rodado | diz que só rodou com API de mentira |
+
+**Aberto:** o critério 40, o teste com o Claude de verdade num Ubuntu de mesa. O dono do projeto o adiou em 2026-12-26, até o Ovenbird dar para usar como produto.

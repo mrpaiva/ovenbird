@@ -1,8 +1,8 @@
 # Os 42 critérios da fatia Agente
 
-Resultado de 2026-12-26, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 487 testes: os 247 que já estavam na `main`, dois deles ajustados porque passos `agent` deixaram de ser recusados, e 240 desta fatia. Passou inteira como administrador e como usuário comum. No nome dos testes, `A10` é o critério 10 desta spec: `node --test --test-name-pattern='A10\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-26, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 490 testes: os 247 que já estavam na `main`, dois deles ajustados porque passos `agent` deixaram de ser recusados, e 243 desta fatia. Passou inteira como administrador e como usuário comum. No nome dos testes, `A10` é o critério 10 desta spec: `node --test --test-name-pattern='A10\b' 'tests/*.test.ts'`.
 
-Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira. Os de `a3-claude.test.ts` e um de `a7-tickets.test.ts` usam o Claude Code de verdade (2.1.358) numa caixa sem rede, com login e API de mentira, e são pulados onde ele não está instalado.
+Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira. Os de `a3-claude.test.ts` e um de `a7-tickets.test.ts` usam o Claude Code de verdade (2.1.358) numa caixa sem rede, com login e API de mentira, e são pulados onde ele não está instalado, como no CI. O critério 39 só tem teste assim, então o CI não o confere.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 | 6 | a mudança é salva em qualquer fim, e a cópia só é apagada depois | passou | 23 em `a1-changes.test.ts`, `a10-review.test.ts`, `a12-review.test.ts`, `a9-review.test.ts`, como "changes.patch leva arquivo novo, binário, link, permissão e remoção, e deixa de fora o que o git ignora" |
 | 7 | fluxo com defeito é recusado, com o passo e o motivo | passou | 9 em `a2-preflight.test.ts`, como "sem aprovação é recusado com o passo e o motivo, sem criar pasta" |
 | 8 | projeto e `RuntimePlan` com defeito são recusados, com o campo | passou | 18 em `a2-preflight.test.ts`, `a9-review.test.ts`, como "sem runtime é recusado com o nome do campo" |
-| 9 | falta de programa, login, disco ou isolamento aparece no `run` | passou | 12 em `a2-preflight.test.ts`, `a9-review.test.ts`, como "sem o programa: run diz o que falta e o comando que resolve" |
+| 9 | falta de programa, login, disco ou isolamento aparece no `run` | passou | 13 em `a2-preflight.test.ts`, `a9-review.test.ts`, como "sem o programa: run diz o que falta e o comando que resolve" |
 | 10 | um pedido mínimo por modelo antes do primeiro agente | passou | 7 em `a10-review.test.ts`, `a2-preflight.test.ts`, `a3-claude.test.ts`, como "antes do primeiro agente, cada modelo recebe um pedido mínimo, contado no gasto" |
 | 11 | revisor desligado responde `skipped` | passou | 1 em `a2-preflight.test.ts`, como "com review false, o passo reviewer responde skipped sem chamar o programa" |
 | 12 | planejador só lê | passou | 2 em `a3-boxes.test.ts`, `a3-claude.test.ts`, como "o planejador lê a cópia sem poder mudá-la, e não recebe ferramenta de escrita nem de comando" |
@@ -22,10 +22,10 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 | 14 | comando do agente sem rede, sem login e sem processo de fora | passou | 12 em `a10-review.test.ts`, `a3-boxes.test.ts`, `a9-review.test.ts`, como "um comando roda sem rede, sem login e sem processo de fora, e devolve código e texto" |
 | 15 | nada que está escrito no projeto é carregado pelo programa | passou | 11 em `a10-review.test.ts`, `a3-boxes.test.ts`, `a3-claude.test.ts`, `a9-review.test.ts`, como "ferramenta ou servidor diferente dos do papel encerra o programa com agent_broken" |
 | 16 | arquivo protegido mudado é desfeito, e o veredito vira `blocked` | passou | 10 em `a10-review.test.ts`, `a12-review.test.ts`, `a3-boxes.test.ts`, como "arquivo protegido mudado, criado ou apagado é desfeito, e só ele; o veredito vira blocked" |
-| 17 | script isolado | passou | 14 em `a10-review.test.ts`, `a12-review.test.ts`, `a3-boxes.test.ts`, como "script isolado roda sem rede, com o fluxo só para leitura e a cópia em worktree, e o que ele muda some" |
+| 17 | script isolado | passou | 15 em `a10-review.test.ts`, `a12-review.test.ts`, `a3-boxes.test.ts`, como "script isolado roda sem rede, com o fluxo só para leitura e a cópia em worktree, e o que ele muda some" |
 | 18 | `.git` plantado na cópia | passou | 8 em `a10-review.test.ts`, `a3-boxes.test.ts`, `a9-review.test.ts`, como ".git plantado na cópia é apagado antes de o git olhar para ela, e o programa dele nunca roda" |
 | 19 | dúvida vira pergunta, com motivo da lista e tentativas, e a resposta chega aos passos seguintes | passou | 27 em `a11-owner.test.ts`, `a12-review.test.ts`, `a3-claude.test.ts`, `a4-outcomes.test.ts`, como "o programa de verdade devolve ao modelo a resposta fora do formato, e ele corrige na mesma conversa" |
-| 20 | planejador recebe a falha anterior | passou | 3 em `a12-review.test.ts`, `a4-outcomes.test.ts`, como "depois da falha, o planejador recebe plano, resultado, respostas e diferença, e o implementador só a revisão nova" |
+| 20 | planejador recebe a falha anterior | passou | 4 em `a12-review.test.ts`, `a4-outcomes.test.ts`, como "depois da falha, o planejador recebe plano, resultado, respostas e diferença, e o implementador só a revisão nova" |
 | 21 | plano revisado | passou | 2 em `a4-outcomes.test.ts`, como "depois da falha, o planejador recebe plano, resultado, respostas e diferença, e o implementador só a revisão nova" |
 | 22 | `done` sem mudança vira `no_change` | passou | 7 em `a12-review.test.ts`, `a4-outcomes.test.ts`, `a6-resume.test.ts`, como "done de quem não mudou nada vira no_change" |
 | 23 | resposta sem veredito e programa que falha | passou | 9 em `a10-review.test.ts`, `a4-outcomes.test.ts`, `a6-resume.test.ts`, como "no_change vindo do agente é invalid_verdict, e o status traz a mensagem" |

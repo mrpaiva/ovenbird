@@ -168,4 +168,3 @@ test('A23: cópia apagada por fora para a execução com copy_broken, sem fingir
   world.cli('cancel', id);
   assert.equal((await world.settled(id)).changes.state, 'unsaved');
 });
-

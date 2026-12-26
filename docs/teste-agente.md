@@ -1,6 +1,6 @@
 # Teste do Agente com o Claude de verdade
 
-Os testes do repositório nunca chamam um modelo. Este roteiro é o que falta: o login dentro da caixa, os modelos seguindo o contrato e o isolamento na sua máquina. Até 2026-12-26 ele não tinha sido executado.
+Os testes do repositório nunca chamam um modelo. Este roteiro é o que falta: o login dentro da caixa, os modelos seguindo o contrato e o isolamento na sua máquina. Até 2026-12-26 ele só tinha rodado com uma API de mentira, numa máquina na nuvem.
 
 **Quanto gasta:** no máximo cerca de US$ 1 a preço de API, somando duas execuções de até US$ 0,45. Sai do limite do seu plano, e não é cobrado à parte. Se créditos pagos começarem a ser usados, a execução para.
 

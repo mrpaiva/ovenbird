@@ -317,6 +317,15 @@ test('A17: arquivos ignorados demais aparecem em até 20 linhas, com a conta do 
   assert.match(summary, /29\.tmp e mais 2$/);
 });
 
+test('A17: exatamente 20 arquivos ignorados aparecem todos, sem conta do resto', async (t) => {
+  const world = new AgentWorld(t, { script: { implementer: [`${EDIT} for (let i = 10; i < 30; i++) fs.writeFileSync(i + '.tmp', ''); answer('done');`] } });
+  const id = await world.approved();
+  await world.settled(id);
+  const { summary } = world.events(id).find((event) => event.type === 'step_finished' && event.step === 'implement') as { summary: string };
+  assert.equal(summary.match(/\d\d\.tmp/g)!.length, 20);
+  assert.match(summary, /29\.tmp$/);
+});
+
 test('A17: script isolado morto no meio, ao retomar encontra a cópia como estava antes dele', async (t) => {
   const world = isolatedWorld(t, `
     const file = input.worktree + '/src/color.ts'; const text = fs.readFileSync(file, 'utf8');
@@ -382,7 +391,7 @@ test('A18: .git plantado na cópia é apagado antes de o git olhar para ela, e o
 test('A13, A16: uma pasta trocada por um link entre dois comandos não traz para a caixa o que está fora', async (t) => {
   const world = new AgentWorld(t, {
     files: { 'conf/segredo.txt': 'do projeto\n' }, project: { protected: ['conf/segredo.txt'] },
-    script: { implementer: [`await run('mv conf antiga; ln -s ' + ${JSON.stringify('CASA')} + '/fora conf'); const text = await run('cat conf/segredo.txt; ls -la conf/'); ${save('l', '{ text }')} answer('done');`, NOTHING] },
+    script: { implementer: [`await run('mv conf antiga; ln -s ' + ${JSON.stringify('CASA')} + '/fora conf'); const text = await run('echo rodou; cat conf/segredo.txt; ls -la conf/'); ${save('l', '{ text }')} answer('done');`, NOTHING] },
   });
   fs.mkdirSync(world.path('fora'));
   fs.writeFileSync(world.path('fora/segredo.txt'), 'da pessoa');
@@ -391,6 +400,7 @@ test('A13, A16: uma pasta trocada por um link entre dois comandos não traz para
   const id = await world.approved();
   await until(() => fs.existsSync(world.runPath(id, 'sessions/l')));
   assert.ok(!saved(world, id, 'l').text.includes('da pessoa'));
-  assert.match(saved(world, id, 'l').text, /código de saída/);
+  // Se a caixa seguisse o link, o `bwrap` recusaria montar, e o comando nem começaria.
+  assert.match(saved(world, id, 'l').text, /^rodou$/m);
   await world.settled(id);
 });

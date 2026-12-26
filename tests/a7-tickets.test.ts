@@ -109,4 +109,3 @@ test('A39: com o login vencido, a caixa e uma sessão comum da pessoa fazem uma 
   // Depois das duas, qualquer uma continua entrando.
   assert.equal((await bench.claude(args, [say('OK')], { extra: daily })).stream.result?.is_error, false);
 });
-

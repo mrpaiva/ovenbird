@@ -291,7 +291,7 @@ O que precisa de alguém para avançar.
 |---|---|---|
 | [Fluxo](#fluxo) | um fluxo só com scripts e perguntas roda, para e continua | clara |
 | [Ticket](#ticket) | ticket e roteiro conferidos e aprovados de uma vez | clara — 1 default assumido |
-| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta o teste com o Claude de verdade |
+| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta o teste com o Claude de verdade, num Ubuntu de mesa |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara — 2 defaults assumidos |
 | [Entrega](#entrega) | branch ou PR com a prova anexada | clara — 1 default assumido |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
@@ -427,7 +427,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 ### Agente
 
 > **Entrega:** um papel do fluxo é executado por um agente isolado, com modelo e limites definidos fora do fluxo.
-> **Status:** construída; falta o teste com o Claude de verdade · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
+> **Status:** construída; falta o teste com o Claude de verdade, num Ubuntu de mesa · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
 
 **Comportamento**
 

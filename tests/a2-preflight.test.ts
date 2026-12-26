@@ -92,6 +92,12 @@ for (const [name, spoil, reason] of [
   });
 }
 
+test('A9: a versão mínima do claude, 2.1.354, já basta', (t) => {
+  const world = new AgentWorld(t);
+  world.claude({ version: '2.1.354' });
+  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
+});
+
 test('A9: login aponta outra pasta, e o comando de entrar fala dela', (t) => {
   const world = new AgentWorld(t, { runtime: { ...RUNTIME, login: 'outra' } });
   assert.match(refused(world), /^não há login do plano em (\S+\/outra); entre com: CLAUDE_CONFIG_DIR=\1 claude auth login\n$/);
@@ -162,4 +168,3 @@ test('A11: com review false, o passo reviewer responde skipped sem chamar o prog
   assert.deepEqual(world.story(id).slice(-3), ['step_started review', 'step_finished review skipped', 'ended delivered']);
   assert.deepEqual([world.calls(id, 'planner').length, world.calls(id, 'implementer').length], [1, 1]);
 });
-

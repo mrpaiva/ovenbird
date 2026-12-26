@@ -70,6 +70,21 @@ test('A20: diferença de até 100 KiB vai inteira; maior, vai a lista de arquivo
   assert.equal(cut!.match(/^\+linha$/gm), null);
 });
 
+test('A20: diferença de exatamente 100 KiB vai inteira; com um byte a mais, não', async (t) => {
+  const head = 'diff --git a/g.txt b/g.txt\nnew file mode 100644\nindex 0000000..1234567\n--- /dev/null\n+++ b/g.txt\n@@ -0,0 +1 @@\n+';
+  const size = 102400 - head.length - 1;
+  const write = (length: number): string => `fs.writeFileSync('g.txt', 'x'.repeat(${length}) + '\\n'); answer('blocked');`;
+  const world = new AgentWorld(t, {
+    script: { planner: ['plan();', `plan({ reason: 'x' });`, `answer('product_question');`], implementer: [write(size), write(size + 1)] },
+  });
+  const id = await world.approved();
+  await world.settled(id);
+  const [, exact, over] = world.calls(id, 'planner').map(({ prompt }) => prompt);
+  assert.equal(exact!.match(/^\+(x+)$/m)?.[1]?.length, size);
+  assert.match(over!, /A mudança é grande demais para vir inteira/);
+  assert.equal(over!.match(/^\+x+$/m), null);
+});
+
 test('A21: plano revisado sem reason é invalid_verdict', async (t) => {
   const world = new AgentWorld(t, { script: { planner: ['plan();', `plan({ reason: ' ' });`], implementer: [`answer('blocked', { failure: 'sem-saida', summary: 'não deu' });`] } });
   const id = await world.approved();
@@ -129,4 +144,3 @@ test('A24: modelo trocado pelo programa encerra o passo; os que responderam fica
   assert.match(status.detail, /trocou de modelo, para forte/);
   assert.deepEqual(finished(world, id, 'plan')[0].usage.models, ['forte']);
 });
-
