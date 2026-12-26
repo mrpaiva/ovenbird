@@ -142,6 +142,8 @@ Um oitavo agente leu essa correção (baa826f). Nada quebrado por ela, mas dois 
 
 Um nono agente comparou a leitura nova (9fdfbba) com a anterior em 369 mil relatórios sorteados: só mudou o que devia. Mas 5 MB com cem grupos de nome comprido ainda esgotavam a memória. O caminho dos grupos passou a ser montado uma vez por grupo, com limite, e um relatório cujos nomes somam mais de 100 milhões de letras não é lido.
 
+Um décimo agente repetiu a comparação (ff955bb) em 940 mil relatórios e achou duas baixas: um grupo dentro de outro de mesmo nome, e um arquivo com o nome de um grupo de dentro, faziam dois testes virarem um. Agora todo grupo entra no nome, e só é omitida a repetição do arquivo que o Vitest faz no grupo de fora.
+
 Ficaram como estão:
 
 - Com um defeito confirmado, qualquer resposta da pessoa vale para o `check`, e não só a que entrega. Num fluxo com uma triagem entre a prova e a revisão, responder `fix` e o implementador não mudar nada entrega com o defeito à vista. O fluxo do exemplo não tem isso, e o `status` mostra o defeito.

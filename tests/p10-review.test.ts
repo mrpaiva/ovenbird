@@ -103,7 +103,8 @@ test('P22: sem entrar nem sair teste, nenhum que passava deixa de passar calado,
 
 test('P22: cem grupos um dentro do outro são lidos, e cento e um não; um nome enorme é cortado', () => {
   const nest = (groups: number): string => report(`${'<testsuite name="g">'.repeat(groups)}<testcase name="a"><failure/></testcase>${'</testsuite>'.repeat(groups)}`);
-  assert.deepEqual([...readJunit(nest(100))!], [['g > a', ['failed']]]);
+  assert.deepEqual([...readJunit(nest(3))!], [['g > g > g > a', ['failed']]]);
+  assert.equal(readJunit(nest(100))!.size, 1);
   assert.equal(readJunit(nest(101)), undefined);
   const long = 'x'.repeat(200_000);
   const names = [...readJunit(report(`<testcase name="${long}a"/><testcase name="${long}b"/>`))!.keys()];
@@ -118,6 +119,13 @@ test('P22: cem grupos um dentro do outro são lidos, e cento e um não; um nome 
   assert.equal(readJunit(report(`${'<a>'.repeat(60_000)}${'<testcase name="a"/>'.repeat(28_000)}${'</a>'.repeat(60_000)}`))!.size, 1);
   assert.equal(readJunit(report(`<testcase name="a">${'<a>'.repeat(80_000)}${'</a>'.repeat(80_000)}</testcase>`))!.size, 1);
   assert.ok(performance.now() - start < 5000);
+});
+
+test('P22: grupos e arquivos com o mesmo nome não juntam dois testes', () => {
+  const inside = '<failure/>';
+  assert.equal(readJunit(report(`<testsuite name="a">${inside}<testsuite name="a">${inside}</testsuite></testsuite>`))!.size, 2);
+  assert.equal(readJunit(report('<testsuite name="a"><testcase name="t"/><testsuite name="a"><testcase name="t"/></testsuite><testsuite name=""><testcase name="u"/></testsuite></testsuite>'))!.size, 3);
+  assert.equal(readJunit(report('<testsuite name="a"><testsuite name="b"><testcase name="t" file="a"/><testcase name="t" file="b"/></testsuite></testsuite>'))!.size, 2);
 });
 
 test('P22: muitos testes com o mesmo nome, e um número qualquer no fim do relatório, não prendem o condutor', () => {

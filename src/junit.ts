@@ -15,9 +15,6 @@ const MAX_NAME = 500;
 /** Letras em todos os nomes de um relatório. Muitos testes em grupos fundos encheriam a memória com um arquivo pequeno. */
 const MAX_LETTERS = 100_000_000;
 
-/** Um grupo aberto: o nome dele, e o caminho de grupos até ele. */
-type Group = { name: string; path: string };
-
 type TestCase = { id: string; failed: boolean; skipped: boolean };
 
 /**
@@ -36,9 +33,9 @@ export function readJunit(text: string): Report | undefined {
 
 function parse(text: string): Report | undefined {
   const report: Report = new Map();
-  /** As etiquetas abertas, e à parte os grupos abertos: só eles entram no nome de um teste. */
+  /** As etiquetas abertas, e à parte o caminho até cada grupo aberto, montado uma vez só: só eles entram no nome de um teste. */
   const open: string[] = [];
-  const groups: Group[] = [];
+  const groups: string[] = [];
   let letters = 0;
   let test: TestCase | undefined;
   let ended = false;
@@ -79,9 +76,9 @@ function parse(text: string): Report | undefined {
       else if (test !== undefined && (tag === 'failure' || tag === 'error')) test.failed = true;
       else if (test !== undefined && tag === 'skipped') test.skipped = true;
       // A falha de um grupo inteiro, como a preparação dele.
-      else if (test === undefined && (tag === 'failure' || tag === 'error')) add(join([groups.at(-1)?.path ?? '', '(o grupo)']), 'failed');
+      else if (test === undefined && (tag === 'failure' || tag === 'error')) add(join([groups.at(-1) ?? '', '(o grupo)']), 'failed');
       if (single !== '/') {
-        if (tag === 'testsuite' && groups.push(enter(groups, shorten(readAttributes(attributes).name ?? ''))) > MAX_DEPTH) return undefined;
+        if (tag === 'testsuite' && groups.push(shorten(join([groups.at(-1) ?? '', shorten(readAttributes(attributes).name ?? '')]))) > MAX_DEPTH) return undefined;
         open.push(tag);
       } else if (tag === 'testcase' && test !== undefined) {
         finish(test);
@@ -124,22 +121,18 @@ function unescape(text: string): string {
  * O arquivo e os grupos distinguem dois testes com o mesmo nome. Cada ferramenta os escreve num lugar: o Node traz
  * `file`, o Vitest põe o arquivo no nome do grupo e de novo em `classname`.
  */
-function identify({ name = '', file = '', classname = '' }: Record<string, string>, groups: Group[]): string {
+function identify({ name = '', file = '', classname = '' }: Record<string, string>, groups: string[]): string {
   // O Node diz `test` quando não há grupo: não é um lugar.
   const place = classname === 'test' ? '' : classname;
-  const isNew = (part: string): boolean => !groups.some((group) => group.name === part);
+  // O primeiro grupo com nome é o de fora de todos: é ali que o Vitest repete o arquivo.
+  const outer = groups.find((path) => path !== '');
   const [from, inside] = [shorten(file.replace(/^\/work\//, '')), shorten(place)];
-  return join([isNew(from) ? from : '', groups.at(-1)?.path ?? '', isNew(inside) && inside !== from ? inside : '', shorten(name)]);
-}
-
-/** O caminho é montado uma vez por grupo, e não uma vez por teste. */
-function enter(groups: Group[], name: string): Group {
-  const path = groups.at(-1)?.path ?? '';
-  return { name, path: name === '' || groups.some((group) => group.name === name) ? path : shorten(path === '' ? name : `${path} > ${name}`) };
+  const places = join([from === outer ? '' : from, groups.at(-1) ?? '', inside === outer || inside === from ? '' : inside]);
+  return places === '' ? shorten(name) : `${places} > ${shorten(name)}`;
 }
 
 function join(parts: string[]): string {
-  return parts.filter((part, i) => part !== '' || i === parts.length - 1).join(' > ');
+  return parts.filter((part) => part !== '').join(' > ');
 }
 
 /** O nome vem do projeto, e pode ter qualquer tamanho. Cortado, ainda distingue dois que só mudam no fim. */
