@@ -19,7 +19,7 @@ npm link            # deixa o comando `ovenbird` disponível a partir desta past
 npm install && npm run typecheck && npm test
 ```
 
-Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora perto de dois minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
+Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova promete que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
 
 O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcionaria, porque o Node não executa `.ts` dentro de `node_modules`.
 

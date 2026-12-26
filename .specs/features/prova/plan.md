@@ -509,7 +509,7 @@ None - o design não traz tela
 
 ## Sources
 
-- código lido para a spec: branch `feature/agente`, commit 9c6b850, sobre a `main` 89facb8 - binding - o que já existe e onde a Prova encaixa. A construção parte dela com a `feature/avaliacao` (eb77b14)
+- código lido para a spec: branch `feature/agente`, commit 9c6b850, sobre a `main` 89facb8 - binding - o que já existe e onde a Prova encaixa. A construção começou nela com a `feature/avaliacao` (eb77b14), e foi levada para a `main` cfad6ec, que tem as duas
 - `docs/design.md`, fatia Prova, decisões D2, D3, D4, D6 e D9, desenho da visão geral, trecho do fluxo e fatias Tela e Entrega para o limite do escopo - binding - comportamento e contratos
 - `.specs/features/fluxo/plan.md`, `.specs/features/ticket/plan.md` e `.specs/features/agente/plan.md` - binding - formatos, comandos e critérios que continuam valendo
 - `.specs/features/avaliacao/plan.md` - binding - o que ela deixou para cá: casos aceitos sem prova em `answered` e no `stats`. Esta fatia começa depois que ela estiver na `main`
