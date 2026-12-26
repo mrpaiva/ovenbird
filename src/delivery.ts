@@ -1,4 +1,4 @@
-import { cutPattern, oneLine, pathPattern, plain } from './errors.ts';
+import { hidePath, oneLine, plain } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Finding } from './findings.ts';
 import { checkTexts, type ProofInfo, type ReviewerInfo } from './proof-report.ts';
@@ -53,7 +53,7 @@ export function toFacts({ run, flow, project, state, cases, proof, reviewer }: K
 }
 
 function hide<T>(value: T, hidden: readonly (readonly [string, string])[]): T {
-  if (typeof value === 'string') return hidden.reduce<string>((text, [dir, name]) => text.replace(pathPattern(dir), () => name).replace(cutPattern(dir, CUT), ''), plain(value)) as T;
+  if (typeof value === 'string') return hidden.reduce<string>((text, [dir, name]) => hidePath(text, dir, name, CUT), plain(value)) as T;
   if (Array.isArray(value)) return value.map((item) => hide(item, hidden)) as T;
   if (typeof value !== 'object' || value === null) return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, hide(item, hidden)])) as T;

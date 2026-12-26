@@ -550,9 +550,9 @@ export const NO_NETWORK = { GIT_ALLOW_PROTOCOL: 'nenhum', GIT_NO_LAZY_FETCH: '1'
 
 /** Todo o conteúdo de uma árvore já está nesta máquina? Só pergunta, sem buscar nada. */
 export function isWhole(copy: Copy, tree: string): boolean {
-  const ids = git(['ls-tree', '-r', '--full-tree', tree], { copy, env: NO_NETWORK }).split('\n').flatMap((line) => /^\d+ blob ([0-9a-f]+)\t/.exec(line)?.[1] ?? []);
   try {
-    return !git(['cat-file', '--batch-check=%(objecttype)'], { copy, env: NO_NETWORK, input: Buffer.from(ids.join('\n') + '\n') }).includes(' missing');
+    const ids = git(['ls-tree', '-r', '--full-tree', tree], { copy, env: NO_NETWORK }).split('\n').flatMap((line) => /^\d+ blob ([0-9a-f]+)\t/.exec(line)?.[1] ?? []);
+    return ids.length === 0 || !git(['cat-file', '--batch-check=%(objecttype)'], { copy, env: NO_NETWORK, input: Buffer.from(ids.join('\n') + '\n') }).includes(' missing');
   } catch (error) {
     if (error instanceof BrokenCopy) return false;
     throw error;

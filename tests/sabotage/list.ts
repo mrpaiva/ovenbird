@@ -454,7 +454,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-10',
     breaks: 'o texto leva as pastas da máquina da pessoa',
-    edits: [{ file: 'src/delivery.ts', find: 'text.replace(pathPattern(dir), () => name)', put: "(dir === name ? '' : text)" }],
+    edits: [{ file: 'src/delivery.ts', find: 'hidePath(text, dir, name, CUT)', put: "(dir === name ? '' : text)" }],
     test: { file: 'tests/d3-text.test.ts', name: 'D13: as pastas da máquina viram nomes antes de qualquer corte, menos no que a pessoa escreveu' },
   },
   {
@@ -490,7 +490,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-r1',
     breaks: 'um arquivo da mudança que a base nova ignora some da entrega',
-    edits: [{ file: 'src/worktree.ts', find: "git(['read-tree', copy.start ?? copy.base], { copy });", put: "git(['read-tree', copy.base], { copy });" }],
+    edits: [{ file: 'src/worktree.ts', find: "git(['read-tree', copy.start ?? copy.base], { copy });\n  git(['add',", put: "git(['read-tree', copy.base], { copy });\n  git(['add'," }],
     test: { file: 'tests/d9-review.test.ts', name: 'D30: um arquivo da mudança que a base nova passou a ignorar continua nela, até o fim' },
   },
   {

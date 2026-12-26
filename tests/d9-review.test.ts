@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { finished, type Options } from './agents.ts';
-import { cutPattern, mentions } from '../src/errors.ts';
+import { hidePath, mentions } from '../src/errors.ts';
 import { readTicket } from '../src/ticket.ts';
 import { BRANCH, DeliveryWorld, movingSteps, promise, promised } from './deliveries.ts';
 import { assertState, done, FIXED, read, STRAIGHT, write } from './proofs.ts';
@@ -12,13 +12,21 @@ import { caseText } from './tickets.ts';
 
 const HOME = '/home/ana';
 
-test('D8, D13: a pasta da pessoa é achada também colada numa opção, numa cor ou num \\n por extenso', () => {
-  for (const text of ['\x1b[01m\x1b[K/home/ana/a.c', '[01m [K/home/ana/a.c', '-I2/home/ana', 'cwd.../home/ana', '{"dir":"\\/home\\/ana\\/x"}', 'gcc -I/home/ana/inc', '-isystem/home/ana', '--dir=/home/ana/x', '[31m/home/ana/x', '\x1b[31m/home/ana', 'erro\\n/home/ana/x', 'file:///home/ana', '-Wl,-rpath,/home/ana', '(/home/ana)']) {
-    assert.equal(mentions(text, HOME), true, text);
+test('D13: no texto da entrega, a pasta da pessoa some, seja o que for que venha colado nela', () => {
+  const hide = (text: string): string => hidePath(text, HOME, '~', ' [cortado]');
+  for (const before of ['', 'gcc -I', '-I2', '--dir=', '[31m', '\x1b[01m\x1b[K', '[01m [K', '(B', '[?25h', 'cwd...', 'erro\\n', '\\u0027', '\\u0022', 'file://ubuntu']) {
+    assert.equal(hide(`${before}/home/ana/x`), `${before}~/x`, before);
   }
+  assert.deepEqual(['\\/home\\/ana\\/x', '%2Fhome%2fana%2Fx', '/home//ana/x', 'file:///home/ana/x', '/home/ana2', '/home/ana-x'].map(hide), ['~\\/x', '~%2Fx', '~/x', 'file:~/x', '/home/ana2', '/home/ana-x']);
+  assert.deepEqual(['cp /home/an [cortado]', 'cp /home [cortado]', '/home/bia [cortado]'].map(hide), ['cp  [cortado]', 'cp  [cortado]', '/home/bia [cortado]']);
+  const started = Date.now();
+  for (const text of ['\\', '/', '/home/an', '%2F', '\\/']) hide(text.repeat(200_000 / text.length));
+  assert.ok(Date.now() - started < 2000, 'um texto grande não pode parar o condutor');
+});
+
+test('D8: no ticket, a pasta da pessoa é achada também colada numa opção, e uma parecida não é recusada', () => {
+  for (const text of ['gcc -I/home/ana/inc', '-I2/home/ana', '-isystem/home/ana', '--dir=/home/ana/x', 'file:///home/ana', '-Wl,-rpath,/home/ana', '(/home/ana)']) assert.equal(mentions(text, HOME), true, text);
   for (const text of ['/home/ana2', '/srv/home/ana', 'src/home/ana', './home/ana', '~/home/ana', 'a-b/home/ana', '/home/ana-x']) assert.equal(mentions(text, HOME), false, text);
-  const cut = (text: string): string => text.replace(cutPattern(HOME, ' [cortado]'), '');
-  assert.deepEqual(['cp /home/an [cortado]', 'cp / [cortado]', '/srv/home/an [cortado]', '/home/bia [cortado]'].map(cut), ['cp  [cortado]', 'cp  [cortado]', '/srv/home/an [cortado]', '/home/bia [cortado]']);
   const errors = (check: string): string[] => readTicket(promised({ delivery: promise({ check }) }), [{ path: HOME, what: 'a sua pasta pessoal' }]).promiseErrors;
   assert.equal(errors('rode gcc -I/home/ana/inc x.c').length, 1);
   assert.deepEqual(errors('um comentário <!-- fechado --> não esconde nada'), []);
@@ -31,6 +39,7 @@ test('D13: o que um teste do projeto imprime não leva a pasta da pessoa ao text
   fs.mkdirSync(`${sdk}/bin`, { recursive: true });
   const bodies = {
     limpo: 'echo "$0: erro"', cor: `printf '\\033[31m%s: erro\\033[0m\\n' "$0"`, opcao: 'echo "gcc -I$(dirname $0)/include: erro"',
+    json: `echo '{"detail":"Could not find \\u0027'"$0"'\\u0027"}'`, volta: `printf '%s%s\\n\\033[0m\\n' "$0" "$(printf '%01990d' 0)"`,
     gcc: `printf '\\033[01m\\033[K%s:1:1:\\033[m\\033[K erro\\n' "$0"`,
     corte: `echo "${'x'.repeat(202 - world.home.length)} $0: erro"`, longa: `printf '%s%s\\n' "$0" "$(printf '%01990d' 0)"`,
   };
@@ -42,22 +51,24 @@ test('D13: o que um teste do projeto imprime não leva a pasta da pessoa ao text
   const text = read(world.runPath(id, 'entrega.md'));
   for (const name of ['limpo', 'cor']) assert.ok(text.includes(`~/sdk/bin/${name}: erro`), text);
   assert.ok(text.includes('~/sdk/bin/gcc:1:1: erro'), text);
+  assert.ok(text.includes('\\u0027~/sdk/bin/json\\u0027'), text);
   assert.ok(text.includes('gcc -I~/sdk/bin/include: erro'), text);
   // Nem um pedaço que diga o nome da pasta.
   assert.doesNotMatch(text, new RegExp(world.home.slice(0, -2)), text);
   assert.doesNotMatch(text, new RegExp(world.home.slice(6)), text);
 });
 
-for (const [name, steps, file, end] of [
-  ['conferir se a mudança entra não busca nada na rede', undefined, 'src/total.mjs', 'não deu para conferir se há conflito'],
-  ['levar a mudança para a base nova não busca nada na rede, e a pessoa é chamada', movingSteps(), 'outro.txt', 'a mudança entra sem conflito'],
+for (const [name, steps, filter, file, end] of [
+  ['conferir se a mudança entra não busca nada na rede', undefined, 'blob:none', 'src/total.mjs', 'não deu para conferir se há conflito'],
+  ['levar a mudança para a base nova não busca nada na rede, e a pessoa é chamada', movingSteps(), 'blob:none', 'outro.txt', 'a mudança entra sem conflito'],
+  ['sem as pastas, a pessoa também é chamada', movingSteps(), 'tree:1', 'lib/outro.txt', 'a mudança entra sem conflito'],
 ] as const) test(`D4, D15: num clone parcial, ${name}`, async (t) => {
-  const world = new DeliveryWorld(t, { ...(steps === undefined ? {} : { steps }), files: { 'outro.txt': 'a\n' }, project: { base: 'origin/main' } });
+  const world = new DeliveryWorld(t, { ...(steps === undefined ? {} : { steps }), files: { 'outro.txt': 'a\n', 'lib/outro.txt': 'a\n' }, project: { base: 'origin/main' } });
   const [origin, repo] = [world.path('origem'), world.path('repo')];
   fs.renameSync(repo, origin);
   fs.mkdirSync(repo);
   for (const key of ['uploadpack.allowFilter', 'uploadpack.allowAnySHA1InWant']) world.git('-C', origin, 'config', key, 'true');
-  world.git('clone', '-q', '--filter=blob:none', `file://${origin}`, repo);
+  world.git('clone', '-q', `--filter=${filter}`, `file://${origin}`, repo);
   world.git('config', 'user.name', 'Ana');
   world.git('config', 'user.email', 'ana@example.com');
   const id = world.run();
@@ -185,7 +196,12 @@ test('D30: se os testes do projeto não rodam na base nova, retomar depois do co
   const status = await world.settled(id);
   assertState(status, 'failed', 'checks_broken', 'deliver');
   assert.ok(status.detail.endsWith(`, no commit ${broken.slice(0, 12)}, o último de main; a mudança provada voltou para a base anterior; conserte e use ovenbird resume ${id}, que tenta a entrega outra vez`), status.detail);
-  // Retomada antes do conserto, tenta outra vez e volta ao mesmo lugar.
+  // O que está na cópia continua lá: uma mudança à mão não some, e precisa ser provada.
+  const extra = world.runPath(id, 'worktree-1/mao.txt');
+  fs.writeFileSync(extra, 'x');
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'failed', 'changed_after_proof', 'prove');
+  fs.rmSync(extra);
   assert.equal(world.cli('resume', id).code, 0);
   assertState(await world.settled(id), 'failed', 'checks_broken', 'deliver');
   const tip = world.advance({ 'gera.sh': good });
@@ -193,7 +209,7 @@ test('D30: se os testes do projeto não rodam na base nova, retomar depois do co
   const last = await world.settled(id);
   assertState(last, 'delivered');
   assert.equal(last.delivery.base, tip);
-  assert.deepEqual(world.verdicts(id).slice(STRAIGHT.length), ['deliver base_changed', 'deliver base_changed', 'deliver base_changed', 'prove_old ready_changed', 'prove passed', 'review skipped', 'deliver done']);
+  assert.deepEqual(world.verdicts(id).slice(STRAIGHT.length), ['deliver base_changed', 'prove passed', 'review skipped', 'deliver base_changed', 'deliver base_changed', 'prove_old ready_changed', 'prove passed', 'review skipped', 'deliver done']);
   assert.deepEqual([world.calls(id, 'planner').length, world.calls(id, 'implementer').length], [1, 1]);
 });
 

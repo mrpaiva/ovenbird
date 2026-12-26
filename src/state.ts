@@ -119,7 +119,7 @@ export type RunState = {
   /** A mudança com que a cópia de agora nasceu, se a base mudou nesta versão do ticket. */
   laid?: string;
   /** De onde a última troca de base saiu, enquanto os testes do projeto não rodaram na base nova. */
-  before?: { step: string; base: string; tree: string; baseline?: RunState['baseline'] };
+  before?: { step: string; base: string; laid?: string; baseline?: RunState['baseline'] };
   /** Um commit da base em que os testes do projeto não rodaram, e quantas vezes isso já foi visto. */
   broken?: { base: string; times: number };
   /** O trabalho da última versão trocada do ticket. Com `carried`, a mudança ainda não tinha sido escrita na cópia. */
@@ -494,7 +494,7 @@ function noteDelivery(state: RunState, { step, verdict, data }: Result): void {
   if (verdict === 'done') state.delivery = (data as { delivery: Delivery }).delivery;
   if (verdict !== 'base_changed') return;
   const { base, tree } = data as { base: string; tree: string };
-  state.before = { step, base: state.base!, tree: state.proof!.now!.tree!, baseline: state.baseline };
+  state.before = { step, base: state.base!, laid: state.laid, baseline: state.baseline };
   state.base = base;
   state.carried = tree;
   state.laid = tree;
@@ -503,16 +503,18 @@ function noteDelivery(state: RunState, { step, verdict, data }: Result): void {
   delete state.baseline;
 }
 
-function goBack(state: RunState, { step, base, tree, baseline }: NonNullable<RunState['before']>): void {
+/** Os testes do projeto rodam antes de a cópia ser trocada: a de antes ainda está lá, com o que foi provado. */
+function goBack(state: RunState, { step, base, laid, baseline }: NonNullable<RunState['before']>): void {
   state.broken = { base: state.base!, times: state.broken?.base === state.base ? state.broken!.times + 1 : 1 };
   // A prova não chegou a ser refeita.
   state.moves--;
   state.current = step;
   state.started = false;
   state.base = base;
-  state.carried = tree;
-  state.laid = tree;
-  state.copied = false;
+  state.copied = true;
+  delete state.carried;
+  delete state.laid;
+  if (laid !== undefined) state.laid = laid;
   if (baseline !== undefined) state.baseline = baseline;
   delete state.before;
 }

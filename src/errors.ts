@@ -29,26 +29,26 @@ export function shellWord(text: string): string {
   return /^[\p{L}\p{N}_./-]+$/u.test(text) ? text : `'${oneLine(text).replaceAll("'", "'\\''")}'`;
 }
 
+const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+const AFTER = '(?![\\p{L}\\p{N}_-])';
+
 /**
- * O que pode vir colado antes de um caminho sem fazer parte dele: nada, um sinal, uma opção como `-I`, uma cor do terminal ou
- * um `\n` escrito por extenso.
+ * O texto fala desta pasta? `/home/ana` não é achada em `/home/ana2`, nem em `/srv/home/ana` ou `src/home/ana`. Antes dela
+ * pode vir colado um sinal ou uma opção, como `-I`.
  */
-const BEFORE = '(?<=^|[^\\p{L}\\p{N}_.~-]|\\.\\.\\.|(?<![\\p{L}\\p{N}_./~-])--?[\\p{L}\\p{N}]*|\\[[\\d;:]*[A-Za-z]|\\\\[nrt])';
-/** Dentro de um JSON impresso, cada barra pode vir com uma invertida na frente. */
-const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, (sign) => (sign === '/' ? '\\\\*\\/' : `\\${sign}`));
-
-/** Uma pasta dentro de um texto: `/home/ana` não é achada em `/home/ana2`, nem em `/srv/home/ana`. */
-export function pathPattern(dir: string): RegExp {
-  return new RegExp(`${BEFORE}${literal(dir)}(?![\\p{L}\\p{N}_-])`, 'gu');
-}
-
-/** O começo de uma pasta que um corte partiu no meio, logo antes de `mark`. */
-export function cutPattern(dir: string, mark: string): RegExp {
-  const letters = [...dir].map(literal);
-  const start = letters.slice(1).reduceRight((rest, letter) => `(?:${letter}${rest})?`, '');
-  return new RegExp(`${BEFORE}${letters[0]}${start}(?=${literal(mark)})`, 'gu');
-}
-
 export function mentions(text: string, dir: string): boolean {
-  return pathPattern(dir).test(text);
+  return new RegExp(`(?<=^|[^\\p{L}\\p{N}_.~-]|(?<![\\p{L}\\p{N}_./~-])--?[\\p{L}\\p{N}]*)${literal(dir)}${AFTER}`, 'u').test(text);
+}
+
+/** As letras de um caminho, com cada barra como um programa pode escrevê-la: `\/` num JSON, `//`, ou `%2F` num endereço. */
+const spelled = (dir: string): string[] => [...dir].map((letter) => (letter === '/' ? '(?:\\\\{0,4}\\/{1,4}|%2[Ff])' : literal(letter)));
+
+/**
+ * Troca `dir` por `name`, e apaga o começo de uma que um corte partiu no meio, logo antes de `cut`. O que vem colado antes não
+ * importa, e pode ser qualquer coisa que um programa imprima: aqui, trocar demais custa pouco, e deixar passar publica o caminho.
+ */
+export function hidePath(text: string, dir: string, name: string, cut: string): string {
+  const letters = spelled(dir);
+  const start = letters.slice(1).reduceRight((rest, letter) => `(?:${letter}${rest})?`, '');
+  return text.replace(new RegExp(`${letters.join('')}${AFTER}`, 'gu'), () => name).replace(new RegExp(`${letters[0]}${start}(?=${literal(cut)})`, 'gu'), '');
 }
