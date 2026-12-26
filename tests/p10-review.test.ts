@@ -105,7 +105,14 @@ test('P22: cem grupos um dentro do outro são lidos, e cento e um não; um nome 
   const nest = (groups: number): string => report(`${'<testsuite name="g">'.repeat(groups)}<testcase name="a"><failure/></testcase>${'</testsuite>'.repeat(groups)}`);
   assert.deepEqual([...readJunit(nest(100))!], [['g > a', ['failed']]]);
   assert.equal(readJunit(nest(101)), undefined);
-  assert.deepEqual([...readJunit(report(`<testcase name="${'x'.repeat(501)}"/>`))!.keys()], ['x'.repeat(500)]);
+  const long = 'x'.repeat(200_000);
+  const names = [...readJunit(report(`<testcase name="${long}a"/><testcase name="${long}b"/>`))!.keys()];
+  assert.equal(names.length, 2, 'dois nomes que só mudam no fim são dois testes');
+  assert.ok(names.every((name) => name.startsWith('x'.repeat(500)) && name.length < 600));
+  const start = performance.now();
+  assert.equal(readJunit(report(`<testsuite name="${long}">${'<testcase name="a"><failure/></testcase>'.repeat(5000)}</testsuite>`))!.size, 1);
+  assert.equal(readJunit(report(`<testcase name="a">${'<a>'.repeat(80_000)}${'</a>'.repeat(80_000)}</testcase>`))!.size, 1);
+  assert.ok(performance.now() - start < 5000);
 });
 
 test('P22: muitos testes com o mesmo nome, e um número qualquer no fim do relatório, não prendem o condutor', () => {

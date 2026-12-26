@@ -136,6 +136,8 @@ A regra da comparação foi reescrita, e um teste percorre todas as sequências 
 
 Um sexto agente conferiu a quarta rodada (e68ec73). Só achou pontos baixos: um arquivo protegido desfeito na segunda tentativa ficava sem aviso, o limite de grupos valia 99 e não 100, um nome enorme ainda atrasava a leitura, e o texto não dizia que mais testes pulados com o mesmo nome também param. Os quatro foram ajustados.
 
+Um sétimo agente leu esse ajuste (0694c04) e achou uma média e três baixas nele mesmo: o limite de grupos deixou lenta a leitura de outras etiquetas aninhadas, e o corte do nome juntava dois nomes que só mudam no fim e não valia para o grupo. Corrigido: a conta dos grupos é direta, e o nome cortado leva um resumo do nome inteiro.
+
 Ficaram como estão:
 
 - Com um defeito confirmado, qualquer resposta da pessoa vale para o `check`, e não só a que entrega. Num fluxo com uma triagem entre a prova e a revisão, responder `fix` e o implementador não mudar nada entrega com o defeito à vista. O fluxo do exemplo não tem isso, e o `status` mostra o defeito.

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { own } from './flow.ts';
 
 /** Como um teste terminou: quem não rodou não passou, e nem por isso falhou. */
@@ -36,6 +37,7 @@ function parse(text: string): Report | undefined {
   let ended = false;
   let at = 0;
   let told = 0;
+  let groups = 0;
   const add = (id: string, outcome: TestOutcome): void => {
     const outcomes = report.get(id);
     if (outcomes === undefined) report.set(id, [outcome]);
@@ -58,6 +60,7 @@ function parse(text: string): Report | undefined {
     const [, closing, tag = '', attributes = '', single] = found;
     if (closing === '/') {
       if (open.pop()?.tag !== tag) return undefined;
+      if (tag === 'testsuite') groups--;
       if (tag === 'testcase' && test !== undefined) {
         finish(test);
         test = undefined;
@@ -69,9 +72,10 @@ function parse(text: string): Report | undefined {
       else if (test !== undefined && tag === 'skipped') test.skipped = true;
       // A falha de um grupo inteiro, como a preparação dele.
       else if (test === undefined && (tag === 'failure' || tag === 'error')) add([...open.map(({ name }) => name).filter((name) => name !== ''), '(o grupo)'].join(' > '), 'failed');
-      if (open.filter((parent) => parent.tag === 'testsuite').length > MAX_DEPTH) return undefined;
-      if (single !== '/') open.push({ tag, name: tag === 'testsuite' ? (readAttributes(attributes).name ?? '') : '' });
-      else if (tag === 'testcase' && test !== undefined) {
+      if (single !== '/') {
+        if (tag === 'testsuite' && ++groups > MAX_DEPTH) return undefined;
+        open.push({ tag, name: tag === 'testsuite' ? shorten(readAttributes(attributes).name ?? '') : '' });
+      } else if (tag === 'testcase' && test !== undefined) {
         finish(test);
         test = undefined;
       }
@@ -115,9 +119,14 @@ function identify({ name = '', file = '', classname = '' }: Record<string, strin
   const groups = open.map((parent) => parent.name).filter((group) => group !== '');
   // O Node diz `test` quando não há grupo: não é um lugar.
   const place = classname === 'test' ? '' : classname;
-  const places = new Set([file.replace(/^\/work\//, ''), ...groups, place].filter((part) => part !== ''));
-  // O nome vem do projeto, e pode ter qualquer tamanho.
-  return [...[...places].map((part) => part.slice(0, MAX_NAME)), name.slice(0, MAX_NAME)].join(' > ');
+  const places = new Set([shorten(file.replace(/^\/work\//, '')), ...groups, shorten(place)].filter((part) => part !== ''));
+  return [...places, shorten(name)].join(' > ');
+}
+
+/** O nome vem do projeto, e pode ter qualquer tamanho. Cortado, ainda distingue dois que só mudam no fim. */
+function shorten(name: string): string {
+  if (name.length <= MAX_NAME) return name;
+  return `${name.slice(0, MAX_NAME)}… (${createHash('sha256').update(name).digest('hex').slice(0, 12)})`;
 }
 
 export type Comparison = {

@@ -257,7 +257,7 @@ function checkByHand(run: RunDir, state: RunState): void {
   const { names, isDone } = undo();
   // Só se fala do que foi mesmo desfeito: senão, a recusa se repetiria para sempre.
   const again = isDone ? undefined : undo();
-  const undone = again === undefined || again.isDone ? names : names.filter((name) => !again.names.includes(name));
+  const undone = again === undefined ? names : again.isDone ? [...new Set([...names, ...again.names])] : names.filter((name) => !again.names.includes(name));
   if (undone.length > 0) throw new Refused(`isto não pode mudar nesta execução, e foi desfeito na cópia: ${undone.map(oneLine).join(', ')}`, 'confira, e responda de novo');
 }
 
