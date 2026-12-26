@@ -58,4 +58,9 @@ Um terceiro agente, que não escreveu nem o código nem as correções, conferiu
 - **Baixa:** uma execução cancelada no pedido mínimo, sem pausa, passou a entrar na conta, o que mudava o critério 14 aprovado. Agora só a pausa conta.
 - **Baixa:** arquivo dentro de uma pasta que é um link era recusado com o motivo errado.
 
+Um quarto agente conferiu essa segunda rodada (3e01035). Nada grave. Um trecho do critério 12 não cobria tudo o que o código imprime, e foi completado. Dois pontos ficaram como estão:
+
+- Com `changes.patch` apagado, ou que não pôde ser gravado, `caso` compara só com o commit do item e não avisa. É o que o critério 12 aprovado manda.
+- Um caminho absoluto que passa por um link e aponta para uma pasta que não existe é recusado como de fora do repositório, em vez de `não existe`.
+
 Ficaram sem teste a trava e o caractere de controle no caminho do repositório.
