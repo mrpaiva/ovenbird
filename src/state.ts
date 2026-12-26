@@ -1,5 +1,5 @@
 import { APPROVED, type Flow, isApproval, isTerminal, own, type Terminal } from './flow.ts';
-import { type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
+import { AFTER_END, type CaseRecord, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import type { StopReason } from './runtime.ts';
 
 export type Result = { step: string; verdict: string; summary: string; data: unknown; failure?: string };
@@ -48,12 +48,15 @@ export type TotalUsage = {
   byRole: Map<string, Share>;
 };
 
+/** Uma recusa ou um defeito, que fica em aberto até ter `case`. */
+export type Item = { seq: number; kind: 'refusal' | 'defect'; text: string; at: string; commit?: string; case?: CaseRecord };
+
 /** O que a pessoa registrou da entrega, sem o que ela retirou. O número de cada registro é o `seq` do evento. */
 export type Review = {
-  /** O aceite. A data é a do primeiro, porque só há um de pé por vez. */
   accepted?: { seq: number; text: string };
+  items: Item[];
 };
-export type ReviewState = 'unreviewed' | 'accepted';
+export type ReviewState = 'unreviewed' | 'accepted' | 'defective' | 'refused';
 
 export type RunState = {
   project: string;
@@ -149,7 +152,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     unread: false,
     probed: false,
     copied: false,
-    review: {},
+    review: { items: [] },
     lastSeq: 0,
     lastAt: '',
     writtenAt: '',
@@ -159,7 +162,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     apply(flow, state, event);
     state.lastSeq = event.seq;
     state.writtenAt = event.at;
-    if (event.type !== 'reviewed') state.lastAt = event.at;
+    if (!AFTER_END.includes(event.type)) state.lastAt = event.at;
   }
   return state;
 }
@@ -259,14 +262,32 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         state.changes = { state: event.changes, ...(event.detail === undefined ? {} : { detail: event.detail }) };
       }
       return;
-    case 'reviewed':
-      state.review.accepted = { seq: event.seq, text: event.text };
+    case 'reviewed': {
+      const { seq, text, at } = event;
+      if (event.result === 'accepted') state.review.accepted = { seq, text };
+      else {
+        const kind = event.result === 'refused' ? 'refusal' : 'defect';
+        state.review.items.push({ seq, kind, text, at, ...(event.commit === undefined ? {} : { commit: event.commit }) });
+      }
+      return;
+    }
+    case 'case_recorded': {
+      const item = state.review.items.find(({ seq }) => seq === event.item);
+      if (item !== undefined) item.case = 'none' in event ? { none: event.none } : { file: event.file, commit: event.commit };
+      return;
+    }
+    case 'review_withdrawn':
+      if (state.review.accepted?.seq === event.review) delete state.review.accepted;
+      state.review.items = state.review.items.filter(({ seq }) => seq !== event.review);
       return;
   }
 }
 
-export function reviewState({ accepted }: Review): ReviewState {
-  return accepted === undefined ? 'unreviewed' : 'accepted';
+/** Um defeito só existe depois de um aceite, e uma recusa vale mais do que ele. */
+export function reviewState({ accepted, items }: Review): ReviewState {
+  if (items.some(({ kind }) => kind === 'refusal')) return 'refused';
+  if (accepted === undefined) return 'unreviewed';
+  return items.length > 0 ? 'defective' : 'accepted';
 }
 
 function roleOf(flow: Flow, name: string): string | undefined {

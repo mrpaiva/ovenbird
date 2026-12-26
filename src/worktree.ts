@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
@@ -39,7 +40,7 @@ export type Copy = {
   untouched: Map<string, string>;
 };
 
-type GitOptions = { copy?: Copy; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[] };
+type GitOptions = { copy?: Pick<Copy, 'dir' | 'gitDir' | 'commonDir' | 'objects'>; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[] };
 
 /**
  * O que muda na configuração da pessoa para o git não rodar programa nenhum nem depender do gosto dela:
@@ -138,6 +139,34 @@ export function isRoot(repository: string): boolean {
 /** O commit de onde a cópia vai partir, ou o motivo de não haver um. */
 export function resolveBase(repository: string, base: string): string {
   return git(['rev-parse', '--verify', '--end-of-options', `${base}^{commit}`], { cwd: repository }).trim();
+}
+
+/** O conteúdo de um arquivo num commit, pelo nome que o git dá a ele. Nada, se ali não há um arquivo com esse caminho. */
+export function blobAt(repository: string, commit: string, file: string): string | undefined {
+  return readEntry(git(['ls-tree', '-z', commit, '--', `./${file}`], { cwd: repository }), file);
+}
+
+/** O mesmo, num commit com a mudança de uma entrega aplicada. Nada, se ela não toca no arquivo ou não se aplica mais. */
+export function patchedBlob(repository: string, commit: string, patch: string, file: string): string | undefined {
+  const objects = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-patch-'));
+  try {
+    const copy = { dir: repository, gitDir: findCommonDir(repository), commonDir: findCommonDir(repository), objects };
+    git(['read-tree', commit], { copy });
+    git(['apply', '--cached', patch], { copy });
+    const tree = git(['write-tree'], { copy }).trim();
+    const after = readEntry(git(['ls-tree', '-z', tree, '--', file], { copy }), file);
+    return after === blobAt(repository, commit, file) ? undefined : after;
+  } catch (error) {
+    if (error instanceof BrokenCopy) return undefined;
+    throw error;
+  } finally {
+    fs.rmSync(objects, { recursive: true, force: true });
+  }
+}
+
+function readEntry(listed: string, file: string): string | undefined {
+  const [, type, blob, name] = /^\d+ (\w+) ([0-9a-f]+)\t([^\0]*)\0$/.exec(listed) ?? [];
+  return type === 'blob' && name === file ? blob : undefined;
 }
 
 /** `*` e `?` ficam dentro de uma pasta, `**` atravessa, e um padrão que casa com uma pasta vale para tudo o que há nela. */

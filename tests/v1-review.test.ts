@@ -27,13 +27,13 @@ test('V1: entrega de antes desta fatia é avaliada do mesmo jeito', async (t) =>
 test('V2: entrega sem avaliação aparece como não avaliada e não conta', async (t) => {
   const world = new Deliveries(t);
   const id = await world.deliver();
-  assert.deepEqual(world.status(id).review, { state: 'unreviewed', number: null, text: '' });
+  assert.deepEqual(world.status(id).review, { state: 'unreviewed', number: null, text: '', items: [] });
   assert.deepEqual(world.lines('stats'), ['projeto: demo', 'sequência: 0 de 10', 'entregas: 1 (1 não avaliada)', `sem avaliação: ${id}`]);
 });
 
 test('V2: três aceitas e uma mais nova sem avaliação dão 3', () => {
   const { streak, held_by, deliveries } = measure(delivery('a', 10, accepted(11)), delivery('b', 20, accepted(21)), delivery('c', 30, accepted(31)), delivery('d', 40));
-  assert.deepEqual([streak, held_by, deliveries], [3, null, { accepted: 3, unreviewed: ['d'] }]);
+  assert.deepEqual([streak, held_by, deliveries], [3, null, { accepted: 3, defective: 0, refused: 0, unreviewed: ['d'] }]);
 });
 
 test('V3: status de uma entrega mostra a avaliação e o comando que falta', async (t) => {
@@ -42,7 +42,7 @@ test('V3: status de uma entrega mostra a avaliação e o comando que falta', asy
   assert.deepEqual(world.lines('status', id).slice(-2), ['avaliação: não avaliada', `para avaliar: ovenbird review ${id} aceitaria, ou recusaria <motivo>`]);
   world.review(id, 'aceitaria', 'boa');
   assert.equal(world.lines('status', id).at(-1), 'avaliação: aceita (#5)');
-  assert.deepEqual(world.status(id).review, { state: 'accepted', number: 5, text: 'boa' });
+  assert.deepEqual(world.status(id).review, { state: 'accepted', number: 5, text: 'boa', items: [] });
 });
 
 test('V3 V5: execução que não é uma entrega não mostra avaliação e não pode ser avaliada', async (t) => {
@@ -135,6 +135,6 @@ test('V6: entregas sem avaliação além de 10 viram uma contagem, com as mais n
 test('V6: execução que ainda não terminou, ou foi cancelada, não é entrega', () => {
   const cancelled = run('c', single, 1, [{ type: 'ended', state: 'cancelled' }]);
   const running = run('r', single, 1, [{ type: 'step_started', step: 'build', visit: 1, interrupted: false }]);
-  assert.deepEqual(measure(cancelled, running).deliveries, { accepted: 0, unreviewed: [] });
+  assert.deepEqual(measure(cancelled, running).deliveries, { accepted: 0, defective: 0, refused: 0, unreviewed: [] });
   assert.deepEqual(projectStats([]), []);
 });

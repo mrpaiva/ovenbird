@@ -68,6 +68,11 @@ export function run(id: string, conducted: Flow, start: number, bodies: Happened
 
 export const accepted = (minute: number): Happened => ({ type: 'reviewed', result: 'accepted', text: '', minute });
 
+export const refused = (minute: number, text = 'a cor voltou'): Happened => ({ type: 'reviewed', result: 'refused', text, minute });
+export const defect = (minute: number, text = 'o total sai errado'): Happened => ({ type: 'reviewed', result: 'defect', text, minute });
+export const noCase = (item: number, minute: number): Happened => ({ type: 'case_recorded', item, none: 'não cabe um', minute });
+export const mistake = (review: number, minute: number): Happened => ({ type: 'review_withdrawn', review, text: 'engano', minute });
+
 export function measure(...facts: Facts[]): Stats {
   const [only, ...others] = projectStats(facts);
   if (only === undefined || others.length > 0) throw new Error('esperava um projeto só');

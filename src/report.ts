@@ -1,9 +1,11 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import type { CaseRecord } from './journal.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
-import { type Decision, FORBIDDEN_NOTES, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
-import { type Stats, TARGET } from './stats.ts';
+import { itemText, missingCase, newest } from './review.ts';
+import { type Decision, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
@@ -53,7 +55,11 @@ type UsageInfo = {
 type Tried = { step: string; verdict: string | null; failure?: string; summary: string };
 
 /** O que a pessoa achou da entrega. `number` é o do registro que vale. */
-type ReviewInfo = { state: ReviewState; number: number | null; text: string };
+type ReviewInfo = {
+  state: ReviewState; number: number | null; text: string;
+  /** O que foi registrado contra ela, do mais novo para o mais antigo. */
+  items: { item: number; kind: Item['kind']; text: string; case: CaseRecord | null }[];
+};
 
 type Details = Row & {
   /** Só numa entrega. */
@@ -99,7 +105,12 @@ function toDetails(view: RunView): Details {
 }
 
 function toReview({ review }: RunState): ReviewInfo {
-  return { state: reviewState(review), number: review.accepted?.seq ?? null, text: review.accepted?.text ?? '' };
+  const items = newest(review.items);
+  const valid = items.find(({ kind }) => kind === 'refusal') ?? review.accepted;
+  return {
+    state: reviewState(review), number: valid?.seq ?? null, text: valid?.text ?? '',
+    items: items.map((item) => ({ item: item.seq, kind: item.kind, text: item.text, case: item.case ?? null })),
+  };
 }
 
 /** A pessoa foi chamada porque o fluxo, o gasto ou o tempo chegou ao limite, e não por uma dúvida? */
@@ -283,21 +294,29 @@ export function printRun(view: RunView, json: boolean): void {
   }
 }
 
-function printReview(id: string, { state, number }: ReviewInfo): void {
-  if (state === 'accepted') console.log(`avaliação: aceita (#${number})`);
-  else {
-    console.log('avaliação: não avaliada');
-    console.log(`para avaliar: ovenbird review ${id} aceitaria, ou recusaria <motivo>`);
-  }
+function printReview(id: string, { state, number, text, items }: ReviewInfo): void {
+  const now = {
+    unreviewed: 'não avaliada', accepted: `aceita (#${number})`, defective: `aceita (#${number}), com defeito depois`, refused: `recusada (#${number}): ${oneLine(text)}`,
+  };
+  console.log(`avaliação: ${now[state]}`);
+  if (state === 'unreviewed') console.log(`para avaliar: ovenbird review ${id} aceitaria, ou recusaria <motivo>`);
+  if (items.length > 0) console.log('itens:');
+  for (const { item, kind, text, case: ending } of items) console.log(`  ${itemText({ seq: item, kind, text })}; ${endingText(ending)}`);
+  for (const { item, case: ending } of items) if (ending === null) console.log(missingCase(id, item));
+}
+
+function endingText(ending: CaseRecord | null): string {
+  if (ending === null) return 'sem caso ainda';
+  return 'none' in ending ? `fica sem caso: ${oneLine(ending.none)}` : `caso: ${oneLine(ending.file)}`;
 }
 
 /** As medidas dos projetos escolhidos. `all` serve para saber quando um nome sozinho não diz qual é o projeto. */
-export function printStats(all: Stats[], chosen: Stats[], json: boolean): void {
+export function printStats(all: Stats[], chosen: Stats[], unreadable: Unreadable[], json: boolean): void {
   if (json) {
-    console.log(JSON.stringify({ projects: chosen }, null, 2));
+    console.log(JSON.stringify({ projects: chosen, unreadable }, null, 2));
     return;
   }
-  if (chosen.length === 0) console.log('nenhuma execução');
+  if (chosen.length === 0 && unreadable.length === 0) console.log('nenhuma execução');
   chosen.forEach((stats, i) => {
     if (i > 0) console.log('');
     const shared = all.filter(({ project }) => project === stats.project).length > 1;
@@ -305,17 +324,35 @@ export function printStats(all: Stats[], chosen: Stats[], json: boolean): void {
     printStreak(stats);
     console.log(`entregas: ${deliveriesText(stats)}`);
     const { unreviewed } = stats.deliveries;
+    if (stats.defects > 0) console.log(`defeitos depois do aceite: ${stats.defects}`);
     if (unreviewed.length > 0) console.log(`sem avaliação: ${upTo(unreviewed, 10)}`);
+    if (stats.open_items.length > 0) console.log('sem caso:');
+    for (const { run, item, kind, text } of stats.open_items) console.log(`  ${run} ${itemText({ seq: item, kind, text })}`);
   });
+  printUnreadable(unreadable);
+}
+
+/** Uma execução ilegível pode ser uma recusa, e a sequência não a viu. */
+export function printUnreadable(unreadable: Unreadable[]): void {
+  for (const { run, problem } of unreadable) {
+    console.log(`aviso: não consegui ler ${run}: ${oneLine(problem)}; se ela era deste projeto, a sequência pode ser menor`);
+  }
 }
 
 export function printStreak({ streak, held_by: held }: Stats): void {
-  console.log(`sequência: ${streak} de ${TARGET}${held === null ? '' : `, até avaliar ${held.run}`}`);
+  console.log(`sequência: ${streak} de ${TARGET}${heldText(held)}`);
 }
 
-function deliveriesText({ deliveries: { accepted, unreviewed } }: Stats): string {
+function heldText(held: Stats['held_by']): string {
+  if (held === null) return '';
+  return held.item === undefined ? `, até avaliar ${held.run}` : `, até registrar o caso de ${held.run} #${held.item}`;
+}
+
+function deliveriesText({ deliveries: { accepted, defective, refused, unreviewed } }: Stats): string {
   const parts = [
     [accepted, 'aceita', 'aceitas'],
+    [defective, 'com defeito', 'com defeito'],
+    [refused, 'recusada', 'recusadas'],
     [unreviewed.length, 'não avaliada', 'não avaliadas'],
   ] as const;
   const total = parts.reduce((sum, [count]) => sum + count, 0);

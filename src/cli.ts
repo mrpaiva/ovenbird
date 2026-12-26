@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { currentCommit, findCase } from './cases.ts';
 import { endRun } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { APPROVED, declaredVerdicts, type Flow, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
-import { Journal } from './journal.ts';
+import { type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
-import { printRun, printRuns, printStats, printStreak } from './report.ts';
-import { parseReview, type ReviewRequest } from './review.ts';
+import { printRun, printRuns, printStats, printStreak, printUnreadable } from './report.ts';
+import { findItem, fits, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
-import { type Facts, projectStats, type Stats } from './stats.ts';
+import { type Facts, projectStats, type Stats, type Unreadable } from './stats.ts';
 import { draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
@@ -25,6 +26,11 @@ const USAGE = `uso:
   ovenbird resume <execução>
   ovenbird cancel <execução>
   ovenbird review <execução> aceitaria [texto]
+  ovenbird review <execução> recusaria <motivo>
+  ovenbird review <execução> defeito <o que aconteceu>
+  ovenbird review <execução> caso <item> <arquivo>
+  ovenbird review <execução> sem-caso <item> <motivo>
+  ovenbird review <execução> engano <número> <motivo>
   ovenbird stats [projeto] [--json]`;
 
 async function main(args: string[]): Promise<void> {
@@ -120,39 +126,75 @@ function oneAndJson(args: string[]): [string | undefined, boolean] {
   return [one, args.includes('--json')];
 }
 
-async function review(id: string, { result, text }: ReviewRequest): Promise<void> {
+async function review(id: string, request: ReviewRequest): Promise<void> {
   const { run, state } = readable(id);
   if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
-  if (state.review.accepted !== undefined) {
+  if (!fits(id, state.review, request)) {
     console.log('nada mudou');
     return;
   }
+  const { body, say } = toRecord(run, state, request);
   const { journal } = await takeOver(run, state);
-  const { seq } = journal.append({ type: 'reviewed', result, text });
-  console.log(`avaliação gravada: aceitaria (#${seq})`);
+  const { seq } = journal.append(body);
+  for (const line of say(seq)) console.log(line);
   const repository = readProject(run).repository;
-  const { projects } = readStats();
-  printStreak(projects.find((one) => one.project === state.project && one.repository === repository)!);
+  const { projects, unreadable } = readStats();
+  const mine = projects.find((one) => one.project === state.project && one.repository === repository);
+  if (mine !== undefined) printStreak(mine);
+  printUnreadable(unreadable);
+}
+
+/** O evento a gravar, e o que dizer depois, com o número que ele ganhou. */
+function toRecord(run: RunDir, { review, base }: RunState, request: ReviewRequest): { body: EventBody; say: (seq: number) => string[] } {
+  const saved = (seq: number): string => `avaliação gravada: ${request.verb} (#${seq})`;
+  switch (request.verb) {
+    case 'aceitaria':
+      return { body: { type: 'reviewed', result: 'accepted', text: request.text }, say: (seq) => [saved(seq)] };
+    case 'recusaria':
+    case 'defeito': {
+      const commit = currentCommit(readProject(run));
+      const result = request.verb === 'recusaria' ? 'refused' : 'defect';
+      return {
+        body: { type: 'reviewed', result, text: request.text, ...(commit === undefined ? {} : { commit }) },
+        say: (seq) => [saved(seq), missingCase(run.id, seq)],
+      };
+    }
+    case 'caso': {
+      const item = findItem(run.id, review.items, request.item);
+      const delivered = { ...(base === undefined ? {} : { start: base }), ...(fs.existsSync(run.changes) ? { patch: run.changes } : {}) };
+      const { file, commit, warnings } = findCase(request.file, readProject(run), item, delivered);
+      return { body: { type: 'case_recorded', item: item.seq, file, commit }, say: () => [`caso de #${item.seq}: ${oneLine(file)}`, ...warnings] };
+    }
+    case 'sem-caso':
+      return { body: { type: 'case_recorded', item: request.item, none: request.text }, say: () => [`#${request.item} fica sem caso: ${oneLine(request.text)}`] };
+    case 'engano': {
+      const { accepted, items } = review;
+      const gone = accepted?.seq === request.item ? `#${accepted.seq} (aceite): ${oneLine(accepted.text)}`.replace(/: $/, '') : itemText(findItem(run.id, items, request.item));
+      return { body: { type: 'review_withdrawn', review: request.item, text: request.text }, say: () => [`retirado: ${gone}`] };
+    }
+  }
 }
 
 function stats(args: string[]): void {
   const [name, json] = oneAndJson(args);
-  const { projects } = readStats();
+  const { projects, unreadable } = readStats();
   const chosen = projects.filter(({ project }) => name === undefined || project === name);
   if (name !== undefined && chosen.length === 0) {
     const names = [...new Set(projects.map(({ project }) => oneLine(project)))];
     throw new Refused(`nenhuma execução do projeto ${oneLine(name)}`, `projetos: ${names.join(', ') || 'nenhum'}`);
   }
-  printStats(projects, chosen, json);
+  printStats(projects, chosen, unreadable, json);
 }
 
-function readStats(): { projects: Stats[] } {
+function readStats(): { projects: Stats[]; unreadable: Unreadable[] } {
   const facts: Facts[] = [];
+  const unreadable: Unreadable[] = [];
   for (const run of listRuns()) {
-    const { state } = viewRun(run);
-    if (state !== undefined) facts.push({ id: run.id, repository: readProject(run).repository, state });
+    const { state, problem = '' } = viewRun(run);
+    if (state === undefined) unreadable.push({ run: run.id, problem });
+    else facts.push({ id: run.id, repository: readProject(run).repository, state });
   }
-  return { projects: projectStats(facts) };
+  return { projects: projectStats(facts), unreadable };
 }
 
 async function answer(id: string, verdict: string, text: string): Promise<void> {
