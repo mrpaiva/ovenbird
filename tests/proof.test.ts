@@ -56,7 +56,7 @@ test('P2: caso de tela não recebe programa, e o caminho do programa é conferid
 });
 
 const result = (id: string, outcome: CaseResult['outcome'], why?: CaseResult['why']): CaseResult => ({ case: id, outcome, ...(why === undefined ? {} : { why }), expected: '0', observed: '1' });
-const check = (outcome: CheckResult['outcome']): CheckResult => ({ check: 'testes', outcome, exit: 0, junit: true, worse: [], missing: [], known: [], passed: 1 });
+const check = (outcome: CheckResult['outcome']): CheckResult => ({ check: 'testes', outcome, exit: 0, junit: true, worse: [], missing: [], known: [], dropped: [], passed: 1 });
 
 test('P4, P17: falha vence tudo, depois a máquina, depois o que não rodou; só tudo certo é passed', () => {
   const verdict = (cases: CaseResult[], checks: CheckResult[] = []): string => judgeNew({ side: 'new', proof: 1, cases, checks }).verdict;
@@ -97,8 +97,14 @@ test('P3, P15, P16: no código antigo, o defeito precisa aparecer em todos os qu
 
 test('P22: um erro novo com testes que já falhavam não é dado como piora do que não se vê', () => {
   const before = { check: 't', junit: true, exit: 0, passed: 1, known: [], last: '' };
-  const known = new Map([['a', 'passed'], ['b', 'failed']] as const);
-  const ran = (exit: number): Parameters<typeof judgeCheck>[2] => ({ state: 'ended', exit, report: new Map([['a', 'passed'], ['b', 'failed']]), last: 'x' });
-  assert.equal(judgeCheck(before, known, ran(1)).outcome, 'passed');
-  assert.equal(judgeCheck(before, new Map([['a', 'passed']]), { state: 'ended', exit: 1, report: new Map([['a', 'passed']]), last: 'x' }).why, 'exit');
+  const [green, red] = [{ passed: 1, failed: 0, skipped: 0 }, { passed: 0, failed: 1, skipped: 0 }];
+  const judge = (exitBefore: number, known: object, exit: number, report: object): (string | undefined)[] => {
+    const { outcome, why } = judgeCheck({ ...before, exit: exitBefore }, new Map(Object.entries(known)), { state: 'ended', exit, report: new Map(Object.entries(report)), last: 'x' });
+    return [outcome, why];
+  };
+  assert.deepEqual(judge(1, { a: green, b: red }, 1, { a: green, b: red }), ['passed', undefined]);
+  assert.deepEqual(judge(0, { a: green }, 1, { a: green }), ['failed', 'exit']);
+  // O único teste que explicava o erro passou, e o erro continua: pode ser a cobertura, ou um gancho.
+  assert.deepEqual(judge(1, { a: green, b: red }, 1, { a: green, b: green }), ['inconclusive', 'unexplained']);
+  assert.deepEqual(judge(1, { a: green }, 1, { a: green }), ['passed', undefined]);
 });

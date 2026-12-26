@@ -1,7 +1,7 @@
 # Prova
 
 **Approved**: 2026-12-26 - pelo dono do projeto: "Construir a Prova", em resposta a "Devo construir a Prova com as minhas seis sugestões?"
-**Settled mid-build:** nada que mude o que foi aprovado; os detalhes que a spec não dizia entraram nos critérios 2, 7, 12, 28, 33 e 35, com o texto exato
+**Settled mid-build:** nada que mude o que foi aprovado; os detalhes que a spec não dizia entraram nos critérios 2, 7, 12, 28, 33 e 35, com o texto exato. Depois da revisão, os critérios 2, 6, 14, 15, 22, 23, 28, 34 e 35 ficaram mais exigentes ou ganharam um aviso, pelos motivos de `review.md`
 **Review:** sent at 3508c74
 **Fix pass:**
 **Break the plan:** round 1 - critical: 3, high: 7 - os críticos: com a prova errada ou um teste instável, um código certo nunca voltava a ser provado (`ready_changed`, `recheck` em `ask_work`, `no_change` leva à prova, critérios 3 e 21); um achado errado do revisor prendia a entrega (`repeated` leva à pessoa, critério 34); import ou símbolo ausente ainda podia contar como defeito, quando o programa gravava o erro (critérios 8 e 15). Os altos, todos aceitos: os testes do projeto só mostravam erro de configuração depois de um modelo pago (critério 23); a pergunta da revisão falava de código que ninguém reviu (sem limite de visitas no revisor, critério 34); ninguém comparava o esperado da prova com o aprovado (critério 2); revisor desligado passaria a pedir modelo (critério 32); prova rodava sem existir (critério 15, `ask_tester`); uma fila em `/out` travava o condutor (critério 14); a caixa do planejador não abria (`External behavior`). Outro agente comparou a spec com o design e o código e achou mais dez pontos altos, quatro deles os mesmos; os outros, também corrigidos: defeito só com casos sem programa, dúvida do revisor que segurava a entrega, textos de tela que faltavam, planejador sem saber que teste do projeto falhou, item sem `junit` e três diferenças do design que não estavam ditas. Um terceiro agente conferiu as correções: nada crítico e quatro altos, corrigidos: o `check` recusaria o próprio exemplo (critério 6), exigir na prova o valor entre crases travava tickets comuns e virou aviso (critério 2), o defeito que é um erro na tela não tinha saída escrita (critério 15), e um achado com hora na resposta nunca chegava à pessoa (critério 34). Um quarto agente conferiu essas últimas: nada crítico nem alto, e doze ajustes de texto, aplicados
@@ -231,7 +231,7 @@ A pessoa aprova, sai, e volta para uma entrega que diz o que cada caso mostrou a
 2. WHEN o testador responde `proof_ready` THEN the system SHALL guardar os arquivos que ele deixou em `.ovenbird/` como `proof-<n>/`, gravar em `data.proof` o comando e o esperado de cada caso e o resumo de cada arquivo, e descartar o resto da pasta em que ele trabalhou
    - mudou `src/` para experimentar → não aparece na cópia do implementador nem em `changes.patch`
    - o `expected` do ticket tem valores entre crases, e nenhum é uma linha do `expected` da prova → não bloqueia, e o `status` avisa ``atenção: <caso>: o ticket diz "<esperado do ticket>", e a prova espera `<esperado da prova>`; confira se é o mesmo``; sem crases → o mesmo aviso
-   - falta um caso, há um repetido, um que o ticket não tem ou um de tela, `expected` vazio, `cannot` sem motivo, link, mais de 10 MiB, ou `command` cujo primeiro item é um caminho do projeto fora de `.ovenbird/` e das pastas `readonly` e `tools` → prova quebrada, com o motivo em `data.proof.problems`, sem rodar nada; o mesmo se o primeiro item é um arquivo de `.ovenbird/` que não existe ou não tem permissão de execução
+   - falta um caso, há um repetido, um que o ticket não tem ou um de tela, `expected` vazio, `cannot` sem motivo, caractere nulo no comando, link, mais de 10 MiB ou de 1.000 arquivos, caminho longo demais, ou `command` cujo primeiro item é um caminho do projeto fora de `.ovenbird/` e das pastas `readonly` e `tools` → prova quebrada, com o motivo em `data.proof.problems`, sem rodar nada; o mesmo se o primeiro item é um arquivo de `.ovenbird/` que não existe ou não tem permissão de execução
    - programa novo do projeto, como `./bin/exportar` → chamado por um programa de `.ovenbird/`, para a falta dele ser resposta do caso, e não da máquina
 3. WHEN `"prove": "old"` roda THEN the system SHALL executar cada caso com programa no código antigo, sem parar no primeiro que falha, e seguir com `ready` só se ao menos um caso que precisa falhar tem programa e todos os que têm falharam por `different`, ou se o ticket não tem nenhum
    - caso sem `old_code` que já passa, ou que não responde porque a função ainda não existe → fica registrado, e não impede `ready`
@@ -254,6 +254,7 @@ Um erro por linha, sem criar a execução.
    - tem exatamente um passo `tester`, um `"prove": "old"` e um `"prove": "new"`, sem `command` nem `isolated` nos dois últimos
    - `proof_ready` leva a `"prove": "old"`, e nem `implementer` nem `"prove": "new"` é alcançado sem passar por `ready` ou `ready_changed`
    - `delivered` não é alcançado sem passar por `passed` de `"prove": "new"` ou por `accept` do passo com `accepts`: `ask_work` com `continue` → `delivered`, ou outro `implementer` entre `passed` e `delivered`, é recusado
+   - `reviewer` não é alcançado sem passar por `passed` ou por `accept`, e `defect`, `repeated` e `exhausted` dele não levam a `delivered`: com um defeito confirmado, só a resposta de uma pessoa entrega
    - só `inconclusive` e `environment` de `"prove": "new"` levam ao passo com `accepts`: `failed` → `ask_unproven` é recusado, porque um caso que falhou poderia ser aceito
 7. IF o projeto ou o fluxo quebra uma das regras abaixo THEN `ovenbird run` SHALL sair com 1 e dizer o passo ou o campo
    - cada passo tem os destinos da tabela de papéis e lados, e fluxo com `reviewer` ligado tem prova
@@ -281,7 +282,7 @@ Cada papel só alcança o que a tabela lista.
 13. WHEN um caso, um teste do projeto ou um achado roda THEN the system SHALL usar a caixa dos comandos da Agente, sem rede, sem login e sem processo de fora, e nunca tirar o resultado do que o programa imprimiu
     - programa que imprime `{"verdict":"passed"}` e grava `15` → falhou; a saída vai para a evidência, até 10 MiB
 14. IF o que está em `/out/observed` ou `/out/junit.xml` não é um arquivo comum, ou se o primeiro passa de 64 KiB ou o segundo de 50 MiB, THEN the system SHALL tratá-lo como ausente e dizer isso no resultado, sem segui-lo e sem ficar esperando
-    - link para `/etc/hostname` → `silent`, e o conteúdo não aparece em lugar nenhum; fila criada com `mkfifo` → `silent`, e `cancel` continua atendido em até 5 segundos
+    - link para `/etc/hostname` → `silent`, e o conteúdo não aparece em lugar nenhum; fila criada com `mkfifo` → `silent`, e `cancel` continua atendido em até 5 segundos; `/out` sem permissão de leitura → o condutor a devolve e lê o que há
 
 ### S4: Cada resultado segue o caminho certo (P1)
 
@@ -291,7 +292,7 @@ Falha volta a quem planeja, prova ruim volta a quem prova, e dúvida vai à pess
 
 15. IF, no código antigo, um caso que precisa falhar não respondeu, passou do prazo ou respondeu algo com cara de código ausente, ou a prova tem um defeito do critério 2, THEN `"prove": "old"` SHALL responder `broken_proof`, com o caso, o motivo e o fim do que ele imprimiu, e o testador SHALL receber isso ao refazer
     - cara de código ausente, por `missing_code`: a resposta inteira é `undefined`, ou contém `is not a function`, `is not defined`, `is not a constructor`, `does not provide an export`, `Cannot find module`, `ERR_MODULE_NOT_FOUND`, `ModuleNotFoundError`, `No module named`, `ImportError`, `NameError`, `AttributeError`, `unexpected keyword argument`, `MissingMethodException`, `Missing script`, `command not found`, `No such file or directory`, `ENOENT`, um dos erros `CS0103`, `CS0117`, `CS0234`, `CS0246`, `CS1061`, `CS1501` e `CS7036`, ou uma linha que termina em `: <número>: <nome>: not found`, qualquer que seja o começo, e aí o termo é `<nome>: not found`
-    - o próprio caso, ou o critério que ele prova, tem um trecho entre crases que contém o termo da lista → é o próprio defeito, como um `AttributeError` que o usuário vê: vale `different`
+    - o próprio caso, ou o critério que ele prova, tem um trecho entre crases que contém o termo da lista, e assim para cada termo que aparece na resposta → é o próprio defeito, como um `AttributeError` que o usuário vê: vale `different`
     - o motivo na tela: ``a resposta `<observado>` parece código ausente; se ela é o próprio defeito, escreva `<termo>` entre crases neste caso ou no critério dele, e responda <resposta que muda o ticket>``
     - no exemplo, a segunda prova também quebrada → a pessoa é chamada
     - `"prove": "old"` sem nenhuma prova guardada → `broken_proof`
@@ -320,12 +321,15 @@ O que já falhava antes não atrapalha, e o que sumiu não passa em silêncio.
 
 22. WHEN `"prove": "new"` roda um item de `checks` com `junit` THEN the system SHALL compará-lo, teste a teste, com o do código antigo, contar como `failed` se há um teste falhando que não falhava antes, e como `inconclusive` se um que passava sumiu ou foi pulado, com os nomes
     - já falhava antes → não conta, e aparece como aviso; teste novo do implementador falhando → `failed`; passou a pular → `inconclusive`, e nunca `passed`
-    - nome repetido no mesmo grupo e arquivo → só passa se todos passam; teste com `skipped` e `failure` juntos → pulado
-    - saiu com erro sem nenhum teste falhando, e antes saía com 0 → `failed`; relatório ausente ou cortado, ou item que passou do prazo, com ou sem `junit` → `failed`
+    - nome repetido no mesmo grupo e arquivo, como num laço → cada teste conta: falhar mais do que antes é piora, e passar menos do que antes sem falhar mais é sumiço; teste com `skipped` e `failure` juntos → pulado
+    - falha que o relatório conta e não nomeia, como a de um teste do Node que tem outros dentro, ou a de um grupo inteiro → conta como as outras
+    - teste que já falhava e sumiu ou foi pulado → não segura a entrega, e o `status` diz
+    - saiu com erro sem nenhum teste falhando, e antes saía com 0 → `failed`; o mesmo, quando antes o erro tinha um teste que o explicava → `inconclusive`, porque pode já ser assim; relatório ausente ou cortado, ou item que passou do prazo, com ou sem `junit` → `failed`
     - item sem `junit` → comparado pelo código de saída: 0 passa; diferente de 0 é `failed` se antes saía com 0, e só um aviso se já falhava antes
 23. WHEN o primeiro agente de uma versão do ticket vai começar THEN the system SHALL antes rodar os `checks` no código antigo e gravá-los em `baseline`, e IF um deles não começa, passa do prazo ou promete `junit` e não grava um relatório que dê para ler THEN the system SHALL marcar `failed` com `checks_broken`, o item e o fim da saída, sem chamar nenhum modelo
     - a pessoa conserta algo fora do projeto, como uma dependência, e usa `resume` → rodam de novo; o erro é no próprio `checks` → a mensagem manda cancelar, corrigir o projeto e rodar outra vez
     - item sem `junit` que já sai com erro → a execução segue, e o `status` diz desde então `atenção: <item> já sai com <código> no código antigo, e não vai mostrar se algo piorou: <última linha do que imprimiu|não imprimiu nada>`
+    - item com `junit` em que nenhum teste rodou → a execução segue, e o `status` diz `atenção: <item> não rodou nenhum teste no código antigo, e não vai mostrar se algo piorou`
     - prova refeita → não rodam de novo; a evidência deles foi apagada → rodam; o prazo é o do passo `"prove": "new"`, e `cancel` durante eles encerra como no critério 30
 
 ### S6: A pessoa sabe o que ficou sem prova, e só ela aceita (P1)
@@ -342,6 +346,7 @@ O aceite vale para o que ela viu, e nada mais.
 27. WHEN a pessoa executa `ovenbird stats` THEN the system SHALL mostrar, por projeto, a linha `aceitos sem prova: <n> em <m> das <t> entregas`, omitida quando `<n>` é 0, somando casos e itens de `checks`, e trazer os dois separados em `unproven` no `--json`
 28. IF a mudança não é a que foi provada THEN the system SHALL recusar `accept` com 1 e indicar a resposta que prova de novo, e, no fim do fluxo, marcar `failed` com `changed_after_proof` em vez de `delivered`, com `resume` voltando ao passo `"prove": "new"`; se a cópia não pode ser lida para comparar, `copy_broken`, e nunca `delivered`
     - a pessoa conserta à mão um arquivo da cópia enquanto a execução espera, e responde `recheck` → vale: o que ela fez é provado e entregue
+    - o que ela mudou é protegido → é desfeito, como sempre, e ela fica sabendo: `accept` sai com 1 e diz os arquivos; a prova seguinte mostra `atenção: isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: <arquivos>`
 
 Texto do `status`, com as partes variáveis entre `<>` e as linhas vazias omitidas. Enquanto só o código antigo rodou:
 
@@ -373,11 +378,13 @@ testes do projeto: <nenhum configurado, quando a lista é vazia>
 - <item>: nenhum piorou[; <k> já falhavam antes: <até 5 nomes>]
 - <item>: pioraram <k>: <até 5 nomes>
 - <item>: sumiram ou foram pulados <k>: <até 5 nomes>[; aceito por você sem prova]
+- <item>: <k> que já falhavam sumiram ou foram pulados: <até 5 nomes>
+- <item>: saiu com <código> sem nenhum teste falhando, e não dá para saber se piorou[; aceito por você sem prova]
 - <item>: não gravou um relatório que dê para ler
 - <item>: passou de <s> segundos
 - <item>: a máquina não conseguiu rodar: <motivo>[; aceito por você sem prova]
 - <item>: <passou|falhou: saiu com <código>, e antes saía com 0|já falhava antes, e não dá para saber se piorou>; só o código de saída foi comparado, então teste apagado ou pulado não aparece
-atenção: <cada aviso dos critérios 2, 16, 21 e 23>
+atenção: <cada aviso dos critérios 2, 16, 21, 23 e 28>
 evidência: <pasta>
 ```
 
@@ -409,7 +416,7 @@ Um olhar novo procura o que os casos não viram, e opinião não bloqueia.
     - programa que não responde em nenhum dos dois, que dá o esperado no novo, ou sem critério e que também falha no antigo → observação, com o motivo, e não bloqueia
     - o mesmo defeito em outro lugar, que já existia e o ticket não cobre → observação; nenhum achado → `clean`
     - achado sem texto ou sem o esperado, critério que não existe no ticket, ou programa fora de `.ovenbird/review/` → observação, com o motivo; o que não pôde ser guardado, como um link, também vira observação
-34. WHEN o planejador recebe um `defect` THEN the system SHALL entregar a ele cada achado confirmado, com o esperado e o observado, e WHEN o fluxo volta ao revisor THEN the system SHALL rodar primeiro os achados já confirmados, e responder `defect` sem chamar o modelo se um deles ainda falha
+34. WHEN o planejador recebe um `defect` THEN the system SHALL entregar a ele cada achado confirmado, com o esperado, o observado e o texto do programa que o mostra, e WHEN o fluxo volta ao revisor THEN the system SHALL rodar primeiro os achados já confirmados, e responder `defect` sem chamar o modelo se um deles ainda falha
     - `failure` é igual quando são os mesmos achados, qualquer que seja a resposta de cada um, que pode trazer hora ou caminho; no exemplo, na segunda vez a pessoa é chamada, vê o achado e pode entregar assim mesmo
     - achado consertado → o revisor é chamado de novo, porque o código que ele viu mudou
 35. WHEN há revisão THEN `ovenbird status` SHALL mostrar o texto abaixo, e o mesmo em `reviewer` no `--json`, em que `<achado>` é `r<revisão>-<ordem>`, ligando cada linha de `## Must never` que o revisor leu no ticket ao código que a protege e ao teste que cai sem ele
@@ -417,7 +424,7 @@ Um olhar novo procura o que os casos não viram, e opinião não bloqueia.
 Texto no `status`, com as linhas vazias omitidas:
 
 ```
-revisão: <nenhum defeito confirmado|<k> defeitos confirmados|desligada no projeto>
+revisão: <nenhum defeito confirmado|<k> defeitos confirmados|desligada no projeto>[, num código que mudou depois]
 - <achado>: <texto> (<arquivo>:<linha>): esperado `<esperado>`, <veio `<observado>`|não respondeu|a máquina não conseguiu rodar de novo: <motivo>>[; entregue assim por você]
 - observação: <texto>[; não bloqueia: <motivo>, se era um achado]
 o que nunca pode acontecer, segundo o revisor, sem conferência do Ovenbird:

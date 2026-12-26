@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Side } from './flow.ts';
-import { type Comparison, compareReports, type Report } from './junit.ts';
+import { type Comparison, compareReports, countOf, type Report } from './junit.ts';
 import type { Case, Ticket } from './ticket.ts';
 
 /** Onde a prova aparece dentro da pasta de trabalho. */
@@ -28,16 +28,19 @@ export type Ran =
   | { state: 'answered'; observed: string }
   /** `last` é a última linha do que ele imprimiu, ou o que o condutor viu de errado na resposta. */
   | { state: 'silent'; last: string }
-  | { state: 'timeout'; seconds: number }
+  | { state: 'timeout'; seconds: number; last: string }
   /** A máquina não conseguiu rodar, mesmo repetindo. */
   | { state: 'not_started'; last: string };
 export type CaseResult = {
   case: string; outcome: Outcome; why?: Why; expected?: string; observed?: string;
   /** O termo de `missing_code`, o prazo, em segundos, ou a última linha: o que falta para dizer o motivo. */
   detail?: string;
+  /** A última linha do que ele imprimiu, se passou do prazo. */
+  last?: string;
 };
 
-export type CheckWhy = 'exit' | 'timeout' | 'no_report' | 'not_started';
+/** `unexplained`: saiu com erro e nenhum teste falhou, quando antes o erro tinha um teste que o explicava. */
+export type CheckWhy = 'exit' | 'unexplained' | 'timeout' | 'no_report' | 'not_started';
 export type CheckResult = {
   check: string; outcome: Outcome; exit: number | null; why?: CheckWhy; detail?: string;
   /** Só com `junit`: sem ele, `exit` é tudo o que se sabe. */
@@ -51,6 +54,8 @@ export type NewResult = {
   side: 'new'; proof: number; cases: CaseResult[]; checks: CheckResult[]; evidence?: string;
   /** O código novo é igual ao de partida: nada rodou. */
   why?: 'unchanged';
+  /** O que foi desfeito na cópia antes da prova, porque é protegido: a pessoa pode tê-lo mudado à mão. */
+  undone?: string[];
 };
 export type ProofVerdict = { verdict: string; summary: string; failure?: string };
 
@@ -92,7 +97,7 @@ export function missingCode(observed: string, about: string): string | undefined
   if (normalize(observed).trim() === 'undefined') terms.push('undefined');
   for (const [, name] of observed.matchAll(/: \d+: ([^\n]*?: not found)[ \t\r]*$/gm)) terms.push(name!);
   const literal = quoted(about);
-  return terms.some((term) => literal.some((text) => text.includes(term))) ? undefined : terms[0];
+  return terms.find((term) => !literal.some((text) => text.includes(term)));
 }
 
 /** O que está errado numa prova antes de rodá-la. O programa de um caso nunca é um arquivo do projeto: a falta dele pareceria a máquina quebrada. */
@@ -113,6 +118,7 @@ export function proofProblems(cases: CaseProgram[], ticket: readonly Case[], mod
     else {
       const problem = programProblem(command[0]!, modes, mounted);
       if (problem !== undefined) say(id, problem);
+      if (command.some((arg) => arg.includes('\0'))) say(id, 'o comando tem um caractere nulo');
       if (normalize(expected ?? '').trim() === '') say(id, 'falta o esperado');
     }
     seen.add(id);
@@ -140,7 +146,7 @@ function isUnder(file: string, dir: string): boolean {
 export function judgeCase({ case: id, expected = '', cannot }: CaseProgram, ran: Ran | undefined, side: Side, about: string): CaseResult {
   if (ran === undefined) return { case: id, outcome: 'inconclusive', why: 'cannot', detail: cannot ?? '' };
   if (ran.state === 'not_started') return { case: id, outcome: 'environment', why: 'not_started', expected, detail: ran.last };
-  if (ran.state === 'timeout') return { case: id, outcome: 'failed', why: 'timeout', expected, detail: String(ran.seconds) };
+  if (ran.state === 'timeout') return { case: id, outcome: 'failed', why: 'timeout', expected, detail: String(ran.seconds), ...(ran.last === '' ? {} : { last: ran.last }) };
   if (ran.state === 'silent') return { case: id, outcome: 'failed', why: 'silent', expected, detail: ran.last };
   const { observed } = ran;
   if (normalize(observed) === normalize(expected)) return { case: id, outcome: 'passed', expected, observed };
@@ -160,8 +166,9 @@ export function aboutCase({ criteria }: Ticket, { criterion, action, expected }:
 }
 
 /** Por que um caso não respondeu, para uma linha. */
-export function silenceText({ why, detail = '' }: CaseResult): string {
-  return why === 'timeout' ? `passou de ${detail} segundos` : `não respondeu${detail === '' ? '' : `: ${shorten(detail, 300)}`}`;
+export function silenceText({ why, detail = '', last = '' }: CaseResult): string {
+  const [what, line] = why === 'timeout' ? [`passou de ${detail} segundos`, last] : ['não respondeu', detail];
+  return `${what}${line === '' ? '' : `: ${shorten(line, 300)}`}`;
 }
 
 export function brokenText(result: CaseResult, change?: string): string {
@@ -202,7 +209,7 @@ export type CheckRan = { state: 'ended'; exit: number; report?: Report; last: st
 
 /** Compara um item de `checks` com o que ele mostrava no código de partida. */
 export function judgeCheck(before: BaselineCheck, known: Report | undefined, ran: CheckRan): CheckResult {
-  const nothing = { worse: [], missing: [], known: [], passed: 0 };
+  const nothing = { worse: [], missing: [], known: [], dropped: [], passed: 0 };
   const base = { check: before.check, junit: before.junit };
   if (ran.state === 'not_started') return { ...base, outcome: 'environment', exit: null, why: 'not_started', detail: ran.last, ...nothing };
   if (ran.state === 'timeout') return { ...base, outcome: 'failed', exit: null, why: 'timeout', detail: String(ran.seconds), ...nothing };
@@ -212,9 +219,11 @@ export function judgeCheck(before: BaselineCheck, known: Report | undefined, ran
   if (!before.junit) return { ...base, outcome: newError ? 'failed' : 'passed', exit, ...(newError ? { why: 'exit', detail: last } : {}), ...nothing };
   if (report === undefined || known === undefined) return { ...base, outcome: 'failed', exit, why: 'no_report', detail: last, ...nothing };
   const found = compareReports(known, report);
-  const unexplained = newError && found.worse.length + found.known.length === 0;
-  const outcome = found.worse.length > 0 || unexplained ? 'failed' : found.missing.length > 0 ? 'inconclusive' : 'passed';
-  return { ...base, outcome, exit, ...(unexplained ? { why: 'exit' as const, detail: last } : {}), ...found };
+  // Uma ferramenta pode sair com erro sem dizer qual teste falhou: a cobertura, um gancho, uma queda no fim.
+  const isBare = exit !== 0 && countOf(report, 'failed') === 0;
+  const why = !isBare ? undefined : before.exit === 0 ? 'exit' : countOf(known, 'failed') > 0 ? 'unexplained' : undefined;
+  const outcome = found.worse.length > 0 || why === 'exit' ? 'failed' : found.missing.length > 0 || why === 'unexplained' ? 'inconclusive' : 'passed';
+  return { ...base, outcome, exit, ...(why === undefined ? {} : { why, detail: last }), ...found };
 }
 
 const MAX_NAMES = 20;
@@ -239,6 +248,7 @@ export function checkLines({ check, outcome, why, exit, detail = '', worse, miss
   if (why === 'no_report') lines.push('não gravou um relatório que dê para ler');
   if (worse.length > 0) lines.push(`pioraram ${worse.length}: ${someNames(worse)}`);
   if (why === 'exit') lines.push(`saiu com ${exit}, e antes saía com 0`);
+  if (why === 'unexplained') lines.push(`saiu com ${exit} sem nenhum teste falhando, e não dá para saber se piorou`);
   if (missing.length > 0) lines.push(`sumiram ou foram pulados ${missing.length}: ${someNames(missing)}`);
   return lines.map((line) => `${oneLine(check)}: ${line}`);
 }

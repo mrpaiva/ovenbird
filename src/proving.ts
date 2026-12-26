@@ -78,7 +78,8 @@ async function proveOld(work: ProofWork, copy: Copy | undefined, state: RunState
 
 async function proveNew(work: ProofWork, copy: Copy, state: RunState, step: ProveStep, { step: name, visit, interrupted }: Action & { do: 'run' }): Promise<void> {
   const { run, journal, approved } = work;
-  const tree = onCopy(() => freeze(copy));
+  const undone: string[] = [];
+  const tree = onCopy(() => freeze(copy, (names) => undone.push(...names)));
   const { seq } = journal.append({ type: 'step_started', step: name, visit, interrupted, tree });
   const proof = state.proof!.proof;
   const bench = openBench(work, step);
@@ -87,7 +88,7 @@ async function proveNew(work: ProofWork, copy: Copy, state: RunState, step: Prov
     const cases = await runCases(bench, { side: 'new', tree, proof, dir: run.proof(proof.number), ticket: approved, seq });
     result = { side: 'new', proof: proof.number, cases, checks: await compareChecks(bench, state, tree, seq), evidence: path.relative(run.dir, run.evidence(seq)) };
   }
-  journal.append({ type: 'step_finished', step: name, ...judgeNew(result), data: result });
+  journal.append({ type: 'step_finished', step: name, ...judgeNew(result), data: { ...result, ...(undone.length === 0 ? {} : { undone }) } });
 }
 
 async function compareChecks(bench: Bench, state: RunState, tree: string, seq: number): Promise<CheckResult[]> {

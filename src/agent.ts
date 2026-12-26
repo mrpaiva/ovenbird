@@ -13,7 +13,7 @@ import { findProgram } from './preflight.ts';
 import { type CaseProgram, type Proof, PROOF_DIR, proofProblems, REVIEW_DIR } from './proof.ts';
 import { type Briefing, writeContinue, writePrompt } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
-import { describeOldProof, describeProof, describeResults, failedOutputs } from './handoff.ts';
+import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
@@ -216,6 +216,7 @@ function brief(work: AgentWork, state: RunState, worker: Worker, step: string, t
   }
   if (worker === 'reviewer') return { diff: describeDiff(copy!, tree!), proof: describeProof(proof!.proof), results: describeResults(proof!) };
   // O que a prova mostrou no código antigo, quem planeja não precisa resolver.
+  const review = (lastWork?.result.data as { review?: ReviewResult } | undefined)?.review;
   const useful = lastWork !== undefined && lastWork.result.step !== proveStep(flow, 'old') ? lastWork : undefined;
   return {
     found: approved.found, protects: project.protected ?? [], decisions,
@@ -223,6 +224,7 @@ function brief(work: AgentWork, state: RunState, worker: Worker, step: string, t
     ...(useful === undefined ? {} : { lastWork: useful }),
     ...(proof === undefined ? {} : { proof: describeProof(proof.proof) }),
     ...(proof !== undefined && useful?.result.step === proveStep(flow, 'new') ? { outputs: failedOutputs(run, approved, project, proof) } : {}),
+    ...(review === undefined ? {} : { programs: findingPrograms(run, review.findings, state.confirmed) }),
     ...(worker === 'planner' && tree !== baseTree(copy!) ? { diff: describeDiff(copy!, tree!) } : {}),
   };
 }

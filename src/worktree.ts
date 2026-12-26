@@ -452,10 +452,10 @@ export function hasEntry(repository: string, commit: string, name: string): bool
   return git(['ls-tree', '-z', commit, '--', name], { cwd: repository }) !== '';
 }
 
-/** A árvore que `changes.patch` levaria agora: sem o que é proibido, que é desfeito. */
-export function freeze(copy: Copy): string {
-  clean(copy);
-  undoProtected(copy);
+/** A árvore que `changes.patch` levaria agora: sem o que é proibido, que é desfeito e dito a `announce`. */
+export function freeze(copy: Copy, announce: (undone: string[]) => void = () => {}): string {
+  clean(copy, announce);
+  undoProtected(copy, announce);
   return snapshot(copy);
 }
 

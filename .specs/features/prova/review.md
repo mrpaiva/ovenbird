@@ -1,0 +1,116 @@
+verified_sha: e2558c549ae636eede44f8fb8cae146ab29ceaae
+
+# Revisão da fatia Prova
+
+**Veredito: não aprovar ainda.** O caminho pedido funciona, e as seis respostas (Q1 a Q6) estão no código. Mas o achado 1 entrega uma regressão que um teste do projeto mostrou, o que quebra o critério 22 e uma linha de `Must never`. Os achados 2 e 3 derrubam o condutor. Os outros são pequenos.
+
+As sondas ficaram numa pasta temporária, fora do repositório, com o Claude de mentira. A suíte inteira e o `npm run sabotage` não foram rodados nesta revisão.
+
+## Findings
+
+### 1. Alta: com nome repetido, um teste do projeto que quebra ou some não aparece, e a execução entrega
+
+- **Critério:** 22; `Must never`, "um teste do projeto sumir, ou ser pulado, sem a pessoa saber".
+- **Onde:** `readJunit` e `compareReports`, em `src/junit.ts`. Os testes com o mesmo arquivo, grupo e nome viram uma entrada só, sem a quantidade.
+- **Sonda A, `dup breaks`:** `for (const [n, v] of [[10, 15], [99, 14], [250, 0]]) test('tabela', ...)`, com `node --test` de verdade. No código antigo, só a linha de 99 falha. O implementador conserta o caso do ticket e quebra `frete(250)`, que passa de 0 para 15.
+  - Voltou: `prove passed`, `delivered`, `testes: nenhum piorou; 1 já falhavam antes: tests/t.test.mjs > tabela`.
+  - Esperado: `failed`, porque há um teste falhando que não falhava antes.
+- **Sonda B, `dup some`:** dois testes `abaixo de 100 paga`; o implementador apaga um.
+  - Voltou: `prove passed`, `delivered`, `testes: nenhum piorou`.
+  - Esperado: `inconclusive`, porque um teste que passava sumiu.
+- `docs/criterios-prova.md` só avisa de outras ferramentas que repitam nomes. Aqui é o próprio Node, com testes em laço. Comparar quantos passaram, falharam e foram pulados por nome resolve os dois.
+
+### 2. Média: disco cheio durante um programa mata o condutor ou vira falha do código
+
+- **Critério:** 19 ("faltou disco": repetir o item uma vez e, se persistir, `environment`).
+- **Onde:** `openLog`, em `src/commands.ts`, usado em `tryProgram`; e o teste de `isFull`, em `src/prover.ts`.
+- **Sonda:** `runAnswer` direto, com a pasta da execução num disco de 8 MiB que o programa enche.
+  - Se ele imprime algo: `ENOSPC` sem tratamento no evento de saída (`commands.ts:164`), e o processo do Ovenbird morre. O `try` de `tryProgram` não alcança esse evento.
+  - Se não imprime: `{ state: 'silent' }`. O `observed` fica criado e vazio, e `isFull` só é olhado quando não há arquivo. No código novo isso é `failed` e volta ao planejador, que é pago.
+  - Esperado nos dois: `not_started`, que vira `environment`.
+
+### 3. Média: `check` aceita um fluxo com o revisor antes da prova, e o condutor morre nele sempre
+
+- **Critério:** 6 e 7 (o que falta aparece antes de gastar).
+- **Onde:** `checkProof`, em `src/flow.ts`; `prepareFolder` e `brief`, em `src/agent.ts`, que usam `proof!`.
+- **Sonda:** `c.test.mjs`, com `approved` levando a um passo `reviewer`, e ele ao testador.
+  - Voltou: `check` diz `válido`; depois de 4 pedidos mínimos pagos, `failed (interrupted): o condutor morreu`; `resume` dá o mesmo.
+  - Esperado: recusado no `check`, com o nome do passo.
+
+### 4. Média: o planejador recebe um comando que não existe para ele nem para o implementador
+
+- **Critério:** 34.
+- **Onde:** `findingLine`, em `src/findings.ts`; `prepareFolder` só monta `proof-<n>/`.
+- **Sonda:** `finding not visible`.
+  - Voltou: o planejador recebe `para ver: node .ovenbird/review/1.mjs`; `ls -R .ovenbird`, rodado pelo implementador, mostra só `case-1.mjs` e `case-2.mjs`.
+  - Esperado: o programa do achado disponível só para leitura, ou o texto sem `para ver`. O esperado e o observado chegam certos.
+
+### 5. Baixa: o conserto da pessoa num arquivo protegido some sem aviso
+
+- **Critério:** 28 ("o que ela fez é provado e entregue").
+- **Onde:** `freeze`, em `src/worktree.ts`, que chama `undoProtected` e ignora a lista do que desfez.
+- **Sonda:** `hand edit protected`: à espera em `ask_unproven`, `package.json` da cópia é editado à mão, e depois vêm `recheck` e `accept`.
+  - Voltou: `delivered`, sem `package.json` em `changes.patch` e sem nenhuma linha no `status`.
+  - Esperado: ao menos um aviso. A Agente já desfazia isso no fim; agora a spec promete que o conserto à mão vale.
+
+### 6. Baixa: caso que passou do prazo não mostra a última linha impressa
+
+- **Critério:** 26 (`falhou: <...|passou de <s> segundos>: <última linha do que imprimiu>`).
+- **Onde:** `Ran` com `timeout`, em `src/proof.ts`, não leva a última linha.
+- **Sonda:** `timeout tail`: o programa imprime `ultima linha` e trava. Voltou `- case-2: falhou: passou de 1 segundos`. Esperado: `...: ultima linha`.
+
+### 7. Baixa: um achado já consertado aparece com o motivo vazio
+
+- **Critério:** 35.
+- **Onde:** `judgeAgain`, em `src/findings.ts`, não preenche `reason`.
+- **Sonda:** `finding not visible`, com dois achados e só um consertado. Voltou `- observação: negativo; não bloqueia: `. Esperado: um motivo, como `o código novo responde o esperado`.
+
+### 8. Baixa: na aprovação da versão nova, o `status` compara a prova velha com o ticket novo
+
+- **Critério:** 26 e 31.
+- **Onde:** `toDetails`, em `src/report.ts`, usa os casos da versão que espera aprovação.
+- **Sonda:** `v2 pending`: o ticket muda o esperado de `0` para `7`, e a pessoa responde `change_ticket`.
+  - Voltou: `atenção: case-1: o ticket diz "devolve 7", e a prova espera 0; confira se é o mesmo`, ao lado de `Aprova o ticket e o roteiro?`.
+  - Esperado: a prova da versão 1 comparada com o ticket 1, ou omitida. Aprovar a descarta.
+
+### 9. Baixa: `/out` sem permissão vira problema da máquina
+
+- **Critério:** 14 e 18.
+- **Onde:** `readOut`, em `src/prover.ts`.
+- **Sonda:** `runAnswer` com um usuário comum; o programa grava `15` e faz `chmod 000 /out`.
+  - Voltou: `not_started`, com `EACCES`. Isso vira `environment`, que a pessoa pode aceitar.
+  - Esperado: `silent`, que no código novo é `failed`. Nada é entregue sozinho.
+
+## Notes
+
+- `check` aceita `reviewer` com `max_visits` e `exhausted` levando a `delivered`. Rodado: o defeito confirmado não é conferido de novo, e o `status` diz `entregue assim por você`, sem ninguém ter respondido. O fluxo do exemplo não tem isso.
+- Um achado chamado por `sh -c "node .ovenbird/review/a.mjs"` vira observação, porque `findingProblem` só olha cada argumento inteiro. `roles/reviewer.md` não avisa. Só lido.
+- Com dois passos `reviewer`, o `status` mostra só o primeiro. Só lido.
+- Um item com `junit` que já saía com erro, e agora sai com erro sem nenhum teste falhando, conta como `nenhum piorou`. É o que o critério 22 diz, mas esconde uma ferramenta que caiu no fim. Só lido.
+- Um commit só para S1 a S8 foge de "um commit por etapa da spec", do AGENTS.md. O commit diz por quê.
+- Conferido por sonda e certo: prova alterada enquanto o revisor respondia parou com `proof_altered`, e depois de restaurada entregou com uma chamada só e o mesmo gasto; a caixa não mostrou pasta nem descritor da máquina além dos previstos; `check` recusou `ask_work` levando a `delivered` e o testador levando a `ask_work`.
+- As mudanças feitas na spec durante a construção só acrescentam detalhe aos critérios 2, 7, 12, 28, 33 e 35.
+
+## Segundo revisor
+
+Outro agente, que não viu a revisão acima, atacou o mesmo commit por outro caminho. Resumo escrito por quem corrigiu, a partir do relatório dele. Nada crítico. Em cerca de 158 mil execuções simuladas, sobre 31 mil fluxos sorteados que o `check` aceitou, nenhuma entregou sem `passed` ou `accept`. Em 16 execuções com seis `kill -9` cada, nenhuma resposta foi paga duas vezes.
+
+- **Alta (critério 22):** com um teste já vermelho no projeto, a quebra de um teste do Node que tem outros dentro era entregue com "nenhum piorou": o relatório conta a falha no fim, e não a nomeia.
+- **Média (critério 22, `Must never`):** um teste que já falhava podia ser apagado sem a pessoa saber.
+- **Média (critérios 14, 17 a 19):** o código novo conseguia fazer a própria falha parecer problema da máquina, tirando a permissão de `/out` ou pondo um arquivo no lugar da pasta de um `readonly`.
+- **Média (critério 35):** um fluxo com `defect` ou `exhausted` do revisor levando a `delivered` entregava sozinho, com a frase `entregue assim por você`.
+- **Média (critérios 6 e 7):** o mesmo achado 3 acima.
+- **Baixas:** arquivo chamado `__proto__` prendia a execução; caminho longo demais perdia a resposta paga; etiqueta com um milhão de atributos matava o condutor; sem limite de quantidade de arquivos; relatório sem nenhum teste passava por proteção; achado consertado sem motivo; um só termo entre crases perdoava todos; caractere nulo no comando virava problema da máquina.
+
+## Correções
+
+Os achados dos dois foram corrigidos em `fix_pass_sha`, com testes em `tests/p10-review.test.ts`. Rodados contra o código revisado, 22 dos 23 falham; o da permissão de `/out` só falha como usuário comum, e foi visto passando assim depois da correção. O do disco cheio foi repetido num disco de 8 MiB: os três jeitos de enchê-lo viram `environment`.
+
+Das notas, também mudaram: um achado chamado por um shell agora conta, o `check` recusa `exhausted` do revisor levando a `delivered`, e uma ferramenta que sai com erro sem nenhum teste falhando pergunta à pessoa, quando antes o erro tinha explicação.
+
+Ficaram como estão:
+
+- Com dois passos `reviewer`, o `status` mostra só o primeiro.
+- Um commit só para as etapas S1 a S8: as regras, a caixa e o estado da prova são os mesmos para todas, e nenhum corte menor passava nos testes.
+- `/work` e `/out` não têm limite de disco durante o prazo de um programa. Disco cheio para a prova e chama a pessoa.
+- A falha de um gancho `after` de um grupo do Node não aparece no relatório dele. Se o projeto já tinha um teste vermelho, ela passa despercebida. Está nos limites do README.

@@ -210,8 +210,15 @@ export type Mounted = {
  * para fora, e o `bwrap`, que monta do lado de fora, o seguiria.
  */
 function isPlain(dir: string, file: string): boolean {
-  const parts = file.split('/');
-  return parts.every((_, i) => fs.lstatSync(path.join(dir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false })?.isSymbolicLink() !== true);
+  const parts = file.split('/').filter((part) => part !== '');
+  for (const i of parts.keys()) {
+    const stat = fs.lstatSync(path.join(dir, ...parts.slice(0, i + 1)), { throwIfNoEntry: false });
+    if (stat === undefined) return true;
+    if (stat.isSymbolicLink()) return false;
+    // Um arquivo no lugar de uma pasta: não há onde montar, e quem o pôs ali fica sem o que ia aparecer dentro dela.
+    if (i < parts.length - 1 && !stat.isDirectory()) return false;
+  }
+  return true;
 }
 
 function workArgs({ dir, locked, proof }: Mounted, boxDir: string, writable: boolean): string[] {

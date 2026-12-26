@@ -253,15 +253,25 @@ function checkProof(start: unknown, given: Fields): string[] {
     return reach(graph, from);
   };
   const implementers = named((step) => step.kind === 'agent' && step.role === 'implementer');
+  const reviewers = named((step) => step.kind === 'agent' && step.role === 'reviewer');
   if (typeof start === 'string') {
     const early = without(isReady, [start]);
     for (const name of [...implementers, after]) {
       if (early.has(name)) errors.push(`passo ${oneLine(name)}: é alcançado sem passar por ready nem ready_changed de ${oneLine(before)}`);
     }
-    if (without(isProven, [start]).has('delivered')) errors.push(`passo ${oneLine(start)}: chega a delivered sem passar por passed de ${oneLine(after)} nem por ${ACCEPT}`);
+    const unproven = without(isProven, [start]);
+    for (const name of reviewers) {
+      if (unproven.has(name)) errors.push(`passo ${oneLine(name)}: é alcançado sem passar por passed de ${oneLine(after)} nem por ${ACCEPT}, e não haveria o que revisar`);
+    }
+    if (unproven.has('delivered')) errors.push(`passo ${oneLine(start)}: chega a delivered sem passar por passed de ${oneLine(after)} nem por ${ACCEPT}`);
   }
   for (const name of implementers) {
     if (without(isProven, [name]).has('delivered')) errors.push(`passo ${oneLine(name)}: chega a delivered sem passar de novo por passed de ${oneLine(after)} nem por ${ACCEPT}`);
+  }
+  for (const name of reviewers) {
+    for (const verdict of ['defect', 'repeated', 'exhausted']) {
+      if (own(nextOf(name), verdict) === 'delivered') errors.push(`passo ${oneLine(name)}: next.${verdict} não pode levar a delivered: só a resposta de uma pessoa entrega com um defeito confirmado`);
+    }
   }
   if (asking === undefined) return errors;
   if (own(nextOf(asking), ACCEPT) === undefined) errors.push(`passo ${oneLine(asking)}: falta o destino de ${ACCEPT} em next`);

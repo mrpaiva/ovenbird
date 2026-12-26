@@ -3,8 +3,8 @@ import path from 'node:path';
 import { openLog } from './commands.ts';
 import { oneLine } from './errors.ts';
 import type { Project, ProjectCheck, Side } from './flow.ts';
-import { readJunit, type Report } from './junit.ts';
-import { aboutCase, type BaselineCheck, type CaseResult, type CheckRan, judgeCase, PROOF_DIR, type Proof, type Ran, screenResult } from './proof.ts';
+import { countOf, readJunit, type Report } from './junit.ts';
+import { aboutCase, type BaselineCheck, type CaseResult, type CheckRan, judgeCase, PROOF_DIR, type Proof, type Ran, screenResult, shorten } from './proof.ts';
 import { CHECK_EVERY_MS } from './runner.ts';
 import { commandBox, openBox, writeBoxFiles } from './sandbox.ts';
 import type { RunDir } from './store.ts';
@@ -15,6 +15,8 @@ import { discard, exportTree, type Store } from './worktree.ts';
 export const MAX_OBSERVED_BYTES = 64 * 1024;
 export const MAX_JUNIT_BYTES = 50 * 1024 * 1024;
 export const MAX_PROOF_BYTES = 10 * 1024 * 1024;
+/** O nome de cada um vai para o registro da execução. */
+export const MAX_PROOF_FILES = 1000;
 /** Com menos que isto livre depois de um programa que não respondeu, o que faltou foi disco. */
 const MIN_FREE_BYTES = 1024 * 1024;
 
@@ -37,7 +39,7 @@ type Program = {
 };
 type Shown =
   | { state: 'ended'; exit: number; answer?: Buffer; last: string }
-  | { state: 'timeout'; seconds: number }
+  | { state: 'timeout'; seconds: number; last: string }
   | { state: 'not_started'; last: string };
 
 /**
@@ -85,10 +87,11 @@ async function tryProgram({ run, project, store, seconds }: Bench, { command, tr
     if (cancelled) throw new Cancelled();
     const last = lastLine(logFile);
     if (!result.started) return { state: 'not_started', last: last || 'a caixa não abriu' };
-    if (late) return { state: 'timeout', seconds };
+    if (late) return { state: 'timeout', seconds, last };
     const given = answer === undefined ? undefined : readOut(path.join(run.out, answer.name), answer.limit);
     if (Buffer.isBuffer(given) && answer !== undefined) fs.writeFileSync(path.join(evidence, answer.name), given);
-    if (answer !== undefined && !Buffer.isBuffer(given) && isFull(run.dir)) return { state: 'not_started', last: 'faltou espaço em disco' };
+    const isMissing = answer !== undefined && (!Buffer.isBuffer(given) || given.length === 0);
+    if ((isMissing || result.code !== 0) && isFull(run.dir)) return { state: 'not_started', last: 'faltou espaço em disco' };
     return {
       state: 'ended', exit: result.code ?? 1,
       ...(Buffer.isBuffer(given) ? { answer: given, last } : { last: given ?? last }),
@@ -109,6 +112,16 @@ async function tryProgram({ run, project, store, seconds }: Bench, { command, tr
  */
 function readOut(file: string, limit: number): Buffer | string | undefined {
   const name = `/out/${path.basename(file)}`;
+  try {
+    // O programa pode ter tirado a permissão da pasta. Ele já rodou: o que ele deixou é a resposta dele, e não a máquina.
+    fs.chmodSync(path.dirname(file), 0o700);
+    return readAnswer(file, limit, name);
+  } catch (error) {
+    return `${name} não pôde ser lido: ${oneLine((error as Error).message)}`;
+  }
+}
+
+function readAnswer(file: string, limit: number, name: string): Buffer | string | undefined {
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
   if (stat === undefined) return undefined;
   if (!stat.isFile()) return `${name} não é um arquivo comum`;
@@ -206,11 +219,10 @@ export async function runBaseline(bench: Bench, tree: string, seq: number): Prom
     if (ran.state === 'timeout') return broken(`passou de ${ran.seconds} segundos`);
     const { exit, report, last } = ran;
     if (check.junit === true && report === undefined) return broken(`saiu com ${exit} e não gravou em /out/junit.xml um relatório que dê para ler`);
-    const outcomes = [...(report ?? [])];
     done.push({
       check: check.name, junit: check.junit === true, exit, last,
-      passed: outcomes.filter(([, outcome]) => outcome === 'passed').length,
-      known: outcomes.filter(([, outcome]) => outcome === 'failed').map(([id]) => id).sort(),
+      passed: report === undefined ? 0 : countOf(report, 'passed'),
+      known: [...(report ?? [])].filter(([, { failed }]) => failed > 0).map(([id]) => id).sort(),
     });
   }
   return done;
@@ -238,6 +250,9 @@ export function readBaseline(run: RunDir, { checks, seq }: Baseline): (Report | 
   return reports;
 }
 
+/** O Linux aceita 4096 bytes, e o nome do arquivo ainda vem depois. */
+const MAX_PATH = 3800;
+
 export type Kept = {
   /** A partir de `.ovenbird/`. */
   files: Record<string, string>;
@@ -250,14 +265,21 @@ export type Kept = {
  * guardado: ele poderia apontar para fora da caixa em que o agente estava.
  */
 export function keepFiles(desk: string, inside: string, target: string): Kept {
-  const kept: Kept = { files: {}, modes: {}, problems: [] };
+  // Sem protótipo: o agente escolhe os nomes, e um arquivo pode se chamar `__proto__`.
+  const kept: Kept = { files: Object.create(null), modes: Object.create(null), problems: [] };
   discard(target);
   fs.mkdirSync(target);
   const root = path.join(desk, PROOF_DIR);
   let bytes = 0;
   const dirs = [inside];
+  // O agente pode ter tirado a própria permissão.
+  for (const dir of [desk, root]) if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) fs.chmodSync(dir, 0o700);
   for (let dir = dirs.pop(); dir !== undefined; dir = dirs.pop()) {
     const full = path.join(root, dir);
+    if (Buffer.byteLength(path.join(root, dir)) > MAX_PATH || Buffer.byteLength(path.join(target, dir)) > MAX_PATH) {
+      kept.problems.push(`${shorten(dir, 100)} é um caminho longo demais`);
+      continue;
+    }
     // Nenhuma parte do caminho pode ser um link, nem a própria pasta da prova.
     const stat = [root, full].map((part) => fs.lstatSync(part, { throwIfNoEntry: false })).find((part) => part === undefined || !part.isDirectory());
     if (stat !== undefined) {
@@ -277,6 +299,7 @@ export function keepFiles(desk: string, inside: string, target: string): Kept {
         const file = path.join(root, name);
         const { size, mode } = fs.lstatSync(file);
         bytes += size;
+        if (Object.keys(kept.files).length >= MAX_PROOF_FILES) return { ...kept, problems: [...kept.problems, `são mais de ${MAX_PROOF_FILES} arquivos`] };
         if (bytes > MAX_PROOF_BYTES) return { ...kept, problems: [...kept.problems, 'os arquivos passam de 10 MiB'] };
         fs.chmodSync(file, mode | 0o600);
         const content = fs.readFileSync(file);

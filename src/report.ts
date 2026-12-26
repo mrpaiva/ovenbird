@@ -87,8 +87,10 @@ function toDetails(view: RunView): Details {
   const { run, flow, state } = view;
   const base = toRow(view);
   if (flow === undefined || state === undefined) return base;
-  const proof = hasProof(flow) ? toProofInfo(run, flow, state, ticketCases(run, state)) : undefined;
-  const reviewer = hasProof(flow) ? toReviewerInfo(flow, state) : undefined;
+  // Com uma versão nova do ticket à espera, a prova que há é a da versão anterior, e a aprovação começa outra.
+  const shows = hasProof(flow) && state.ticket?.approved === true;
+  const proof = shows ? toProofInfo(run, flow, state, ticketCases(run, state)) : undefined;
+  const reviewer = shows ? toReviewerInfo(flow, state) : undefined;
   const row = {
     ...base,
     ...(proof === undefined ? {} : { proof }),

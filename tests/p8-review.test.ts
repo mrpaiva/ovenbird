@@ -81,7 +81,8 @@ test('P33: cada achado roda nos dois códigos, e só o confirmado bloqueia', asy
     ['máquina', false, 'a máquina não conseguiu rodar o programa'],
   ]);
   const { prompt } = world.calls(id, 'planner')[1]!;
-  assert.match(prompt, /quebrou o nome \(src\/color\.ts:1\): esperado velho, veio novo; para ver: node \.ovenbird\/review\/1\.mjs/);
+  assert.match(prompt, /quebrou o nome \(src\/color\.ts:1\): esperado velho, veio novo\n/);
+  assert.match(prompt, /r1-1: node \.ovenbird\/review\/1\.mjs\n\n\.ovenbird\/review\/1\.mjs:\nimport fs/, 'o programa vai junto, porque a pasta dele não existe para quem conserta');
   assert.match(prompt, /agora cai [^\n]*esperado bom, não respondeu/);
   assert.doesNotMatch(prompt, /já existia|está certo|nunca responde|critério de mentira/);
 });
@@ -131,7 +132,7 @@ test('P33: um achado já confirmado que a máquina não consegue rodar de novo c
   assert.deepEqual([again.confirmed, again.why, again.observed], [true, 'not_started', undefined]);
   assert.match(judgeReview([again]).summary, /a máquina não conseguiu rodar de novo: bwrap: nada/);
   assert.equal(judgeAgain(given, { state: 'answered', observed: '0\n' }).confirmed, false);
-  assert.equal(judgeAgain(given, { state: 'timeout', seconds: 1 }).confirmed, true);
+  assert.equal(judgeAgain(given, { state: 'timeout', seconds: 1, last: '' }).confirmed, true);
 });
 
 test('P33: um link ou arquivos demais em .ovenbird/review não derrubam a revisão', async (t) => {

@@ -244,12 +244,14 @@ function checkRedo(id: string, flow: Flow, { proof, lastWork }: RunState, { next
 function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonStep): { unproven: string[]; unproven_checks?: string[] } {
   const now = state.proof!.now!;
   let tree: string;
+  const undone: string[] = [];
   try {
-    tree = onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run))));
+    tree = onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run)), (names) => undone.push(...names)));
   } catch (error) {
     if (!(error instanceof BrokenCopy)) throw error;
     throw new Refused(`não consegui conferir a cópia de trabalho: ${error.message}`);
   }
+  if (undone.length > 0) throw new Refused(`isto não pode mudar nesta execução, e foi desfeito na cópia: ${undone.map(oneLine).join(', ')}`, 'confira, e responda de novo');
   if (tree !== now.tree) {
     const again = Object.keys(next).find((verdict) => next[verdict] === proveStep(flow, 'new'));
     throw new Refused(

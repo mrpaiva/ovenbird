@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import type { Finding, Kept } from './findings.ts';
 import type { Project } from './flow.ts';
 import { brokenText, type CaseResult, caseLine, checkLines, type Proof, shorten } from './proof.ts';
 import { evidenceName, readTail } from './prover.ts';
@@ -8,6 +10,8 @@ import type { Ticket } from './ticket.ts';
 
 /** O que um agente recebe do fim da saída de um programa, em caracteres. */
 const MAX_TAIL = 2000;
+/** Quanto do programa de um defeito ele recebe. */
+const MAX_PROGRAM = 8000;
 
 /** O comando e o esperado de cada caso, para quem planeja, implementa ou revisa poder rodá-lo. */
 export function describeProof({ cases }: Proof): string {
@@ -51,6 +55,17 @@ export function failedOutputs(run: RunDir, ticket: Ticket, project: Project, { n
     parts.push(...tail(check, logOf(run, now.evidence, evidenceName('check', checks.findIndex(({ name }) => name === check), check))));
   }
   return parts.join('\n\n');
+}
+
+/** O programa de cada defeito confirmado: a pasta em que ele estava não existe para quem conserta. */
+export function findingPrograms(run: RunDir, findings: readonly Finding[], confirmed: readonly Kept[]): string {
+  return findings.filter((finding) => finding.confirmed).flatMap(({ id }) => {
+    const { finding, number } = confirmed.find((kept) => kept.finding.id === id)!;
+    const dir = run.findings(number);
+    return [`${id}: ${finding.command.join(' ')}`, ...fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()
+      .filter((name) => finding.command.some((arg) => arg.includes(`.ovenbird/${name}`)) && fs.statSync(path.join(dir, name)).isFile())
+      .map((name) => `.ovenbird/${name}:\n${[...fs.readFileSync(path.join(dir, name), 'utf8')].slice(0, MAX_PROGRAM).join('')}`)];
+  }).join('\n\n');
 }
 
 function caseLog(run: RunDir, evidence: string | undefined, { cases }: Ticket, id: string): string {

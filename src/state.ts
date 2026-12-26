@@ -110,6 +110,8 @@ export type RunState = {
   reviews: number;
   /** Os testes do projeto no código de partida. `seq` dá nome à evidência. */
   baseline?: { checks: BaselineCheck[]; seq: number };
+  /** O código que a última revisão viu. */
+  reviewed?: string;
   /** Os defeitos que o Ovenbird já confirmou nesta versão do ticket. Todos são rodados de novo a cada volta à revisão. */
   confirmed: Kept[];
   /** Do que foi decidido desde a aprovação, e as tentativas feitas. */
@@ -389,6 +391,7 @@ function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: R
     state.proof = { proof, late: state.attempts.length > 0, flaky: [] };
   }
   if (role === 'reviewer' && verdict !== 'skipped') {
+    state.reviewed = state.tree!;
     const { number, findings } = (data as { review: ReviewResult }).review;
     if (number === undefined) return;
     state.reviews = number;

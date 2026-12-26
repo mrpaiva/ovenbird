@@ -35,9 +35,12 @@ export function findingProblem({ text, criterion, command, expected }: GivenFind
   if (text.trim() === '') return 'o achado não diz o que está errado';
   if (criterion !== undefined && !criteria.includes(criterion)) return `o critério ${shorten(criterion, 50)} não existe no ticket`;
   if (normalize(expected).trim() === '') return 'o achado não diz o que devia aparecer';
+  if (command.some((arg) => arg.includes('\0'))) return 'o comando dele tem um caractere nulo';
   const own = command.some((arg) => {
     const file = path.posix.relative('/work', path.posix.resolve('/work', arg));
-    return file.startsWith(`${REVIEW_DIR}/`) && Object.hasOwn(files, file.slice('.ovenbird/'.length));
+    if (file.startsWith(`${REVIEW_DIR}/`) && Object.hasOwn(files, file.slice('.ovenbird/'.length))) return true;
+    // Chamado por um shell: `sh -c 'node .ovenbird/review/a.mjs'`.
+    return Object.keys(files).some((name) => arg.includes(`.ovenbird/${name}`));
   });
   return own ? undefined : `nenhum programa dele está em ${REVIEW_DIR}/`;
 }
@@ -62,7 +65,8 @@ export function judgeFinding(given: GivenFinding, id: string, now: Ran, before: 
 /** Um achado já confirmado, rodado de novo. Se a máquina não conseguiu, ele continua valendo: ninguém viu o conserto. */
 export function judgeAgain(finding: Finding, now: Ran): Finding {
   const { observed: _, why: __, detail: ___, ...rest } = finding;
-  return { ...rest, confirmed: !(now.state === 'answered' && answers(now, finding.expected)), ...describeRan(now) };
+  const fixed = answers(now, finding.expected);
+  return { ...rest, confirmed: !fixed, ...(fixed ? { reason: 'foi consertado: o código novo responde o esperado' } : {}), ...describeRan(now) };
 }
 
 function answers(ran: Ran, expected: string): boolean {
@@ -84,9 +88,9 @@ export function judgeReview(findings: readonly Finding[]): { verdict: 'clean' | 
 }
 
 /** Um defeito confirmado, para o planejador. */
-function findingLine({ text, at, criterion, expected, command, ...seen }: Finding): string {
+function findingLine({ id, text, at, criterion, expected, ...seen }: Finding): string {
   const where = at.trim() === '' ? '' : ` (${shorten(at, 200)})`;
-  return `${shorten(text)}${where}: esperado ${shorten(expected)}, ${seenText(seen)}${criterion === undefined ? '' : `; critério ${criterion}`}; para ver: ${shorten(command.join(' '), 300)}`;
+  return `${id}: ${shorten(text)}${where}: esperado ${shorten(expected)}, ${seenText(seen)}${criterion === undefined ? '' : `; critério ${criterion}`}`;
 }
 
 function seenText({ observed, why, detail = '' }: Pick<Finding, 'observed' | 'why' | 'detail'>): string {

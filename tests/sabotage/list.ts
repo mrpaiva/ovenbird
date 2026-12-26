@@ -15,7 +15,7 @@ export type Sabotage = {
 
 /**
  * As alterações descritas no `review.md` da Fluxo e no da Ticket. Uma correção é sabotada desfazendo o que ela fez.
- * As da Prova têm o número da linha de `Must never` da spec, na ordem: `prova-3` tira a proteção da terceira.
+ * As da Prova têm o número da linha de `Must never` da spec, na ordem: `prova-3` tira a proteção da terceira. As que têm `r` desfazem uma correção da revisão dela.
  * Duas ficaram de fora, porque nenhum teste cai com elas:
  * - o defeito 3 da Fluxo, a cópia lenta: mesmo com a correção desfeita, os 3 mil arquivos do teste cabem em meio segundo;
  * - o `-I` do `git grep`: a revisão da Ticket já diz que tirá-lo não muda o resultado do teste.
@@ -347,5 +347,23 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'a revisão que já estava no disco é paga de novo',
     edits: [{ file: 'src/agent.ts', find: "if (state.unread && answered.kind === 'verdict') {", put: "if (state.unread && worker !== 'reviewer' && answered.kind === 'verdict') {" }],
     test: { file: 'tests/p6-accept.test.ts', name: 'P29: morto com a resposta do reviewer já no disco, resume a usa sem chamar o modelo' },
+  },
+  {
+    id: 'prova-r1',
+    breaks: 'dois testes com o mesmo nome contam como um só',
+    edits: [{ file: 'src/junit.ts', find: 'tally[outcome] += times;', put: 'tally[outcome] = times;' }],
+    test: { file: 'tests/p10-review.test.ts', name: 'P22: vários com o mesmo nome, outro quebra onde já falhava um: failed' },
+  },
+  {
+    id: 'prova-r2',
+    breaks: 'a falha que o relatório do Node conta e não nomeia é ignorada',
+    edits: [{ file: 'src/junit.ts', find: 'if (unnamed > 0) count(', put: 'if (unnamed > 999) count(' }],
+    test: { file: 'tests/p10-review.test.ts', name: 'P22: um teste que tem outros dentro quebra, e já havia um vermelho: failed' },
+  },
+  {
+    id: 'prova-r3',
+    breaks: 'um defeito confirmado é entregue sem ninguém responder',
+    edits: [{ file: 'src/flow.ts', find: "if (own(nextOf(name), verdict) === 'delivered')", put: "if (own(nextOf(name), verdict) === 'nunca')" }],
+    test: { file: 'tests/p10-review.test.ts', name: 'P6: um revisor antes da prova, ou que entrega sozinho com um defeito, é recusado' },
   },
 ];

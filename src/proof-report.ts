@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Finding, Guard, ReviewResult } from './findings.ts';
 import { oneLine } from './errors.ts';
-import { type Flow, ticketChanges } from './flow.ts';
+import { type Flow, own, ticketChanges } from './flow.ts';
 import {
   alreadyPassed, brokenText, type CaseResult, type CheckResult, matchesTicket, normalize, shorten, silenceText, someNames, untestedText,
 } from './proof.ts';
@@ -39,6 +39,8 @@ export type ReviewerInfo = {
   guards: Guard[];
   /** A pessoa entregou com o defeito à vista. */
   delivered_anyway?: true;
+  /** O código mudou depois dela, e ninguém o reviu de novo. */
+  outdated?: true;
 };
 
 /** O que a prova mostrou até aqui. Nada, se não há o que dizer. */
@@ -102,7 +104,9 @@ function readNotices({ proof: current, baseline }: RunState, ticket: readonly Ca
     if (!defect && current.old !== undefined && alreadyPassed(current.old.cases)) notices.push('todos os casos já passavam antes da mudança; a prova não mostra que ela fez diferença');
     if (current.flaky.length > 0) notices.push(`este mesmo código falhou na prova anterior: ${current.flaky.map(oneLine).join(', ')}`);
   }
-  for (const { check, junit, exit, last } of baseline?.checks ?? []) {
+  if (current?.now?.undone !== undefined) notices.push(`isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: ${current.now.undone.map(oneLine).join(', ')}`);
+  for (const { check, junit, exit, last, passed, known } of baseline?.checks ?? []) {
+    if (junit && passed + known.length === 0) notices.push(`${oneLine(check)} não rodou nenhum teste no código antigo, e não vai mostrar se algo piorou`);
     if (junit || exit === 0) continue;
     notices.push(`${oneLine(check)} já sai com ${exit} no código antigo, e não vai mostrar se algo piorou: ${shorten(last, MAX_VALUE) || 'não imprimiu nada'}`);
   }
@@ -166,7 +170,7 @@ function beforeText(before: CaseResult | undefined): string {
 
 const EXIT_ONLY = '; só o código de saída foi comparado, então teste apagado ou pulado não aparece';
 
-function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, known, accepted }: ShownCheck): string[] {
+function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, known, dropped, accepted }: ShownCheck): string[] {
   const end = accepted ? ACCEPTED : '';
   if (outcome === 'environment') return [`a máquina não conseguiu rodar: ${shorten(detail, MAX_VALUE)}${end}`];
   if (why === 'timeout') return [`passou de ${detail} segundos`];
@@ -178,7 +182,9 @@ function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, kn
     ...newError,
     ...(worse.length === 0 ? [] : [`pioraram ${worse.length}: ${someNames(worse, MAX_NAMES)}`]),
     ...(missing.length === 0 ? [] : [`sumiram ou foram pulados ${missing.length}: ${someNames(missing, MAX_NAMES)}${end}`]),
+    ...(why === 'unexplained' ? [`saiu com ${exit} sem nenhum teste falhando, e não dá para saber se piorou${end}`] : []),
     ...(outcome === 'passed' ? [`nenhum piorou${older}`] : []),
+    ...(dropped.length === 0 ? [] : [`${dropped.length} que já falhavam sumiram ou foram pulados: ${someNames(dropped, MAX_NAMES)}`]),
   ];
 }
 
@@ -192,15 +198,17 @@ export function toReviewerInfo(flow: Flow, state: RunState): ReviewerInfo | unde
   if (result.verdict === 'skipped') return { state: 'skipped', findings: [], notes: [], guards: [] };
   const { findings, notes, guards } = (result.data as { review: ReviewResult }).review;
   const open = result.verdict === 'defect';
-  return { state: open ? 'defect' : 'clean', findings, notes, guards, ...(open && state.status === 'delivered' ? { delivered_anyway: true as const } : {}) };
+  const byPerson = state.previous !== null && own(flow.steps, state.previous.step)?.kind === 'person';
+  const now = state.proof?.now?.tree;
+  return { state: open ? 'defect' : 'clean', findings, notes, guards, ...(open && byPerson && state.status === 'delivered' ? { delivered_anyway: true as const } : {}), ...(now !== undefined && now !== state.reviewed ? { outdated: true as const } : {}) };
 }
 
-export function reviewerLines({ state, findings, notes, guards, delivered_anyway: anyway }: ReviewerInfo): string[] {
+export function reviewerLines({ state, findings, notes, guards, delivered_anyway: anyway, outdated }: ReviewerInfo): string[] {
   if (state === 'skipped') return ['revisão: desligada no projeto'];
   const confirmed = findings.filter((finding) => finding.confirmed);
   const count = confirmed.length;
   return [
-    `revisão: ${count === 0 ? 'nenhum defeito confirmado' : `${count} ${count === 1 ? 'defeito confirmado' : 'defeitos confirmados'}`}`,
+    `revisão: ${count === 0 ? 'nenhum defeito confirmado' : `${count} ${count === 1 ? 'defeito confirmado' : 'defeitos confirmados'}`}${outdated ? ', num código que mudou depois' : ''}`,
     ...confirmed.map(({ id, text, at, expected, observed = '', why, detail = '' }) => {
       const seen = why === 'silent' ? 'não respondeu' : why === 'not_started' ? `a máquina não conseguiu rodar de novo: ${shorten(detail, MAX_VALUE)}` : `veio ${value(observed)}`;
       return `- ${id}: ${shorten(text, 500)}${at.trim() === '' ? '' : ` (${shorten(at, MAX_VALUE)})`}: esperado ${value(expected)}, ${seen}${anyway ? '; entregue assim por você' : ''}`;
