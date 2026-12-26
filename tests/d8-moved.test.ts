@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { checkFlow } from '../src/flow.ts';
 import { finished } from './agents.ts';
-import { BRANCH, deliverySteps, DeliveryWorld, movingSteps } from './deliveries.ts';
+import { BRANCH, deliverySteps, DeliveryWorld, movingSteps, promise, promised } from './deliveries.ts';
 import { assertState, done, FIXED, proof, read, review, SOURCE, STRAIGHT, write } from './proofs.ts';
+import { caseText } from './tickets.ts';
 import { flow, person } from './world.ts';
 
 const DELIVER = movingSteps().deliver as { next: Record<string, string> };
@@ -143,6 +144,60 @@ test('D33: se a base para depois de duas provas refeitas, a entrega sai sem perg
   assertState(world.status(id), 'delivered');
   assert.deepEqual(world.verdicts(id), [...REVIEWED, ...AGAIN, ...AGAIN, 'deliver done']);
   assert.equal(world.git('rev-parse', `${BRANCH(id)}^`), world.git('rev-parse', 'main'));
+});
+
+test('D33: a branch que sumiu não tem onde provar de novo: a entrega sai na base provada, com o aviso', async (t) => {
+  const world = new DeliveryWorld(t, { steps: movingSteps() });
+  const id = world.run();
+  await world.settled(id);
+  world.git('branch', '-m', 'main', 'outra');
+  world.approve(id);
+  assertState(await world.settled(id), 'delivered');
+  assert.deepEqual(world.verdicts(id), [...STRAIGHT, 'deliver done']);
+  assert.ok(world.lines(id).includes('atenção: a main, de onde a execução partiu, não existe mais'));
+});
+
+test('D33: se o git não sabe juntar as duas, a pessoa decide; se o código muda depois da resposta, ela é chamada de novo', async (t) => {
+  const world = new DeliveryWorld(t, { steps: movingSteps() });
+  const id = world.run();
+  await world.settled(id);
+  world.advance({ 'andou.txt': '1\n' });
+  world.trap('merge-tree', 'before', 'exit 129');
+  world.approve(id);
+  const status = await world.settled(id);
+  assertState(status, 'waiting', undefined, 'ask_base');
+  assert.equal(status.previous.summary, 'não deu para conferir se a mudança entra em main');
+
+  fs.appendFileSync(world.runPath(id, 'worktree-1/src/total.mjs'), '// depois\n');
+  world.advance({ 'src/total.mjs': SOURCE.replace('> 100', '> 99') });
+  assertState(await world.answer(id, 'as_is'), 'failed', 'changed_after_proof', 'prove');
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'waiting', undefined, 'ask_base');
+  assert.equal(world.verdicts(id).at(-1), 'deliver conflict');
+  assertState(await world.answer(id, 'as_is'), 'delivered');
+  assert.equal(world.git('show', `${BRANCH(id)}:src/total.mjs`), `${FIXED}// depois\n`);
+});
+
+test('D30: na base nova, o que foi aceito sem prova é perguntado de novo, e um caso que passou a falhar volta ao planejador', async (t) => {
+  const text = promised({ cases: [
+    caseText('case-1', { old_code: 'fails', level: 'api', action: 'chamar `frete(100)`', expected: 'devolve `0`' }), caseText('case-2', { criterion: '2', level: 'screen', action: 'abrir o carrinho', expected: 'mostra `15`' }),
+  ].join('\n'), delivery: promise() });
+  // O frete passa a vir de outro arquivo, que a base muda sem conflito.
+  const priced = (test: string): string => `import { GRATIS } from './gratis.mjs';\n\n\n\nexport const frete = (total) => (total ${test} 100 ? GRATIS : 15);\n`;
+  const world = new DeliveryWorld(t, {
+    steps: movingSteps(), files: { 'src/total.mjs': priced('>'), 'src/gratis.mjs': 'export const GRATIS = 0;\n' },
+    script: { tester: [proof({ 'case-2': undefined as unknown as string })], planner: ['plan();', 'plan();'], implementer: [done(priced('>=')), done(priced('>=').replace('GRATIS :', '0 :'))] },
+  }, text);
+  const id = await world.approved();
+  assertState(await world.settled(id), 'waiting', undefined, 'ask_unproven');
+  world.advance({ 'andou.txt': '1\n' });
+  assertState(await world.answer(id, 'accept'), 'waiting', undefined, 'ask_unproven');
+  assert.deepEqual(world.verdicts(id).slice(-3), ['deliver base_changed', 'prove_old ready_changed', 'prove inconclusive']);
+  world.advance({ 'src/gratis.mjs': 'export const GRATIS = 1;\n' });
+  assertState(await world.answer(id, 'accept'), 'waiting', undefined, 'ask_unproven');
+  const last = world.verdicts(id);
+  assert.deepEqual(last.slice(last.lastIndexOf('deliver base_changed')), ['deliver base_changed', 'prove_old ready_changed', 'prove failed', 'plan planned', 'implement done', 'prove inconclusive']);
+  assertState(await world.answer(id, 'accept'), 'delivered');
 });
 
 /** Aprova e faz a base andar tantas vezes, sempre com o revisor trabalhando. */

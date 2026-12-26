@@ -197,7 +197,7 @@ A pessoa volta e encontra a branch pronta no repositório dela.
 7. IF falta algo para entregar THEN `ovenbird run` SHALL sair com 1 antes de criar a execução, com uma linha por problema
    - sem nome ou email no git → `não sei em nome de quem gravar o commit em <repositório>; diga com: git -C <repositório> config user.name "<seu nome>"`, e o mesmo com `user.email`
    - há uma branch chamada `ovenbird` → `já existe uma branch chamada ovenbird em <repositório>, e o git não aceita outra que comece por ovenbird/; troque o nome dela`
-   - algum `.gitattributes` do commit de partida, em qualquer pasta, ou o `.git/info/attributes` do repositório usa `filter`, como o do Git LFS → não impede o `run`, que avisa no stderr `aviso: este projeto usa filtro do git (<nomes>); se a mudança criar ou alterar um arquivo assim, a entrega para sem criar a branch, e ovenbird cancel grava a mudança em changes.patch; se o ticket precisa disso, use um fluxo sem deliver`
+   - algum `.gitattributes` do commit de partida, em qualquer pasta, ou o `.git/info/attributes` do repositório usa `filter`, como o do Git LFS → não impede o `run`, que avisa no stderr, assim como o `check`, `aviso: este projeto usa filtro do git (<nomes>); se a mudança criar ou alterar um arquivo assim, a entrega para sem criar a branch, e ovenbird cancel grava a mudança em changes.patch; se o ticket precisa disso, use um fluxo sem deliver`
 
 ### S2: O ticket diz o que vai mudar (P1)
 
@@ -400,7 +400,8 @@ O que chega à pessoa foi provado no código que ela tem hoje.
 32. IF o condutor morreu enquanto a mudança ia para a base nova THEN `ovenbird resume` SHALL terminar a mudança de base, sem perder o trabalho do implementador e sem entregar algo que a base nova ainda não provou
 33. IF há conflito, ou a base andou pela terceira vez na mesma versão do ticket, THEN the system SHALL perguntar à pessoa, sem provar de novo, e `as_is` SHALL entregar na última base provada, com o aviso do critério 15
     - a base voltou a ficar parada depois de duas provas refeitas → entrega sem perguntar
-    - `passo anterior:` diz `a mudança dá conflito com <branch> em <até 5 arquivos>`, ou `a <branch> andou de novo depois de duas provas refeitas`; as tentativas e a pergunta sobre a premissa do ticket não aparecem, porque não é um limite do trabalho
+    - a branch de partida não existe mais → não há onde provar: entrega na base provada, com o aviso do critério 15
+    - `passo anterior:` diz `a mudança dá conflito com <branch> em <até 5 arquivos>`, `a <branch> andou de novo depois de duas provas refeitas`, ou `não deu para conferir se a mudança entra em <branch>`, quando o git não sabe juntar as duas; as tentativas e a pergunta sobre a premissa do ticket não aparecem, porque não é um limite do trabalho
     - o código muda depois do `as_is` → a escolha cai
 
 ## Contradictions found

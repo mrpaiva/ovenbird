@@ -16,6 +16,7 @@ export type Sabotage = {
 /**
  * As alterações descritas no `review.md` da Fluxo e no da Ticket. Uma correção é sabotada desfazendo o que ela fez.
  * As da Prova têm o número da linha de `Must never` da spec, na ordem: `prova-3` tira a proteção da terceira. As que têm `r` desfazem uma correção da revisão dela.
+ * As da Entrega seguem a mesma ordem, na spec dela.
  * Duas ficaram de fora, porque nenhum teste cai com elas:
  * - o defeito 3 da Fluxo, a cópia lenta: mesmo com a correção desfeita, os 3 mil arquivos do teste cabem em meio segundo;
  * - o `-I` do `git grep`: a revisão da Ticket já diz que tirá-lo não muda o resultado do teste.
@@ -371,5 +372,119 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'um teste consertado esconde outro que quebrou, se os dois têm o mesmo nome',
     edits: [{ file: 'src/junit.ts', find: "unclear: !worse && (became('passed', 'failed') || became('skipped', 'failed'))", put: 'unclear: false' }],
     test: { file: 'tests/p10-review.test.ts', name: 'P22: um conserta e outro quebra, em um laço com o mesmo nome: a pessoa é que diz' },
+  },
+  {
+    id: 'entrega-1',
+    breaks: 'a cópia que mudou depois da prova é entregue',
+    edits: [{ file: 'src/delivering.ts', find: '  if (tree !== state.proof?.now?.tree) {', put: "  if (tree === '') {" }],
+    test: { file: 'tests/d1-branch.test.ts', name: 'D3: a cópia que mudou depois da prova não vira branch, e resume volta à prova' },
+  },
+  {
+    id: 'entrega-2',
+    breaks: 'uma branch que já tem o nome da entrega é levada para outro commit',
+    edits: [{ file: 'src/delivering.ts', find: 'ready === undefined && isTaken(repository, branch)', put: 'n < 0' }, { file: 'src/branch.ts', find: ", commit, '0'.repeat(commit.length)], {", put: ', commit], {' }],
+    test: { file: 'tests/d1-branch.test.ts', name: 'D5: um nome ocupado ganha o primeiro número livre, e a branch que existia não muda' },
+  },
+  {
+    id: 'entrega-3a',
+    breaks: 'o envio vai a todos os endereços que o remoto tem',
+    edits: [{ file: 'src/publishing.ts', find: "'--no-recurse-submodules', url,", put: "'--no-recurse-submodules', 'origin'," }],
+    test: { file: 'tests/d7-publish.test.ts', name: 'D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá, e o PR abre com o texto' },
+  },
+  {
+    id: 'entrega-3b',
+    breaks: 'uma etiqueta da pessoa vai junto no envio',
+    edits: [{ file: 'src/publishing.ts', find: "['push', '--no-follow-tags', ", put: "['push', " }],
+    test: { file: 'tests/d7-publish.test.ts', name: 'D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá, e o PR abre com o texto' },
+  },
+  {
+    id: 'entrega-4a',
+    breaks: 'a entrega não diz que ninguém revisou',
+    edits: [{ file: 'src/delivery.ts', find: "  if (unreviewed !== undefined) items.push(`ninguém revisou esta mudança: ${unreviewed}`);\n", put: '' }],
+    test: { file: 'tests/d3-text.test.ts', name: 'D11: nenhuma revisão não é Nada' },
+  },
+  {
+    id: 'entrega-4b',
+    breaks: 'um defeito confirmado que a pessoa mandou entregar some do texto',
+    edits: [{ file: 'src/delivery.ts', find: "  if (reviewer?.state === 'defect') {", put: "  if (reviewer?.state === 'defect' && cases.length < 0) {" }],
+    test: { file: 'tests/d3-text.test.ts', name: 'D11: um defeito que a pessoa mandou entregar e um caso aceito sem prova aparecem no texto e no status' },
+  },
+  {
+    id: 'entrega-5',
+    breaks: 'o texto não diz que o começo vem do ticket, e não da prova',
+    edits: [{ file: 'src/delivery.ts', find: "[promise.changes, '', 'Texto do ticket, aprovado antes do código. O que foi provado são os casos, mais abaixo.']", put: '[promise.changes]' }],
+    test: { file: 'tests/d3-text.test.ts', name: 'D10: o texto inteiro, quando nada ficou de fora' },
+  },
+  {
+    id: 'entrega-6a',
+    breaks: 'os ganchos da pessoa rodam quando a branch nasce',
+    edits: [{ file: 'src/worktree.ts', find: "  'core.hooksPath': '/dev/null',\n", put: '' }],
+    test: { file: 'tests/d1-branch.test.ts', name: 'D6: nenhum programa da pessoa roda, e o commit sai com a identidade dela naquele repositório' },
+  },
+  {
+    id: 'entrega-6b',
+    breaks: 'procurar conflito roda o programa de juntar arquivos da pessoa',
+    edits: [{ file: 'src/worktree.ts', find: "    if (name.startsWith('merge.')) config[name] = 'false';", put: "    if (name.startsWith('merge.')) continue;" }],
+    test: { file: 'tests/d4-notices.test.ts', name: 'D6, D15: procurar conflito não roda programa nenhum, e segue os atributos da base, e não os da mudança' },
+  },
+  {
+    id: 'entrega-7',
+    breaks: 'um arquivo que o projeto cifra vai cru para o commit',
+    edits: [{ file: 'src/delivering.ts', find: 'if (filtered !== undefined) throw', put: 'if (filtered === null) throw' }],
+    test: { file: 'tests/d5-crash.test.ts', name: 'D19: um arquivo com filtro não vira commit, e a mudança provada não se perde' },
+  },
+  {
+    id: 'entrega-8a',
+    breaks: 'uma branch que já está no GitHub é sobrescrita',
+    edits: [{ file: 'src/publishing.ts', find: 'if (sent !== undefined && sent !== delivery.commit) {', put: "if (sent === '') {" }, { file: 'src/publishing.ts', find: 'if (sent === undefined) send(', put: 'if (sent !== delivery.commit) send(' }, { file: 'src/publishing.ts', find: '`${commit}:refs/heads/${branch}`', put: '`+${commit}:refs/heads/${branch}`' }],
+    test: { file: 'tests/d7-publish.test.ts', name: 'D26, D27: cada coisa que impede o PR é dita, sai com 1 e não envia nada' },
+  },
+  {
+    id: 'entrega-8b',
+    breaks: 'repetir o publish abre outro PR',
+    edits: [{ file: 'src/publishing.ts', find: '  if (open !== undefined) return {', put: "  if (open?.url === '') return {" }],
+    test: { file: 'tests/d7-publish.test.ts', name: 'D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá, e o PR abre com o texto' },
+  },
+  {
+    id: 'entrega-9',
+    breaks: 'o que um agente disse chama gente e fecha issue no GitHub',
+    edits: [{ file: 'src/delivery.ts', find: "  return `${'`'.repeat(longest + 1)}${pad}${line}${pad}${'`'.repeat(longest + 1)}`;", put: '  return `${pad}${line}${pad}`.slice(0, longest + 1e6);' }],
+    test: { file: 'tests/d3-text.test.ts', name: 'D13: o que veio de fora vira código numa linha, e não sai dele' },
+  },
+  {
+    id: 'entrega-10',
+    breaks: 'o texto leva as pastas da máquina da pessoa',
+    edits: [{ file: 'src/delivery.ts', find: 'text.replace(pathPattern(dir), () => name)', put: "(dir === name ? '' : text)" }],
+    test: { file: 'tests/d3-text.test.ts', name: 'D13: as pastas da máquina viram nomes antes de qualquer corte, menos no que a pessoa escreveu' },
+  },
+  {
+    id: 'entrega-11',
+    breaks: 'a branch nasce antes de os eventos dizerem o nome dela',
+    edits: [{ file: 'src/delivering.ts', find: "  journal.append({ type: 'branching', step, branch, commit, base });\n  createBranch(copy, repository, branch, commit, base);", put: "  createBranch(copy, repository, branch, commit, base);\n  journal.append({ type: 'branching', step, branch, commit, base });" }],
+    test: { file: 'tests/d5-crash.test.ts', name: 'D18, D20: morto com a branch criada, e o passo aberto, resume termina com uma branch só' },
+  },
+  {
+    id: 'entrega-12a',
+    breaks: 'a entrega não diz que a base andou depois da prova',
+    edits: [{ file: 'src/delivery.ts', find: '  if (moved === undefined || from === undefined) return undefined;', put: '  if (moved !== undefined || from === undefined) return undefined;\n  if (moved === undefined) return undefined;' }],
+    test: { file: 'tests/d4-notices.test.ts', name: 'D14, D15, D16: com a main adiante, a entrega sai na base provada e avisa no texto e no status' },
+  },
+  {
+    id: 'entrega-12b',
+    breaks: 'a mudança vai para a base nova sem os testes do projeto rodarem nela',
+    edits: [{ file: 'src/state.ts', find: '  state.moves++;\n  delete state.baseline;', put: '  state.moves++;' }],
+    test: { file: 'tests/d8-moved.test.ts', name: 'D30, D31: a mudança vai para a base nova, tudo é provado de novo nela, e nenhum outro agente é chamado' },
+  },
+  {
+    id: 'entrega-13',
+    breaks: 'um arquivo que mexe em login passa por comum',
+    edits: [{ file: 'src/delivery.ts', find: "      ...(words.some((word) => ACCESS.has(word)) ? ['login ou permissão'] : []),\n", put: '      ...(words.length < 0 ? [ACCESS.size.toString()] : []),\n' }],
+    test: { file: 'tests/d4-notices.test.ts', name: 'D16: login ou permissão: marca pelo caminho, e não marca o que só parece' },
+  },
+  {
+    id: 'entrega-14',
+    breaks: 'a prova é refeita enquanto a base andar',
+    edits: [{ file: 'src/delivering.ts', find: 'if (state.moves >= MAX_MOVES)', put: 'if (state.moves >= MAX_MOVES * 100)' }],
+    test: { file: 'tests/d8-moved.test.ts', name: 'D33: a base que anda pela terceira vez chama a pessoa, sem provar de novo' },
   },
 ];
