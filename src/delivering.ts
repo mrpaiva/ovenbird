@@ -3,6 +3,7 @@ import os from 'node:os';
 import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, tipOf } from './branch.ts';
 import { branchName, commitMessage, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, readAttention, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
+import { oneLine, shellWord } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { toProofInfo, toReviewerInfo } from './proof-report.ts';
@@ -10,9 +11,12 @@ import type { Action, Delivery, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised } from './ticket.ts';
 import { saveVersion } from './versions.ts';
-import { BrokenCopy, type Copy, freeze, onCopy, readChanges } from './worktree.ts';
+import { BrokenCopy, type Copy, filteredChanges, freeze, onCopy, readChanges } from './worktree.ts';
 
 type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; cases: Case[]; promise: Promised };
+
+/** Entregar perderia algo, e tentar de novo não resolve. O texto já diz o que fazer. */
+class Undeliverable extends Error {}
 
 /** Cria a branch com exatamente o que foi provado. Tudo aqui é repetível: uma queda em qualquer ponto termina numa branch só. */
 export function runDelivery(work: DeliveryWork, copy: Copy, state: RunState, { step, visit, interrupted }: Action & { do: 'run' }): void {
@@ -27,8 +31,9 @@ export function runDelivery(work: DeliveryWork, copy: Copy, state: RunState, { s
   try {
     delivery = onCopy(() => deliver(work, copy, state, tree, step));
   } catch (error) {
-    if (!(error instanceof BrokenCopy)) throw error;
-    journal.append({ type: 'failed', step, reason: 'delivery_failed', detail: `${error.message}; quando resolver: ovenbird resume ${run.id}` });
+    if (!(error instanceof BrokenCopy) && !(error instanceof Undeliverable)) throw error;
+    const detail = error instanceof BrokenCopy ? `${error.message}; quando resolver: ovenbird resume ${run.id}` : error.message;
+    journal.append({ type: 'failed', step, reason: 'delivery_failed', detail });
     return;
   }
   journal.append({ type: 'step_finished', step, verdict: 'done', summary: delivery.branch, data: { delivery } });
@@ -37,6 +42,8 @@ export function runDelivery(work: DeliveryWork, copy: Copy, state: RunState, { s
 function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Delivery {
   const { repository } = project;
   const base = state.base!;
+  const [filtered] = filteredChanges(copy, tree);
+  if (filtered !== undefined) throw new Undeliverable(filteredText(run, repository, filtered));
   const facts = readFacts(run, flow, project, state, cases);
   const contents: Contents = { tree, parent: base, message: commitMessage(promise, facts) };
   // Uma tentativa que caiu pode ter chegado a criar a branch. Se ela é esta mesma entrega, está pronta.
@@ -58,6 +65,11 @@ function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, 
   journal.append({ type: 'branching', step, branch, commit, base });
   createBranch(copy, repository, branch, commit, base);
   return delivery;
+}
+
+function filteredText(run: RunDir, repository: string, { file, filter }: { file: string; filter: string }): string {
+  return `${oneLine(file)} passa pelo filtro ${oneLine(filter)} do git, e o conteúdo dele iria cru para o commit; para ficar com a mudança: ovenbird cancel ${run.id}, `
+    + `depois git -C ${shellWord(repository)} apply ${shellWord(run.changes)}, e só então git add e git commit; não use apply com --index nem --cached, que gravariam o conteúdo sem o filtro`;
 }
 
 /** O que a execução sabe da mudança, sem nenhuma pasta desta máquina. */

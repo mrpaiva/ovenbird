@@ -40,7 +40,7 @@ async function main(args: string[]): Promise<void> {
   switch (command) {
     case 'check':
       if (rest.length !== 2) return check(exactly(rest, 1)[0]!);
-      await loadRequest(rest[0]!, rest[1]!);
+      warn(await loadRequest(rest[0]!, rest[1]!));
       console.log('válido');
       return;
     case 'run': {
@@ -77,6 +77,10 @@ function exactly(args: string[], count: number): string[] {
   return args;
 }
 
+function warn({ warnings = [] }: { warnings?: string[] }): void {
+  for (const line of warnings) console.error(line);
+}
+
 function check(flowPath: string): void {
   loadFlow(flowPath);
   console.log('válido');
@@ -84,6 +88,7 @@ function check(flowPath: string): void {
 
 async function run(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(projectPath, ticketPath);
+  warn(request);
   const draft = draftRun();
   let started: RunDir;
   let lock: number;

@@ -15,7 +15,7 @@ import { type Hidden, readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
-import { blobAt, hasEntry, isRoot, resolveBase } from './worktree.ts';
+import { blobAt, filtersIn, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
@@ -35,6 +35,8 @@ export type Request = {
   runtime?: RuntimePlan;
   /** As instruções dos papéis que o fluxo usa. */
   roleFiles?: RoleFiles;
+  /** O que não impede de começar, mas a pessoa precisa saber antes de gastar. */
+  warnings?: string[];
 };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -66,7 +68,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const work: Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
+  const work: Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -78,7 +80,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles'>> {
+async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'>> {
   const roles = rolesInUse(flow, project);
   const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
@@ -127,7 +129,12 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   const missing = await findPrograms(project, base);
   if (missing.length > 0) throw new Refused(...missing);
   const from = branchBehind(project.repository, project.base ?? 'HEAD');
-  return { base, ...(from === undefined ? {} : { from }), roleFiles, ...(runtime === undefined ? {} : { runtime }) };
+  const filters = deliverStep(flow) === undefined ? [] : filtersIn(project.repository, base);
+  return { base, ...(filters.length === 0 ? {} : { warnings: [filterWarning(filters)] }), ...(from === undefined ? {} : { from }), roleFiles, ...(runtime === undefined ? {} : { runtime }) };
+}
+
+function filterWarning(filters: string[]): string {
+  return `aviso: este projeto usa filtro do git (${filters.map(oneLine).join(', ')}); se a mudança criar ou alterar um arquivo assim, a entrega para sem criar a branch, e ovenbird cancel grava a mudança em changes.patch; se o ticket precisa disso, use um fluxo sem deliver`;
 }
 
 /** O que impediria a entrega de criar a branch no fim, quando o trabalho já foi pago. */

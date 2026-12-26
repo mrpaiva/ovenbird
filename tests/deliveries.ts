@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { agent, type Options } from './agents.ts';
 import { freight, proofSteps, ProofWorld } from './proofs.ts';
@@ -43,10 +45,23 @@ export class DeliveryWorld extends ProofWorld {
     ];
   }
 
+  /**
+   * Põe um `git` de mentira no caminho, que passa tudo ao de verdade. Na primeira vez que o condutor chama `command`, ele
+   * roda `action` no shell, antes ou depois do git, e mais nada. `$PPID` é o condutor.
+   */
+  trap(command: string, when: 'before' | 'after', action: string): void {
+    const real = this.env.PATH!.split(':').map((dir) => path.join(dir, 'git')).find((file) => fs.existsSync(file))!;
+    const run = when === 'before' ? `${action}\n${real} "$@"\nexit $?` : `${real} "$@"\ncode=$?\n${action}\nexit $code`;
+    fs.writeFileSync(this.path('bin/git'), `#!/bin/sh\ncase " $* " in *" ${command} "*)\n  if mkdir "$HOME/armadilha" 2>/dev/null; then\n${run}\n  fi;;\nesac\nexec ${real} "$@"\n`, { mode: 0o755 });
+  }
+
   tree(id: string): string {
     return this.events(id).findLast((event): event is typeof event & { tree: string } => event.type === 'step_started' && event.step === 'prove')!.tree;
   }
 }
+
+/** Mata o condutor como uma queda de energia faria, e não deixa o git seguir. */
+export const DIE = 'kill -9 $PPID; exit 1';
 
 /** O nome da branch quando ninguém o ocupou. */
 export const BRANCH = (id: string): string => `ovenbird/${id}-frete-gratis-a-partir-de-r-100`;

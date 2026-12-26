@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { findMove } from '../src/branch.ts';
 import { ERASES_LINE, ERASES_POSIX, movedText, readAttention } from '../src/delivery.ts';
 import type { Moved } from '../src/state.ts';
-import { type Copy, readChanges, type Store } from '../src/worktree.ts';
+import { type Copy, filteredChanges, readChanges, type Store } from '../src/worktree.ts';
 import { DeliveryWorld } from './deliveries.ts';
 import { assertState, read } from './proofs.ts';
 import { ALONE } from './tickets.ts';
@@ -163,6 +163,17 @@ test('D16: só a linha nova conta, também num arquivo que o projeto marca como 
   const found = readChanges(copy, repo.git('rev-parse', `${repo.change}^{tree}`), ERASES_POSIX, ERASES_LINE);
   assert.deepEqual(found.filter(({ erases }) => erases).map(({ file }) => file).sort(), ['muda.cs', 'novo açúcar.js', 'soma.py']);
   assert.equal(found.length, 8);
+});
+
+test('D19: o filtro vale pelos atributos da base, da mudança ou do repositório, e só para o que a mudança escreve', (t) => {
+  const repo = new Repo(t, { '.gitattributes': '*.png filter=lfs\n', 'parado.png': 'a\n', 'sai.png': 'a\n', 'muda.png': 'a\n' }, {
+    '.gitattributes': '*.bin filter=cofre\n*.txt -filter\n', 'muda.png': 'b\n', 'sai.png': null, 'dados.bin': 'x', 'a.txt': 'x', 'segredo.env': 'x', 'solto.md': 'x',
+  });
+  fs.writeFileSync(path.join(repo.dir, '.git/info/attributes'), 'segredo.env filter=chave\n');
+  const copy = { ...repo.store, dir: repo.dir, base: repo.base } as Copy;
+  assert.deepEqual(filteredChanges(copy, repo.git('rev-parse', `${repo.change}^{tree}`)), [
+    { file: 'dados.bin', filter: 'cofre' }, { file: 'muda.png', filter: 'lfs' }, { file: 'segredo.env', filter: 'chave' },
+  ]);
 });
 
 test('D14, D15, D16: com a main adiante, a entrega sai na base provada e avisa no texto e no status', async (t) => {

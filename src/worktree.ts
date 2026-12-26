@@ -490,6 +490,31 @@ export function readChanges(copy: Copy, tree: string, posix: string, line: RegEx
   });
 }
 
+/**
+ * Os arquivos que a mudança cria ou altera e que passam por um filtro do git, como o do LFS, com o nome dele. Valem os
+ * atributos do commit de partida, os da própria mudança e os do repositório: nenhum programa roda, só se pergunta.
+ */
+export function filteredChanges(copy: Copy, tree: string): { file: string; filter: string }[] {
+  const written = listEntries(copy, copy.base, tree).filter(({ before, now }) => now.startsWith('100') && before.split(' ')[1] !== now.split(' ')[1]).map(({ file }) => file);
+  if (written.length === 0) return [];
+  const index = path.join(copy.objects, 'check-index');
+  const found = new Map<string, string>();
+  for (const from of [copy.base, tree]) {
+    git(['read-tree', from], { copy, index });
+    const answers = gitList(['check-attr', '--cached', '-z', '--stdin', 'filter'], { copy, index, input: Buffer.from(`${written.join('\0')}\0`, 'latin1') });
+    for (let i = 0; i < answers.length; i += 3) if (!['unspecified', 'unset', 'set'].includes(answers[i + 2]!)) found.set(answers[i]!, answers[i + 2]!);
+  }
+  return [...found].map(([file, filter]) => ({ file: toText(file), filter: toText(filter) })).sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** Os filtros que os atributos de um commit, ou os do próprio repositório, põem em algum arquivo. */
+export function filtersIn(repository: string, commit: string): string[] {
+  const listed = gitList(['ls-tree', '-r', '-z', commit], { cwd: repository }).flatMap((line) => /^100\d+ blob ([0-9a-f]+)\t(?:.*\/)?\.gitattributes$/s.exec(line)?.[1] ?? []);
+  const own = path.join(findCommonDir(repository), 'info', 'attributes');
+  const texts = [...listed.map((id) => git(['cat-file', 'blob', id], { cwd: repository })), ...(fs.existsSync(own) ? [fs.readFileSync(own, 'utf8')] : [])];
+  return [...new Set(texts.flatMap((text) => text.split('\n').filter((line) => !/^\s*#/.test(line)).flatMap((line) => [...line.matchAll(/\sfilter=(\S+)/g)].map(([, name]) => name!))))].sort();
+}
+
 /** As linhas de um conteúdo que não estavam no anterior. */
 function newLines(copy: Copy, before: string, now: string): string[] {
   if (/^0+$/.test(before)) return git(['cat-file', 'blob', now], { copy }).split('\n');
