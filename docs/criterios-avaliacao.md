@@ -1,6 +1,6 @@
 # Os 15 critérios da fatia Avaliação
 
-Resultado de 2026-12-26, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 542 testes: os 475 de antes, um deles ajustado porque uma entrega ganhou o campo `review`, e 67 desta fatia. No nome dos testes, `V8` é o critério 8 desta spec: `node --test --test-name-pattern='V8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-26, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 558 testes: os 491 que já estavam na `main`, um deles ajustado porque uma entrega ganhou o campo `review`, e 67 desta fatia. No nome dos testes, `V8` é o critério 8 desta spec: `node --test --test-name-pattern='V8\b' 'tests/*.test.ts'`.
 
 Nenhum modelo foi chamado e nada foi gasto: onde há agente, é o Claude de mentira da fatia Agente.
 
