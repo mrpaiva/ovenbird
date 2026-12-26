@@ -28,7 +28,7 @@ test('V2: entrega sem avaliação aparece como não avaliada e não conta', asyn
   const world = new Deliveries(t);
   const id = await world.deliver();
   assert.deepEqual(world.status(id).review, { state: 'unreviewed', number: null, text: '', items: [] });
-  assert.deepEqual(world.lines('stats'), ['projeto: demo', 'sequência: 0 de 10', 'entregas: 1 (1 não avaliada)', `sem avaliação: ${id}`]);
+  assert.deepEqual(world.lines('stats'), ['projeto: demo', 'sequência: 0 de 10', 'entregas: 1 (1 não avaliada)', 'paradas para perguntar: 0 da última execução', `sem avaliação: ${id}`]);
 });
 
 test('V2: três aceitas e uma mais nova sem avaliação dão 3', () => {

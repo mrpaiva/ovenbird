@@ -1,10 +1,10 @@
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
-import type { CaseRecord } from './journal.ts';
+import type { CaseRecord, Pause } from './journal.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { itemText, missingCase, newest } from './review.ts';
-import { type Decision, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
@@ -325,11 +325,35 @@ export function printStats(all: Stats[], chosen: Stats[], unreadable: Unreadable
     console.log(`entregas: ${deliveriesText(stats)}`);
     const { unreviewed } = stats.deliveries;
     if (stats.defects > 0) console.log(`defeitos depois do aceite: ${stats.defects}`);
+    printStops(stats.stops);
     if (unreviewed.length > 0) console.log(`sem avaliação: ${upTo(unreviewed, 10)}`);
     if (stats.open_items.length > 0) console.log('sem caso:');
     for (const { run, item, kind, text } of stats.open_items) console.log(`  ${run} ${itemText({ seq: item, kind, text })}`);
   });
   printUnreadable(unreadable);
+}
+
+function printStops({ last, before }: Stats['stops']): void {
+  if (last.runs === 0) {
+    console.log('paradas para perguntar: nenhuma execução ainda');
+    return;
+  }
+  const older = before.runs === 0 ? '' : `; ${before.stopped} ${before.runs === 1 ? 'da anterior' : `das ${before.runs} anteriores`}`;
+  console.log(`paradas para perguntar: ${last.stopped} ${last.runs === 1 ? 'da última execução' : `das últimas ${last.runs} execuções`}${older}`);
+  for (const [key, count] of Object.entries(last.reasons)) console.log(`  ${reasonText(key)}: ${count}`);
+}
+
+const PAUSE_TEXTS: Record<Pause, string> = {
+  cost_limit: 'limite de gasto', time_limit: 'limite de tempo', usage_limit: 'limite de uso do plano', paid_credits: 'crédito pago em uso',
+};
+const STEP_TEXTS: Record<string, string> = { repeated: 'mesma falha repetida', exhausted: 'tentativas esgotadas', [FLOW_START]: 'começo do fluxo' };
+
+/** Um motivo com nome, ou `<passo>: <veredito>`. */
+function reasonText(key: string): string {
+  const named = own<string>({ ...STOP_REASONS, ...PAUSE_TEXTS }, key);
+  if (named !== undefined) return named;
+  const [, step = '', verdict = ''] = /^(.*): (.*)$/s.exec(key) ?? [];
+  return `${oneLine(step)}: ${own(STEP_TEXTS, verdict) ?? oneLine(verdict)}`;
 }
 
 /** Uma execução ilegível pode ser uma recusa, e a sequência não a viu. */

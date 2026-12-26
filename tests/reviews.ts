@@ -1,6 +1,6 @@
 import type { TestContext } from 'node:test';
 import type { Flow } from '../src/flow.ts';
-import type { EventBody, RunEvent } from '../src/journal.ts';
+import type { EventBody, RunEvent, TicketVersion } from '../src/journal.ts';
 import { computeState } from '../src/state.ts';
 import { type Facts, projectStats, type Stats } from '../src/stats.ts';
 import { flow, script, World } from './world.ts';
@@ -61,8 +61,10 @@ export function delivery(id: string, ended: number, ...after: Happened[]): Facts
   ]);
 }
 
-export function run(id: string, conducted: Flow, start: number, bodies: Happened[], project = 'loja', repository = '/srv/loja'): Facts {
-  const events = story(start, { type: 'run_created', project, flow: 'teste' }, ...bodies);
+export function run(
+  id: string, conducted: Flow, start: number, bodies: Happened[], project = 'loja', repository = '/srv/loja', ticket?: TicketVersion & { source: string },
+): Facts {
+  const events = story(start, { type: 'run_created', project, flow: 'teste', ...(ticket === undefined ? {} : { ticket }) }, ...bodies);
   return { id, repository, state: computeState(conducted, events) };
 }
 

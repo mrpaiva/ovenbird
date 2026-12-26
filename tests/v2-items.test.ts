@@ -45,7 +45,7 @@ test('V7 V11: recusa abre um item, zera a sequência e diz como fechá-lo', asyn
     `sequência: 0 de 10, até registrar o caso de ${id} #5`,
   ]);
   assert.deepEqual(world.lines('stats'), [
-    'projeto: demo', `sequência: 0 de 10, até registrar o caso de ${id} #5`, 'entregas: 2 (1 aceita, 1 recusada)', 'sem caso:', `  ${id} #5 (recusa): a cor voltou`,
+    'projeto: demo', `sequência: 0 de 10, até registrar o caso de ${id} #5`, 'entregas: 2 (1 aceita, 1 recusada)', 'paradas para perguntar: 0 das últimas 2 execuções', 'sem caso:', `  ${id} #5 (recusa): a cor voltou`,
   ]);
   assert.deepEqual(world.lines('status', id).slice(-4), [
     'avaliação: recusada (#5): a cor voltou', 'itens:', '  #5 (recusa): a cor voltou; sem caso ainda', `falta o caso de #5: ovenbird review ${id} caso 5 <arquivo>, ou sem-caso 5 <motivo>`,
@@ -62,7 +62,7 @@ test('V7: defeito só entra numa entrega aceita, e cada um é um item', async (t
   assert.equal(world.review(id, 'defeito', 'o total sai errado')[0], 'avaliação gravada: defeito (#6)');
   world.review(id, 'sem-caso', '6', 'já existe um');
   assert.equal(world.review(id, 'defeito', 'a data sai errada').at(-1), `sequência: 0 de 10, até registrar o caso de ${id} #8`);
-  assert.deepEqual(world.lines('stats').slice(2), ['entregas: 1 (1 com defeito)', 'defeitos depois do aceite: 2', 'sem caso:', `  ${id} #8 (defeito): a data sai errada`]);
+  assert.deepEqual(world.lines('stats').slice(2), ['entregas: 1 (1 com defeito)', 'defeitos depois do aceite: 2', 'paradas para perguntar: 0 da última execução', 'sem caso:', `  ${id} #8 (defeito): a data sai errada`]);
   assert.deepEqual(world.lines('status', id).slice(-5, -1), [
     'avaliação: aceita (#5), com defeito depois', 'itens:', '  #8 (defeito): a data sai errada; sem caso ainda', '  #6 (defeito): o total sai errado; fica sem caso: já existe um',
   ]);
@@ -297,6 +297,6 @@ test('V13: uma execução ilegível não esconde as outras, e o aviso vem junto 
   assert.deepEqual(world.review(good, 'aceitaria').slice(1), ['sequência: 1 de 10', warning]);
   const { code, out } = world.cli('stats');
   assert.equal(code, 0);
-  assert.deepEqual(out.trimEnd().split('\n'), ['projeto: demo', 'sequência: 1 de 10', 'entregas: 1 (1 aceita)', warning]);
+  assert.deepEqual(out.trimEnd().split('\n'), ['projeto: demo', 'sequência: 1 de 10', 'entregas: 1 (1 aceita)', 'paradas para perguntar: 0 da última execução', warning]);
   assert.deepEqual(JSON.parse(world.cli('stats', '--json').out).unreadable, [{ run: bad, problem: 'linha 1 de events.jsonl é ilegível' }]);
 });
