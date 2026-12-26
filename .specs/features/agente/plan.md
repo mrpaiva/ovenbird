@@ -444,7 +444,7 @@ O que não batia entre o design, as specs anteriores, o código e a documentaç�
 | O que o agente alcança (Q3) | só a cópia do projeto, sem internet e sem configuração pessoal; cada projeto lista os arquivos protegidos | um agente sem supervisão não deve alcançar o que não precisa; custa preparar as dependências de cada projeto uma vez |y |
 | Código já feito quando o ticket muda (Q4) | cópia nova, e o trabalho antigo guardado em arquivo | código feito para o texto antigo pode contrariar o novo, e nada se perde |y |
 
-**Open questions:** as perguntas de escopo estão respondidas. Falta só o que um pedido real mostra, o login e os modelos dentro da caixa: é a S8, que roda no computador do dono do projeto, com um sim próprio dele - `blocks go-live`
+**Open questions:** as perguntas de escopo estão respondidas. Falta só o que um pedido real mostra, o login e os modelos dentro da caixa: é a S8, que roda no computador do dono do projeto, com um sim próprio dele. Em 2026-12-26 ele decidiu fazer esse teste quando o Ovenbird der para usar como produto, e mandou incluir a fatia na `main` sem esperar por ele. O critério 40 continua aberto até lá - `blocks go-live`, que aqui é o uso com o Claude de verdade, e não a entrada na `main`
 
 ## Answers
 

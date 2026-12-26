@@ -6,8 +6,7 @@ Estão prontas as três primeiras fatias do [desenho completo](docs/design.md):
 
 - **Fluxo:** os passos são scripts e perguntas. [Spec](.specs/features/fluxo/plan.md), [resultado de cada critério](docs/criterios.md) e [revisão](.specs/features/fluxo/review.md).
 - **Ticket:** critérios e roteiro entram juntos, são conferidos e aprovados numa parada só. [Spec](.specs/features/ticket/plan.md), [resultado de cada critério](docs/criterios-ticket.md) e [revisão](.specs/features/ticket/review.md).
-
-- **Agente:** um modelo planeja, outro escreve o código numa cópia separada do projeto, e a mudança sai num arquivo. [Spec](.specs/features/agente/plan.md), [resultado de cada critério](docs/criterios-agente.md) e [revisão](.specs/features/agente/review.md). Falta o teste com o Claude de verdade, que segue o [roteiro](docs/teste-agente.md).
+- **Agente:** um modelo planeja, outro escreve o código numa cópia separada do projeto, e a mudança sai num arquivo. [Spec](.specs/features/agente/plan.md), [resultado de cada critério](docs/criterios-agente.md) e [revisão](.specs/features/agente/review.md). **Ainda não foi testada com o Claude de verdade**, nem num Ubuntu de mesa: o teste segue o [roteiro](docs/teste-agente.md) e ficou para depois.
 
 ## O que a máquina precisa ter
 
@@ -18,7 +17,7 @@ npm link            # deixa o comando `ovenbird` disponível a partir desta past
 npm install && npm run typecheck && npm test
 ```
 
-Para saber se os testes ainda protegem o que as revisões acharam, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora perto de dois minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
+Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora perto de dois minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
 
 O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcionaria, porque o Node não executa `.ts` dentro de `node_modules`.
 

@@ -1,6 +1,6 @@
 # Os 42 critérios da fatia Agente
 
-Resultado de 2026-12-25, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 475 testes: os 235 de antes, dois deles ajustados porque passos `agent` deixaram de ser recusados, e 240 desta fatia. Passou inteira como administrador e como usuário comum. No nome dos testes, `A10` é o critério 10 desta spec: `node --test --test-name-pattern='A10\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-26, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 487 testes: os 247 que já estavam na `main`, dois deles ajustados porque passos `agent` deixaram de ser recusados, e 240 desta fatia. Passou inteira como administrador e como usuário comum. No nome dos testes, `A10` é o critério 10 desta spec: `node --test --test-name-pattern='A10\b' 'tests/*.test.ts'`.
 
 Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira. Os de `a3-claude.test.ts` e um de `a7-tickets.test.ts` usam o Claude Code de verdade (2.1.358) numa caixa sem rede, com login e API de mentira, e são pulados onde ele não está instalado.
 
@@ -51,7 +51,7 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 
 ## O que não deu para testar
 
-- **Os modelos e o login de verdade (40).** Se os modelos seguem o contrato, se o plano que um escreve serve ao outro e quanto custa. É o que o [roteiro](teste-agente.md) confere, com até cerca de US$ 1.
+- **Os modelos e o login de verdade (40).** Se os modelos seguem o contrato, se o plano que um escreve serve ao outro e quanto custa. É o que o [roteiro](teste-agente.md) confere, com até cerca de US$ 1. Em 2026-12-26 o dono do projeto deixou esse teste para quando o Ovenbird der para usar como produto, e a fatia entrou na `main` sem ele.
 - **As caixas num Ubuntu de mesa.** Ele restringe o isolamento que o `bwrap` usa, e o `run` recusa com o motivo se não conseguir. A máquina dos testes não tem essa restrição.
 - **O aviso de crédito pago e o de limite do plano (29).** O formato veio do próprio programa e da documentação. Nenhum foi visto acontecendo.
 - **Renovação do login no serviço de verdade (39).** Foi testada com um serviço de mentira. Matar o programa à força no instante exato da renovação pode pedir um login novo.

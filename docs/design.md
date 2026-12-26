@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | confirmado pelo dono do projeto, 2026-12-23, com TypeScript, worktrees e várias execuções simultâneas |
 | **Pronto para planejar?** | 7 fatias claras (4 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
-| **Trava o uso real** | um teste com o Claude de verdade, que gasta do plano do dono do projeto |
+| **Trava o uso real** | um teste com o Claude de verdade, que gasta do plano do dono do projeto. Em 2026-12-26 ele decidiu fazê-lo quando o Ovenbird der para usar como produto, e as fatias seguem até lá |
 | **Revisão** | depois das duas primeiras issues do banco de prova - dono do projeto |
 
 **Nome.** Ovenbird é o projeto e o comando `ovenbird`. No texto, "a fábrica" é ele. O nome vem do joão-de-barro, que constrói a própria casa.
@@ -291,7 +291,7 @@ O que precisa de alguém para avançar.
 |---|---|---|
 | [Fluxo](#fluxo) | um fluxo só com scripts e perguntas roda, para e continua | clara |
 | [Ticket](#ticket) | ticket e roteiro conferidos e aprovados de uma vez | clara — 1 default assumido |
-| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | clara; vai ao ar depois de um teste com o Claude de verdade |
+| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta o teste com o Claude de verdade |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara — 2 defaults assumidos |
 | [Entrega](#entrega) | branch ou PR com a prova anexada | clara — 1 default assumido |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
@@ -427,7 +427,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 ### Agente
 
 > **Entrega:** um papel do fluxo é executado por um agente isolado, com modelo e limites definidos fora do fluxo.
-> **Status:** clara; vai ao ar depois de um teste com o Claude de verdade · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
+> **Status:** construída; falta o teste com o Claude de verdade · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
 
 **Comportamento**
 
