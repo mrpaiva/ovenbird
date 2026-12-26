@@ -1,5 +1,6 @@
 import { APPROVED, type Flow, isApproval, isTerminal, own, type Terminal } from './flow.ts';
-import { type RunEvent, type TicketVersion, UnreadableJournal } from './journal.ts';
+import { type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
+import type { StopReason } from './runtime.ts';
 
 export type Result = { step: string; verdict: string; summary: string; data: unknown; failure?: string };
 export type Answer = { step: string; verdict: string; text: string; at: string };
@@ -11,6 +12,40 @@ export type TicketState = TicketVersion & {
   approved: boolean;
   /** Última versão aprovada, que pode ser uma anterior à atual. */
   lastApproved?: number;
+};
+
+/** Como fazer, escrito pelo planejador. Uma revisão nova substitui a anterior, que fica nos eventos. */
+export type Plan = {
+  revision: number; reason: string; files: string[]; steps: string[]; avoid: string[];
+  /** O que já existe pronto, ou onde se procurou sem achar. */
+  reuse: { project: string; platform: string; dependencies: string };
+};
+
+/** Por que o agente parou e o que ele já tinha tentado. Sem `reason` quando foi o plano que não funcionou. */
+export type Halt = { reason?: StopReason; tried: string[] };
+/** Uma escolha pequena que um agente fez por conta própria. */
+export type Decision = { step: string; text: string };
+
+/** Como o condutor começa a linha do resumo que lista o que ele desfez. */
+export const FORBIDDEN_NOTES = {
+  undone: 'arquivos protegidos mudados, e já desfeitos',
+  planted: '.git criado dentro da pasta de trabalho, e já apagado',
+} as const;
+
+/** Uma visita do implementador, e o último script que rodou depois dela. Sem `result`, foi interrompida. */
+export type Attempt = { step: string; result?: Result; halt?: Halt; check?: Result };
+
+/** Gasto de um papel, ou dos pedidos mínimos, que não têm ciclos. */
+export type Share = { usd: number; seconds: number; cycles?: number };
+
+/** Gasto de todos os agentes da execução, em todas as versões do ticket. */
+export type TotalUsage = {
+  usd: number;
+  seconds: number;
+  models: string[];
+  /** Uma queda levou junto o gasto de algum trecho: o total é "ao menos". */
+  incomplete: boolean;
+  byRole: Map<string, Share>;
 };
 
 export type RunState = {
@@ -30,8 +65,44 @@ export type RunState = {
   previous: Result | null;
   answers: Answer[];
   ticket?: TicketState;
+  /** Commit de onde parte a cópia de trabalho. */
+  base?: string;
+  plan?: Plan;
+  /** Do que foi decidido desde a aprovação, e as tentativas feitas. */
+  decisions: Decision[];
+  attempts: Attempt[];
+  /** Um passo chegou ao limite, `repeated` ou `exhausted`, e nenhum agente rodou nem a pessoa respondeu desde então. */
+  limited: boolean;
+  /** O que faltou na última resposta do agente, que foi recusada. */
+  rejected?: string;
+  /** O mesmo, quando a visita já recomeçou: só vale se o agente ainda não respondeu nada desde então. */
+  untold?: string;
+  /** O último passo que não é de pessoa, e as respostas dadas desde então. */
+  lastWork?: { result: Result; answers: Answer[]; halt?: Halt };
+  /** Ausente enquanto nenhum agente rodou. */
+  usage?: TotalUsage;
+  /** Total já contado de cada conversa. */
+  sessions: Map<string, number>;
+  /** Quantas vezes a pessoa liberou mais um limite igual. */
+  grants: { usd: number; minutes: number };
+  /** Conversa e árvore de partida da visita em andamento. */
+  session?: string;
+  tree?: string;
+  /** Um agente começou e o gasto desse trecho ainda não foi gravado. */
+  open: boolean;
+  /** O que o programa do agente gravou por último ainda não virou resultado nem falha. */
+  unread: boolean;
+  /** De quem é o gasto em andamento: um papel, ou `probe`, o pedido mínimo. */
+  spender: string;
+  /** Os modelos já responderam ao pedido mínimo, que vem antes do primeiro agente. */
+  probed: boolean;
+  /** Algum passo já usou a cópia de trabalho desta versão do ticket, então ela está completa. */
+  copied: boolean;
+  resetsAt?: string;
+  changes?: { state: 'saved' | 'none' | 'unsaved'; detail?: string };
   /** `seq` do último início de passo: dá nome ao log dele. */
   startedSeq?: number;
+  startedAt?: string;
   lastSeq: number;
   lastAt: string;
 };
@@ -53,6 +124,16 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     results: new Map(),
     previous: null,
     answers: [],
+    decisions: [],
+    attempts: [],
+    limited: false,
+    spender: 'probe',
+    sessions: new Map(),
+    grants: { usd: 0, minutes: 0 },
+    open: false,
+    unread: false,
+    probed: false,
+    copied: false,
     lastSeq: 0,
     lastAt: '',
   };
@@ -69,22 +150,42 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
   switch (event.type) {
     case 'run_created':
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
+      if (event.base !== undefined) state.base = event.base;
+      return;
+    case 'probing':
+      state.spender = 'probe';
+      openUsage(state);
       return;
     case 'step_started':
-      if (!state.started) state.visits.set(event.step, visitsOf(state, event.step) + 1);
+      if (!state.started) {
+        state.visits.set(event.step, visitsOf(state, event.step) + 1);
+        if (roleOf(flow, event.step) === 'implementer') state.attempts.push({ step: event.step });
+      }
       state.started = true;
       state.startedSeq = event.seq;
+      state.startedAt = event.at;
+      startAgent(flow, state, event);
       return;
     case 'step_finished': {
-      finish(state, {
+      addUsage(state, event.usage);
+      state.unread = false;
+      const result = {
         step: event.step,
         verdict: event.verdict,
         summary: event.summary ?? '',
         data: event.data ?? {},
         ...(event.failure === undefined ? {} : { failure: event.failure }),
-      });
+      };
+      finish(state, result);
+      delete state.rejected;
+      delete state.untold;
+      state.lastWork = { result, answers: [] };
+      noteWork(flow, state, result);
+      if (roleOf(flow, event.step) === 'planner' && event.verdict === 'planned') state.plan = (result.data as { plan: Plan }).plan;
       const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
-      state.current = follow(flow, state, destination(flow, event.step, repeated ? 'repeated' : event.verdict));
+      const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
+      state.current = follow(flow, state, target);
+      state.limited = repeated || state.current !== target || (state.limited && !isWorker(flow, event.step));
       return;
     }
     case 'asked':
@@ -96,26 +197,133 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.ticket !== undefined && state.ticket !== undefined) Object.assign(state.ticket, event.ticket, { approved: false });
       if (event.verdict === APPROVED && isApproval(flow.steps[step]!)) approve(state);
       state.answers.push({ step, verdict, text, at });
+      state.lastWork?.answers.push({ step, verdict, text, at });
       finish(state, { step, verdict, summary: text, data: {} });
       grantExtraVisits(flow, state);
-      state.current = follow(flow, state, destination(flow, step, verdict));
+      const target = destination(flow, step, verdict);
+      state.current = follow(flow, state, target);
+      state.limited = state.current !== target;
       return;
     }
     case 'failed':
+      noteSpoken(state, event.usage);
+      addUsage(state, event.usage);
+      // Se foi a cópia que não pôde ser conferida, a resposta continua valendo: já foi paga, e está no disco.
+      if (event.reason !== 'copy_broken') state.unread = false;
+      if (event.reason === 'invalid_verdict' && state.session !== undefined) state.rejected = event.detail;
       state.status = 'failed';
       state.reason = event.reason;
       state.detail = event.detail;
       return;
+    case 'paused':
+      noteSpoken(state, event.usage);
+      addUsage(state, event.usage);
+      state.status = 'waiting';
+      state.reason = event.reason;
+      state.detail = event.detail;
+      if (event.resets_at !== undefined) state.resetsAt = event.resets_at;
+      return;
     case 'resumed':
       // `started` continua valendo: o passo que não terminou roda de novo na mesma visita.
       state.status = 'running';
+      if (event.reason === 'cost_limit') state.grants.usd++;
+      if (event.reason === 'time_limit') state.grants.minutes++;
       delete state.reason;
       delete state.detail;
+      delete state.resetsAt;
       return;
     case 'ended':
+      addUsage(state, event.usage);
       state.status = event.state;
+      if (event.changes !== undefined) {
+        state.changes = { state: event.changes, ...(event.detail === undefined ? {} : { detail: event.detail }) };
+      }
       return;
   }
+}
+
+function roleOf(flow: Flow, name: string): string | undefined {
+  const step = own(flow.steps, name);
+  return step?.kind === 'agent' ? step.role : undefined;
+}
+
+/** Guarda o que só um agente diz. O `data` de um script pode ter os mesmos nomes, com qualquer coisa dentro. */
+function noteWork(flow: Flow, state: RunState, result: Result): void {
+  const role = roleOf(flow, result.step);
+  const attempt = state.attempts.at(-1);
+  if (role === undefined) {
+    if (attempt?.result !== undefined) attempt.check = result;
+    return;
+  }
+  const { decisions = [], stop } = result.data as { decisions?: string[]; stop?: Halt };
+  if (role === 'implementer' && attempt !== undefined) {
+    attempt.result = result;
+    if (stop !== undefined) attempt.halt = stop;
+  }
+  if (stop !== undefined) state.lastWork!.halt = stop;
+  for (const text of decisions) state.decisions.push({ step: result.step, text });
+}
+
+function isWorker(flow: Flow, name: string): boolean {
+  const role = roleOf(flow, name);
+  return role === 'planner' || role === 'implementer';
+}
+
+function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step_started' }): void {
+  if (event.tree === undefined) delete state.tree;
+  else {
+    state.tree = event.tree;
+    state.copied = true;
+  }
+  if (event.session === undefined) {
+    delete state.session;
+    return;
+  }
+  addUsage(state, event.usage);
+  state.session = event.session;
+  if (state.rejected !== undefined) state.untold = state.rejected;
+  delete state.rejected;
+  state.spender = roleOf(flow, event.step) ?? 'probe';
+  openUsage(state);
+  state.unread = true;
+  state.probed = true;
+}
+
+/** Se o modelo respondeu algo depois de ouvir a recusa, ela não precisa ser dita de novo. */
+function noteSpoken(state: RunState, usage: Usage | undefined): void {
+  if (state.spender !== 'probe' && usage !== undefined && usage.models.length > 0) delete state.untold;
+}
+
+function openUsage(state: RunState): void {
+  addUsage(state, undefined);
+  shareOf(state);
+  state.open = true;
+}
+
+/** A parte do total que é de quem está gastando agora. */
+function shareOf(state: RunState): { total: TotalUsage; share: Share } {
+  const total = (state.usage ??= { usd: 0, seconds: 0, models: [], incomplete: false, byRole: new Map() });
+  const share = total.byRole.get(state.spender) ?? { usd: 0, seconds: 0, ...(state.spender === 'probe' ? {} : { cycles: 0 }) };
+  total.byRole.set(state.spender, share);
+  return { total, share };
+}
+
+/** Fecha o trecho de agente em andamento. Se ele não trouxe o gasto, o total passa a ser "ao menos". */
+function addUsage(state: RunState, usage: Usage | undefined): void {
+  if (usage === undefined && !state.open) return;
+  const { total, share } = shareOf(state);
+  if (usage === undefined) total.incomplete = true;
+  else {
+    for (const sum of [total, share]) {
+      sum.usd += usage.usd;
+      sum.seconds += usage.seconds;
+    }
+    if (share.cycles !== undefined) share.cycles += usage.cycles ?? 0;
+    total.incomplete ||= usage.incomplete === true;
+    total.models = [...new Set([...total.models, ...usage.models])];
+    if (usage.session_usd !== undefined && state.session !== undefined) state.sessions.set(state.session, usage.session_usd);
+  }
+  state.open = false;
 }
 
 /**
@@ -128,6 +336,11 @@ function approve(state: RunState): void {
   state.ticket.lastApproved = state.ticket.version;
   for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
   state.answers = [];
+  state.decisions = [];
+  state.attempts = [];
+  state.copied = false;
+  delete state.plan;
+  delete state.lastWork;
 }
 
 function finish(state: RunState, result: Result): void {

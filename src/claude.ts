@@ -1,0 +1,382 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
+import { oneLine } from './errors.ts';
+import { CHECK_EVERY_MS } from './runner.ts';
+import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
+import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
+import type { Halt, Plan } from './state.ts';
+
+/** Papéis que chamam o Claude Code. */
+export type Worker = keyof typeof AGENT_VERDICTS;
+
+const COMMAND_TOOL = 'mcp__ovenbird__run';
+const EDIT_TOOLS = ['Edit', 'Write'];
+/** Ferramentas oferecidas a cada papel. O planejador só lê. */
+const TOOLS: Record<Worker, string[]> = {
+  planner: ['Read', 'Glob', 'Grep'],
+  implementer: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
+};
+
+const text = { type: 'string' };
+const texts = { type: 'array', items: text };
+const filled = { type: 'string', pattern: '\\S' };
+const some = { type: 'array', items: filled, minItems: 1 };
+/**
+ * O que o programa obriga o modelo a responder: cada veredito com o que ele precisa trazer. As formas ficam dentro de
+ * `answer` porque a API não aceita alternativas no primeiro nível do formato de uma ferramenta.
+ */
+const SCHEMAS: Record<Worker, object> = {
+  planner: schema([
+    form('planned', {
+      plan: {
+        type: 'object',
+        properties: {
+          reason: text, files: some, steps: some, avoid: texts,
+          reuse: { type: 'object', properties: { project: filled, platform: filled, dependencies: filled }, required: ['project', 'platform', 'dependencies'] },
+        },
+        required: ['files', 'steps', 'avoid', 'reuse'],
+      },
+    }),
+    form('product_question', { stop: stopForm(true) }),
+  ]),
+  implementer: schema([form('done'), form('contradiction', { stop: stopForm(true) }), form('blocked', { stop: stopForm(false) }, { failure: text })]),
+};
+
+function schema(forms: object[]): object {
+  return { type: 'object', properties: { answer: { anyOf: forms } }, required: ['answer'] };
+}
+
+function form(verdict: string, required: Record<string, object> = {}, optional: Record<string, object> = {}): object {
+  return {
+    type: 'object',
+    properties: { verdict: { type: 'string', enum: [verdict] }, summary: text, decisions: texts, ...required, ...optional },
+    required: ['verdict', 'summary', ...Object.keys(required)],
+  };
+}
+
+function stopForm(asks: boolean): object {
+  return {
+    type: 'object',
+    properties: { ...(asks ? { reason: { type: 'string', enum: Object.keys(STOP_REASONS) } } : {}), tried: some },
+    required: [...(asks ? ['reason'] : []), 'tried'],
+  };
+}
+
+/** Opções que fecham o que o Claude Code carrega e oferece, iguais em todo pedido. */
+function closedArgs(model: string, usd: number): string[] {
+  return [
+    '-p', '--restricted', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--disable-slash-commands',
+    '--output-format', 'stream-json', '--verbose', '--model', model, '--max-budget-usd', String(usd),
+  ];
+}
+
+export type Call = { worker: Worker; model: string; effort: string; usd: number; session: string; resume: boolean };
+
+export function agentArgs({ worker, model, effort, usd, session, resume }: Call): string[] {
+  const [command, ...args] = RELAY_COMMAND;
+  const servers = worker === 'implementer' ? { ovenbird: { type: 'stdio', command, args } } : {};
+  return [
+    ...closedArgs(model, usd),
+    '--effort', effort,
+    '--tools', TOOLS[worker].join(','),
+    '--mcp-config', JSON.stringify({ mcpServers: servers }),
+    ...(worker === 'implementer' ? ['--allowedTools', [COMMAND_TOOL, ...EDIT_TOOLS].join(',')] : []),
+    '--json-schema', JSON.stringify(SCHEMAS[worker]),
+    resume ? '--resume' : '--session-id', session,
+  ];
+}
+
+/** O menor pedido possível: só mostra se o modelo existe e o login serve. */
+export function probeArgs(model: string, usd: number): string[] {
+  return [...closedArgs(model, usd), '--tools', '', '--mcp-config', '{"mcpServers":{}}'];
+}
+export const PROBE_PROMPT = 'Responda só com: OK\n';
+
+type Result = {
+  subtype: string; is_error: boolean; api_error_status?: number | null; result?: string; errors?: string[];
+  structured_output?: unknown; total_cost_usd?: number; modelUsage?: Record<string, unknown>;
+};
+
+/** O que importa do que o programa já disse. */
+export type Stream = {
+  init?: { model: string; tools: string[]; servers: { name: string; status: string }[]; keySource: string };
+  /** Modelos que responderam. */
+  models: string[];
+  /** Já está gastando créditos pagos. */
+  overage: boolean;
+  /** O limite do plano acabou, e quando ele volta. */
+  rejected?: { resetsAt?: string };
+  /** Outro modelo respondeu no lugar do que foi pedido. */
+  switched?: string;
+  /** Comandos rodados depois de ao menos uma edição aceita desde o comando anterior. */
+  cycles: number;
+  /** Houve uma edição aceita, e nenhum comando depois dela. */
+  edited: boolean;
+  /** Que ferramenta fez cada pedido que ainda não teve resposta. */
+  asked: Map<string, string>;
+  result?: Result;
+};
+
+export function emptyStream(): Stream {
+  return { models: [], overage: false, cycles: 0, edited: false, asked: new Map() };
+}
+
+/** Acrescenta ao resumo uma linha da saída. O que não é um evento conhecido não muda nada. */
+export function readLine(stream: Stream, line: string): void {
+  let event: Record<string, any>;
+  try {
+    event = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (typeof event !== 'object' || event === null) return;
+  if (event.type === 'system' && event.subtype === 'init') {
+    stream.init ??= {
+      model: String(event.model),
+      tools: event.tools ?? [],
+      servers: event.mcp_servers ?? [],
+      keySource: event.apiKeySource ?? 'none',
+    };
+  } else if (event.type === 'system' && event.subtype === 'model_refusal_fallback') {
+    stream.switched = String(event.fallback_model);
+  } else if (event.type === 'user') {
+    for (const block of blocks(event)) if (block.type === 'tool_result') countCycle(stream, block);
+  } else if (event.type === 'assistant') {
+    for (const block of blocks(event)) if (block.type === 'tool_use') stream.asked.set(String(block.id), String(block.name));
+    const model: unknown = event.message?.model;
+    // `<synthetic>` é uma mensagem escrita pelo próprio programa, como a de um erro.
+    if (typeof model !== 'string' || model.startsWith('<')) return;
+    if (!stream.models.includes(model)) stream.models.push(model);
+    if (stream.init !== undefined && !isSameModel(model, stream.init.model)) stream.switched ??= model;
+  } else if (event.type === 'rate_limit_event') {
+    const info = event.rate_limit_info ?? {};
+    // Com créditos pagos ligados, o aviso diz `rejected` do mesmo jeito, e o programa segue gastando.
+    if (info.isUsingOverage === true) stream.overage = true;
+    else if (info.status === 'rejected') {
+      stream.rejected = typeof info.resetsAt === 'number' ? { resetsAt: new Date(info.resetsAt * 1000).toISOString() } : {};
+    }
+  } else if (event.type === 'result') {
+    stream.result = event as unknown as Result;
+    for (const model of Object.keys(event.modelUsage ?? {})) if (!stream.models.includes(model)) stream.models.push(model);
+  }
+}
+
+function blocks(event: Record<string, any>): Record<string, unknown>[] {
+  const content: unknown = event.message?.content;
+  return Array.isArray(content) ? content.filter((block) => typeof block === 'object' && block !== null) : [];
+}
+
+/** Só conta o que deu certo: uma edição recusada não mudou nada, e um comando que não pôde rodar não testou nada. */
+function countCycle(stream: Stream, { tool_use_id: id, is_error: failed }: Record<string, unknown>): void {
+  const tool = stream.asked.get(String(id));
+  stream.asked.delete(String(id));
+  if (tool === undefined || failed === true) return;
+  if (EDIT_TOOLS.includes(tool)) stream.edited = true;
+  else if (tool === COMMAND_TOOL && stream.edited) {
+    stream.cycles++;
+    stream.edited = false;
+  }
+}
+
+/** O nome pedido pode vir com o tamanho do contexto, e o que respondeu, com a data da versão. */
+function isSameModel(answered: string, asked: string): boolean {
+  const name = asked.replace(/\[.*\]$/, '');
+  return answered.startsWith(name) || name.startsWith(answered);
+}
+
+/** Lê uma saída já gravada, de um programa que terminou ou caiu. */
+export function readStream(file: string): Stream {
+  const stream = emptyStream();
+  if (fs.existsSync(file)) for (const line of fs.readFileSync(file, 'utf8').split('\n')) readLine(stream, line);
+  return stream;
+}
+
+/** O programa abriu com algo diferente do pedido, ou trocou de modelo? Sem `worker`, é o pedido mínimo, que não tem ferramenta. */
+export function findMismatch({ init, switched }: Stream, worker?: Worker): string | undefined {
+  if (init === undefined) return undefined;
+  if (switched !== undefined) return `o programa trocou de modelo, para ${oneLine(switched)}`;
+  if (init.keySource !== 'none') return `o programa usaria uma chave de API (${oneLine(init.keySource)}), e não o login do plano`;
+  const servers = init.servers.map(({ name, status }) => `${name}: ${status}`).join(', ') || 'nenhum';
+  const wantedServers = worker === 'implementer' ? 'ovenbird: connected' : 'nenhum';
+  if (servers !== wantedServers) return `servidores do programa: ${oneLine(servers)}; o esperado era ${wantedServers}`;
+  const wanted = worker === undefined ? [] : [...TOOLS[worker], 'StructuredOutput', ...(worker === 'implementer' ? [COMMAND_TOOL] : [])].sort();
+  const given = [...init.tools].sort();
+  return given.join() === wanted.join() ? undefined : `ferramentas do programa: ${oneLine(given.join(', ')) || 'nenhuma'}; o esperado era ${wanted.join(', ') || 'nenhuma'}`;
+}
+
+/** Por que o condutor encerrou o programa antes de ele terminar. */
+export type Stop = 'cancelled' | 'time_limit' | 'paid_credits' | 'usage_limit' | { broken: string };
+export type Finished = { stream: Stream; stop?: Stop; seconds: number; problem: string };
+
+/** Tempo que o programa tem para sair sozinho depois de receber o pedido. */
+export const GRACE_SECONDS = 10;
+/** No cancelamento a pessoa espera 5 segundos ao todo, e ainda falta gravar a mudança. */
+export const CANCEL_GRACE_SECONDS = 3;
+
+/**
+ * Roda o programa do agente até ele sair ou algo mandar parar. A saída vai direto para um arquivo:
+ * se o condutor morrer, o que já foi pago continua lá.
+ */
+export async function runClaude(options: {
+  box: string[]; args: string[]; prompt: string; streamPath: string; logPath: string; lockPath: string; cwd: string;
+  seconds: number; isCancelled: () => boolean; worker?: Worker;
+}): Promise<Finished> {
+  const out = fs.openSync(options.streamPath, 'w');
+  const log = fs.openSync(options.logPath, 'a');
+  const started = performance.now();
+  const elapsed = (): number => (performance.now() - started) / 1000;
+  const reader = follow(options.streamPath);
+  let stop: Stop | undefined;
+  let killAt = Infinity;
+  try {
+    const box = openBox({
+      args: options.box, command: [PROGRAM, ...options.args], cwd: options.cwd, input: options.prompt, stdout: out, stderr: log, lockPath: options.lockPath,
+    });
+    const end = (reason: Stop, grace: number): void => {
+      if (stop !== undefined && reason !== 'cancelled') return;
+      if (stop === 'cancelled') return;
+      stop = reason;
+      killAt = Math.min(killAt, elapsed() + grace);
+      box.interrupt();
+    };
+    const watch = setInterval(() => {
+      const stream = reader.read();
+      const wrong = findMismatch(stream, options.worker);
+      if (options.isCancelled()) end('cancelled', CANCEL_GRACE_SECONDS);
+      else if (stream.result !== undefined) {
+        // Já respondeu: falta só ele sair.
+        killAt = Math.min(killAt, elapsed() + GRACE_SECONDS);
+      } else if (wrong !== undefined) end({ broken: wrong }, GRACE_SECONDS);
+      else if (stream.overage) end('paid_credits', GRACE_SECONDS);
+      else if (stream.rejected !== undefined) end('usage_limit', GRACE_SECONDS);
+      else if (elapsed() >= options.seconds) end('time_limit', GRACE_SECONDS);
+      if (elapsed() >= killAt) box.kill();
+    }, CHECK_EVERY_MS);
+    const { code, signal } = await box.closed.finally(() => clearInterval(watch));
+    const problem = lastLine(options.logPath) || (code === null ? `morreu com ${signal}` : `saiu com ${code}`);
+    return { stream: reader.read(), ...(stop === undefined ? {} : { stop }), seconds: elapsed(), problem };
+  } finally {
+    reader.close();
+    fs.closeSync(out);
+    fs.closeSync(log);
+  }
+}
+
+/** Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez. */
+function follow(file: string): { read: () => Stream; close: () => void } {
+  const stream = emptyStream();
+  const fd = fs.openSync(file, 'r');
+  const decoder = new StringDecoder('utf8');
+  const buffer = Buffer.alloc(1024 * 1024);
+  let rest = '';
+  return {
+    read: () => {
+      for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) {
+        const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
+        rest = lines.pop()!;
+        for (const line of lines) readLine(stream, line);
+      }
+      return stream;
+    },
+    close: () => fs.closeSync(fd),
+  };
+}
+
+function lastLine(file: string): string {
+  const lines = fs.readFileSync(file, 'utf8').split('\n').map((line) => oneLine(line)).filter((line) => line !== '');
+  return (lines.at(-1) ?? '').slice(0, 500);
+}
+
+export type AgentOutcome =
+  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[] }
+  | { kind: 'cancelled' }
+  | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
+  | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
+
+/**
+ * Decide o que a conversa quer dizer. Limite nunca é veredito, e o que não é um veredito do papel nunca é aprovação.
+ * Sem `worker`, é o pedido mínimo, em que basta ter respondido.
+ */
+export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker): AgentOutcome {
+  const { result } = stream;
+  if (stop === 'cancelled') return { kind: 'cancelled' };
+  if (stream.overage) return { kind: 'paused', reason: 'paid_credits', detail: 'o limite do plano acabou, e o programa passou a usar créditos pagos' };
+  // A resposta pode ter chegado antes de o condutor olhar para o começo da saída.
+  const wrong = stream.init === undefined && result?.subtype === 'success' ? 'o programa respondeu sem dizer com que ferramentas abriu' : findMismatch(stream, worker);
+  if (wrong !== undefined) return { kind: 'failed', reason: 'agent_broken', detail: wrong };
+  if (result?.subtype === 'success' && !result.is_error) {
+    return worker === undefined ? { kind: 'verdict', verdict: 'available', summary: '' } : readAnswer(result, worker);
+  }
+  if (stream.rejected !== undefined) {
+    const { resetsAt } = stream.rejected;
+    return { kind: 'paused', reason: 'usage_limit', detail: 'o limite de uso do plano acabou', ...(resetsAt === undefined ? {} : { resets_at: resetsAt }) };
+  }
+  if (result?.subtype === 'error_max_budget_usd') return { kind: 'paused', reason: 'cost_limit', detail: 'o gasto chegou ao limite no meio do passo' };
+  if (stop === 'time_limit') return { kind: 'paused', reason: 'time_limit', detail: 'o tempo dos agentes chegou ao limite no meio do passo' };
+  if (typeof stop === 'object') return { kind: 'failed', reason: 'agent_broken', detail: stop.broken };
+  if (result === undefined) return { kind: 'failed', reason: 'agent_broken', detail: `o programa do agente terminou sem resultado: ${problem}` };
+  if (result.subtype === 'error_max_structured_output_retries') {
+    return { kind: 'failed', reason: 'invalid_verdict', detail: 'o modelo não respondeu no formato pedido, depois de várias tentativas' };
+  }
+  return { kind: 'failed', reason: 'agent_broken', detail: describeError(result) };
+}
+
+function describeError({ result, errors, subtype }: Result): string {
+  return oneLine(result || errors?.join('; ') || subtype).slice(0, 1000);
+}
+
+function readAnswer({ structured_output: given, result }: Result, worker: Worker): AgentOutcome {
+  const value = (given as { answer?: unknown } | null | undefined)?.answer;
+  const invalid = (detail: string): AgentOutcome => ({ kind: 'failed', reason: 'invalid_verdict', detail });
+  if (typeof value !== 'object' || value === null) return invalid(`a resposta não traz um veredito: ${oneLine(result ?? '').slice(0, 500) || 'vazia'}`);
+  const { verdict, summary, failure, plan, stop, decisions = [] } = value as Record<string, unknown>;
+  const allowed: readonly string[] = AGENT_VERDICTS[worker];
+  if (typeof verdict !== 'string' || !allowed.includes(verdict)) {
+    return invalid(`veredito ${JSON.stringify(verdict) ?? 'ausente'}; o papel ${worker} responde ${allowed.join(', ')}`);
+  }
+  const asks = ASKING.includes(verdict);
+  const { reason: cause, tried } = (stop ?? {}) as Record<string, unknown>;
+  if (asks && !isReason(cause)) {
+    return invalid(`motivo ${JSON.stringify(cause) ?? 'ausente'} em stop.reason; ${verdict} só vale por um destes: ${Object.keys(STOP_REASONS).join(', ')}`);
+  }
+  const attempts = isTexts(tried) ? tried.filter((item) => item.trim() !== '') : [];
+  if ((asks || verdict === 'blocked') && attempts.length === 0) return invalid(`${verdict} não diz o que já foi tentado (stop.tried)`);
+  if (!isTexts(decisions)) return invalid('decisions precisa ser uma lista de textos');
+  const taken = decisions.filter((item) => item.trim() !== '');
+  const outcome = {
+    kind: 'verdict' as const, verdict, summary: typeof summary === 'string' ? summary : '',
+    ...(typeof failure === 'string' && failure !== '' ? { failure } : {}),
+    ...(asks ? { stop: { reason: cause as StopReason, tried: attempts } } : verdict === 'blocked' ? { stop: { tried: attempts } } : {}),
+    ...(taken.length === 0 ? {} : { decisions: taken }),
+  };
+  if (verdict !== 'planned') return outcome;
+  const { reason = '', files, steps, avoid, reuse } = (plan ?? {}) as Record<string, unknown>;
+  if (!isTexts(files) || files.length === 0) return invalid('o plano não diz os arquivos (files)');
+  if (!isTexts(steps) || steps.length === 0) return invalid('o plano não diz os passos (steps)');
+  if (!isTexts(avoid)) return invalid('o plano não diz o que evitar (avoid)');
+  const { project, platform, dependencies } = (reuse ?? {}) as Record<string, unknown>;
+  if (!isFilled(project) || !isFilled(platform) || !isFilled(dependencies)) {
+    return invalid('o plano não diz que solução pronta foi procurada (reuse): project, platform e dependencies, os três preenchidos');
+  }
+  return { ...outcome, plan: { reason: typeof reason === 'string' ? reason : '', files, steps, avoid, reuse: { project, platform, dependencies } } };
+}
+
+function isReason(value: unknown): value is StopReason {
+  return typeof value === 'string' && Object.hasOwn(STOP_REASONS, value);
+}
+
+function isFilled(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+function isTexts(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/** A conversa está no disco e já tem uma mensagem? Sem nenhuma, o programa diz que ela não existe. */
+export function hasSession(sessions: string, id: string): boolean {
+  if (!fs.existsSync(sessions)) return false;
+  return fs.readdirSync(sessions).map((folder) => path.join(sessions, folder, `${id}.jsonl`))
+    .some((file) => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('"type":"user"'));
+}

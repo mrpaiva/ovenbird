@@ -37,14 +37,33 @@ export async function acquireIdle(path: string, seconds: number, waiting = (): v
   }
 }
 
-/** Guarda no arquivo da trava qual é o processo 1 do passo que vai começar. */
-export function recordStep(path: string, init: ProcessId): void {
-  fs.writeFileSync(path, JSON.stringify(init));
+/** Guarda no arquivo da trava qual é o processo 1 de cada isolamento aberto: um agente e o comando dele são dois. */
+export function recordStep(path: string, ...inits: ProcessId[]): void {
+  fs.writeFileSync(path, JSON.stringify(inits.length === 1 ? inits[0] : inits));
+}
+
+/**
+ * O que uma caixa fechada segura em `LOCK_FD` no lugar da trava. De dentro dela, `/proc/1/fd/3` alcança o arquivo
+ * que estiver ali: se fosse a trava, um comando do agente poderia soltá-la ou escrever nela. Este só serve para
+ * achar a caixa, e o que há nele não vale nada.
+ */
+export function boxFile(path: string): string {
+  return `${path}.box`;
 }
 
 function lastStepAlive(path: string): boolean {
-  const text = fs.readFileSync(path, 'utf8');
-  return text !== '' && isAlive(JSON.parse(text) as ProcessId);
+  if (boxHolders(path).length > 0) return true;
+  try {
+    return ([] as ProcessId[]).concat(JSON.parse(fs.readFileSync(path, 'utf8')) as ProcessId | ProcessId[]).some(isAlive);
+  } catch {
+    // Vazio, ou cortado por uma queda. Um passo vivo ainda seguraria a trava, ou o arquivo que faz as vezes dela.
+    return false;
+  }
+}
+
+function boxHolders(path: string): ProcessId[] {
+  const file = boxFile(path);
+  return fs.existsSync(file) ? holders(file, LOCK_FD).map(({ id }) => id) : [];
 }
 
 /** Há condutor cuidando da execução? Só lê, para nunca atrapalhar quem está começando. */
@@ -53,16 +72,18 @@ export function isConducted(path: string): boolean {
 }
 
 /**
- * Se o condutor morre enquanto o `bwrap` se prepara, este pode ficar parado para sempre segurando a trava.
- * Um condutor vivo sempre a segura também, então só `bwrap` com ela quer dizer que ninguém cuida do passo.
+ * Se o condutor morre enquanto o `bwrap` se prepara, este pode ficar parado para sempre, segurando a trava ou o
+ * arquivo que faz as vezes dela. Um condutor vivo sempre segura a trava também, então só `bwrap` com ela, ou
+ * ninguém, quer dizer que ninguém cuida do passo.
  */
 function orphans(path: string): ProcessId[] {
   const found = holders(path, LOCK_FD);
-  return found.every(({ name }) => name === 'bwrap') ? found.map(({ id }) => id) : [];
+  return found.every(({ name }) => name === 'bwrap') ? [...found.map(({ id }) => id), ...boxHolders(path)] : [];
 }
 
-export function killOrphans(path: string): void {
-  orphans(path).forEach(killProcess);
+/** `spared` são os processos de outro isolamento que segue de pé, com o condutor cuidando dele. */
+export function killOrphans(path: string, spared: readonly number[] = []): void {
+  orphans(path).filter(({ pid }) => !spared.includes(pid)).forEach(killProcess);
 }
 
 /**

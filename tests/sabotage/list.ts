@@ -32,13 +32,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-1b',
     breaks: 'o condutor não anota qual é o processo 1 do passo',
-    edits: [{ file: 'src/runner.ts', find: '    recordStep(options.lockPath, init);\n', put: '' }],
+    edits: [{ file: 'src/sandbox.ts', find: '    recordStep(lockPath, ...[...open].flatMap(({ init }) => init ?? []));\n', put: '' }],
     test: { file: 'tests/s5-resume.test.ts', name: '26: o condutor anota o processo 1 do passo antes de o script começar' },
   },
   {
     id: 'fluxo-2a',
     breaks: 'quando o bwrap de fora morre na preparação, ninguém encerra o que sobrou',
-    edits: [{ file: 'src/runner.ts', find: 'if (init === undefined) killOrphans(options.lockPath);\n      else killProcess(init);', put: 'if (init !== undefined) killProcess(init);' }],
+    edits: [{ file: 'src/sandbox.ts', find: '      else killOrphans(lockPath, [...open].filter((other) => other !== box).flatMap(({ child, init }) => [child.pid ?? 0, init?.pid ?? 0]));\n', put: '' }],
     test: { file: 'tests/crash-window.test.ts', name: '28: se só o bwrap de fora morre na preparação, o passo falha em vez de rodar para sempre' },
   },
   {
@@ -80,7 +80,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t1',
     breaks: 'o passo seguinte começa sem esperar a morte do processo 1',
-    edits: [{ file: 'src/runner.ts', find: '  if (init !== undefined) await waitUntilDead(init);\n', put: '' }],
+    edits: [{ file: 'src/sandbox.ts', find: '      if (box.init !== undefined) await waitUntilDead(box.init);\n', put: '' }],
     test: { file: 'tests/s1-run.test.ts', name: '6: processo do passo preso gravando em disco demora a morrer, e o passo seguinte espera' },
     times: 12,
   },

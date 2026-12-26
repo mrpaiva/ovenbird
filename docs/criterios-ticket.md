@@ -34,9 +34,12 @@ Resultado de 2026-12-24, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e
 | 28 | título da versão atual | passou | 1 em `t5-status.test.ts`, como "status e aviso na tela usam o título da versão atual" |
 | 29 | execuções da versão anterior | passou | 4 em `t5-status.test.ts`, como "execução da Fluxo em waiting aceita answer como antes, sem aviso sobre o ticket" |
 
+## O que uma pessoa conferiu
+
+- **Aviso na área de trabalho com o título novo (28).** Os testes conferem o que é passado ao `notify-send`. Na tela, os avisos foram vistos num Ubuntu em 2026-12-24.
+
 ## O que não deu para testar
 
-- **Aviso na área de trabalho com o título novo (28).** Os testes conferem o que é passado ao `notify-send`. A máquina da nuvem não tem tela.
 - **Queda de energia.** Só foram simuladas mortes de processo.
 - **Um ticket escrito de ponta a ponta com o TLC.** Os dois `plan.md` deste repositório são lidos, e o exemplo de `docs/ticket.md` é válido, mas nenhum ticket novo saiu de uma conversa com ele.
 - **Agente lendo o ticket.** Scripts fazem esse papel até a fatia Agente.

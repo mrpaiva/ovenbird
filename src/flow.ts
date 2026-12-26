@@ -7,6 +7,8 @@ export type ScriptStep = {
   kind: 'script';
   command: string[];
   timeout_seconds?: number;
+  /** Roda sem rede e sem a pasta pessoal, com a cópia de trabalho em `/work`. */
+  isolated?: boolean;
   max_visits?: number;
   max_same_failure?: number;
   next: Record<string, string>;
@@ -28,7 +30,23 @@ export type PersonStep = {
 export type Step = ScriptStep | AgentStep | PersonStep;
 
 export type Flow = { version: 1; flow: string; start: string; steps: Record<string, Step> };
-export type Project = { version: 1; name: string; repository: string; flow: string };
+export type Project = {
+  version: 1;
+  name: string;
+  repository: string;
+  flow: string;
+  /** Arquivo do `RuntimePlan`: programa e modelo de cada papel, e os limites. */
+  runtime?: string;
+  /** De onde parte a cópia de trabalho. Sem ele, vale `HEAD`. */
+  base?: string;
+  /** O que o agente não pode mudar, criar nem apagar. */
+  protected?: string[];
+  /** Pastas prontas, como dependências, que os comandos enxergam dentro da cópia só para leitura. */
+  readonly?: Record<string, string>;
+  /** Programas fora de `/usr` que os comandos podem usar. */
+  tools?: string[];
+  review?: boolean;
+};
 
 /** Os dois vereditos que só o condutor produz, cada um ligado ao limite que o aciona. */
 export const LIMITS = { exhausted: 'max_visits', repeated: 'max_same_failure' } as const;
@@ -71,19 +89,30 @@ export function timeoutSeconds(step: ScriptStep): number {
   return step.timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS;
 }
 
+/** O passo trabalha na cópia do projeto, e não só com a entrada que recebe. */
+export function usesCopy(step: Step): boolean {
+  return step.kind === 'agent' || (step.kind === 'script' && step.isolated === true);
+}
+
+export function needsCopy(flow: Flow): boolean {
+  return Object.values(flow.steps).some(usesCopy);
+}
+
 /** Vereditos que o próprio passo pode devolver. */
 export function declaredVerdicts(step: Step): string[] {
   return Object.keys(step.next).filter((verdict) => step.kind === 'person' || !isLimitVerdict(verdict));
 }
 
-type Fields = Record<string, unknown>;
-type Check = (value: unknown) => string | undefined;
+export type Fields = Record<string, unknown>;
+export type Check = (value: unknown) => string | undefined;
 
-const text: Check = (v) => (typeof v === 'string' && v.trim() !== '' ? undefined : 'precisa ser um texto');
+export const text: Check = (v) => (typeof v === 'string' && v.trim() !== '' ? undefined : 'precisa ser um texto');
 const limit: Check = (v) => (Number.isSafeInteger(v) && (v as number) >= 1 ? undefined : 'precisa ser um inteiro a partir de 1');
-const version: Check = (v) => (v === 1 ? undefined : 'precisa ser 1');
+export const version: Check = (v) => (v === 1 ? undefined : 'precisa ser 1');
 const approves: Check = (v) => (v === 'ticket' ? undefined : 'só pode ser "ticket"');
-const record: Check = (v) => (isRecord(v) ? undefined : 'precisa ser um objeto');
+export const record: Check = (v) => (isRecord(v) ? undefined : 'precisa ser um objeto');
+const flag: Check = (v) => (typeof v === 'boolean' ? undefined : 'precisa ser true ou false');
+const texts: Check = (v) => (Array.isArray(v) && v.every((item) => text(item) === undefined) ? undefined : 'precisa ser uma lista de textos');
 const command: Check = (v) =>
   Array.isArray(v) && v.length > 0 && v[0] !== '' && v.every((part) => typeof part === 'string' && !part.includes('\0'))
     ? undefined
@@ -91,7 +120,7 @@ const command: Check = (v) =>
 
 const optional = { max_visits: limit, max_same_failure: limit };
 const KINDS: Record<string, { required: Record<string, Check>; optional: Record<string, Check> }> = {
-  script: { required: { command, next: record }, optional: { ...optional, timeout_seconds: limit } },
+  script: { required: { command, next: record }, optional: { ...optional, timeout_seconds: limit, isolated: flag } },
   agent: { required: { role: text, next: record }, optional },
   person: { required: { question: text, next: record }, optional: { approves } },
 };
@@ -143,7 +172,37 @@ function checkApproval(start: unknown, steps: Fields): string[] {
 
 export function checkProject(value: unknown): string[] {
   if (!isRecord(value)) return ['o projeto precisa ser um objeto JSON'];
-  return checkFields(value, { version, name: text, repository: text, flow: text });
+  return [
+    ...checkFields(
+      value,
+      { version, name: text, repository: text, flow: text },
+      { runtime: text, base: text, protected: texts, readonly: record, tools: texts, review: flag },
+    ),
+    ...(Array.isArray(value.protected) ? value.protected.filter((item) => typeof item === 'string').flatMap(checkPattern) : []),
+    ...(isRecord(value.readonly) ? Object.entries(value.readonly).flatMap(([inside, source]) => checkReadonly(inside, source)) : []),
+  ];
+}
+
+/** Só `*`, `**` e `?` são especiais. O que outra ferramenta entenderia de outro jeito é recusado, para nada ficar sem proteção. */
+function checkPattern(pattern: string): string[] {
+  const problem = /[{}[\]]/.test(pattern)
+    ? 'não aceita { } nem [ ]; escreva um padrão para cada caso, ou ? no lugar de um caractere'
+    : pattern.startsWith('!')
+      ? 'não aceita exceção com !'
+      : isInside(pattern)
+        ? undefined
+        : 'precisa ser um caminho relativo dentro do repositório';
+  return problem === undefined ? [] : [`protected: ${oneLine(pattern)} ${problem}`];
+}
+
+function checkReadonly(inside: string, source: unknown): string[] {
+  if (!isInside(inside)) return [`readonly: ${oneLine(inside)} precisa ser um caminho relativo dentro do repositório`];
+  return text(source) === undefined ? [] : [`readonly: ${oneLine(inside)} precisa apontar para uma pasta ou um arquivo`];
+}
+
+function isInside(file: string): boolean {
+  const parts = file.replace(/\/$/, '').split('/');
+  return parts.every((part) => part !== '' && part !== '.' && part !== '..') && parts[0] !== '.git';
 }
 
 function checkStep(name: string, step: unknown, steps: Fields): string[] {
@@ -173,7 +232,7 @@ function checkStep(name: string, step: unknown, steps: Fields): string[] {
   return errors;
 }
 
-function checkFields(value: Fields, required: Record<string, Check>, extra: Record<string, Check> = {}): string[] {
+export function checkFields(value: Fields, required: Record<string, Check>, extra: Record<string, Check> = {}): string[] {
   const errors: string[] = [];
   for (const field of Object.keys(value)) {
     if (own(required, field) ?? own(extra, field)) continue;
@@ -284,6 +343,6 @@ function shortestPath(graph: Graph, from: string, to: string): string[] | undefi
   return undefined;
 }
 
-function isRecord(value: unknown): value is Fields {
+export function isRecord(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -1,13 +1,17 @@
 import fs from 'node:fs';
-import { Journal } from './journal.ts';
-import { declaredVerdicts, type Flow, own, timeoutSeconds } from './flow.ts';
+import { Journal, type Usage } from './journal.ts';
+import { runAgent } from './agent.ts';
+import { dropLeftovers, endRun, retireCopies, workVersion } from './ending.ts';
+import { declaredVerdicts, type Flow, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
-import { runScript } from './runner.ts';
+import { type Outcome, runScript } from './runner.ts';
+import { commandBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
-import { currentTitle, readFlow, readProject, type RunDir, runDir, syncRun } from './store.ts';
+import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
+import { BrokenCopy, type Copy, createCopy, discard, exportDeliverable, lockedPaths, onCopy, openCopy } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -19,17 +23,19 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     return;
   }
 
+  /** Gasto de um agente cancelado, que nenhum evento contou ainda. */
+  let spent: Usage | undefined;
   for (;;) {
     const state = computeState(flow, journal.events);
     if (state.status !== 'running') return;
     if (fs.existsSync(run.cancel)) {
-      journal.append({ type: 'ended', state: 'cancelled' });
+      endRun(run, flow, journal, 'cancelled', spent);
       return;
     }
     const action = nextAction(flow, state);
 
     if (action.do === 'end') {
-      journal.append({ type: 'ended', state: action.state });
+      endRun(run, flow, journal, action.state);
       return;
     }
     const step = own(flow.steps, action.step)!;
@@ -37,26 +43,71 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       journal.append({ type: 'asked', step: action.step, question: step.question, options: declaredVerdicts(step) });
       return;
     }
-    if (action.do !== 'run' || step.kind !== 'script') throw new Error(`passo ${step.kind} não é executado aqui`);
+    if (action.do !== 'run') throw new Error(`não sei executar ${action.do} num passo ${step.kind}`);
     if (given.problem !== undefined || state.ticket?.approved === false) throw new Error(`o passo ${action.step} não pode rodar sem o ticket aprovado`);
+    if (step.kind === 'agent' && step.role === 'reviewer') {
+      // A revisão só chega aqui desligada no projeto: a conferência do `run` recusa a outra.
+      journal.append({ type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted });
+      journal.append({ type: 'step_finished', step: action.step, verdict: 'skipped', summary: 'revisão desligada no projeto' });
+      continue;
+    }
     const { visit, interrupted } = action;
-    const started = journal.append({ type: 'step_started', step: action.step, visit, interrupted });
-    const outcome = await runScript({
-      command: step.command,
-      declared: declaredVerdicts(step),
-      cwd: run.flowDir,
-      input: { v: 1, run: run.id, step: action.step, visit, interrupted, run_dir: run.dir, ...given.input, project, ...history(state) },
-      logPath: run.log(started.seq, action.step),
-      lockPath: run.lock,
-      timeoutSeconds: timeoutSeconds(step),
-      isCancelled: () => fs.existsSync(run.cancel),
-    });
+    let outcome: Outcome;
+    try {
+      if (step.kind === 'agent') {
+        const { ticket: text, approved } = given.input;
+        const copy = onCopy(() => prepareCopy(run, state, project));
+        spent = await runAgent({ run, flow, journal, project, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
+        continue;
+      }
+      const isolated = step.isolated === true ? onCopy(() => isolate(run, prepareCopy(run, state, project))) : undefined;
+      const started = journal.append({
+        type: 'step_started', step: action.step, visit, interrupted, ...(isolated === undefined ? {} : { tree: isolated.tree }),
+      });
+      outcome = await runScript({
+        command: step.command,
+        declared: declaredVerdicts(step),
+        cwd: run.flowDir,
+        input: {
+          v: 1, run: run.id, step: action.step, visit, interrupted,
+          ...(isolated === undefined ? { run_dir: run.dir } : { worktree: WORK }),
+          ...given.input, project, ...history(state),
+        },
+        logPath: run.log(started.seq, action.step),
+        lockPath: run.lock,
+        timeoutSeconds: timeoutSeconds(step),
+        isCancelled: () => fs.existsSync(run.cancel),
+        ...(isolated === undefined ? {} : { box: onCopy(() => isolatedBox(run, project, isolated.copy)) }),
+      });
+      if (isolated !== undefined) discard(run.deliverable);
+    } catch (error) {
+      if (!(error instanceof BrokenCopy)) throw error;
+      journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
+      continue;
+    }
     if (outcome.kind === 'verdict') {
       journal.append({ type: 'step_finished', step: action.step, ...outcome.value });
     } else if (outcome.kind === 'failed') {
       journal.append({ type: 'failed', step: action.step, reason: outcome.reason, detail: outcome.detail });
     }
   }
+}
+
+/** A cópia desta versão do ticket. Antes de o primeiro passo usá-la, o que existir pode ter ficado pela metade. */
+function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
+  retireCopies(run, state, project);
+  const open = state.copied ? openCopy : createCopy;
+  return open(run, workVersion(state), state.base!, project);
+}
+
+/** O script julga uma pasta só dele, com o que a mudança leva. O que ele fizer nela some, e nunca faz parte da mudança. */
+function isolate(run: RunDir, copy: Copy): { copy: Copy; tree: string } {
+  return { tree: exportDeliverable(copy, run.deliverable), copy: { ...copy, dir: run.deliverable } };
+}
+
+function isolatedBox(run: RunDir, { readonly = {}, tools = [] }: Project, copy: Copy): string[] {
+  writeBoxFiles(run.box);
+  return commandBox({ boxDir: run.box, work: { dir: copy.dir, locked: lockedPaths(copy) }, readonly, tools, flowDir: run.flowDir });
 }
 
 type Approved = Ticket & { version: number; path: string; found: Record<string, string> };
@@ -83,6 +134,7 @@ const run = runDir(process.argv[2]!);
 const flow = readFlow(run);
 // Fica aqui, e não no `run`, porque com muitos arquivos copiados o disco demora mais que os 2 s do início.
 syncRun(run);
+if (needsCopy(flow)) dropLeftovers();
 const journal = new Journal(run.events);
 await conduct(run, flow, journal);
 

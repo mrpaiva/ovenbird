@@ -20,6 +20,8 @@ type CliResult = { code: number | null; out: string; err: string };
 export class World {
   readonly home: string;
   readonly env: NodeJS.ProcessEnv;
+  /** O Ovenbird que roda. Um teste que muda um arquivo dele usa uma cópia. */
+  program = CLI;
 
   constructor(t: TestContext) {
     this.home = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-'));
@@ -73,12 +75,12 @@ export class World {
   }
 
   cli(...args: string[]): CliResult {
-    const result = spawnSync(process.execPath, [CLI, ...args], { cwd: this.home, env: this.env, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [this.program, ...args], { cwd: this.home, env: this.env, encoding: 'utf8' });
     return { code: result.status, out: result.stdout, err: result.stderr };
   }
 
   cliAsync(...args: string[]): Promise<CliResult> {
-    const child = spawn(process.execPath, [CLI, ...args], { cwd: this.home, env: this.env });
+    const child = spawn(process.execPath, [this.program, ...args], { cwd: this.home, env: this.env });
     const result: CliResult = { code: null, out: '', err: '' };
     child.stdout.on('data', (chunk) => (result.out += chunk));
     child.stderr.on('data', (chunk) => (result.err += chunk));
@@ -144,6 +146,18 @@ export class World {
         const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8');
         const command = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replaceAll('\0', ' ');
         return env.split('\0').includes(`HOME=${this.home}`) && command.includes(match);
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /** Processos dentro das caixas deste mundo. Eles não têm o ambiente dele, mas têm as pastas dele montadas. */
+  boxed(match = ''): number[] {
+    return fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name)).map(Number).filter((pid) => {
+      try {
+        // Numa montagem, o quarto campo é o caminho de origem, sem a raiz do disco em que ele está.
+        return fs.readFileSync(`/proc/${pid}/mountinfo`, 'utf8').includes(`${path.basename(this.home)}/`) && command(pid).includes(match);
       } catch {
         return false;
       }

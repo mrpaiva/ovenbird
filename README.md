@@ -2,23 +2,22 @@
 
 Conduz um processo descrito num arquivo, passo a passo, e para quando precisa de uma pessoa. Você inicia, fecha o terminal e volta depois: encontra o trabalho terminado ou uma pergunta esperando, com tudo registrado.
 
-Estão prontas as duas primeiras fatias do [desenho completo](docs/design.md):
+Estão prontas as três primeiras fatias do [desenho completo](docs/design.md):
 
 - **Fluxo:** os passos são scripts e perguntas. [Spec](.specs/features/fluxo/plan.md), [resultado de cada critério](docs/criterios.md) e [revisão](.specs/features/fluxo/review.md).
 - **Ticket:** critérios e roteiro entram juntos, são conferidos e aprovados numa parada só. [Spec](.specs/features/ticket/plan.md), [resultado de cada critério](docs/criterios-ticket.md) e [revisão](.specs/features/ticket/review.md).
-
-Passos `agent` já são aceitos pelo `check`, mas o `run` ainda os recusa.
+- **Agente:** um modelo planeja, outro escreve o código numa cópia separada do projeto, e a mudança sai num arquivo. [Spec](.specs/features/agente/plan.md), [resultado de cada critério](docs/criterios-agente.md) e [revisão](.specs/features/agente/review.md). **Ainda não foi testada com o Claude de verdade**, nem num Ubuntu de mesa: o teste segue o [roteiro](docs/teste-agente.md) e ficou para depois.
 
 ## O que a máquina precisa ter
 
-Linux, Node 24, `flock` (util-linux), `bwrap` (bubblewrap), `git`, quando um ticket cita nomes do código, e, para os avisos na área de trabalho, `notify-send`. Não há dependência em execução.
+Linux, Node 24, `flock` (util-linux), `bwrap` (bubblewrap), `git`, quando um ticket cita nomes do código, e, para os avisos na área de trabalho, `notify-send`. Passos `agent` pedem também o Claude Code 2.1.354 ou mais novo, com o login do plano feito. Não há dependência em execução.
 
 ```bash
 npm link            # deixa o comando `ovenbird` disponível a partir desta pasta
 npm install && npm run typecheck && npm test
 ```
 
-Para saber se os testes ainda protegem o que as revisões acharam, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora perto de dois minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
+Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora perto de dois minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
 
 O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcionaria, porque o Node não executa `.ts` dentro de `node_modules`.
 
@@ -31,7 +30,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird run <projeto.json> <ticket.md>` | começa e imprime o identificador da execução |
 | `ovenbird status [execução] [--json]` | lista todas, ou detalha uma |
 | `ovenbird answer <execução> <resposta> [texto]` | responde à pergunta pendente |
-| `ovenbird resume <execução>` | retoma uma execução `failed` |
+| `ovenbird resume <execução>` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual |
 | `ovenbird cancel <execução>` | encerra uma execução que não terminou |
 
 Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumentos errados.
@@ -99,6 +98,46 @@ Editar o arquivo depois não muda a execução em andamento, e o `status` avisa.
 
 Um fluxo sem esse passo aceita qualquer texto como ticket.
 
+## Passos de agente
+
+Um passo `agent` tem um papel, e não um modelo. O `planner` lê o código e escreve um plano; o `implementer` o executa. O fluxo precisa começar pela aprovação do ticket. Há um exemplo inteiro em [examples/agente](examples/agente).
+
+```json
+"plan": {
+  "kind": "agent", "role": "planner",
+  "next": { "planned": "implement", "product_question": "ask" }
+},
+"implement": {
+  "kind": "agent", "role": "implementer", "max_visits": 3,
+  "next": { "done": "prove", "contradiction": "ask", "blocked": "plan", "no_change": "plan", "exhausted": "ask" }
+},
+"prove": {
+  "kind": "script", "isolated": true, "command": ["node", "steps/prove.mjs"],
+  "next": { "passed": "delivered", "failed": "plan" }
+}
+```
+
+O projeto ganha estes campos:
+
+| Campo | O que diz |
+| --- | --- |
+| `runtime` | o arquivo com o modelo de cada papel e os limites, como [este](examples/agente/claude.json); obrigatório |
+| `protected` | o que o agente não pode mudar, como configuração de testes e de CI; obrigatório, e pode ser `[]`. Só `*`, `**` e `?` são especiais, e o nome de uma pasta vale para tudo dentro dela |
+| `base` | de que commit a cópia parte; sem ele, `HEAD` |
+| `readonly` | pastas prontas que os comandos enxergam dentro da cópia: `{ "node_modules": "/srv/deps/loja/node_modules" }` |
+| `tools` | programas fora de `/usr` que os comandos usam: `["/opt/python-3.13"]` |
+| `review` | `false` faz um passo `reviewer` responder `skipped`; a revisão ligada ainda não existe |
+
+**O que o agente alcança.** Só uma cópia do último commit, dentro da pasta da execução. Ele não vê a pasta pessoal, o repositório de verdade, as variáveis de ambiente nem o seu `CLAUDE.md`. Os comandos que ele roda ficam sem rede, então as dependências precisam estar prontas em `readonly`. Um script do fluxo que roda código do agente deve ter `"isolated": true`: ele entra na mesma caixa e recebe a cópia em `worktree`.
+
+**Quando ele pergunta.** O agente só para por um motivo desta lista: conteúdo suspeito, desvio do objetivo escrito, falta de um jeito seguro, falta de um fato que só outra pessoa tem, decisão irreversível ou pública, ou ticket que se contradiz. O `status` mostra a dúvida, o motivo e o que ele já tentou. O que é pequeno e fácil de desfazer ele decide, e o `status` lista as decisões. Se foi um limite que parou a execução, o `status` lista as tentativas.
+
+**O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. O ticket, as respostas, o plano, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
+
+**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
+
+**O que sai.** No fim, a mudança fica em `changes.patch`, na pasta da execução, e o `status` mostra onde. Para usá-la: `git apply <arquivo>` no seu repositório.
+
 ## Onde fica cada coisa
 
 O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`.
@@ -107,6 +146,7 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | --- | --- |
 | `src/flow.ts` | formato do fluxo e do projeto, e a conferência; funções puras |
 | `src/state.ts` | estado, contagens e próximo passo a partir dos eventos; funções puras |
+| `src/runtime.ts` | formato do `RuntimePlan`, papéis e saldo dos limites; funções puras |
 | `src/ticket.ts` | formato do ticket e a conferência; funções puras |
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
 | `src/versions.ts` | grava e confere as versões do ticket |
@@ -119,6 +159,13 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
+| `src/agent.ts`, `src/prompt.ts` | conduz um passo de agente e escreve o que ele recebe |
+| `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
+| `src/claude.ts` | chama o Claude Code e entende o que ele responde |
+| `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
+| `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
+| `src/worktree.ts`, `src/ending.ts` | a cópia de trabalho e a mudança que sai dela |
+| `src/preflight.ts` | confere a máquina antes de gastar |
 | `src/notify.ts` | aviso na área de trabalho |
 
 ## Limites conhecidos
@@ -128,6 +175,16 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - `run` promete responder em 2 segundos. Com 60 mil arquivos na pasta do fluxo, ele demorou de 2 a 5.
 - A procura de nomes é por palavra e não entende o código: uma palavra comum pode ser achada num comentário. O `status` mostra onde achou.
 - Dentro de um contêiner, `/proc/locks` pode não mostrar a trava, e o `status` mostraria uma execução viva como interrompida. O programa foi feito para rodar direto na máquina.
+
+- O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
+- Uma queda bem no meio da renovação do login do Claude, que é rara, obriga a entrar de novo. É o mesmo que acontece numa sessão comum.
+- Um arquivo que outra sessão do Claude crie ou troque em `~/.claude` enquanto um agente roda aparece para o programa dele, na caixa. As ferramentas do agente continuam sem alcançar essa pasta.
+- A mudança é a que o git guardaria, com as regras de `.gitattributes` e de fim de linha do projeto. Se elas tiram o CR de um arquivo, pôr um CR nele não é mudança: a prova isolada também não o vê. E se o agente mudar essas regras, um arquivo que ele não tocou pode contar como mudado, e um protegido, como desfeito.
+- Um arquivo que o agente crie dentro de um submódulo não entra na mudança, nem uma pasta vazia. A prova isolada também não os vê.
+- Se a mudança mexe em `.gitattributes`, `git apply` pode deixar no disco um fim de linha diferente do que a prova leu. Depois do commit, o conteúdo é o mesmo.
+- O agente pode deixar na cópia algo que o git não aceita, como um arquivo marcado com uma codificação que não é a dele. A execução para com `copy_broken`, e a cópia fica guardada. Conserte o arquivo nela e use `resume`, que confere de novo sem chamar o agente, ou `cancel`.
+- O programa do agente não usa um proxy configurado nas suas variáveis de ambiente.
+- Submódulos e Git LFS não são trazidos para a cópia.
 
 ## Créditos
 

@@ -1,9 +1,12 @@
 import { oneLine, shellWord } from './errors.ts';
+import { workVersion } from './ending.ts';
 import { declaredVerdicts, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
-import type { RunState } from './state.ts';
-import type { RunDir, RunView } from './store.ts';
+import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
+import { type Decision, FORBIDDEN_NOTES, type Result, type RunState, type Share } from './state.ts';
+import { readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
+import { listCopies } from './worktree.ts';
 
 /** O ticket de uma execução com aprovação. Critérios e casos só vêm enquanto ele espera ser aprovado. */
 type TicketInfo = {
@@ -29,9 +32,30 @@ type Row = {
   last_event_at: string | null;
   idle_seconds: number | null;
   ticket?: TicketInfo;
+  /** O que foi feito da mudança, quando a execução terminou. `path` é o arquivo dela, ou a cópia que não foi salva. */
+  changes?: { state: 'saved' | 'none' | 'unsaved'; path?: string; detail?: string };
+  /** Só quando algum agente já rodou. */
+  usage?: UsageInfo;
+  /** Uma queda levou o gasto de algum trecho: `usage` é o mínimo. */
+  usage_incomplete?: boolean;
+  /** Quando o limite do plano volta. */
+  resets_at?: string;
 };
 
+/** Gasto e tempo dos agentes contra os limites já liberados. `role` e `model` são os do agente que está rodando. */
+type UsageInfo = {
+  usd: number; seconds: number; models: string[]; limits?: { usd: number; minutes: number }; estimate: true;
+  by_role: Record<string, Share>; role?: string; model?: string;
+};
+
+/** O resultado de um passo numa linha. `verdict` é `null` numa visita interrompida. */
+type Tried = { step: string; verdict: string | null; failure?: string; summary: string };
+
 type Details = Row & {
+  /** O que os agentes escolheram por conta própria desde a aprovação. */
+  decisions?: Decision[];
+  /** Só quando a pessoa é chamada porque algum limite acabou. */
+  attempts?: (Tried & { check?: Tried })[];
   question?: string;
   options?: string[];
   previous?: RunState['previous'];
@@ -42,8 +66,13 @@ type Details = Row & {
 
 function toDetails(view: RunView): Details {
   const { run, flow, state } = view;
-  const row = toRow(view);
-  if (flow === undefined || state === undefined) return row;
+  const base = toRow(view);
+  if (flow === undefined || state === undefined) return base;
+  const row = {
+    ...base,
+    ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
+    ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
+  };
   const step = own(flow.steps, state.current);
   if (state.status === 'waiting' && step?.kind === 'person') {
     const changes = ticketChanges(flow, step);
@@ -60,6 +89,39 @@ function toDetails(view: RunView): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+/** A pessoa foi chamada porque o fluxo, o gasto ou o tempo chegou ao limite, e não por uma dúvida? */
+function isLimit({ status, reason, limited }: RunState): boolean {
+  return status === 'waiting' && (reason === undefined ? limited : reason === 'cost_limit' || reason === 'time_limit');
+}
+
+function toAttempts({ attempts }: RunState): Details['attempts'] {
+  return attempts.map(({ step, result, halt, check }) => ({
+    ...(result === undefined ? { step, verdict: null, summary: '' } : toTried(result, halt === undefined ? undoneText(result) : halt.tried.map(oneLine).join('; '))),
+    ...(check === undefined ? {} : { check: toTried(check) }),
+  }));
+}
+
+const MAX_SUMMARY = 200;
+
+/** Um resultado numa linha. `blockedBy`, de uma visita que travou, é o que ela tentou ou o que o condutor desfez. */
+function toTried({ step, verdict, failure = '', summary }: Result, blockedBy?: string): Tried {
+  const first = summary.split('\n').find((line) => line.trim() !== '') ?? '';
+  return {
+    step, verdict, ...(oneLine(failure) === '' ? {} : { failure }),
+    summary: verdict === 'blocked' && blockedBy !== undefined ? blockedBy : [...oneLine(first)].slice(0, MAX_SUMMARY).join(''),
+  };
+}
+
+/** As linhas em que o condutor disse o que desfez. Elas vêm depois do que o agente escreveu, que pode ter uma igual. */
+function undoneText({ failure, summary }: Result): string | undefined {
+  const lines = summary.split('\n');
+  const { undone, planted } = FORBIDDEN_NOTES;
+  if (failure === 'nested_git') return lines.findLast((line) => line.startsWith(planted));
+  const at = lines.findLastIndex((line) => line.startsWith(undone));
+  if (at === -1) return undefined;
+  return lines.slice(at, at + 2).filter((line, i) => i === 0 || line.startsWith(planted)).map(oneLine).join('; ');
 }
 
 function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
@@ -105,7 +167,44 @@ function toRow(view: RunView): Row {
     last_event_at: state.lastAt,
     idle_seconds: Math.max(0, Math.round((Date.now() - Date.parse(state.lastAt)) / 1000)),
     ...(ticket === undefined ? {} : { ticket }),
+    ...(state.changes === undefined ? {} : { changes: toChanges(run, state) }),
+    ...toUsage(view),
+    ...(state.resetsAt === undefined ? {} : { resets_at: state.resetsAt }),
   };
+}
+
+function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_incomplete'> {
+  if (state?.usage === undefined || flow === undefined) return {};
+  const { usd, seconds, models, incomplete, byRole } = state.usage;
+  const runtime = runtimeIfThere(run);
+  const step = own(flow.steps, state.current);
+  const running = state.status === 'running' && state.open && step?.kind === 'agent' ? step.role : undefined;
+  return {
+    usage: {
+      usd: Number(usd.toFixed(4)), seconds: Math.round(seconds), models,
+      ...(runtime === undefined ? {} : { limits: grantedLimits(runtime, state) }),
+      estimate: true,
+      by_role: Object.fromEntries([...byRole].map(([role, share]) => [role, { ...share, usd: Number(share.usd.toFixed(4)), seconds: Math.round(share.seconds) }])),
+      ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: runtime.roles[running as Role]?.model ?? '?' }) }),
+    },
+    usage_incomplete: incomplete || (state.open && state.status !== 'running'),
+  };
+}
+
+function toChanges(run: RunDir, state: RunState): Row['changes'] {
+  const changes = state.changes!;
+  if (changes.state === 'none') return changes;
+  return { ...changes, path: changes.state === 'saved' ? run.changes : (listCopies(run).whole[0] ?? run.copy(workVersion(state))) };
+}
+
+/** Uma execução com arquivos estragados não pode esconder as outras do `status`. */
+function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
+  try {
+    const runtime = readRuntime(run);
+    return checkRuntime(runtime, []).length === 0 ? runtime : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Primeiro as que esperam pela pessoa; em cada grupo, da mais recente para a mais antiga. */
@@ -145,18 +244,63 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   console.log(`último evento: ${idleText(row)}`);
   if (row.log) console.log(`log do passo: ${row.log}`);
+  if (row.resets_at) console.log(`o limite volta em: ${new Date(row.resets_at).toLocaleString('pt-BR')}`);
+  if (row.usage) printUsage(row.usage, row.usage_incomplete === true);
+  if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
+  if (row.changes) console.log(changesText(row.changes));
   if (row.ticket) printTicket(row.ticket);
+  if (row.decisions) {
+    console.log('decisões do agente:');
+    for (const { step, text } of row.decisions) console.log(`- ${oneLine(step)}: ${oneLine(text)}`);
+  }
+  if (row.attempts) printAttempts(row);
   if (row.question === undefined || row.options === undefined) return;
   const { previous } = row;
   const summary = oneLine(previous?.summary ?? '') || '(sem resumo)';
   console.log('');
   console.log(`pergunta: ${oneLine(row.question)}`);
   console.log(`passo anterior: ${previous ? `${oneLine(previous.step)} (${oneLine(previous.verdict)}): ${summary}` : '(nenhum)'}`);
+  // Só do passo que chamou a pessoa: depois de uma resposta, `previous` é ela.
+  const halt = view.state?.lastWork?.result === previous ? view.state?.lastWork?.halt : undefined;
+  if (halt?.reason !== undefined) console.log(`motivo: ${STOP_REASONS[halt.reason]}`);
+  if (halt !== undefined) console.log(`já tentou: ${halt.tried.map(oneLine).join('; ')}`);
   console.log(`respostas possíveis: ${row.options.map(oneLine).join(', ')}`);
   console.log(`para responder: ovenbird answer ${row.id} <resposta> [texto]`);
   for (const verdict of row.ticket_changes ?? []) {
     console.log(`para mudar o ticket: edite ${oneLine(row.ticket!.source)} e rode ovenbird answer ${row.id} ${shellWord(verdict)}`);
   }
+}
+
+function printAttempts({ id, reason, attempts = [] }: Details): void {
+  console.log('');
+  console.log(`tentativas: ${attempts.length}`);
+  attempts.forEach(({ check, ...work }, i) => console.log(`${i + 1}. ${triedText(work)}${check === undefined ? '' : `; ${triedText(check)}`}`));
+  console.log('antes de continuar: a premissa do ticket ou o desenho da solução pode estar errado?');
+  if (reason === undefined) return;
+  console.log(`se estiver: ovenbird cancel ${id}, ajuste o ticket e rode de novo; o que foi feito, se houve algo, fica em changes.patch`);
+}
+
+function triedText({ step, verdict, failure, summary }: Tried): string {
+  const parts = [oneLine(step), verdict === null ? 'interrompido' : `${oneLine(verdict)}${failure === undefined ? '' : ` (${oneLine(failure)})`}`, summary];
+  return parts.filter((part) => part !== '').join(': ');
+}
+
+function printUsage({ usd, seconds, limits, role, model }: UsageInfo, incomplete: boolean): void {
+  const atLeast = incomplete ? 'ao menos ' : '';
+  const running = role === undefined ? '' : ', sem contar o passo em andamento';
+  console.log(`gasto dos agentes: ${atLeast}US$ ${money(usd)}${limits === undefined ? '' : ` de ${money(limits.usd)}`}, estimado a preço de API${running}`);
+  console.log(`tempo dos agentes: ${atLeast}${(seconds / 60).toFixed(1).replace('.', ',')}${limits === undefined ? '' : ` de ${limits.minutes}`} min`);
+  if (role !== undefined) console.log(`agente em andamento: ${role}${model === undefined ? '' : `, com ${model}`}`);
+}
+
+function money(usd: number): string {
+  return usd.toFixed(2).replace('.', ',');
+}
+
+function changesText({ state, path, detail }: NonNullable<Row['changes']>): string {
+  if (state === 'none') return 'mudança: nenhuma';
+  if (state === 'saved') return `mudança: ${path}`;
+  return `mudança: não foi salva (${oneLine(detail ?? '')}); o trabalho continua em ${path}`;
 }
 
 function printTicket(ticket: TicketInfo): void {

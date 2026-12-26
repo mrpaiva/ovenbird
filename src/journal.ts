@@ -3,18 +3,26 @@ import fs from 'node:fs';
 type Base = { v: 1; seq: number; at: string; discarded?: string };
 /** Uma versão do ticket: a cópia guardada, o resumo do texto e onde cada nome citado foi achado. */
 export type TicketVersion = { version: number; sha256: string; found: Record<string, string> };
+/** Gasto de um trecho de agente, estimado pelo programa a preço de API. `session_usd` é o total da conversa até ali; `incomplete`, que uma parte não foi dita; `cycles`, os ciclos de editar e rodar, que o pedido mínimo não tem. */
+export type Usage = { usd: number; seconds: number; models: string[]; session_usd?: number; incomplete?: true; cycles?: number };
+export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'] as const;
+export type Pause = (typeof PAUSES)[number];
 export type EventBody =
-  | { type: 'run_created'; project: string; flow: string; ticket?: TicketVersion & { source: string } }
-  | { type: 'step_started'; step: string; visit: number; interrupted: boolean }
-  | { type: 'step_finished'; step: string; verdict: string; failure?: string; summary?: string; data?: unknown }
+  | { type: 'run_created'; project: string; flow: string; base?: string; ticket?: TicketVersion & { source: string } }
+  /** O pedido mínimo a cada modelo vai começar. O gasto dele vem no evento seguinte. */
+  | { type: 'probing'; step: string; models: string[] }
+  /** `tree` é a cópia de trabalho no começo da visita; uma retomada repete a mesma. */
+  | { type: 'step_started'; step: string; visit: number; interrupted: boolean; session?: string; tree?: string; usage?: Usage }
+  | { type: 'step_finished'; step: string; verdict: string; failure?: string; summary?: string; data?: unknown; usage?: Usage }
   | { type: 'asked'; step: string; question: string; options: string[] }
   | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion }
-  | { type: 'failed'; step: string; reason: string; detail: string }
+  | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
+  | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; usage?: Usage }
   | { type: 'resumed'; step: string; reason: string }
-  | { type: 'ended'; state: 'delivered' | 'cancelled' };
+  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage };
 export type RunEvent = Base & EventBody;
 
-const TYPES = ['run_created', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'resumed', 'ended'];
+const TYPES = ['run_created', 'probing', 'step_started', 'step_finished', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended'];
 
 export class UnreadableJournal extends Error {}
 

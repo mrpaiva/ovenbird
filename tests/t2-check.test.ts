@@ -179,12 +179,14 @@ test('T13: check com projeto e ticket confere tudo sem criar nada', (t) => {
   assert.equal(fs.existsSync(world.path('.local')), false);
 });
 
-test('T13: check aceita passos agent, que o run ainda recusa', (t) => {
+test('T13: check e run recusam pelos mesmos motivos um passo agent sem o que ele precisa', (t) => {
   const world = new World(t).write({
     ticket: ticket(), flow: approvedFlow({ build: { kind: 'agent', role: 'implementer', next: { done: 'prove' } } }), scripts: approvedScripts,
   });
-  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
-  assert.match(world.cli('run', 'project.json', 'ticket.md').err, /passos agent ainda não são executados/);
+  const { code, err } = world.cli('check', 'project.json', 'ticket.md');
+  assert.equal(code, 1);
+  assert.match(err, /passo build: falta o destino de contradiction[^]*projeto: falta o campo runtime/);
+  assert.equal(world.cli('run', 'project.json', 'ticket.md').err, err);
 });
 
 test('T14: cada defeito da aprovação no fluxo vira uma linha com o nome do passo', () => {
