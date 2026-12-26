@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | confirmado pelo dono do projeto, 2026-12-23, com TypeScript, worktrees e várias execuções simultâneas |
-| **Pronto para planejar?** | 7 fatias claras (4 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
+| **Pronto para planejar?** | 8 fatias claras (4 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
 | **Trava o uso real** | um teste com o Claude de verdade, que gasta do plano do dono do projeto. Em 2026-12-26 ele decidiu fazê-lo quando o Ovenbird der para usar como produto, e as fatias seguem até lá |
 | **Revisão** | depois das duas primeiras issues do banco de prova - dono do projeto |
 
@@ -160,7 +160,7 @@ erDiagram
 | Registro | Papel | Novo? | Detalhe em |
 |---|---|---|---|
 | `Flow` | os passos e para onde cada veredito leva | novo | [Fluxo](#fluxo) |
-| `Run` e `Event` | uma execução e tudo o que aconteceu nela | novo | [Fluxo](#fluxo) |
+| `Run` e `Event` | uma execução e tudo o que aconteceu nela, inclusive a avaliação da pessoa | novo | [Fluxo](#fluxo) |
 | `RuntimePlan` | qual programa e modelo faz cada papel, e os limites | novo | [Agente](#agente) |
 | `Project` | repositório, comandos, arquivos protegidos e escolhas do projeto | novo | [Fluxo](#fluxo) |
 | `Ticket` e `Case` | o esperado e os casos do roteiro | novo | [Ticket](#ticket) |
@@ -283,7 +283,7 @@ O que precisa de alguém para avançar.
 |---|---|---|---|
 | Abrir a aplicação de referência em tela oculta no Linux e mostrar um item com dados falsos | spike | a spec de Tela e a issue B no Banco de prova | [Tela](#tela) |
 | A assinatura cobre execução automática pessoal? | lida em 2026-12-25: `claude -p` com o login do plano sai dos limites do plano, e isso está documentado; até onde um uso contínuo ainda é "comum e individual", não. O dono do projeto decidiu usar o login dele, em execuções que ele mesmo inicia | nada nas execuções iniciadas à mão; volta em Paralelo, com o uso contínuo | [Agente](#agente) |
-| Dez entregas seguidas é o número certo para discutir merge automático? | proposta, pendente com o dono do projeto | nada na primeira versão | [Entrega](#entrega) |
+| Dez entregas seguidas é o número certo para discutir merge automático? | proposta, pendente com o dono do projeto | nada na primeira versão | [Avaliação](#avaliação) |
 
 ## Fatias
 
@@ -292,6 +292,7 @@ O que precisa de alguém para avançar.
 | [Fluxo](#fluxo) | um fluxo só com scripts e perguntas roda, para e continua | clara |
 | [Ticket](#ticket) | ticket e roteiro conferidos e aprovados de uma vez | clara — 1 default assumido |
 | [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta o teste com o Claude de verdade, num Ubuntu de mesa |
+| [Avaliação](#avaliação) | a pessoa diz se aceitaria a entrega, e um comando mostra as medidas do projeto | clara |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara — 2 defaults assumidos |
 | [Entrega](#entrega) | branch ou PR com a prova anexada | clara — 1 default assumido |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
@@ -299,7 +300,7 @@ O que precisa de alguém para avançar.
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |
 | [Lição](#lição) | o que foi aprendido volta na execução seguinte | clara |
 
-**Ordem:** Fluxo → Ticket → Agente → Prova → Entrega → Tela → Banco de prova → Paralelo → Lição. A issue A pode entrar no banco assim que Entrega existir, porque não depende de tela. O spike de Tela e a fatia Paralelo não esperam o banco: Paralelo só precisa de Entrega. Até Tela existir, um ticket com caso de tela termina em pergunta, nunca em entrega.
+**Ordem:** Fluxo → Ticket → Agente → Avaliação → Prova → Entrega → Tela → Banco de prova → Paralelo → Lição. A issue A pode entrar no banco assim que Entrega existir, porque não depende de tela. O spike de Tela e a fatia Paralelo não esperam o banco: Paralelo só precisa de Entrega. Até Tela existir, um ticket com caso de tela termina em pergunta, nunca em entrega.
 
 **Deixado para a spec:** formato das mensagens, nomes de arquivos internos e a tecnologia usada para gravar os eventos.
 
@@ -465,6 +466,35 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 
 ---
 
+### Avaliação
+
+> **Entrega:** a pessoa registra se aceitaria cada entrega sem mexer, e um comando mostra, por projeto, a sequência de aceites e o quanto a fábrica para.
+> **Status:** clara · **Aplica:** D2 (Código escolhe o próximo passo), D7 (Cada Run é independente e retomável) · **Depende de:** Agente
+
+**Comportamento**
+
+| Situação | O que acontece | Resposta |
+|---|---|---|
+| Ninguém avaliou a entrega | aparece como não avaliada, nunca conta como aceita e interrompe a sequência se houver uma aceita mais nova | não avaliada |
+| Pessoa recusa a entrega, ou acha um defeito depois do aceite | o motivo fica registrado e a sequência zera | item em aberto |
+| Item em aberto | a sequência fica em 0 até ele ter um caso novo no projeto, ou o motivo de não haver um | item fechado |
+| Avaliação errada | é retirada com um motivo, e continua no registro | avaliação anterior volta a valer |
+
+**Contrato**
+
+`ovenbird review <run> <aceitaria | recusaria | defeito | caso | sem-caso | engano> ...` → registra a avaliação, o caso que saiu dela ou um engano
+`ovenbird stats [projeto]` → sequência, entregas, defeitos, paradas e o que está em aberto
+
+**Dados**
+
+| Campo ou restrição | O que significa |
+|---|---|
+| avaliação da `Run` | calculada dos eventos, como todo o estado; nenhum número fica gravado à parte |
+
+O número só informa a conversa sobre merge automático. Nada na fábrica age por causa dele.
+
+---
+
 ### Prova
 
 > **Entrega:** cada caso do roteiro roda por fora do implementador e deixa evidência.
@@ -478,7 +508,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 | Teste antigo já falhava antes | não conta contra a tentativa | aviso na entrega |
 | Todos os casos passam e a suíte não piora | segue o fluxo | `passed` |
 | Um caso falha | devolve ao planejador o caso, o esperado e o observado | `failed` |
-| Um caso não pôde rodar | nunca é somado aos que passaram; se uma pessoa aceitar, a entrega diz qual foi | `inconclusive` |
+| Um caso não pôde rodar | nunca é somado aos que passaram; se uma pessoa aceitar, o evento da resposta guarda quais foram, a entrega diz e o `stats` conta | `inconclusive` |
 | Ferramenta ou máquina quebra | repete uma vez sem gastar tentativa | `environment` se persistir |
 
 **Contrato**
@@ -514,19 +544,16 @@ Duas falhas são iguais quando os mesmos casos falham pelo mesmo motivo observad
 | Prova passou | o condutor faz o commit exato que foi provado | `delivered` |
 | A base mudou enquanto a fábrica trabalhava | a prova roda de novo sobre a base atual; se houver conflito, pergunta | `base_changed` ou `conflict` |
 | Projeto configurado para PR | abre o PR com casos, evidências e custo | link do PR |
+| Texto da entrega | diz, no começo e sem jargão, o que mudou para quem usa, como conferir à mão e o que ficou sem prova | na branch ou no PR |
 | Mudança apaga dados ou toca em atualização automática, login ou permissão | sempre exige merge humano, mesmo que o projeto um dia tenha merge automático | marcada na entrega |
-| Pessoa recusa a entrega | o motivo fica registrado e a sequência de aceites zera | recusa registrada |
 
-**Contrato**
-
-`ovenbird review <run> <aceitaria | recusaria> [motivo]` → conta para a sequência de aceites do projeto
+A pessoa avalia a entrega com o `review` da fatia [Avaliação](#avaliação).
 
 **Dados**
 
 | Campo ou restrição | O que significa |
 |---|---|
 | `Project.delivery` | branch local ou PR |
-| `Run.accepted` | vazio significa que ninguém avaliou ainda, e não que foi aceita |
 
 **Em aberto — defaults assumidos**
 
