@@ -1,0 +1,230 @@
+export type Edit = { file: string; find: string; put: string };
+export type Sabotage = {
+  /** Fatia e lugar na revisão: `fluxo-1` é o defeito 1, e `fluxo-t1` vem de "Testes que não protegiam". */
+  id: string;
+  /** O que o programa passa a fazer de errado. */
+  breaks: string;
+  edits: Edit[];
+  /** O único teste que roda, e que precisa falhar. */
+  test: { file: string; name: string };
+  /** Quantas vezes tentar, quando a revisão diz que o teste só pega às vezes. */
+  times?: number;
+  /** Neste caso o programa fica preso, e o que prova a sabotagem é o teste não terminar. */
+  hangs?: boolean;
+};
+
+/**
+ * As alterações descritas no `review.md` da Fluxo e no da Ticket. Uma correção é sabotada desfazendo o que ela fez.
+ * Duas ficaram de fora, porque nenhum teste cai com elas:
+ * - o defeito 3 da Fluxo, a cópia lenta: mesmo com a correção desfeita, os 3 mil arquivos do teste cabem em meio segundo;
+ * - o `-I` do `git grep`: a revisão da Ticket já diz que tirá-lo não muda o resultado do teste.
+ *
+ * E uma é mais forte que o defeito: o 5 da Fluxo era um prazo de 5 s para o aviso, e não a falta dele. Com 5 s, o
+ * teste quase sempre passa.
+ */
+export const SABOTAGES: Sabotage[] = [
+  {
+    id: 'fluxo-1a',
+    breaks: 'a retomada não olha se um processo do passo antigo ainda está vivo',
+    edits: [{ file: 'src/lock.ts', find: 'if (fd !== undefined && !lastStepAlive(path)) return fd;', put: 'if (fd !== undefined) return fd;' }],
+    test: { file: 'tests/s5-resume.test.ts', name: '26: com a trava livre e um processo do passo antigo ainda morrendo, resume sai com 1' },
+  },
+  {
+    id: 'fluxo-1b',
+    breaks: 'o condutor não anota qual é o processo 1 do passo',
+    edits: [{ file: 'src/runner.ts', find: '    recordStep(options.lockPath, init);\n', put: '' }],
+    test: { file: 'tests/s5-resume.test.ts', name: '26: o condutor anota o processo 1 do passo antes de o script começar' },
+  },
+  {
+    id: 'fluxo-2a',
+    breaks: 'quando o bwrap de fora morre na preparação, ninguém encerra o que sobrou',
+    edits: [{ file: 'src/runner.ts', find: 'if (init === undefined) killOrphans(options.lockPath);\n      else killProcess(init);', put: 'if (init !== undefined) killProcess(init);' }],
+    test: { file: 'tests/crash-window.test.ts', name: '28: se só o bwrap de fora morre na preparação, o passo falha em vez de rodar para sempre' },
+  },
+  {
+    id: 'fluxo-2b',
+    breaks: 'um bwrap parado com a trava faz a execução parecer viva',
+    edits: [{ file: 'src/lock.ts', find: 'return isLocked(path) && orphans(path).length === 0;', put: 'return isLocked(path);' }],
+    test: { file: 'tests/crash-window.test.ts', name: '24, 26, 29: vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e resume funciona' },
+  },
+  {
+    id: 'fluxo-2c',
+    breaks: 'cancel não encerra o bwrap que ficou parado com a trava',
+    edits: [{ file: 'src/lock.ts', find: '    killOrphans(path);\n    const fd', put: '    const fd' }],
+    test: { file: 'tests/crash-window.test.ts', name: '24, 26, 29: vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e cancel funciona' },
+  },
+  {
+    id: 'fluxo-4',
+    breaks: 'toda morte do condutor avisa que a execução foi interrompida',
+    edits: [{ file: 'src/after-crash.ts', find: 'view.flow && view.state && reasonToNotify(view.flow, view.state);', put: "view.flow && view.state && reasonToNotify(view.flow, { ...view.state, status: 'failed', reason: 'interrupted' });" }],
+    test: { file: 'tests/s4-person.test.ts', name: '23: condutor morto enquanto avisa não vira um aviso falso de queda' },
+  },
+  {
+    id: 'fluxo-5',
+    breaks: 'um aviso travado não tem prazo para terminar',
+    edits: [{ file: 'src/notify.ts', find: 'timeout: 2000, ', put: '' }],
+    test: { file: 'tests/s5-cancel.test.ts', name: '29: com o aviso travado depois de uma queda, cancel ainda deixa zero processos em 5 s' },
+  },
+  {
+    id: 'fluxo-6',
+    breaks: 'check mostra só um dos ciclos que dividem um passo',
+    edits: [{ file: 'src/flow.ts', find: 'for (const cycle of cycles(spent)) {', put: 'for (const cycle of cycles(spent).slice(0, 1)) {' }],
+    test: { file: 'tests/flow.test.ts', name: '9: ciclos que dividem um passo aparecem cada um na sua linha' },
+  },
+  {
+    id: 'fluxo-7',
+    breaks: 'uma resposta chamada antes de a pergunta existir vale para ela',
+    edits: [{ file: 'src/cli.ts', find: '  if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\n', put: '' }],
+    test: { file: 'tests/s4-person.test.ts', name: '22: resposta chamada antes de a pergunta existir não vale para ela, por mais que demore a começar' },
+  },
+  {
+    id: 'fluxo-t1',
+    breaks: 'o passo seguinte começa sem esperar a morte do processo 1',
+    edits: [{ file: 'src/runner.ts', find: '  if (init !== undefined) await waitUntilDead(init);\n', put: '' }],
+    test: { file: 'tests/s1-run.test.ts', name: '6: processo do passo preso gravando em disco demora a morrer, e o passo seguinte espera' },
+    times: 12,
+  },
+  {
+    id: 'fluxo-t2',
+    breaks: 'o condutor não aplica o prazo padrão',
+    edits: [{ file: 'src/conductor.ts', find: 'timeoutSeconds: timeoutSeconds(step),', put: 'timeoutSeconds: step.timeout_seconds ?? Infinity,' }],
+    test: { file: 'tests/s5-cancel.test.ts', name: '28: o condutor aplica o prazo de 1800 segundos quando o fluxo não traz o campo' },
+  },
+  {
+    id: 'fluxo-t3',
+    breaks: 'answers traz só a última resposta',
+    edits: [{ file: 'src/state.ts', find: 'state.answers.push({ step, verdict, text, at });', put: 'state.answers = [{ step, verdict, text, at }];' }],
+    test: { file: 'tests/s4-person.test.ts', name: '21: cada passo recebe todas as respostas, em ordem' },
+  },
+  {
+    id: 'fluxo-t4',
+    breaks: 'status tenta pegar a trava',
+    edits: [{ file: 'src/lock.ts', find: 'return isLocked(path) && orphans(path).length === 0;', put: 'const fd = acquireLock(path);\n  if (fd !== undefined) fs.closeSync(fd);\n  return fd === undefined && orphans(path).length === 0;' }],
+    test: { file: 'tests/s1-run.test.ts', name: '8, 30: status nunca tenta pegar a trava' },
+  },
+  {
+    id: 'fluxo-t5',
+    breaks: 'status diz que a execução foi interrompida sem ler uma segunda vez',
+    edits: [{ file: 'src/store.ts', find: 'if (state.lastSeq === lastSeq) return', put: 'return' }],
+    test: { file: 'tests/state.test.ts', name: '30: só é interrupted quando nada mudou entre duas leituras' },
+  },
+  {
+    id: 'fluxo-t6',
+    breaks: 'cancel grava outro fim numa execução que terminou enquanto ele esperava',
+    edits: [{ file: 'src/cli.ts', find: "  if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);\n", put: '' }],
+    test: { file: 'tests/s5-cancel.test.ts', name: '29: se a execução termina enquanto cancel espera, ele sai com 1 e não grava outro fim' },
+  },
+  {
+    id: 'fluxo-t7',
+    breaks: 'uma execução cancelada também avisa',
+    edits: [{ file: 'src/notify.ts', find: "    case 'delivered':\n", put: "    case 'cancelled':\n    case 'delivered':\n" }],
+    test: { file: 'tests/s4-person.test.ts', name: '21: resposta que leva a cancelled encerra a execução' },
+  },
+  {
+    id: 'ticket-1a',
+    breaks: 'um título recuado dentro de um critério fecha a seção',
+    edits: [{ file: 'src/ticket.ts', find: 'const heading = /^(#{1,6})', put: 'const heading = /^ {0,3}(#{1,6})' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T10: título recuado é parte do item, e o que vem depois dele não some' },
+  },
+  {
+    id: 'ticket-1b',
+    breaks: 'um caso ou critério fora da seção dele some sem erro',
+    edits: [{ file: 'src/ticket.ts', find: '      else if (!line.fenced) checkLost(line, errors);\n', put: '' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T10: caso ou critério que ficou fora da seção, por um título errado, é recusado' },
+  },
+  {
+    id: 'ticket-2',
+    breaks: 'uma linha colada à continuação de um critério some sem erro',
+    edits: [{ file: 'src/ticket.ts', find: '        open.rest.push(text);\n        glued = true;\n', put: '        open.rest.push(text);\n' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T10: em Criteria, linha colada à continuação depois de um branco é recusado com o número da linha' },
+  },
+  {
+    id: 'ticket-3',
+    breaks: 'uma cópia do ticket que não dá para ler esconde a pergunta',
+    // São duas proteções para o mesmo caso: tirar uma só não muda nada.
+    edits: [
+      { file: 'src/store.ts', find: '  } catch {\n    return undefined;\n  }\n}\n\nexport function ticketTitle', put: '  } catch (error) {\n    throw error;\n  }\n}\n\nexport function ticketTitle' },
+      { file: 'src/versions.ts', find: '    if (!fs.statSync(file).isFile()) return undefined;\n', put: '' },
+    ],
+    test: { file: 'tests/t1-approval.test.ts', name: 'T5: com a cópia trocada por uma pasta, approved é recusado, status avisa e cancel funciona' },
+  },
+  {
+    id: 'ticket-4',
+    breaks: 'o mesmo caminho escrito de dois jeitos só é achado em um deles',
+    edits: [{ file: 'src/names.ts', find: 'for (const name of paths.get(file) ?? []) found', put: 'for (const name of (paths.get(file) ?? []).slice(-1)) found' }],
+    test: { file: 'tests/t3-names.test.ts', name: 'T16: o mesmo caminho escrito de dois jeitos, e nomes que parecem caminho de fora, padrão ou opção' },
+  },
+  {
+    id: 'ticket-5',
+    breaks: 'um nome que parece um caminho de fora do repositório vai para a busca de caminhos',
+    edits: [{ file: 'src/names.ts', find: '[...paths.keys()].filter((file) => !/^(\\.|\\.\\.|\\/.*|\\.\\.\\/.*)$/s.test(file));', put: '[...paths.keys()];' }],
+    test: { file: 'tests/t3-names.test.ts', name: 'T16: o mesmo caminho escrito de dois jeitos, e nomes que parecem caminho de fora, padrão ou opção' },
+  },
+  {
+    id: 'ticket-6',
+    breaks: 'forma é achado dentro de formação',
+    edits: [{ file: 'src/names.ts', find: 'if (!hasWord(text, name)) continue;', put: 'if (!text.includes(name)) continue;' }],
+    test: { file: 'tests/t3-names.test.ts', name: 'T16: parte de uma palavra acentuada não é a palavra' },
+  },
+  {
+    id: 'ticket-7',
+    breaks: 'um termo vago em itálico passa como esperado válido',
+    edits: [{ file: 'src/ticket.ts', find: '(?<![\\\\p{L}\\\\p{N}])${term.replace(\' \', \'\\\\s+\')}(?![\\\\p{L}\\\\p{N}])', put: '(?<![\\\\p{L}\\\\p{N}_])${term.replace(\' \', \'\\\\s+\')}(?![\\\\p{L}\\\\p{N}_])' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T12: ênfase do Markdown não esconde o termo vago' },
+  },
+  {
+    id: 'ticket-8',
+    breaks: 'um ticket fora de UTF-8 vai para a aprovação',
+    edits: [{ file: 'src/intake.ts', find: '  if (!isUtf8(fs.readFileSync(file))) throw new Refused(`o ticket não está em UTF-8: ${file}`);\n', put: '' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T13: ticket que não é arquivo comum, ou não está em UTF-8, é recusado' },
+  },
+  {
+    id: 'ticket-9',
+    breaks: 'o comando sugerido não funciona quando a resposta tem espaço no nome',
+    edits: [{ file: 'src/report.ts', find: '${shellWord(verdict)}', put: '${oneLine(verdict)}' }],
+    test: { file: 'tests/t5-status.test.ts', name: 'T27: resposta com espaço no nome sai entre aspas, e o comando mostrado funciona' },
+  },
+  {
+    id: 'ticket-10',
+    breaks: 'status perde o recuo feito com tabulação',
+    edits: [{ file: 'src/report.ts', find: "/^\\s*/.exec(line)![0].replaceAll('\\t', '    ').length", put: '/^ */.exec(line)![0].length' }],
+    test: { file: 'tests/t5-status.test.ts', name: 'T2: status mantém o recuo com tabulação e mostra os caracteres que invertem o texto' },
+  },
+  {
+    id: 'ticket-11a',
+    breaks: 'um cano no lugar do original prende o status',
+    edits: [{ file: 'src/versions.ts', find: '    if (!fs.statSync(file).isFile()) return undefined;\n', put: '' }],
+    test: { file: 'tests/t5-status.test.ts', name: 'T25: um cano no lugar do original não prende o status' },
+    hangs: true,
+  },
+  {
+    id: 'ticket-11b',
+    breaks: 'uma pasta ou um cano é aceito como ticket',
+    edits: [{ file: 'src/intake.ts', find: "  if (fs.statSync(file, { throwIfNoEntry: false })?.isFile() === false) throw new Refused(`o ticket precisa ser um arquivo comum: ${file}`);\n", put: '' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T13: ticket que não é arquivo comum, ou não está em UTF-8, é recusado' },
+  },
+  {
+    id: 'ticket-12',
+    breaks: 'um Kind dentro de um bloco de código vale como o verdadeiro',
+    edits: [{ file: 'src/ticket.ts', find: 'const value = fenced ? undefined : ', put: 'const value = ' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T9: Kind só vale uma vez, antes da primeira seção e fora de bloco de código' },
+  },
+  {
+    id: 'ticket-d1',
+    breaks: 'um critério com o número em negrito passa como contexto',
+    edits: [{ file: 'src/ticket.ts', find: ' || /^[\\s>*_|\\p{Cf}]+\\d+[a-z]?[.)]/iu.test(line)', put: '' }],
+    test: { file: 'tests/t2-check.test.ts', name: 'T10: em Criteria, número em negrito é recusado com o número da linha' },
+  },
+  {
+    id: 'ticket-d2',
+    breaks: 'com a cópia estragada, a resposta que cancela vira ticket_altered',
+    edits: [{ file: 'src/conductor.ts', find: "if (given.problem !== undefined && current !== 'cancelled') {", put: 'if (given.problem !== undefined) {' }],
+    test: { file: 'tests/t1-approval.test.ts', name: 'T5: com a cópia apagada, approved é recusado, status avisa e cancel funciona' },
+  },
+  {
+    id: 'ticket-d3',
+    breaks: 'os caracteres que invertem a direção do texto chegam ao terminal',
+    edits: [{ file: 'src/errors.ts', find: '\\u202a-\\u202e', put: '' }],
+    test: { file: 'tests/t5-status.test.ts', name: 'T2: status mantém o recuo com tabulação e mostra os caracteres que invertem o texto' },
+  },
+];
