@@ -37,11 +37,12 @@ const AFTER = '(?![\\p{L}\\p{N}_-])';
  * pode vir colado um sinal ou uma opção, como `-I`.
  */
 export function mentions(text: string, dir: string): boolean {
-  return new RegExp(`(?<=^|[^\\p{L}\\p{N}_.~-]|(?<![\\p{L}\\p{N}_./~-])--?[\\p{L}\\p{N}]*)${literal(dir)}${AFTER}`, 'u').test(text);
+  return new RegExp(`(?<=^|[^\\p{L}\\p{N}_.~-]|\\.{3}|(?<![\\p{L}\\p{N}_./~-])--?[\\p{L}\\p{N}]*)${literal(dir)}${AFTER}`, 'u').test(text);
 }
 
-/** As letras de um caminho, com cada barra como um programa pode escrevê-la: `\/` num JSON, `//`, ou `%2F` num endereço. */
-const spelled = (dir: string): string[] => [...dir].map((letter) => (letter === '/' ? '(?:\\\\{0,4}\\/{1,4}|%2[Ff])' : literal(letter)));
+/** Uma barra, como um programa pode escrevê-la: `//`, `\/` ou `\u002F` num JSON, `%2F` num endereço, `&#x2F;` num HTML. */
+const SLASH = '(?:\\\\{0,4}\\/{1,4}|\\\\{1,4}u002[Ff]|%(?:25)?2[Ff]|&#(?:x2[Ff]|47);)';
+const spelled = (dir: string): string[] => [...dir].map((letter) => (letter === '/' ? SLASH : literal(letter)));
 
 /**
  * Troca `dir` por `name`, e apaga o começo de uma que um corte partiu no meio, logo antes de `cut`. O que vem colado antes não
@@ -49,6 +50,8 @@ const spelled = (dir: string): string[] => [...dir].map((letter) => (letter === 
  */
 export function hidePath(text: string, dir: string, name: string, cut: string): string {
   const letters = spelled(dir);
+  // O `tar` tira a primeira barra. Numa pasta de um nome só, como `/root`, sem ela sobraria uma palavra comum.
+  const whole = `${letters[0]}${dir.indexOf('/', 1) === -1 ? '' : '?'}${letters.slice(1).join('')}`;
   const start = letters.slice(1).reduceRight((rest, letter) => `(?:${letter}${rest})?`, '');
-  return text.replace(new RegExp(`${letters.join('')}${AFTER}`, 'gu'), () => name).replace(new RegExp(`${letters[0]}${start}(?=${literal(cut)})`, 'gu'), '');
+  return text.replace(new RegExp(`${whole}${AFTER}`, 'gu'), () => name).replace(new RegExp(`${letters[0]}${start}(?=${literal(cut)})`, 'gu'), '');
 }

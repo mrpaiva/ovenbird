@@ -17,8 +17,9 @@ test('D13: no texto da entrega, a pasta da pessoa some, seja o que for que venha
   for (const before of ['', 'gcc -I', '-I2', '--dir=', '[31m', '\x1b[01m\x1b[K', '[01m [K', '(B', '[?25h', 'cwd...', 'erro\\n', '\\u0027', '\\u0022', 'file://ubuntu']) {
     assert.equal(hide(`${before}/home/ana/x`), `${before}~/x`, before);
   }
-  assert.deepEqual(['\\/home\\/ana\\/x', '%2Fhome%2fana%2Fx', '/home//ana/x', 'file:///home/ana/x', '/home/ana2', '/home/ana-x'].map(hide), ['~\\/x', '~%2Fx', '~/x', 'file:~/x', '/home/ana2', '/home/ana-x']);
+  assert.deepEqual(['\\/home\\/ana\\/x', '%2Fhome%2fana%2Fx', '&#x2F;home&#x2F;ana&#x2F;x', '\\u002Fhome\\u002Fana', 'tar: home/ana/x', '/home//ana/x', 'file:///home/ana/x', '/home/ana2', '/home/ana-x'].map(hide), ['~\\/x', '~%2Fx', '~&#x2F;x', '~', 'tar: ~/x', '~/x', 'file:~/x', '/home/ana2', '/home/ana-x']);
   assert.deepEqual(['cp /home/an [cortado]', 'cp /home [cortado]', '/home/bia [cortado]'].map(hide), ['cp  [cortado]', 'cp  [cortado]', '/home/bia [cortado]']);
+  assert.equal(hidePath('a root do servidor, em /root/x', '/root', '~', ' [cortado]'), 'a root do servidor, em ~/x');
   const started = Date.now();
   for (const text of ['\\', '/', '/home/an', '%2F', '\\/']) hide(text.repeat(200_000 / text.length));
   assert.ok(Date.now() - started < 2000, 'um texto grande não pode parar o condutor');
@@ -40,6 +41,7 @@ test('D13: o que um teste do projeto imprime não leva a pasta da pessoa ao text
   const bodies = {
     limpo: 'echo "$0: erro"', cor: `printf '\\033[31m%s: erro\\033[0m\\n' "$0"`, opcao: 'echo "gcc -I$(dirname $0)/include: erro"',
     json: `echo '{"detail":"Could not find \\u0027'"$0"'\\u0027"}'`, volta: `printf '%s%s\\n\\033[0m\\n' "$0" "$(printf '%01990d' 0)"`,
+    sino: `printf '%s%s\\n\\007\\n' "$0" "$(printf '%01990d' 0)"`, tar: 'echo "tar: ${0#/}: erro"',
     gcc: `printf '\\033[01m\\033[K%s:1:1:\\033[m\\033[K erro\\n' "$0"`,
     corte: `echo "${'x'.repeat(202 - world.home.length)} $0: erro"`, longa: `printf '%s%s\\n' "$0" "$(printf '%01990d' 0)"`,
   };
@@ -266,4 +268,24 @@ test('D30: um arquivo que a base nova ignora, e que está na mudança, não é d
   assertState(status, 'delivered');
   assert.deepEqual(diff(world, id), ['A\tmanual.log', 'M\tsrc/total.mjs']);
   assert.equal(finished(world, id, 'implement').some(({ summary }) => summary.includes('manual.log')), false);
+});
+
+test('D30: se a cópia já era da base nova quando os testes do projeto falharam nela, voltar não leva junto o que é da base', async (t) => {
+  // Um script isolado escreve a cópia nova antes de os testes do projeto rodarem.
+  const good = `echo '<testsuite><testcase classname="a" name="b"/></testsuite>' > /out/junit.xml\n`;
+  const { prove_old, ask_proof } = movingSteps() as Record<string, { next: Record<string, string> }>;
+  const steps = movingSteps({
+    prove_old: { ...prove_old, max_visits: 1, next: { ...prove_old!.next, exhausted: 'lint' } },
+    lint: { kind: 'script', command: ['node', '-e', `console.log('{"verdict":"ok"}')`], isolated: true, next: { ok: 'ask_proof' } }, ask_proof: ask_proof!,
+  });
+  const { world, id, status } = await moved(t, { steps, files: { 'gera.sh': good }, project: { checks: [{ name: 'unit', command: ['sh', 'gera.sh'], junit: true }] } }, (repo) => {
+    fs.writeFileSync(`${repo}/gera.sh`, `grep -q '>= 100' src/total.mjs || exit 1\n${good}`);
+    fs.writeFileSync(`${repo}/colega.txt`, 'da base\n');
+  });
+  assertState(status, 'waiting', undefined, 'ask_proof');
+  assertState(await world.answer(id, 'recheck'), 'failed', 'checks_broken', 'deliver');
+  assert.equal(world.cli('cancel', id).code, 0);
+  world.git('checkout', '-q', '--detach', 'main~1');
+  world.git('apply', '--index', world.runPath(id, 'changes.patch'));
+  assert.equal(world.git('diff', '--cached', '--name-only').trim(), 'src/total.mjs');
 });

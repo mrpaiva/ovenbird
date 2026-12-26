@@ -158,11 +158,11 @@ export function readTail(file: string, limit: number): string {
 }
 
 function lastLine(file: string): string {
-  const read = readTail(file, 2000);
-  const tail = plain(read);
-  // Uma linha maior que isto chega sem o começo, e a primeira palavra pode ser o meio de um caminho.
-  const lines = [...read].length < 2000 || tail.trimEnd().includes('\n') ? tail : tail.replace(/^\S+/, '[cortado]');
-  return lines.split('\n').map((line) => oneLine(line)).findLast((line) => line !== '') ?? '';
+  const tail = readTail(file, 2000);
+  const lines = plain(tail).split('\n').map((line) => oneLine(line));
+  const at = lines.findLastIndex((line) => line !== '');
+  // Uma linha maior que o trecho lido chega sem o começo, e a primeira palavra pode ser o meio de um caminho.
+  return at === 0 && [...tail].length === 2000 ? lines[0]!.replace(/^\S+/, '[cortado]') : (lines[at] ?? '');
 }
 
 /** O nome da pasta da evidência: o identificador vem do ticket ou do projeto, e pode trazer qualquer letra. */
