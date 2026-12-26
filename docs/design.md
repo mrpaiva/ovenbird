@@ -94,21 +94,23 @@ flowchart TD
   B -- defeito não aparece --> PR{Pessoa: roteiro errado?}
   PR -- refazer a prova --> W
   PR -- mudar o ticket --> A
+  B -- prova quebrada, uma vez --> W
   B -- ok --> L[Modelo forte planeja]
   L -- plano --> I[Modelo barato implementa na sua worktree]
   L -- dúvida de produto --> P{Pessoa: como seguir?}
   I -- terminou --> V[Script prova]
-  I -- travou ou nada mudou --> L
+  I -- nada mudou --> V
+  I -- travou --> L
   V -- falhou, ainda há tentativa --> L
   V -- falhou no limite --> P
   P -- mais uma tentativa --> L
   P -- mudar o ticket --> A
   V -- não deu para testar --> U{Pessoa: aceita sem prova?}
   U -- testar de novo --> V
-  U -- aceita --> D[Script entrega com evidência]
+  U -- aceita --> R
   V -- passou --> R[Agente revisor, se ligado]
   R -- defeito reproduzido --> L
-  R -- ok ou desligado --> D
+  R -- ok ou desligado --> D[Script entrega com evidência]
   D -- base mudou --> V
   D -- conflito --> P
 ```
@@ -293,7 +295,7 @@ O que precisa de alguém para avançar.
 | [Ticket](#ticket) | ticket e roteiro conferidos e aprovados de uma vez | clara — 1 default assumido |
 | [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta o teste com o Claude de verdade, num Ubuntu de mesa |
 | [Avaliação](#avaliação) | a pessoa diz se aceitaria a entrega, e um comando mostra as medidas do projeto | clara |
-| [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara — 2 defaults assumidos |
+| [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara |
 | [Entrega](#entrega) | branch ou PR com a prova anexada | clara — 1 default assumido |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
@@ -348,12 +350,13 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
         "done": "prove",
         "contradiction": "ask_work",
         "blocked": "plan",
-        "no_change": "plan",
+        "no_change": "prove",
         "exhausted": "ask_work"
       }
     },
     "prove": {
       "kind": "script",
+      "prove": "new",
       "max_same_failure": 2,
       "next": {
         "passed": "review",
@@ -369,7 +372,8 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
     },
     "ask_unproven": {
       "kind": "person",
-      "next": { "recheck": "prove", "accept": "deliver", "change_ticket": "approve", "cancel": "cancelled" }
+      "accepts": "unproven",
+      "next": { "recheck": "prove", "accept": "review", "fix": "plan", "change_ticket": "approve", "cancel": "cancelled" }
     },
     "deliver": {
       "kind": "script",
@@ -498,22 +502,24 @@ O número só informa a conversa sobre merge automático. Nada na fábrica age p
 ### Prova
 
 > **Entrega:** cada caso do roteiro roda por fora do implementador e deixa evidência.
-> **Status:** clara — 2 defaults assumidos · **Aplica:** D2 (Código escolhe o próximo passo), D3 (Quem faz não prova), D4 (O esperado congela na aprovação), D6 (Falhar tem limite e chama uma pessoa) · **Depende de:** Agente, Ticket
+> **Status:** clara · **Aplica:** D2 (Código escolhe o próximo passo), D3 (Quem faz não prova), D4 (O esperado congela na aprovação), D6 (Falhar tem limite e chama uma pessoa) · **Depende de:** Agente, Ticket
 
 **Comportamento**
 
 | Situação | O que acontece | Resposta |
 |---|---|---|
 | Defeito não aparece no código antigo | a implementação nem começa | pergunta se refaz a prova ou muda o ticket |
+| A prova está quebrada: não respondeu no código antigo, ou respondeu com um erro de import ou de símbolo | volta uma vez a quem a escreveu, sem chamar a pessoa | `broken_proof` |
+| O programa do caso começa no código novo e não responde | conta como falha, e volta ao planejador | `failed` |
 | Teste antigo já falhava antes | não conta contra a tentativa | aviso na entrega |
 | Todos os casos passam e a suíte não piora | segue o fluxo | `passed` |
 | Um caso falha | devolve ao planejador o caso, o esperado e o observado | `failed` |
-| Um caso não pôde rodar | nunca é somado aos que passaram; se uma pessoa aceitar, o evento da resposta guarda quais foram, a entrega diz e o `stats` conta | `inconclusive` |
+| Um caso não pôde rodar, como um de tela | nunca é somado aos que passaram; se uma pessoa aceitar, o evento da resposta guarda quais foram, a entrega diz e o `stats` conta | `inconclusive` |
 | Ferramenta ou máquina quebra | repete uma vez sem gastar tentativa | `environment` se persistir |
 
 **Contrato**
 
-Um executor de casos recebe o `Case` e a worktree, e devolve um `CaseResult`. Comando e API são os primeiros executores. Cada novo tipo, como Tela, cumpre o mesmo contrato.
+O testador escreve um programa por caso, que age e grava o que viu; o condutor compara com o esperado, fora da caixa, e devolve um `CaseResult`. Comando e API usam o mesmo executor. Cada novo tipo, como Tela, cumpre o mesmo contrato.
 
 **Dados**
 
@@ -521,14 +527,14 @@ Um executor de casos recebe o `Case` e a worktree, e devolve um `CaseResult`. Co
 |---|---|
 | `CaseResult.outcome` | `passed`, `failed`, `inconclusive` ou `environment` |
 | `CaseResult.side` | código antigo ou novo |
-| `CaseResult.evidence` | saída, captura ou resposta gravada; sem evidência, o resultado é `inconclusive` |
+| `CaseResult.evidence` | a resposta gravada e a saída do programa. Um programa que não responde é `failed` no código novo, e prova quebrada no antigo |
 
 Duas falhas são iguais quando os mesmos casos falham pelo mesmo motivo observado.
 
-**Em aberto — defaults assumidos**
+**Decidido na spec**
 
-1. O que um achado do revisor pode fazer. **Default: só bloqueia com um comando que o condutor consiga reproduzir.** O restante vira observação na entrega.
-2. Defeito que escapou para produção. **Default: vira caso permanente do projeto.** É o ciclo comum de issue, correção e versão nova.
+1. O que um achado do revisor pode fazer. **Só bloqueia com um programa que o condutor repete**, e que fere um critério ou quebra algo que funcionava. O restante vira observação.
+2. Defeito que escapou para produção. **Vira um teste do projeto**, que `checks` roda dali em diante. A prova de cada ticket fica na execução, e não no projeto.
 
 ---
 
