@@ -254,7 +254,7 @@ Um erro por linha, sem criar a execução.
    - tem exatamente um passo `tester`, um `"prove": "old"` e um `"prove": "new"`, sem `command` nem `isolated` nos dois últimos
    - `proof_ready` leva a `"prove": "old"`, e nem `implementer` nem `"prove": "new"` é alcançado sem passar por `ready` ou `ready_changed`
    - `delivered` não é alcançado sem passar por `passed` de `"prove": "new"` ou por `accept` do passo com `accepts`: `ask_work` com `continue` → `delivered`, ou outro `implementer` entre `passed` e `delivered`, é recusado
-   - `reviewer` não é alcançado sem passar por `passed` ou por `accept`, e `defect`, `repeated` e `exhausted` dele não levam a `delivered`: com um defeito confirmado, só a resposta de uma pessoa entrega
+   - `reviewer` não é alcançado sem passar por `passed` ou por `accept`; e de `defect`, `repeated` ou `exhausted` dele, direto ou por outros passos, não se chega a `delivered` sem uma prova nova que passe ou a resposta de uma pessoa
    - só `inconclusive` e `environment` de `"prove": "new"` levam ao passo com `accepts`: `failed` → `ask_unproven` é recusado, porque um caso que falhou poderia ser aceito
 7. IF o projeto ou o fluxo quebra uma das regras abaixo THEN `ovenbird run` SHALL sair com 1 e dizer o passo ou o campo
    - cada passo tem os destinos da tabela de papéis e lados, e fluxo com `reviewer` ligado tem prova
@@ -321,8 +321,8 @@ O que já falhava antes não atrapalha, e o que sumiu não passa em silêncio.
 
 22. WHEN `"prove": "new"` roda um item de `checks` com `junit` THEN the system SHALL compará-lo, teste a teste, com o do código antigo, contar como `failed` se há um teste falhando que não falhava antes, e como `inconclusive` se um que passava sumiu ou foi pulado, com os nomes
     - já falhava antes → não conta, e aparece como aviso; teste novo do implementador falhando → `failed`; passou a pular → `inconclusive`, e nunca `passed`
-    - nome repetido no mesmo grupo e arquivo, como num laço → cada teste conta: falhar mais do que antes é piora, e passar menos do que antes sem falhar mais é sumiço; teste com `skipped` e `failure` juntos → pulado
-    - falha que o relatório conta e não nomeia, como a de um teste do Node que tem outros dentro, ou a de um grupo inteiro → conta como as outras
+    - nome repetido no mesmo grupo e arquivo, como num laço → cada teste conta: falhar mais do que antes é piora, e passar menos do que antes sem falhar mais é sumiço; falham tantos quanto antes, mas um que passava, pela posição no relatório, agora falha → `inconclusive`, porque um pode ter sido consertado e outro quebrado; teste com `skipped` e `failure` juntos → pulado
+    - falha que o relatório conta e não nomeia, como a de um teste do Node que tem outros dentro, ou a de um grupo inteiro → conta como as outras; se já havia uma sem nome antes, `inconclusive`, porque não dá para saber se é a mesma
     - teste que já falhava e sumiu ou foi pulado → não segura a entrega, e o `status` diz
     - saiu com erro sem nenhum teste falhando, e antes saía com 0 → `failed`; o mesmo, quando antes o erro tinha um teste que o explicava → `inconclusive`, porque pode já ser assim; relatório ausente ou cortado, ou item que passou do prazo, com ou sem `junit` → `failed`
     - item sem `junit` → comparado pelo código de saída: 0 passa; diferente de 0 é `failed` se antes saía com 0, e só um aviso se já falhava antes
@@ -346,7 +346,7 @@ O aceite vale para o que ela viu, e nada mais.
 27. WHEN a pessoa executa `ovenbird stats` THEN the system SHALL mostrar, por projeto, a linha `aceitos sem prova: <n> em <m> das <t> entregas`, omitida quando `<n>` é 0, somando casos e itens de `checks`, e trazer os dois separados em `unproven` no `--json`
 28. IF a mudança não é a que foi provada THEN the system SHALL recusar `accept` com 1 e indicar a resposta que prova de novo, e, no fim do fluxo, marcar `failed` com `changed_after_proof` em vez de `delivered`, com `resume` voltando ao passo `"prove": "new"`; se a cópia não pode ser lida para comparar, `copy_broken`, e nunca `delivered`
     - a pessoa conserta à mão um arquivo da cópia enquanto a execução espera, e responde `recheck` → vale: o que ela fez é provado e entregue
-    - o que ela mudou é protegido → é desfeito, como sempre, e ela fica sabendo: `accept` sai com 1 e diz os arquivos; a prova seguinte mostra `atenção: isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: <arquivos>`
+    - o que ela mudou é protegido → é desfeito, como sempre, e ela fica sabendo: a resposta que continuaria a execução sai com 1 e diz os arquivos; com a execução parada por erro, a prova depois do `resume` mostra `atenção: isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: <arquivos>`
 
 Texto do `status`, com as partes variáveis entre `<>` e as linhas vazias omitidas. Enquanto só o código antigo rodou:
 
@@ -378,6 +378,7 @@ testes do projeto: <nenhum configurado, quando a lista é vazia>
 - <item>: nenhum piorou[; <k> já falhavam antes: <até 5 nomes>]
 - <item>: pioraram <k>: <até 5 nomes>
 - <item>: sumiram ou foram pulados <k>: <até 5 nomes>[; aceito por você sem prova]
+- <item>: falham como antes, mas podem não ser os mesmos: <até 5 nomes>[; aceito por você sem prova]
 - <item>: <k> que já falhavam sumiram ou foram pulados: <até 5 nomes>
 - <item>: saiu com <código> sem nenhum teste falhando, e não dá para saber se piorou[; aceito por você sem prova]
 - <item>: não gravou um relatório que dê para ler
@@ -416,7 +417,7 @@ Um olhar novo procura o que os casos não viram, e opinião não bloqueia.
     - programa que não responde em nenhum dos dois, que dá o esperado no novo, ou sem critério e que também falha no antigo → observação, com o motivo, e não bloqueia
     - o mesmo defeito em outro lugar, que já existia e o ticket não cobre → observação; nenhum achado → `clean`
     - achado sem texto ou sem o esperado, critério que não existe no ticket, ou programa fora de `.ovenbird/review/` → observação, com o motivo; o que não pôde ser guardado, como um link, também vira observação
-34. WHEN o planejador recebe um `defect` THEN the system SHALL entregar a ele cada achado confirmado, com o esperado, o observado e o texto do programa que o mostra, e WHEN o fluxo volta ao revisor THEN the system SHALL rodar primeiro os achados já confirmados, e responder `defect` sem chamar o modelo se um deles ainda falha
+34. WHEN o planejador recebe um `defect` THEN the system SHALL entregar a ele cada achado confirmado, com o esperado, o observado e o texto do programa que o mostra e do que ele importa, e WHEN o fluxo volta ao revisor THEN the system SHALL rodar primeiro os achados já confirmados, e responder `defect` sem chamar o modelo se um deles ainda falha
     - `failure` é igual quando são os mesmos achados, qualquer que seja a resposta de cada um, que pode trazer hora ou caminho; no exemplo, na segunda vez a pessoa é chamada, vê o achado e pode entregar assim mesmo
     - achado consertado → o revisor é chamado de novo, porque o código que ele viu mudou
 35. WHEN há revisão THEN `ovenbird status` SHALL mostrar o texto abaixo, e o mesmo em `reviewer` no `--json`, em que `<achado>` é `r<revisão>-<ordem>`, ligando cada linha de `## Must never` que o revisor leu no ticket ao código que a protege e ao teste que cai sem ele

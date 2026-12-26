@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Finding, Kept } from './findings.ts';
+import { type Finding, type Kept, namedFiles } from './findings.ts';
 import type { Project } from './flow.ts';
 import { brokenText, type CaseResult, caseLine, checkLines, type Proof, shorten } from './proof.ts';
 import { evidenceName, readTail } from './prover.ts';
 import type { ProofState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
+import { sha256 } from './versions.ts';
 
 /** O que um agente recebe do fim da saída de um programa, em caracteres. */
 const MAX_TAIL = 2000;
@@ -57,14 +58,23 @@ export function failedOutputs(run: RunDir, ticket: Ticket, project: Project, { n
   return parts.join('\n\n');
 }
 
-/** O programa de cada defeito confirmado: a pasta em que ele estava não existe para quem conserta. */
-export function findingPrograms(run: RunDir, findings: readonly Finding[], confirmed: readonly Kept[]): string {
+/**
+ * O programa de cada defeito confirmado, porque a pasta em que ele estava não existe para quem conserta. `files` são os
+ * arquivos guardados de uma revisão, com o resumo de cada um: o que mudou desde então não é mostrado.
+ */
+export function findingPrograms(run: RunDir, findings: readonly Finding[], confirmed: readonly Kept[], files: (number: number) => Record<string, string>): string {
   return findings.filter((finding) => finding.confirmed).flatMap(({ id }) => {
     const { finding, number } = confirmed.find((kept) => kept.finding.id === id)!;
-    const dir = run.findings(number);
-    return [`${id}: ${finding.command.join(' ')}`, ...fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).sort()
-      .filter((name) => finding.command.some((arg) => arg.includes(`.ovenbird/${name}`)) && fs.statSync(path.join(dir, name)).isFile())
-      .map((name) => `.ovenbird/${name}:\n${[...fs.readFileSync(path.join(dir, name), 'utf8')].slice(0, MAX_PROGRAM).join('')}`)];
+    const sums = files(number);
+    const read = (name: string): string => {
+      const file = path.join(run.findings(number), name);
+      const content = fs.existsSync(file) ? fs.readFileSync(file) : undefined;
+      return content === undefined || sha256(content) !== sums[name] ? '(o arquivo guardado não está mais como era)' : [...content.toString('utf8')].slice(0, MAX_PROGRAM).join('');
+    };
+    const named = namedFiles(finding.command, sums).map((name) => [name, read(name)] as const);
+    // O que o programa importa vai junto.
+    const helpers = Object.keys(sums).filter((name) => !named.some(([other]) => other === name) && named.some(([, text]) => text.includes(path.basename(name))));
+    return [`${id}: ${finding.command.join(' ')}`, ...[...named, ...helpers.map((name) => [name, read(name)] as const)].map(([name, text]) => `.ovenbird/${name}:\n${text}`)];
   }).join('\n\n');
 }
 

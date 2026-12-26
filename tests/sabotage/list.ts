@@ -351,19 +351,25 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-r1',
     breaks: 'dois testes com o mesmo nome contam como um só',
-    edits: [{ file: 'src/junit.ts', find: 'tally[outcome] += times;', put: 'tally[outcome] = times;' }],
+    edits: [{ file: 'src/junit.ts', find: 'report.set(id, [...(report.get(id) ?? []), outcome]);', put: 'report.set(id, [outcome]);' }],
     test: { file: 'tests/p10-review.test.ts', name: 'P22: vários com o mesmo nome, outro quebra onde já falhava um: failed' },
   },
   {
     id: 'prova-r2',
     breaks: 'a falha que o relatório do Node conta e não nomeia é ignorada',
-    edits: [{ file: 'src/junit.ts', find: 'if (unnamed > 0) count(', put: 'if (unnamed > 999) count(' }],
+    edits: [{ file: 'src/junit.ts', find: 'unnamed > 0; unnamed--', put: 'unnamed > 999; unnamed--' }],
     test: { file: 'tests/p10-review.test.ts', name: 'P22: um teste que tem outros dentro quebra, e já havia um vermelho: failed' },
   },
   {
     id: 'prova-r3',
     breaks: 'um defeito confirmado é entregue sem ninguém responder',
-    edits: [{ file: 'src/flow.ts', find: "if (own(nextOf(name), verdict) === 'delivered')", put: "if (own(nextOf(name), verdict) === 'nunca')" }],
+    edits: [{ file: 'src/flow.ts', find: "typeof target !== 'string' ||", put: "typeof target === 'string' ||" }],
     test: { file: 'tests/p10-review.test.ts', name: 'P6: um revisor antes da prova, ou que entrega sozinho com um defeito, é recusado' },
+  },
+  {
+    id: 'prova-r4',
+    breaks: 'um teste consertado esconde outro que quebrou, se os dois têm o mesmo nome',
+    edits: [{ file: 'src/junit.ts', find: "current.some((outcome, i) => outcome === 'failed' && old[i] === 'passed')", put: 'false' }],
+    test: { file: 'tests/p10-review.test.ts', name: 'P22: um conserta e outro quebra, em um laço com o mesmo nome: a pessoa é que diz' },
   },
 ];

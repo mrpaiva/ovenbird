@@ -112,6 +112,8 @@ export type RunState = {
   baseline?: { checks: BaselineCheck[]; seq: number };
   /** O código que a última revisão viu. */
   reviewed?: string;
+  /** O implementador mexeu no código, e ninguém o provou ainda. */
+  touched: boolean;
   /** Os defeitos que o Ovenbird já confirmou nesta versão do ticket. Todos são rodados de novo a cada volta à revisão. */
   confirmed: Kept[];
   /** Do que foi decidido desde a aprovação, e as tentativas feitas. */
@@ -186,6 +188,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     attempts: [],
     proofs: 0,
     reviews: 0,
+    touched: false,
     confirmed: [],
     limited: false,
     spender: 'probe',
@@ -375,6 +378,7 @@ function noteWork(flow: Flow, state: RunState, result: Result): void {
   const { decisions = [], stop } = result.data as { decisions?: string[]; stop?: Halt };
   if (role === 'implementer' && attempt !== undefined) {
     attempt.result = result;
+    if (result.verdict !== 'no_change') state.touched = true;
     if (stop !== undefined) attempt.halt = stop;
   }
   if (stop !== undefined) state.lastWork!.halt = stop;
@@ -408,6 +412,7 @@ function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: R
   const flaky = last?.tree === state.tree ? [...state.proof.flaky, ...itemsBy(last!, 'failed').filter((item) => itemsBy(result, 'passed').includes(item))] : [];
   state.proof.flaky = result.why === 'unchanged' ? [] : [...new Set(flaky)];
   state.proof.now = { ...result, verdict, tree: state.tree! };
+  state.touched = false;
   delete state.proof.accepted;
 }
 
@@ -487,6 +492,7 @@ function approve(state: RunState): void {
   state.decisions = [];
   state.attempts = [];
   state.confirmed = [];
+  state.touched = false;
   state.copied = false;
   delete state.plan;
   delete state.proof;

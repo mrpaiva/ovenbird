@@ -3,7 +3,7 @@ import type { Finding, Guard, ReviewResult } from './findings.ts';
 import { oneLine } from './errors.ts';
 import { type Flow, own, ticketChanges } from './flow.ts';
 import {
-  alreadyPassed, brokenText, type CaseResult, type CheckResult, matchesTicket, normalize, shorten, silenceText, someNames, untestedText,
+  alreadyPassed, brokenText, type CaseResult, type CheckResult, matchesTicket, normalize, shorten, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
 import type { RunState } from './state.ts';
 import type { RunDir } from './store.ts';
@@ -170,7 +170,7 @@ function beforeText(before: CaseResult | undefined): string {
 
 const EXIT_ONLY = '; só o código de saída foi comparado, então teste apagado ou pulado não aparece';
 
-function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, known, dropped, accepted }: ShownCheck): string[] {
+function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, known, unclear, dropped, accepted }: ShownCheck): string[] {
   const end = accepted ? ACCEPTED : '';
   if (outcome === 'environment') return [`a máquina não conseguiu rodar: ${shorten(detail, MAX_VALUE)}${end}`];
   if (why === 'timeout') return [`passou de ${detail} segundos`];
@@ -182,6 +182,7 @@ function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, kn
     ...newError,
     ...(worse.length === 0 ? [] : [`pioraram ${worse.length}: ${someNames(worse, MAX_NAMES)}`]),
     ...(missing.length === 0 ? [] : [`sumiram ou foram pulados ${missing.length}: ${someNames(missing, MAX_NAMES)}${end}`]),
+    ...(unclear.length === 0 ? [] : [`${UNCLEAR}: ${someNames(unclear, MAX_NAMES)}${end}`]),
     ...(why === 'unexplained' ? [`saiu com ${exit} sem nenhum teste falhando, e não dá para saber se piorou${end}`] : []),
     ...(outcome === 'passed' ? [`nenhum piorou${older}`] : []),
     ...(dropped.length === 0 ? [] : [`${dropped.length} que já falhavam sumiram ou foram pulados: ${someNames(dropped, MAX_NAMES)}`]),
@@ -200,7 +201,7 @@ export function toReviewerInfo(flow: Flow, state: RunState): ReviewerInfo | unde
   const open = result.verdict === 'defect';
   const byPerson = state.previous !== null && own(flow.steps, state.previous.step)?.kind === 'person';
   const now = state.proof?.now?.tree;
-  return { state: open ? 'defect' : 'clean', findings, notes, guards, ...(open && byPerson && state.status === 'delivered' ? { delivered_anyway: true as const } : {}), ...(now !== undefined && now !== state.reviewed ? { outdated: true as const } : {}) };
+  return { state: open ? 'defect' : 'clean', findings, notes, guards, ...(open && byPerson && state.status === 'delivered' ? { delivered_anyway: true as const } : {}), ...(state.touched || (now !== undefined && now !== state.reviewed) ? { outdated: true as const } : {}) };
 }
 
 export function reviewerLines({ state, findings, notes, guards, delivered_anyway: anyway, outdated }: ReviewerInfo): string[] {

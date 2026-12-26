@@ -6,9 +6,9 @@ import { checkFlow } from '../src/flow.ts';
 import { findingProblem } from '../src/findings.ts';
 import { compareReports, readJunit } from '../src/junit.ts';
 import { missingCode } from '../src/proof.ts';
-import { finished } from './agents.ts';
-import { assertState, CASE_1, done, FIXED, freight, proof, proofSteps, ProofWorld, review, sees, SOURCE, write } from './proofs.ts';
-import { flow } from './world.ts';
+import { agent, AgentWorld, finished } from './agents.ts';
+import { assertState, CASE_1, done, FIXED, freight, proof, proofSteps, ProofWorld, read, review, sees, SOURCE, write } from './proofs.ts';
+import { flow, script } from './world.ts';
 
 // O que a revisão independente achou. Cada teste cai no código revisado.
 
@@ -66,25 +66,44 @@ test('P22: o relatório que não rodou teste nenhum vira aviso', async (t) => {
 });
 
 test('P22: a conta do fim do relatório do Node, a falha de um grupo e a etiqueta que não cabe', () => {
-  const tally = (passed: number, failed: number, skipped = 0): object => ({ passed, failed, skipped });
-  assert.deepEqual([...readJunit(report('<testsuite name="g"><testcase name="a"/></testsuite><!-- pass 1 --><!-- fail 2 --><!-- cancelled 1 -->'))!], [['g > a', tally(1, 0)], ['(falha que o relatório conta e não nomeia)', tally(0, 3)]]);
-  assert.deepEqual([...readJunit(report('<testcase name="a"><failure><![CDATA[<!-- fail 9 -->]]></failure></testcase><!-- fail 1 -->'))!], [['a', tally(0, 1)]]);
-  assert.deepEqual([...readJunit(report('<testsuite name="g"><error message="não montou"/></testsuite>'))!], [['g > (o grupo)', tally(0, 1)]]);
+  const unnamed = '(falha que o relatório conta e não nomeia)';
+  assert.deepEqual([...readJunit(report('<testsuite name="g"><testcase name="a"/></testsuite><!-- pass 1 --><!-- fail 2 --><!-- cancelled 1 -->'))!], [['g > a', ['passed']], [unnamed, ['failed', 'failed', 'failed']]]);
+  assert.deepEqual([...readJunit(report('<testcase name="a"><failure><![CDATA[<!-- fail 9 -->]]></failure></testcase><!-- fail 1 -->'))!], [['a', ['failed']]]);
+  assert.deepEqual([...readJunit(report('<testsuite name="g"><error message="não montou"/></testsuite>'))!], [['g > (o grupo)', ['failed']]]);
   assert.equal(readJunit(report(`<testcase name="a"${' x="1"'.repeat(1_000_000)}/>`)), undefined);
 });
 
-test('P22: a comparação conta cada teste de um nome', () => {
-  const map = (passed: number, failed: number, skipped = 0): never => new Map([['a', { passed, failed, skipped }]]) as never;
-  const say = (before: never, now: never): string => {
-    const { worse, missing, known, dropped } = compareReports(before, now);
-    return Object.entries({ worse, missing, known, dropped }).filter(([, names]) => names.length > 0).map(([name]) => name).join();
+test('P22: a comparação conta cada teste de um nome, e olha a posição dele', () => {
+  const say = (before: string, now: string, name = 'a'): string => {
+    const map = (text: string): never => new Map([[name, [...text].map((letter) => ({ P: 'passed', F: 'failed', S: 'skipped' })[letter])]]) as never;
+    const { worse, missing, known, unclear, dropped } = compareReports(map(before), map(now));
+    return Object.entries({ worse, missing, known, unclear, dropped }).filter(([, names]) => names.length > 0).map(([list]) => list).join();
   };
-  assert.equal(say(map(2, 1), map(1, 2)), 'worse');
-  assert.equal(say(map(2, 1), map(2, 1)), 'known');
-  assert.equal(say(map(2, 0), map(1, 0, 1)), 'missing');
-  assert.equal(say(map(2, 0), map(0, 1)), 'worse,missing');
-  assert.equal(say(map(1, 1), map(1, 0)), 'dropped');
-  assert.equal(say(map(1, 1), map(2, 0)), '');
+  for (const [before, now, expected] of [
+    ['PPF', 'PFF', 'worse'], ['PPF', 'PPF', 'known'], ['PFP', 'PPF', 'unclear'], ['PF', 'PPF', 'known'], ['PP', 'PS', 'missing'], ['PP', 'F', 'worse,missing'], ['PF', 'P', 'dropped'], ['PF', 'PP', ''], ['PF', 'F', 'missing,unclear'],
+  ] as const) assert.equal(say(before, now), expected, `${before} ${now}`);
+  assert.equal(say('F', 'F', '(falha que o relatório conta e não nomeia)'), 'unclear');
+});
+
+for (const [name, before, about] of [
+  ['um laço com o mesmo nome', "for (const [n, r] of [[10, 15], [100, 0], [300, 0]]) test('tabela', () => assert.equal(frete(n), r));", 'tests/t.test.mjs > tabela'],
+  ['testes que têm outros dentro', "test('cem', async (t) => { await t.test('x', () => {}); assert.equal(frete(100), 0); });\ntest('caro', async (t) => { await t.test('x', () => {}); assert.equal(frete(300), 0); });", '(falha que o relatório conta e não nomeia)'],
+] as const) {
+  test(`P22: um conserta e outro quebra, em ${name}: a pessoa é que diz`, async (t) => {
+    const world = new ProofWorld(t, { files: { 'tests/t.test.mjs': suite(before) }, project: { checks: [NODE] }, script: { implementer: [done(FIXED.replace('? 0', '? (total > 250 ? 1 : 0)'))] } });
+    const { id, status } = await world.through();
+    assertState(status, 'waiting', undefined, 'ask_unproven');
+    assert.equal(finished(world, id, 'prove')[0].summary, `testes: falham como antes, mas podem não ser os mesmos: ${about}`);
+    assert.ok(world.lines(id).includes(`- testes: falham como antes, mas podem não ser os mesmos: ${about}`));
+  });
+}
+
+test('P34: um script da pessoa que devolve um campo review não é uma revisão', async (t) => {
+  const world = new AgentWorld(t, { scripts: { prove: `console.log(JSON.stringify({ verdict: 'failed', failure: 'x', data: { review: 'pendente' } }));` } });
+  const id = await world.approved();
+  const status = await world.settled(id);
+  assert.equal(status.state, 'waiting', status.detail);
+  assert.ok(world.calls(id, 'planner').length > 1);
 });
 
 test('P6: um revisor antes da prova, ou que entrega sozinho com um defeito, é recusado', () => {
@@ -92,8 +111,10 @@ test('P6: um revisor antes da prova, ou que entrega sozinho com um defeito, é r
   const next = (name: string, more: object): Record<string, object> => ({ [name]: { ...steps[name], next: { ...(steps[name] as { next: object }).next, ...more } } });
   const errors = (extra: Record<string, object>): string[] => checkFlow(flow('approve', proofSteps(extra)));
   assert.deepEqual(errors(next('approve', { approved: 'review' })).filter((error) => error.startsWith('passo review')), ['passo review: é alcançado sem passar por passed de prove nem por accept, e não haveria o que revisar']);
-  assert.deepEqual(errors(next('review', { defect: 'delivered' })), ['passo review: next.defect não pode levar a delivered: só a resposta de uma pessoa entrega com um defeito confirmado']);
-  assert.equal(errors(next('review', { repeated: 'delivered' })).length > 0, true);
+  const refused = (verdict: string): string[] => [`passo review: next.${verdict} chega a delivered sem a resposta de uma pessoa, e só ela entrega com um defeito confirmado`];
+  assert.deepEqual(errors(next('review', { defect: 'delivered' })), refused('defect'));
+  assert.deepEqual(errors({ ...next('review', { repeated: 'note' }), note: script('note', { done: 'delivered', failed: 'ask_review' }) }), refused('repeated'));
+  assert.deepEqual(errors({ ...next('review', { defect: 'replan' }), replan: agent('planner', { planned: 'implement', product_question: 'ask_work', exhausted: 'delivered' }, { max_visits: 1 }) }), refused('defect'));
 });
 
 test('P35: a revisão de um código que mudou depois diz isso', async (t) => {
@@ -106,6 +127,14 @@ test('P35: a revisão de um código que mudou depois diz isso', async (t) => {
   assert.equal(world.verdicts(id).at(-2), 'prove failed');
   assert.ok(world.lines(id).includes('revisão: 1 defeito confirmado, num código que mudou depois'), world.lines(id).join('\n'));
   assert.equal(world.status(id).reviewer.outdated, true);
+});
+
+test('P35: o implementador mexeu depois da revisão e parou: a revisão já é de outro código', async (t) => {
+  const stop = `${write(`${FIXED}// mexi\n`)} answer('contradiction', { summary: 'e agora?', stop: { reason: 'missing', tried: ['x'] } });`;
+  const world = new ProofWorld(t, { project: { review: true }, script: { implementer: [done(), stop], reviewer: [review([[looks('m.frete(-1)'), '0', { criterion: '1', text: 'negativo é cobrado' }]])] } });
+  const { id, status } = await world.through();
+  assertState(status, 'waiting', undefined, 'ask_work');
+  assert.ok(world.lines(id).includes('revisão: 1 defeito confirmado, num código que mudou depois'), world.lines(id).join('\n'));
 });
 
 test('P35: um achado consertado ao lado de um que não foi diz que foi consertado', async (t) => {
@@ -141,12 +170,26 @@ test('P28: o que a pessoa mudou à mão num arquivo protegido é desfeito, e ela
   const { code, err } = world.cli('answer', id, 'accept');
   assert.equal(code, 1);
   assert.equal(err, 'isto não pode mudar nesta execução, e foi desfeito na cópia: package.json\nconfira, e responda de novo\n');
+  // Em qualquer resposta que continua: adiante, seria desfeito sem ela saber.
   fs.writeFileSync(file, '{"a":1}\n');
-  await world.answer(id, 'recheck');
+  assert.equal(world.cli('answer', id, 'recheck').err, err);
+  assertState(await world.answer(id, 'accept'), 'delivered');
+  assert.doesNotMatch(read(world.runPath(id, 'changes.patch')), /package\.json/);
+});
+
+test('P28: o que mudou num arquivo protegido com a execução parada por erro é desfeito, e o status diz', async (t) => {
+  const world = new ProofWorld(t, { script: { implementer: [`while (!fs.existsSync(process.env.HOME + '/.claude/projects/siga')) await sleep(20); ${done()}`] }, project: { protected: ['package.json'] } });
+  const id = await world.approved();
+  await world.called(id, 'implementer');
+  fs.appendFileSync(world.runPath(id, 'proof-1/case-1.mjs'), '// x');
+  fs.writeFileSync(world.runPath(id, 'sessions/siga'), '');
+  assertState(await world.settled(id), 'failed', 'proof_altered');
+  fs.writeFileSync(world.runPath(id, 'proof-1/case-1.mjs'), CASE_1[0]);
+  fs.writeFileSync(world.runPath(id, 'worktree-1/package.json'), '{"a":1}\n');
+  world.cli('resume', id);
+  assertState(await world.settled(id), 'delivered');
   const notice = 'atenção: isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: package.json';
   assert.ok(world.lines(id).includes(notice), world.lines(id).join('\n'));
-  assertState(await world.answer(id, 'accept'), 'delivered');
-  assert.ok(world.lines(id).includes(notice));
 });
 
 test('P18: um arquivo no lugar da pasta de um readonly é falha do código, e não da máquina', async (t) => {
@@ -159,6 +202,33 @@ test('P18: um arquivo no lugar da pasta de um readonly é falha do código, e n�
   const { id, status } = await world.through();
   assertState(status, 'waiting', undefined, 'ask_work');
   assert.deepEqual([finished(world, id, 'prove')[0].verdict, finished(world, id, 'prove')[0].data.cases[0].why], ['failed', 'silent']);
+});
+
+for (const [name, project, implementer] of [
+  ['um arquivo no lugar da pasta', { node_modules: 'deps' }, "fs.writeFileSync('node_modules', 'x');"],
+  ['uma pasta no lugar do arquivo', { 'dados.txt': 'deps/b.txt' }, "fs.mkdirSync('dados.txt'); fs.writeFileSync('dados.txt/a', '');"],
+] as const) {
+  test(`P18: ${name} de um readonly também é falha do código`, async (t) => {
+    const file = Object.keys(project)[0] === 'dados.txt' ? 'dados.txt' : 'node_modules/b.txt';
+    const world = new ProofWorld(t, { project: { readonly: project }, script: { tester: [proof({ 'case-1': [CASE_1[0].replace('import * as m', `fs.readFileSync('${file}');\nimport * as m`), '0'] })], implementer: [`${implementer} ${done()}`, `answer('done');`] } });
+    fs.mkdirSync(world.path('deps'));
+    fs.writeFileSync(world.path('deps/b.txt'), '');
+    const { id, status } = await world.through();
+    assertState(status, 'waiting', undefined, 'ask_work');
+    assert.deepEqual([finished(world, id, 'prove')[0].verdict, finished(world, id, 'prove')[0].data.cases[0].why], ['failed', 'silent']);
+  });
+}
+
+test('P34: o programa de um achado chega ao planejador com o que ele importa, qualquer que seja o jeito de escrever o caminho', async (t) => {
+  const main = `import { x } from './ajuda.mjs';\n${looks('m.frete(x)')}`;
+  const reviewer = `fs.writeFileSync('.ovenbird/review/ajuda.mjs', 'export const x = -1;\\n'); fs.writeFileSync('.ovenbird/review/outro.mjs', 'nada a ver'); review(${JSON.stringify([[main, '0', { criterion: '1', command: ['node', '.ovenbird/./review/1.mjs'] }]])});`;
+  const world = new ProofWorld(t, { project: { review: true }, script: { implementer: [done(), done('export const frete = (total) => (total < 0 || total >= 100 ? 0 : 15);\n')], reviewer: [reviewer, review()] } });
+  const { id, status } = await world.through();
+  assertState(status, 'delivered');
+  const { prompt } = world.calls(id, 'planner')[1]!;
+  assert.match(prompt, /\.ovenbird\/review\/1\.mjs:\nimport \{ x \}/);
+  assert.match(prompt, /\.ovenbird\/review\/ajuda\.mjs:\nexport const x = -1;/);
+  assert.doesNotMatch(prompt, /nada a ver/);
 });
 
 test('P14: tirar a permissão de /out não vira problema da máquina', async (t) => {

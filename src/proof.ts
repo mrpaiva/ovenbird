@@ -209,7 +209,7 @@ export type CheckRan = { state: 'ended'; exit: number; report?: Report; last: st
 
 /** Compara um item de `checks` com o que ele mostrava no código de partida. */
 export function judgeCheck(before: BaselineCheck, known: Report | undefined, ran: CheckRan): CheckResult {
-  const nothing = { worse: [], missing: [], known: [], dropped: [], passed: 0 };
+  const nothing = { worse: [], missing: [], known: [], unclear: [], dropped: [], passed: 0 };
   const base = { check: before.check, junit: before.junit };
   if (ran.state === 'not_started') return { ...base, outcome: 'environment', exit: null, why: 'not_started', detail: ran.last, ...nothing };
   if (ran.state === 'timeout') return { ...base, outcome: 'failed', exit: null, why: 'timeout', detail: String(ran.seconds), ...nothing };
@@ -222,7 +222,7 @@ export function judgeCheck(before: BaselineCheck, known: Report | undefined, ran
   // Uma ferramenta pode sair com erro sem dizer qual teste falhou: a cobertura, um gancho, uma queda no fim.
   const isBare = exit !== 0 && countOf(report, 'failed') === 0;
   const why = !isBare ? undefined : before.exit === 0 ? 'exit' : countOf(known, 'failed') > 0 ? 'unexplained' : undefined;
-  const outcome = found.worse.length > 0 || why === 'exit' ? 'failed' : found.missing.length > 0 || why === 'unexplained' ? 'inconclusive' : 'passed';
+  const outcome = found.worse.length > 0 || why === 'exit' ? 'failed' : found.missing.length + found.unclear.length > 0 || why === 'unexplained' ? 'inconclusive' : 'passed';
   return { ...base, outcome, exit, ...(why === undefined ? {} : { why, detail: last }), ...found };
 }
 
@@ -241,7 +241,10 @@ export function caseLine(result: CaseResult): string {
   return `${id}: esperado ${shorten(expected)}, ${why === 'silent' ? 'não respondeu' : `veio ${shorten(observed)}`}`;
 }
 
-export function checkLines({ check, outcome, why, exit, detail = '', worse, missing }: CheckResult): string[] {
+/** Há falhas que podem não ser as mesmas de antes. */
+export const UNCLEAR = 'falham como antes, mas podem não ser os mesmos';
+
+export function checkLines({ check, outcome, why, exit, detail = '', worse, missing, unclear }: CheckResult): string[] {
   const lines: string[] = [];
   if (outcome === 'environment') lines.push(`a máquina não conseguiu rodar: ${shorten(detail, 300)}`);
   if (why === 'timeout') lines.push(`passou de ${detail} segundos`);
@@ -250,6 +253,7 @@ export function checkLines({ check, outcome, why, exit, detail = '', worse, miss
   if (why === 'exit') lines.push(`saiu com ${exit}, e antes saía com 0`);
   if (why === 'unexplained') lines.push(`saiu com ${exit} sem nenhum teste falhando, e não dá para saber se piorou`);
   if (missing.length > 0) lines.push(`sumiram ou foram pulados ${missing.length}: ${someNames(missing)}`);
+  if (unclear.length > 0) lines.push(`${UNCLEAR}: ${someNames(unclear)}`);
   return lines.map((line) => `${oneLine(check)}: ${line}`);
 }
 

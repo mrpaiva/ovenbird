@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { failureOf, normalize, type Ran, REVIEW_DIR, shorten } from './proof.ts';
+import { failureOf, normalize, PROOF_DIR, type Ran, REVIEW_DIR, shorten } from './proof.ts';
 
 /** Um defeito que o revisor aponta: o programa que o mostra, e o que ele veria se o código estivesse certo. */
 export type GivenFinding = { text: string; at: string; criterion?: string; command: string[]; expected: string };
@@ -36,13 +36,13 @@ export function findingProblem({ text, criterion, command, expected }: GivenFind
   if (criterion !== undefined && !criteria.includes(criterion)) return `o critério ${shorten(criterion, 50)} não existe no ticket`;
   if (normalize(expected).trim() === '') return 'o achado não diz o que devia aparecer';
   if (command.some((arg) => arg.includes('\0'))) return 'o comando dele tem um caractere nulo';
-  const own = command.some((arg) => {
-    const file = path.posix.relative('/work', path.posix.resolve('/work', arg));
-    if (file.startsWith(`${REVIEW_DIR}/`) && Object.hasOwn(files, file.slice('.ovenbird/'.length))) return true;
-    // Chamado por um shell: `sh -c 'node .ovenbird/review/a.mjs'`.
-    return Object.keys(files).some((name) => arg.includes(`.ovenbird/${name}`));
-  });
-  return own ? undefined : `nenhum programa dele está em ${REVIEW_DIR}/`;
+  return namedFiles(command, files).length > 0 ? undefined : `nenhum programa dele está em ${REVIEW_DIR}/`;
+}
+
+/** Os arquivos guardados de uma revisão que um comando cita, também por dentro de um shell: `sh -c 'node .ovenbird/review/a.mjs'`. */
+export function namedFiles(command: readonly string[], files: Record<string, string>): string[] {
+  const paths = command.map((arg) => path.posix.relative('/work', path.posix.resolve('/work', arg)));
+  return Object.keys(files).filter((name) => paths.includes(`${PROOF_DIR}/${name}`) || command.some((arg) => arg.includes(`${PROOF_DIR}/${name}`)));
 }
 
 /**

@@ -222,7 +222,7 @@ export async function runBaseline(bench: Bench, tree: string, seq: number): Prom
     done.push({
       check: check.name, junit: check.junit === true, exit, last,
       passed: report === undefined ? 0 : countOf(report, 'passed'),
-      known: [...(report ?? [])].filter(([, { failed }]) => failed > 0).map(([id]) => id).sort(),
+      known: [...(report ?? [])].filter(([, outcomes]) => outcomes.includes('failed')).map(([id]) => id).sort(),
     });
   }
   return done;

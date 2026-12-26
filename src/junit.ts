@@ -1,9 +1,9 @@
 import { own } from './flow.ts';
 
-/** Como terminaram os testes de um nome: quem não rodou não passou, e nem por isso falhou. */
-export type Tally = { passed: number; failed: number; skipped: number };
-/** Cada teste pelo nome completo: arquivo, grupos e nome. Um laço pode criar vários com o mesmo nome, e cada um conta. */
-export type Report = Map<string, Tally>;
+/** Como um teste terminou: quem não rodou não passou, e nem por isso falhou. */
+export type TestOutcome = 'passed' | 'failed' | 'skipped';
+/** Os testes de cada nome completo, com arquivo e grupos, na ordem do relatório. Um laço pode criar vários com o mesmo nome. */
+export type Report = Map<string, TestOutcome[]>;
 
 /** O Node conta no fim do relatório uma falha que ele não põe em nenhum `testcase`: a de um teste que tem outros dentro. */
 const UNNAMED = '(falha que o relatório conta e não nomeia)';
@@ -32,12 +32,8 @@ function parse(text: string): Report | undefined {
   let ended = false;
   let at = 0;
   let told = 0;
-  const count = (id: string, outcome: keyof Tally, times = 1): void => {
-    const tally = report.get(id) ?? { passed: 0, failed: 0, skipped: 0 };
-    tally[outcome] += times;
-    report.set(id, tally);
-  };
-  const finish = ({ id, failed, skipped }: TestCase): void => count(id, skipped ? 'skipped' : failed ? 'failed' : 'passed');
+  const add = (id: string, outcome: TestOutcome): void => void report.set(id, [...(report.get(id) ?? []), outcome]);
+  const finish = ({ id, failed, skipped }: TestCase): void => add(id, skipped ? 'skipped' : failed ? 'failed' : 'passed');
   while ((at = text.indexOf('<', at)) !== -1) {
     const skip = SKIPPED.find(([start]) => text.startsWith(start, at));
     if (skip !== undefined) {
@@ -64,7 +60,7 @@ function parse(text: string): Report | undefined {
       else if (test !== undefined && (tag === 'failure' || tag === 'error')) test.failed = true;
       else if (test !== undefined && tag === 'skipped') test.skipped = true;
       // A falha de um grupo inteiro, como a preparação dele.
-      else if (test === undefined && (tag === 'failure' || tag === 'error')) count([...open.map(({ name }) => name).filter((name) => name !== ''), '(o grupo)'].join(' > '), 'failed');
+      else if (test === undefined && (tag === 'failure' || tag === 'error')) add([...open.map(({ name }) => name).filter((name) => name !== ''), '(o grupo)'].join(' > '), 'failed');
       if (single !== '/') open.push({ tag, name: tag === 'testsuite' ? (readAttributes(attributes).name ?? '') : '' });
       else if (tag === 'testcase' && test !== undefined) {
         finish(test);
@@ -74,13 +70,12 @@ function parse(text: string): Report | undefined {
     ended = open.length === 0;
   }
   if (!ended) return undefined;
-  const unnamed = told - countOf(report, 'failed');
-  if (unnamed > 0) count(UNNAMED, 'failed', unnamed);
+  for (let unnamed = told - countOf(report, 'failed'); unnamed > 0; unnamed--) add(UNNAMED, 'failed');
   return report;
 }
 
-export function countOf(report: Report, outcome: keyof Tally): number {
-  return [...report.values()].reduce((sum, tally) => sum + tally[outcome], 0);
+export function countOf(report: Report, wanted: TestOutcome): number {
+  return [...report.values()].flat().filter((outcome) => outcome === wanted).length;
 }
 
 const SKIPPED = [['<!--', '-->'], ['<![CDATA[', ']]>'], ['<?', '?>'], ['<!', '>']] as const;
@@ -120,6 +115,8 @@ export type Comparison = {
   missing: string[];
   /** Já falhavam antes. */
   known: string[];
+  /** Tantos falham quanto antes, mas podem não ser os mesmos: um foi consertado, e outro com o mesmo nome quebrou. */
+  unclear: string[];
   /** Falhavam antes, e agora sumiram ou foram pulados. Não seguram a entrega, mas a pessoa precisa saber. */
   dropped: string[];
   passed: number;
@@ -127,16 +124,18 @@ export type Comparison = {
 
 /** Compara, teste a teste, o que o projeto mostrava antes com o que mostra agora. */
 export function compareReports(before: Report, now: Report): Comparison {
-  const none: Tally = { passed: 0, failed: 0, skipped: 0 };
-  const result: Comparison = { worse: [], missing: [], known: [], dropped: [], passed: countOf(now, 'passed') };
+  const result: Comparison = { worse: [], missing: [], known: [], unclear: [], dropped: [], passed: countOf(now, 'passed') };
+  const tally = (outcomes: TestOutcome[], wanted: TestOutcome): number => outcomes.filter((outcome) => outcome === wanted).length;
   for (const id of [...new Set([...before.keys(), ...now.keys()])].sort()) {
-    const [old, current] = [before.get(id) ?? none, now.get(id) ?? none];
-    const more = Math.max(0, current.failed - old.failed);
+    const [old, current] = [before.get(id) ?? [], now.get(id) ?? []];
+    const [oldPassed, oldFailed, passed, failed] = [tally(old, 'passed'), tally(old, 'failed'), tally(current, 'passed'), tally(current, 'failed')];
+    const more = Math.max(0, failed - oldFailed);
+    const swapped = id === UNNAMED || current.some((outcome, i) => outcome === 'failed' && old[i] === 'passed');
     if (more > 0) result.worse.push(id);
-    else if (current.failed > 0) result.known.push(id);
+    else if (failed > 0) (swapped ? result.unclear : result.known).push(id);
     // Um que passou a falhar já foi dito: só some quem nem passa nem falha mais.
-    if (current.passed + more < old.passed) result.missing.push(id);
-    else if (current.passed + current.failed < old.passed + old.failed) result.dropped.push(id);
+    if (passed + more < oldPassed) result.missing.push(id);
+    else if (passed + failed < oldPassed + oldFailed) result.dropped.push(id);
   }
   return result;
 }

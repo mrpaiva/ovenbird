@@ -105,9 +105,19 @@ Outro agente, que não viu a revisão acima, atacou o mesmo commit por outro cam
 
 ## Correções
 
-Os achados dos dois foram corrigidos em `fix_pass_sha`, com testes em `tests/p10-review.test.ts`. Rodados contra o código revisado, 22 dos 23 falham; o da permissão de `/out` só falha como usuário comum, e foi visto passando assim depois da correção. O do disco cheio foi repetido num disco de 8 MiB: os três jeitos de enchê-lo viram `environment`.
+Os achados dos dois foram corrigidos em `fix_pass_sha`, com testes em `tests/p10-review.test.ts`. Rodados contra o código revisado, os 23 da primeira versão falham, menos um: o da permissão de `/out` só falha como usuário comum, e foi visto passando assim depois da correção. O do disco cheio foi repetido num disco de 8 MiB: os três jeitos de enchê-lo viram `environment`.
 
 Das notas, também mudaram: um achado chamado por um shell agora conta, o `check` recusa `exhausted` do revisor levando a `delivered`, e uma ferramenta que sai com erro sem nenhum teste falhando pergunta à pessoa, quando antes o erro tinha explicação.
+
+Um terceiro agente, que não escreveu nem o código nem as correções, conferiu a primeira versão delas (1ded01e) e achou:
+
+- **Alta:** a correção do nome repetido não pegava a própria sonda do achado 1: um teste consertado e outro quebrado, com o mesmo nome, davam a mesma conta. Agora conta também a posição no relatório, e a dúvida vai à pessoa.
+- **Alta, defeito novo:** um script da pessoa que devolvesse um campo `review` matava o condutor, também num fluxo sem prova.
+- **Média:** um arquivo no lugar da própria pasta do `readonly`, ou o contrário, ainda virava problema da máquina.
+- **Média:** o `check` só olhava o destino direto de `defect`; por um script no meio, o defeito ainda era entregue sozinho.
+- **Baixas:** a edição da pessoa num arquivo protegido ainda sumia calada em duas respostas; o programa de um achado podia não chegar ao planejador; a revisão de um código já mudado só dizia isso depois da prova seguinte.
+
+Todos corrigidos, com testes no mesmo arquivo.
 
 Ficaram como estão:
 

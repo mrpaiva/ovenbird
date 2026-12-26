@@ -216,7 +216,9 @@ function brief(work: AgentWork, state: RunState, worker: Worker, step: string, t
   }
   if (worker === 'reviewer') return { diff: describeDiff(copy!, tree!), proof: describeProof(proof!.proof), results: describeResults(proof!) };
   // O que a prova mostrou no código antigo, quem planeja não precisa resolver.
-  const review = (lastWork?.result.data as { review?: ReviewResult } | undefined)?.review;
+  // Só o condutor grava um `review` de verdade: um script da pessoa pode devolver um campo com esse nome.
+  const last = lastWork === undefined ? undefined : own(flow.steps, lastWork.result.step);
+  const review = last?.kind === 'agent' && last.role === 'reviewer' ? (lastWork!.result.data as { review?: ReviewResult }).review : undefined;
   const useful = lastWork !== undefined && lastWork.result.step !== proveStep(flow, 'old') ? lastWork : undefined;
   return {
     found: approved.found, protects: project.protected ?? [], decisions,
@@ -224,7 +226,7 @@ function brief(work: AgentWork, state: RunState, worker: Worker, step: string, t
     ...(useful === undefined ? {} : { lastWork: useful }),
     ...(proof === undefined ? {} : { proof: describeProof(proof.proof) }),
     ...(proof !== undefined && useful?.result.step === proveStep(flow, 'new') ? { outputs: failedOutputs(run, approved, project, proof) } : {}),
-    ...(review === undefined ? {} : { programs: findingPrograms(run, review.findings, state.confirmed) }),
+    ...(review === undefined ? {} : { programs: findingPrograms(run, review.findings, state.confirmed, (number) => fileList(work, number)) }),
     ...(worker === 'planner' && tree !== baseTree(copy!) ? { diff: describeDiff(copy!, tree!) } : {}),
   };
 }

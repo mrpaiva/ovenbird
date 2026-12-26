@@ -221,6 +221,13 @@ function isPlain(dir: string, file: string): boolean {
   return true;
 }
 
+/** O que está no lugar de um `readonly` é do mesmo tipo dele: o `bwrap` não monta uma pasta sobre um arquivo, nem o contrário. */
+function hasPlace(dir: string, inside: string, source: string): boolean {
+  if (!isPlain(dir, inside)) return false;
+  const [place, given] = [path.join(dir, inside), source].map((file) => fs.statSync(file, { throwIfNoEntry: false }));
+  return place === undefined || given === undefined || place.isDirectory() === given.isDirectory();
+}
+
 function workArgs({ dir, locked, proof }: Mounted, boxDir: string, writable: boolean): string[] {
   return [
     writable ? '--bind' : '--ro-bind', dir, WORK,
@@ -307,7 +314,7 @@ export function commandBox(options: {
     ...closedBox(boxDir, {}, bin),
     ...tools.flatMap((tool) => ['--ro-bind', tool, tool]),
     ...(work === undefined ? [] : workArgs(work, boxDir, true)),
-    ...Object.entries(readonly).filter(([inside]) => work === undefined || isPlain(work.dir, inside))
+    ...Object.entries(readonly).filter(([inside, source]) => work === undefined || hasPlace(work.dir, inside, source))
       .flatMap(([inside, source]) => ['--ro-bind', source, `${WORK}/${inside}`]),
     ...(out === undefined ? [] : out === 'empty' ? ['--tmpfs', OUT] : ['--bind', out, OUT]),
     ...(flowDir === undefined ? [] : ['--ro-bind', flowDir, FLOW, '--chdir', FLOW]),

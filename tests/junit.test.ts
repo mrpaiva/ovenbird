@@ -4,7 +4,8 @@ import { compareReports, readJunit } from '../src/junit.ts';
 
 const suite = (inside: string): string => `<?xml version="1.0"?>\n<testsuites>\n${inside}\n</testsuites>\n`;
 const one = (name: string, inside = '', extra = ''): string => `<testcase name="${name}" classname="test"${extra}>${inside}</testcase>`;
-const read = (inside: string): object => Object.fromEntries(readJunit(suite(inside)) ?? []);
+/** Cada nome e como terminaram os testes dele, na ordem. */
+const read = (inside: string): object => Object.fromEntries([...(readJunit(suite(inside)) ?? [])].map(([name, outcomes]) => [name, outcomes.join()]));
 
 test('P22: o relatório diz quem passou, falhou ou foi pulado, com o arquivo e os grupos no nome', () => {
   assert.deepEqual(read(`<!-- um > comentário <testcase> -->${one('a', '', ' file="/work/tests/a.test.js"')}<testcase name="b" classname="test"/>
@@ -16,11 +17,11 @@ test('P22: o relatório diz quem passou, falhou ou foi pulado, com o arquivo e o
 
 test('P22: o Vitest repete o arquivo no grupo e na classe, e ele aparece uma vez', () => {
   const text = '<testsuites name="vitest tests"><testsuite name="a.test.ts"><testcase classname="a.test.ts" name="grupo &gt; soma &amp; &#34;x&#x22;"></testcase></testsuite></testsuites>';
-  assert.deepEqual([...readJunit(text)!], [['a.test.ts > grupo > soma & "x"', 'passed']]);
+  assert.deepEqual([...readJunit(text)!], [['a.test.ts > grupo > soma & "x"', ['passed']]]);
 });
 
-test('P22: nome repetido no mesmo lugar só passa se todos passam', () => {
-  assert.deepEqual(read(`${one('a')}${one('a', '<failure/>')}${one('b', '<skipped/>')}${one('b')}${one('c', '<skipped/>')}${one('c', '<failure/>')}${one('d')}${one('d')}`), { a: 'failed', b: 'skipped', c: 'failed', d: 'passed' });
+test('P22: nome repetido no mesmo lugar: cada teste conta, na ordem do relatório', () => {
+  assert.deepEqual(read(`${one('a')}${one('a', '<failure/>')}${one('b', '<skipped/>')}${one('b')}${one('c', '<skipped/>')}${one('c', '<failure/>')}${one('d')}${one('d')}`), { a: 'passed,failed', b: 'skipped,passed', c: 'skipped,failed', d: 'passed,passed' });
 });
 
 for (const [name, text] of [
@@ -36,8 +37,8 @@ test('P22: um projeto sem nenhum teste tem um relatório vazio, e não a falta d
 });
 
 test('P22: compara teste a teste o antes e o agora', () => {
-  const map = (given: Record<string, string>): never => new Map(Object.entries(given)) as never;
+  const map = (given: Record<string, string>): never => new Map(Object.entries(given).map(([name, outcome]) => [name, [outcome]])) as never;
   const before = map({ a: 'passed', b: 'passed', c: 'passed', d: 'failed', e: 'failed', f: 'skipped', g: 'passed' });
   const now = map({ a: 'passed', b: 'failed', c: 'skipped', d: 'failed', e: 'passed', f: 'failed', novo: 'failed' });
-  assert.deepEqual(compareReports(before, now), { worse: ['b', 'f', 'novo'], missing: ['c', 'g'], known: ['d'], passed: 2 });
+  assert.deepEqual(compareReports(before, now), { worse: ['b', 'f', 'novo'], missing: ['c', 'g'], known: ['d'], unclear: [], dropped: [], passed: 2 });
 });

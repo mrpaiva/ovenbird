@@ -216,6 +216,7 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
   const next = ticketChanges(flow, step).includes(verdict) ? await nextTicket(run, flow, state, text) : undefined;
   const { lock, journal } = await takeOver(run, state);
   if (isApproval(step) && verdict === APPROVED) checkApprovable(run, flow, state);
+  if (hasProof(flow) && state.copied && next === undefined && step.next[verdict] !== 'cancelled') checkByHand(run, state);
   const accepted = step.accepts !== undefined && verdict === ACCEPT ? checkAccept(run, flow, state, step) : {};
   // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
   if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
@@ -240,18 +241,28 @@ function checkRedo(id: string, flow: Flow, { proof, lastWork }: RunState, { next
   );
 }
 
+/** Enquanto a execução espera, a pessoa pode mexer na cópia. O que é protegido seria desfeito adiante, sem ela saber. */
+function checkByHand(run: RunDir, state: RunState): void {
+  const undone: string[] = [];
+  try {
+    onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run)), (names) => undone.push(...names)));
+  } catch (error) {
+    // Uma cópia que não dá para ler não impede a resposta: quem precisa dela para com o motivo.
+    if (!(error instanceof BrokenCopy)) throw error;
+  }
+  if (undone.length > 0) throw new Refused(`isto não pode mudar nesta execução, e foi desfeito na cópia: ${undone.map(oneLine).join(', ')}`, 'confira, e responda de novo');
+}
+
 /** O aceite vale para o que a pergunta mostrou: tudo o que ficou sem prova, neste código. */
 function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonStep): { unproven: string[]; unproven_checks?: string[] } {
   const now = state.proof!.now!;
   let tree: string;
-  const undone: string[] = [];
   try {
-    tree = onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run)), (names) => undone.push(...names)));
+    tree = onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run))));
   } catch (error) {
     if (!(error instanceof BrokenCopy)) throw error;
     throw new Refused(`não consegui conferir a cópia de trabalho: ${error.message}`);
   }
-  if (undone.length > 0) throw new Refused(`isto não pode mudar nesta execução, e foi desfeito na cópia: ${undone.map(oneLine).join(', ')}`, 'confira, e responda de novo');
   if (tree !== now.tree) {
     const again = Object.keys(next).find((verdict) => next[verdict] === proveStep(flow, 'new'));
     throw new Refused(
