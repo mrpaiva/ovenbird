@@ -134,6 +134,8 @@ Um quinto agente conferiu a terceira rodada (e913eca). Nada crítico nem alto. A
 
 A regra da comparação foi reescrita, e um teste percorre todas as sequências de até quatro testes de mesmo nome.
 
+Um sexto agente conferiu a quarta rodada (e68ec73). Só achou pontos baixos: um arquivo protegido desfeito na segunda tentativa ficava sem aviso, o limite de grupos valia 99 e não 100, um nome enorme ainda atrasava a leitura, e o texto não dizia que mais testes pulados com o mesmo nome também param. Os quatro foram ajustados.
+
 Ficaram como estão:
 
 - Com um defeito confirmado, qualquer resposta da pessoa vale para o `check`, e não só a que entrega. Num fluxo com uma triagem entre a prova e a revisão, responder `fix` e o implementador não mudar nada entrega com o defeito à vista. O fluxo do exemplo não tem isso, e o `status` mostra o defeito.

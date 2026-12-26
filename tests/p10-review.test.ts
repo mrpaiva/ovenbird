@@ -101,6 +101,13 @@ test('P22: sem entrar nem sair teste, nenhum que passava deixa de passar calado,
   }
 });
 
+test('P22: cem grupos um dentro do outro são lidos, e cento e um não; um nome enorme é cortado', () => {
+  const nest = (groups: number): string => report(`${'<testsuite name="g">'.repeat(groups)}<testcase name="a"><failure/></testcase>${'</testsuite>'.repeat(groups)}`);
+  assert.deepEqual([...readJunit(nest(100))!], [['g > a', ['failed']]]);
+  assert.equal(readJunit(nest(101)), undefined);
+  assert.deepEqual([...readJunit(report(`<testcase name="${'x'.repeat(501)}"/>`))!.keys()], ['x'.repeat(500)]);
+});
+
 test('P22: muitos testes com o mesmo nome, e um número qualquer no fim do relatório, não prendem o condutor', () => {
   const start = performance.now();
   assert.equal(readJunit(report('<testcase name="a"/>'.repeat(100_000)))!.get('a')!.length, 100_000);

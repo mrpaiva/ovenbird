@@ -10,6 +10,7 @@ const UNNAMED = '(falha que o relatório conta e não nomeia)';
 const MAX_UNNAMED = 1000;
 /** Grupos dentro de grupos. Nenhuma ferramenta chega perto disto, e o nome de cada teste traz todos. */
 const MAX_DEPTH = 100;
+const MAX_NAME = 500;
 
 type Open = { tag: string; name: string };
 type TestCase = { id: string; failed: boolean; skipped: boolean };
@@ -68,7 +69,7 @@ function parse(text: string): Report | undefined {
       else if (test !== undefined && tag === 'skipped') test.skipped = true;
       // A falha de um grupo inteiro, como a preparação dele.
       else if (test === undefined && (tag === 'failure' || tag === 'error')) add([...open.map(({ name }) => name).filter((name) => name !== ''), '(o grupo)'].join(' > '), 'failed');
-      if (open.length > MAX_DEPTH) return undefined;
+      if (open.filter((parent) => parent.tag === 'testsuite').length > MAX_DEPTH) return undefined;
       if (single !== '/') open.push({ tag, name: tag === 'testsuite' ? (readAttributes(attributes).name ?? '') : '' });
       else if (tag === 'testcase' && test !== undefined) {
         finish(test);
@@ -115,7 +116,8 @@ function identify({ name = '', file = '', classname = '' }: Record<string, strin
   // O Node diz `test` quando não há grupo: não é um lugar.
   const place = classname === 'test' ? '' : classname;
   const places = new Set([file.replace(/^\/work\//, ''), ...groups, place].filter((part) => part !== ''));
-  return [...places, name].join(' > ');
+  // O nome vem do projeto, e pode ter qualquer tamanho.
+  return [...[...places].map((part) => part.slice(0, MAX_NAME)), name.slice(0, MAX_NAME)].join(' > ');
 }
 
 export type Comparison = {
