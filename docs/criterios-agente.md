@@ -1,6 +1,6 @@
 # Os 42 critérios da fatia Agente
 
-Resultado de 2026-12-26, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 490 testes: os 247 que já estavam na `main`, dois deles ajustados porque passos `agent` deixaram de ser recusados, e 243 desta fatia. Passou inteira como administrador e como usuário comum. No nome dos testes, `A10` é o critério 10 desta spec: `node --test --test-name-pattern='A10\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-26, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 491 testes: os 247 que já estavam na `main`, dois deles ajustados porque passos `agent` deixaram de ser recusados, e 244 desta fatia. Passou inteira como administrador e como usuário comum. No nome dos testes, `A10` é o critério 10 desta spec: `node --test --test-name-pattern='A10\b' 'tests/*.test.ts'`.
 
 Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira. Os de `a3-claude.test.ts` e um de `a7-tickets.test.ts` usam o Claude Code de verdade (2.1.358) numa caixa sem rede, com login e API de mentira, e são pulados onde ele não está instalado, como no CI. O critério 39 só tem teste assim, então o CI não o confere.
 
@@ -18,10 +18,10 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 | 10 | um pedido mínimo por modelo antes do primeiro agente | passou | 7 em `a10-review.test.ts`, `a2-preflight.test.ts`, `a3-claude.test.ts`, como "antes do primeiro agente, cada modelo recebe um pedido mínimo, contado no gasto" |
 | 11 | revisor desligado responde `skipped` | passou | 1 em `a2-preflight.test.ts`, como "com review false, o passo reviewer responde skipped sem chamar o programa" |
 | 12 | planejador só lê | passou | 2 em `a3-boxes.test.ts`, `a3-claude.test.ts`, como "o planejador lê a cópia sem poder mudá-la, e não recebe ferramenta de escrita nem de comando" |
-| 13 | o programa do agente só vê o que a tabela das caixas lista | passou | 5 em `a3-boxes.test.ts`, `a9-review.test.ts`, como "o programa do agente só vê o que a tabela das caixas lista" |
+| 13 | o programa do agente só vê o que a tabela das caixas lista | passou | 6 em `a3-boxes.test.ts`, `a9-review.test.ts`, como "o programa do agente só vê o que a tabela das caixas lista" |
 | 14 | comando do agente sem rede, sem login e sem processo de fora | passou | 12 em `a10-review.test.ts`, `a3-boxes.test.ts`, `a9-review.test.ts`, como "um comando roda sem rede, sem login e sem processo de fora, e devolve código e texto" |
 | 15 | nada que está escrito no projeto é carregado pelo programa | passou | 11 em `a10-review.test.ts`, `a3-boxes.test.ts`, `a3-claude.test.ts`, `a9-review.test.ts`, como "ferramenta ou servidor diferente dos do papel encerra o programa com agent_broken" |
-| 16 | arquivo protegido mudado é desfeito, e o veredito vira `blocked` | passou | 10 em `a10-review.test.ts`, `a12-review.test.ts`, `a3-boxes.test.ts`, como "arquivo protegido mudado, criado ou apagado é desfeito, e só ele; o veredito vira blocked" |
+| 16 | arquivo protegido mudado é desfeito, e o veredito vira `blocked` | passou | 11 em `a10-review.test.ts`, `a12-review.test.ts`, `a3-boxes.test.ts`, como "arquivo protegido mudado, criado ou apagado é desfeito, e só ele; o veredito vira blocked" |
 | 17 | script isolado | passou | 15 em `a10-review.test.ts`, `a12-review.test.ts`, `a3-boxes.test.ts`, como "script isolado roda sem rede, com o fluxo só para leitura e a cópia em worktree, e o que ele muda some" |
 | 18 | `.git` plantado na cópia | passou | 8 em `a10-review.test.ts`, `a3-boxes.test.ts`, `a9-review.test.ts`, como ".git plantado na cópia é apagado antes de o git olhar para ela, e o programa dele nunca roda" |
 | 19 | dúvida vira pergunta, com motivo da lista e tentativas, e a resposta chega aos passos seguintes | passou | 27 em `a11-owner.test.ts`, `a12-review.test.ts`, `a3-claude.test.ts`, `a4-outcomes.test.ts`, como "o programa de verdade devolve ao modelo a resposta fora do formato, e ele corrige na mesma conversa" |

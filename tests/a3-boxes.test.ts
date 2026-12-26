@@ -388,19 +388,24 @@ test('A18: .git plantado na cópia é apagado antes de o git olhar para ela, e o
   assert.ok(world.delivered(id, 'src/color.ts').includes('#0af'));
 });
 
-test('A13, A16: uma pasta trocada por um link entre dois comandos não traz para a caixa o que está fora', async (t) => {
-  const world = new AgentWorld(t, {
-    files: { 'conf/segredo.txt': 'do projeto\n' }, project: { protected: ['conf/segredo.txt'] },
-    script: { implementer: [`await run('mv conf antiga; ln -s ' + ${JSON.stringify('CASA')} + '/fora conf'); const text = await run('echo rodou; cat conf/segredo.txt; ls -la conf/'); ${save('l', '{ text }')} answer('done');`, NOTHING] },
+for (const [kind, project] of [
+  ['protected', { protected: ['conf/segredo.txt'] }],
+  ['readonly', { readonly: { 'conf/segredo.txt': '/etc/hostname' } }],
+] as [string, object][]) {
+  test(`A13, A16: uma pasta trocada por um link entre dois comandos não traz para a caixa o que está fora, com ${kind}`, async (t) => {
+    const world = new AgentWorld(t, {
+      files: { 'conf/segredo.txt': 'do projeto\n' }, project,
+      script: { implementer: [`await run('mv conf antiga; ln -s ' + ${JSON.stringify('CASA')} + '/fora conf'); const text = await run('echo rodou; cat conf/segredo.txt; ls -la conf/'); ${save('l', '{ text }')} answer('done');`, NOTHING] },
+    });
+    fs.mkdirSync(world.path('fora'));
+    fs.writeFileSync(world.path('fora/segredo.txt'), 'da pessoa');
+    const file = world.path('bin/claude');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('CASA', world.home));
+    const id = await world.approved();
+    await until(() => fs.existsSync(world.runPath(id, 'sessions/l')));
+    assert.ok(!saved(world, id, 'l').text.includes('da pessoa'));
+    // Se a caixa seguisse o link, o `bwrap` recusaria montar, e o comando nem começaria.
+    assert.match(saved(world, id, 'l').text, /^rodou$/m);
+    await world.settled(id);
   });
-  fs.mkdirSync(world.path('fora'));
-  fs.writeFileSync(world.path('fora/segredo.txt'), 'da pessoa');
-  const file = world.path('bin/claude');
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('CASA', world.home));
-  const id = await world.approved();
-  await until(() => fs.existsSync(world.runPath(id, 'sessions/l')));
-  assert.ok(!saved(world, id, 'l').text.includes('da pessoa'));
-  // Se a caixa seguisse o link, o `bwrap` recusaria montar, e o comando nem começaria.
-  assert.match(saved(world, id, 'l').text, /^rodou$/m);
-  await world.settled(id);
-});
+}

@@ -148,4 +148,6 @@ Em 2026-12-26 a branch recebeu a `main` com o CI, as regras novas do `AGENTS.md`
 | baixa | no CI, sem o Claude Code instalado, o critério 39 não é conferido, e nada dizia isso | está escrito na tabela de critérios |
 | baixa | `docs/teste-agente.md` dizia que o roteiro nunca tinha rodado | diz que só rodou com API de mentira |
 
+Outro agente conferiu essas correções em `17d39d9`: as quatro fecharam. Ele achou mais um uso da mesma proteção contra links sem teste, o dos caminhos `readonly`, e o teste que ele escreveu entrou no do `protected`. Ficou como está: o teste dos 100 KiB falha para quem roda a suíte com `core.abbrev` diferente de 7 na configuração do git, e trocar o limite de 20 arquivos por 21 não seria notado.
+
 **Aberto:** o critério 40, o teste com o Claude de verdade num Ubuntu de mesa. O dono do projeto o adiou em 2026-12-26, até o Ovenbird dar para usar como produto.
