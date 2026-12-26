@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test, type TestContext } from 'node:test';
+import type { Options } from './agents.ts';
+import { cutPattern, mentions } from '../src/errors.ts';
+import { readTicket } from '../src/ticket.ts';
+import { BRANCH, DeliveryWorld, movingSteps, promise, promised } from './deliveries.ts';
+import { assertState, done, FIXED, read, STRAIGHT, write } from './proofs.ts';
+import { caseText } from './tickets.ts';
+
+// O que a revisão independente achou, um teste para cada achado.
+
+const HOME = '/home/ana';
+
+test('D8, D13: a pasta da pessoa é achada também colada numa opção, numa cor ou num \\n por extenso', () => {
+  for (const text of ['gcc -I/home/ana/inc', '-isystem/home/ana', '--dir=/home/ana/x', '[31m/home/ana/x', '\x1b[31m/home/ana', 'erro\\n/home/ana/x', 'file:///home/ana', '-Wl,-rpath,/home/ana', '(/home/ana)']) {
+    assert.equal(mentions(text, HOME), true, text);
+  }
+  for (const text of ['/home/ana2', '/srv/home/ana', 'src/home/ana', './home/ana', '~/home/ana', 'a-b/home/ana', '/home/ana-x']) assert.equal(mentions(text, HOME), false, text);
+  const cut = (text: string): string => text.replace(cutPattern(HOME, ' [cortado]'), '');
+  assert.deepEqual(['cp /home/an [cortado]', 'cp / [cortado]', '/srv/home/an [cortado]', '/home/bia [cortado]'].map(cut), ['cp  [cortado]', 'cp  [cortado]', '/srv/home/an [cortado]', '/home/bia [cortado]']);
+  const errors = (check: string): string[] => readTicket(promised({ delivery: promise({ check }) }), [{ path: HOME, what: 'a sua pasta pessoal' }]).promiseErrors;
+  assert.equal(errors('rode gcc -I/home/ana/inc x.c').length, 1);
+  assert.deepEqual(errors('um comentário <!-- fechado --> não esconde nada'), []);
+  assert.match(errors('veja <!-- o resto').join('\n'), /check abre um comentário com "<!--" e não o fecha/);
+});
+
+test('D13: o que um teste do projeto imprime não leva a pasta da pessoa ao texto, nem colorida, nem colada, nem cortada no meio', async (t) => {
+  const world = new DeliveryWorld(t);
+  const sdk = world.path('sdk');
+  fs.mkdirSync(`${sdk}/bin`, { recursive: true });
+  const bodies = {
+    limpo: 'echo "$0: erro"', cor: `printf '\\033[31m%s: erro\\033[0m\\n' "$0"`, opcao: 'echo "gcc -I$(dirname $0)/include: erro"',
+    corte: `echo "${'x'.repeat(202 - world.home.length)} $0: erro"`, longa: `printf '%s%s\\n' "$0" "$(printf '%01990d' 0)"`,
+  };
+  for (const [name, body] of Object.entries(bodies)) fs.writeFileSync(`${sdk}/bin/${name}`, `#!/bin/sh\n${body}\nexit 1\n`, { mode: 0o755 });
+  const project = JSON.parse(read(world.path('project.json')));
+  fs.writeFileSync(world.path('project.json'), JSON.stringify({ ...project, tools: [sdk], checks: Object.keys(bodies).map((name) => ({ name, command: [name] })) }));
+  const { id, status } = await world.through();
+  assertState(status, 'delivered');
+  const text = read(world.runPath(id, 'entrega.md'));
+  for (const name of ['limpo', 'cor']) assert.ok(text.includes(`~/sdk/bin/${name}: erro`), text);
+  assert.ok(text.includes('gcc -I~/sdk/bin/include: erro'), text);
+  // Nem um pedaço que diga o nome da pasta.
+  assert.doesNotMatch(text, new RegExp(world.home.slice(0, -2)), text);
+  assert.doesNotMatch(text, new RegExp(world.home.slice(6)), text);
+});
+
+test('D4, D15: num clone parcial, conferir se a mudança entra não busca nada na rede', async (t) => {
+  const world = new DeliveryWorld(t, { project: { base: 'origin/main' } });
+  const [origin, repo] = [world.path('origem'), world.path('repo')];
+  fs.renameSync(repo, origin);
+  fs.mkdirSync(repo);
+  for (const key of ['uploadpack.allowFilter', 'uploadpack.allowAnySHA1InWant']) world.git('-C', origin, 'config', key, 'true');
+  world.git('clone', '-q', '--filter=blob:none', `file://${origin}`, repo);
+  world.git('config', 'user.name', 'Ana');
+  world.git('config', 'user.email', 'ana@example.com');
+  const id = world.run();
+  await world.settled(id);
+  fs.appendFileSync(`${origin}/src/total.mjs`, '\n\n\n\n// da origem\n');
+  world.git('-C', origin, 'commit', '-qam', 'andou');
+  world.git('fetch', '-q');
+  const spy = world.path('espiao');
+  fs.writeFileSync(spy, `#!/bin/sh\necho rodou >> ${world.path('rede')}\nexec git-upload-pack "$@"\n`, { mode: 0o755 });
+  world.git('config', 'remote.origin.uploadpack', spy);
+  world.approve(id);
+  assertState(await world.settled(id), 'delivered');
+  assert.equal(fs.existsSync(world.path('rede')), false);
+  assert.ok(world.lines(id).some((line) => line.startsWith('atenção: a origin/main andou 1 commit ') && line.endsWith('; não deu para conferir se há conflito')));
+});
+
+/** Uma execução em que a pessoa muda a `main` antes de aprovar. */
+async function moved(t: TestContext, options: Options, move: (repo: string) => void, text?: string): Promise<{ world: DeliveryWorld; id: string; status: Record<string, any> }> {
+  const world = new DeliveryWorld(t, { steps: movingSteps(), ...options }, text);
+  const id = world.run();
+  await world.settled(id);
+  move(world.path('repo'));
+  world.git('add', '-A');
+  world.git('commit', '-q', '-m', 'andou');
+  world.approve(id);
+  return { world, id, status: await world.settled(id) };
+}
+
+const diff = (world: DeliveryWorld, id: string): string[] => world.git('diff', '--name-status', 'main', BRANCH(id)).trim().split('\n');
+const folder = (dir: string, file: string, text: string): string => `fs.mkdirSync('${dir}', { recursive: true }); ${write(text, `${dir}/${file}`)}`;
+
+test('D30: um arquivo da mudança que a base nova passou a ignorar continua nela, até o fim', async (t) => {
+  const { world, id, status } = await moved(t, { script: { implementer: [`${folder('docs', 'manual.log', 'texto\n')} ${done()}`] } }, (repo) => fs.writeFileSync(`${repo}/.gitignore`, '*.log\n'));
+  assertState(status, 'delivered');
+  assert.deepEqual(diff(world, id), ['A\tdocs/manual.log', 'M\tsrc/total.mjs']);
+  world.git('checkout', '-q', '--detach', 'main');
+  world.git('apply', '--index', world.runPath(id, 'changes.patch'));
+  assert.equal(world.git('write-tree').trim(), world.tree(id));
+});
+
+test('D33: uma base que ganhou .ovenbird não perde a pasta: a pessoa é chamada', async (t) => {
+  const { world, id, status } = await moved(t, {}, (repo) => {
+    fs.mkdirSync(`${repo}/.ovenbird`);
+    fs.writeFileSync(`${repo}/.ovenbird/project.json`, '{}\n');
+  });
+  assertState(status, 'waiting', undefined, 'ask_base');
+  assert.equal(status.previous.summary, 'a main agora tem .ovenbird, que é o lugar da prova');
+  assertState(await world.answer(id, 'as_is'), 'delivered');
+  assert.equal(world.git('rev-parse', `${BRANCH(id)}^`), world.git('rev-parse', 'main~1'));
+});
+
+test('D33: se a base levou para um lugar protegido um arquivo que a mudança edita, a pessoa é chamada, com o nome dele', async (t) => {
+  const notes = Array.from({ length: 20 }, (_, i) => `linha ${i}\n`).join('');
+  const { world, id, status } = await moved(t, {
+    files: { 'notas.txt': notes }, project: { protected: ['package.json', 'oficial/**'] },
+    script: { implementer: [`${write(notes.replace('linha 3\n', 'linha 3, nova\n'), 'notas.txt')} ${done()}`] },
+  }, (repo) => {
+    fs.mkdirSync(`${repo}/oficial`);
+    fs.renameSync(`${repo}/notas.txt`, `${repo}/oficial/notas.txt`);
+  });
+  assertState(status, 'waiting', undefined, 'ask_base');
+  assert.equal(status.previous.summary, 'a mudança não entra inteira em main: ela perderia oficial/notas.txt');
+  // Olhar não mexeu na cópia: o que foi provado sai inteiro.
+  assertState(await world.answer(id, 'as_is'), 'delivered');
+  assert.match(world.git('show', `${BRANCH(id)}:notas.txt`), /^linha 3, nova$/m);
+});
+
+test('D30: se a base nova já tem a mudança, a pessoa é chamada, e nenhum agente roda de novo', async (t) => {
+  const text = promised({ kind: '**Kind**: feature', cases: [
+    caseText('case-1', { level: 'api', action: 'chamar `frete(100)`', expected: 'devolve `0`' }), caseText('case-2', { criterion: '2', level: 'api', action: 'chamar `frete(50)`', expected: 'devolve `15`' }),
+  ].join('\n'), delivery: promise() });
+  const { world, id, status } = await moved(t, {}, (repo) => fs.writeFileSync(`${repo}/src/total.mjs`, FIXED), text);
+  assertState(status, 'waiting', undefined, 'ask_base');
+  assert.equal(status.previous.summary, 'a main já tem esta mudança, e não sobrou nada para provar nela');
+  assert.deepEqual([world.calls(id, 'planner').length, world.calls(id, 'implementer').length], [1, 1]);
+});
+
+test('D15, D33: uma pasta que a base dividiu em duas é um conflito, mesmo sem um arquivo na lista do git', async (t) => {
+  const files = Object.fromEntries(['a', 'b', 'c', 'd'].map((name) => [`velha/${name}.txt`, Array.from({ length: 12 }, (_, i) => `${name} ${i}\n`).join('')]));
+  const { world, id, status } = await moved(t, { files, script: { implementer: [`${write('novo\n', 'velha/novo.txt')} ${done()}`] } }, (repo) => {
+    for (const [dir, names] of [['um', ['a', 'b']], ['dois', ['c', 'd']]] as const) {
+      fs.mkdirSync(`${repo}/${dir}`);
+      for (const name of names) fs.renameSync(`${repo}/velha/${name}.txt`, `${repo}/${dir}/${name}.txt`);
+    }
+  });
+  assertState(status, 'waiting', undefined, 'ask_base');
+  assert.equal(status.previous.summary, 'a mudança dá conflito com main em velha');
+  assertState(await world.answer(id, 'as_is'), 'delivered');
+  assert.ok(world.lines(id).some((line) => line.endsWith('; há conflito em velha')));
+});
+
+test('D32: com o disco cheio na troca de base, cancel não perde a mudança: grava para a base nova, ou diz que não encerrou', async (t) => {
+  const world = new DeliveryWorld(t, { steps: movingSteps() });
+  const id = world.run();
+  await world.settled(id);
+  world.advance({ 'andou.txt': '1\n' });
+  world.dieAfter('merge-tree', 'worktree');
+  world.approve(id);
+  assertState(await world.settled(id), 'failed', 'interrupted');
+  // Nem a mudança cabe.
+  world.trap('apply', 'before', 'echo "fatal: No space left on device" >&2; exit 128');
+  fs.rmSync(world.path('armadilha'), { recursive: true, force: true });
+  const { code, err } = world.cli('cancel', id);
+  assert.deepEqual([code, err], [1, `a execução ${id} não foi encerrada: git apply: fatal: No space left on device; a mudança continua guardada na execução, e não numa pasta; quando resolver: ovenbird cancel ${id}, ou ovenbird resume ${id}\n`]);
+  assertState(world.status(id), 'failed', 'copy_broken');
+  assert.equal(world.cli('cancel', id).code, 0);
+  assert.deepEqual([world.status(id).state, world.status(id).changes.state], ['cancelled', 'saved']);
+  world.git('apply', '--index', world.runPath(id, 'changes.patch'));
+  assert.deepEqual([read(world.path('repo/src/total.mjs')), read(world.path('repo/andou.txt'))], [FIXED, '1\n']);
+});
+
+test('D30: se os testes do projeto não rodam na base nova, retomar depois do conserto entrega nela, sem pagar de novo', async (t) => {
+  const good = `echo '<testsuite><testcase classname="a" name="b"/></testsuite>' > /out/junit.xml\n`;
+  const world = new DeliveryWorld(t, { steps: movingSteps(), files: { 'gera.sh': good }, project: { checks: [{ name: 'unit', command: ['sh', 'gera.sh'], junit: true }] } });
+  const id = world.run();
+  await world.settled(id);
+  const broken = world.advance({ 'gera.sh': 'exit 1\n' });
+  world.approve(id);
+  const status = await world.settled(id);
+  assertState(status, 'failed', 'checks_broken', 'deliver');
+  assert.ok(status.detail.endsWith(`, no commit ${broken.slice(0, 12)}, o último de main; a mudança provada voltou para a base anterior; conserte e use ovenbird resume ${id}, que tenta a entrega outra vez`), status.detail);
+  const tip = world.advance({ 'gera.sh': good });
+  assert.equal(world.cli('resume', id).code, 0);
+  const last = await world.settled(id);
+  assertState(last, 'delivered');
+  assert.equal(last.delivery.base, tip);
+  assert.deepEqual(world.verdicts(id).slice(STRAIGHT.length), ['deliver base_changed', 'deliver base_changed', 'prove_old ready_changed', 'prove passed', 'review skipped', 'deliver done']);
+  assert.deepEqual([world.calls(id, 'planner').length, world.calls(id, 'implementer').length], [1, 1]);
+});
+
+test('D30: se eles nunca voltam a rodar, a pessoa pode entregar na base provada, ou cancelar com a mudança para ela', async (t) => {
+  const good = `echo '<testsuite><testcase classname="a" name="b"/></testsuite>' > /out/junit.xml\n`;
+  const world = new DeliveryWorld(t, { steps: movingSteps(), files: { 'gera.sh': good }, project: { checks: [{ name: 'unit', command: ['sh', 'gera.sh'], junit: true }] } });
+  const id = world.run();
+  await world.settled(id);
+  const base = world.base(id);
+  world.advance({ 'gera.sh': 'exit 1\n' });
+  world.approve(id);
+  for (let n = 1; n <= 2; n++) {
+    assertState(await world.settled(id), 'failed', 'checks_broken', 'deliver');
+    assert.equal(world.cli('resume', id).code, 0);
+  }
+  assertState(await world.settled(id), 'waiting', undefined, 'ask_base');
+  assertState(await world.answer(id, 'as_is'), 'delivered');
+  assert.equal(world.git('rev-parse', `${BRANCH(id)}^`).trim(), base);
+});
+
+test('D32: um ticket trocado no meio da troca de base guarda a mudança antiga para a base nova, sem desfazer nada dela', async (t) => {
+  const { prove_old } = movingSteps() as { prove_old: { next: Record<string, string> } };
+  const steps = movingSteps({ prove_old: { ...prove_old, max_visits: 1, next: { ...prove_old.next, exhausted: 'ask_proof' } } });
+  const { world, id, status } = await moved(t, { steps }, (repo) => fs.writeFileSync(`${repo}/andou.txt`, 'da pessoa\n'));
+  assertState(status, 'waiting', undefined, 'ask_proof');
+  fs.writeFileSync(world.path('ticket.md'), promised().replace('Texto livre.', 'Outro texto.'));
+  await world.answer(id, 'change_ticket');
+  await world.answer(id, 'approved');
+  world.git('apply', '--index', world.runPath(id, 'changes-1.patch'));
+  assert.deepEqual([read(world.path('repo/src/total.mjs')), read(world.path('repo/andou.txt'))], [FIXED, 'da pessoa\n']);
+});

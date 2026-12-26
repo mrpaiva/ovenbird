@@ -43,7 +43,7 @@ function listRemotes(repository: string): Remote[] {
 function personal(program: string, args: string[], cwd: string, stdio: StdioOptions = ['ignore', 'pipe', 'pipe']): { status: number | null; out: string; err: string; missing: boolean } {
   // Chamado de dentro de um gancho do git, estas variáveis apontariam para outro repositório.
   const { GIT_DIR: _, GIT_WORK_TREE: __, GIT_INDEX_FILE: ___, ...env } = process.env;
-  const { status, stdout, stderr, error } = spawnSync(program, args, { cwd, env: { ...env, GH_PROMPT_DISABLED: '1' }, encoding: 'utf8', stdio, maxBuffer: 2 ** 26 });
+  const { status, stdout, stderr, error } = spawnSync(program, args, { cwd, env: { ...env, GH_PROMPT_DISABLED: '1', GH_HOST: 'github.com' }, encoding: 'utf8', stdio, maxBuffer: 2 ** 26 });
   return { status, out: stdout ?? '', err: stderr ?? '', missing: (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT' };
 }
 
@@ -54,12 +54,12 @@ export function checkDelivered(run: RunDir, state: RunState): Delivery {
   const { delivery } = state;
   if (state.status !== 'delivered') throw new Refused(`só dá para publicar uma entrega; a execução ${run.id} está ${state.status}`);
   if (delivery === undefined) throw new Refused(`a execução ${run.id} não criou uma branch: o fluxo dela não tem um passo com deliver; a mudança está em ${run.changes}`);
-  if (reviewState(state.review) === 'refused') throw new Refused(`você recusou esta entrega; se foi um engano, retire a recusa com ovenbird review ${run.id} engano`);
   return delivery;
 }
 
-/** O que só importa se ainda vai sair daqui: a branch como foi criada, e o texto dela. */
-function checkIntact({ run, project: { repository }, delivery: { branch, commit } }: Shipment): void {
+/** O que só importa se ainda vai sair daqui: a pessoa não a recusou, a branch como foi criada, e o texto dela. */
+function checkIntact({ run, state, project: { repository }, delivery: { branch, commit } }: Shipment): void {
+  if (reviewState(state.review) === 'refused') throw new Refused(`você recusou esta entrega; se foi um engano, retire a recusa com ovenbird review ${run.id} engano`);
   const tip = tipOf(repository, `refs/heads/${branch}`);
   if (tip === undefined) throw new Refused(`a branch ${branch} não existe mais em ${repository}; para criar de novo: git -C ${shellWord(repository)} branch ${branch} ${shortId(commit)}`);
   if (tip !== commit) throw new Refused(`a branch ${branch} já não é a que foi provada: ela está em ${shortId(tip)}, e a entrega é ${shortId(commit)}; envie você mesmo, ou volte a branch para a entrega`);

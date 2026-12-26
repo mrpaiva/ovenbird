@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-26 - pelo dono do projeto: "Construir A e B", em resposta a "Devo construir A e B juntas, com as outras cinco sugestões?"
 **Settled mid-build:** none
-**Review:**
-**Fix pass:**
+**Review:** sent at dcee505
+**Fix pass:** done - os 12 achados, cada um com um teste em `tests/d9-review.test.ts` ou `tests/d7-publish.test.ts`: a pasta da pessoa colada ou cortada no texto; nenhuma rede num clone parcial; a mudança conferida inteira na base nova antes de a cópia ser trocada; arquivo ignorado, `.ovenbird`, lugar protegido, conflito sem arquivo e mudança que já está na base; testes do projeto quebrados na base nova; `cancel` com o disco cheio; ticket trocado no meio; e dois ajustes no `publish`
 **Break the plan:** round 1 - critical: 1, high: 10 - o crítico: `publish` enviava pelo nome do remoto, e levava etiquetas e outros endereços junto; agora vai só a branch, para um endereço só (critério 25). Os altos, todos aceitos: uma queda seguida de `cancel` deixava uma branch que ninguém mostrava, e agora o nome vai para os eventos antes (door 4, critérios 18 e 20); procurar conflito podia rodar fora da caixa um programa sobre o código do agente (critério 6); arquivo cifrado ou do LFS iria cru para o commit; crases não protegem uma mensagem de commit, que agora só leva o que está no ticket (critério 12); `entregue assim por você` sumia do `status` (`Changes underneath`); o texto podia dizer `Nada` sem nenhum teste ter rodado (critério 11); a promessa do ticket parecia fato provado (texto do critério 13); faltava o porquê do que ficou em aberto; `para juntar` usava a branch que estivesse aberta (critério 14); a conta de provas refeitas dava três, e não duas (critério 33). Outro agente comparou a spec com o design, as specs aprovadas e o código, e achou cinco pontos altos, quatro deles os mesmos, e doze médios, todos tratados: textos fixos para o que ficou sem prova, o que a parte A recusa da B, a regra de `accepts`, a issue 1 que não fecha aqui, o critério 5 da Agente, e dois cortes: o campo de marcas do projeto e o corte do texto no PR, trocado por um limite no ticket. Um terceiro agente conferiu as correções: nada crítico, três pontos altos e sete médios, corrigidos: `Nada` ainda dizia demais de um teste sem relatório (critério 11); a pasta vazia não impedia o programa de juntar arquivos, e o resultado podia não ser o do projeto (critério 6); recusar o LFS no `run` barrava repositórios comuns e não pegava arquivo novo (critérios 7 e 19); e textos que faltavam para estados reais, o critério 9 da Fluxo, o `status` com o repositório fora do ar e os comandos à mão da parte A. Um quarto agente conferiu essas: nada crítico, um alto e cinco médios. O alto: tratar arquivo com filtro como protegido desfazia até arquivo ignorado de um build; a regra foi cortada, e agora o `run` avisa e a entrega para sem criar a branch, com a mudança guardada. Os médios, de texto, foram aplicados como ele sugeriu. Um quinto agente conferiu esse ajuste: nada crítico nem alto, e quatro médios, aplicados com o texto dele, sem nova conferência
 
 ## Problem
@@ -208,6 +208,7 @@ A pessoa aprova a promessa junto com os critérios, numa parada só.
 8. IF o fluxo tem `deliver` e o ticket não traz `## Delivery` completa THEN `ovenbird run`, `ovenbird check` e a resposta que muda o ticket SHALL recusá-lo com o que falta e o número da linha
    - falta a seção, falta ou repete um dos três campos, campo vazio ou desconhecido, `title` com mais de uma linha ou mais de 100 letras, `changes` com mais de mil, `check` com mais de duas mil, linha que não é campo nem continuação → um erro cada
    - um dos três traz a pasta pessoal ou a do repositório → recusado, porque o texto pode ser publicado
+   - um deles abre um comentário com `<!--` e não o fecha → recusado, porque no GitHub ele esconderia o que vem depois, como o que ficou sem prova
    - `check` ou `changes` com um termo que não dá para observar, como `corretamente` → recusado, como em `expected`
    - fluxo sem `deliver` → a seção é texto livre, como hoje
 9. WHILE a execução espera a aprovação THEN `ovenbird status` SHALL mostrar as três linhas antes dos critérios, e trazê-las em `ticket.delivery` no `--json`
@@ -237,7 +238,7 @@ Quem abre o texto sabe em três parágrafos se quer a mudança e onde olhar.
     - resposta de um programa com `@alguem`, `Closes #1`, crases, `</details>` ou quebra de linha → aparece dentro do código, e não sai dele
     - uma frase que o `status` já monta → entra inteira, num código só, com os cortes que o `status` faz; os dois avisos que hoje listam nomes sem limite, `isto mudou na cópia…` e `este mesmo código falhou…`, passam a mostrar até 5, cada um cortado em 200 letras, com `e mais <n>`
     - o que está em `## Delivery` → vai como a pessoa escreveu, inclusive `Closes #12`
-    - pasta pessoal, da execução ou do repositório em qualquer outro texto → `~`, `<execução>` e `<repositório>`; o caminho da evidência só aparece no `status`
+    - pasta pessoal, da execução ou do repositório em qualquer outro texto → `~`, `<execução>` e `<repositório>`, também colada numa opção como `-I` ou numa cor do terminal; o pedaço de uma que chegou cortada some; o caminho da evidência só aparece no `status`
 
 Conteúdo de `entrega.md`, com as partes variáveis entre `<>`. Com um só, as frases concordam: `o caso do ticket passou`, `1 tentativa`, `1 item`. No aviso do critério 15, os nomes também vêm como código:
 
@@ -303,7 +304,7 @@ O aviso diz onde olhar primeiro, e não decide por ela.
     - no lugar do fim: `há conflito em <até 5 arquivos>`; ou `não deu para conferir se há conflito`, com um git mais antigo que o 2.41
     - a branch foi reescrita e não contém mais a base → `a <branch> foi reescrita desde <12 letras>, e a prova não viu o que mudou; <o mesmo fim>`; não existe mais → `a <branch>, de onde a execução partiu, não existe mais`
     - `base` do projeto é um commit ou uma tag, ou `HEAD` estava solto → não há aviso
-    - `base` é `upstream/main` → vale o que o repositório já tem; the system não busca nada na rede
+    - `base` é `upstream/main` → vale o que o repositório já tem; the system não busca nada na rede, nem num clone parcial em que falta o conteúdo novo, e aí não deu para conferir
 16. WHEN a mudança cria, altera ou apaga um arquivo desta lista THEN the system SHALL marcá-lo em `Leia com atenção` e no `status`, com o motivo, sem diferenciar maiúsculas de minúsculas
     - `dados`: pasta `migration` ou `migrations`, arquivo `.sql`, ou linha nova com `drop table`, `drop column`, `truncate table`, `delete from`, `droptable` ou `dropcolumn`
     - `login ou permissão`: palavra do caminho igual a `auth`, `oauth`, `login`, `session`, `token`, `password`, `senha`, `permission` ou `permissao`, no singular ou no plural
@@ -377,7 +378,8 @@ Ela lê o texto, escreve para onde vai, e o PR aparece com ele.
     - o gancho `pre-push` da pessoa recusa → a saída dele aparece
 27. IF a branch já existe no GitHub com outro commit, e nenhum PR dela existe, THEN the system SHALL recusar sem forçar
 28. IF um PR dessa branch já existe naquele repositório, aberto ou fechado, THEN the system SHALL imprimir o endereço dele, gravar `published` se faltava, sem enviar nada nem abrir outro
-    - esta conferência vem antes das outras: a branch local já apagada, ou um commit a mais feito no PR, não a impedem
+    - publicada em dois repositórios → `status` mostra os dois PRs
+    - esta conferência vem antes das outras: a branch local já apagada, a entrega recusada em `review` ou um commit a mais feito no PR não a impedem
     - caiu a rede depois do envio e antes do PR → o mesmo comando, repetido, abre o PR
     - dois `publish` ao mesmo tempo → um faz, e o outro sai com 1
 
@@ -395,13 +397,19 @@ O que chega à pessoa foi provado no código que ela tem hoje.
     - o revisor, se ligado, é chamado de novo, porque o código que ele viu mudou; o gasto entra no mesmo limite
     - o defeito não aparece mais na base nova → `not_reproduced`, e a pessoa é chamada; algo passou a falhar → `failed`, e volta ao planejador como sempre
     - um aceite sem prova dado antes → é perguntado de novo
+    - a base nova passou a ignorar um arquivo da mudança → ele continua nela
+    - os testes do projeto não rodam na base nova → `failed (checks_broken)`, com o commit; a mudança provada volta para a base anterior, e `resume` tenta a entrega outra vez, na branch como ela estiver
     - arquivo protegido que mudou na base → não conta como mudança do agente
 31. WHEN a prova passa na base nova THEN the system SHALL criar o commit em cima dela, e o texto SHALL trazer o que os casos mostraram nela
 32. IF o condutor morreu enquanto a mudança ia para a base nova THEN `ovenbird resume` SHALL terminar a mudança de base, sem perder o trabalho do implementador e sem entregar algo que a base nova ainda não provou
+    - `cancel` nesse meio grava a mudança para a base nova; se nem isso dá, por falta de disco, a execução não é encerrada, e o motivo diz que a mudança continua guardada
+    - o ticket mudou nesse meio → a mudança da versão antiga é guardada para a base nova, sem desfazer nada dela
 33. IF há conflito, ou a base andou pela terceira vez na mesma versão do ticket, THEN the system SHALL perguntar à pessoa, sem provar de novo, e `as_is` SHALL entregar na última base provada, com o aviso do critério 15
     - a base voltou a ficar parada depois de duas provas refeitas → entrega sem perguntar
+    - a base nova já tem a mudança → `a <branch> já tem esta mudança, e não sobrou nada para provar nela`; tem `.ovenbird` → `a <branch> agora tem .ovenbird, que é o lugar da prova`; levou um arquivo da mudança para um lugar protegido → `a mudança não entra inteira em <branch>: ela perderia <até 5 arquivos>`
+    - um conflito sem arquivo, como uma pasta que a base dividiu em duas → é conflito, com o nome da pasta
     - a branch de partida não existe mais → não há onde provar: entrega na base provada, com o aviso do critério 15
-    - `passo anterior:` diz `a mudança dá conflito com <branch> em <até 5 arquivos>`, `a <branch> andou de novo depois de duas provas refeitas`, ou `não deu para conferir se a mudança entra em <branch>`, quando o git não sabe juntar as duas; as tentativas e a pergunta sobre a premissa do ticket não aparecem, porque não é um limite do trabalho
+    - `passo anterior:` diz `a mudança dá conflito com <branch> em <até 5 arquivos>`, `a <branch> andou de novo depois de duas provas refeitas`, `não deu para conferir se a mudança entra em <branch>`, quando o git não sabe juntar as duas, ou uma das frases abaixo; as tentativas e a pergunta sobre a premissa do ticket não aparecem, porque não é um limite do trabalho
     - o código muda depois do `as_is` → a escolha cai
 
 ## Contradictions found

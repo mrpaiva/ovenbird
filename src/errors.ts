@@ -24,9 +24,23 @@ export function shellWord(text: string): string {
   return /^[\p{L}\p{N}_./-]+$/u.test(text) ? text : `'${oneLine(text).replaceAll("'", "'\\''")}'`;
 }
 
+/**
+ * O que pode vir colado antes de um caminho sem fazer parte dele: nada, um sinal, uma opção como `-I`, uma cor do terminal ou
+ * um `\n` escrito por extenso.
+ */
+const BEFORE = '(?<=^|[^\\p{L}\\p{N}_.~-]|(?<![\\p{L}\\p{N}_./~-])--?\\p{L}*|\\[[\\d;]*m|\\\\[nrt])';
+const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+
 /** Uma pasta dentro de um texto: `/home/ana` não é achada em `/home/ana2`, nem em `/srv/home/ana`. */
 export function pathPattern(dir: string): RegExp {
-  return new RegExp(`(?<![\\p{L}\\p{N}_.~-])${dir.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}(?![\\p{L}\\p{N}_-])`, 'gu');
+  return new RegExp(`${BEFORE}${literal(dir)}(?![\\p{L}\\p{N}_-])`, 'gu');
+}
+
+/** O começo de uma pasta que um corte partiu no meio, logo antes de `mark`. */
+export function cutPattern(dir: string, mark: string): RegExp {
+  const letters = [...dir].map(literal);
+  const start = letters.slice(1).reduceRight((rest, letter) => `(?:${letter}${rest})?`, '');
+  return new RegExp(`${BEFORE}${letters[0]}${start}(?=${literal(mark)})`, 'gu');
 }
 
 export function mentions(text: string, dir: string): boolean {

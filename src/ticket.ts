@@ -396,6 +396,7 @@ function promiseProblems(name: PromiseField, text: string, hidden: readonly Hidd
   if ([...text].length > limit) problems.push(`${name} passa de ${limit} letras`);
   const vague = name === 'title' ? undefined : findVague(text);
   if (vague !== undefined) problems.push(`${name} diz "${vague}", que não dá para observar; diga o que aparece`);
+  if (text.lastIndexOf('<!--') > text.lastIndexOf('-->')) problems.push(`${name} abre um comentário com "<!--" e não o fecha, e no GitHub ele esconderia o resto do texto`);
   for (const { path, what } of hidden) {
     if (mentions(text, path)) problems.push(`${name} traz ${what}, e este texto pode ser publicado; use um caminho a partir do projeto: ${path}`);
   }

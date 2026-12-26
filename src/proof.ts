@@ -62,9 +62,12 @@ export type ProofVerdict = { verdict: string; summary: string; failure?: string 
 const MAX_SHOWN = 2000;
 
 /** Um texto que pode ser enorme, para uma linha. */
+/** O que aparece no lugar do que foi cortado. */
+export const CUT = ' [cortado]';
+
 export function shorten(text: string, limit = MAX_SHOWN): string {
   const letters = [...oneLine(text)];
-  return letters.length > limit ? `${letters.slice(0, limit).join('')} [cortado]` : letters.join('');
+  return letters.length > limit ? `${letters.slice(0, limit).join('')}${CUT}` : letters.join('');
 }
 
 /** O que conta como a mesma resposta: a quebra de linha no fim e o tipo do espaço não mudam o que se vê. */

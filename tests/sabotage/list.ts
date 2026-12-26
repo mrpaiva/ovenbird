@@ -487,4 +487,34 @@ export const SABOTAGES: Sabotage[] = [
     edits: [{ file: 'src/delivering.ts', find: 'if (state.moves >= MAX_MOVES)', put: 'if (state.moves >= MAX_MOVES * 100)' }],
     test: { file: 'tests/d8-moved.test.ts', name: 'D33: a base que anda pela terceira vez chama a pessoa, sem provar de novo' },
   },
+  {
+    id: 'entrega-r1',
+    breaks: 'um arquivo da mudança que a base nova ignora some da entrega',
+    edits: [{ file: 'src/worktree.ts', find: "git(['read-tree', copy.start ?? copy.base], { copy });", put: "git(['read-tree', copy.base], { copy });" }],
+    test: { file: 'tests/d9-review.test.ts', name: 'D30: um arquivo da mudança que a base nova passou a ignorar continua nela, até o fim' },
+  },
+  {
+    id: 'entrega-r2',
+    breaks: 'a mudança que não entra inteira na base nova sai pela metade, sem ninguém saber',
+    edits: [{ file: 'src/delivering.ts', find: 'if (lost.length > 0) return ask(', put: 'if (lost.length < 0) return ask(' }],
+    test: { file: 'tests/d9-review.test.ts', name: 'D33: se a base levou para um lugar protegido um arquivo que a mudança edita, a pessoa é chamada, com o nome dele' },
+  },
+  {
+    id: 'entrega-r3',
+    breaks: 'num clone parcial, a entrega fala com o remoto sem a pessoa pedir',
+    edits: [{ file: 'src/branch.ts', find: 'ok, env: NO_NETWORK,', put: 'ok,' }],
+    test: { file: 'tests/d9-review.test.ts', name: 'D4, D15: num clone parcial, conferir se a mudança entra não busca nada na rede' },
+  },
+  {
+    id: 'entrega-r4',
+    breaks: 'uma base nova com os testes quebrados prende a mudança já provada',
+    edits: [{ file: 'src/state.ts', find: "if (event.reason === 'checks_broken' && state.before !== undefined) goBack(state, state.before);", put: '' }],
+    test: { file: 'tests/d9-review.test.ts', name: 'D30: se os testes do projeto não rodam na base nova, retomar depois do conserto entrega nela, sem pagar de novo' },
+  },
+  {
+    id: 'entrega-r5',
+    breaks: 'cancelar com o disco cheio, no meio da troca de base, perde a mudança',
+    edits: [{ file: 'src/ending.ts', find: '    if (!state.copied && state.carried !== undefined) {\n      // Nenhuma pasta', put: '    if (state.copied && state.carried !== undefined) {\n      // Nenhuma pasta' }],
+    test: { file: 'tests/d9-review.test.ts', name: 'D32: com o disco cheio na troca de base, cancel não perde a mudança: grava para a base nova, ou diz que não encerrou' },
+  },
 ];

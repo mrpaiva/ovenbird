@@ -18,8 +18,8 @@ export type DeliveryInfo = Partial<Delivery> & {
   unproven?: OpenCount;
   /** As que uma parada, um cancelamento ou uma mudança depois da prova deixaram no repositório. */
   others?: Seen[];
-  /** O PR que a pessoa abriu com ela. */
-  pull_request?: { repository: string; into: string; url: string };
+  /** Os PRs que a pessoa abriu com ela, um por repositório. */
+  pull_requests?: { repository: string; into: string; url: string }[];
 };
 
 const MAX_ATTENTION = 20;
@@ -43,7 +43,7 @@ export function toDeliveryInfo(run: RunDir, flow: Flow, project: Project, state:
   return {
     ...delivery, exists: seen(project.repository, delivery.branch).exists, text: run.delivery,
     ...(cases === undefined ? {} : { unproven: countOpen(readFacts(run, flow, project, state, cases)) }),
-    ...(state.published === undefined ? {} : { pull_request: state.published }), ...more,
+    ...(state.published.length === 0 ? {} : { pull_requests: state.published }), ...more,
   };
 }
 
@@ -60,7 +60,7 @@ export function deliveryLines(run: string, { repository }: Project, state: RunSt
         `para ver: ${at} show ${branch}`,
         `para juntar: ${local === undefined ? `na branch que vai receber a mudança, git merge ${branch}` : `${at} switch ${local} && ${at} merge ${branch}`}`,
       ] : []),
-      ...(info.pull_request === undefined ? [] : [`PR: ${info.pull_request.url}`]),
+      ...(info.pull_requests ?? []).map(({ url }) => `PR: ${url}`),
       ...summaryLines(info),
     );
   }

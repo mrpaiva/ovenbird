@@ -1,6 +1,6 @@
 import { oneLine } from './errors.ts';
 import type { Moved } from './state.ts';
-import { BrokenCopy, git, gitList, type Store, toText } from './worktree.ts';
+import { BrokenCopy, git, type Store, toText } from './worktree.ts';
 
 /** De quem é o commit: a identidade que o git da pessoa usaria naquele repositório. */
 type Signature = Record<string, string>;
@@ -42,6 +42,9 @@ export function tipOf(repository: string, ref: string): string | undefined {
 export function isTaken(repository: string, branch: string): boolean {
   return git(['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/${branch}`], { cwd: repository }) !== '';
 }
+
+/** Num clone parcial, o git buscaria sozinho no remoto o conteúdo que falta. Sem transporte nenhum, ele para e diz. */
+const NO_NETWORK = { GIT_ALLOW_PROTOCOL: 'nenhum', GIT_NO_LAZY_FETCH: '1' };
 
 export type Contents = { tree: string; parent: string; message: string };
 
@@ -108,14 +111,37 @@ export function contains(repository: string, tip: string, commit: string): boole
  * nada, e nenhum programa da pessoa roda: o arquivo que teria um próprio aparece como conflito. Nada, se não deu para saber.
  */
 function tryMerge(store: Store, repository: string, base: string, tip: string, commit: string): { conflicts?: string[]; tree?: string } {
-  const args = [`--attr-source=${tip}`, 'merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', `--merge-base=${base}`, tip, commit];
+  const merge = (ok: number[]): string[] => git.raw([`--attr-source=${tip}`, 'merge-tree', '--write-tree', '--name-only', '--messages', '-z', `--merge-base=${base}`, tip, commit], {
+    copy: { ...store, dir: repository }, ok, env: NO_NETWORK,
+  }).toString('latin1').split('\0');
+  const isTree = (text = ''): boolean => /^[0-9a-f]+$/.test(text);
   try {
-    const [tree, ...files] = gitList(args, { copy: { ...store, dir: repository }, ok: [0, 1] });
-    if (!/^[0-9a-f]+$/.test(tree ?? '')) return {};
-    return files.length === 0 ? { conflicts: [], tree: tree! } : { conflicts: files.map(toText) };
+    // Só a saída do git diz se há conflito: a lista de arquivos pode vir vazia, como quando a base dividiu uma pasta em duas.
+    const [tree] = merge([0]);
+    if (isTree(tree)) return { conflicts: [], tree: tree! };
+  } catch (error) {
+    if (!(error instanceof BrokenCopy)) throw error;
+  }
+  try {
+    const [tree, ...rest] = merge([1]);
+    if (!isTree(tree)) return {};
+    const end = rest.indexOf('');
+    const files = end === 0 ? conflictPaths(rest.slice(1)) : rest.slice(0, end);
+    return files.length === 0 ? {} : { conflicts: files.map(toText) };
   } catch (error) {
     // Um git antigo não conhece as opções, e uma base que sumiu não pode ser comparada.
     if (error instanceof BrokenCopy) return {};
     throw error;
   }
+}
+
+/** Os caminhos de que falam os avisos de conflito do `merge-tree`: quantos são, cada um, o tipo e o texto, um aviso depois do outro. */
+function conflictPaths(messages: string[]): string[] {
+  const found = new Set<string>();
+  for (let at = 0; /^\d+$/.test(messages[at] ?? ''); ) {
+    const end = at + 1 + Number(messages[at]);
+    if (messages[end]?.startsWith('CONFLICT')) for (const file of messages.slice(at + 1, end)) found.add(file);
+    at = end + 2;
+  }
+  return [...found];
 }

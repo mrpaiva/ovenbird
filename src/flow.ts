@@ -304,7 +304,7 @@ function checkProof(start: unknown, given: Fields): string[] {
   const testers = named((step) => step.kind === 'agent' && step.role === 'tester');
   const proves = (wanted: Side): string[] => named((step) => step.kind === 'script' && own(step, 'prove') === wanted);
   const [old, now] = [proves('old'), proves('new')];
-  const accepting = named((step) => step.kind === 'person' && own(step, 'accepts') === 'unproven');
+  const accepting = named((step) => step.kind === 'person' && step.accepts !== undefined && step.accepts !== 'old_base');
   if (testers.length + old.length + now.length + accepting.length === 0) return [];
 
   const errors: string[] = [];

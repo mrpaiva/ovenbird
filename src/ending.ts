@@ -4,7 +4,7 @@ import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
-import { BrokenCopy, ChangedAfterProof, type Copy, createCopy, discard, dropCopy, findCommonDir, finishDrop, layTree, listCopies, onCopy, openCopy, saveChanges } from './worktree.ts';
+import { BrokenCopy, ChangedAfterProof, type Copy, createCopy, discard, dropCopy, findCommonDir, finishDrop, layTree, listCopies, onCopy, openCopy, saveChanges, saveTree } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */
 export function workVersion(state: RunState): number {
@@ -19,12 +19,16 @@ export function retireCopies(run: RunDir, state: RunState, project: Project): vo
   const { whole, dropping } = listCopies(run);
   // Uma cópia só troca de nome depois de salva.
   for (const dir of dropping) finishDrop(dir, findCommonDir(project.repository));
+  const { older } = state;
+  // Ela ia para uma base nova, e a cópia ainda era da antiga: o que vale é o que ia ser escrito.
+  if (older?.carried !== undefined && !fs.existsSync(run.oldChanges(older.version))) saveTree(run, project, state.base!, older.carried, run.oldChanges(older.version));
   for (const dir of whole) {
     const version = Number(dir.slice(dir.lastIndexOf('-') + 1));
     if (version >= workVersion(state)) continue;
-    const copy = openCopy(run, version, state.base!, project);
-    saveChanges(copy, run.oldChanges(version));
-    dropCopy(copy.dir, copy.commonDir);
+    if (older?.version !== version || older.carried === undefined) {
+      saveChanges(openCopy(run, version, state.base!, project, older?.version === version ? older.laid : undefined), run.oldChanges(version));
+    }
+    dropCopy(dir, findCommonDir(project.repository));
   }
 }
 
@@ -34,10 +38,14 @@ export function retireCopies(run: RunDir, state: RunState, project: Project): vo
  */
 export function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
   retireCopies(run, state, project);
-  if (state.copied) return openCopy(run, workVersion(state), state.base!, project);
+  if (state.copied) return currentCopy(run, state, project);
   const copy = createCopy(run, workVersion(state), state.base!, project);
-  if (state.carried !== undefined) layTree(copy, state.carried);
-  return copy;
+  return state.carried === undefined ? copy : layTree(copy, state.carried);
+}
+
+/** A cópia que já existe. */
+export function currentCopy(run: RunDir, state: RunState, project: Project): Copy {
+  return openCopy(run, workVersion(state), state.base!, project, state.laid);
 }
 
 /** O detalhe de `changed_after_proof`, que o passo de entrega e o fim da execução podem dar. */
@@ -89,12 +97,12 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   try {
     onCopy(() => {
       retireCopies(run, state, project);
-      if (!state.copied && state.carried === undefined) {
+      if (!state.copied) {
         if (proven !== undefined) throw new ChangedAfterProof();
+        if (state.carried !== undefined && saveTree(run, project, state.base!, state.carried, run.changes)) result = { changes: 'saved' };
         return;
       }
-      const copy = prepareCopy(run, state, project);
-      if (saveChanges(copy, run.changes, proven)) result = { changes: 'saved' };
+      if (saveChanges(currentCopy(run, state, project), run.changes, proven)) result = { changes: 'saved' };
     });
   } catch (error) {
     if (error instanceof ChangedAfterProof) {
@@ -105,6 +113,11 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
     if (proven !== undefined) {
       // Sem ler a cópia, não dá para dizer que ela é o que foi provado.
       journal.append({ type: 'failed', step: state.previous!.step, reason: 'copy_broken', detail: error.message });
+      return;
+    }
+    if (!state.copied && state.carried !== undefined) {
+      // Nenhuma pasta tem a mudança: encerrada agora, ninguém mais a acharia.
+      journal.append({ type: 'failed', step: state.current, reason: 'copy_broken', detail: `${error.message}; a mudança continua guardada na execução, e não numa pasta; quando resolver: ovenbird cancel ${run.id}, ou ovenbird resume ${run.id}` });
       return;
     }
     result = { changes: 'unsaved', detail: error.message };

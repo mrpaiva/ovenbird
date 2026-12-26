@@ -6,12 +6,13 @@ import { changedText } from './ending.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
+import { PROOF_DIR } from './proof.ts';
 import { toProofInfo, toReviewerInfo } from './proof-report.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised } from './ticket.ts';
 import { saveVersion } from './versions.ts';
-import { BrokenCopy, type Copy, filteredChanges, freeze, onCopy, readChanges } from './worktree.ts';
+import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, lostIn, onCopy, readChanges, treeOf } from './worktree.ts';
 
 type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; cases: Case[]; promise: Promised };
 
@@ -61,6 +62,10 @@ function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, 
     const ask = (summary: string): Ended => ({ verdict: 'conflict', summary });
     if (moved.conflicts === undefined || merged === undefined && moved.conflicts.length === 0) return ask(`não deu para conferir se a mudança entra em ${name}`);
     if (moved.conflicts.length > 0) return ask(`a mudança dá conflito com ${name} em ${conflictText(moved.conflicts)}`);
+    if (merged === treeOf(repository, tip!)) return ask(`a ${name} já tem esta mudança, e não sobrou nada para provar nela`);
+    if (hasEntry(repository, tip!, PROOF_DIR)) return ask(`a ${name} agora tem ${PROOF_DIR}, que é o lugar da prova`);
+    const lost = lostIn(copy, tip!, merged!, run.stage);
+    if (lost.length > 0) return ask(`a mudança não entra inteira em ${name}: ela perderia ${conflictText(lost)}`);
     if (state.moves >= MAX_MOVES) return ask(`a ${name} andou de novo depois de duas provas refeitas`);
     return { verdict: 'base_changed', summary: `a ${name} andou, e a prova roda de novo em ${shortId(tip!)}`, data: { base: tip!, tree: merged! } };
   }

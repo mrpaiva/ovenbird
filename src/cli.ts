@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { currentCommit, findCase } from './cases.ts';
-import { endRun, workVersion } from './ending.ts';
+import { currentCopy, endRun } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { ACCEPT, APPROVED, declaredVerdicts, type Flow, hasProof, isApproval, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
@@ -18,7 +18,7 @@ import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { type Facts, projectStats, type Stats, type Unreadable } from './stats.ts';
 import { draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
-import { BrokenCopy, freeze, onCopy, openCopy } from './worktree.ts';
+import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
@@ -200,14 +200,14 @@ async function publishDelivery(args: string[]): Promise<void> {
   if (slug === undefined) {
     const lines = destinations(shipment, into);
     describeShipment(run, flow, project, state);
-    if (state.published !== undefined) console.log(`PR: ${state.published.url}`);
+    for (const { url } of state.published) console.log(`PR: ${url}`);
     for (const line of lines) console.log(line);
     return;
   }
   const { lock, journal } = await takeOver(run, state);
   describeShipment(run, flow, project, state);
   const made = publish(shipment, slug, into, console.log);
-  if (state.published?.url !== made.url) journal.append(made);
+  if (!state.published.some(({ url }) => url === made.url)) journal.append(made);
   fs.closeSync(lock);
   console.log(`PR: ${made.url}`);
 }
@@ -298,7 +298,7 @@ function checkByHand(run: RunDir, state: RunState): void {
   const undo = (): { names: string[]; isDone: boolean } => {
     const names: string[] = [];
     try {
-      onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run)), (found) => names.push(...found)));
+      onCopy(() => freeze(currentCopy(run, state, readProject(run)), (found) => names.push(...found)));
       return { names, isDone: true };
     } catch (error) {
       if (!(error instanceof BrokenCopy)) throw error;
@@ -317,7 +317,7 @@ function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonS
   const now = state.proof!.now!;
   let tree: string;
   try {
-    tree = onCopy(() => freeze(openCopy(run, workVersion(state), state.base!, readProject(run))));
+    tree = onCopy(() => freeze(currentCopy(run, state, readProject(run))));
   } catch (error) {
     if (!(error instanceof BrokenCopy)) throw error;
     throw new Refused(`não consegui conferir a cópia de trabalho: ${error.message}`);
@@ -394,6 +394,8 @@ async function cancel(id: string): Promise<void> {
   const { status } = computeState(flow, journal.events);
   if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);
   if (status !== 'cancelled') endRun(run, flow, journal, 'cancelled');
+  const end = computeState(flow, journal.events);
+  if (end.status !== 'cancelled') throw new Refused(`a execução ${id} não foi encerrada: ${oneLine(end.detail ?? describe(end))}`);
   console.log(`a execução ${id} foi cancelada`);
 }
 

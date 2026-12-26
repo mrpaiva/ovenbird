@@ -1,8 +1,8 @@
-import { oneLine, pathPattern } from './errors.ts';
+import { cutPattern, oneLine, pathPattern } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Finding } from './findings.ts';
 import { checkTexts, type ProofInfo, type ReviewerInfo } from './proof-report.ts';
-import { normalize, shorten } from './proof.ts';
+import { CUT, normalize, shorten } from './proof.ts';
 import type { Attention, Decision, Delivery, RunState } from './state.ts';
 import type { Case, Promised } from './ticket.ts';
 
@@ -38,7 +38,7 @@ export type Facts = {
 
 type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; reviewer?: ReviewerInfo };
 
-/** `hidden` troca cada pasta da máquina pelo nome dela, antes de qualquer corte: um caminho cortado no meio escaparia. */
+/** `hidden` troca cada pasta da máquina pelo nome dela. Um texto pode já ter chegado cortado no meio de uma: o pedaço some. */
 export function toFacts({ run, flow, project, state, cases, proof, reviewer }: Known, hidden: readonly (readonly [string, string])[]): Facts {
   const seen = reviewer !== undefined && reviewer.state !== 'skipped';
   const hasReviewer = Object.values(flow.steps).some((step) => step.kind === 'agent' && step.role === 'reviewer');
@@ -53,7 +53,7 @@ export function toFacts({ run, flow, project, state, cases, proof, reviewer }: K
 }
 
 function hide<T>(value: T, hidden: readonly (readonly [string, string])[]): T {
-  if (typeof value === 'string') return hidden.reduce<string>((text, [dir, name]) => text.replace(pathPattern(dir), () => name), value) as T;
+  if (typeof value === 'string') return hidden.reduce<string>((text, [dir, name]) => text.replace(pathPattern(dir), () => name).replace(cutPattern(dir, CUT), ''), value) as T;
   if (Array.isArray(value)) return value.map((item) => hide(item, hidden)) as T;
   if (typeof value !== 'object' || value === null) return value;
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, hide(item, hidden)])) as T;

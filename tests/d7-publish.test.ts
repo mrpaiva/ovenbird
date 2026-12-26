@@ -105,6 +105,11 @@ test('D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá,
   const again = world.publish(id, 'dono/loja');
   assert.deepEqual([again.code, again.out.at(-1), world.created().length, world.events(id).length], [0, `PR: ${url}`, 1, events]);
   assert.equal(read(repo, '.git/HEAD'), 'ref: refs/heads/main\n');
+
+  // Recusar a entrega depois não esconde o PR que já existe.
+  assert.equal(world.cli('review', id, 'recusaria', 'não serve').code, 0);
+  const refused = world.publish(id, 'dono/loja');
+  assert.deepEqual([refused.code, refused.out.at(-1)], [0, `PR: ${url}`]);
 });
 
 test('D25, D26: de um remoto, o PR vai para a main do repositório escrito, e --into escolhe outra', async (t) => {
@@ -121,6 +126,12 @@ test('D25, D26: de um remoto, o PR vai para a main do repositório escrito, e --
   world.git('push', '-q', 'https://github.com/dono/copia.git', 'main:refs/heads/nova');
   assert.equal(world.publish(id, '--into', 'nova', 'dono/copia').code, 0);
   assert.equal(world.gh.pulls[1]!.baseRefName, 'nova');
+  // Repetido em cada um, nada é gravado de novo, e o status mostra os dois.
+  const events = world.events(id).length;
+  for (const slug of ['dono/loja', 'dono/copia']) assert.equal(world.publish(id, slug).code, 0);
+  assert.equal(world.events(id).length, events);
+  assert.deepEqual(world.lines(id).filter((line) => line.startsWith('PR: ')), world.gh.pulls.map(({ url }) => `PR: ${url}`));
+  assert.deepEqual(world.status(id).delivery.pull_requests.map((pull: Pull) => pull.url), world.gh.pulls.map(({ url }) => url));
   assert.match(world.publish(id, '--into', 'nova').out.at(-1)!, / dono\/copia --into nova$|time\/loja --into nova$/);
 });
 

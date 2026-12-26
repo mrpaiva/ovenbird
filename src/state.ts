@@ -116,6 +116,12 @@ export type RunState = {
   base?: string;
   /** A mudança já levada para uma base nova, que ainda não foi escrita na cópia. */
   carried?: string;
+  /** A mudança com que a cópia de agora nasceu, se a base mudou nesta versão do ticket. */
+  laid?: string;
+  /** De onde a última troca de base saiu, enquanto os testes do projeto não rodaram na base nova. */
+  before?: { step: string; base: string; tree: string; baseline?: RunState['baseline'] };
+  /** O trabalho da última versão trocada do ticket. Com `carried`, a mudança ainda não tinha sido escrita na cópia. */
+  older?: { version: number; carried?: string; laid?: string };
   /** Quantas vezes a base mudou nesta versão do ticket, e a prova foi refeita. */
   moves: number;
   /** O código que a pessoa mandou entregar na base em que foi provado, mesmo com outra adiante. */
@@ -181,8 +187,8 @@ export type RunState = {
   /** Quando a execução terminou. */
   endedAt?: string;
   review: Review;
-  /** O último PR aberto com a entrega. */
-  published?: { repository: string; into: string; url: string };
+  /** Os PRs abertos com a entrega, um por repositório. */
+  published: { repository: string; into: string; url: string }[];
   lastSeq: number;
   /** Último evento da própria execução. Uma avaliação não conta: ela não mexe na ordem da lista. */
   lastAt: string;
@@ -218,6 +224,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     touched: false,
     confirmed: [],
     branches: [],
+    published: [],
     moves: 0,
     limited: false,
     spender: 'probe',
@@ -253,6 +260,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       return;
     case 'baseline':
       state.baseline = { checks: event.checks, seq: event.seq };
+      delete state.before;
       return;
     case 'probing':
       state.spender = 'probe';
@@ -347,6 +355,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         delete state.delivery;
         for (const made of state.branches) made.old = true;
       }
+      // Os testes do projeto não rodam na base nova: o que já foi provado volta para onde estava, e retomar tenta entregar de novo.
+      if (event.reason === 'checks_broken' && state.before !== undefined) goBack(state, state.before);
       return;
     case 'paused':
       state.stops.push({ reason: event.reason });
@@ -391,7 +401,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     }
     case 'published': {
       const { repository, into, url } = event;
-      state.published = { repository, into, url };
+      state.published = [...state.published.filter((other) => other.repository.toLowerCase() !== repository.toLowerCase()), { repository, into, url }];
       return;
     }
     case 'review_withdrawn':
@@ -478,15 +488,28 @@ function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: R
 }
 
 /** A entrega feita, ou a base nova em que tudo precisa ser visto outra vez: o que o projeto mostrava na antiga não vale mais. */
-function noteDelivery(state: RunState, { verdict, data }: Result): void {
+function noteDelivery(state: RunState, { step, verdict, data }: Result): void {
   if (verdict === 'done') state.delivery = (data as { delivery: Delivery }).delivery;
   if (verdict !== 'base_changed') return;
   const { base, tree } = data as { base: string; tree: string };
+  state.before = { step, base: state.base!, tree: state.proof!.now!.tree!, baseline: state.baseline };
   state.base = base;
   state.carried = tree;
+  state.laid = tree;
   state.copied = false;
   state.moves++;
   delete state.baseline;
+}
+
+function goBack(state: RunState, { step, base, tree, baseline }: NonNullable<RunState['before']>): void {
+  state.current = step;
+  state.started = false;
+  state.base = base;
+  state.carried = tree;
+  state.laid = tree;
+  state.copied = false;
+  if (baseline !== undefined) state.baseline = baseline;
+  delete state.before;
 }
 
 /** Um agente trabalhou neste passo? Um revisor desligado não. */
@@ -559,6 +582,8 @@ function addUsage(state: RunState, usage: Usage | undefined): void {
 function approve(state: RunState): void {
   if (state.ticket === undefined) throw new UnreadableJournal('aprovação de um ticket sem versão gravada');
   state.ticket.approved = true;
+  const { carried, laid } = state;
+  if (state.copied || carried !== undefined) state.older = { version: state.ticket.lastApproved ?? 1, ...(carried === undefined ? {} : { carried }), ...(laid === undefined ? {} : { laid }) };
   state.ticket.lastApproved = state.ticket.version;
   for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
   state.answers = [];
@@ -569,6 +594,8 @@ function approve(state: RunState): void {
   state.copied = false;
   state.moves = 0;
   delete state.carried;
+  delete state.laid;
+  delete state.before;
   delete state.asIs;
   delete state.plan;
   delete state.proof;

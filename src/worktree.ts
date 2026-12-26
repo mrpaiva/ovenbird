@@ -33,6 +33,8 @@ export type Copy = {
   dir: string;
   repository: string;
   base: string;
+  /** A mudança com que esta cópia nasceu, se a base mudou: o que está nela conta, mesmo que a base nova o ignore. */
+  start?: string;
   /** Pasta do git desta cópia, dentro do repositório da pessoa. Nunca é lida do que está na cópia. */
   gitDir: string;
   commonDir: string;
@@ -253,8 +255,8 @@ export function createCopy(run: RunDir, version: number, base: string, project: 
   return created;
 }
 
-export function openCopy(run: RunDir, version: number, base: string, project: Project): Copy {
-  const copy = describeCopy(run, version, base, project);
+export function openCopy(run: RunDir, version: number, base: string, project: Project, start?: string): Copy {
+  const copy = { ...describeCopy(run, version, base, project), ...(start === undefined ? {} : { start }) };
   const gitDir = findGitDir(copy.commonDir, copy.dir);
   if (gitDir === undefined || !fs.existsSync(copy.dir)) throw new BrokenCopy(`a cópia de trabalho sumiu: ${copy.dir}`);
   dropIndexes(run);
@@ -365,7 +367,7 @@ function isTracked(copy: Copy, file: string): boolean {
 
 /** Grava a árvore do git com o que está na cópia agora, sem os ignorados. O índice nasce de novo a cada vez, para nada passar por igual. */
 export function snapshot(copy: Copy): string {
-  git(['read-tree', copy.base], { copy });
+  git(['read-tree', copy.start ?? copy.base], { copy });
   git(['add', '--all', '--', '.'], { copy });
   const tree = git(['write-tree'], { copy }).trim();
   const same = listEntries(copy, copy.base, tree).filter((entry) => isUntouched(copy, entry));
@@ -411,7 +413,7 @@ function listEntries(copy: Copy, from: string, to: string): Entry[] {
 }
 
 /** A árvore do commit de partida. */
-export function baseTree(copy: Copy): string {
+export function baseTree(copy: Store & Pick<Copy, 'dir' | 'base'>): string {
   return git(['rev-parse', `${copy.base}^{tree}`], { copy }).trim();
 }
 
@@ -537,9 +539,26 @@ function checkout(copy: Copy, files: string[]): void {
 }
 
 /** Escreve numa cópia recém-criada a mudança que uma árvore traz. */
-export function layTree(copy: Copy, tree: string): void {
+export function layTree(copy: Copy, tree: string): Copy {
   git(['read-tree', tree], { copy });
   checkout(copy, changedFiles(copy, copy.base, tree));
+  return { ...copy, start: tree };
+}
+
+/**
+ * O que se perderia se a cópia passasse a ser `tree`, em cima de `base`: ali um arquivo da mudança pode ser protegido, por
+ * exemplo. É visto em `target`, uma pasta à parte, para a cópia de agora não ser tocada.
+ */
+export function lostIn(copy: Copy, base: string, tree: string, target: string): string[] {
+  try {
+    exportTree(copy, tree, target);
+    const frozen = freeze({ ...copy, dir: target, base, start: tree });
+    const changed = new Set(changedFiles(copy, base, tree));
+    // Num arquivo em que a mudança não toca, uma diferença é só do jeito de o git escrever as linhas.
+    return listEntries(copy, tree, frozen).filter(({ file, now }) => changed.has(file) || now.startsWith('000000')).map(({ file }) => toText(file));
+  } finally {
+    discard(target);
+  }
 }
 
 /** Desfaz o que mudou nos arquivos protegidos, inclusive os que o git ignora, e diz quais foram. Antes, os diz a `announce`. */
@@ -600,6 +619,15 @@ export function diffSummary(copy: Copy, tree: string): string {
 export function saveChanges(copy: Copy, target: string, proven?: string): boolean {
   const tree = freeze(copy);
   if (proven !== undefined && tree !== proven) throw new ChangedAfterProof();
+  return writePatch(copy, tree, target);
+}
+
+/** O mesmo, de uma mudança que só existe entre os objetos da execução. */
+export function saveTree(run: RunDir, project: Project, base: string, tree: string, target: string): boolean {
+  return writePatch({ ...openStore(run, project), dir: project.repository, base }, tree, target);
+}
+
+function writePatch(copy: Store & Pick<Copy, 'dir' | 'base'>, tree: string, target: string): boolean {
   fs.rmSync(target, { force: true });
   if (tree === baseTree(copy)) return false;
   const draft = `${target}.new`;
