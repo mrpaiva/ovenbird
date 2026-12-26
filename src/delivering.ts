@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
-import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, tipOf } from './branch.ts';
-import { branchName, commitMessage, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, readAttention, toFacts } from './delivery.ts';
+import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, tipOf } from './branch.ts';
+import { branchName, commitMessage, conflictText, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, readAttention, shortId, shortName, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
 import { oneLine, shellWord } from './errors.ts';
-import type { Flow, Project } from './flow.ts';
+import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { toProofInfo, toReviewerInfo } from './proof-report.ts';
-import type { Action, Delivery, RunState } from './state.ts';
+import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised } from './ticket.ts';
 import { saveVersion } from './versions.ts';
@@ -27,19 +27,23 @@ export function runDelivery(work: DeliveryWork, copy: Copy, state: RunState, { s
     journal.append({ type: 'failed', step, reason: 'changed_after_proof', detail: changedText(run.id) });
     return;
   }
-  let delivery: Delivery;
+  let result: Ended;
   try {
-    delivery = onCopy(() => deliver(work, copy, state, tree, step));
+    result = onCopy(() => deliver(work, copy, state, tree, step));
   } catch (error) {
     if (!(error instanceof BrokenCopy) && !(error instanceof Undeliverable)) throw error;
     const detail = error instanceof BrokenCopy ? `${error.message}; quando resolver: ovenbird resume ${run.id}` : error.message;
     journal.append({ type: 'failed', step, reason: 'delivery_failed', detail });
     return;
   }
-  journal.append({ type: 'step_finished', step, verdict: 'done', summary: delivery.branch, data: { delivery } });
+  journal.append({ type: 'step_finished', step, ...result });
 }
 
-function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Delivery {
+type Ended = { verdict: 'done' | 'base_changed' | 'conflict'; summary: string; data?: { delivery: Delivery } | { base: string; tree: string } };
+/** Quantas vezes a prova é refeita porque a base andou, em cada versão do ticket. Depois disso, a pessoa decide. */
+const MAX_MOVES = 2;
+
+function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Ended {
   const { repository } = project;
   const base = state.base!;
   const [filtered] = filteredChanges(copy, tree);
@@ -49,22 +53,33 @@ function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, 
   // Uma tentativa que caiu pode ter chegado a criar a branch. Se ela é esta mesma entrega, está pronta.
   const ready = state.branches.find(({ branch, commit }) => tipOf(repository, `refs/heads/${branch}`) === commit && isSame(repository, commit, contents));
   const commit = ready?.commit ?? createCommit(copy, repository, contents);
-  const { tip: _, tree: __, ...moved } = (state.from === undefined ? undefined : findMove(copy, repository, state.from, base, commit)) ?? { how: undefined };
+  const { tip, tree: merged, ...moved }: Partial<Move> = (state.from === undefined ? undefined : findMove(copy, repository, state.from, base, commit)) ?? {};
+  // Uma branch que já nasceu é entregue como está, e uma base que sumiu não tem onde provar.
+  const provesAgain = own(flow.steps, step)!.next.base_changed !== undefined && ready === undefined && tip !== undefined && state.asIs !== tree;
+  if (provesAgain) {
+    const name = shortName(state.from!);
+    const ask = (summary: string): Ended => ({ verdict: 'conflict', summary });
+    if (moved.conflicts === undefined || merged === undefined && moved.conflicts.length === 0) return ask(`não deu para conferir se a mudança entra em ${name}`);
+    if (moved.conflicts.length > 0) return ask(`a mudança dá conflito com ${name} em ${conflictText(moved.conflicts)}`);
+    if (state.moves >= MAX_MOVES) return ask(`a ${name} andou de novo depois de duas provas refeitas`);
+    return { verdict: 'base_changed', summary: `a ${name} andou, e a prova roda de novo em ${shortId(tip!)}`, data: { base: tip!, tree: merged! } };
+  }
   const wanted = branchName(run.id, promise.title);
   let branch = ready?.branch ?? wanted;
   for (let n = 2; ready === undefined && isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
   const delivery: Delivery = {
     branch, commit, base,
     ...(state.from === undefined ? {} : { from: state.from }),
-    ...(moved.how === undefined ? {} : { moved }),
+    ...(moved.how === undefined ? {} : { moved: moved as Moved }),
     attention: readAttention(readChanges(copy, tree, ERASES_POSIX, ERASES_LINE)),
   };
   // O texto e o nome chegam ao disco antes da branch: ela nunca existe sem que alguém possa dizer o que é.
   saveVersion(run.delivery, deliveryText(promise, facts, delivery));
-  if (ready !== undefined) return delivery;
+  const done: Ended = { verdict: 'done', summary: branch, data: { delivery } };
+  if (ready !== undefined) return done;
   journal.append({ type: 'branching', step, branch, commit, base });
   createBranch(copy, repository, branch, commit, base);
-  return delivery;
+  return done;
 }
 
 function filteredText(run: RunDir, repository: string, { file, filter }: { file: string; filter: string }): string {

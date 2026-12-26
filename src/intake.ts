@@ -2,7 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { branchBehind, missingIdentity, tipOf } from './branch.ts';
+import { branchBehind, gitVersion, missingIdentity, tipOf } from './branch.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
@@ -119,7 +119,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   if (base !== '' && hasProof(flow) && hasEntry(project.repository, base, PROOF_DIR)) {
     errors.push(`projeto: o commit de partida já tem ${PROOF_DIR}, que é o lugar da prova; tire do repositório ou parta de outro commit`);
   }
-  if (base !== '' && deliverStep(flow) !== undefined) errors.push(...checkBranch(project.repository));
+  if (base !== '' && deliverStep(flow) !== undefined) errors.push(...checkBranch(project.repository, flow));
   if (errors.length > 0) throw new Refused(...errors);
   if (runtime !== undefined) {
     runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
@@ -138,8 +138,13 @@ function filterWarning(filters: string[]): string {
 }
 
 /** O que impediria a entrega de criar a branch no fim, quando o trabalho já foi pago. */
-function checkBranch(repository: string): string[] {
+function checkBranch(repository: string, flow: Flow): string[] {
+  const version = gitVersion();
+  const isOld = version !== undefined && (version[0] < 2 || (version[0] === 2 && version[1] < 41));
   return [
+    ...(isOld && flow.steps[deliverStep(flow)!]!.next.base_changed !== undefined
+      ? [`o git desta máquina é o ${version.join('.')}, e refazer a prova quando a base anda pede o 2.41 ou mais novo; atualize o git, ou tire base_changed e conflict do passo ${oneLine(deliverStep(flow)!)}`]
+      : []),
     ...missingIdentity(repository).map((key) => (
       `não sei em nome de quem gravar o commit em ${repository}; diga com: git -C ${shellWord(repository)} config ${key} "${key === 'user.name' ? '<seu nome>' : '<seu email>'}"`
     )),

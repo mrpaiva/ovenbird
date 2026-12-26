@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { Journal, type Usage } from './journal.ts';
 import { runAgent } from './agent.ts';
 import { runDelivery } from './delivering.ts';
-import { dropLeftovers, endRun, retireCopies, workVersion } from './ending.ts';
+import { dropLeftovers, endRun, prepareCopy } from './ending.ts';
 import { declaredVerdicts, type Flow, hasProof, isDeliver, isProve, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
@@ -13,7 +13,7 @@ import { computeState, nextAction, type RunState, type TicketState } from './sta
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
-import { BrokenCopy, type Copy, createCopy, discard, exportDeliverable, lockedPaths, onCopy, openCopy } from './worktree.ts';
+import { BrokenCopy, type Copy, discard, exportDeliverable, lockedPaths, onCopy } from './worktree.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
@@ -63,7 +63,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       }
       if (isProve(step)) {
         // No código de partida, só interessa a cópia que já existe: antes do implementador não há o que julgar.
-        const copy = step.prove === 'new' || state.copied ? onCopy(() => prepareCopy(run, state, project)) : undefined;
+        const copy = step.prove === 'new' || state.copied || state.carried !== undefined ? onCopy(() => prepareCopy(run, state, project)) : undefined;
         await runProof({ run, flow, journal, project, approved: approved! }, copy, state, step, action);
         continue;
       }
@@ -111,13 +111,6 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       journal.append({ type: 'failed', step: action.step, reason: outcome.reason, detail: outcome.detail });
     }
   }
-}
-
-/** A cópia desta versão do ticket. Antes de o primeiro passo usá-la, o que existir pode ter ficado pela metade. */
-function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
-  retireCopies(run, state, project);
-  const open = state.copied ? openCopy : createCopy;
-  return open(run, workVersion(state), state.base!, project);
 }
 
 /** O script julga uma pasta só dele, com o que a mudança leva. O que ele fizer nela some, e nunca faz parte da mudança. */

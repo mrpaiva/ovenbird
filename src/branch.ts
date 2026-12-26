@@ -22,6 +22,11 @@ function readSignature(repository: string): Signature {
   }));
 }
 
+export function gitVersion(): [number, number] | undefined {
+  const [, major, minor] = /(\d+)\.(\d+)/.exec(git(['--version'], { cwd: '/' })) ?? [];
+  return major === undefined ? undefined : [Number(major), Number(minor)];
+}
+
 /** A branch por trás de um nome, como `refs/heads/main`. Nada, se ele é um commit, uma tag ou um `HEAD` solto. */
 export function branchBehind(repository: string, name: string): string | undefined {
   const full = git(['rev-parse', '--symbolic-full-name', '--verify', '--end-of-options', name], { cwd: repository }).trim();
@@ -74,11 +79,14 @@ export function createBranch(store: Store, repository: string, branch: string, c
   });
 }
 
+/** `tip` é onde a branch está hoje, e `tree`, a mudança já junta com ela, quando não há conflito. */
+export type Move = Moved & { tip?: string; tree?: string };
+
 /**
  * O que aconteceu com a branch de partida desde `base`. Nada, se ela continua ali. `commit` é a mudança, um filho de
  * `base`: com ele se vê se ela entra no que a branch é hoje.
  */
-export function findMove(store: Store, repository: string, from: string, base: string, commit: string): (Moved & { tip?: string; tree?: string }) | undefined {
+export function findMove(store: Store, repository: string, from: string, base: string, commit: string): Move | undefined {
   const tip = tipOf(repository, from);
   if (tip === base) return undefined;
   if (tip === undefined) return { how: 'gone' };

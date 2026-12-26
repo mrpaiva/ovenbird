@@ -4,7 +4,7 @@ import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
-import { BrokenCopy, ChangedAfterProof, discard, dropCopy, findCommonDir, finishDrop, listCopies, onCopy, openCopy, saveChanges } from './worktree.ts';
+import { BrokenCopy, ChangedAfterProof, type Copy, createCopy, discard, dropCopy, findCommonDir, finishDrop, layTree, listCopies, onCopy, openCopy, saveChanges } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */
 export function workVersion(state: RunState): number {
@@ -26,6 +26,18 @@ export function retireCopies(run: RunDir, state: RunState, project: Project): vo
     saveChanges(copy, run.oldChanges(version));
     dropCopy(copy.dir, copy.commonDir);
   }
+}
+
+/**
+ * A cópia desta versão do ticket. Antes de o primeiro passo usá-la, o que existir pode ter ficado pela metade: ela nasce de
+ * novo, com a mudança que já havia, se a base mudou.
+ */
+export function prepareCopy(run: RunDir, state: RunState, project: Project): Copy {
+  retireCopies(run, state, project);
+  if (state.copied) return openCopy(run, workVersion(state), state.base!, project);
+  const copy = createCopy(run, workVersion(state), state.base!, project);
+  if (state.carried !== undefined) layTree(copy, state.carried);
+  return copy;
 }
 
 /** O detalhe de `changed_after_proof`, que o passo de entrega e o fim da execução podem dar. */
@@ -77,11 +89,11 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   try {
     onCopy(() => {
       retireCopies(run, state, project);
-      if (!state.copied) {
+      if (!state.copied && state.carried === undefined) {
         if (proven !== undefined) throw new ChangedAfterProof();
         return;
       }
-      const copy = openCopy(run, workVersion(state), state.base!, project);
+      const copy = prepareCopy(run, state, project);
       if (saveChanges(copy, run.changes, proven)) result = { changes: 'saved' };
     });
   } catch (error) {

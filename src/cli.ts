@@ -223,7 +223,7 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
   const { lock, journal } = await takeOver(run, state);
   if (isApproval(step) && verdict === APPROVED) checkApprovable(run, flow, state);
   if (hasProof(flow) && state.copied && !isApproval(step) && next === undefined && step.next[verdict] !== 'cancelled') checkByHand(run, state);
-  const accepted = step.accepts !== undefined && verdict === ACCEPT ? checkAccept(run, flow, state, step) : {};
+  const accepted = step.accepts === 'unproven' && verdict === ACCEPT ? checkAccept(run, flow, state, step) : {};
   // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
   if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
   journal.append({

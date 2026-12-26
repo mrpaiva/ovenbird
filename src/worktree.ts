@@ -536,6 +536,12 @@ function checkout(copy: Copy, files: string[]): void {
   if (wanted.length > 0) git(['checkout-index', '--force', '-z', '--stdin'], { copy, input: Buffer.from(wanted.join('\0') + '\0', 'latin1') });
 }
 
+/** Escreve numa cópia recém-criada a mudança que uma árvore traz. */
+export function layTree(copy: Copy, tree: string): void {
+  git(['read-tree', tree], { copy });
+  checkout(copy, changedFiles(copy, copy.base, tree));
+}
+
 /** Desfaz o que mudou nos arquivos protegidos, inclusive os que o git ignora, e diz quais foram. Antes, os diz a `announce`. */
 export function undoProtected(copy: Copy, announce: (changed: string[]) => void = () => {}): string[] {
   const tree = snapshot(copy);
