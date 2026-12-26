@@ -144,10 +144,12 @@ Um nono agente comparou a leitura nova (9fdfbba) com a anterior em 369 mil relat
 
 Um décimo agente repetiu a comparação (ff955bb) em 940 mil relatórios e achou duas baixas: um grupo dentro de outro de mesmo nome, e um arquivo com o nome de um grupo de dentro, faziam dois testes virarem um. Agora todo grupo entra no nome, e só é omitida a repetição do arquivo que o Vitest faz no grupo de fora.
 
+Um décimo primeiro agente conferiu essa última versão (76ac984): em 368 mil relatórios sorteados, nenhum teste se juntou a outro, e o pior relatório de 5 MB levou 1,2 s.
+
 Ficaram como estão:
 
 - Com um defeito confirmado, qualquer resposta da pessoa vale para o `check`, e não só a que entrega. Num fluxo com uma triagem entre a prova e a revisão, responder `fix` e o implementador não mudar nada entrega com o defeito à vista. O fluxo do exemplo não tem isso, e o `status` mostra o defeito.
-
+- O nome completo de um teste junta as partes com ` > `. Um grupo chamado `a > b` se confunde com um grupo `b` dentro de `a`.
 - Com dois passos `reviewer`, o `status` mostra só o primeiro.
 - Um commit só para as etapas S1 a S8: as regras, a caixa e o estado da prova são os mesmos para todas, e nenhum corte menor passava nos testes.
 - `/work` e `/out` não têm limite de disco durante o prazo de um programa. Disco cheio para a prova e chama a pessoa.
