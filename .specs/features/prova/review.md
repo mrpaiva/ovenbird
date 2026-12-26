@@ -138,7 +138,9 @@ Um sexto agente conferiu a quarta rodada (e68ec73). Só achou pontos baixos: um 
 
 Um sétimo agente leu esse ajuste (0694c04) e achou uma média e três baixas nele mesmo: o limite de grupos deixou lenta a leitura de outras etiquetas aninhadas, e o corte do nome juntava dois nomes que só mudam no fim e não valia para o grupo. Corrigido: a conta dos grupos é direta, e o nome cortado leva um resumo do nome inteiro.
 
-Um oitavo agente leu essa correção (baa826f). Nada quebrado por ela, mas dois relatórios de menos de 1 MB, feitos para isso, ainda prendiam a leitura por 30 s. Agora só os grupos abertos são percorridos, e o nome completo também tem limite.
+Um oitavo agente leu essa correção (baa826f). Nada quebrado por ela, mas dois relatórios de menos de 1 MB, feitos para isso, ainda prendiam a leitura por 30 s. Agora só os grupos abertos são percorridos.
+
+Um nono agente comparou a leitura nova (9fdfbba) com a anterior em 369 mil relatórios sorteados: só mudou o que devia. Mas 5 MB com cem grupos de nome comprido ainda esgotavam a memória. O caminho dos grupos passou a ser montado uma vez por grupo, com limite, e um relatório cujos nomes somam mais de 100 milhões de letras não é lido.
 
 Ficaram como estão:
 
