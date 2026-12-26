@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Versão fixa: a liberação do bwrap, abaixo, foi feita para o AppArmor desta.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Instalar o bubblewrap
+        run: sudo apt-get update && sudo apt-get install --yes bubblewrap
+
+      # O Ubuntu 24.04 nega ao bwrap o isolamento sem administrador. A liberação vale só para o bwrap e o que ele executa.
+      - name: Liberar o isolamento para o bwrap
+        run: |
+          sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          sudo apparmor_parser --replace /etc/apparmor.d/bwrap
+
+      # Falha aqui, com o erro do bwrap, e não em dezenas de testes.
+      - name: Conferir o isolamento
+        run: bwrap --dev-bind / / --proc /proc --unshare-pid --die-with-parent true
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
