@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { agent, type Options } from './agents.ts';
 import { freight, proofSteps, ProofWorld } from './proofs.ts';
-import { person } from './world.ts';
+import { person, until } from './world.ts';
 
 export const TITLE = 'Frete grátis a partir de R$ 100';
 export const CHANGES = 'Quem compra exatamente R$ 100 deixa de pagar os R$ 15 de frete.';
@@ -74,6 +74,12 @@ export class DeliveryWorld extends ProofWorld {
     this.git('add', '--', ...Object.keys(files));
     this.git('commit', '-q', '-m', 'andou');
     return this.git('rev-parse', 'HEAD').trim();
+  }
+
+  /** Uma entrega que refaz a prova roda o dobro de caixas. */
+  override async settled(id: string): Promise<Record<string, any>> {
+    await until(() => this.status(id).state !== 'running' && this.processes().length === 0, 35);
+    return this.status(id);
   }
 
   tree(id: string): string {

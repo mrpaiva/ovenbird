@@ -437,7 +437,7 @@ export const SABOTAGES: Sabotage[] = [
     id: 'entrega-8a',
     breaks: 'uma branch que já está no GitHub é sobrescrita',
     edits: [{ file: 'src/publishing.ts', find: 'if (sent !== undefined && sent !== delivery.commit) {', put: "if (sent === '') {" }, { file: 'src/publishing.ts', find: 'if (sent === undefined) send(', put: 'if (sent !== delivery.commit) send(' }, { file: 'src/publishing.ts', find: '`${commit}:refs/heads/${branch}`', put: '`+${commit}:refs/heads/${branch}`' }],
-    test: { file: 'tests/d7-publish.test.ts', name: 'D26, D27: cada coisa que impede o PR é dita, sai com 1 e não envia nada' },
+    test: { file: 'tests/d7-publish.test.ts', name: 'D27: uma branch que já está lá com outro commit nunca é sobrescrita, e a recusa do gancho da pessoa aparece' },
   },
   {
     id: 'entrega-8b',
@@ -466,7 +466,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-12a',
     breaks: 'a entrega não diz que a base andou depois da prova',
-    edits: [{ file: 'src/delivery.ts', find: '  if (moved === undefined || from === undefined) return undefined;', put: '  if (moved !== undefined || from === undefined) return undefined;\n  if (moved === undefined) return undefined;' }],
+    edits: [{ file: 'src/delivery.ts', find: '  if (moved === undefined || from === undefined) return undefined;', put: "  if (moved === undefined || from === undefined || base !== '') return undefined;" }],
     test: { file: 'tests/d4-notices.test.ts', name: 'D14, D15, D16: com a main adiante, a entrega sai na base provada e avisa no texto e no status' },
   },
   {

@@ -124,24 +124,26 @@ test('D25, D26: de um remoto, o PR vai para a main do repositório escrito, e --
   assert.match(world.publish(id, '--into', 'nova').out.at(-1)!, / dono\/copia --into nova$|time\/loja --into nova$/);
 });
 
-test('D26, D27: cada coisa que impede o PR é dita, sai com 1 e não envia nada', async (t) => {
+/** O `publish` sai com 1, diz isto, e nada muda no GitHub. */
+function refused(world: GitHub, id: string, ...expected: (string | RegExp)[]): void {
+  const before = [world.refs('dono/loja'), world.refs('dono/copia')];
+  const { code, err } = world.publish(id, 'dono/loja');
+  assert.equal(code, 1, String(expected[0]));
+  expected.forEach((line, i) => (typeof line === 'string' ? assert.equal(err[i], line) : assert.match(err.join('\n'), line)));
+  assert.deepEqual([world.refs('dono/loja'), world.refs('dono/copia')], before, String(expected[0]));
+  assert.deepEqual(world.created(), []);
+}
+
+test('D26: cada coisa que impede o PR é dita, sai com 1 e não envia nada', async (t) => {
   const world = new GitHub(t);
-  const waiting = world.run();
-  await world.settled(waiting);
-  assert.deepEqual(world.publish(waiting).err, [`só dá para publicar uma entrega; a execução ${waiting} está waiting`]);
-  world.approve(waiting);
-  const id = waiting;
+  const id = world.run();
+  await world.settled(id);
+  assert.deepEqual(world.publish(id).err, [`só dá para publicar uma entrega; a execução ${id} está waiting`]);
+  world.approve(id);
   assertState(await world.settled(id), 'delivered');
   const [branch, repo, text] = [BRANCH(id), world.path('repo'), world.runPath(id, 'entrega.md')];
   const commit = world.git('rev-parse', branch).trim();
-  const before = [world.refs('dono/loja'), world.refs('dono/copia')];
-  const refuses = (...expected: (string | RegExp)[]): void => {
-    const { code, err } = world.publish(id, 'dono/loja');
-    assert.equal(code, 1, String(expected[0]));
-    expected.forEach((line, i) => (typeof line === 'string' ? assert.equal(err[i], line) : assert.match(err.join('\n'), line)));
-    assert.deepEqual([world.refs('dono/loja'), world.refs('dono/copia')], before, String(expected[0]));
-    assert.deepEqual(world.created(), []);
-  };
+  const refuses = (...expected: (string | RegExp)[]): void => refused(world, id, ...expected);
   const other = world.publish(id, 'dono/outra');
   assert.deepEqual([other.code, other.err], [1, [`dono/outra não é um remoto de ${repo} no GitHub`, 'os que são: dono/copia, dono/loja']]);
   assert.equal(world.cli('publish', id, 'loja').code, 2);
@@ -149,12 +151,11 @@ test('D26, D27: cada coisa que impede o PR é dita, sai com 1 e não envia nada'
   world.gh = { ...world.gh, login: false };
   refuses('o gh ainda não entrou no GitHub; entre com: gh auth login');
   world.gh = { ...world.gh, login: true };
-  fs.renameSync(world.path('bin/gh'), world.path('gh-fora'));
-  const PATH = world.env.PATH;
-  world.env.PATH = PATH!.split(':').filter((dir) => !fs.existsSync(path.join(dir, 'gh'))).join(':');
+  // Só com o que o Ovenbird usa: em muita máquina o gh mora na mesma pasta que o git.
+  const { PATH } = world.env;
+  world.onlyPrograms('git', 'flock');
   refuses('falta o gh, o programa do GitHub que abre o PR; instale por https://cli.github.com');
   world.env.PATH = PATH;
-  fs.renameSync(world.path('gh-fora'), world.path('bin/gh'));
 
   world.git('branch', '-m', branch, 'guardada');
   refuses(`a branch ${branch} não existe mais em ${repo}; para criar de novo: git -C ${repo} branch ${branch} ${commit.slice(0, 12)}`);
@@ -171,25 +172,25 @@ test('D26, D27: cada coisa que impede o PR é dita, sai com 1 e não envia nada'
 
   // A main de lá anda, e esta máquina não sabe com o quê.
   world.git('push', '-q', 'https://github.com/dono/loja.git', `+${world.git('commit-tree', 'main^{tree}', '-p', 'main', '-m', 'lá').trim()}:refs/heads/main`);
-  before[0] = world.refs('dono/loja');
   world.git('prune', '--expire=now');
   refuses(`não dá para saber o que o PR levaria: a main de dono/loja tem commits que não estão aqui; atualize antes com: git -C ${repo} fetch origin`);
   world.git('push', '-q', 'https://github.com/dono/loja.git', '+main');
-  before[0] = world.refs('dono/loja');
-
-  fs.mkdirSync(path.join(repo, '.git/hooks'), { recursive: true });
-  fs.writeFileSync(path.join(repo, '.git/hooks/pre-push'), '#!/bin/sh\necho "o gancho disse não"\nexit 1\n', { mode: 0o755 });
-  refuses(/^o gancho disse não$/m, /^o git não enviou a branch a dono\/loja; o motivo está acima, e nenhum PR foi aberto$/m);
-  fs.rmSync(path.join(repo, '.git/hooks/pre-push'));
-
-  world.git('push', '-q', 'https://github.com/dono/loja.git', `main:refs/heads/${branch}`);
-  before[0] = world.refs('dono/loja');
-  refuses(new RegExp(`^a branch ${branch} já existe em dono/loja com outro commit \\([0-9a-f]{12}\\), e nada foi enviado; apague a de lá, se ela não serve, e repita$`));
-  world.git('push', '-q', 'https://github.com/dono/loja.git', `:refs/heads/${branch}`);
-  before[0] = world.refs('dono/loja');
 
   assert.equal(world.cli('review', id, 'recusaria', 'não serve').code, 0);
   refuses(/^você recusou esta entrega; /);
+});
+
+test('D27: uma branch que já está lá com outro commit nunca é sobrescrita, e a recusa do gancho da pessoa aparece', async (t) => {
+  const world = new GitHub(t);
+  const { id } = await world.through();
+  const [branch, repo] = [BRANCH(id), world.path('repo')];
+  fs.mkdirSync(path.join(repo, '.git/hooks'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.git/hooks/pre-push'), '#!/bin/sh\necho "o gancho disse não"\nexit 1\n', { mode: 0o755 });
+  refused(world, id, /^o gancho disse não$/m, /^o git não enviou a branch a dono\/loja; o motivo está acima, e nenhum PR foi aberto$/m);
+  fs.rmSync(path.join(repo, '.git/hooks/pre-push'));
+
+  world.git('push', '-q', 'https://github.com/dono/loja.git', `main:refs/heads/${branch}`);
+  refused(world, id, new RegExp(`^a branch ${branch} já existe em dono/loja com outro commit \\([0-9a-f]{12}\\), e nada foi enviado; apague a de lá, se ela não serve, e repita$`));
 });
 
 test('D26: um PR que levaria commits de outra coisa é recusado, com a conta', async (t) => {
