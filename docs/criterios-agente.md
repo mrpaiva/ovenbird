@@ -52,7 +52,7 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 ## O que não deu para testar
 
 - **Os modelos e o login de verdade (40).** Se os modelos seguem o contrato, se o plano que um escreve serve ao outro e quanto custa. É o que o [roteiro](teste-agente.md) confere, com até cerca de US$ 1. Em 2026-12-26 o dono do projeto deixou esse teste para quando o Ovenbird der para usar como produto, e a fatia entrou na `main` sem ele.
-- **As caixas num Ubuntu de mesa.** Ele restringe o isolamento que o `bwrap` usa, e o `run` recusa com o motivo se não conseguir. A máquina dos testes não tem essa restrição.
+- **As caixas num Ubuntu de mesa.** Ele restringe o isolamento que o `bwrap` usa, e o `run` recusa com o motivo se não conseguir. A máquina dos testes não tem essa restrição. No CI, um Ubuntu 24.04 em que um perfil do AppArmor libera o `bwrap`, as caixas abrem e isolam. Sem esse perfil, não foi testado.
 - **O aviso de crédito pago e o de limite do plano (29).** O formato veio do próprio programa e da documentação. Nenhum foi visto acontecendo.
 - **Renovação do login no serviço de verdade (39).** Foi testada com um serviço de mentira. Matar o programa à força no instante exato da renovação pode pedir um login novo.
 - **Disco cheio e queda de energia.** O disco cheio foi simulado impedindo a gravação, e só foram simuladas mortes de processo.

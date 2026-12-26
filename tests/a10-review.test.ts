@@ -147,13 +147,16 @@ test('A16, A17: nomes com acento voltam ao que eram, e aparecem certos para a pe
 });
 
 test('A33: um comando do agente que solta a trava pelo descritor 3 não solta a do condutor', async (t) => {
-  const release = `python3 -c 'import ctypes,fcntl; c=ctypes.CDLL(None); fd=c.syscall(438, c.syscall(434, 1, 0), 3, 0); fcntl.flock(fd, fcntl.LOCK_UN); print("soltou", fd)'`;
+  // `pidfd_getfd` pega o descritor 3 do processo 1. O Ubuntu, com o `ptrace_scope` ligado, já recusa isso com EPERM (1).
+  const scope = '/proc/sys/kernel/yama/ptrace_scope';
+  const refuses = fs.existsSync(scope) && fs.readFileSync(scope, 'utf8').trim() !== '0';
+  const release = `python3 -c 'import ctypes,fcntl; c=ctypes.CDLL(None, use_errno=True); fd=c.syscall(438, c.syscall(434, 1, 0), 3, 0); print("recusado", ctypes.get_errno()) if fd < 0 else print("soltou", fd, fcntl.flock(fd, fcntl.LOCK_UN))'`;
   const world = new AgentWorld(t, {
     script: { implementer: [`const said = await run(${JSON.stringify(release)}); fs.writeFileSync(process.env.HOME + '/.claude/projects/said', String(said)); await sleep(1500); ${DONE}`] },
   });
   const id = await world.approved();
   await until(() => fs.existsSync(world.runPath(id, 'sessions/said')));
-  assert.match(fs.readFileSync(world.runPath(id, 'sessions/said'), 'utf8'), /soltou \d/);
+  assert.match(fs.readFileSync(world.runPath(id, 'sessions/said'), 'utf8'), refuses ? /^recusado 1$/m : /^soltou \d+ None$/m);
   assert.equal(world.status(id).state, 'running');
   assert.equal(world.cli('resume', id).code, 1);
   assert.equal((await world.settled(id)).state, 'delivered');

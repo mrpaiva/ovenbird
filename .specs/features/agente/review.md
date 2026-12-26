@@ -150,4 +150,6 @@ Em 2026-12-26 a branch recebeu a `main` com o CI, as regras novas do `AGENTS.md`
 
 Outro agente conferiu essas correções em `17d39d9`: as quatro fecharam. Ele achou mais um uso da mesma proteção contra links sem teste, o dos caminhos `readonly`, e o teste que ele escreveu entrou no do `protected`. Ficou como está: o teste dos 100 KiB falha para quem roda a suíte com `core.abbrev` diferente de 7 na configuração do git, e trocar o limite de 20 arquivos por 21 não seria notado.
 
+O primeiro CI do PR derrubou 1 dos 491 testes, o que tenta soltar a trava pelo descritor 3 do processo 1 (critério 33). O produto estava certo. O teste exigia que o kernel deixasse pegar o descritor, e o Ubuntu recusa isso antes, por causa do `ptrace_scope`. Agora o teste lê essa configuração e exige o que cabe a ela: a recusa, ou o descritor solto sem efeito na trava. Nas máquinas que recusam, ele não prova que a caixa segura outro arquivo.
+
 **Aberto:** o critério 40, o teste com o Claude de verdade num Ubuntu de mesa. O dono do projeto o adiou em 2026-12-26, até o Ovenbird dar para usar como produto.
