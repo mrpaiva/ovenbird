@@ -181,9 +181,11 @@ test('D26: cada coisa que impede o PR é dita, sai com 1 e não envia nada', asy
   refuses(`o texto da entrega sumiu: ${text}`);
   fs.writeFileSync(text, body);
 
-  // A main de lá anda, e esta máquina não sabe com o quê.
-  world.git('push', '-q', 'https://github.com/dono/loja.git', `+${world.git('commit-tree', 'main^{tree}', '-p', 'main', '-m', 'lá').trim()}:refs/heads/main`);
-  world.git('prune', '--expire=now');
+  // A main de lá anda, por um commit que nunca passou por esta máquina.
+  const there = ['-C', world.path('github/dono/loja.git')];
+  const far = world.git(...there, '-c', 'user.name=Bia', '-c', 'user.email=bia@example.com', 'commit-tree', 'main^{tree}', '-p', 'main', '-m', 'lá').trim();
+  world.git(...there, 'update-ref', 'refs/heads/main', far);
+  assert.throws(() => world.git('cat-file', '-e', far));
   refuses(`não dá para saber o que o PR levaria: a main de dono/loja tem commits que não estão aqui; atualize antes com: git -C ${repo} fetch origin`);
   world.git('push', '-q', 'https://github.com/dono/loja.git', '+main');
 
