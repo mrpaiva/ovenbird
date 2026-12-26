@@ -133,9 +133,16 @@ function ticketCases(run: RunDir, state: RunState): Case[] {
   return casesIfThere(run, state) ?? [];
 }
 
-function casesIfThere(run: RunDir, { ticket }: RunState): Case[] | undefined {
+/** Os casos, ou nada se a cópia do ticket não pode ser lida como foi aprovada. */
+export function casesIfThere(run: RunDir, { ticket }: RunState): Case[] | undefined {
   const copy = ticket === undefined ? undefined : readCopy(run, ticket);
   return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : undefined;
+}
+
+/** O que o ticket aprovado promete, se a cópia dele ainda é a mesma. */
+export function promiseIfThere(run: RunDir, { ticket }: RunState): Promised | undefined {
+  const copy = ticket === undefined ? undefined : readCopy(run, ticket);
+  return copy?.state === 'ok' ? readTicket(copy.text).promise : undefined;
 }
 
 function toReview({ review }: RunState): ReviewInfo {

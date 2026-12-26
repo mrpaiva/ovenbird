@@ -33,13 +33,15 @@ export type EventBody =
   /** Uma recusa, ou um defeito achado depois do aceite: abre um item. `commit` é o do repositório nessa hora. */
   | { type: 'reviewed'; result: 'refused' | 'defect'; text: string; commit?: string }
   | ({ type: 'case_recorded'; item: number } & CaseRecord)
+  /** A pessoa abriu um PR com a entrega, ou viu que ele já existia. */
+  | { type: 'published'; repository: string; into: string; url: string }
   /** O registro com este número foi um engano. */
   | { type: 'review_withdrawn'; review: number; text: string };
 export type RunEvent = Base & EventBody;
 
-const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn'];
+const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
-export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn'];
+export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 
 export class UnreadableJournal extends Error {}
 

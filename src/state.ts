@@ -181,6 +181,8 @@ export type RunState = {
   /** Quando a execução terminou. */
   endedAt?: string;
   review: Review;
+  /** O último PR aberto com a entrega. */
+  published?: { repository: string; into: string; url: string };
   lastSeq: number;
   /** Último evento da própria execução. Uma avaliação não conta: ela não mexe na ordem da lista. */
   lastAt: string;
@@ -385,6 +387,11 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'case_recorded': {
       const item = state.review.items.find(({ seq }) => seq === event.item);
       if (item !== undefined) item.case = 'none' in event ? { none: event.none } : { file: event.file, commit: event.commit };
+      return;
+    }
+    case 'published': {
+      const { repository, into, url } = event;
+      state.published = { repository, into, url };
       return;
     }
     case 'review_withdrawn':

@@ -3,13 +3,15 @@ import fs from 'node:fs';
 import { currentCommit, findCase } from './cases.ts';
 import { endRun, workVersion } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
-import { ACCEPT, APPROVED, declaredVerdicts, type Flow, hasProof, isApproval, isTerminal, own, type PersonStep, proveStep, ticketChanges } from './flow.ts';
+import { ACCEPT, APPROVED, declaredVerdicts, type Flow, hasProof, isApproval, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
+import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
+import { checkDelivered, destinations, publish } from './publishing.ts';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
 import { type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { unproven } from './proof.ts';
-import { printRun, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
+import { casesIfThere, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { findItem, fits, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
@@ -33,6 +35,7 @@ const USAGE = `uso:
   ovenbird review <execução> caso <item> <arquivo>
   ovenbird review <execução> sem-caso <item> <motivo>
   ovenbird review <execução> engano <número> <motivo>
+  ovenbird publish <execução> [<dono/repositório>] [--into <branch>]
   ovenbird stats [projeto] [--json]`;
 
 async function main(args: string[]): Promise<void> {
@@ -60,6 +63,8 @@ async function main(args: string[]): Promise<void> {
       return cancel(exactly(rest, 1)[0]!);
     case 'review':
       return review(rest[0]!, parseReview(rest.slice(1)));
+    case 'publish':
+      return publishDelivery(rest);
     case 'stats':
       return stats(rest);
     case 'help':
@@ -183,6 +188,46 @@ function toRecord(run: RunDir, { review, base }: RunState, request: ReviewReques
       return { body: { type: 'review_withdrawn', review: request.item, text: request.text }, say: () => [`retirado: ${gone}`] };
     }
   }
+}
+
+/** Sem o destino, só mostra o que iria e para onde. Com ele, envia: é o único comando que fala com a rede. */
+async function publishDelivery(args: string[]): Promise<void> {
+  const { id, slug, into } = publishArgs(args);
+  const { run, flow, state } = readable(id);
+  const delivery = checkDelivered(run, state);
+  const project = readProject(run);
+  const shipment = { run, project, state, delivery };
+  if (slug === undefined) {
+    const lines = destinations(shipment, into);
+    describeShipment(run, flow, project, state);
+    if (state.published !== undefined) console.log(`PR: ${state.published.url}`);
+    for (const line of lines) console.log(line);
+    return;
+  }
+  const { lock, journal } = await takeOver(run, state);
+  describeShipment(run, flow, project, state);
+  const made = publish(shipment, slug, into, console.log);
+  if (state.published?.url !== made.url) journal.append(made);
+  fs.closeSync(lock);
+  console.log(`PR: ${made.url}`);
+}
+
+function describeShipment(run: RunDir, flow: Flow, project: Project, state: RunState): void {
+  console.log(`branch: ${state.delivery!.branch}`);
+  const promise = promiseIfThere(run, state);
+  if (promise !== undefined) console.log(`título: ${oneLine(promise.title)}`);
+  for (const line of summaryLines(toDeliveryInfo(run, flow, project, state, casesIfThere(run, state))!)) console.log(line);
+}
+
+function publishArgs(args: string[]): { id: string; slug?: string; into?: string } {
+  const at = args.indexOf('--into');
+  const into = at === -1 ? undefined : args[at + 1];
+  if (at !== -1 && (into === undefined || into.startsWith('-') || into === '')) throw new BadUsage('--into precisa do nome de uma branch');
+  const [id, slug, ...extra] = at === -1 ? args : args.toSpliced(at, 2);
+  if (id === undefined) throw new BadUsage('falta a execução');
+  if (extra.length > 0 || slug?.startsWith('-')) throw new BadUsage(`argumento inesperado: ${extra[0] ?? slug}`);
+  if (slug !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(slug)) throw new BadUsage(`o destino é <dono/repositório>, e veio ${oneLine(slug)}`);
+  return { id, ...(slug === undefined ? {} : { slug }), ...(into === undefined ? {} : { into }) };
 }
 
 function stats(args: string[]): void {

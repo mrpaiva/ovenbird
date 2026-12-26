@@ -18,6 +18,8 @@ export type DeliveryInfo = Partial<Delivery> & {
   unproven?: OpenCount;
   /** As que uma parada, um cancelamento ou uma mudança depois da prova deixaram no repositório. */
   others?: Seen[];
+  /** O PR que a pessoa abriu com ela. */
+  pull_request?: { repository: string; into: string; url: string };
 };
 
 const MAX_ATTENTION = 20;
@@ -41,30 +43,25 @@ export function toDeliveryInfo(run: RunDir, flow: Flow, project: Project, state:
   return {
     ...delivery, exists: seen(project.repository, delivery.branch).exists, text: run.delivery,
     ...(cases === undefined ? {} : { unproven: countOpen(readFacts(run, flow, project, state, cases)) }),
-    ...more,
+    ...(state.published === undefined ? {} : { pull_request: state.published }), ...more,
   };
 }
 
 export function deliveryLines(run: string, { repository }: Project, state: RunState, info: DeliveryInfo): string[] {
   const at = `git -C ${shellWord(repository)}`;
-  const { branch, exists, from, base = '', attention = [], unproven, others = [] } = info;
+  const { branch, exists, from, base = '', others = [] } = info;
   const unsure = `, e não deu para conferir se ela ainda existe em ${repository}`;
   const lines: string[] = [];
   if (branch !== undefined) {
     const local = from?.startsWith('refs/heads/') ? shellWord(shortName(from)) : undefined;
-    const moved = movedText(info as Delivery);
-    const marks = attention.map(({ file, why }) => `${oneLine(file)}: ${why}`);
     lines.push(
       `branch: ${branch}${exists === null ? unsure : exists ? `, com 1 commit sobre ${from === undefined ? 'o commit' : oneLine(shortName(from))} ${shortId(base)}` : ', que não existe mais no repositório'}`,
       ...(exists ? [
         `para ver: ${at} show ${branch}`,
         `para juntar: ${local === undefined ? `na branch que vai receber a mudança, git merge ${branch}` : `${at} switch ${local} && ${at} merge ${branch}`}`,
       ] : []),
-      `texto da entrega: ${info.text}`,
-      `sem prova: ${unproven === undefined ? 'veja o texto da entrega; a cópia do ticket mudou, e não dá para contar' : openSummary(unproven)}`,
-      ...(moved === undefined ? [] : [`atenção: ${moved}`]),
-      ...marks.slice(0, MAX_ATTENTION).map((mark) => `atenção: ${mark}`),
-      ...(marks.length > MAX_ATTENTION ? [`atenção: e mais ${marks.length - MAX_ATTENTION}`] : []),
+      ...(info.pull_request === undefined ? [] : [`PR: ${info.pull_request.url}`]),
+      ...summaryLines(info),
     );
   }
   for (const other of others) {
@@ -75,4 +72,18 @@ export function deliveryLines(run: string, { repository }: Project, state: RunSt
     lines.push(`${isPrevious ? 'branch anterior' : 'branch'}: ${other.branch}${end}`);
   }
   return lines;
+}
+
+/** O que quem vai juntar ou publicar precisa ver antes: onde está o texto, o que falta provar e o que pede cuidado. */
+export function summaryLines(info: DeliveryInfo): string[] {
+  const { attention = [], unproven, text } = info;
+  const moved = movedText(info as Delivery);
+  const marks = attention.map(({ file, why }) => `${oneLine(file)}: ${why}`);
+  return [
+    `texto da entrega: ${text}`,
+    `sem prova: ${unproven === undefined ? 'veja o texto da entrega; a cópia do ticket mudou, e não dá para contar' : openSummary(unproven)}`,
+    ...(moved === undefined ? [] : [`atenção: ${moved}`]),
+    ...marks.slice(0, MAX_ATTENTION).map((mark) => `atenção: ${mark}`),
+    ...(marks.length > MAX_ATTENTION ? [`atenção: e mais ${marks.length - MAX_ATTENTION}`] : []),
+  ];
 }
