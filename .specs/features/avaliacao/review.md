@@ -1,0 +1,52 @@
+verified_sha: c670577a46eb1adf7ef6861e498cee0981f3ef4f
+fix_pass_sha: 0b847c9f6109bbc902a41773eaf3e895fc8cbb88
+
+# Revisão da fatia Avaliação
+
+**Veredito:** faz o que o pedido e a spec pedem, com dois defeitos a corrigir, os dois no `stats`. Nenhuma sonda mostrou avaliação perdida, sequência maior do que a real nem execução alterada depois do fim. A sequência (critério 8), o `engano` (9), a busca do caso (12) e as linhas de `Must never` foram conferidas lendo o código contra o texto da spec. Os testes `v1`, `v2`, `v3` e `a7` passaram aqui (63 de 63), e o `tsc` não apontou erro. A suíte inteira não foi executada nesta revisão.
+
+## Findings
+
+### 1. Uma pausa antes do primeiro passo não conta como parada (critérios 14 e 15) - média
+
+O critério 15 manda contar "cada `paused`", e o 14 faz entrar a execução "que já parou ao menos uma vez". Quando o limite do plano, o crédito pago ou o gasto para a execução ainda no pedido mínimo aos modelos, o registro tem `probing` e `paused`, e nenhum `step_started`. `worked` (`src/state.ts`) só vira verdadeiro em `step_started`, e `countStops` (`src/stats.ts`) descarta a execução. É a parada esperada de quem inicia uma execução com o plano já esgotado. Se a pessoa cancela dali, a parada nunca aparece.
+
+- **Sonda:** mundo com o Claude de mentira, cujo pedido mínimo responde `rate_limit_event` com `status: rejected`; ticket aprovado; depois `ovenbird stats`; depois `cancel` e `stats` de novo.
+- **Voltou:** eventos `run_created`, `asked approve`, `answered approve approved`, `probing plan`, `paused plan usage_limit`; estado `waiting (usage_limit)`. `stats`, antes e depois do `cancel`: `paradas para perguntar: nenhuma execução ainda`.
+- **Esperado:** `paradas para perguntar: 1 da última execução` e `  limite de uso do plano: 1`.
+
+### 2. `stats <projeto>` esconde o aviso quando nenhuma execução dele pode ser lida (critério 13) - baixa
+
+O critério 13 manda o `stats` terminar com o aviso da execução ilegível, com saída 0, e o `Must never` diz que "registro ilegível aparece no aviso". Com um nome, `stats` em `src/cli.ts` recusa antes de mostrar os ilegíveis. A pessoa lê que o projeto não tem execução, e a que ela recusou está lá, estragada.
+
+- **Sonda:** uma execução do projeto `demo`, recusada, com `events.jsonl` trocado por linhas ilegíveis; `ovenbird stats`, `ovenbird stats demo` e `ovenbird stats demo --json`.
+- **Voltou:** sem nome, saída 0 e `aviso: não consegui ler <execução>: linha 1 de events.jsonl é ilegível; ...`. Com o nome, com ou sem `--json`, saída 1, `nenhuma execução do projeto demo` e `projetos: nenhum`, sem aviso.
+- **Esperado:** o aviso junto da recusa, ou no lugar dela.
+
+## Notes
+
+- `stats <nome>` sem execução nenhuma na máquina sai com 1 e `projetos: nenhum`; o critério 6 diz `nenhuma execução` para esse caso, sem dizer se vale com um nome.
+- De dois `review` ao mesmo tempo, o que perde pode receber `já tem um condutor ou passo vivo`, que não manda ver o `status`, se o outro segurar a trava por mais de 1 s; a sonda, com cerca de 1.500 execuções, não chegou a isso (gravou um, e o outro mandou ver o `status`).
+- `review` segura a trava enquanto relê todas as execuções para imprimir a sequência; soltá-la logo depois de gravar tiraria o caso da nota anterior.
+- `engano` num aceite sem texto imprime `retirado: #5 (aceite)`, sem o `: <texto>` do critério 9; faz sentido, mas a spec não diz.
+- O mesmo repositório por um atalho (link simbólico) é outra conta, e uma recusa numa não zera a outra; segue a spec, que usa o caminho, mas o README só fala em mudar de lugar.
+- `caso` com caminho absoluto que passa por um atalho para o repositório é recusado como de fora dele; o caminho a partir do repositório funciona.
+- `review <execução> aceitaria --help` seria aceito como texto do aceite, por leitura do código; não foi sondado numa entrega ainda não avaliada.
+- Item sem commit guardado, com o arquivo mudado pela entrega e diferente do dela: sai `não deu para comparar`, embora a comparação com `changes.patch` tenha dito algo (critério 12); erra para mais aviso. Só por leitura.
+- Relógio atrasado entre duas execuções pode deixar a sequência errada; já está dito em `docs/criterios-avaliacao.md`.
+- Da issue, ficam para outras fatias, como a spec aprovada diz: o texto da entrega, os casos aceitos sem prova e o banco de prova. O PR não deve fechar a issue.
+
+## Segundo revisor
+
+Outro agente, que não viu a revisão acima, leu o mesmo commit e atacou por outro caminho. Resumo escrito por quem corrigiu, a partir do relatório dele. Não achou defeito grave. Num sorteio de 20.000 histórias, a sequência bateu com um modelo independente do critério 8, e a saída de `status` e da lista só mudou no campo `review`.
+
+- **Média (critérios 14 e 15):** o mesmo achado 1 acima.
+- **Média (critério 15):** um limite antigo escondia o motivo de uma parada posterior, num fluxo só de scripts: `lint` repetido, depois `format`, `build` e `deploy: no_access` dava `lint: mesma falha repetida`.
+- **Baixa (critério 12):** `caso` aceitava um link simbólico, até para uma pasta.
+- **Baixa (critério 12):** faltava o aviso de teste da própria entrega quando o nome do arquivo começava com `:`.
+- **Baixa (critério 12):** com `core.splitIndex=true`, `caso` deixava um arquivo `sharedindex` em `.git`.
+- **Baixa (critério 12):** o caminho do repositório saía na tela com caracteres de controle, e um nome longo demais dava erro do Node em inglês.
+
+## Correções
+
+Os achados das duas revisões foram corrigidos em `fix_pass_sha`, com testes em `tests/v4-review.test.ts`. Dez dos onze falham no código revisado; o décimo primeiro guarda o que já funcionava, para a correção do limite antigo não passar do ponto. Das notas, também mudaram: a trava solta logo depois de gravar, o `não deu para comparar` sem necessidade, o caminho absoluto por um link, a pasta temporária que falta ou é relativa, a recusa que pedia avaliação com o relógio atrasado, e o texto da spec e do README onde não diziam o que acontece. Ficaram sem teste: a trava, o caractere de controle no caminho do repositório e o `não deu para comparar`.
