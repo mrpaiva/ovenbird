@@ -1,6 +1,6 @@
 import { oneLine } from './errors.ts';
 import {
-  type AgentStep, approvalStep, type Check, checkFields, type Flow, isLimitVerdict, isRecord, own, type Project, record, text, version,
+  type AgentStep, approvalStep, type Check, checkFields, type Flow, hasProof, isLimitVerdict, isProve, isRecord, own, type Project, record, type Side, text, version,
 } from './flow.ts';
 import type { RunState } from './state.ts';
 
@@ -18,11 +18,25 @@ export type RuntimePlan = {
 /** O que o programa do agente pode responder. O condutor acrescenta os seus, que o agente não pode usar. */
 export const AGENT_VERDICTS = {
   planner: ['planned', 'product_question'],
+  tester: ['proof_ready', 'product_question'],
   implementer: ['done', 'contradiction', 'blocked'],
-} as const;
-const VERDICTS: Partial<Record<Role, readonly string[]>> = {
-  planner: AGENT_VERDICTS.planner,
-  implementer: [...AGENT_VERDICTS.implementer, 'no_change'],
+  reviewer: ['reviewed'],
+} as const satisfies Record<Role, readonly string[]>;
+
+type Verdicts = { needs: readonly string[]; accepts?: readonly string[] };
+/** O que o condutor grava em cada passo, e por isso precisa ter destino. O revisor só aponta: quem decide é o condutor. */
+const VERDICTS: Record<Exclude<Role, 'reviewer'>, Verdicts> = {
+  planner: { needs: AGENT_VERDICTS.planner },
+  tester: { needs: AGENT_VERDICTS.tester },
+  implementer: { needs: [...AGENT_VERDICTS.implementer, 'no_change'] },
+};
+const REVIEW: Record<'on' | 'off', Verdicts> = {
+  on: { needs: ['clean', 'defect'], accepts: ['skipped'] },
+  off: { needs: ['skipped'], accepts: ['clean', 'defect'] },
+};
+const PROOF: Record<Side, Verdicts> = {
+  old: { needs: ['ready', 'ready_changed', 'not_reproduced', 'broken_proof', 'environment'] },
+  new: { needs: ['passed', 'failed', 'inconclusive', 'environment'] },
 };
 
 /** Por que um agente pode parar para perguntar, e como o `status` diz isso. Fora da lista, não vira pergunta. */
@@ -46,34 +60,38 @@ function agentSteps(flow: Flow): [string, AgentStep][] {
   return Object.entries(flow.steps).filter((entry): entry is [string, AgentStep] => entry[1].kind === 'agent');
 }
 
-/** Papéis que vão chamar um modelo, na ordem do fluxo e sem repetir. Os outros são recusados, ou estão desligados. */
-export function rolesInUse(flow: Flow): Role[] {
-  return [...new Set(agentSteps(flow).map(([, step]) => step.role as Role))].filter((role) => VERDICTS[role] !== undefined);
+/** Papéis que vão chamar um modelo, na ordem do fluxo e sem repetir. Um revisor desligado não chama nenhum. */
+export function rolesInUse(flow: Flow, project: Project): Role[] {
+  return [...new Set(agentSteps(flow).map(([, step]) => step.role))].filter(isRole).filter((role) => role !== 'reviewer' || project.review === true);
 }
 
-/** O que um fluxo com passos `agent` precisa além do formato: aprovação, papéis conhecidos e os vereditos de cada um. */
+/** O que um fluxo com passos `agent` ou de prova precisa além do formato: aprovação, papéis conhecidos e os vereditos de cada um. */
 export function checkRoles(flow: Flow, project: Project): string[] {
   const approved = approvalStep(flow) !== undefined;
-  return agentSteps(flow).flatMap(([name, step]) => {
-    const errors = checkRole(step, project);
-    if (!approved) errors.unshift('um passo agent só roda num fluxo com aprovação do ticket');
+  const proof = hasProof(flow);
+  return Object.entries(flow.steps).flatMap(([name, step]) => {
+    if (step.kind === 'person' || (step.kind === 'script' && !isProve(step))) return [];
+    const errors = isProve(step) ? checkVerdicts(step.next, PROOF[step.prove], `o passo com "prove": "${step.prove}"`) : checkRole(step, project, proof);
+    if (!approved) errors.unshift(`um passo ${isProve(step) ? 'com prove' : 'agent'} só roda num fluxo com aprovação do ticket`);
     return errors.map((error) => `passo ${oneLine(name)}: ${error}`);
   });
 }
 
-function checkRole({ role, next }: AgentStep, project: Project): string[] {
+function checkRole({ role, next }: AgentStep, project: Project, proof: boolean): string[] {
   if (!isRole(role)) return [`papel desconhecido: ${oneLine(role)}; os papéis são ${ROLES.join(', ')}`];
-  if (role === 'tester') return ['o papel tester ainda não é executado'];
-  if (role === 'reviewer') {
-    if (project.review !== false) return ['o papel reviewer ainda não é executado; desligue com "review": false no projeto'];
-    return own(next, 'skipped') === undefined ? ['falta o destino de skipped em next, que a revisão desligada responde'] : [];
-  }
-  const expected = VERDICTS[role]!;
+  if (role !== 'reviewer') return checkVerdicts(next, VERDICTS[role], `o papel ${role}`);
+  if (project.review === false) return checkVerdicts(next, REVIEW.off, 'o papel reviewer');
+  if (!proof) return ['o papel reviewer só é executado num fluxo com prova; desligue com "review": false no projeto'];
+  if (project.review === undefined) return ['falta dizer no projeto se o revisor roda: "review": true ou false'];
+  return checkVerdicts(next, REVIEW.on, 'o papel reviewer');
+}
+
+function checkVerdicts(next: Record<string, string>, { needs, accepts = [] }: Verdicts, who: string): string[] {
   return [
-    ...expected.filter((verdict) => own(next, verdict) === undefined).map((verdict) => `falta o destino de ${verdict} em next, que o papel ${role} pode responder`),
+    ...needs.filter((verdict) => own(next, verdict) === undefined).map((verdict) => `falta o destino de ${verdict} em next, que ${who} pode responder`),
     ...Object.keys(next)
-      .filter((verdict) => !expected.includes(verdict) && !isLimitVerdict(verdict))
-      .map((verdict) => `next.${oneLine(verdict)} não é um veredito do papel ${role}`),
+      .filter((verdict) => !needs.includes(verdict) && !accepts.includes(verdict) && !isLimitVerdict(verdict))
+      .map((verdict) => `next.${oneLine(verdict)} não é um veredito d${who}`),
   ];
 }
 

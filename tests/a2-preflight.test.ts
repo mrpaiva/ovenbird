@@ -24,8 +24,8 @@ for (const [name, steps, reason] of [
   ['veredito que falta', agentSteps({ plan: agent('planner', { planned: 'implement' }) }), /^passo plan: falta o destino de product_question em next, que o papel planner pode responder\n$/],
   ['no_change que falta', agentSteps({ implement: agent('implementer', { done: 'prove', contradiction: 'ask', blocked: 'plan', exhausted: 'ask' }, limits) }), /^passo implement: falta o destino de no_change/],
   ['veredito que sobra', agentSteps({ plan: agent('planner', { ...plan, done: 'implement' }) }), /^passo plan: next\.done não é um veredito do papel planner\n$/],
-  ['tester', agentSteps({ prove: agent('tester', { passed: 'delivered' }) }), /^passo prove: o papel tester ainda não é executado\n$/],
-  ['reviewer ligado', agentSteps({ prove: agent('reviewer', { skipped: 'delivered' }) }), /^passo prove: o papel reviewer ainda não é executado; desligue com "review": false no projeto\n$/],
+  ['tester sem quem rode a prova', agentSteps({ prove: agent('tester', { passed: 'delivered' }) }), /^o fluxo tem prova, mas falta o passo com "prove": "old"\no fluxo tem prova, mas falta o passo com "prove": "new"\n$/],
+  ['reviewer ligado num fluxo sem prova', agentSteps({ prove: agent('reviewer', { skipped: 'delivered' }) }), /^passo prove: o papel reviewer só é executado num fluxo com prova; desligue com "review": false no projeto\n$/],
 ] as const) {
   test(`A7: ${name} é recusado com o passo e o motivo, sem criar pasta`, (t) => {
     const first = name === 'sem aprovação';

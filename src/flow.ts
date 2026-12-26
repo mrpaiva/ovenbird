@@ -13,6 +13,18 @@ export type ScriptStep = {
   max_same_failure?: number;
   next: Record<string, string>;
 };
+/** O próprio Ovenbird roda a prova: no código de partida, `old`, ou no que a mudança entrega, `new`. */
+export type ProveStep = {
+  kind: 'script';
+  prove: Side;
+  /** Prazo de cada caso e de cada item de `checks`. */
+  timeout_seconds?: number;
+  max_visits?: number;
+  max_same_failure?: number;
+  next: Record<string, string>;
+};
+export const SIDES = ['old', 'new'] as const;
+export type Side = (typeof SIDES)[number];
 export type AgentStep = {
   kind: 'agent';
   role: string;
@@ -25,9 +37,11 @@ export type PersonStep = {
   question: string;
   /** Este passo aprova o ticket: `approved` libera os outros passos, e chegar aqui pede uma aprovação nova. */
   approves?: 'ticket';
+  /** Este passo pergunta pelo que ficou sem prova: `accept` o aceita, e fica registrado. */
+  accepts?: 'unproven';
   next: Record<string, string>;
 };
-export type Step = ScriptStep | AgentStep | PersonStep;
+export type Step = ScriptStep | ProveStep | AgentStep | PersonStep;
 
 export type Flow = { version: 1; flow: string; start: string; steps: Record<string, Step> };
 export type Project = {
@@ -45,8 +59,13 @@ export type Project = {
   readonly?: Record<string, string>;
   /** Programas fora de `/usr` que os comandos podem usar. */
   tools?: string[];
+  /** Os testes que o projeto já tem, que a prova compara com os do código de partida. Só com um fluxo que prova. */
+  checks?: ProjectCheck[];
+  /** Liga o revisor, quando o fluxo tem um. */
   review?: boolean;
 };
+/** Com `junit`, o comando grava `/out/junit.xml`, e a comparação é teste a teste. Sem ele, só pelo código de saída. */
+export type ProjectCheck = { name: string; command: string[]; junit?: boolean };
 
 /** Os dois vereditos que só o condutor produz, cada um ligado ao limite que o aciona. */
 export const LIMITS = { exhausted: 'max_visits', repeated: 'max_same_failure' } as const;
@@ -67,6 +86,26 @@ export function own<T>(record: Record<string, T>, key: string): T | undefined {
 /** A única resposta com nome fixo: a que aprova o ticket, no passo de aprovação. */
 export const APPROVED = 'approved';
 
+/** A única resposta com nome fixo no passo que pergunta pelo que ficou sem prova. */
+export const ACCEPT = 'accept';
+
+export function isProve(step: Step): step is ProveStep {
+  return step.kind === 'script' && 'prove' in step;
+}
+
+/** O nome do passo que roda a prova num dos dois códigos, se o fluxo tem um. */
+export function proveStep(flow: Flow, side: Side): string | undefined {
+  return Object.keys(flow.steps).find((name) => {
+    const step = flow.steps[name]!;
+    return isProve(step) && step.prove === side;
+  });
+}
+
+/** O próprio Ovenbird prova a mudança? Se não, quem julga é um script da pessoa. */
+export function hasProof(flow: Flow): boolean {
+  return Object.values(flow.steps).some(isProve);
+}
+
 /** O passo de aprovação do ticket, se o fluxo tem um. */
 export function approvalStep(flow: Flow): string | undefined {
   return Object.keys(flow.steps).find((name) => isApproval(flow.steps[name]!));
@@ -84,14 +123,15 @@ export function ticketChanges(flow: Flow, step: Step): string[] {
 }
 
 export const DEFAULT_TIMEOUT_SECONDS = 1800;
+export const DEFAULT_PROOF_SECONDS = 600;
 
-export function timeoutSeconds(step: ScriptStep): number {
-  return step.timeout_seconds ?? DEFAULT_TIMEOUT_SECONDS;
+export function timeoutSeconds(step: ScriptStep | ProveStep): number {
+  return step.timeout_seconds ?? (isProve(step) ? DEFAULT_PROOF_SECONDS : DEFAULT_TIMEOUT_SECONDS);
 }
 
 /** O passo trabalha na cópia do projeto, e não só com a entrada que recebe. */
 export function usesCopy(step: Step): boolean {
-  return step.kind === 'agent' || (step.kind === 'script' && step.isolated === true);
+  return step.kind === 'agent' || (step.kind === 'script' && (isProve(step) || step.isolated === true));
 }
 
 export function needsCopy(flow: Flow): boolean {
@@ -110,9 +150,12 @@ export const text: Check = (v) => (typeof v === 'string' && v.trim() !== '' ? un
 const limit: Check = (v) => (Number.isSafeInteger(v) && (v as number) >= 1 ? undefined : 'precisa ser um inteiro a partir de 1');
 export const version: Check = (v) => (v === 1 ? undefined : 'precisa ser 1');
 const approves: Check = (v) => (v === 'ticket' ? undefined : 'só pode ser "ticket"');
+const accepts: Check = (v) => (v === 'unproven' ? undefined : 'só pode ser "unproven"');
+const side: Check = (v) => ((SIDES as readonly unknown[]).includes(v) ? undefined : 'só pode ser "old" ou "new"');
 export const record: Check = (v) => (isRecord(v) ? undefined : 'precisa ser um objeto');
 const flag: Check = (v) => (typeof v === 'boolean' ? undefined : 'precisa ser true ou false');
 const texts: Check = (v) => (Array.isArray(v) && v.every((item) => text(item) === undefined) ? undefined : 'precisa ser uma lista de textos');
+const list: Check = (v) => (Array.isArray(v) ? undefined : 'precisa ser uma lista');
 const command: Check = (v) =>
   Array.isArray(v) && v.length > 0 && v[0] !== '' && v.every((part) => typeof part === 'string' && !part.includes('\0'))
     ? undefined
@@ -122,8 +165,10 @@ const optional = { max_visits: limit, max_same_failure: limit };
 const KINDS: Record<string, { required: Record<string, Check>; optional: Record<string, Check> }> = {
   script: { required: { command, next: record }, optional: { ...optional, timeout_seconds: limit, isolated: flag } },
   agent: { required: { role: text, next: record }, optional },
-  person: { required: { question: text, next: record }, optional: { approves } },
+  person: { required: { question: text, next: record }, optional: { approves, accepts } },
 };
+/** Um script com `prove` é do próprio Ovenbird: não traz comando, e roda sempre isolado. */
+const PROVE = { required: { prove: side, next: record }, optional: { ...optional, timeout_seconds: limit } };
 
 /** Confere um fluxo inteiro e devolve um erro por linha. Lista vazia quer dizer válido. */
 export function checkFlow(value: unknown): string[] {
@@ -137,7 +182,7 @@ export function checkFlow(value: unknown): string[] {
   if (typeof value.start === 'string' && value.start.trim() !== '' && own(value.steps, value.start) === undefined) {
     errors.push(`start: o passo ${oneLine(value.start)} não existe`);
   }
-  return [...errors, ...checkApproval(value.start, value.steps), ...checkPaths(value.start, value.steps)];
+  return [...errors, ...checkApproval(value.start, value.steps), ...checkProof(value.start, value.steps), ...checkPaths(value.start, value.steps)];
 }
 
 /**
@@ -170,17 +215,88 @@ function checkApproval(start: unknown, steps: Fields): string[] {
   return errors;
 }
 
+/** Um caminho que deixaria de valer sem um destes destinos. */
+type Edge = (name: string, step: Fields, verdict: string) => boolean;
+
+/**
+ * Num fluxo que prova, nenhum caminho entrega sem a prova: quem implementa só começa com uma prova que serve, e só se
+ * chega a `delivered` pelo que passou no código novo ou pelo que a pessoa aceitou sem prova.
+ */
+function checkProof(start: unknown, given: Fields): string[] {
+  const steps = Object.entries(given).filter((entry): entry is [string, Fields] => isRecord(entry[1]) && isRecord(entry[1].next));
+  const named = (match: (step: Fields) => boolean): string[] => steps.filter(([, step]) => match(step)).map(([name]) => name);
+  const testers = named((step) => step.kind === 'agent' && step.role === 'tester');
+  const proves = (wanted: Side): string[] => named((step) => step.kind === 'script' && own(step, 'prove') === wanted);
+  const [old, now] = [proves('old'), proves('new')];
+  const accepting = named((step) => step.kind === 'person' && Object.hasOwn(step, 'accepts'));
+  if (testers.length + old.length + now.length + accepting.length === 0) return [];
+
+  const errors: string[] = [];
+  for (const [names, what] of [[testers, 'com o papel tester'], [old, 'com "prove": "old"'], [now, 'com "prove": "new"']] as const) {
+    if (names.length === 0) errors.push(`o fluxo tem prova, mas falta o passo ${what}`);
+    for (const extra of names.slice(1)) errors.push(`passo ${oneLine(extra)}: só pode haver um passo ${what}, e já existe ${oneLine(names[0]!)}`);
+  }
+  for (const extra of accepting.slice(1)) errors.push(`passo ${oneLine(extra)}: só pode haver um passo com accepts, e já existe ${oneLine(accepting[0]!)}`);
+  if (errors.length > 0) return errors;
+
+  const [tester, before, after, asking] = [testers[0]!, old[0]!, now[0]!, accepting[0]];
+  const nextOf = (name: string): Fields => (given[name] as { next: Fields }).next;
+  const ready = own(nextOf(tester), 'proof_ready');
+  if (ready !== undefined && ready !== before) errors.push(`passo ${oneLine(tester)}: next.proof_ready precisa levar a ${oneLine(before)}, que roda a prova no código antigo`);
+
+  const isReady: Edge = (name, _, verdict) => name === before && (verdict === 'ready' || verdict === 'ready_changed');
+  const isProven: Edge = (name, _, verdict) => (name === after && verdict === 'passed') || (name === asking && verdict === ACCEPT);
+  const without = (cut: Edge, from: string[]): Set<string> => {
+    const graph: Graph = new Map(steps.map(([name, step]) => [
+      name, exits({ ...step, next: Object.fromEntries(Object.entries(step.next as Fields).filter(([verdict]) => !cut(name, step, verdict))) }, false),
+    ]));
+    return reach(graph, from);
+  };
+  const implementers = named((step) => step.kind === 'agent' && step.role === 'implementer');
+  if (typeof start === 'string') {
+    const early = without(isReady, [start]);
+    for (const name of [...implementers, after]) {
+      if (early.has(name)) errors.push(`passo ${oneLine(name)}: é alcançado sem passar por ready nem ready_changed de ${oneLine(before)}`);
+    }
+    if (without(isProven, [start]).has('delivered')) errors.push(`passo ${oneLine(start)}: chega a delivered sem passar por passed de ${oneLine(after)} nem por ${ACCEPT}`);
+  }
+  for (const name of implementers) {
+    if (without(isProven, [name]).has('delivered')) errors.push(`passo ${oneLine(name)}: chega a delivered sem passar de novo por passed de ${oneLine(after)} nem por ${ACCEPT}`);
+  }
+  if (asking === undefined) return errors;
+  if (own(nextOf(asking), ACCEPT) === undefined) errors.push(`passo ${oneLine(asking)}: falta o destino de ${ACCEPT} em next`);
+  for (const [name, step] of steps) {
+    for (const [verdict, target] of Object.entries(step.next as Fields)) {
+      if (target !== asking || (name === after && (verdict === 'inconclusive' || verdict === 'environment'))) continue;
+      errors.push(`passo ${oneLine(name)}: next.${oneLine(verdict)} não pode levar a ${oneLine(asking)}: só o que ficou sem prova em ${oneLine(after)} pode ser aceito`);
+    }
+  }
+  return errors;
+}
+
 export function checkProject(value: unknown): string[] {
   if (!isRecord(value)) return ['o projeto precisa ser um objeto JSON'];
   return [
     ...checkFields(
       value,
       { version, name: text, repository: text, flow: text },
-      { runtime: text, base: text, protected: texts, readonly: record, tools: texts, review: flag },
+      { runtime: text, base: text, protected: texts, readonly: record, tools: texts, checks: list, review: flag },
     ),
     ...(Array.isArray(value.protected) ? value.protected.filter((item) => typeof item === 'string').flatMap(checkPattern) : []),
     ...(isRecord(value.readonly) ? Object.entries(value.readonly).flatMap(([inside, source]) => checkReadonly(inside, source)) : []),
+    ...(Array.isArray(value.checks) ? checkChecks(value.checks) : []),
   ];
+}
+
+function checkChecks(items: unknown[]): string[] {
+  const names = new Set<unknown>();
+  return items.flatMap((item, i) => {
+    if (!isRecord(item)) return [`checks: o item ${i + 1} precisa ser um objeto`];
+    const errors = checkFields(item, { name: text, command }, { junit: flag });
+    if (names.has(item.name)) errors.push('já existe outro item com esse nome');
+    names.add(item.name);
+    return errors.map((error) => `checks: ${typeof item.name === 'string' ? oneLine(item.name) : `item ${i + 1}`}: ${error}`);
+  });
 }
 
 /** Só `*`, `**` e `?` são especiais. O que outra ferramenta entenderia de outro jeito é recusado, para nada ficar sem proteção. */
@@ -210,10 +326,14 @@ function checkStep(name: string, step: unknown, steps: Fields): string[] {
   if (isTerminal(name)) errors.push('esse nome é reservado para um fim do fluxo');
   if (name.trim() === '') errors.push('o passo precisa de um nome');
   if (!isRecord(step)) return [...errors, 'precisa ser um objeto'];
-  const kind = typeof step.kind === 'string' ? own(KINDS, step.kind) : undefined;
+  const proves = step.kind === 'script' && Object.hasOwn(step, 'prove');
+  const kind = proves ? PROVE : typeof step.kind === 'string' ? own(KINDS, step.kind) : undefined;
   if (kind === undefined) return [...errors, 'kind precisa ser script, agent ou person'];
 
-  errors.push(...checkFields(step, { kind: () => undefined, ...kind.required }, kind.optional));
+  const extra = proves ? ['command', 'isolated'].filter((field) => Object.hasOwn(step, field)) : [];
+  for (const field of extra) errors.push(`um passo com prove não aceita ${field}: quem roda a prova é o Ovenbird`);
+  const known = extra.length === 0 ? step : Object.fromEntries(Object.entries(step).filter(([field]) => !extra.includes(field)));
+  errors.push(...checkFields(known, { kind: () => undefined, ...kind.required }, kind.optional));
   if (!isRecord(step.next)) return errors;
   if (declaredVerdicts(step as Step).length === 0) errors.push('next está vazio: falta ao menos um veredito');
   for (const [verdict, target] of Object.entries(step.next)) {

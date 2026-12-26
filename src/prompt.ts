@@ -11,13 +11,21 @@ export type Briefing = {
   rejected?: string;
   /** Texto do ticket aprovado. */
   ticket: string;
-  /** Onde cada nome citado nos casos foi achado. */
-  found: Record<string, string>;
-  /** Padrões que o agente não pode mudar. */
-  protects: string[];
   answers: Answer[];
+  /** Onde cada nome citado nos casos foi achado. */
+  found?: Record<string, string>;
+  /** Padrões que o agente não pode mudar. */
+  protects?: string[];
   /** O que os agentes já decidiram por conta própria. */
-  decisions: Decision[];
+  decisions?: Decision[];
+  /** O programa e o esperado de cada caso. */
+  proof?: string;
+  /** Para o testador: a prova anterior e o que ela mostrou no código de partida. */
+  oldProof?: string;
+  /** Para o revisor: o que a prova mostrou nos dois códigos. */
+  results?: string;
+  /** O fim do que imprimiu cada item que falhou na prova. */
+  outputs?: string;
   plan?: Plan;
   /** O último passo que não é de pessoa, com as respostas dadas depois dele. */
   lastWork?: { result: Result; answers: Answer[]; halt?: Halt };
@@ -35,7 +43,7 @@ export function writeContinue({ goOn, refused }: Instructions, rejected: string 
  * primeiro, e o que outra pessoa ou outro programa escreveu vem marcado como dado.
  */
 export function writePrompt(instructions: Instructions, briefing: Briefing): string {
-  const { worker, lost, rejected, ticket, found, protects, answers, decisions, plan, lastWork, diff } = briefing;
+  const { worker, lost, rejected, ticket, found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '' } = briefing;
   return [
     instructions.role,
     instructions.everyone,
@@ -49,6 +57,10 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
     worker === 'implementer' && (plan === undefined ? section('Plano', instructions.noPlan) : data('Plano', describePlan(plan))),
     worker === 'planner' && plan !== undefined && `${data('Plano anterior, a revisar', describePlan(plan))}\n\n${instructions.revise}`,
     lastWork !== undefined && lastWork.result.verdict !== 'planned' && section('O que aconteceu por último', describeWork(lastWork)),
+    data('Prova anterior, e o que ela mostrou no código de partida', oldProof),
+    data('O fim do que cada item que falhou imprimiu', outputs),
+    data('A prova, em `.ovenbird/`: o comando de cada caso e o que ele precisa mostrar', proof),
+    data('O que a prova mostrou no código de partida e no novo', results),
     diff !== undefined && (diff.cut
       ? section('O que já mudou na pasta de trabalho', `${instructions.bigDiff}\n\n${asData(diff.text)}`)
       : data('O que já mudou na pasta de trabalho', diff.text)),

@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { TicketState } from './state.ts';
 import type { RunDir } from './store.ts';
 
-export function sha256(text: string): string {
+export function sha256(text: string | Buffer): string {
   return createHash('sha256').update(text).digest('hex');
 }
 

@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import { Journal, type Usage } from './journal.ts';
 import { runAgent } from './agent.ts';
 import { dropLeftovers, endRun, retireCopies, workVersion } from './ending.ts';
-import { declaredVerdicts, type Flow, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
+import { declaredVerdicts, type Flow, hasProof, isProve, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
+import { prepareBaseline, runProof } from './proving.ts';
 import { type Outcome, runScript } from './runner.ts';
 import { commandBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
@@ -45,8 +46,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     }
     if (action.do !== 'run') throw new Error(`não sei executar ${action.do} num passo ${step.kind}`);
     if (given.problem !== undefined || state.ticket?.approved === false) throw new Error(`o passo ${action.step} não pode rodar sem o ticket aprovado`);
-    if (step.kind === 'agent' && step.role === 'reviewer') {
-      // A revisão só chega aqui desligada no projeto: a conferência do `run` recusa a outra.
+    if (step.kind === 'agent' && step.role === 'reviewer' && project.review !== true) {
       journal.append({ type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted });
       journal.append({ type: 'step_finished', step: action.step, verdict: 'skipped', summary: 'revisão desligada no projeto' });
       continue;
@@ -54,8 +54,23 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     const { visit, interrupted } = action;
     let outcome: Outcome;
     try {
+      const { ticket: text, approved } = given.input;
+      // Antes de cada agente e de cada prova, porque a evidência dos testes do projeto pode ter sido apagada.
+      if (hasProof(flow) && (step.kind === 'agent' || isProve(step))) {
+        if (!(await prepareBaseline({ run, flow, journal, project, approved: approved! }, state, action.step))) continue;
+        if (journal.events.length !== state.lastSeq) continue;
+      }
+      if (isProve(step)) {
+        // No código de partida, só interessa a cópia que já existe: antes do implementador não há o que julgar.
+        const copy = step.prove === 'new' || state.copied ? onCopy(() => prepareCopy(run, state, project)) : undefined;
+        await runProof({ run, flow, journal, project, approved: approved! }, copy, state, step, action);
+        continue;
+      }
       if (step.kind === 'agent') {
-        const { ticket: text, approved } = given.input;
+        if (step.role === 'tester') {
+          spent = await runAgent({ run, flow, journal, project, runtime: readRuntime(run), ticket: text, approved: approved! }, state, step, action);
+          continue;
+        }
         const copy = onCopy(() => prepareCopy(run, state, project));
         spent = await runAgent({ run, flow, journal, project, runtime: readRuntime(run), copy, ticket: text, approved: approved! }, state, step, action);
         continue;

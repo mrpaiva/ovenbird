@@ -156,7 +156,7 @@ class Excerpt {
 }
 
 /** O log para de crescer no limite: um comando pode imprimir sem parar. */
-function openLog(file: string): ((data: string | Buffer) => void) & { close: () => void } {
+export function openLog(file: string): ((data: string | Buffer) => void) & { close: () => void } {
   const fd = fs.openSync(file, 'a');
   let left = MAX_LOG_BYTES - fs.fstatSync(fd).size;
   const write = (data: string | Buffer): void => {

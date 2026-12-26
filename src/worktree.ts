@@ -5,11 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
+import { PROOF_DIR } from './proof.ts';
 import { findOnPath } from './sandbox.ts';
 import type { RunDir } from './store.ts';
 
 /** A cópia de trabalho não pôde ser usada. Nunca é culpa do agente nem do ticket. */
 export class BrokenCopy extends Error {}
+
+/** A cópia já não é o que a prova julgou. */
+export class ChangedAfterProof extends Error {}
 
 /**
  * Um erro do sistema enquanto se mexe na cópia para a execução com o motivo, em vez de matar o condutor. Só o que
@@ -36,6 +40,8 @@ export type Copy = {
   protects: (file: string) => boolean;
   /** Caminhos de `readonly`: o `bwrap` cria um arquivo ou pasta vazia no lugar deles. */
   placeholders: string[];
+  /** O fluxo prova a mudança: `.ovenbird` é o lugar da prova, e nunca faz parte dela. */
+  proves: boolean;
   /** Arquivos que o git diz mudados na cópia recém-criada, com o resumo do conteúdo de cada um no disco. */
   untouched: Map<string, string>;
 };
@@ -197,6 +203,8 @@ function describeCopy(run: RunDir, version: number, base: string, project: Proje
     protects: matcher(project.protected ?? []),
     untouched: new Map(),
     placeholders: Object.keys(project.readonly ?? {}).map((file) => file.replace(/\/$/, '')),
+    // O `run` exige `checks` num fluxo que prova, e o recusa nos outros.
+    proves: project.checks !== undefined,
   };
 }
 
@@ -311,6 +319,7 @@ function walk(root: string, visit: (file: string, entry: fs.Dirent) => boolean |
  * dele, e os vazios que o `bwrap` cria. Devolve os plantados, e antes de apagá-los os diz a `announce`.
  */
 export function clean(copy: Copy, announce: (planted: string[]) => void = () => {}): string[] {
+  if (copy.proves) removeInside(copy, PROOF_DIR);
   const planted: string[] = [];
   walk(copy.dir, (file, entry) => {
     if (file === '.git') return false;
@@ -408,13 +417,46 @@ export function ignoredFiles(copy: Copy): string[] {
 export function exportDeliverable(copy: Copy, target: string): string {
   clean(copy);
   const tree = snapshot(copy);
+  exportTree(copy, tree, target);
+  return tree;
+}
+
+/** De onde sai uma pasta escrita do git, sem precisar da cópia de trabalho. */
+export type Store = Pick<Copy, 'gitDir' | 'commonDir' | 'objects'>;
+
+export function openStore(run: RunDir, { repository }: Project): Store {
+  const commonDir = findCommonDir(repository);
+  fs.mkdirSync(run.objects, { recursive: true });
+  dropIndexes(run);
+  return { gitDir: commonDir, commonDir, objects: run.objects };
+}
+
+/** Escreve uma árvore do git numa pasta só dela, no lugar do que houver ali. */
+export function exportTree(store: Store, tree: string, target: string): void {
   discard(target);
   fs.mkdirSync(target);
   // Daqui o git só vê a pasta nova: um `.gitattributes` que o agente deixou e o git ignora não vai no patch, nem vale nela.
-  const written = { ...copy, dir: target };
+  const { gitDir, commonDir, objects } = store;
+  const written = { gitDir, commonDir, objects, dir: target };
   git(['read-tree', tree], { copy: written });
   git(['checkout-index', '--all', '--force'], { copy: written });
-  return tree;
+}
+
+/** A árvore de um commit do repositório. */
+export function treeOf(repository: string, commit: string): string {
+  return git(['rev-parse', '--verify', '--end-of-options', `${commit}^{tree}`], { cwd: repository }).trim();
+}
+
+/** Há algo com este nome na raiz do commit? */
+export function hasEntry(repository: string, commit: string, name: string): boolean {
+  return git(['ls-tree', '-z', commit, '--', name], { cwd: repository }) !== '';
+}
+
+/** A árvore que `changes.patch` levaria agora: sem o que é proibido, que é desfeito. */
+export function freeze(copy: Copy): string {
+  clean(copy);
+  undoProtected(copy);
+  return snapshot(copy);
 }
 
 /** Apaga a pasta de um script. Se ele deixou algo que não dá para apagar, ela sai do lugar, e a execução segue. */
@@ -493,12 +535,11 @@ export function diffSummary(copy: Copy, tree: string): string {
 
 /**
  * Grava em `target` a mudança inteira e confere que aplicá-la no commit de partida dá a mesma árvore.
- * Devolve `false` se não há mudança. Só volta depois que o arquivo está em disco.
+ * Devolve `false` se não há mudança. Só volta depois que o arquivo está em disco. Com `proven`, a mudança precisa ser essa árvore.
  */
-export function saveChanges(copy: Copy, target: string): boolean {
-  clean(copy);
-  undoProtected(copy);
-  const tree = snapshot(copy);
+export function saveChanges(copy: Copy, target: string, proven?: string): boolean {
+  const tree = freeze(copy);
+  if (proven !== undefined && tree !== proven) throw new ChangedAfterProof();
   fs.rmSync(target, { force: true });
   if (tree === baseTree(copy)) return false;
   const draft = `${target}.new`;

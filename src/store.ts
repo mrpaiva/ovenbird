@@ -48,6 +48,18 @@ export function runDir(dir: string) {
     box: path.join(dir, 'box'),
     /** O que a mudança leva, escrito para um script isolado julgar. Some quando ele termina. */
     deliverable: path.join(dir, 'deliverable'),
+    /** O que um programa da prova grava: aparece em `/out`. Some quando ele termina. */
+    out: path.join(dir, 'out'),
+    /** Onde o testador e o revisor trabalham. Some no fim da visita, menos o que a prova e a revisão guardam. */
+    desk: path.join(dir, 'desk'),
+    /** Os programas de cada prova, que ninguém mais muda. */
+    proof: (number: number) => path.join(dir, `proof-${number}`),
+    /** Os programas de cada revisão. */
+    findings: (number: number) => path.join(dir, `review-${number}`),
+    /** A prova e os achados juntos, como o revisor os deixou. */
+    stage: path.join(dir, 'stage'),
+    /** O que cada programa respondeu e imprimiu. */
+    evidence: (seq: number, ...parts: string[]) => path.join(dir, 'evidence', String(seq), ...parts),
     /** O que o agente deixou de proibido, anotado antes de ser desfeito: uma queda no meio não apaga a prova. */
     forbidden: path.join(dir, 'forbidden.json'),
     changes: path.join(dir, 'changes.patch'),

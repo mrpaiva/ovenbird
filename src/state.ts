@@ -1,5 +1,7 @@
-import { APPROVED, type Flow, isApproval, isTerminal, own, type Terminal } from './flow.ts';
+import type { Kept, ReviewResult } from './findings.ts';
+import { APPROVED, type Flow, hasProof, isApproval, isProve, isTerminal, own, proveStep, type Terminal } from './flow.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
+import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { StopReason } from './runtime.ts';
 
 /** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */
@@ -39,6 +41,19 @@ export const FORBIDDEN_NOTES = {
 
 /** Uma visita do implementador, e o último script que rodou depois dela. Sem `result`, foi interrompida. */
 export type Attempt = { step: string; result?: Result; halt?: Halt; check?: Result };
+
+/** A prova atual e o que ela mostrou. Uma prova refeita começa sem nenhum resultado. */
+export type ProofState = {
+  proof: Proof;
+  /** Já havia código do implementador quando ela foi escrita. */
+  late: boolean;
+  old?: OldResult & { verdict: string };
+  now?: NewResult & { verdict: string; tree: string };
+  /** O que a pessoa aceitou sem prova. Cai quando o código muda. */
+  accepted?: { cases: string[]; checks: string[] };
+  /** Falhou e depois passou, com a mesma prova e o mesmo código. */
+  flaky: string[];
+};
 
 /** Gasto de um papel, ou dos pedidos mínimos, que não têm ciclos. */
 export type Share = { usd: number; seconds: number; cycles?: number };
@@ -89,6 +104,14 @@ export type RunState = {
   /** Commit de onde parte a cópia de trabalho. */
   base?: string;
   plan?: Plan;
+  proof?: ProofState;
+  /** Quantas provas e quantas revisões já foram guardadas, em todas as versões do ticket: o número nunca se repete. */
+  proofs: number;
+  reviews: number;
+  /** Os testes do projeto no código de partida. `seq` dá nome à evidência. */
+  baseline?: { checks: BaselineCheck[]; seq: number };
+  /** Os defeitos que o Ovenbird já confirmou nesta versão do ticket. Todos são rodados de novo a cada volta à revisão. */
+  confirmed: Kept[];
   /** Do que foi decidido desde a aprovação, e as tentativas feitas. */
   decisions: Decision[];
   attempts: Attempt[];
@@ -159,6 +182,9 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     answers: [],
     decisions: [],
     attempts: [],
+    proofs: 0,
+    reviews: 0,
+    confirmed: [],
     limited: false,
     spender: 'probe',
     sessions: new Map(),
@@ -190,6 +216,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
       return;
+    case 'baseline':
+      state.baseline = { checks: event.checks, seq: event.seq };
+      return;
     case 'probing':
       state.spender = 'probe';
       openUsage(state);
@@ -198,7 +227,10 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.worked = true;
       if (!state.started) {
         state.visits.set(event.step, visitsOf(state, event.step) + 1);
-        if (roleOf(flow, event.step) === 'implementer') state.attempts.push({ step: event.step });
+        if (roleOf(flow, event.step) === 'implementer') {
+          state.attempts.push({ step: event.step });
+          delete state.proof?.accepted;
+        }
       }
       state.started = true;
       state.startedSeq = event.seq;
@@ -220,6 +252,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       delete state.untold;
       state.lastWork = { result, answers: [] };
       noteWork(flow, state, result);
+      noteProof(flow, state, result);
       if (roleOf(flow, event.step) === 'planner' && event.verdict === 'planned') state.plan = (result.data as { plan: Plan }).plan;
       const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
       if (repeated) state.limit = { step: event.step, verdict: 'repeated' };
@@ -239,6 +272,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.verdict === APPROVED && isApproval(flow.steps[step]!)) approve(state);
       state.answers.push({ step, verdict, text, at });
       state.lastWork?.answers.push({ step, verdict, text, at });
+      if (state.proof !== undefined && (event.unproven !== undefined || event.unproven_checks !== undefined)) {
+        state.proof.accepted = { cases: event.unproven ?? [], checks: event.unproven_checks ?? [] };
+      }
       finish(state, { step, verdict, summary: text, data: {} });
       grantExtraVisits(flow, state);
       const target = destination(flow, step, verdict);
@@ -249,12 +285,14 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'failed':
       noteSpoken(state, event.usage);
       addUsage(state, event.usage);
-      // Se foi a cópia que não pôde ser conferida, a resposta continua valendo: já foi paga, e está no disco.
-      if (event.reason !== 'copy_broken') state.unread = false;
+      // Se foi a cópia ou a prova que não pôde ser conferida, a resposta continua valendo: já foi paga, e está no disco.
+      if (event.reason !== 'copy_broken' && event.reason !== 'proof_altered') state.unread = false;
       if (event.reason === 'invalid_verdict' && state.session !== undefined) state.rejected = event.detail;
       state.status = 'failed';
       state.reason = event.reason;
       state.detail = event.detail;
+      // O que ia ser entregue não é o que foi provado: retomar é provar de novo.
+      if (event.reason === 'changed_after_proof') state.current = proveStep(flow, 'new')!;
       return;
     case 'paused':
       state.stops.push({ reason: event.reason });
@@ -328,7 +366,8 @@ function noteWork(flow: Flow, state: RunState, result: Result): void {
   const role = roleOf(flow, result.step);
   const attempt = state.attempts.at(-1);
   if (role === undefined) {
-    if (attempt?.result !== undefined) attempt.check = result;
+    // Num fluxo que prova, só o código novo diz como foi a tentativa.
+    if (attempt?.result !== undefined && (!hasProof(flow) || result.step === proveStep(flow, 'new'))) attempt.check = result;
     return;
   }
   const { decisions = [], stop } = result.data as { decisions?: string[]; stop?: Halt };
@@ -340,9 +379,39 @@ function noteWork(flow: Flow, state: RunState, result: Result): void {
   for (const text of decisions) state.decisions.push({ step: result.step, text });
 }
 
+/** Guarda a prova, o que ela mostrou em cada código e os defeitos que a revisão confirmou. */
+function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: Result): void {
+  const step = own(flow.steps, name)!;
+  const role = roleOf(flow, name);
+  if (role === 'tester' && verdict === 'proof_ready') {
+    const { proof } = data as { proof: Proof };
+    state.proofs = proof.number;
+    state.proof = { proof, late: state.attempts.length > 0, flaky: [] };
+  }
+  if (role === 'reviewer' && verdict !== 'skipped') {
+    const { number, findings } = (data as { review: ReviewResult }).review;
+    if (number === undefined) return;
+    state.reviews = number;
+    state.confirmed.push(...findings.filter(({ confirmed }) => confirmed).map((finding) => ({ finding, number })));
+  }
+  if (!isProve(step) || state.proof === undefined) return;
+  if (step.prove === 'old') {
+    state.proof.old = { ...(data as OldResult), verdict };
+    return;
+  }
+  const result = data as NewResult;
+  const { now: last } = state.proof;
+  // Só vale para o mesmo código: depois de uma mudança, passar é o que se espera.
+  const flaky = last?.tree === state.tree ? [...state.proof.flaky, ...itemsBy(last!, 'failed').filter((item) => itemsBy(result, 'passed').includes(item))] : [];
+  state.proof.flaky = result.why === 'unchanged' ? [] : [...new Set(flaky)];
+  state.proof.now = { ...result, verdict, tree: state.tree! };
+  delete state.proof.accepted;
+}
+
+/** Um agente trabalhou neste passo? Um revisor desligado não. */
 function isWorker(flow: Flow, name: string): boolean {
   const role = roleOf(flow, name);
-  return role === 'planner' || role === 'implementer';
+  return role !== undefined && role !== 'reviewer';
 }
 
 function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step_started' }): void {
@@ -414,8 +483,11 @@ function approve(state: RunState): void {
   state.answers = [];
   state.decisions = [];
   state.attempts = [];
+  state.confirmed = [];
   state.copied = false;
   delete state.plan;
+  delete state.proof;
+  delete state.baseline;
   delete state.lastWork;
 }
 

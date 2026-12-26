@@ -7,9 +7,10 @@ import { approval, commit, ticket } from './tickets.ts';
 import { flow, person, script, until, World } from './world.ts';
 
 /** O que o Claude de mentira faz em cada chamada de cada papel. A última se repete. */
-export type Script = { planner?: string[]; implementer?: string[]; probe?: string[]; version?: string; auth?: string };
+export type Script = { planner?: string[]; tester?: string[]; implementer?: string[]; reviewer?: string[]; probe?: string[]; version?: string; auth?: string };
 export type Seen = { args: string[]; prompt: string; env: Record<string, string> };
-type Options = { script?: Script; steps?: Record<string, object>; project?: object; runtime?: object; files?: Record<string, string>; scripts?: Record<string, string> };
+type Called = 'planner' | 'tester' | 'implementer' | 'reviewer' | 'probe';
+export type Options = { script?: Script; steps?: Record<string, object>; project?: object; runtime?: object; files?: Record<string, string>; scripts?: Record<string, string> };
 
 export const RUNTIME = {
   version: 1,
@@ -77,13 +78,13 @@ export class AgentWorld extends World {
   }
 
   /** O que cada chamada de um papel recebeu, em ordem. */
-  calls(id: string, role: 'planner' | 'implementer' | 'probe'): Seen[] {
+  calls(id: string, role: Called): Seen[] {
     const dir = this.runPath(id, 'sessions/seen');
     if (!fs.existsSync(dir)) return [];
     return fs.readdirSync(dir).filter((name) => name.startsWith(`${role}-`)).sort().map((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')));
   }
 
-  async called(id: string, role: 'planner' | 'implementer' | 'probe', times = 1): Promise<void> {
+  async called(id: string, role: Called, times = 1): Promise<void> {
     await until(() => this.calls(id, role).length >= times);
   }
 

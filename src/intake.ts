@@ -3,17 +3,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { oneLine, Refused } from './errors.ts';
-import { approvalStep, checkFlow, checkProject, type Flow, needsCopy, own, type Project } from './flow.ts';
+import { approvalStep, checkFlow, checkProject, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
-import { checkMachine } from './preflight.ts';
+import { checkMachine, findMissing } from './preflight.ts';
+import { PROOF_DIR } from './proof.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
-import { isRoot, resolveBase } from './worktree.ts';
+import { blobAt, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
@@ -68,15 +69,15 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
   const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket, ...work };
   if (approval) {
-    request.version = { ...(await checkTicket(ticket, 1, project.repository, work.base)), source: path.resolve(ticketPath) };
+    request.version = { ...(await checkTicket(ticket, 1, project.repository, flow, work.base)), source: path.resolve(ticketPath) };
   }
   return request;
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
 async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'runtime' | 'roleFiles'>> {
-  const roles = rolesInUse(flow);
-  const errors = checkRoles(flow, project);
+  const roles = rolesInUse(flow, project);
+  const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
   try {
     roleFiles = loadRoles(roles);
@@ -110,23 +111,55 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   if (base !== '' && !isRoot(project.repository)) {
     errors.push(`projeto: repository precisa ser a raiz do repositório, e não uma pasta de dentro dele: ${project.repository}`);
   }
+  if (base !== '' && hasProof(flow) && hasEntry(project.repository, base, PROOF_DIR)) {
+    errors.push(`projeto: o commit de partida já tem ${PROOF_DIR}, que é o lugar da prova; tire do repositório ou parta de outro commit`);
+  }
   if (errors.length > 0) throw new Refused(...errors);
   if (runtime !== undefined) {
     runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
   }
   const problems = await checkMachine(runtime);
   if (problems.length > 0) throw new Refused(...problems);
+  const missing = await findPrograms(project, base);
+  if (missing.length > 0) throw new Refused(...missing);
   return { base, roleFiles, ...(runtime === undefined ? {} : { runtime }) };
 }
 
+/** Os campos do projeto que só existem por causa da prova: num fluxo sem ela, seriam ignorados em silêncio. */
+function checkSetup(flow: Flow, project: Project): string[] {
+  const inside = Object.keys(project.readonly ?? {}).filter((name) => path.posix.normalize(name).split('/')[0] === PROOF_DIR);
+  if (!hasProof(flow)) return project.checks === undefined ? [] : ['projeto: checks só vale num fluxo com prova, que tem passos com prove'];
+  return [
+    ...(project.checks === undefined ? ['projeto: falta o campo checks: os testes que o projeto já tem, que pode ser uma lista vazia'] : []),
+    ...inside.map((name) => `projeto: readonly: ${oneLine(name)} fica em ${PROOF_DIR}, que é o lugar da prova`),
+  ];
+}
+
+/** O programa de cada item de `checks` precisa existir na caixa: sem ele, o erro só apareceria depois da aprovação. */
+async function findPrograms({ checks = [], readonly = {}, tools = [], repository }: Project, base: string): Promise<string[]> {
+  const say = (name: string, program: string): string => `projeto: checks: ${oneLine(name)}: o programa ${oneLine(program)} não existe na caixa dos comandos; se ele fica fora de /usr, ponha a pasta em tools`;
+  // Um caminho relativo parte da raiz do projeto: está no commit ou numa pasta de readonly.
+  const isHere = (program: string): boolean => {
+    const file = path.posix.relative('/work', path.posix.resolve('/work', program));
+    if (blobAt(repository, base, file) !== undefined) return true;
+    return Object.entries(readonly).some(([inside, source]) => {
+      const rest = path.posix.relative(path.posix.normalize(inside), file);
+      return !rest.startsWith('..') && fs.existsSync(path.join(source, rest));
+    });
+  };
+  const isLocal = (program: string): boolean => program.includes('/') && (!program.startsWith('/') || program.startsWith('/work/'));
+  const absent = await findMissing(checks.map(({ command }) => command[0]!).filter((program) => !isLocal(program)), tools);
+  return checks.flatMap(({ name, command: [program = ''] }) => ((isLocal(program) ? isHere(program) : !absent.has(program)) ? [] : [say(name, program)]));
+}
+
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
-export async function loadNextVersion(run: RunDir, ticket: TicketState, base?: string): Promise<{ text: string; version: TicketVersion }> {
+export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string): Promise<{ text: string; version: TicketVersion }> {
   const text = readTicketFile(ticket.source);
   if (isSameTicket(text, ticket, readCopy(run, ticket))) {
     throw new Refused(`o ticket não mudou desde a versão ${ticket.version}; edite o arquivo antes de responder: ${ticket.source}`);
   }
   try {
-    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository, base) };
+    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository, flow, base) };
   } catch (error) {
     if (error instanceof Refused) throw new Refused(error.message, `corrija o arquivo e responda de novo: ${ticket.source}`);
     throw error;
@@ -134,12 +167,15 @@ export async function loadNextVersion(run: RunDir, ticket: TicketState, base?: s
 }
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
-async function checkTicket(text: string, version: number, repository: string, base?: string): Promise<TicketVersion> {
+async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string): Promise<TicketVersion> {
   const { ticket, errors } = readTicket(text);
   const defined = new Set(ticket.names.map(({ name }) => name));
   const wanted = new Set(ticket.cases.flatMap(({ uses }) => uses).filter((name) => !defined.has(name)));
+  const mustFail = hasProof(flow) ? ticket.cases.filter(({ old_code }) => old_code === 'fails') : [];
+  const early = new Set(mustFail.flatMap(({ uses }) => uses).filter((name) => defined.has(name)));
   // Com o formato errado, os nomes lidos podem não ser os que a pessoa quis escrever.
-  const found = errors.length > 0 ? {} : await findNames(repository, [...wanted], base);
+  const all = errors.length > 0 ? {} : await findNames(repository, [...wanted, ...early], base);
+  const found = Object.fromEntries(Object.entries(all).filter(([name]) => wanted.has(name)));
   if (errors.length === 0) {
     for (const { id, uses } of ticket.cases) {
       for (const name of uses.filter((name) => wanted.has(name) && own(found, name) === undefined)) {
@@ -147,6 +183,15 @@ async function checkTicket(text: string, version: number, repository: string, ba
           `caso ${oneLine(id)}: ${name} não existe ${base === undefined ? 'no último commit' : `no commit ${base.slice(0, 12)}`} de ${repository}; defina o nome em ## Names, ou use algo público no caso`,
         );
       }
+    }
+    // Sem o nome, o programa do caso só mostraria que ele não existe, e nunca o defeito.
+    for (const { id, uses } of mustFail) {
+      for (const name of uses.filter((name) => early.has(name) && own(all, name) === undefined)) {
+        errors.push(`${oneLine(id)}: precisa falhar no código antigo, mas depende de ${name}, que ainda não existe nele; use algo que já existe, ou tire old_code: fails se este caso não mostra o defeito`);
+      }
+    }
+    if (mustFail.length > 0 && mustFail.every(({ level }) => level === 'screen')) {
+      errors.push(`nenhum caso mostra o defeito no código antigo: ${mustFail.map(({ id }) => oneLine(id)).join(', ')} são de tela, e ainda não há quem os execute`);
     }
   }
   if (errors.length > 0) throw new Refused(...errors.map((error) => `ticket: ${error}`));
