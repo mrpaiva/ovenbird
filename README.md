@@ -2,11 +2,12 @@
 
 Conduz um processo descrito num arquivo, passo a passo, e para quando precisa de uma pessoa. Você inicia, fecha o terminal e volta depois: encontra o trabalho terminado ou uma pergunta esperando, com tudo registrado.
 
-Estão prontas as três primeiras fatias do [desenho completo](docs/design.md):
+Estão prontas as quatro primeiras fatias do [desenho completo](docs/design.md):
 
 - **Fluxo:** os passos são scripts e perguntas. [Spec](.specs/features/fluxo/plan.md), [resultado de cada critério](docs/criterios.md) e [revisão](.specs/features/fluxo/review.md).
 - **Ticket:** critérios e roteiro entram juntos, são conferidos e aprovados numa parada só. [Spec](.specs/features/ticket/plan.md), [resultado de cada critério](docs/criterios-ticket.md) e [revisão](.specs/features/ticket/review.md).
 - **Agente:** um modelo planeja, outro escreve o código numa cópia separada do projeto, e a mudança sai num arquivo. [Spec](.specs/features/agente/plan.md), [resultado de cada critério](docs/criterios-agente.md) e [revisão](.specs/features/agente/review.md). **Ainda não foi testada com o Claude de verdade**, nem num Ubuntu de mesa: o teste segue o [roteiro](docs/teste-agente.md) e ficou para depois.
+- **Avaliação:** você diz se aceitaria cada entrega, e um comando mostra as medidas do projeto. [Spec](.specs/features/avaliacao/plan.md), [resultado de cada critério](docs/criterios-avaliacao.md) e [revisão](.specs/features/avaliacao/review.md).
 
 ## O que a máquina precisa ter
 
@@ -32,6 +33,8 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird answer <execução> <resposta> [texto]` | responde à pergunta pendente |
 | `ovenbird resume <execução>` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual |
 | `ovenbird cancel <execução>` | encerra uma execução que não terminou |
+| `ovenbird review <execução> <avaliação> ...` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
+| `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos |
 
 Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumentos errados.
 
@@ -138,6 +141,39 @@ O projeto ganha estes campos:
 
 **O que sai.** No fim, a mudança fica em `changes.patch`, na pasta da execução, e o `status` mostra onde. Para usá-la: `git apply <arquivo>` no seu repositório.
 
+## Avaliar uma entrega
+
+`delivered` quer dizer que a fábrica terminou. Se a entrega serve, quem diz é você:
+
+| Comando | Quando |
+| --- | --- |
+| `ovenbird review <execução> aceitaria [texto]` | você aceitaria sem mexer |
+| `ovenbird review <execução> recusaria <motivo>` | não aceitaria |
+| `ovenbird review <execução> defeito <o que aconteceu>` | aceitou, e depois achou um defeito |
+| `ovenbird review <execução> caso <item> <arquivo>` | a recusa ou o defeito virou um caso novo no projeto, já com commit; o caminho parte do repositório |
+| `ovenbird review <execução> sem-caso <item> <motivo>` | não cabe um caso, e por quê |
+| `ovenbird review <execução> engano <número> <motivo>` | o registro foi um engano |
+
+O número aparece ao registrar e no `status`. Nada é apagado: um engano ou um caso trocado fica em `events.jsonl`.
+
+```
+$ ovenbird stats
+projeto: loja
+sequência: 0 de 10, até registrar o caso de p20xza #14
+entregas: 10 (7 aceitas, 1 com defeito, 1 recusada, 1 não avaliada)
+defeitos depois do aceite: 1
+paradas para perguntar: 3 das últimas 10 execuções; 2 das 4 anteriores
+  falta um fato, acesso ou dependência que só outra pessoa tem: 2
+  prove: mesma falha repetida: 1
+sem avaliação: k3x9ab
+sem caso:
+  p20xza #14 (recusa): o botão voltou para a cor antiga
+```
+
+**A sequência** é quantas entregas você aceitou seguidas. Uma recusa ou um defeito zera, e dali em diante só contam entregas que terminaram depois dele, com o caso já registrado. Uma entrega sem avaliação no meio interrompe a conta; as mais novas, que você ainda não avaliou, só esperam. O número não dispara nada: serve para decidir, um dia, se o merge pode ser automático.
+
+**Um projeto** é o nome mais a pasta do repositório. Mudar o repositório de lugar começa outra conta.
+
 ## Onde fica cada coisa
 
 O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`.
@@ -149,6 +185,9 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/runtime.ts` | formato do `RuntimePlan`, papéis e saldo dos limites; funções puras |
 | `src/ticket.ts` | formato do ticket e a conferência; funções puras |
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
+| `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
+| `src/stats.ts` | sequência, entregas e paradas de cada projeto; funções puras |
+| `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
 | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
 | `src/intake.ts` | leitura, conferência e cópia do que uma execução recebe |
@@ -185,6 +224,9 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - O agente pode deixar na cópia algo que o git não aceita, como um arquivo marcado com uma codificação que não é a dele. A execução para com `copy_broken`, e a cópia fica guardada. Conserte o arquivo nela e use `resume`, que confere de novo sem chamar o agente, ou `cancel`.
 - O programa do agente não usa um proxy configurado nas suas variáveis de ambiente.
 - Submódulos e Git LFS não são trazidos para a cópia.
+- Os eventos são a única fonte das medidas. Apagar a pasta de uma execução recusada apaga a recusa junto, e a sequência pode subir.
+- `caso` confere que o arquivo mudou, e não que ele prova o defeito.
+- Uma versão antiga do Ovenbird não lê uma execução já avaliada.
 
 ## Créditos
 

@@ -80,11 +80,11 @@ test('A38: status mostra gasto e tempo contra os limites, e o papel e o modelo d
   world.cli('cancel', id);
 });
 
-test('A38: execução sem passo agent não ganha nenhum campo novo', async (t) => {
+test('A38: execução sem passo agent não ganha nenhum campo de agente', async (t) => {
   const world = new AgentWorld(t, { steps: { approve: agentSteps().approve!, plan: script('prove', { passed: 'delivered', failed: 'ask' }), ask: person({ continue: 'plan', change_ticket: 'approve', cancel: 'cancelled' }) } });
   const id = await world.approved();
   const status = await world.settled(id);
-  assert.deepEqual(Object.keys(status).sort(), ['id', 'idle_seconds', 'last_event_at', 'state', 'step', 'ticket', 'title']);
+  assert.deepEqual(Object.keys(status).sort(), ['id', 'idle_seconds', 'last_event_at', 'review', 'state', 'step', 'ticket', 'title']);
   assert.ok(!/agentes|mudança/.test(world.cli('status', id).out));
   assert.deepEqual(Object.keys(world.events(id)[0]!).sort(), ['at', 'flow', 'project', 'seq', 'ticket', 'type', 'v']);
   assert.deepEqual(fs.readdirSync(world.runPath(id)).sort(), ['events.jsonl', 'flow', 'lock', 'logs', 'project.json', 'ticket.md']);

@@ -68,6 +68,7 @@ flowchart TD
 | stored data | nada a migrar: entrega antiga aparece como não avaliada e pode ser avaliada. Uma versão antiga do Ovenbird não lê uma execução que tenha os eventos novos |
 | readers | `status <execução>` de uma entrega ganha a avaliação (critério 3); a lista do `status` e o aviso na área de trabalho não mudam |
 | shared code | `computeState` ganha avaliação, itens, paradas e o passo que `follow` pulou por ter esgotado - `cli.ts`, `conductor.ts`, `store.ts`, `after-crash.ts`; `takeOver` passa a servir também ao `review` - `answer` e `resume`, em `cli.ts`; `worktree.ts`, que já chama o git sem a configuração da pessoa, ganha a leitura de um arquivo num commit e na mudança gravada, e `resolveBase` não muda - `intake.ts` |
+| shared code | um teste muda, porque uma entrega ganha o campo `review` (critério 3): `A38`, em `a7-tickets.test.ts`, que confere os campos de uma execução sem agente |
 | docs | o commit da spec muda o `docs/design.md`: fatia Avaliação entre Agente e Prova; `review` e a linha da recusa saem de Entrega; `Run.accepted` vira valor calculado; Prova e Entrega recebem o que está em `Out of scope`. O README ganha os dois comandos |
 
 ```mermaid
