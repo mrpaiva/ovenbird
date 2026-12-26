@@ -50,15 +50,21 @@ export type ProofState = {
   old?: OldResult & { verdict: string };
   now?: NewResult & { verdict: string; tree: string };
   /** O que a pessoa aceitou sem prova. Cai quando o código muda. */
-  accepted?: { cases: string[]; checks: string[] };
+  accepted?: { cases: string[]; checks: string[]; at: string };
   /** Falhou e depois passou, com a mesma prova e o mesmo código. */
   flaky: string[];
 };
 
 /** Uma branch anunciada antes de ser criada: ela pode não existir. */
 export type Announced = { branch: string; commit: string; base: string };
+/** `old`: a cópia mudou depois dela, e outra entrega vem no lugar. */
+type Made = Announced & { old?: true };
 /** O que o passo de entrega deixou no repositório da pessoa. `from` é a branch de onde a execução partiu. */
-export type Delivery = Announced & { from?: string };
+export type Delivery = Announced & { from?: string; moved?: Moved; attention: Attention[] };
+/** O que aconteceu com a branch de partida desde a prova. Sem `conflicts`, não deu para saber se a mudança entra nela. */
+export type Moved = { how: 'ahead' | 'rewritten' | 'gone'; commits?: number; conflicts?: string[] };
+/** Um arquivo mudado que pede cuidado, e por quê. */
+export type Attention = { file: string; why: string };
 
 /** Gasto de um papel, ou dos pedidos mínimos, que não têm ciclos. */
 export type Share = { usd: number; seconds: number; cycles?: number };
@@ -111,7 +117,7 @@ export type RunState = {
   /** A branch que apontava para ele, como `refs/heads/main`. */
   from?: string;
   /** Todas as que foram anunciadas, em ordem e sem repetir o nome. */
-  branches: Announced[];
+  branches: Made[];
   /** A entrega que vale. Cai se a cópia mudar antes do fim. */
   delivery?: Delivery;
   plan?: Plan;
@@ -127,6 +133,8 @@ export type RunState = {
   touched: boolean;
   /** Os defeitos que o Ovenbird já confirmou nesta versão do ticket. Todos são rodados de novo a cada volta à revisão. */
   confirmed: Kept[];
+  /** Quando a pessoa respondeu pela última vez com um defeito confirmado à vista. Cai quando o revisor aponta outra vez. */
+  answeredDefect?: string;
   /** Do que foi decidido desde a aprovação, e as tentativas feitas. */
   decisions: Decision[];
   attempts: Attempt[];
@@ -297,8 +305,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.answers.push({ step, verdict, text, at });
       state.lastWork?.answers.push({ step, verdict, text, at });
       if (state.proof !== undefined && (event.unproven !== undefined || event.unproven_checks !== undefined)) {
-        state.proof.accepted = { cases: event.unproven ?? [], checks: event.unproven_checks ?? [] };
+        state.proof.accepted = { cases: event.unproven ?? [], checks: event.unproven_checks ?? [], at };
       }
+      if (Object.entries(flow.steps).some(([name]) => roleOf(flow, name) === 'reviewer' && state.results.get(name)?.verdict === 'defect')) state.answeredDefect = at;
       finish(state, { step, verdict, summary: text, data: {} });
       grantExtraVisits(flow, state);
       const target = destination(flow, step, verdict);
@@ -321,6 +330,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         // Pode ter sido no meio da entrega, e a prova é uma visita nova.
         state.started = false;
         delete state.delivery;
+        for (const made of state.branches) made.old = true;
       }
       return;
     case 'paused':
@@ -420,6 +430,7 @@ function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: R
     state.proof = { proof, late: state.attempts.length > 0, flaky: [] };
   }
   if (role === 'reviewer' && verdict !== 'skipped') {
+    delete state.answeredDefect;
     state.reviewed = state.tree!;
     const { number, findings } = (data as { review: ReviewResult }).review;
     if (number === undefined) return;
@@ -523,6 +534,7 @@ function approve(state: RunState): void {
   delete state.proof;
   delete state.baseline;
   delete state.lastWork;
+  delete state.answeredDefect;
 }
 
 function finish(state: RunState, result: Result): void {

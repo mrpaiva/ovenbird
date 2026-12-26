@@ -63,6 +63,8 @@ export function runDir(dir: string) {
     /** O que o agente deixou de proibido, anotado antes de ser desfeito: uma queda no meio não apaga a prova. */
     forbidden: path.join(dir, 'forbidden.json'),
     changes: path.join(dir, 'changes.patch'),
+    /** O texto que acompanha a entrega numa branch. */
+    delivery: path.join(dir, 'entrega.md'),
     /** O trabalho feito para uma versão do ticket que foi trocada. */
     oldChanges: (version: number) => path.join(dir, `changes-${version}.patch`),
   };

@@ -1,4 +1,10 @@
-import type { Promised } from './ticket.ts';
+import { oneLine, pathPattern } from './errors.ts';
+import type { Flow, Project } from './flow.ts';
+import type { Finding } from './findings.ts';
+import { checkTexts, type ProofInfo, type ReviewerInfo } from './proof-report.ts';
+import { normalize, shorten } from './proof.ts';
+import type { Attention, Decision, Delivery, RunState } from './state.ts';
+import type { Case, Promised } from './ticket.ts';
 
 /** O nome da branch da entrega. O título só ajuda a reconhecê-la: sem nenhuma letra comum, fica só a execução. */
 export function branchName(run: string, title: string): string {
@@ -7,7 +13,240 @@ export function branchName(run: string, title: string): string {
   return `ovenbird/${run}${slug === '' ? '' : `-${slug}`}`;
 }
 
-/** A última linha diz de onde o commit veio, no formato que o git sabe ler. */
-export function commitMessage({ title, changes, check }: Promised, run: string): string {
-  return `${title}\n\n${changes}\n\nComo conferir:\n${check}\n\nOvenbird-Run: ${run}\n`;
+/** O nome que a pessoa usa para uma referência: `main`, ou `upstream/main`. */
+export function shortName(ref: string): string {
+  return ref.replace(/^refs\/(heads|remotes)\//, '');
+}
+
+export const shortId = (commit: string): string => commit.slice(0, 12);
+
+/** Tudo de que o texto da entrega precisa, já sem as pastas da máquina no que não veio do ticket. */
+export type Facts = {
+  run: string;
+  cases: Case[];
+  proof: ProofInfo;
+  reviewer?: ReviewerInfo;
+  /** Por que ninguém revisou, quando foi assim. */
+  unreviewed?: string;
+  decisions: Decision[];
+  acceptedAt?: string;
+  /** Quando a pessoa respondeu ao último defeito confirmado. */
+  answeredAt?: string;
+  attempts: number;
+  usage?: { usd: number; seconds: number; models: string[]; incomplete: boolean };
+};
+
+type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; reviewer?: ReviewerInfo };
+
+/** `hidden` troca cada pasta da máquina pelo nome dela, antes de qualquer corte: um caminho cortado no meio escaparia. */
+export function toFacts({ run, flow, project, state, cases, proof, reviewer }: Known, hidden: readonly (readonly [string, string])[]): Facts {
+  const seen = reviewer !== undefined && reviewer.state !== 'skipped';
+  const hasReviewer = Object.values(flow.steps).some((step) => step.kind === 'agent' && step.role === 'reviewer');
+  return hide({
+    run, cases, proof, decisions: state.decisions,
+    ...(seen ? { reviewer } : { unreviewed: !hasReviewer ? 'o fluxo não tem revisor' : project.review !== true ? 'a revisão está desligada no projeto' : 'o caminho até a entrega não passou pelo revisor' }),
+    ...(state.proof?.accepted === undefined ? {} : { acceptedAt: state.proof.accepted.at }),
+    ...(state.answeredDefect === undefined ? {} : { answeredAt: state.answeredDefect }),
+    attempts: state.attempts.length,
+    ...(state.usage === undefined ? {} : { usage: { usd: state.usage.usd, seconds: state.usage.seconds, models: state.usage.models, incomplete: state.usage.incomplete } }),
+  }, hidden);
+}
+
+function hide<T>(value: T, hidden: readonly (readonly [string, string])[]): T {
+  if (typeof value === 'string') return hidden.reduce<string>((text, [dir, name]) => text.replace(pathPattern(dir), () => name), value) as T;
+  if (Array.isArray(value)) return value.map((item) => hide(item, hidden)) as T;
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, hide(item, hidden)])) as T;
+}
+
+const MAX_VALUE = 200;
+const MAX_ITEMS = 20;
+const MAX_NAMES = 5;
+
+/**
+ * Um valor que a pessoa não escreveu, como código e numa linha. Dentro dele o GitHub não avisa ninguém, não fecha issue e
+ * não lê marcação, e a cerca tem uma crase a mais do que as que ele traz, para ele não sair dela.
+ */
+export function code(text: string, limit = MAX_VALUE): string {
+  const line = shorten(text, limit) || '(vazio)';
+  const longest = Math.max(0, ...[...line.matchAll(/`+/g)].map(([run]) => run.length));
+  const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
+  return `${'`'.repeat(longest + 1)}${pad}${line}${pad}${'`'.repeat(longest + 1)}`;
+}
+
+const names = (items: readonly string[]): string => `${items.slice(0, MAX_NAMES).map((item) => code(item)).join(', ')}${items.length > MAX_NAMES ? ` e mais ${items.length - MAX_NAMES}` : ''}`;
+const day = (at: string): string => new Date(at).toLocaleDateString('pt-BR');
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** O que o caso faz, como o ticket diz. */
+const actionOf = (cases: readonly Case[], id: string): string => cases.find((item) => item.id === id)?.action ?? id;
+
+function seenText({ why, observed = '' }: Finding): string {
+  return why === 'silent' ? 'não respondeu' : why === 'not_started' ? 'a máquina não conseguiu rodar de novo' : `veio ${code(normalize(observed))}`;
+}
+
+/** Quantas coisas ficaram sem prova, e em quantos comandos de teste do projeto só o código de saída foi comparado. */
+export type OpenCount = { items: number; exit_only: number; checks: number };
+
+export function countOpen(facts: Facts): OpenCount {
+  const { checks = [] } = facts.proof;
+  return { items: openItems(facts).length, exit_only: checks.filter(({ junit }) => !junit).length, checks: checks.length };
+}
+
+/** O que ficou sem prova, uma linha para cada coisa, o mais grave antes. Vazio só quando nenhum aviso do `status` existe. */
+export function openItems({ cases, proof, reviewer, unreviewed, acceptedAt, answeredAt }: Facts): string[] {
+  const accepted = acceptedAt === undefined ? '' : `; aceito assim em ${day(acceptedAt)}`;
+  const known = answeredAt === undefined ? '' : ` em ${day(answeredAt)}`;
+  const { cases: results = [], checks = [], late, notices } = proof;
+  const items: string[] = [];
+  if (reviewer?.state === 'defect') {
+    for (const finding of reviewer.findings.filter(({ confirmed }) => confirmed)) {
+      items.push(`defeito conhecido, entregue assim mesmo${known}: ${code(finding.text)}, disse o revisor; esperado ${code(normalize(finding.expected))}, ${seenText(finding)}`);
+    }
+  }
+  for (const result of results.filter(({ outcome }) => outcome !== 'passed')) {
+    const why = result.outcome === 'environment' ? 'a máquina não conseguiu rodar' : result.why === 'screen' ? 'ninguém executa um caso de tela ainda' : `${code(result.detail ?? '')}, disse quem escreveu a prova`;
+    items.push(`${code(actionOf(cases, result.case))}: ${why}${accepted}`);
+  }
+  for (const check of checks) {
+    if (check.outcome !== 'passed') items.push(`testes do projeto, ${code(check.check)}: ${checkText(check)}${accepted}`);
+    if (check.dropped.length > 0) items.push(`testes do projeto, ${code(check.check)}: ${count(check.dropped.length, 'que já falhava sumiu ou foi pulado', 'que já falhavam sumiram ou foram pulados')}: ${names(check.dropped)}`);
+  }
+  if (unreviewed !== undefined) items.push(`ninguém revisou esta mudança: ${unreviewed}`);
+  if (reviewer?.outdated === true) items.push('a revisão viu um código que mudou depois dela');
+  if (checks.length === 0) items.push('nenhum teste do projeto rodou: não há nenhum configurado');
+  if (late === true) items.push('a prova foi escrita depois do código');
+  return [...items, ...notices.map((notice) => code(notice, Infinity))];
+}
+
+/** O que o `status` diz do item, sem o aceite, que tem data, e sem os que sumiram, que têm linha própria. */
+function checkText(check: NonNullable<ProofInfo['checks']>[number]): string {
+  const { accepted: _, ...rest } = check;
+  return code(checkTexts({ ...rest, dropped: [] }).join('; '), Infinity);
+}
+
+/** O que falta provar, numa linha. `where` diz onde estão os itens. */
+export function openSummary({ items, exit_only: only, checks }: OpenCount, where = ''): string {
+  if (items > 0) return `${count(items, 'item', 'itens')}, no texto da entrega${where}`;
+  return only === 0 ? 'nada' : `nada; em ${only} de ${count(checks, 'comando', 'comandos')} de teste do projeto, só o código de saída foi comparado`;
+}
+
+/** Só o que está no ticket e contas: a mensagem de um commit não tem como mostrar um texto sem que ele valha. */
+export function commitMessage({ title, changes, check }: Promised, facts: Facts): string {
+  return `${title}\n\n${changes}\n\nComo conferir:\n${check}\n\nSem prova: ${openSummary(countOpen(facts), ` ${facts.run}`)}\n\nOvenbird-Run: ${facts.run}\n`;
+}
+
+/** Diz que nada ficou de fora, e o que isso não cobre. */
+function nothingText({ cases, proof: { checks = [] } }: Facts): string {
+  const bare = checks.filter(({ junit }) => !junit).map(({ check }) => check);
+  const blind = 'mas só o código de saída foi comparado, e um teste apagado ou pulado não aparece';
+  const tests = bare.length === 0 ? 'nenhum teste do projeto piorou'
+    : bare.length === checks.length ? `os testes do projeto saíram sem erro, ${blind}`
+    : `nenhum teste dos itens com relatório piorou; ${names(bare)} ${bare.length === 1 ? 'saiu' : 'saíram'} sem erro, ${blind}`;
+  return `Nada: ${cases.length === 1 ? 'o caso do ticket passou' : `os ${cases.length} casos do ticket passaram`}, e ${tests}.`;
+}
+
+/** O aviso de que a branch de partida andou. Nada, se ela está onde estava. `quote` escreve um nome. */
+export function movedText({ from, base, moved }: Delivery, quote: (text: string) => string = oneLine): string | undefined {
+  if (moved === undefined || from === undefined) return undefined;
+  const { how, commits = 0, conflicts } = moved;
+  const branch = quote(shortName(from));
+  if (how === 'gone') return `a ${branch}, de onde a execução partiu, não existe mais`;
+  const fits = conflicts === undefined ? 'não deu para conferir se há conflito'
+    : conflicts.length === 0 ? 'a mudança entra sem conflito'
+    : `há conflito em ${conflictText(conflicts, quote)}`;
+  if (how === 'rewritten') return `a ${branch} foi reescrita desde ${quote(shortId(base))}, e a prova não viu o que mudou; ${fits}`;
+  return `a ${branch} andou ${count(commits, 'commit', 'commits')} desde ${quote(shortId(base))}, e a prova não ${commits === 1 ? 'o viu' : 'os viu'}; ${fits}`;
+}
+
+export function conflictText(files: readonly string[], quote: (text: string) => string = oneLine): string {
+  return `${files.slice(0, MAX_NAMES).map((file) => quote(shorten(file, MAX_VALUE))).join(', ')}${files.length > MAX_NAMES ? ` e mais ${files.length - MAX_NAMES}` : ''}`;
+}
+
+/** Um arquivo que a mudança cria, altera ou apaga, com as linhas novas dele que falam em apagar dados. */
+export type Changed = { file: string; erases: boolean };
+
+/** Palavras que apagam dados. O git procura com a primeira forma, e cada linha nova é conferida com a segunda. */
+const ERASES = [['drop', 'table'], ['drop', 'column'], ['truncate', 'table'], ['delete', 'from'], ['droptable'], ['dropcolumn']];
+export const ERASES_POSIX = ERASES.map((words) => words.map((word) => [...word].map((letter) => `[${letter}${letter.toUpperCase()}]`).join('')).join('[[:space:]]+')).join('|');
+export const ERASES_LINE = new RegExp(ERASES.map((words) => words.join('\\s+')).join('|'), 'i');
+
+const ACCESS = new Set(['auth', 'oauth', 'login', 'session', 'token', 'password', 'senha', 'permission', 'permissao'].flatMap((word) => [word, `${word}s`]).concat('permissoes'));
+const UPDATER = new Set(['updater', 'autoupdate', 'autoupdater']);
+const RUNS_ALONE = new Set(['.github', '.husky', '.vscode', '.claude']);
+
+/** O que pede cuidado numa mudança, pelos nomes. Só acrescenta aviso: a falta de marca não quer dizer que não há risco. */
+export function readAttention(changes: readonly Changed[]): Attention[] {
+  return changes.flatMap(({ file, erases }) => {
+    const parts = file.toLowerCase().split('/');
+    const name = parts.at(-1)!;
+    const dirs = parts.slice(0, -1);
+    const words = pathWords(file);
+    const why = [
+      ...(erases || name.endsWith('.sql') || dirs.some((dir) => dir === 'migration' || dir === 'migrations') ? ['dados'] : []),
+      ...(words.some((word) => ACCESS.has(word)) ? ['login ou permissão'] : []),
+      ...(words.some((word) => UPDATER.has(word)) || name.startsWith('electron-builder.') ? ['atualização automática'] : []),
+      ...(dirs.some((dir) => RUNS_ALONE.has(dir)) || name.startsWith('.gitlab-ci') || name.startsWith('azure-pipelines') ? ['roda sozinho no CI ou na máquina de quem baixa'] : []),
+    ];
+    return why.map((reason) => ({ file, why: reason }));
+  });
+}
+
+/** `src/AuthToken.cs` tem `auth`, `token` e também `authtoken`, sem acento e sem maiúscula. */
+function pathWords(file: string): string[] {
+  const plain = file.normalize('NFD').replace(/\p{M}/gu, '');
+  return (plain.match(/[A-Za-z0-9]+/g) ?? []).flatMap((piece) => [piece, ...(piece.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? [])]).map((word) => word.toLowerCase());
+}
+
+/** O texto que acompanha a entrega. As três primeiras partes sempre existem; as outras, só quando há o que dizer. */
+export function deliveryText(promise: Promised, facts: Facts, delivery: Delivery): string {
+  const open = openItems(facts);
+  const moved = movedText(delivery, code);
+  const sections: [string, string[]][] = [
+    ['O que mudou para quem usa', [promise.changes, '', 'Texto do ticket, aprovado antes do código. O que foi provado são os casos, mais abaixo.']],
+    ['Como conferir à mão', [promise.check]],
+    ['O que ficou sem prova', open.length === 0 ? [nothingText(facts)] : list(open)],
+    ['Leia com atenção', [...list(delivery.attention.map(({ file, why }) => `${code(file)}: ${why}`)), ...(moved === undefined ? [] : [`- ${moved}`])]],
+    ['O que foi provado', list(provenItems(facts))],
+    ['O que ficou em aberto, e por quê', list(leftItems(facts))],
+    ['Como foi feito', list(workItems(facts, delivery))],
+  ];
+  return [`# ${promise.title}`, ...sections.filter(([, lines]) => lines.length > 0).map(([title, lines]) => `## ${title}\n\n${lines.join('\n')}`)].join('\n\n') + '\n';
+}
+
+function list(items: readonly string[]): string[] {
+  return [...items.slice(0, MAX_ITEMS).map((item) => `- ${item}`), ...(items.length > MAX_ITEMS ? [`- e mais ${items.length - MAX_ITEMS}`] : [])];
+}
+
+function provenItems({ cases, proof: { cases: results = [], checks = [] }, reviewer }: Facts): string[] {
+  const found = reviewer?.findings.filter(({ confirmed }) => confirmed).length ?? 0;
+  return [
+    ...results.filter(({ outcome }) => outcome === 'passed').map(({ case: id, expected = '', before }) => {
+      const was = before?.outcome === 'passed' ? 'já passava' : before?.why === 'different' ? `veio ${code(normalize(before.observed ?? ''))}` : 'não respondia';
+      const criterion = cases.find((item) => item.id === id)?.criterion ?? '?';
+      return `${code(actionOf(cases, id))} (${oneLine(id)}, critério ${oneLine(criterion)}): esperado ${code(normalize(expected))}; antes ${was}, agora passa`;
+    }),
+    ...checks.filter(({ outcome }) => outcome === 'passed').map((check) => `testes do projeto, ${code(check.check)}: ${checkText(check)}`),
+    ...(reviewer === undefined ? [] : [`revisão: ${found === 0 ? 'nenhum defeito confirmado' : count(found, 'defeito confirmado', 'defeitos confirmados')}`]),
+  ];
+}
+
+function leftItems({ reviewer, decisions }: Facts): string[] {
+  const { findings = [], notes = [], guards = [] } = reviewer ?? {};
+  return [
+    ...findings.filter(({ confirmed }) => !confirmed).map(({ text, reason = '' }) => `${code(text)}, disse o revisor; não segurou a entrega: ${code(reason)}`),
+    ...notes.map((note) => `${code(note)}, disse o revisor; não segurou a entrega: era só uma observação`),
+    ...guards.filter(({ code: where }) => where.trim() === '').map(({ never }) => `${code(never)}: nada no código a protege, disse o revisor`),
+    ...decisions.map(({ step, text }) => `${code(text)}, escolha de ${code(step)}, que se desfaz com facilidade`),
+  ];
+}
+
+function workItems({ run, attempts, usage }: Facts, { from, base }: Delivery): string[] {
+  const decimal = (value: number, digits: number): string => value.toFixed(digits).replace('.', ',');
+  const spent = usage === undefined ? '' : `, ${decimal(usage.seconds / 60, 1)} min de agentes, ${usage.incomplete ? 'ao menos ' : ''}US$ ${decimal(usage.usd, 2)} estimados a preço de API`;
+  return [
+    `partiu de ${from === undefined ? 'um commit sem branch' : code(shortName(from))} (${code(shortId(base))}), execução ${code(run)}`,
+    `${count(attempts, 'tentativa', 'tentativas')}${spent}`,
+    ...(usage === undefined || usage.models.length === 0 ? [] : [`modelos: ${usage.models.map((model) => code(model)).join(', ')}`]),
+  ];
 }

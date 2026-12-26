@@ -1,5 +1,6 @@
 import { oneLine } from './errors.ts';
-import { BrokenCopy, git, type Store } from './worktree.ts';
+import type { Moved } from './state.ts';
+import { BrokenCopy, git, gitList, type Store, toText } from './worktree.ts';
 
 /** De quem é o commit: a identidade que o git da pessoa usaria naquele repositório. */
 type Signature = Record<string, string>;
@@ -71,4 +72,42 @@ export function createBranch(store: Store, repository: string, branch: string, c
   git(['update-ref', '-m', 'ovenbird: entrega', `refs/heads/${branch}`, commit, '0'.repeat(commit.length)], {
     cwd: repository, env: readSignature(repository), extra: { 'core.fsync': 'loose-object,reference' },
   });
+}
+
+/**
+ * O que aconteceu com a branch de partida desde `base`. Nada, se ela continua ali. `commit` é a mudança, um filho de
+ * `base`: com ele se vê se ela entra no que a branch é hoje.
+ */
+export function findMove(store: Store, repository: string, from: string, base: string, commit: string): (Moved & { tip?: string; tree?: string }) | undefined {
+  const tip = tipOf(repository, from);
+  if (tip === base) return undefined;
+  if (tip === undefined) return { how: 'gone' };
+  const isAhead = contains(repository, tip, base);
+  const merged = tryMerge(store, repository, base, tip, commit);
+  return {
+    ...(isAhead ? { how: 'ahead', commits: Number(git(['rev-list', '--count', `${base}..${tip}`], { cwd: repository })) } : { how: 'rewritten' }),
+    ...merged, tip,
+  };
+}
+
+/** `commit` está no passado de `tip`? */
+export function contains(repository: string, tip: string, commit: string): boolean {
+  return git(['rev-list', '--count', '--max-count=1', `${tip}..${commit}`], { cwd: repository }).trim() === '0';
+}
+
+/**
+ * Junta a mudança com a base de hoje entre os objetos da execução. Os atributos são os da base, para o agente não escolher
+ * nada, e nenhum programa da pessoa roda: o arquivo que teria um próprio aparece como conflito. Nada, se não deu para saber.
+ */
+function tryMerge(store: Store, repository: string, base: string, tip: string, commit: string): { conflicts?: string[]; tree?: string } {
+  const args = [`--attr-source=${tip}`, 'merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', `--merge-base=${base}`, tip, commit];
+  try {
+    const [tree, ...files] = gitList(args, { copy: { ...store, dir: repository }, ok: [0, 1] });
+    if (!/^[0-9a-f]+$/.test(tree ?? '')) return {};
+    return files.length === 0 ? { conflicts: [], tree: tree! } : { conflicts: files.map(toText) };
+  } catch (error) {
+    // Um git antigo não conhece as opções, e uma base que sumiu não pode ser comparada.
+    if (error instanceof BrokenCopy) return {};
+    throw error;
+  }
 }

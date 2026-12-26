@@ -239,7 +239,7 @@ Quem abre o texto sabe em três parágrafos se quer a mudança e onde olhar.
     - o que está em `## Delivery` → vai como a pessoa escreveu, inclusive `Closes #12`
     - pasta pessoal, da execução ou do repositório em qualquer outro texto → `~`, `<execução>` e `<repositório>`; o caminho da evidência só aparece no `status`
 
-Conteúdo de `entrega.md`, com as partes variáveis entre `<>`:
+Conteúdo de `entrega.md`, com as partes variáveis entre `<>`. Com um só, as frases concordam: `o caso do ticket passou`, `1 tentativa`, `1 item`. No aviso do critério 15, os nomes também vêm como código:
 
 ```
 # <title>
@@ -286,7 +286,7 @@ Nada: os <n> casos do ticket passaram, e <nenhum teste do projeto piorou|nenhum 
 
 ## Como foi feito
 
-- partiu de <nome da branch|um commit sem branch> (`<12 letras do commit>`), execução `<execução>`
+- partiu de <`<nome da branch>`|um commit sem branch> (`<12 letras do commit>`), execução `<execução>`
 - <n> tentativas, <minutos> min de agentes, [ao menos ]US$ <valor> estimados a preço de API
 - modelos: `<modelo>`, `<modelo>`
 ```
@@ -312,7 +312,7 @@ O aviso diz onde olhar primeiro, e não decide por ela.
     - palavra do caminho: `src/AuthToken.cs` tem `auth` e `token`; `src/author.ts` não tem nenhuma
 17. The system SHALL dizer no README que a marca olha nomes e palavras, que a falta dela não quer dizer que não há risco, e que ela não impede nem libera nada
 
-Linhas do `status`, com as partes variáveis entre `<>`. Se a execução não partiu de uma branch local, a terceira é `para juntar: na branch que vai receber a mudança, git merge <branch>`:
+Linhas do `status`, com as partes variáveis entre `<>`. Das marcas do critério 16 aparecem até 20, com `e mais <n>`. Com a cópia do ticket mexida, a conta sairia errada, e a linha vira `sem prova: veja o texto da entrega; a cópia do ticket mudou, e não dá para contar`. Se a execução não partiu de uma branch local, a terceira é `para juntar: na branch que vai receber a mudança, git merge <branch>`:
 
 ```
 branch: <branch>, com 1 commit sobre <nome da branch|o commit> <12 letras>
@@ -336,6 +336,7 @@ Nenhuma queda deixa uma branch perdida nem duas entregas.
     - um arquivo assim que a mudança não toca, ou que o git ignora → não impede a entrega
 20. IF a execução termina ou para depois de a branch existir THEN `ovenbird status` SHALL continuar mostrando a branch
     - cancelada nesse instante, ou morta nele e depois cancelada → `cancelled`, com `branch: <branch>, criada antes do cancelamento; para apagar: git -C <repositório> branch -D <branch>`; the system não apaga
+    - parou no meio do passo, com a branch já criada → `branch: <branch>, criada antes da parada; para terminar: ovenbird resume <execução>`
     - a cópia mudou entre a branch e o fim → `failed (changed_after_proof)`; depois do `resume` e da prova, a entrega é outra branch, e a linha `branch anterior: <branch>` mostra a primeira
     - anunciada nos eventos e nunca criada, ou já apagada pela pessoa → não aparece; numa entrega, `branch: <branch>, que não existe mais no repositório`
     - o repositório não pode ser lido, como num disco desmontado → `branch: <branch>, e não deu para conferir se ela ainda existe em <repositório>`; a lista e as outras execuções aparecem como sempre

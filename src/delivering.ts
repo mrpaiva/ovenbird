@@ -1,14 +1,18 @@
-import { type Contents, createBranch, createCommit, isSame, isTaken, tipOf } from './branch.ts';
-import { branchName, commitMessage } from './delivery.ts';
+import fs from 'node:fs';
+import os from 'node:os';
+import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, tipOf } from './branch.ts';
+import { branchName, commitMessage, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, readAttention, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
-import type { Project } from './flow.ts';
+import type { Flow, Project } from './flow.ts';
 import type { Journal } from './journal.ts';
-import type { Action, Announced, Delivery, RunState } from './state.ts';
+import { toProofInfo, toReviewerInfo } from './proof-report.ts';
+import type { Action, Delivery, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
-import type { Promised } from './ticket.ts';
-import { BrokenCopy, type Copy, freeze, onCopy } from './worktree.ts';
+import type { Case, Promised } from './ticket.ts';
+import { saveVersion } from './versions.ts';
+import { BrokenCopy, type Copy, freeze, onCopy, readChanges } from './worktree.ts';
 
-type DeliveryWork = { run: RunDir; journal: Journal; project: Project; promise: Promised };
+type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; cases: Case[]; promise: Promised };
 
 /** Cria a branch com exatamente o que foi provado. Tudo aqui é repetível: uma queda em qualquer ponto termina numa branch só. */
 export function runDelivery(work: DeliveryWork, copy: Copy, state: RunState, { step, visit, interrupted }: Action & { do: 'run' }): void {
@@ -19,29 +23,58 @@ export function runDelivery(work: DeliveryWork, copy: Copy, state: RunState, { s
     journal.append({ type: 'failed', step, reason: 'changed_after_proof', detail: changedText(run.id) });
     return;
   }
-  let made: Announced;
+  let delivery: Delivery;
   try {
-    made = onCopy(() => deliver(work, copy, state, tree, step));
+    delivery = onCopy(() => deliver(work, copy, state, tree, step));
   } catch (error) {
     if (!(error instanceof BrokenCopy)) throw error;
     journal.append({ type: 'failed', step, reason: 'delivery_failed', detail: `${error.message}; quando resolver: ovenbird resume ${run.id}` });
     return;
   }
-  const delivery: Delivery = { ...made, ...(state.from === undefined ? {} : { from: state.from }) };
-  journal.append({ type: 'step_finished', step, verdict: 'done', summary: made.branch, data: { delivery } });
+  journal.append({ type: 'step_finished', step, verdict: 'done', summary: delivery.branch, data: { delivery } });
 }
 
-function deliver({ run, journal, project: { repository }, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Announced {
+function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Delivery {
+  const { repository } = project;
   const base = state.base!;
-  const contents: Contents = { tree, parent: base, message: commitMessage(promise, run.id) };
+  const facts = readFacts(run, flow, project, state, cases);
+  const contents: Contents = { tree, parent: base, message: commitMessage(promise, facts) };
   // Uma tentativa que caiu pode ter chegado a criar a branch. Se ela é esta mesma entrega, está pronta.
   const ready = state.branches.find(({ branch, commit }) => tipOf(repository, `refs/heads/${branch}`) === commit && isSame(repository, commit, contents));
-  if (ready !== undefined) return ready;
+  const commit = ready?.commit ?? createCommit(copy, repository, contents);
+  const { tip: _, tree: __, ...moved } = (state.from === undefined ? undefined : findMove(copy, repository, state.from, base, commit)) ?? { how: undefined };
   const wanted = branchName(run.id, promise.title);
-  let branch = wanted;
-  for (let n = 2; isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
-  const commit = createCommit(copy, repository, contents);
+  let branch = ready?.branch ?? wanted;
+  for (let n = 2; ready === undefined && isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
+  const delivery: Delivery = {
+    branch, commit, base,
+    ...(state.from === undefined ? {} : { from: state.from }),
+    ...(moved.how === undefined ? {} : { moved }),
+    attention: readAttention(readChanges(copy, tree, ERASES_POSIX, ERASES_LINE)),
+  };
+  // O texto e o nome chegam ao disco antes da branch: ela nunca existe sem que alguém possa dizer o que é.
+  saveVersion(run.delivery, deliveryText(promise, facts, delivery));
+  if (ready !== undefined) return delivery;
   journal.append({ type: 'branching', step, branch, commit, base });
   createBranch(copy, repository, branch, commit, base);
-  return { branch, commit, base };
+  return delivery;
+}
+
+/** O que a execução sabe da mudança, sem nenhuma pasta desta máquina. */
+export function readFacts(run: RunDir, flow: Flow, project: Project, state: RunState, cases: Case[]): Facts {
+  const reviewer = toReviewerInfo(flow, state);
+  const hidden = ([[run.dir, '<execução>'], [project.repository, '<repositório>'], [os.homedir(), '~']] as const)
+    .flatMap(([dir, name]) => [[dir, name], [realPath(dir), name]] as const).filter(([dir]) => dir.length > 1);
+  return toFacts({
+    run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, ...(reviewer === undefined ? {} : { reviewer }),
+  }, hidden);
+}
+
+/** A mesma pasta sem links, como um programa a escreveria. */
+function realPath(dir: string): string {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return dir;
+  }
 }

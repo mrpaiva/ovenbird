@@ -67,6 +67,7 @@ const SAFE_CONFIG: Record<string, string> = {
   'core.splitIndex': 'false',
   'core.safecrlf': 'false',
   'core.fsync': 'loose-object',
+  'merge.default': 'text',
   'i18n.commitEncoding': 'UTF-8',
   'submodule.recurse': 'false',
   'apply.whitespace': 'nowarn',
@@ -84,11 +85,11 @@ git.raw = (args: string[], options: GitOptions): Buffer => runGit(args, options)
  * Uma lista de arquivos do git, com cada byte do nome numa letra (latin1): um nome pode não ser UTF-8, e lido como
  * texto ele não voltaria a ser o mesmo arquivo. Assim são os nomes dentro deste módulo; `toText` os mostra.
  */
-function gitList(args: string[], options: GitOptions): string[] {
+export function gitList(args: string[], options: GitOptions): string[] {
   return runGit(args, options).toString('latin1').split('\0').filter((item) => item !== '');
 }
 
-function toText(file: string): string {
+export function toText(file: string): string {
   return Buffer.from(file, 'latin1').toString('utf8');
 }
 
@@ -133,15 +134,16 @@ function personEnv(): Record<string, string> {
 }
 
 /**
- * Um filtro de `.gitattributes` também é um programa, e o nome dele só se sabe perguntando. A pergunta é feita antes
+ * Um filtro ou um programa de juntar arquivos também é um programa, e o nome dele só se sabe perguntando. A pergunta é feita antes
  * de cada uso e no mesmo lugar: a pessoa pode ter um que só vale nesta cópia, ou criar um com a execução andando.
  */
 function safeConfig(where: Pick<GitOptions, 'copy' | 'cwd'>): Record<string, string> {
-  const names = git(['config', '-z', '--name-only', '--get-regexp', '^(filter|hook)\\.'], { ...where, ok: [0, 1] }, SAFE_CONFIG);
+  const names = git(['config', '-z', '--name-only', '--get-regexp', '^(filter|hook)\\.|^merge\\..*\\.driver$'], { ...where, ok: [0, 1] }, SAFE_CONFIG);
   const config = { ...SAFE_CONFIG };
   for (const name of names.split('\0').filter((name) => name !== '')) {
     // Ganchos escritos na configuração não dependem de `core.hooksPath`.
-    if (name.startsWith('hook.')) config[name.replace(/\.[^.]*$/, '.enabled')] = 'false';
+    if (name.startsWith('merge.')) config[name] = 'false';
+    else if (name.startsWith('hook.')) config[name.replace(/\.[^.]*$/, '.enabled')] = 'false';
     else config[name] = name.endsWith('.required') ? 'false' : '';
   }
   return config;
@@ -475,6 +477,24 @@ export function discard(dir: string): void {
   } catch {
     if (fs.existsSync(dir)) fs.renameSync(dir, `${dir}-${Date.now()}`);
   }
+}
+
+/** Os arquivos que a mudança cria, altera ou apaga. `erases` diz se alguma linha nova casa com `line`; `posix` é a mesma procura, para o git. */
+export function readChanges(copy: Copy, tree: string, posix: string, line: RegExp): { file: string; erases: boolean }[] {
+  // Um `.gitattributes` da mudança poderia dizer que um arquivo é binário, para ninguém olhar dentro dele.
+  const listed = new Set(gitList([...DIFF, '--raw', '--no-abbrev', '--no-renames', '--text', '-z', `-G${posix}`, copy.base, tree], { copy }));
+  return listEntries(copy, copy.base, tree).map(({ file, before, now }) => {
+    const [old, id] = [before, now].map((entry) => entry.split(' ')[1]!);
+    const isSuspect = listed.has(file) && !/^0+$/.test(id!) && !now.startsWith('160000');
+    return { file: toText(file), erases: isSuspect && newLines(copy, old!, id!).some((text) => line.test(text)) };
+  });
+}
+
+/** As linhas de um conteúdo que não estavam no anterior. */
+function newLines(copy: Copy, before: string, now: string): string[] {
+  if (/^0+$/.test(before)) return git(['cat-file', 'blob', now], { copy }).split('\n');
+  const lines = git([...DIFF, '--text', '-U0', before, now], { copy }).split('\n');
+  return lines.slice(lines.findIndex((text) => text.startsWith('@@'))).filter((text) => text.startsWith('+'));
 }
 
 /** Os arquivos que diferem entre duas árvores. */

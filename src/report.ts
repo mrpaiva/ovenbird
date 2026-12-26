@@ -1,13 +1,14 @@
+import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-report.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
-import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, own, ticketChanges } from './flow.ts';
 import type { CaseRecord, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo } from './proof-report.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { itemText, missingCase, newest } from './review.ts';
 import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
-import { readRuntime, type RunDir, type RunView } from './store.ts';
+import { readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { listCopies } from './worktree.ts';
@@ -40,6 +41,8 @@ type Row = {
   ticket?: TicketInfo;
   /** O que foi feito da mudança, quando a execução terminou. `path` é o arquivo dela, ou a cópia que não foi salva. */
   changes?: { state: 'saved' | 'none' | 'unsaved'; path?: string; detail?: string };
+  /** A branch da entrega, num fluxo que cria uma. */
+  delivery?: DeliveryInfo;
   /** Só quando algum agente já rodou. */
   usage?: UsageInfo;
   /** Uma queda levou o gasto de algum trecho: `usage` é o mínimo. */
@@ -93,8 +96,11 @@ function toDetails(view: RunView): Details {
   const shows = hasProof(flow) && state.ticket?.approved === true;
   const proof = shows ? toProofInfo(run, flow, state, ticketCases(run, state)) : undefined;
   const reviewer = shows ? toReviewerInfo(flow, state) : undefined;
+  const project = deliverStep(flow) === undefined ? undefined : readProject(run);
+  const delivery = project === undefined ? undefined : toDeliveryInfo(run, flow, project, state, casesIfThere(run, state));
   const row = {
     ...base,
+    ...(delivery === undefined ? {} : { delivery }),
     ...(proof === undefined ? {} : { proof }),
     ...(reviewer === undefined ? {} : { reviewer }),
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
@@ -115,16 +121,21 @@ function toDetails(view: RunView): Details {
       ...(changes.length === 0 ? {} : { ticket_changes: changes }),
     };
   }
-  if (state.status === 'failed' && state.started && state.startedSeq !== undefined) {
+  // Um passo de entrega não roda nenhum programa, e não tem log.
+  if (state.status === 'failed' && state.started && state.startedSeq !== undefined && (step === undefined || !isDeliver(step))) {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
 }
 
 /** Os casos da versão atual do ticket. Nenhum, se a cópia dela não é a que foi conferida: o aviso disso já aparece. */
-function ticketCases(run: RunDir, { ticket }: RunState): Case[] {
+function ticketCases(run: RunDir, state: RunState): Case[] {
+  return casesIfThere(run, state) ?? [];
+}
+
+function casesIfThere(run: RunDir, { ticket }: RunState): Case[] | undefined {
   const copy = ticket === undefined ? undefined : readCopy(run, ticket);
-  return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : [];
+  return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : undefined;
 }
 
 function toReview({ review }: RunState): ReviewInfo {
@@ -214,6 +225,7 @@ function toRow(view: RunView): Row {
     last_event_at: state.lastAt,
     idle_seconds: Math.max(0, Math.round((Date.now() - Date.parse(state.lastAt)) / 1000)),
     ...(ticket === undefined ? {} : { ticket }),
+    ...(state.status !== 'delivered' || state.delivery === undefined ? {} : { delivery: state.delivery }),
     ...(state.changes === undefined ? {} : { changes: toChanges(run, state) }),
     ...toUsage(view),
     ...(state.resetsAt === undefined ? {} : { resets_at: state.resetsAt }),
@@ -288,6 +300,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`ticket: ${row.title}`);
   console.log(`estado: ${stateText(row)}`);
   if (row.detail) console.log(`detalhe: ${oneLine(row.detail)}`);
+  if (row.delivery) for (const line of deliveryLines(row.id, readProject(view.run), view.state!, row.delivery)) console.log(line);
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   console.log(`último evento: ${idleText(row)}`);
   if (row.log) console.log(`log do passo: ${row.log}`);
