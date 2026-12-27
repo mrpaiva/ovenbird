@@ -44,20 +44,28 @@ export function readTemplate(file: string, content: Buffer): Template | undefine
 export type TemplateLine = { text: string; comment: boolean; open: boolean; code: boolean; folded: boolean; title?: string; level?: number };
 const BOLD = 7;
 
+/** O que está aberto numa linha e segue na de baixo. `at` é onde começa o texto do item de lista em que ele está. */
+type Block = { at: number } & ({ kind: 'code'; mark: string } | { kind: 'comment'; inText: boolean } | { kind: 'html'; hides: boolean });
+
 /**
- * Lê o modelo linha a linha, como o Markdown faz: dentro de um comentário ou de um bloco de código nada é título. `open`
- * diz o que não termina, e que esconderia o que viesse depois.
+ * Lê o modelo linha a linha, como o CommonMark faz: dentro de um comentário, de um bloco de código, de HTML ou de um item de
+ * lista nada é título. `open` diz o que não termina, e que esconderia o que viesse depois.
  */
 export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentário' | 'um bloco de código' | 'um <details>' } {
-  let fence: { mark: string; at: number } | undefined;
+  let block: Block | undefined;
   // Onde começa o texto de cada item de lista aberto, um dentro do outro.
   const items: number[] = [];
   let folds = 0;
   let inText = false;
-  let open = false;
+  // Um comentário que acaba com o item, ou com o HTML em volta dele, continua aberto na página: o `-->` de baixo já é texto.
+  let isLost = false;
   const countFolds = (part: string): void => {
-    const tags = visible(part).replace(/(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, '').match(/<\/?details\b/gi) ?? [];
+    const tags = visible(part).match(/<\/?details\b/gi) ?? [];
     folds = tags.reduce((sum, tag) => Math.max(0, sum + (tag.startsWith('</') ? -1 : 1)), folds);
+  };
+  const leave = (): void => {
+    isLost ||= block?.kind === 'comment' && !block.inText || block?.kind === 'html' && block.hides;
+    block = undefined;
   };
   const lines = text.split('\n').map((line): TemplateLine => {
     // Um arquivo pode começar com uma marca invisível, que não é do texto.
@@ -65,47 +73,86 @@ export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentá
     const plain = { text: line, comment: false, open: false, code: false, folded: folds > 0 };
     const wide = widen(bare);
     const indent = wide.search(/\S/);
-    // Um bloco de código aberto num item de lista acaba com o item, mesmo sem a linha que o fecha.
-    if (fence !== undefined && indent !== -1 && indent < fence.at) fence = undefined;
-    if (fence !== undefined) {
-      const { mark, at } = fence;
-      inText = false;
-      if (new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`).test(wide.slice(at))) fence = undefined;
+    const isText = indent !== -1 && !STARTS_BLOCK.test(wide.slice(indent));
+    if (block?.kind === 'comment' && block.inText) {
+      // Um comentário no meio de um parágrafo só existe se acaba nele.
+      if (!isText) block = undefined;
+    } else if (block !== undefined && indent !== -1 && indent < block.at) leave();
+    if (block?.kind === 'html' && indent === -1) leave();
+
+    if (block?.kind === 'code') {
+      const { mark, at } = block;
+      if (new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`).test(wide.slice(at))) block = undefined;
       return { ...plain, code: true };
     }
-    // Um texto logo abaixo de outro continua o parágrafo dele, mesmo com menos recuo: o item não acaba ali.
-    const isText = indent !== -1 && !STARTS_BLOCK.test(wide.slice(indent));
-    const goesOn = inText && isText;
-    if (open) {
+    if (block?.kind === 'comment') {
       const end = bare.indexOf('-->');
       const after = end === -1 ? '' : bare.slice(end + 3);
-      open = end === -1 || opensComment(after);
       countFolds(after);
-      return { ...plain, comment: visible(after) === '', open };
+      const isOpen = end === -1 || opens(after);
+      if (isOpen && end !== -1 && !block.inText) leave();
+      inText = !isOpen && block?.kind === 'comment' && block.inText;
+      if (!isOpen) block = undefined;
+      return { ...plain, comment: visible(after) === '', open: isOpen };
     }
-    const rest = goesOn ? wide.trimStart() : enterItems(items, wide, indent);
+    if (block?.kind === 'html') {
+      countFolds(block.hides ? bare.replace(/^[^]*?(-->|$)/, '') : bare);
+      block.hides = opens(block.hides ? `<!--${bare}` : bare);
+      return { ...plain, comment: visible(bare) === '' };
+    }
+
+    // Um texto logo abaixo de outro continua o parágrafo dele, mesmo com menos recuo: o item não acaba ali.
+    const goesOn = inText && isText;
+    const rest = goesOn ? wide.trimStart() : enterItems(items, wide, indent, inText);
+    const wasText = inText;
+    const at = items.at(-1) ?? 0;
     inText = rest.trim() !== '' && !STARTS_BLOCK.test(rest.trimStart());
     const [, mark] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(rest) ?? [];
     if (mark !== undefined) {
-      fence = { mark, at: items.at(-1) ?? 0 };
+      block = { kind: 'code', mark, at };
       return { ...plain, code: true };
     }
-    open = opensComment(bare);
-    countFolds(bare);
-    if (visible(bare) === '' && bare.trim() !== '') return { ...plain, comment: true, open };
-    const [, marks = '', heading = ''] = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/.exec(bare) ?? [];
-    if (marks !== '') return { ...plain, open, title: heading, level: marks.length };
-    // Em negrito logo abaixo de um item, sem linha em branco, é o resto do texto dele.
-    if (goesOn && items.length > 0) return { ...plain, open };
-    const [, bold] = /^ {0,3}(?:\*\*|__)(?=\S)((?:(?!\*\*|__).)+)(?:\*\*|__):?\s*$/.exec(bare) ?? [];
-    return { ...plain, open, ...(bold === undefined ? {} : { title: bold, level: BOLD }) };
+    if (/^ {0,3}<!--/.test(rest)) {
+      countFolds(rest);
+      const isOpen = opens(rest);
+      block = { kind: 'comment', at, inText: false };
+      if (!isOpen) block = undefined;
+      else if (rest.includes('-->')) leave();
+      return { ...plain, comment: visible(bare) === '', open: isOpen };
+    }
+    if (STARTS_HTML.test(rest) || !wasText && LONE_TAG.test(rest)) {
+      countFolds(rest);
+      block = { kind: 'html', at, hides: opens(rest) };
+      return plain;
+    }
+    const written = rest.replace(CODE, (all, tick?: string) => (tick === undefined ? all : ''));
+    countFolds(written);
+    if (visible(bare) === '' && bare.trim() !== '') return { ...plain, comment: true };
+    const [, marks = '', heading = ''] = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/.exec(rest) ?? [];
+    // Um título dentro de um item de lista é do item, e um texto nosso ali o cortaria ao meio.
+    if (marks !== '') return items.length > 0 ? plain : { ...plain, title: heading, level: marks.length };
+    const isOpen = opens(written);
+    if (isOpen) block = { kind: 'comment', at, inText: true };
+    const [, bold] = /^ {0,3}(?:\*\*|__)(?=\S)((?:(?!\*\*|__).)+)(?:\*\*|__):?\s*$/.exec(rest) ?? [];
+    return { ...plain, open: isOpen, ...(bold === undefined || items.length > 0 ? {} : { title: bold, level: BOLD }) };
   });
-  const left = open ? 'um comentário' : fence !== undefined && fence.at === 0 ? 'um bloco de código' : folds > 0 ? 'um <details>' : undefined;
+  if (block?.kind !== 'code') leave();
+  const left = isLost ? 'um comentário' : block?.kind === 'code' && block.at === 0 ? 'um bloco de código' : folds > 0 ? 'um <details>' : undefined;
   return { lines, ...(left === undefined ? {} : { open: left }) };
 }
 
+/** Um `<!--` do texto ficou sem o `-->` dele? */
+const opens = (text: string): boolean => /<!--/.test(text.replace(/<!--[^]*?-->/g, ''));
+/** O que vier primeiro: um comentário inteiro, ou um trecho entre crases, em que nada conta. */
+const CODE = /<!--[^]*?-->|(`+)(?!`)[^]*?(?<!`)\1(?!`)/g;
+/** Estas marcas começam um pedaço de HTML que vai até a próxima linha em branco. As outras, só se estão sozinhas na linha. */
+const STARTS_HTML = /^ {0,3}<\/?(?:address|article|aside|blockquote|body|center|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|option|p|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)(?:\s|\/?>|$)/i;
+const LONE_TAG = /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/i;
+
 /** O começo de uma linha que não é texto corrido: título, bloco de código, citação, HTML, lista ou traço. */
 const STARTS_BLOCK = /^(?:#{1,6}(?:\s|$)|`{3}|~{3}|[>|<]|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$)/;
+/** Um traço de lado a lado, que também se escreve com as marcas de uma lista. */
+const IS_RULER = /^([-*_])(?:\s*\1){2,}$/;
 
 /** A linha com cada tabulação do começo trocada pelos espaços que ela vale. */
 function widen(line: string): string {
@@ -114,23 +161,24 @@ function widen(line: string): string {
 }
 
 /** Fecha os itens de lista que acabam nesta linha, abre os que começam nela, e devolve o que sobra depois das marcas deles. */
-function enterItems(items: number[], line: string, indent: number): string {
+function enterItems(items: number[], line: string, indent: number, afterText: boolean): string {
   if (indent === -1) return '';
-  while (indent < (items.at(-1) ?? 0)) items.pop();
+  let isBelow = afterText;
+  while (indent < (items.at(-1) ?? 0)) {
+    items.pop();
+    isBelow = false;
+  }
   for (;;) {
     const at = items.at(-1) ?? 0;
-    const [, mark = '', gap = ''] = /^( {0,3}(?:[-*+]|\d{1,9}[.)]))( +)(?=\S)/.exec(line.slice(at)) ?? [];
-    if (mark === '') return line.slice(at);
-    items.push(at + mark.length + (gap.length > 4 ? 1 : gap.length));
+    const rest = line.slice(at);
+    const [, mark = '', gap = ''] = (IS_RULER.test(rest.trim()) ? null : /^( {0,3}(?:[-*+]|\d{1,9}[.)]))(\s+(?=\S)|\s*$)/.exec(rest)) ?? [];
+    // Uma marca sozinha logo abaixo de um texto não abre um item: é um sublinhado, ou parte dele.
+    if (mark === '' || (isBelow && gap.trim() === '' && rest.trim() === mark.trim())) return rest;
+    items.push(at + mark.length + (gap.length > 4 || gap === '' ? 1 : gap.length));
   }
 }
 
 /** O que se vê de um texto, sem os comentários dele. */
 export function visible(text: string): string {
   return text.replace(/<!--[^]*?(-->|$)/g, '').trim();
-}
-
-/** Um `<!--` da linha ficou sem o `-->` dele? Entre crases ele é só texto. */
-function opensComment(text: string): boolean {
-  return /<!--/.test(text.replace(/<!--[^]*?-->|(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, ''));
 }

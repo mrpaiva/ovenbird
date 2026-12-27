@@ -202,7 +202,7 @@ test('R17: o que não tem lugar vai para fora do modelo, e nada some', () => {
 });
 
 test('R17: uma parte nunca entra dentro de um comentário', () => {
-  for (const comments of ['<!-- a\nb --> texto', '<!-- a\n\nb -->\n\n<!-- c -->', '<!-- a --> <!-- b\nc -->', '<!-- a\n--> <!-- b\nc --> fim']) {
+  for (const comments of ['<!-- a\nb --> texto', '<!-- a\n\nb -->\n\n<!-- c -->', '<!-- a --> <!-- b -->']) {
     const text = filled(`## Testing\n${comments}\n`);
     const { lines, open } = scan(text);
     assert.equal(open, undefined);
@@ -236,6 +236,19 @@ test('R17: um título dentro de um <details> não recebe nada, porque quem lê s
   const late = write({ template: '## Summary\n\n<!-- a\nb --><details>\n\n## Testing\n\n</details>\n' });
   assert.ok(late.indexOf('## Not proven') > late.indexOf('</details>'), late);
   assert.ok(write({ template: '## Summary\n\n<details>\na\n</details>\n\n## Testing\n' }).includes('**Not proven**'), 'depois dele, recebe');
+});
+
+test('R17: se o nosso texto muda o sentido do modelo, ele vai inteiro antes, e nada se esconde', () => {
+  // Sem nada no meio, `1.` é texto, e o bloco fecha. Com o nosso texto antes, ele vira um item de lista, e o bloco de baixo não fecha mais.
+  const template = '**Testing**\n1.\n   ```\n`<!--`\n     text\nb\n   ```\n';
+  const { text, pending: left } = pullText(input({ template }));
+  assert.ok(text.startsWith('## What changed\n') && text.endsWith(`${LAST}\n\n${template}`), text);
+  assert.deepEqual(left, { boxes: 0, empty: ['Testing'], left: [] });
+});
+
+test('R17: um título dentro de um item de lista é do item', () => {
+  const text = write({ template: '- [ ] box\n  ## Summary\n   ```\n- [ ] box\n' });
+  assert.ok(text.startsWith('## What changed\n') && text.includes('- [ ] box\n  ## Summary\n   ```\n- [ ] box\n'), text);
 });
 
 test('R17: um texto recuado do modelo não entra na nossa lista', () => {
@@ -277,10 +290,10 @@ test('R17: qual é o modelo: .github, raiz e docs, e só então o único de uma 
 test('R18: por que um modelo não serve', () => {
   assert.deepEqual(findTemplate(tree('.github/PULL_REQUEST_TEMPLATE/a.md', '.github/PULL_REQUEST_TEMPLATE/b.md')), { file: '.github/PULL_REQUEST_TEMPLATE', problem: 'há 2 modelos em .github/PULL_REQUEST_TEMPLATE, e quem escolhe é você' });
   const problem = (text: string | Buffer): string | undefined => (readTemplate('a.md', Buffer.from(text)) as { problem?: string } | undefined)?.problem;
-  for (const text of ['## A\n<!-- b\n', '<!-- a --> <!-- b', '## A <!-- b\n']) assert.equal(problem(text), 'ele abre um comentário e não o fecha', text);
-  for (const text of ['```\na', '~~~\n```\n', '1. ```sh\n   npm start\n```\n\n## Checklist\n', '- a\n\n```\nb\n']) assert.equal(problem(text), 'ele abre um bloco de código e não o fecha', text);
+  for (const text of ['## A\n<!-- b\n', '<!-- a --> <!-- b', '<!-- a --> <!-- b\nc -->\n', '- [ ] a\n  <!-- say\n-->\n- [ ] b\n', '<div>\n<!-- a\n\n-->\n']) assert.equal(problem(text), 'ele abre um comentário e não o fecha', text);
+  for (const text of ['```\na', '~~~\n```\n', '1. ```sh\n   npm start\n```\n\n## Checklist\n', '-\n  ```sh\n  npm test\n```\n\n## Testing\n', '- - -\n  ```sh\n  npm test\n', '- a\n\n```\nb\n']) assert.equal(problem(text), 'ele abre um bloco de código e não o fecha', text);
   for (const text of ['<details>\n## Testing\n', '<!-- a\nb --><details>\n', '<details open><summary>a</summary>\n<details>\n</details>\n']) assert.equal(problem(text), 'ele abre um <details> e não o fecha', text);
-  for (const text of ['- ```js\n  a\n  ```\n', '1. ```\n   a\n     ```\n', 'Use `<!--` para comentar\n', 'Use `<details>`\n', '<details>\na\n</details>\n', '<details>\n<!-- a\nb --></details>\n', '- ```js\n  a\n', '1. a\n\n\t```\n\tb\n\t```\n2. c\n', '1. a\n   - ```\n     b\n     ```\n   - c\n', '- - a\nb\nc\n    ```\n    d\n    ```\n', '- a\n```\nb\n```\n']) assert.equal(problem(text), undefined, text);
+  for (const text of ['- ```js\n  a\n  ```\n', '1. ```\n   a\n     ```\n', 'Use `<!--` para comentar\n', 'Use `<details>`\n', '<details>\na\n</details>\n', '<details>\n<!-- a\nb --></details>\n', '- ```js\n  a\n', '1. a\n\n\t```\n\tb\n\t```\n2. c\n', '1. a\n   - ```\n     b\n     ```\n   - c\n', '- - a\nb\nc\n    ```\n    d\n    ```\n', '- a\n```\nb\n```\n', '- - -\n\n  ```sh\n  npm test\n```\n', '## A <!-- b\n', 'a <!-- b\n\n## C\n', 'a <!-- b\nc -->\n', '<br>\n```\na\n\nb\n']) assert.equal(problem(text), undefined, text);
   for (const text of ['<!-- a -->', '```\na\n````\n', '~~~\n```\n~~~', 'a --> b', '`` ` ``']) assert.equal(problem(text), undefined, text);
   assert.equal(problem(Buffer.from([0x61, 0xff])), 'ele não é um texto');
   assert.equal(problem('a\0b'), 'ele não é um texto');

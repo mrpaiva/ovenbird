@@ -71,7 +71,16 @@ export function pullText({ template, ...input }: PullInput): { text: string; pen
     ...given.filter((part) => !placed.has(part) && part !== 'changes' && part !== 'files').map(own),
     end,
   ].join('\n\n');
-  return { text: `${text}\n`, pending: readPending(lines, places) };
+  if (isShown(text, labels.unproven, end)) return { text: `${text}\n`, pending: readPending(lines, places) };
+  // O modelo mudou de sentido com o nosso texto no meio. Antes dele, nada pode esconder o que ficou sem prova.
+  return { text: `${[...given.filter((part) => part !== 'files').map(own), end, template.trimEnd()].join('\n\n')}\n`, pending: readPending(lines, new Map()) };
+}
+
+/** O que ficou sem prova, e quem escreveu, estão à vista de quem abre a página? */
+function isShown(text: string, label: string, end: string): boolean {
+  const { lines, open } = scan(text);
+  const isSeen = ({ code: isCode, comment, folded }: TemplateLine): boolean => !isCode && !comment && !folded;
+  return open === undefined && lines.some((line) => line.title === label && isSeen(line)) && lines.some((line) => line.text === end && isSeen(line));
 }
 
 /** As partes do PR, na ordem, para quem planeja saber que forma ele vai ter. */

@@ -25,10 +25,9 @@ export function isQuoted(quote: string, text: string): boolean {
   return /[\p{L}\p{N}]/u.test(quote) && bare(text).includes(bare(quote));
 }
 
-/** Um trecho sem o que alguém põe em volta dele ao citá-lo: aspas, pontuação, o número do item e o título da seção. */
+/** Um trecho sem o que alguém põe em volta dele ao citá-lo: aspas, pontuação e o número do item. */
 function core(quote: string): string {
-  const said = quote.split('\n').filter((line) => !/^\s*#{1,6}\s/.test(line)).join('\n');
-  return bare(said.trim() === '' ? quote : said).replace(/^[^\p{L}\p{N}]*(\d+[.)])?[^\p{L}\p{N}]*|[^\p{L}\p{N}]+$/gu, '');
+  return bare(quote).replace(/^[^\p{L}\p{N}]*(\d+[.)](?!\d))?[^\p{L}\p{N}]*|[^\p{L}\p{N}]+$/gu, '');
 }
 
 /**

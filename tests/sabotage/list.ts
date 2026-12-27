@@ -591,9 +591,9 @@ export const SABOTAGES: Sabotage[] = [
   },
   {
     id: 'regras-6a',
-    breaks: 'o que ficou sem prova entra dentro de um comentário do modelo, e ninguém vê',
-    edits: [{ file: 'src/pull-text.ts', find: '  while (lines[at - 1]!.open) at++;\n', put: '' }],
-    test: { file: 'tests/r3-pull.test.ts', name: 'R17: uma parte nunca entra dentro de um comentário' },
+    breaks: 'o texto no meio do modelo esconde o que ficou sem prova, e ninguém confere',
+    edits: [{ file: 'src/pull-text.ts', find: '  if (isShown(text, labels.unproven, end)) return', put: "  if (isShown(text, labels.unproven, end) || text !== '') return" }],
+    test: { file: 'tests/r3-pull.test.ts', name: 'R17: se o nosso texto muda o sentido do modelo, ele vai inteiro antes, e nada se esconde' },
   },
   {
     id: 'regras-6b',

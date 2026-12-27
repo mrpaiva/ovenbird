@@ -15,6 +15,7 @@ test('D8: a seção inteira é lida, com as linhas que continuam um campo', () =
   assert.deepEqual(readTicket(promised(), HIDDEN).promiseErrors, []);
   assert.match(readTicket(freight({ delivery: promise({ check: 'veja:\n<details>\n<summary>passos</summary>\na' }) })).promiseErrors.join('\n'), /check abre um <details> e não o fecha/);
   assert.match(readTicket(freight({ delivery: promise({ check: 'rode:\n\n    - ```sh\n      a\n    ```' }) })).promiseErrors.join('\n'), /check abre um bloco de código e não o fecha/);
+  assert.deepEqual(readTicket(freight({ delivery: promise({ title: 'Fecha o <details> do resumo' }) })).promiseErrors, []);
   assert.deepEqual(readTicket(freight({ delivery: promise({ check: '1. rode\n   ```\n   npm start\n    ```\n2. veja' }) })).promiseErrors, []);
   assert.match(readTicket(freight({ delivery: promise({ check: 'rode:\n\n    ```\n    npm start' }) })).promiseErrors.join('\n'), /check abre um bloco de código e não o fecha/);
   const code = promise({ check: 'rode:\n\n```\n# comentário\nnpm start\n```' });

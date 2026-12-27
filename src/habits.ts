@@ -67,7 +67,8 @@ export function resolveLink(links: ReadonlyMap<string, string>, file: string, us
 export function reachable(tree: readonly TreeFile[], wants: (name: string) => boolean): { name: string; file: string }[] {
   const links = linksOf(tree);
   const real = new Set(tree.filter(({ link }) => link === undefined).map(({ file }) => file));
-  // `opened` são as pastas já abertas no caminho até aqui: reabrir uma delas só daria os mesmos arquivos outra vez.
+  // `opened` são as pastas já abertas no caminho até aqui. Reabrir uma delas daria os mesmos arquivos com nomes mais longos, e com
+  // vários links para uma pasta de cima o trabalho cresceria sem fim.
   const visit = (name: string, { file, link }: TreeFile, opened: readonly string[]): { name: string; file: string }[] => {
     if (link === undefined) return wants(name) ? [{ name, file }] : [];
     const target = resolveLink(links, file);
@@ -102,7 +103,7 @@ export function writtenRules(tree: readonly TreeFile[]): string[] {
 export function pickRules(files: readonly string[], tree: readonly TreeFile[], { readme }: { readme: boolean }): string[] {
   const isRule = (place: number): boolean => place !== -1 && (readme || place !== README_LINE);
   const links = linksOf(tree);
-  const known = new Set(findRules(tree).filter(({ place }) => isRule(place)).flatMap(({ name, file }) => {
+  const known = new Set(everyRule(tree).filter(({ place }) => isRule(place)).flatMap(({ name, file }) => {
     // Trocar para onde um link aponta também troca a regra que se lia por ele.
     const used: string[] = [];
     resolveLink(links, name, used);
@@ -116,15 +117,19 @@ export function pickRules(files: readonly string[], tree: readonly TreeFile[], {
  * que valem para o repositório todo e estão sozinhos, depois os das pastas de regras dele, e no fim os de pastas de dentro:
  * num corte, saem os do fim.
  */
-function findRules(tree: readonly TreeFile[]): { name: string; file: string; place: number }[] {
-  const found = reachable(tree, (name) => placeOf(name) !== -1).map(({ name, file }) => {
+function findRules(tree: readonly TreeFile[]): { file: string; place: number }[] {
+  const seen = new Set<string>();
+  return everyRule(tree).filter(({ file }) => !seen.has(file) && seen.add(file));
+}
+
+/** O mesmo, com um arquivo tantas vezes quantos são os nomes que levam a ele. */
+function everyRule(tree: readonly TreeFile[]): { name: string; file: string; place: number }[] {
+  return reachable(tree, (name) => placeOf(name) !== -1).map(({ name, file }) => {
     const near = NEAR.indexOf(path.posix.basename(name).toLowerCase());
     const place = placeOf(name);
     const group = place === 0 && IS_INSIDE.test(name) ? 2 : IN_FOLDER.test(name) ? 1 : 0;
     return { name, file, group, place, depth: name.split('/').length, near: near === -1 ? NEAR.length : near };
   }).sort((a, b) => a.group - b.group || a.place - b.place || a.depth - b.depth || a.near - b.near || compare(a.file, b.file));
-  const seen = new Set<string>();
-  return found.filter(({ file }) => !seen.has(file) && seen.add(file));
 }
 
 export const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

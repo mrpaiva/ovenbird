@@ -87,7 +87,10 @@ test('R11: uma regra não seguida volta uma vez, com o lugar e o porquê, e a mu
 
 test('R11, R12, R20: na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR', async (t) => {
   const other = { text: '# Rules', at, where: 'src/total.mjs:2', why: 'no heading' };
-  const world = new HabitWorld(t, reviewed({ ...RETURN, reviewer: [points(broken), points(broken, other)] }));
+  // Com visitas de sobra: o que segura a segunda volta é a primeira.
+  const steps = deliverySteps() as Record<string, any>;
+  for (const name of ['plan', 'implement']) steps[name] = { ...steps[name], max_visits: 9 };
+  const world = new HabitWorld(t, reviewed({ ...RETURN, reviewer: [points(broken), points(broken, other)] }, { steps }));
   const { id, status } = await world.through();
   assertState(status, 'delivered');
   assert.equal(finished(world, id, 'review').length, 2);
@@ -208,8 +211,12 @@ test('R10, R12: o que conta, o que volta e o que cada linha diz', () => {
   const lost = { ...broken, text: 'Use tabs.', unfound: true as const };
   const planned = [{ text: `- **${RULE}**`, at, broken: 'x' }];
   assert.deepEqual(newRules([broken, outside], planned), [outside]);
-  for (const text of [RULE.replace(/\.$/, ''), `"${RULE}"`, `1. ${RULE}`, `# Rules\n\n- ${RULE}`, `“${RULE}”;`]) assert.deepEqual(newRules([{ ...broken, text }], planned), [], text);
+  for (const text of [RULE.replace(/\.$/, ''), `"${RULE}"`, `1. ${RULE}`, `- ${RULE}`, `“${RULE}”;`]) assert.deepEqual(newRules([{ ...broken, text }], planned), [], text);
   assert.deepEqual(newRules([broken], [{ ...planned[0]!, text: RULE.replace(/\.$/, '') }]), []);
+  const heading = { ...broken, text: `## Never commit to main\n\n${RULE}` };
+  assert.deepEqual(newRules([heading], planned), [heading], 'um título também pode ser uma regra');
+  const limit = { ...broken, text: '1.5s is the limit' };
+  assert.deepEqual(newRules([limit], [{ text: '0.5s is the limit', at, broken: 'x' }]), [limit]);
   const wider = { ...broken, text: `${RULE} Never add a dependency.` };
   assert.deepEqual(newRules([wider], planned), [wider], 'o que ele cita a mais pode ser outra regra');
   assert.deepEqual(newRules([broken], [{ ...planned[0]!, at: 'web/AGENTS.md' }]), [broken], 'o mesmo trecho em outro arquivo é outra regra');
