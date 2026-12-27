@@ -22,6 +22,8 @@ export class World {
   readonly env: NodeJS.ProcessEnv;
   /** O Ovenbird que roda. Um teste que muda um arquivo dele usa uma cópia. */
   program = CLI;
+  #opened = false;
+  #uncached = false;
 
   constructor(t: TestContext) {
     this.home = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-'));
@@ -48,10 +50,21 @@ export class World {
     return path.join(this.home, ...parts);
   }
 
-  /** Sem a compilação guardada que o CI usa, como na máquina de uma pessoa. Todo teste que mede um prazo prometido roda assim. */
+  /** Sem a compilação guardada que o CI usa, como na máquina de uma pessoa. `elapsed` exige. */
   uncached(): this {
+    if (this.#opened) throw new Error('chame uncached() antes de abrir o Ovenbird: um condutor já aberto continuaria com a compilação guardada');
     delete this.env.NODE_COMPILE_CACHE;
+    this.#uncached = true;
     return this;
+  }
+
+  /** Quantos milissegundos a ação leva. É o único jeito de medir um prazo do Ovenbird: `deadlines.test.ts` recusa outro relógio. */
+  async elapsed(action: () => unknown): Promise<number> {
+    // Falha em qualquer máquina, e não só no CI, onde a compilação guardada existe.
+    if (!this.#uncached || this.env.NODE_COMPILE_CACHE !== undefined) throw new Error('um teste de prazo mede o programa como a pessoa o roda: chame uncached() ao criar o mundo');
+    const start = performance.now();
+    await action();
+    return performance.now() - start;
   }
 
   /** Deixa só estes programas ao alcance, como numa máquina em que falta algum. */
@@ -81,11 +94,13 @@ export class World {
   }
 
   cli(...args: string[]): CliResult {
+    this.#opened = true;
     const result = spawnSync(process.execPath, [this.program, ...args], { cwd: this.home, env: this.env, encoding: 'utf8' });
     return { code: result.status, out: result.stdout, err: result.stderr };
   }
 
   cliAsync(...args: string[]): Promise<CliResult> {
+    this.#opened = true;
     const child = spawn(process.execPath, [this.program, ...args], { cwd: this.home, env: this.env });
     const result: CliResult = { code: null, out: '', err: '' };
     child.stdout.on('data', (chunk) => (result.out += chunk));

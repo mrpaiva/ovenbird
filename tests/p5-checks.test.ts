@@ -146,13 +146,11 @@ test('P23: evidência apagada faz os checks rodarem de novo; versão nova do tic
 });
 
 test('P23: cancel durante os checks encerra em 5 s, sem processo vivo', async (t) => {
-  const world = new ProofWorld(t, { files: { 'tipos.mjs': 'setTimeout(() => {}, 60000);\n' }, project: { checks: [PLAIN] } });
-  world.uncached();
+  const world = new ProofWorld(t, { files: { 'tipos.mjs': 'setTimeout(() => {}, 60000);\n' }, project: { checks: [PLAIN] } }).uncached();
   const id = await world.approved();
   await until(() => world.boxed('tipos.mjs').length > 0);
-  const start = performance.now();
-  assert.equal(world.cli('cancel', id).code, 0);
-  assert.ok(performance.now() - start < 5500);
+  const time = await world.elapsed(() => assert.equal(world.cli('cancel', id).code, 0));
+  assert.ok(time < 5500, `${time} ms`);
   assertState(await world.settledAlone(id), 'cancelled');
   assert.deepEqual(world.boxed('tipos.mjs'), []);
   assert.equal(world.calls(id, 'tester').length, 0);

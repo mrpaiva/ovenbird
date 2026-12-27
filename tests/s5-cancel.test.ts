@@ -15,7 +15,7 @@ const done = `reply({ verdict: 'done' });`;
 const PAUSE = `while (!fs.existsSync(home + '/go')) await sleep(20); ${done}`;
 
 async function inStepB(t: TestContext): Promise<[World, string]> {
-  const world = new World(t).write({ flow: pausing(), scripts: { a: done, b: PAUSE, c: done } });
+  const world = new World(t).uncached().write({ flow: pausing(), scripts: { a: done, b: PAUSE, c: done } });
   const id = world.run();
   await until(() => world.seen('b').length === 1);
   return [world, id];
@@ -67,11 +67,12 @@ test('29: cancel faz o condutor encerrar o passo e gravar ended, sem processo vi
   });
   const id = world.run();
   await until(() => world.processes('sleep 9874').length > 0);
-  const start = performance.now();
-  const result = world.cli('cancel', id);
-  assert.equal(result.code, 0, result.err);
-  await until(() => world.processes().length === 0, 1);
-  assert.ok(performance.now() - start < 5000);
+  const time = await world.elapsed(async () => {
+    const result = world.cli('cancel', id);
+    assert.equal(result.code, 0, result.err);
+    await until(() => world.processes().length === 0, 1);
+  });
+  assert.ok(time < 5000, `${time} ms`);
   assert.deepEqual(world.story(id).slice(-2), ['step_started a', 'ended cancelled']);
   assert.equal(world.status(id).state, 'cancelled');
 });
@@ -126,26 +127,26 @@ test('29: se a execução termina enquanto cancel espera, ele sai com 1 e não g
 
 test('29: com o aviso travado depois de uma queda, cancel ainda deixa zero processos em 5 s', async (t) => {
   const [world, id] = await inStepB(t);
-  world.uncached();
   fs.writeFileSync(world.path('bin/notify-send'), '#!/bin/sh\ntrap "" TERM\nsleep 600\n', { mode: 0o755 });
   kill(world.conductor());
   await until(() => world.status(id).state === 'failed');
-  const start = performance.now();
-  assert.equal(world.cli('cancel', id).code, 0);
-  await until(() => world.processes().length === 0);
-  assert.ok(performance.now() - start < 5000);
+  const time = await world.elapsed(async () => {
+    assert.equal(world.cli('cancel', id).code, 0);
+    await until(() => world.processes().length === 0);
+  });
+  assert.ok(time < 5000, `${time} ms`);
 });
 
 test('29: condutor que não atende em 5 s faz cancel sair com 1 e dizer isso', async (t) => {
   const [world, id] = await inStepB(t);
-  world.uncached();
   const conductor = world.conductor();
   process.kill(conductor, 'SIGSTOP');
-  const start = performance.now();
-  const result = world.cli('cancel', id);
-  assert.equal(result.code, 1);
-  assert.match(result.err, /não atendeu em 5 segundos/);
-  assert.ok(performance.now() - start < 7000);
+  const time = await world.elapsed(() => {
+    const result = world.cli('cancel', id);
+    assert.equal(result.code, 1);
+    assert.match(result.err, /não atendeu em 5 segundos/);
+  });
+  assert.ok(time < 7000, `${time} ms`);
   // O pedido fica na pasta: quando o condutor volta, ele atende.
   process.kill(conductor, 'SIGCONT');
   assert.equal((await world.settled(id)).state, 'cancelled');

@@ -6,9 +6,8 @@ import { commit, ticket } from './tickets.ts';
 
 test('A1: run imprime o identificador em até 2 s e para na aprovação sem chamar o programa', async (t) => {
   const world = new AgentWorld(t).uncached();
-  const start = performance.now();
-  const id = world.run();
-  const seconds = (performance.now() - start) / 1000;
+  let id = '';
+  const seconds = await world.elapsed(() => (id = world.run())) / 1000;
   assert.ok(seconds <= 2, `demorou ${seconds} s`);
   assert.match(id, /^[a-z0-9]{6}$/);
   const status = await world.settled(id);

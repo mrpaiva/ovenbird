@@ -37,7 +37,7 @@ As outras paradas deste arquivo continuam valendo: skill que não pode ser ativa
 - Decisão fica em função pura (`flow.ts`, `state.ts`, `ticket.ts`). Processo, disco e relógio ficam em volta, na camada mais fina possível.
 - O estado de uma execução é sempre calculado de `events.jsonl`. Não grave o que dá para calcular.
 - Erro diz o que falta e onde, em português. Entrada não entendida é recusada, nunca ignorada em silêncio.
-- Corrija a classe, não o caso: ao achar um defeito, procure o mesmo erro nos lugares parecidos e corrija todos. Na fatia Ticket, partes do ticket sumiam sem erro por dois caminhos diferentes (defeitos 1 e 2 da [revisão](.specs/features/ticket/review.md)).
+- Corrija a classe, não o caso: ao achar um defeito, procure o mesmo erro nos lugares parecidos e corrija todos. Se ele puder voltar, crie um teste ou uma trava que o impeça: regra que depende de memória não basta. Na fatia Ticket, partes do ticket sumiam sem erro por dois caminhos diferentes (defeitos 1 e 2 da [revisão](.specs/features/ticket/review.md)).
 
 ## Testes
 
@@ -47,6 +47,7 @@ As outras paradas deste arquivo continuam valendo: skill que não pode ser ativa
 - Um teste precisa poder falhar. Parta de um estado diferente do esperado e, para "mais de N", teste exatamente N.
 - Limite que a spec fixa é conferido pelo número escrito no teste, não pela constante do código.
 - Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.
+- **Prazo do Ovenbird só se mede com `world.elapsed()`**, num mundo criado com `uncached()`. `tests/deadlines.test.ts` falha se um teste ler a hora de outro jeito; exceção entra na lista dele, com o motivo. O erro que motivou: com a compilação guardada do CI (PR #15), o programa abre em menos da metade do tempo, e um teste de prazo passaria mesmo com ele lento demais para a pessoa.
 - Não apague nem afrouxe um teste para a suíte passar.
 
 O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não deu para testar" na tabela de critérios da fatia, em `docs/`, até alguém ver.

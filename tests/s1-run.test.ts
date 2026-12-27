@@ -8,33 +8,29 @@ import { flow, script, until, World } from './world.ts';
 const single = (next: Record<string, string> = { done: 'delivered' }) => flow('a', { a: script('a', next) });
 
 /** O menor tempo de três: o que se mede é o programa, e não o resto que a máquina fazia na hora. */
-function fastest(action: () => void): number {
-  const times = [1, 2, 3].map(() => {
-    const start = performance.now();
-    action();
-    return performance.now() - start;
-  });
+async function fastest(world: World, action: () => void): Promise<number> {
+  const times = [await world.elapsed(action), await world.elapsed(action), await world.elapsed(action)];
   return Math.min(...times);
 }
 
-test('1: run imprime o identificador em até 2 s', (t) => {
+test('1: run imprime o identificador em até 2 s', async (t) => {
   const world = new World(t).uncached().write({ flow: single(), scripts: { a: `await sleep(60000);` } });
   let result = { code: null as number | null, out: '', err: '' };
-  const time = fastest(() => (result = world.cli('run', 'project.json', 'ticket.md')));
+  const time = await fastest(world, () => (result = world.cli('run', 'project.json', 'ticket.md')));
   assert.ok(time < 2000, `${time} ms`);
   assert.equal(result.code, 0);
   assert.match(result.out, /^[a-z0-9]{6}\n$/);
   assert.equal(world.status(result.out.trim()).state, 'running');
 });
 
-test('1: run também cabe em 2 s com uma pasta de 3 mil arquivos', (t) => {
+test('1: run também cabe em 2 s com uma pasta de 3 mil arquivos', async (t) => {
   const world = new World(t).uncached().write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
   for (let dir = 0; dir < 3; dir++) {
     fs.mkdirSync(world.path('flow', `d${dir}`));
     for (let file = 0; file < 1000; file++) fs.writeFileSync(world.path('flow', `d${dir}`, `f${file}`), 'x'.repeat(100));
   }
   let id = '';
-  const time = fastest(() => (id = world.run()));
+  const time = await fastest(world, () => (id = world.run()));
   assert.ok(time < 2000, `${time} ms`);
   assert.equal(fs.readdirSync(world.runPath(id, 'flow', 'd2')).length, 1000);
 });
