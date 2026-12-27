@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { readTicket } from '../src/ticket.ts';
 import { CHANGES, CHECK, deliverySteps, DeliveryWorld, promise, promised, TITLE } from './deliveries.ts';
 import { freight, proofSteps, ProofWorld } from './proofs.ts';
+import { NO_RULES } from './tickets.ts';
 
 const HIDDEN = [{ path: '/srv/loja', what: 'a pasta do repositório' }, { path: '/home/ana', what: 'a sua pasta pessoal' }];
 /** Os erros da seção, sem o número da linha, que é conferido à parte. */
@@ -12,6 +13,11 @@ const problems = (delivery: string): string[] => readTicket(freight({ delivery }
 test('D8: a seção inteira é lida, com as linhas que continuam um campo', () => {
   assert.deepEqual(readTicket(promised(), HIDDEN).promise, { title: TITLE, changes: CHANGES, check: CHECK });
   assert.deepEqual(readTicket(promised(), HIDDEN).promiseErrors, []);
+  assert.match(readTicket(freight({ delivery: promise({ check: 'veja:\n<details>\n<summary>passos</summary>\na' }) })).promiseErrors.join('\n'), /check abre um <details> e não o fecha/);
+  assert.match(readTicket(freight({ delivery: promise({ check: 'rode:\n\n    - ```sh\n      a\n    ```' }) })).promiseErrors.join('\n'), /check abre um bloco de código e não o fecha/);
+  assert.deepEqual(readTicket(freight({ delivery: promise({ title: 'Fecha o <details> do resumo' }) })).promiseErrors, []);
+  assert.deepEqual(readTicket(freight({ delivery: promise({ check: '1. rode\n   ```\n   npm start\n    ```\n2. veja' }) })).promiseErrors, []);
+  assert.match(readTicket(freight({ delivery: promise({ check: 'rode:\n\n    ```\n    npm start' }) })).promiseErrors.join('\n'), /check abre um bloco de código e não o fecha/);
   const code = promise({ check: 'rode:\n\n```\n# comentário\nnpm start\n```' });
   assert.equal(readTicket(freight({ delivery: code })).promise.check, 'rode:\n\n```\n# comentário\nnpm start\n```');
   assert.deepEqual(readTicket(freight({ delivery: code })).promiseErrors, []);
@@ -70,7 +76,7 @@ test('D8: num fluxo com deliver, check, run e a resposta que muda o ticket recus
 
 test('D8: num fluxo sem deliver, a seção é texto livre', async (t) => {
   const world = new ProofWorld(t, { steps: proofSteps() }, freight({ delivery: 'qualquer coisa\n- risk: x' }));
-  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
+  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, `${NO_RULES}válido\n`);
   const id = world.run();
   const status = await world.settled(id);
   assert.equal(status.ticket.delivery, undefined);

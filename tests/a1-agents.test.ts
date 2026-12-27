@@ -52,7 +52,7 @@ test('A3: o plano fica em data.plan e chega inteiro ao implementador', async (t)
   const id = await world.approved();
   await world.settled(id);
   const planned = world.events(id).find((event) => event.type === 'step_finished') as { data?: unknown };
-  assert.deepEqual(planned.data, { plan: { revision: 1, reason: 'porque sim', files: ['a.ts', 'b.ts'], steps: ['um', 'dois'], avoid: ['c.ts'], reuse: REUSE } });
+  assert.deepEqual(planned.data, { plan: { revision: 1, reason: 'porque sim', files: ['a.ts', 'b.ts'], steps: ['um', 'dois'], avoid: ['c.ts'], reuse: REUSE, rules: [] } });
   const { prompt } = world.calls(id, 'implementer')[0]!;
   assert.match(prompt, /Revisão 1: porque sim\n\nArquivos:\n- a\.ts\n- b\.ts\n\nPassos:\n1\. um\n2\. dois\n\nNão mexer:\n- c\.ts\n\nJá existe pronto:\n- no projeto: corDoMenu em src\/menu\.ts\n- na linguagem: Intl\n- nas dependências: nenhuma serve\n```/);
 });
@@ -62,6 +62,7 @@ for (const [name, plan] of [
   ['files', '{ files: [], steps: ["x"], avoid: [] }'], ['steps', '{ files: ["x"], steps: "x", avoid: [] }'], ['files', 'undefined'],
   ['reuse', '{ files: ["x"], steps: ["x"], avoid: [] }'], ['reuse', '{ files: ["x"], steps: ["x"], avoid: [], reuse: { project: "a", platform: "b" } }'],
   ['reuse', '{ files: ["x"], steps: ["x"], avoid: [], reuse: { project: "a", platform: " ", dependencies: "c" } }'],
+  ['rules', `{ files: ["x"], steps: ["x"], avoid: [], reuse: ${JSON.stringify(REUSE)}, rules: ["use tabs"] }`],
 ] as const) {
   test(`A3: plano sem ${name} (${plan}) é invalid_verdict, e o implementador não roda`, async (t) => {
     const world = new AgentWorld(t, { script: { planner: [`answer('planned', { plan: ${plan} });`] } });

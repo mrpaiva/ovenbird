@@ -446,6 +446,8 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 | Situação | O que acontece | Resposta |
 |---|---|---|
 | Sem login, modelo inexistente, pouco disco ou isolamento quebrado | descoberto antes do primeiro passo pago | erro com o que falta |
+| O repositório tem regras escritas | a pessoa vê quais arquivos as trazem antes de aprovar; todo papel as recebe, e o plano diz quais valem. Uma regra que o revisor vê de fora volta uma vez ao planejador, e depois só aparece na entrega | linha no `status`, ou `defect` |
+| Uma regra do repositório contradiz o que o ticket pede | pergunta à pessoa, com a regra e o arquivo | `rule_conflict` |
 | Modelo forte encontra dúvida de produto | pergunta à pessoa, com o motivo e o que já tentou; o que é pequeno e reversível, decide e registra | `product_question` |
 | Executor trava ou termina sem alterar nada | volta ao modelo forte, que revisa o plano; conta como tentativa | `blocked` ou `no_change` |
 | Prova falha | o forte recebe a falha e o que foi mudado, e revisa o plano | nova tentativa do barato |
@@ -557,7 +559,8 @@ Duas falhas são iguais quando os mesmos casos falham pelo mesmo motivo observad
 | Prova passou | o Ovenbird cria no repositório da pessoa uma branch nova, com um commit que é exatamente o que foi provado; nunca move nem junta outra | `delivered` |
 | A base mudou enquanto a fábrica trabalhava | num fluxo com `base_changed`, a mudança vai para a base nova e a prova roda de novo, até duas vezes; na terceira, ou em conflito, pergunta. Nos outros, só avisa | `base_changed` ou `conflict` |
 | A pessoa quer um PR | `ovenbird publish` envia só aquela branch, para o repositório que ela escreveu, e abre o PR com o texto. Nenhum passo do fluxo fala com a rede | link do PR |
-| Texto da entrega | diz, no começo e sem jargão, o que mudou para quem usa, como conferir à mão e o que ficou sem prova | `entrega.md`, na pasta da execução, e o corpo do PR; o commit leva o resumo |
+| Texto da entrega | diz, no começo e sem jargão, o que mudou para quem usa, como conferir à mão e o que ficou sem prova | `entrega.md`, na pasta da execução, para a pessoa; `pr.md`, ao lado, mais curto, no idioma e no modelo de PR do repositório, para quem vai revisar; o commit leva o resumo |
+| O repositório tem um costume de branch, de commit ou de PR | a entrega segue o costume, e a pessoa vê como ela vai sair antes de aprovar | mostrado no `check` e na aprovação |
 | Mudança toca em dados, atualização automática, login, permissão ou no que roda sozinho | sempre exige merge humano, mesmo que o projeto um dia tenha merge automático | marcada na entrega |
 
 A pessoa avalia a entrega com o `review` da fatia [Avaliação](#avaliação).

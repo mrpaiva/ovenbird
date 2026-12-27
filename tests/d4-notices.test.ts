@@ -139,7 +139,7 @@ test('D6, D15: procurar conflito não roda programa nenhum, e segue os atributos
 const why = (file: string, erases = false): string[] => readAttention([{ file, erases }]).map((mark) => mark.why);
 for (const [reason, yes, no] of [
   ['dados', ['db/Migrations/7.cs', 'migration/a.js', 'x/y.SQL'], ['src/migrations.ts', 'src/sql.ts']],
-  ['login ou permissão', ['src/AuthToken.cs', 'src/OAuth2.ts', 'lib/user_session.py', 'telas/Permissões.tsx', 'src/loginForm.js', 'a/senhas/b.txt'], ['src/author.ts', 'src/tokenizer.ts', 'src/authentic.ts']],
+  ['login ou permissão', ['src/AuthToken.cs', 'src/OAuth2.ts', 'telas/Permissões.tsx', 'src/loginForm.js', 'a/senhas/b.txt'], ['src/author.ts', 'src/tokenizer.ts', 'src/authentic.ts', 'lib/user_session.py', 'src/tokens.css']],
   ['atualização automática', ['src/updater.ts', 'src/AutoUpdate.ts', 'electron-builder.yml', 'src/autoUpdater/index.ts'], ['src/update.ts', 'docs/electron-builder/a.md']],
   ['roda sozinho no CI ou na máquina de quem baixa', ['.github/workflows/ci.yml', 'pacote/.husky/pre-commit', '.vscode/tasks.json', '.claude/settings.json', '.gitlab-ci.yml', 'ci/azure-pipelines-prod.yml'], ['github/a.yml', 'docs/gitlab-ci.md']],
 ] as const) {
@@ -160,7 +160,7 @@ test('D16: só a linha nova conta, também num arquivo que o projeto marca como 
     'soma.py': '++ truncate table x\n', 'igual.txt': null,
   });
   const copy = { ...repo.store, dir: repo.dir, base: repo.base } as Copy;
-  const found = readChanges(copy, repo.git('rev-parse', `${repo.change}^{tree}`), ERASES_POSIX, ERASES_LINE);
+  const found = readChanges(copy, repo.git('rev-parse', `${repo.change}^{tree}`), { posix: ERASES_POSIX, line: ERASES_LINE, unsure: () => false, signs: () => false });
   assert.deepEqual(found.filter(({ erases }) => erases).map(({ file }) => file).sort(), ['muda.cs', 'novo açúcar.js', 'soma.py']);
   assert.equal(found.length, 8);
 });

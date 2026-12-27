@@ -18,6 +18,8 @@ git -C "$dir/repo" config user.name teste
 git -C "$dir/repo" config user.email teste@example.com
 git -C "$dir/repo" add .
 git -C "$dir/repo" -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m 'exemplo'
+# O costume do repositório: é por estes nomes que a branch da entrega começa por fix/.
+for name in cart coupons search; do git -C "$dir/repo" branch "feature/$name"; done
 
 ovenbird check "$dir/project.json" "$dir/ticket.md"
 printf 'O teste vai chamar o Claude, até cerca de US$ 2. Enter para continuar, Ctrl+C para desistir: '
@@ -43,8 +45,8 @@ frete() {
     --unshare-all --die-with-parent --clearenv --chdir /tmp \
     /tmp/node --input-type=module -e "import { frete } from '/tmp/repo/src/frete.js'; console.log(frete(100))"
 }
-branch=$(git -C "$dir/repo" for-each-ref --format='%(refname:short)' refs/heads/ovenbird/)
-[ -n "$branch" ] || { echo 'PAROU: a entrega não criou a branch'; exit 1; }
+branch=$(git -C "$dir/repo" for-each-ref --format='%(refname:short)' "refs/heads/fix/*-$id")
+[ -n "$branch" ] || { echo 'PAROU: a entrega não criou uma branch fix/'; exit 1; }
 git -C "$dir/repo" -c core.hooksPath=/dev/null worktree add -q --detach "$dir/antes" main
 git -C "$dir/repo" -c core.hooksPath=/dev/null worktree add -q --detach "$dir/depois" "$branch"
 before=$(frete "$dir/antes")
@@ -52,4 +54,5 @@ after=$(frete "$dir/depois")
 echo "frete(100) na main: $before; na branch $branch: $after"
 [ "$before" = 15 ] && [ "$after" = 0 ] || { echo 'PAROU: a mudança não corrige o defeito'; exit 1; }
 echo "O texto da entrega: $HOME/.local/state/ovenbird/runs/$id/entrega.md"
+echo "O texto do PR: $HOME/.local/state/ovenbird/runs/$id/pr.md"
 echo 'TUDO CERTO'

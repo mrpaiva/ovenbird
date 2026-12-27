@@ -9,7 +9,7 @@ import { assertState, review } from './proofs.ts';
 const EXAMPLES = path.join(import.meta.dirname, '..', 'examples');
 const program = (call: string): string => `import fs from 'node:fs';\nimport { frete } from '../src/frete.js';\nfs.writeFileSync('/out/observed', String(${call}));\n`;
 
-test('D22: o exemplo vai de run a delivered, e a branch faz passar o caso que falhava na main', async (t) => {
+test('D22, R26: o exemplo vai de run a delivered, e a branch faz passar o caso que falhava na main', async (t) => {
   const world = new DeliveryWorld(t, {
     script: {
       tester: [`prove(${JSON.stringify({ 'case-1': [program('frete(100)'), '0'], 'case-2': [program('frete(99.99)'), '15'] })});`],
@@ -23,17 +23,29 @@ test('D22: o exemplo vai de run a delivered, e a branch faz passar o caso que fa
   world.git('config', 'user.email', 'ana@example.com');
   world.git('add', '.');
   world.git('commit', '-q', '-m', 'exemplo');
+  for (const name of ['cart', 'coupons', 'search']) world.git('branch', `feature/${name}`);
   const { id, status } = await world.through();
   assertState(status, 'delivered');
-  const [branch] = world.branches();
-  assert.equal(branch, `ovenbird/${id}-frete-gratis-a-partir-de-r-100`);
+  const { branch } = status.delivery;
+  assert.equal(branch, `fix/free-shipping-from-r-100-${id}`);
   // O comando que o próprio ticket manda conferir à mão, nas duas branches.
-  const command = /`node -e "(.*)"` imprime `0 15`/.exec(fs.readFileSync(world.path('ticket.md'), 'utf8'))![1]!;
-  const seen = ['main', branch!].map((name) => {
+  const command = /`node -e "(.*)"` prints `0 15`/.exec(fs.readFileSync(world.path('ticket.md'), 'utf8'))![1]!;
+  const seen = ['main', branch].map((name) => {
     world.git('checkout', '-q', name);
     return execFileSync(process.execPath, ['-e', command], { cwd: world.path('repo'), encoding: 'utf8' });
   });
   assert.deepEqual(seen, ['15 15\n', '0 15\n']);
+
+  // As formas do repositório: a lista de regras, o commit e o PR na língua do ticket, no modelo dele.
+  assert.match(world.cli('check', 'project.json', 'ticket.md').out, /^regras do repositório: AGENTS\.md, \.github\/pull_request_template\.md$/m);
+  const promised = /^- changes: (.*)$/m.exec(fs.readFileSync(world.path('ticket.md'), 'utf8'))![1]!;
+  const message = world.git('log', '-1', '--format=%B', branch);
+  assert.ok(message.startsWith(`Free shipping from R$ 100\n\n${promised}\n\nHow to check:\n`), message);
+  assert.ok(message.trimEnd().endsWith(`\nOvenbird-Run: ${id}`));
+  const pull = fs.readFileSync(world.runPath(id, 'pr.md'), 'utf8');
+  assert.ok(pull.startsWith(`## Summary\n\n<!-- What does this PR change and why? -->\n\n${promised}\n\n## Testing\n\n<!-- How did you verify this works? -->\n\nin the project folder`), pull);
+  assert.ok(pull.includes('\n\n**Not proven**\n\nNothing: ') && pull.includes('\n\n## Checklist\n\n- [ ] Self-reviewed the diff\n'), pull);
+  assert.ok(world.lines(id).includes('para você completar em pr.md: 1 caixa'));
 });
 
 test('D22: o fluxo do exemplo é o da Prova, com as diferenças que a spec diz', () => {

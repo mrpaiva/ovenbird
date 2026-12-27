@@ -1,4 +1,5 @@
 import { mentions, oneLine } from './errors.ts';
+import { scan } from './template.ts';
 
 export type Criterion = { id: string; text: string };
 export type Case = {
@@ -15,7 +16,10 @@ export type DefinedName = { name: string; text: string };
 export type Ticket = { kind: string; criteria: Criterion[]; cases: Case[]; names: DefinedName[] };
 
 /** O que a pessoa promete a quem vai ler a entrega. Só é lido num fluxo que entrega numa branch. */
-export type Promised = { title: string; changes: string; check: string };
+export type Promised = { title: string; changes: string; check: string;
+  /** O nome da branch, quando a pessoa o escolhe. A execução vai no fim dele. */
+  branch?: string;
+};
 /** Uma pasta da máquina que não pode aparecer num texto que vai ser publicado, e como dizer qual é. */
 export type Hidden = { path: string; what: string };
 
@@ -339,14 +343,14 @@ function readNames(lines: Line[], errors: string[]): DefinedName[] {
 }
 
 /** Quantas letras cabem em cada campo da entrega. */
-const PROMISE_LIMITS = { title: 100, changes: 1000, check: 2000 } as const;
+const PROMISE_LIMITS = { title: 100, changes: 1000, check: 2000, branch: 100 } as const;
 type PromiseField = keyof typeof PROMISE_LIMITS;
 const PROMISE = '## Delivery';
 
 function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[]): Promised {
   const starts = lines.flatMap(({ heading }, i) => (heading?.level === 2 && heading.text.toLowerCase() === 'delivery' ? [i] : []));
   const names = Object.keys(PROMISE_LIMITS) as PromiseField[];
-  if (starts.length === 0) errors.push(`falta a seção ${PROMISE}, com ${names.map((name) => `"- ${name}: ..."`).join(', ')}: é o que vai na branch e no PR`);
+  if (starts.length === 0) errors.push(`falta a seção ${PROMISE}, com ${names.filter((name) => name !== 'branch').map((name) => `"- ${name}: ..."`).join(', ')}: é o que vai na branch e no PR`);
   if (starts[1] !== undefined) errors.push(`linha ${lines[starts[1]]!.number}: a seção ${PROMISE} aparece duas vezes`);
   const fields = new Map<PromiseField, RawField>();
   let field: RawField | undefined;
@@ -385,18 +389,28 @@ function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[])
     errors.push(...promiseProblems(name, text, hidden).map((problem) => `linha ${given.number}: ${PROMISE}: ${problem}`));
     return text;
   };
-  return { title: value('title'), changes: value('changes'), check: value('check') };
+  const branch = fields.has('branch') ? { branch: value('branch') } : {};
+  return { title: value('title'), changes: value('changes'), check: value('check'), ...branch };
+}
+
+/** Um nome que o git aceita e que não precisa de aspas em nenhum comando. */
+function isBranch(text: string): boolean {
+  if (!/^[A-Za-z0-9._/-]+$/.test(text) || text.length > PROMISE_LIMITS.branch || text === 'HEAD') return false;
+  return !/^(-|refs\/|\/)|\/$|\.$|\/\/|\.\.|(^|\/)\.|\.lock(\/|$)/.test(text);
 }
 
 function promiseProblems(name: PromiseField, text: string, hidden: readonly Hidden[]): string[] {
   if (text === '') return [`o campo ${name} está vazio`];
+  if (name === 'branch') return isBranch(text) ? [] : [`branch só aceita até 100 letras sem acento, números, ponto, traço, sublinhado e barra, sem começar por traço nem por refs/, num nome que o git aceite: ${oneLine(text)}`];
   const problems: string[] = [];
   const limit = PROMISE_LIMITS[name];
   if (name === 'title' && text.includes('\n')) problems.push('title precisa caber numa linha');
   if ([...text].length > limit) problems.push(`${name} passa de ${limit} letras`);
   const vague = name === 'title' ? undefined : findVague(text);
   if (vague !== undefined) problems.push(`${name} diz "${vague}", que não dá para observar; diga o que aparece`);
+  const { open } = scan(text);
   if (text.lastIndexOf('<!--') > text.lastIndexOf('-->')) problems.push(`${name} abre um comentário com "<!--" e não o fecha, e no GitHub ele esconderia o resto do texto`);
+  else if (name !== 'title' && open !== undefined) problems.push(`${name} abre ${open} e não o fecha, e no GitHub ele esconderia o resto do texto`);
   for (const { path, what } of hidden) {
     if (mentions(text, path)) problems.push(`${name} traz ${what}, e este texto pode ser publicado; use um caminho a partir do projeto: ${path}`);
   }

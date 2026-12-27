@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -481,15 +482,37 @@ export function discard(dir: string): void {
   }
 }
 
-/** Os arquivos que a mudança cria, altera ou apaga. `erases` diz se alguma linha nova casa com `line`; `posix` é a mesma procura, para o git. */
-export function readChanges(copy: Copy, tree: string, posix: string, line: RegExp): { file: string; erases: boolean }[] {
+/** O que procurar em cada arquivo mudado. `posix` é a mesma procura de `line`, para o git; `unsure`, de que arquivos ler o conteúdo inteiro. */
+export type Search = { posix: string; line: RegExp; unsure: (file: string) => boolean; signs: (text: string) => boolean };
+const MAX_READ = 1_000_000;
+
+/**
+ * Os arquivos que a mudança cria, altera ou apaga. `erases` diz se alguma linha nova casa com `line`; `access`, se o caminho
+ * ou o conteúdo, antes ou depois, tem um dos sinais. O que não dá para ler conta como se tivesse.
+ */
+export function readChanges(copy: Copy, tree: string, { posix, line, unsure, signs }: Search): { file: string; erases: boolean; state?: 'new' | 'deleted'; access?: true }[] {
   // Um `.gitattributes` da mudança poderia dizer que um arquivo é binário, para ninguém olhar dentro dele.
   const listed = new Set(gitList([...DIFF, '--raw', '--no-abbrev', '--no-renames', '--text', '-z', `-G${posix}`, copy.base, tree], { copy }));
+  const hasSign = (entry: string): boolean => {
+    const [mode, id] = entry.split(' ') as [string, string];
+    if (/^0+$/.test(id)) return false;
+    if (mode === '160000' || Number(git(['cat-file', '-s', id], { copy })) > MAX_READ) return true;
+    const content = git.raw(['cat-file', 'blob', id], { copy });
+    return !isText(content) || signs(content.toString('utf8'));
+  };
   return listEntries(copy, copy.base, tree).map(({ file, before, now }) => {
     const [old, id] = [before, now].map((entry) => entry.split(' ')[1]!);
     const isSuspect = listed.has(file) && !/^0+$/.test(id!) && !now.startsWith('160000');
-    return { file: toText(file), erases: isSuspect && newLines(copy, old!, id!).some((text) => line.test(text)) };
+    const state = /^0+$/.test(old!) ? { state: 'new' as const } : /^0+$/.test(id!) ? { state: 'deleted' as const } : {};
+    const name = toText(file);
+    const access = unsure(name) && (signs(name) || hasSign(before) || hasSign(now)) ? { access: true as const } : {};
+    return { file: name, erases: isSuspect && newLines(copy, old!, id!).some((text) => line.test(text)), ...state, ...access };
   });
+}
+
+/** Sem byte nulo e em UTF-8. */
+export function isText(content: Buffer): boolean {
+  return !content.includes(0) && isUtf8(content);
 }
 
 /**
@@ -615,9 +638,15 @@ export function lockedPaths(copy: Copy): string[] {
 /** Opções que anulam o gosto da pessoa, para o arquivo servir em qualquer lugar. */
 const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/'];
 
-/** A mudança em texto, para um agente ler, ou `undefined` se ela passa de `limit` bytes. */
-export function readDiff(copy: Copy, tree: string, limit: number): string | undefined {
-  const text = git([...DIFF, '-U3', copy.base, tree], { copy });
+/** Os nomes dos arquivos que a mudança cria, altera ou apaga. */
+export function changedNames(copy: Copy, tree: string): string[] {
+  return changedFiles(copy, copy.base, tree).map(toText);
+}
+
+/** A mudança em texto, para um agente ler, ou `undefined` se ela passa de `limit` bytes. Com `files`, só a deles, e aí sempre em texto: um `.gitattributes` pode mandar o git só dizer que o arquivo mudou. */
+export function readDiff(copy: Copy, tree: string, limit: number, files?: readonly string[]): string | undefined {
+  const all = git([...DIFF, '-U3', ...(files === undefined ? [] : ['--text']), copy.base, tree, ...(files === undefined ? [] : ['--', ...files])], { copy, env: { GIT_LITERAL_PATHSPECS: '1' } });
+  const text = files === undefined ? all : all.replaceAll('\0', '\uFFFD');
   return Buffer.byteLength(text) > limit ? undefined : text;
 }
 

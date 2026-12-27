@@ -4,6 +4,7 @@ import { code, commitMessage, countOpen, deliveryText, type Facts, openItems, op
 import type { Flow } from '../src/flow.ts';
 import type { ProofInfo, ReviewerInfo, ShownCheck } from '../src/proof-report.ts';
 import type { Delivery, RunState } from '../src/state.ts';
+import { sha256 } from '../src/versions.ts';
 import { finished } from './agents.ts';
 import { BRANCH, CHANGES, CHECK, deliverySteps, DeliveryWorld, promise, promised, TITLE } from './deliveries.ts';
 import { assertState, done, FIXED, proof, read, review, sees } from './proofs.ts';
@@ -210,7 +211,8 @@ test('D10, D12, D14: uma entrega de ponta a ponta, com o texto, o commit, o stat
   ]);
   const commit = world.git('rev-parse', BRANCH(id)).trim();
   assert.deepEqual(status.delivery, {
-    branch: BRANCH(id), commit, base: world.base(id), from: 'refs/heads/main', attention: [], exists: true, text: world.runPath(id, 'entrega.md'), unproven: { items: 0, exit_only: 1, checks: 1 },
+    branch: BRANCH(id), commit, base: world.base(id), from: 'refs/heads/main', attention: [], exists: true, text: world.runPath(id, 'entrega.md'),
+    pull_text: sha256(read(world.runPath(id, 'pr.md'))), pull_path: world.runPath(id, 'pr.md'), unproven: { items: 0, exit_only: 1, checks: 1 },
   });
   assert.deepEqual(JSON.parse(world.cli('status', '--json').out)[0].delivery.branch, BRANCH(id));
   assert.equal(world.notices().at(-1)!.at(-1), `terminou (delivered): ${BRANCH(id)}`);

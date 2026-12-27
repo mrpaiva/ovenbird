@@ -36,7 +36,7 @@ A loja anuncia frete grátis a partir de R$ 100, mas quem compra exatamente isso
 
 ## Delivery
 
-- title: Frete grátis a partir de R$ 100
-- changes: Quem compra exatamente R$ 100 deixa de pagar os R$ 15 de frete. Abaixo disso nada muda.
-- check: em `src/frete.js`, veja que `frete(100)` devolve `0` e que `frete(99.99)` continua devolvendo `15`:
-  `node -e "import('./src/frete.js').then(({ frete }) => console.log(frete(100), frete(99.99)))"` imprime `0 15`.
+- title: Free shipping from R$ 100
+- changes: An order of exactly R$ 100 no longer pays the R$ 15 of shipping. Nothing changes for smaller orders.
+- check: in the project folder, see that `frete(100)` returns `0` and `frete(99.99)` still returns `15`:
+  `node -e "import('./src/frete.js').then(({ frete }) => console.log(frete(100), frete(99.99)))"` prints `0 15`.

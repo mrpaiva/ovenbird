@@ -1,6 +1,8 @@
 import type { Worker } from './claude.ts';
 import { APPROVED } from './flow.ts';
+import { type Language, LANGUAGE_NAMES, MAX_RULES } from './habits.ts';
 import type { Instructions } from './roles.ts';
+import type { PlanRule } from './rules.ts';
 import type { Answer, Decision, Halt, Plan, Result } from './state.ts';
 
 export type Briefing = {
@@ -16,6 +18,16 @@ export type Briefing = {
   found?: Record<string, string>;
   /** Padrões que o agente não pode mudar. */
   protects?: string[];
+  /** Os arquivos de regra do commit de partida. */
+  rules: string[];
+  /** Num fluxo que abre um PR: a língua do que vai para ele. */
+  language?: Language;
+  /** Para o planejador: o título, a branch, o commit e o PR, como vão sair. */
+  delivery?: string;
+  /** Para o revisor: as regras que o plano traz. */
+  planRules?: PlanRule[];
+  /** O que a própria mudança fez nos arquivos de regra. `cut`: não coube, e vieram só os nomes. */
+  ruleDiff?: { text: string; cut: boolean };
   /** O que os agentes já decidiram por conta própria. */
   decisions?: Decision[];
   /** O programa e o esperado de cada caso. */
@@ -45,14 +57,19 @@ export function writeContinue({ goOn, refused }: Instructions, rejected: string 
  * primeiro, e o que outra pessoa ou outro programa escreveu vem marcado como dado.
  */
 export function writePrompt(instructions: Instructions, briefing: Briefing): string {
-  const { worker, lost, rejected, ticket, found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '', programs = '' } = briefing;
+  const { worker, lost, rejected, ticket, rules, planRules = [], ruleDiff, language, delivery = '', found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '', programs = '' } = briefing;
   return [
     instructions.role,
     instructions.everyone,
     lost && instructions.lost,
     lost && rejected !== undefined && `${instructions.refused}\n\n${asData(rejected)}`,
     section('Arquivos protegidos', protects.map((pattern) => `- \`${pattern}\``).join('\n')),
+    section('Regras do repositório', describeRules(rules)),
+    ruleDiff !== undefined && section('Regras que a mudança altera', `A mudança altera estas regras. Vale o texto de antes, que está nas linhas com -${ruleDiff.cut ? '. A diferença é grande demais, e aqui vão só os nomes' : ''}\n\n${asData(ruleDiff.text)}`),
+    data('Regras do plano', describePlanRules(planRules)),
     data('Ticket aprovado', ticket),
+    data('Como a entrega vai sair', delivery),
+    language !== undefined && section('Língua do PR', `Escreva em ${LANGUAGE_NAMES[language]} o que vai para o PR: o motivo de uma regra não seguida, o texto de um defeito e o porquê de um caso que não pode ser testado. O resto da resposta, como uma pergunta à pessoa, é em português.`),
     data('Onde estão os nomes citados nos casos', Object.entries(found).map(([name, where]) => `- \`${name}\`: ${where}`).join('\n')),
     data('Respostas da pessoa, da mais antiga para a mais nova', answers.filter(({ verdict, text }) => verdict !== APPROVED || text !== '').map(describeAnswer).join('\n')),
     data('Decisões que os agentes já tomaram', decisions.map(({ step, text }) => `- em ${step}: ${text}`).join('\n')),
@@ -68,6 +85,12 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
       ? section('O que já mudou na pasta de trabalho', `${instructions.bigDiff}\n\n${asData(diff.text)}`)
       : data('O que já mudou na pasta de trabalho', diff.text)),
   ].filter((part) => part !== '' && part !== false).join('\n\n') + '\n';
+}
+
+function describeRules(files: readonly string[]): string {
+  if (files.length === 0) return 'nenhum arquivo de regras; siga o costume do código em volta';
+  const left = files.length - MAX_RULES;
+  return `${asData(files.slice(0, MAX_RULES).map((file) => `- ${file}`).join('\n'))}${left <= 0 ? '' : `\n\nHá mais ${left}, com os mesmos nomes ou nas mesmas pastas.`}`;
 }
 
 /** O resultado de um passo e o que a pessoa respondeu desde então, cada um na sua cerca: um não pode se passar pelo outro. */
@@ -92,14 +115,19 @@ function describeAnswer({ step, verdict, text }: Answer): string {
   return `- em ${step}: ${verdict}${text === '' ? '' : `, com o texto: ${text}`}`;
 }
 
-function describePlan({ revision, reason, files, steps, avoid, reuse }: Plan): string {
+function describePlan({ revision, reason, files, steps, avoid, reuse, rules = [] }: Plan): string {
   return [
     `Revisão ${revision}${reason === '' ? '' : `: ${reason}`}`,
     `Arquivos:\n${files.map((file) => `- ${file}`).join('\n')}`,
     `Passos:\n${steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}`,
     avoid.length === 0 ? '' : `Não mexer:\n${avoid.map((item) => `- ${item}`).join('\n')}`,
+    rules.length === 0 ? '' : `Regras do repositório que valem aqui:\n${describePlanRules(rules)}`,
     `Já existe pronto:\n- no projeto: ${reuse.project}\n- na linguagem: ${reuse.platform}\n- nas dependências: ${reuse.dependencies}`,
   ].filter((part) => part !== '').join('\n\n');
+}
+
+function describePlanRules(rules: readonly PlanRule[]): string {
+  return rules.map(({ text, at, broken }) => `- ${text} (${at})${broken === '' ? '' : `: não será seguida: ${broken}`}`).join('\n');
 }
 
 /** Marca um texto como dado. A cerca é maior que qualquer uma de dentro, para o texto não terminar antes da hora. */

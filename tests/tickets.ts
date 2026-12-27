@@ -30,6 +30,9 @@ const FIELDS = {
   criterion: '1', level: 'command', action: 'rodar `npm run theme -- dark`', expected: 'a saída contém `button: #0af`', uses: 'none',
 };
 
+/** O que o `check` diz de um repositório sem nenhum arquivo de regras, num fluxo com agente. */
+export const NO_RULES = 'regras do repositório: nenhum arquivo de regras; vale o costume do código\n';
+
 /** Um caso no formato do ticket. Campo com `undefined` some do texto. */
 export function caseText(id: string, fields: Record<string, string | undefined> = {}): string {
   const lines = Object.entries({ ...FIELDS, ...fields }).filter(([, value]) => value !== undefined);

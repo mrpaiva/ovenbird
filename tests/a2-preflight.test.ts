@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { freeSpaceProblem } from '../src/preflight.ts';
 import { agent, agentSteps, AgentWorld, flag, RUNTIME } from './agents.ts';
+import { NO_RULES } from './tickets.ts';
 import { flow, script, World } from './world.ts';
 
 function refused(world: World): string {
@@ -39,7 +40,7 @@ test('A7: reviewer desligado sem o destino de skipped é recusado; com ele, serv
   const world = new AgentWorld(t, { steps: agentSteps({ prove: agent('reviewer', { passed: 'delivered' }) }), project: { review: false } });
   assert.match(refused(world), /^passo prove: falta o destino de skipped em next/);
   const good = new AgentWorld(t, { steps: agentSteps({ prove: agent('reviewer', { skipped: 'delivered', defect: 'plan' }) }), project: { review: false } });
-  assert.equal(good.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
+  assert.equal(good.cli('check', 'project.json', 'ticket.md').out, `${NO_RULES}válido\n`);
 });
 
 test('A7: check de um fluxo sozinho continua conferindo só o formato', (t) => {
@@ -95,14 +96,14 @@ for (const [name, spoil, reason] of [
 test('A9: a versão mínima do claude, 2.1.354, já basta', (t) => {
   const world = new AgentWorld(t);
   world.claude({ version: '2.1.354' });
-  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
+  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, `${NO_RULES}válido\n`);
 });
 
 test('A9: login aponta outra pasta, e o comando de entrar fala dela', (t) => {
   const world = new AgentWorld(t, { runtime: { ...RUNTIME, login: 'outra' } });
   assert.match(refused(world), /^não há login do plano em (\S+\/outra); entre com: CLAUDE_CONFIG_DIR=\1 claude auth login\n$/);
   fs.renameSync(world.path('.claude'), world.path('outra'));
-  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
+  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, `${NO_RULES}válido\n`);
 });
 
 test('A9: exatamente 2 GiB livres bastam; um byte a menos, não', () => {

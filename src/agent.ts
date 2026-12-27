@@ -7,21 +7,25 @@ import {
 import { serveCommands } from './commands.ts';
 import { oneLine } from './errors.ts';
 import { type Finding, findingProblem, judgeAgain, judgeFinding, judgeReview, type ReviewResult } from './findings.ts';
-import { type AgentStep, type Flow, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
+import { type AgentStep, deliverStep, type Flow, isProve, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
+import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
+import { describeShape } from './habits-report.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
 import { type CaseProgram, type Proof, PROOF_DIR, proofProblems, REVIEW_DIR } from './proof.ts';
 import { type Briefing, writeContinue, writePrompt } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
+import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
-import { type Action, FORBIDDEN_NOTES, type RunState } from './state.ts';
+import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft } from './state.ts';
 import type { RunDir } from './store.ts';
-import type { Ticket } from './ticket.ts';
+import { readTicket, type Ticket } from './ticket.ts';
 import {
-  baseTree, BrokenCopy, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, lockedPaths, onCopy, openStore, readDiff, snapshot, treeOf, undoProtected,
+  baseTree, BrokenCopy, changedNames, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, lockedPaths, onCopy, openStore, readDiff, saveTree, snapshot, treeOf, undoProtected,
 } from './worktree.ts';
 
 export type AgentWork = {
@@ -118,7 +122,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
     lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers,
     ...(rejected === undefined ? {} : { rejected }),
-    ...onCopy(() => brief(work, state, worker, action.step, tree)),
+    ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree) })),
   });
   const { seq } = journal.append({
     type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
@@ -202,6 +206,15 @@ function takeTree(copy: Copy): string {
   return snapshot(copy);
 }
 
+/** O jeito do repositório, que é igual para todos os papéis. Só quem planeja lê a forma da entrega: é ele que diz que regra ela não segue. */
+function briefRepository({ run, flow, project, ticket: text, approved }: AgentWork, state: RunState, worker: Worker): Pick<Briefing, 'rules' | 'language' | 'delivery'> {
+  const habits = readHabits(project.repository, state.base!);
+  if (deliverStep(flow) === undefined) return { rules: habits.rules };
+  const { promise } = readTicket(text);
+  const planned = { run: run.id, kind: approved.kind, promise, ...(state.prefixes === undefined ? {} : { prefixes: state.prefixes }) };
+  return { rules: habits.rules, language: deliveryLanguage(promise, habits.commits), ...(worker === 'planner' ? { delivery: describeShape(habits, planned) } : {}) };
+}
+
 /** O que cada papel recebe além do ticket e das respostas da pessoa. O que falta aqui é o que ele não pode saber. */
 function brief(work: AgentWork, state: RunState, worker: Worker, step: string, tree: string | undefined): Partial<Briefing> {
   const { run, project, copy, approved, flow } = work;
@@ -214,12 +227,14 @@ function brief(work: AgentWork, state: RunState, worker: Worker, step: string, t
       ...(proof === undefined ? {} : { oldProof: describeOldProof(run, approved, proof) }),
     };
   }
-  if (worker === 'reviewer') return { diff: describeDiff(copy!, tree!), proof: describeProof(proof!.proof), results: describeResults(proof!) };
+  const ruleDiff = tree === baseTree(copy!) ? undefined : diffRules(copy!, tree!, readTree(project.repository, state.base!));
+  const changedRules = ruleDiff === undefined ? {} : { ruleDiff: { text: ruleDiff.text, cut: ruleDiff.cut } };
+  if (worker === 'reviewer') return { ...changedRules, planRules: plan?.rules ?? [], diff: describeDiff(copy!, tree!), proof: describeProof(proof!.proof), results: describeResults(proof!) };
   // O que a prova mostrou no código antigo, quem planeja não precisa resolver.
   const review = lastWork !== undefined && isReview(flow, lastWork.result.step) ? (lastWork.result.data as { review?: ReviewResult }).review : undefined;
   const useful = lastWork !== undefined && lastWork.result.step !== proveStep(flow, 'old') ? lastWork : undefined;
   return {
-    found: approved.found, protects: project.protected ?? [], decisions,
+    found: approved.found, protects: project.protected ?? [], decisions, ...changedRules,
     ...(plan === undefined ? {} : { plan }),
     ...(useful === undefined ? {} : { lastWork: useful }),
     ...(proof === undefined ? {} : { proof: describeProof(proof.proof) }),
@@ -261,8 +276,9 @@ async function recheck(work: AgentWork, state: RunState, { step, visit, interrup
   }
   const { verdict, ...rest } = judgeReview(findings);
   if (verdict === 'clean') return 'fixed';
-  const { notes = [], guards = [] } = (state.results.get(step)?.data as { review?: ReviewResult } | undefined)?.review ?? {};
-  const review: ReviewResult = { findings, notes, guards, evidence: path.relative(run.dir, run.evidence(seq)) };
+  // O que só um modelo pode dizer continua sendo o da última revisão.
+  const { notes = [], guards = [], rules, unread, returned } = (state.results.get(step)?.data as { review?: ReviewResult } | undefined)?.review ?? {};
+  const review: ReviewResult = { ...(rules === undefined ? {} : { rules }), ...(unread === undefined ? {} : { unread }), ...(returned === undefined ? {} : { returned }), findings, notes, guards, evidence: path.relative(run.dir, run.evidence(seq)) };
   journal.append({ type: 'step_finished', step, verdict, ...rest, data: { review } });
   return 'stopped';
 }
@@ -295,8 +311,8 @@ function layStage({ run }: AgentWork, { proof }: RunState, number: number, files
 }
 
 /** Guarda os programas do revisor e roda cada um nos dois códigos: só o que o Ovenbird vê bloqueia. */
-async function checkFindings(work: AgentWork, state: RunState, { findings, notes, guards }: Reviewed, tree: string, seq: number): Promise<{ verdict: string; summary: string; failure?: string; review: ReviewResult }> {
-  const { run, approved, project } = work;
+async function checkFindings(work: AgentWork, state: RunState, { findings, notes, guards, rules: given }: Reviewed, tree: string, seq: number, step: string, usage: Usage | undefined): Promise<{ verdict: string; summary: string; failure?: string; review: ReviewResult }> {
+  const { run, approved, project, copy } = work;
   const number = state.reviews + 1;
   const { files, problems } = onCopy(() => keepFiles(run.desk, 'review', run.findings(number)));
   const stage = layStage(work, state, number, files);
@@ -321,7 +337,48 @@ async function checkFindings(work: AgentWork, state: RunState, { findings, notes
     discard(run.stage);
   }
   const lost = problems.map((problem) => `o Ovenbird não guardou tudo o que o revisor deixou: ${problem}`);
-  return { ...judgeReview(checked), review: { number, findings: checked, notes: [...notes, ...lost], guards, files, evidence: path.relative(run.dir, run.evidence(seq)) } };
+  const start = onCopy(() => readTree(project.repository, state.base!));
+  const rules = newRules(onCopy(() => checkQuotes(project.repository, state.base!, given, start)), state.plan?.rules ?? []);
+  const diff = onCopy(() => diffRules(copy!, tree, start));
+  const returned = hasRoom(work, step, usage) ? returnable(rules) : [];
+  // Sem defeito, a mudança estava pronta: o ajuste não pode levá-la embora.
+  if (returned.length > 0 && !checked.some(({ confirmed }) => confirmed)) onCopy(() => saveTree(run, project, state.base!, state.proof!.now!.tree, run.proven));
+  return {
+    ...judgeReview(checked, returned), review: {
+      number, findings: checked, notes: [...notes, ...lost], guards, files, evidence: path.relative(run.dir, run.evidence(seq)),
+      ...(rules.length === 0 ? {} : { rules }), ...(diff?.cut === true ? { unread: diff.files } : {}), ...(returned.length === 0 ? {} : { returned: true as const }),
+    },
+  };
+}
+
+/** Quantas visitas cada papel precisa ter para uma regra voltar: o implementador pode errar uma vez no ajuste. */
+const VISITS_TO_RETURN: Partial<Record<string, number>> = { planner: 1, implementer: 2, reviewer: 1 };
+
+/**
+ * Uma regra não seguida pode voltar ao planejador? Uma vez por versão do ticket, e só com sobra para o caminho inteiro: ela
+ * nunca pode fazer uma mudança provada terminar no limite. `usage` é o gasto desta revisão, que nenhum evento contou ainda.
+ */
+function hasRoom({ flow, journal, runtime }: AgentWork, reviewing: string, usage: Usage | undefined): boolean {
+  const state = computeState(flow, journal.events);
+  // O que a pessoa aceitou sem prova valeu para este código, e mudar o código jogaria o aceite fora.
+  if (state.returned === true || state.proof?.accepted !== undefined) return false;
+  const back = own(flow.steps, own(flow.steps, reviewing)!.next.defect ?? '');
+  if (back?.kind !== 'agent' || back.role !== 'planner') return false;
+  const hasVisits = Object.entries(flow.steps).every(([name, step]) => {
+    const needed = step.kind === 'agent' ? VISITS_TO_RETURN[step.role] : isProve(step) && step.prove === 'new' ? 1 : undefined;
+    return needed === undefined || visitsLeft(flow, state, name) >= needed;
+  });
+  const { usd, minutes } = grantedLimits(runtime, state);
+  const left = balance(runtime, state);
+  return hasVisits && left.usd - (usage?.usd ?? 0) >= usd / 2 && left.seconds - (usage?.seconds ?? 0) >= minutes * 30;
+}
+
+/** O que a mudança fez nos arquivos de regra. Nada, se não mexeu em nenhum. */
+function diffRules(copy: Copy, tree: string, start: readonly TreeFile[]): { files: string[]; text: string; cut: boolean } | undefined {
+  const files = pickRules(changedNames(copy, tree), start, { readme: true });
+  if (files.length === 0) return undefined;
+  const text = readDiff(copy, tree, MAX_DIFF_BYTES, files);
+  return { files, text: text ?? files.map((file) => `- ${file}`).join('\n'), cut: text === undefined };
 }
 
 /** A prova guardada mudou entre a conferência e o uso. */
@@ -467,9 +524,10 @@ async function conclude(
       checked = onCopy(() => inspect(copy!, run.forbidden, session, answered, tree));
       if (copy!.proves && onCopy(() => snapshot(copy!)) !== tree) kept = { changed: true };
     }
+    if (answered.plan !== undefined) checked = { ...answered, plan: { ...answered.plan, rules: onCopy(() => checkQuotes(project.repository, state.base!, answered.plan!.rules ?? [])) } };
     if (answered.cases !== undefined) kept = { proof: onCopy(() => keepProof(run, state, answered.cases!, approved, project)) };
     if (answered.review !== undefined) {
-      const { review, ...judged } = await checkFindings(work, state, answered.review, tree, seq);
+      const { review, ...judged } = await checkFindings(work, state, answered.review, tree, seq, step, usage);
       checked = { kind: 'verdict', ...judged };
       kept = { review };
     }

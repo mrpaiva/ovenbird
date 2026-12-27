@@ -1,7 +1,10 @@
 import type { Kept, ReviewResult } from './findings.ts';
 import { APPROVED, AS_IS, type Flow, hasProof, isApproval, isDeliver, isProve, isTerminal, own, proveStep, type Terminal, usesCopy } from './flow.ts';
+import type { Prefixes } from './habits.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
+import type { Pending } from './pull-text.ts';
+import type { PlanRule } from './rules.ts';
 import type { StopReason } from './runtime.ts';
 
 /** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */
@@ -26,6 +29,8 @@ export type Plan = {
   revision: number; reason: string; files: string[]; steps: string[]; avoid: string[];
   /** O que já existe pronto, ou onde se procurou sem achar. */
   reuse: { project: string; platform: string; dependencies: string };
+  /** As regras do repositório que valem para a mudança. Ausente num plano de antes delas. */
+  rules?: PlanRule[];
 };
 
 /** Por que o agente parou e o que ele já tinha tentado. Sem `reason` quando foi o plano que não funcionou. */
@@ -60,7 +65,15 @@ export type Announced = { branch: string; commit: string; base: string };
 /** `old`: a cópia mudou depois dela, e outra entrega vem no lugar. */
 type Made = Announced & { old?: true };
 /** O que o passo de entrega deixou no repositório da pessoa. `from` é a branch de onde a execução partiu. */
-export type Delivery = Announced & { from?: string; moved?: Moved; attention: Attention[] };
+export type Delivery = Announced & {
+  from?: string; moved?: Moved; attention: Attention[];
+  /** O resumo do `pr.md`, como foi gravado. Ausente numa entrega de antes dele, em que o PR leva o `entrega.md`. */
+  pull_text?: string;
+  /** O que o modelo de PR ainda pede à pessoa. */
+  pending?: Pending;
+  /** Um modelo de PR que o repositório tem e não serviu. */
+  unused_template?: { file: string; problem: string };
+};
 /** O que aconteceu com a branch de partida desde a prova. Sem `conflicts`, não deu para saber se a mudança entra nela. */
 export type Moved = { how: 'ahead' | 'rewritten' | 'gone'; commits?: number; conflicts?: string[] };
 /** Um arquivo mudado que pede cuidado, e por quê. */
@@ -130,6 +143,8 @@ export type RunState = {
   asIs?: string;
   /** A branch que apontava para ele, como `refs/heads/main`. */
   from?: string;
+  /** Como o repositório começa o nome das branches, visto no `run`. */
+  prefixes?: Prefixes;
   /** Todas as que foram anunciadas, em ordem e sem repetir o nome. */
   branches: Made[];
   /** A entrega que vale. Cai se a cópia mudar antes do fim. */
@@ -149,6 +164,10 @@ export type RunState = {
   confirmed: Kept[];
   /** Quando a pessoa respondeu pela última vez com um defeito confirmado à vista. Cai quando o revisor aponta outra vez. */
   answeredDefect?: string;
+  /** Uma regra do repositório já voltou ao planejador nesta versão do ticket. */
+  returned?: true;
+  /** A mudança que ela levou de volta já tinha passado na prova, e está guardada. */
+  kept?: true;
   /** Do que foi decidido desde a aprovação, e as tentativas feitas. */
   decisions: Decision[];
   attempts: Attempt[];
@@ -259,6 +278,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
       if (event.from !== undefined) state.from = event.from;
+      if (event.branches !== undefined) state.prefixes = event.branches;
       return;
     case 'baseline':
       state.baseline = { checks: event.checks, seq: event.seq };
@@ -324,14 +344,17 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'answered': {
       const { step, verdict, text, at } = event;
       state.status = 'running';
-      if (event.ticket !== undefined && state.ticket !== undefined) Object.assign(state.ticket, event.ticket, { approved: false });
+      if (event.ticket !== undefined && state.ticket !== undefined) {
+        Object.assign(state.ticket, event.ticket, { approved: false });
+        delete state.kept;
+      }
       if (event.verdict === APPROVED && isApproval(flow.steps[step]!)) approve(state);
       state.answers.push({ step, verdict, text, at });
       state.lastWork?.answers.push({ step, verdict, text, at });
       if (state.proof !== undefined && (event.unproven !== undefined || event.unproven_checks !== undefined)) {
         state.proof.accepted = { cases: event.unproven ?? [], checks: event.unproven_checks ?? [], at };
       }
-      if (Object.entries(flow.steps).some(([name]) => roleOf(flow, name) === 'reviewer' && state.results.get(name)?.verdict === 'defect')) state.answeredDefect = at;
+      if (Object.entries(flow.steps).some(([name]) => roleOf(flow, name) === 'reviewer' && hasDefect(state.results.get(name)))) state.answeredDefect = at;
       finish(state, { step, verdict, summary: text, data: {} });
       if (verdict === AS_IS && accepts(flow, step, 'old_base') && state.proof?.now !== undefined) state.asIs = state.proof.now.tree;
       grantExtraVisits(flow, state);
@@ -427,6 +450,11 @@ function whyAsked({ limited, limit, previous, lastWork }: RunState, asking: stri
   return reason === undefined ? { step: previous.step, verdict: previous.verdict } : { reason };
 }
 
+/** A última revisão confirmou um defeito? Uma regra do repositório também volta como `defect`, e não é um. */
+export function hasDefect(result: Result | undefined): boolean {
+  return result?.verdict === 'defect' && (result.data as { review: ReviewResult }).review.findings.some(({ confirmed }) => confirmed);
+}
+
 function accepts(flow: Flow, name: string, what: 'unproven' | 'old_base'): boolean {
   const step = own(flow.steps, name);
   return step?.kind === 'person' && step.accepts === what;
@@ -469,8 +497,12 @@ function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: R
   if (role === 'reviewer' && verdict !== 'skipped') {
     delete state.answeredDefect;
     state.reviewed = state.tree!;
-    const { number, findings } = (data as { review: ReviewResult }).review;
+    const { number, findings, returned } = (data as { review: ReviewResult }).review;
     if (number === undefined) return;
+    if (returned === true) {
+      state.returned = true;
+      if (!findings.some(({ confirmed }) => confirmed)) state.kept = true;
+    }
     state.reviews = number;
     state.confirmed.push(...findings.filter(({ confirmed }) => confirmed).map((finding) => ({ finding, number })));
   }
@@ -617,6 +649,8 @@ function approve(state: RunState): void {
   delete state.baseline;
   delete state.lastWork;
   delete state.answeredDefect;
+  delete state.returned;
+  delete state.kept;
 }
 
 function finish(state: RunState, result: Result): void {
@@ -666,9 +700,14 @@ function grantExtraVisits(flow: Flow, state: RunState): void {
 }
 
 function isSpent(flow: Flow, state: RunState, name: string): boolean {
+  return visitsLeft(flow, state, name) <= 0;
+}
+
+/** Quantas vezes um passo ainda pode rodar. Sem `max_visits`, sempre pode. */
+export function visitsLeft(flow: Flow, state: RunState, name: string): number {
   const step = own(flow.steps, name);
-  if (step === undefined || step.kind === 'person' || step.max_visits === undefined) return false;
-  return visitsOf(state, name) >= step.max_visits + (state.extra.get(name) ?? 0);
+  if (step === undefined || step.kind === 'person' || step.max_visits === undefined) return Infinity;
+  return step.max_visits + (state.extra.get(name) ?? 0) - visitsOf(state, name);
 }
 
 function visitsOf(state: RunState, step: string): number {

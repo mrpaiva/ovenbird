@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { Prefixes } from './habits.ts';
 import type { BaselineCheck } from './proof.ts';
 
 type Base = { v: 1; seq: number; at: string; discarded?: string };
@@ -11,7 +12,9 @@ export type Pause = (typeof PAUSES)[number];
 /** Em que terminou uma recusa ou um defeito: um caso novo no projeto, ou o motivo de não haver um. */
 export type CaseRecord = { file: string; commit: string } | { none: string };
 export type EventBody =
-  | { type: 'run_created'; project: string; flow: string; base?: string; from?: string; ticket?: TicketVersion & { source: string } }
+  | { type: 'run_created'; project: string; flow: string; base?: string; from?: string; ticket?: TicketVersion & { source: string };
+    /** O começo do nome da branch da entrega para cada tipo de ticket, se o repositório tem esse costume. */
+    branches?: Prefixes }
   /** O pedido mínimo a cada modelo vai começar. O gasto dele vem no evento seguinte. */
   | { type: 'probing'; step: string; models: string[] }
   /** Os testes do projeto no código de partida, antes do primeiro agente. O relatório de cada um fica na evidência. */

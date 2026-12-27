@@ -47,6 +47,7 @@ export const STOP_REASONS = {
   missing: 'falta um fato, acesso ou dependência que só outra pessoa tem',
   irreversible: 'a decisão é irreversível ou pública',
   ticket_conflict: 'o ticket se contradiz',
+  rule_conflict: 'uma regra do repositório contradiz o ticket',
 } as const;
 export type StopReason = keyof typeof STOP_REASONS;
 /** Os vereditos que chamam a pessoa, e por isso precisam de um motivo da lista. */
