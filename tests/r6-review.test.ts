@@ -208,6 +208,8 @@ test('R10, R12: o que conta, o que volta e o que cada linha diz', () => {
   const lost = { ...broken, text: 'Use tabs.', unfound: true as const };
   const planned = [{ text: `- **${RULE}**`, at, broken: 'x' }];
   assert.deepEqual(newRules([broken, outside], planned), [outside]);
+  for (const text of [RULE.replace(/\.$/, ''), `"${RULE}"`, `1. ${RULE}`, `# Rules\n\n- ${RULE}`, `“${RULE}”;`]) assert.deepEqual(newRules([{ ...broken, text }], planned), [], text);
+  assert.deepEqual(newRules([broken], [{ ...planned[0]!, text: RULE.replace(/\.$/, '') }]), []);
   const wider = { ...broken, text: `${RULE} Never add a dependency.` };
   assert.deepEqual(newRules([wider], planned), [wider], 'o que ele cita a mais pode ser outra regra');
   assert.deepEqual(newRules([broken], [{ ...planned[0]!, at: 'web/AGENTS.md' }]), [broken], 'o mesmo trecho em outro arquivo é outra regra');

@@ -49,43 +49,80 @@ const BOLD = 7;
  * diz o que não termina, e que esconderia o que viesse depois.
  */
 export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentário' | 'um bloco de código' | 'um <details>' } {
-  let fence = '';
-  let inList = false;
+  let fence: { mark: string; at: number } | undefined;
+  // Onde começa o texto de cada item de lista aberto, um dentro do outro.
+  const items: number[] = [];
   let folds = 0;
+  let inText = false;
   let open = false;
+  const countFolds = (part: string): void => {
+    const tags = visible(part).replace(/(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, '').match(/<\/?details\b/gi) ?? [];
+    folds = tags.reduce((sum, tag) => Math.max(0, sum + (tag.startsWith('</') ? -1 : 1)), folds);
+  };
   const lines = text.split('\n').map((line): TemplateLine => {
     // Um arquivo pode começar com uma marca invisível, que não é do texto.
     const bare = line.replace(/\r$/, '').replace(/^\uFEFF/, '');
     const plain = { text: line, comment: false, open: false, code: false, folded: folds > 0 };
-    if (fence !== '') {
-      if (new RegExp(`^${inList ? ' *' : ' {0,3}'}${fence[0]}{${fence.length},}\\s*$`).test(bare)) fence = '';
+    const wide = widen(bare);
+    const indent = wide.search(/\S/);
+    // Um bloco de código aberto num item de lista acaba com o item, mesmo sem a linha que o fecha.
+    if (fence !== undefined && indent !== -1 && indent < fence.at) fence = undefined;
+    if (fence !== undefined) {
+      const { mark, at } = fence;
+      inText = false;
+      if (new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`).test(wide.slice(at))) fence = undefined;
       return { ...plain, code: true };
     }
+    // Um texto logo abaixo de outro continua o parágrafo dele, mesmo com menos recuo: o item não acaba ali.
+    const isText = indent !== -1 && !STARTS_BLOCK.test(wide.slice(indent));
+    const goesOn = inText && isText;
     if (open) {
       const end = bare.indexOf('-->');
       const after = end === -1 ? '' : bare.slice(end + 3);
       open = end === -1 || opensComment(after);
+      countFolds(after);
       return { ...plain, comment: visible(after) === '', open };
     }
-    // Um bloco pode abrir na mesma linha do item de uma lista, e aí fecha recuado.
-    const [, item = '', start = ''] = /^ {0,3}((?:(?:[-*+]|\d+[.)]) +)*)(`{3,}(?=[^`]*$)|~{3,})/.exec(bare) ?? [];
-    if (start !== '') {
-      fence = start;
-      inList = item !== '';
+    const rest = goesOn ? wide.trimStart() : enterItems(items, wide, indent);
+    inText = rest.trim() !== '' && !STARTS_BLOCK.test(rest.trimStart());
+    const [, mark] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(rest) ?? [];
+    if (mark !== undefined) {
+      fence = { mark, at: items.at(-1) ?? 0 };
       return { ...plain, code: true };
     }
     open = opensComment(bare);
-    const seen = visible(bare);
-    const tags = (tag: RegExp): number => (seen.replace(/(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, '').match(tag) ?? []).length;
-    folds = Math.max(0, folds + tags(/<details\b/gi) - tags(/<\/details\s*>/gi));
-    if (seen === '' && bare.trim() !== '') return { ...plain, comment: true, open };
+    countFolds(bare);
+    if (visible(bare) === '' && bare.trim() !== '') return { ...plain, comment: true, open };
     const [, marks = '', heading = ''] = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/.exec(bare) ?? [];
     if (marks !== '') return { ...plain, open, title: heading, level: marks.length };
+    // Em negrito logo abaixo de um item, sem linha em branco, é o resto do texto dele.
+    if (goesOn && items.length > 0) return { ...plain, open };
     const [, bold] = /^ {0,3}(?:\*\*|__)(?=\S)((?:(?!\*\*|__).)+)(?:\*\*|__):?\s*$/.exec(bare) ?? [];
     return { ...plain, open, ...(bold === undefined ? {} : { title: bold, level: BOLD }) };
   });
-  const left = open ? 'um comentário' : fence !== '' ? 'um bloco de código' : folds > 0 ? 'um <details>' : undefined;
+  const left = open ? 'um comentário' : fence !== undefined && fence.at === 0 ? 'um bloco de código' : folds > 0 ? 'um <details>' : undefined;
   return { lines, ...(left === undefined ? {} : { open: left }) };
+}
+
+/** O começo de uma linha que não é texto corrido: título, bloco de código, citação, HTML, lista ou traço. */
+const STARTS_BLOCK = /^(?:#{1,6}(?:\s|$)|`{3}|~{3}|[>|<]|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$)/;
+
+/** A linha com cada tabulação do começo trocada pelos espaços que ela vale. */
+function widen(line: string): string {
+  const [start] = /^[ \t]*/.exec(line)!;
+  return [...start].reduce((spaces, letter) => spaces + (letter === '\t' ? ' '.repeat(4 - (spaces.length % 4)) : ' '), '') + line.slice(start.length);
+}
+
+/** Fecha os itens de lista que acabam nesta linha, abre os que começam nela, e devolve o que sobra depois das marcas deles. */
+function enterItems(items: number[], line: string, indent: number): string {
+  if (indent === -1) return '';
+  while (indent < (items.at(-1) ?? 0)) items.pop();
+  for (;;) {
+    const at = items.at(-1) ?? 0;
+    const [, mark = '', gap = ''] = /^( {0,3}(?:[-*+]|\d{1,9}[.)]))( +)(?=\S)/.exec(line.slice(at)) ?? [];
+    if (mark === '') return line.slice(at);
+    items.push(at + mark.length + (gap.length > 4 ? 1 : gap.length));
+  }
 }
 
 /** O que se vê de um texto, sem os comentários dele. */

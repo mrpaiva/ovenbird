@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { commitStyle, languageOf, listRules, ruleFiles, type TreeFile } from '../src/habits.ts';
+import { commitStyle, languageOf, listRules, reachable, ruleFiles, type TreeFile } from '../src/habits.ts';
 import { AgentWorld, agentSteps } from './agents.ts';
 import { DeliveryWorld, promise, promised } from './deliveries.ts';
 import { ENGLISH, english, HabitWorld, TYPED } from './repositories.ts';
@@ -14,9 +14,9 @@ const tree = (names: readonly string[], links: Record<string, string> = {}): Tre
 
 test('R1: a lista tem cada nome, sem diferenciar maiúsculas, na ordem da spec e da raiz para dentro', () => {
   const inOrder = [
-    'Agents.MD', 'CLAUDE.md', 'GEMINI.md', '.cursorrules', '.windsurfrules', '.clinerules', '.cursor/rules/a.mdc',
-    '.github/copilot-instructions.md', '.github/instructions/web/ts.md', 'CONTRIBUTING', '.github/contributing.rst', 'docs/CONTRIBUTING.md',
-    'PULL_REQUEST_TEMPLATE.md', '.github/pull_request_template/a.md', 'readme.adoc', 'web/AGENTS.md', 'web/api/claude.md',
+    'Agents.MD', 'CLAUDE.md', 'GEMINI.md', '.cursorrules', '.windsurfrules', '.clinerules',
+    '.github/copilot-instructions.md', 'CONTRIBUTING', '.github/contributing.rst', 'docs/CONTRIBUTING.md',
+    'PULL_REQUEST_TEMPLATE.md', 'readme.adoc', '.cursor/rules/a.mdc', '.github/instructions/web/ts.md', '.github/pull_request_template/a.md', 'web/AGENTS.md', 'web/api/claude.md',
   ];
   const others = ['src/a.ts', 'web/README.md', 'web/CONTRIBUTING.md', 'docs/agents.txt', 'copilot-instructions.md', 'AGENTS.md.bak', 'src/pull_request_template.md', 'docs/README.md', 'x.cursorrules', '.cursor/config.json'];
   assert.deepEqual(ruleFiles(tree([...inOrder, ...others].reverse())), inOrder);
@@ -33,12 +33,19 @@ test('R1: um link vale pelo arquivo de verdade, uma vez só, também por uma pas
 
 test('R1: as regras que valem para o repositório todo não saem da lista por haver muitas em pastas de dentro', () => {
   const inside = Array.from({ length: 20 }, (_, i) => `p${String(i + 10)}/AGENTS.md`);
-  assert.deepEqual(ruleFiles(tree([...inside, 'CONTRIBUTING.md', '.cursor/rules/a.mdc'])).slice(0, 3), ['.cursor/rules/a.mdc', 'CONTRIBUTING.md', 'p10/AGENTS.md']);
+  assert.deepEqual(ruleFiles(tree([...inside, 'CONTRIBUTING.md', '.cursor/rules/a.mdc'])).slice(0, 3), ['CONTRIBUTING.md', '.cursor/rules/a.mdc', 'p10/AGENTS.md']);
+  const folder = Array.from({ length: 22 }, (_, i) => `.cursor/rules/${i}.mdc`);
+  assert.deepEqual(ruleFiles(tree([...folder, 'README.md', 'CONTRIBUTING.md', 'AGENTS.md'])).slice(0, 3), ['AGENTS.md', 'CONTRIBUTING.md', 'README.md']);
 });
 
 test('R1: um link para pasta dentro de uma pasta que também é um link; uma volta não prende', () => {
   assert.deepEqual(ruleFiles(tree(['regras/a.mdc'], { '.cursor': '.agents', '.agents/rules': '../regras' })), ['regras/a.mdc']);
   assert.deepEqual(ruleFiles(tree(['AGENTS.md'], { a: '.', b: 'a' })), ['AGENTS.md']);
+  // Cada link para a raiz reabre a árvore uma vez, e não a árvore de cada um dos outros: aqui seriam 16 milhões de nomes.
+  let seen = 0;
+  const up = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`examples/${i}/lib`, '../..']));
+  reachable(tree(Array.from({ length: 2000 }, (_, i) => `src/${i}.ts`), up), () => ++seen < 0);
+  assert.equal(seen, 2000 * 21);
 });
 
 test('R1: a lista mostra até 20 e diz quantos ficaram', () => {

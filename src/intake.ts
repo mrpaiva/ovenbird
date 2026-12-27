@@ -18,7 +18,7 @@ import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
-import { blobAt, filtersIn, hasEntry, isRoot, resolveBase } from './worktree.ts';
+import { blobAt, filtersIn, git, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
@@ -174,9 +174,15 @@ function checkBranch(repository: string, flow: Flow): string[] {
 }
 
 /** Uma branch que ocupa o começo do nome da entrega: com ela, o git não criaria a da entrega. */
-function takenStart(repository: string, kind: Ticket['kind'], promise: Promised, prefixes: Prefixes | undefined): string | undefined {
+function takenStart(repository: string, kind: Ticket['kind'], promise: Promised, prefixes: Prefixes | undefined): { start: string; branch: string } | undefined {
   const parts = plannedBranch({ run: 'x', kind, promise, ...(prefixes === undefined ? {} : { prefixes }) }).split('/').slice(0, -1);
-  return parts.map((_, i) => parts.slice(0, i + 1).join('/')).find((start) => tipOf(repository, `refs/heads/${start}`) !== undefined);
+  const starts = parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+  const here = starts.find((start) => tipOf(repository, `refs/heads/${start}`) !== undefined);
+  if (here !== undefined) return { start: here, branch: here };
+  // Com o nome que a pessoa escolheu, uma branch que só está no remoto também impede: o envio seria recusado, depois de tudo pago.
+  if (promise.branch === undefined || starts.length === 0) return undefined;
+  const far = git(['for-each-ref', '--format=%(refname:lstrip=2)', ...starts.map((start) => `refs/remotes/*/${start}`)], { cwd: repository }).split('\n')[0]!;
+  return far === '' ? undefined : { start: far.replace(/^[^/]*\//, ''), branch: far };
 }
 
 /** Os campos do projeto que só existem por causa da prova: num fluxo sem ela, seriam ignorados em silêncio. */
@@ -224,9 +230,9 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
 async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes): Promise<TicketVersion> {
   const { ticket, errors, promise, promiseErrors } = readTicket(text, privateDirs(repository));
   if (deliverStep(flow) !== undefined) errors.push(...promiseErrors);
-  const start = deliverStep(flow) === undefined || errors.length > 0 ? undefined : takenStart(repository, ticket.kind, promise, prefixes);
-  if (start !== undefined) {
-    const why = `já existe uma branch chamada ${start} em ${repository}, e o git não aceita outra que comece por ${start}/`;
+  const taken = deliverStep(flow) === undefined || errors.length > 0 ? undefined : takenStart(repository, ticket.kind, promise, prefixes);
+  if (taken !== undefined) {
+    const why = `já existe uma branch chamada ${taken.branch} em ${repository}, e o git não aceita outra que comece por ${taken.start}/`;
     // Só a primeira se resolve no ticket.
     if (promise.branch === undefined) throw new Refused(`${why}; troque o nome dela`);
     errors.push(`${why}; escolha outro nome`);

@@ -25,13 +25,19 @@ export function isQuoted(quote: string, text: string): boolean {
   return /[\p{L}\p{N}]/u.test(quote) && bare(text).includes(bare(quote));
 }
 
+/** Um trecho sem o que alguém põe em volta dele ao citá-lo: aspas, pontuação, o número do item e o título da seção. */
+function core(quote: string): string {
+  const said = quote.split('\n').filter((line) => !/^\s*#{1,6}\s/.test(line)).join('\n');
+  return bare(said.trim() === '' ? quote : said).replace(/^[^\p{L}\p{N}]*(\d+[.)])?[^\p{L}\p{N}]*|[^\p{L}\p{N}]+$/gu, '');
+}
+
 /**
  * As que o revisor aponta e o plano ainda não trazia como não seguidas: a mesma regra não conta duas vezes. É a mesma só se
  * tudo o que ele cita já estava no trecho do plano: o que ele cita a mais pode ser outra regra.
  */
 export function newRules(reviewed: readonly ReviewedRule[], planned: readonly PlanRule[]): ReviewedRule[] {
   const known = planned.filter(({ broken }) => broken !== '');
-  return reviewed.filter((rule) => !known.some(({ text, at }) => at === rule.at && isQuoted(rule.text, text)));
+  return reviewed.filter((rule) => core(rule.text) === '' || !known.some(({ text, at }) => at === rule.at && core(text).includes(core(rule.text))));
 }
 
 /** As que podem voltar ao planejador: estão mesmo escritas no repositório, e o revisor disse onde a mudança não as segue. */

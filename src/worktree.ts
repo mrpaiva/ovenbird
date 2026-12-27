@@ -645,7 +645,8 @@ export function changedNames(copy: Copy, tree: string): string[] {
 
 /** A mudança em texto, para um agente ler, ou `undefined` se ela passa de `limit` bytes. Com `files`, só a deles, e aí sempre em texto: um `.gitattributes` pode mandar o git só dizer que o arquivo mudou. */
 export function readDiff(copy: Copy, tree: string, limit: number, files?: readonly string[]): string | undefined {
-  const text = git([...DIFF, '-U3', ...(files === undefined ? [] : ['--text']), copy.base, tree, ...(files === undefined ? [] : ['--', ...files])], { copy, env: { GIT_LITERAL_PATHSPECS: '1' } });
+  const all = git([...DIFF, '-U3', ...(files === undefined ? [] : ['--text']), copy.base, tree, ...(files === undefined ? [] : ['--', ...files])], { copy, env: { GIT_LITERAL_PATHSPECS: '1' } });
+  const text = files === undefined ? all : all.replaceAll('\0', '\uFFFD');
   return Buffer.byteLength(text) > limit ? undefined : text;
 }
 

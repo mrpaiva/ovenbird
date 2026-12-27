@@ -91,7 +91,10 @@ function fill(lines: readonly TemplateLine[], places: ReadonlyMap<number, Part[]
   lines.forEach(({ text }, i) => {
     out.push(text);
     const body = added.get(i + 1);
-    if (body !== undefined) out.push('', body, ...((lines[i + 1]?.text.trim() ?? '') === '' ? [] : ['']));
+    if (body === undefined) return;
+    // Um texto recuado logo depois entraria no último item da nossa lista. O comentário vazio acaba com ela.
+    const isIndented = /^[ \t]/.test(lines.slice(i + 1).find((line) => line.text.trim() !== '')?.text ?? '');
+    out.push('', body, ...(isIndented ? ['', '<!-- -->'] : []), ...((lines[i + 1]?.text.trim() ?? '') === '' ? [] : ['']));
   });
   return out.join('\n').trimEnd();
 }

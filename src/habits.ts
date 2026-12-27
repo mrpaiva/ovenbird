@@ -28,16 +28,18 @@ const PLACES: RegExp[] = [
 const TEMPLATE_LINE = 3;
 const README_LINE = 4;
 
-/** Dos que podem estar em qualquer pasta, os da raiz. */
-const ROOT_RULE = /^([^/]+|\.cursor\/rules\/.+)$/i;
+/** Uma pasta de regras pode ter dezenas de arquivos. */
+const IN_FOLDER = /(^|\/)(\.cursor\/rules|\.github\/instructions|pull_request_template)\/.+$/i;
+/** Dos que podem estar em qualquer pasta, os que estão numa de dentro. */
+const IS_INSIDE = /^(?!\.cursor\/rules\/).+\//i;
 
 const placeOf = (name: string): number => PLACES.findIndex((place) => place.test(name));
 
 /** Quantos arquivos de regra aparecem numa lista. */
 export const MAX_RULES = 20;
 
-/** Um caminho do commit, com cada link trocado pelo que ele aponta. Nada, se ele sai do repositório ou dá voltas. */
-export function resolveLink(links: ReadonlyMap<string, string>, file: string): string | undefined {
+/** Um caminho do commit, com cada link trocado pelo que ele aponta. Nada, se ele sai do repositório ou dá voltas. `used` recebe os links do caminho. */
+export function resolveLink(links: ReadonlyMap<string, string>, file: string, used: string[] = []): string | undefined {
   let rest = path.posix.normalize(file).split('/').filter((part) => part !== '.' && part !== '');
   let done: string[] = [];
   for (let hops = 0; rest.length > 0; ) {
@@ -50,6 +52,7 @@ export function resolveLink(links: ReadonlyMap<string, string>, file: string): s
     done.push(part);
     const target = links.get(done.join('/'));
     if (target === undefined) continue;
+    used.push(done.join('/'));
     if (target.startsWith('/') || ++hops > 40) return undefined;
     done.pop();
     rest = [...target.split('/').filter((item) => item !== '.' && item !== ''), ...rest];
@@ -64,18 +67,17 @@ export function resolveLink(links: ReadonlyMap<string, string>, file: string): s
 export function reachable(tree: readonly TreeFile[], wants: (name: string) => boolean): { name: string; file: string }[] {
   const links = linksOf(tree);
   const real = new Set(tree.filter(({ link }) => link === undefined).map(({ file }) => file));
-  // Dentro da pasta para onde um link aponta pode haver outro link para pasta.
-  const open = (name: string, deep: number): string[] => {
-    const target = resolveLink(links, name);
-    if (target === undefined || real.has(target)) return [name];
-    if (deep === MAX_DEEP) return [];
+  // `opened` são as pastas já abertas no caminho até aqui: reabrir uma delas só daria os mesmos arquivos outra vez.
+  const visit = (name: string, { file, link }: TreeFile, opened: readonly string[]): { name: string; file: string }[] => {
+    if (link === undefined) return wants(name) ? [{ name, file }] : [];
+    const target = resolveLink(links, file);
+    if (target === undefined) return [];
+    if (real.has(target)) return wants(name) ? [{ name, file: target }] : [];
+    if (opened.includes(target) || opened.length === MAX_DEEP) return [];
     const start = target === '' ? '' : `${target}/`;
-    return tree.flatMap(({ file }) => (file.startsWith(start) ? open(`${name}/${file.slice(start.length)}`, deep + 1) : []));
+    return tree.flatMap((inside) => (inside.file.startsWith(start) ? visit(`${name}/${inside.file.slice(start.length)}`, inside, [...opened, target]) : []));
   };
-  return tree.flatMap(({ file }) => open(file, 0)).filter(wants).flatMap((name) => {
-    const file = resolveLink(links, name);
-    return file !== undefined && real.has(file) ? [{ name, file }] : [];
-  });
+  return tree.flatMap((entry) => visit(entry.file, entry, []));
 }
 
 /** Quantas pastas que são links se abrem, uma dentro da outra. */
@@ -102,23 +104,25 @@ export function pickRules(files: readonly string[], tree: readonly TreeFile[], {
   const links = linksOf(tree);
   const known = new Set(findRules(tree).filter(({ place }) => isRule(place)).flatMap(({ name, file }) => {
     // Trocar para onde um link aponta também troca a regra que se lia por ele.
-    const parts = name.split('/');
-    return [file, ...parts.map((_, i) => parts.slice(0, i + 1).join('/')).filter((start) => links.has(start))];
+    const used: string[] = [];
+    resolveLink(links, name, used);
+    return [file, ...used];
   }));
   return files.filter((file) => known.has(file) || isRule(placeOf(file)) || isRule(placeOf(`${file}/x.md`)));
 }
 
 /**
- * Cada arquivo de regra, com a linha de `PLACES` em que o nome dele, ou o de um link que leva a ele, foi achado. Os que valem
- * para o repositório todo vêm antes dos que estão em pastas de dentro: num corte, são estes que saem.
+ * Cada arquivo de regra, com a linha de `PLACES` em que o nome dele, ou o de um link que leva a ele, foi achado. Primeiro os
+ * que valem para o repositório todo e estão sozinhos, depois os das pastas de regras dele, e no fim os de pastas de dentro:
+ * num corte, saem os do fim.
  */
 function findRules(tree: readonly TreeFile[]): { name: string; file: string; place: number }[] {
   const found = reachable(tree, (name) => placeOf(name) !== -1).map(({ name, file }) => {
     const near = NEAR.indexOf(path.posix.basename(name).toLowerCase());
     const place = placeOf(name);
-    const isInside = place === 0 && !ROOT_RULE.test(name);
-    return { name, file, isInside, place, depth: name.split('/').length, near: near === -1 ? NEAR.length : near };
-  }).sort((a, b) => Number(a.isInside) - Number(b.isInside) || a.place - b.place || a.depth - b.depth || a.near - b.near || compare(a.file, b.file));
+    const group = place === 0 && IS_INSIDE.test(name) ? 2 : IN_FOLDER.test(name) ? 1 : 0;
+    return { name, file, group, place, depth: name.split('/').length, near: near === -1 ? NEAR.length : near };
+  }).sort((a, b) => a.group - b.group || a.place - b.place || a.depth - b.depth || a.near - b.near || compare(a.file, b.file));
   const seen = new Set<string>();
   return found.filter(({ file }) => !seen.has(file) && seen.add(file));
 }

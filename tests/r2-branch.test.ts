@@ -59,6 +59,15 @@ test('R13: as junções, os remotos e as branches daqui contam, e a entrega sai 
   assert.deepEqual(world.branches(), []);
 });
 
+test('R13: uma branch fix que só está no remoto tira o prefixo, e não impede a entrega', (t) => {
+  const world = new HabitWorld(t);
+  for (const name of ['a', 'b', 'c']) world.git('branch', `feature/${name}`);
+  assert.match(world.check().lines[2]!, /: fix\//);
+  world.git('update-ref', 'refs/remotes/origin/fix', 'HEAD');
+  const { code, lines } = world.check();
+  assert.deepEqual([code, lines[2]], [0, 'branch da entrega: ovenbird/<execução>-fix-cart-stop-charging-shipping-for-an']);
+});
+
 test('R13: com regra escrita, sem costume e sem - branch:, check avisa', (t) => {
   const warning = 'aviso: não achei um costume de nome de branch; se uma regra escrita diz qual é, ponha o nome em "- branch:", em ## Delivery';
   const world = new HabitWorld(t);
@@ -99,6 +108,11 @@ test('R14: a branch do ticket termina com a execução; um começo ocupado é re
   assert.deepEqual([world.check().code, world.check().warnings], [1, [taken]]);
   assert.equal(world.cli('run', 'project.json', 'ticket.md').err, `${taken}\n`);
   world.git('branch', '-D', 'feature');
+  // Só no remoto ela também impede: o envio seria recusado, depois de tudo pago.
+  world.git('update-ref', 'refs/remotes/origin/feature', 'HEAD');
+  assert.deepEqual(world.check().warnings, [taken.replace('chamada feature', 'chamada origin/feature')]);
+  world.git('update-ref', '-d', 'refs/remotes/origin/feature');
+  world.git('update-ref', 'refs/remotes/origin/feature/other', 'HEAD');
   const id = world.run();
   await world.settled(id);
   assert.ok(world.lines(id).includes(`branch da entrega: feature/1234-shipping-${id}`));

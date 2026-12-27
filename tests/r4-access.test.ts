@@ -72,5 +72,7 @@ test('R25: mudar um arquivo de regra é marcado, também o que um link faz ser; 
   assert.deepEqual(pickRules(['docs/ia.md', 'readme.md'], tree, { readme: true }), ['docs/ia.md', 'readme.md']);
   const folder = [{ file: 'tools/rules/a.mdc', id: '1' }, { file: '.cursor', id: '2', link: 'tools' }, { file: 'x', id: '3', link: 'tools' }];
   assert.deepEqual(pickRules(['.cursor', 'x', 'tools/rules/a.mdc'], folder, { readme: false }), ['.cursor', 'tools/rules/a.mdc'], 'trocar para onde o link aponta troca a regra');
+  const twice = [{ file: 'regras/a.mdc', id: '1' }, { file: 'web/.cursor', id: '2', link: '../.agents' }, { file: '.agents/rules', id: '3', link: '../regras' }];
+  assert.deepEqual(pickRules(['.agents/rules'], twice, { readme: false }), ['.agents/rules'], 'também o link que outro alcança');
   assert.deepEqual(pickRules(['.cursor/rules', '.github/instructions'], [], { readme: false }), ['.cursor/rules', '.github/instructions'], 'um link novo também');
 });
