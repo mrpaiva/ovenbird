@@ -1,6 +1,6 @@
 # Como escrever um ticket
 
-O ticket é o `plan.md` que o [tlc-spec-lean](https://github.com/tech-leads-club/agent-skills) escreve, com três partes a mais: a linha `**Kind**`, a seção `## Cases` e, quando preciso, a seção `## Names`. A pessoa aprova tudo de uma vez, e dali em diante os passos trabalham com aquele texto.
+O ticket é o `plan.md` que o [tlc-spec-lean](https://github.com/tech-leads-club/agent-skills) escreve, com algumas partes a mais: a linha `**Kind**`, a seção `## Cases` e, quando preciso, as seções `## Names` e `## Delivery`. A pessoa aprova tudo de uma vez, e dali em diante os passos trabalham com aquele texto.
 
 Escreva em conversa com o TLC, passe este arquivo a ele e confira até sair `válido`:
 
@@ -53,6 +53,13 @@ No tema escuro o botão fica da cor do fundo. Texto livre: aqui cabe tudo o que 
 ## Names
 
 - formatColor: função exportada em `src/color.ts`; recebe o tema e devolve a cor em hexadecimal
+
+## Delivery
+
+- title: O botão volta a aparecer no tema escuro
+- changes: Quem usa o tema escuro passa a ver o botão, em azul. No tema claro nada muda.
+- check: ligue o tema escuro e abra a tela inicial: o botão aparece em azul.
+  Volte ao tema claro: ele continua como era.
 ````
 
 ## As partes
@@ -86,6 +93,16 @@ Um caso com `old_code: fails` não pode citar em `uses` um nome que só vai exis
 **`## Names`** define os nomes que ainda não existem, um por linha: `- <nome>: <o que é>`. Um nome citado em `uses` precisa estar aqui ou no último commit do repositório do projeto. Se ele não deveria ser combinado de antemão, troque o caso por algo público, como um comando ou uma tela.
 
 A busca no repositório é por palavra inteira, fora dos arquivos `.md`: uma palavra comum pode ser achada num comentário. O `ovenbird status` mostra onde cada nome foi achado, para você conferir antes de aprovar.
+
+**`## Delivery`** só é lida, e é obrigatória, num fluxo que [entrega numa branch](../README.md#receber-a-mudança-numa-branch). É o que vai na mensagem do commit e no começo do texto da entrega, e você a aprova junto com o resto. São três campos, e a continuação de cada um vem recuada:
+
+| Campo | Valor |
+| --- | --- |
+| `title` | o assunto do commit e do PR, numa linha de até 100 letras |
+| `changes` | o que muda para quem usa, sem jargão, em até mil letras |
+| `check` | como conferir à mão, em até duas mil letras |
+
+Ela vai para o PR como você a escreveu: um `@nome` avisa a pessoa, e um `Closes #12` fecha a issue. Por isso um caminho da sua máquina é recusado, e um comentário aberto com `<!--` e não fechado também, porque ele esconderia o resto do texto.
 
 ## O que não é lido
 

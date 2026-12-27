@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { AgentWorld, EDIT } from './agents.ts';
+import { commit } from './tickets.ts';
 import { until } from './world.ts';
 
 function photo(world: AgentWorld): object {
@@ -27,6 +28,17 @@ test('A5: o repositório da pessoa fica como estava, e só a lista de worktrees 
   assert.deepEqual(photo(world), before);
   assert.equal(fs.existsSync(world.path('gancho')), false);
   assert.ok(world.delivered(id, 'src/color.ts').includes('#0af'));
+});
+
+test('A5: o git que prepara os testes não deixa nada rodando no repositório', (t) => {
+  const world = new AgentWorld(t);
+  const trace = world.path('traco');
+  world.env.GIT_TRACE = trace;
+  commit(world, { 'outro.txt': 'x' });
+  world.git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'y');
+  const seen = fs.readFileSync(trace, 'utf8');
+  assert.equal(seen.match(/built-in: git .*commit/g)?.length, 2, seen);
+  assert.doesNotMatch(seen, /git (maintenance|gc)/);
 });
 
 const ALL_KINDS = `${EDIT}

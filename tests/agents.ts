@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
-import { approval, commit, ticket } from './tickets.ts';
+import { ALONE, approval, commit, ticket } from './tickets.ts';
 import { flow, person, script, until, World } from './world.ts';
 
 /** O que o Claude de mentira faz em cada chamada de cada papel. A última se repete. */
@@ -89,7 +89,7 @@ export class AgentWorld extends World {
   }
 
   git(...args: string[]): string {
-    const result = spawnSync('git', ['-C', this.path('repo'), ...args], { env: this.env, encoding: 'utf8' });
+    const result = spawnSync('git', [...ALONE, '-C', this.path('repo'), ...args], { env: this.env, encoding: 'utf8' });
     if (result.status !== 0) throw new Error(result.stderr);
     return result.stdout;
   }

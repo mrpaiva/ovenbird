@@ -2,19 +2,20 @@ import { isUtf8 } from 'node:buffer';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { oneLine, Refused } from './errors.ts';
-import { approvalStep, checkFlow, checkProject, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
+import { branchBehind, gitVersion, missingIdentity, tipOf } from './branch.ts';
+import { oneLine, Refused, shellWord } from './errors.ts';
+import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine, findMissing } from './preflight.ts';
 import { PROOF_DIR } from './proof.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
-import { readTicket } from './ticket.ts';
+import { type Hidden, readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
-import { blobAt, hasEntry, isRoot, resolveBase } from './worktree.ts';
+import { blobAt, filtersIn, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 
@@ -29,9 +30,13 @@ export type Request = {
   version?: TicketVersion & { source: string };
   /** Só quando algum passo trabalha na cópia do projeto: o commit de onde ela parte. */
   base?: string;
+  /** A branch que aponta para ele, se há uma. */
+  from?: string;
   runtime?: RuntimePlan;
   /** As instruções dos papéis que o fluxo usa. */
   roleFiles?: RoleFiles;
+  /** O que não impede de começar, mas a pessoa precisa saber antes de gastar. */
+  warnings?: string[];
 };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -63,7 +68,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const work: Pick<Request, 'base' | 'runtime' | 'roleFiles'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
+  const work: Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -75,7 +80,7 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'runtime' | 'roleFiles'>> {
+async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'>> {
   const roles = rolesInUse(flow, project);
   const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
@@ -114,6 +119,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   if (base !== '' && hasProof(flow) && hasEntry(project.repository, base, PROOF_DIR)) {
     errors.push(`projeto: o commit de partida já tem ${PROOF_DIR}, que é o lugar da prova; tire do repositório ou parta de outro commit`);
   }
+  if (base !== '' && deliverStep(flow) !== undefined) errors.push(...checkBranch(project.repository, flow));
   if (errors.length > 0) throw new Refused(...errors);
   if (runtime !== undefined) {
     runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
@@ -122,7 +128,28 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   if (problems.length > 0) throw new Refused(...problems);
   const missing = await findPrograms(project, base);
   if (missing.length > 0) throw new Refused(...missing);
-  return { base, roleFiles, ...(runtime === undefined ? {} : { runtime }) };
+  const from = branchBehind(project.repository, project.base ?? 'HEAD');
+  const filters = deliverStep(flow) === undefined ? [] : filtersIn(project.repository, base);
+  return { base, ...(filters.length === 0 ? {} : { warnings: [filterWarning(filters)] }), ...(from === undefined ? {} : { from }), roleFiles, ...(runtime === undefined ? {} : { runtime }) };
+}
+
+function filterWarning(filters: string[]): string {
+  return `aviso: este projeto usa filtro do git (${filters.map(oneLine).join(', ')}); se a mudança criar ou alterar um arquivo assim, a entrega para sem criar a branch, e ovenbird cancel grava a mudança em changes.patch; se o ticket precisa disso, use um fluxo sem deliver`;
+}
+
+/** O que impediria a entrega de criar a branch no fim, quando o trabalho já foi pago. */
+function checkBranch(repository: string, flow: Flow): string[] {
+  const version = gitVersion();
+  const isOld = version !== undefined && (version[0] < 2 || (version[0] === 2 && version[1] < 41));
+  return [
+    ...(isOld && flow.steps[deliverStep(flow)!]!.next.base_changed !== undefined
+      ? [`o git desta máquina é o ${version.join('.')}, e refazer a prova quando a base anda pede o 2.41 ou mais novo; atualize o git, ou tire base_changed e conflict do passo ${oneLine(deliverStep(flow)!)}`]
+      : []),
+    ...missingIdentity(repository).map((key) => (
+      `não sei em nome de quem gravar o commit em ${repository}; diga com: git -C ${shellWord(repository)} config ${key} "${key === 'user.name' ? '<seu nome>' : '<seu email>'}"`
+    )),
+    ...(tipOf(repository, 'refs/heads/ovenbird') === undefined ? [] : [`já existe uma branch chamada ovenbird em ${repository}, e o git não aceita outra que comece por ovenbird/; troque o nome dela`]),
+  ];
 }
 
 /** Os campos do projeto que só existem por causa da prova: num fluxo sem ela, seriam ignorados em silêncio. */
@@ -168,7 +195,8 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
 async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string): Promise<TicketVersion> {
-  const { ticket, errors } = readTicket(text);
+  const { ticket, errors, promiseErrors } = readTicket(text, privateDirs(repository));
+  if (deliverStep(flow) !== undefined) errors.push(...promiseErrors);
   const defined = new Set(ticket.names.map(({ name }) => name));
   const wanted = new Set(ticket.cases.flatMap(({ uses }) => uses).filter((name) => !defined.has(name)));
   const mustFail = hasProof(flow) ? ticket.cases.filter(({ old_code }) => old_code === 'fails') : [];
@@ -196,6 +224,13 @@ async function checkTicket(text: string, version: number, repository: string, fl
   }
   if (errors.length > 0) throw new Refused(...errors.map((error) => `ticket: ${error}`));
   return { version, sha256: sha256(text), found };
+}
+
+/** O que não pode ir para um texto que será publicado. */
+export function privateDirs(repository: string): Hidden[] {
+  const dirs = [{ path: repository, what: 'a pasta do repositório' }, { path: os.homedir(), what: 'a sua pasta pessoal' }];
+  // Uma pasta pessoal na raiz do disco casaria com qualquer caminho.
+  return dirs.filter(({ path: dir }) => dir.length > 1);
 }
 
 /** Copia a pasta do fluxo. O arquivo do fluxo sai do texto já conferido, não de uma nova leitura. */

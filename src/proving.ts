@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { type Flow, own, type Project, type ProveStep, proveStep, ticketChanges, timeoutSeconds } from './flow.ts';
+import { shortId, shortName } from './delivery.ts';
 import type { Journal } from './journal.ts';
 import type { Report } from './junit.ts';
 import { type CheckResult, judgeCheck, judgeNew, judgeOld, type NewResult } from './proof.ts';
@@ -32,7 +33,8 @@ export async function prepareBaseline(work: ProofWork, state: RunState, step: st
     throw error;
   }
   if ('problem' in checks) {
-    const detail = `${checks.problem}; se o conserto é fora do projeto, faça e use ovenbird resume ${run.id}; se é em checks, cancele, corrija o projeto e rode outra vez`;
+    const detail = state.before === undefined ? `${checks.problem}; se o conserto é fora do projeto, faça e use ovenbird resume ${run.id}; se é em checks, cancele, corrija o projeto e rode outra vez`
+      : `${checks.problem}, no commit ${shortId(state.base!)}, o último de ${shortName(state.from!)}; a mudança provada voltou para a base anterior; conserte e use ovenbird resume ${run.id}, que tenta a entrega outra vez`;
     journal.append({ type: 'failed', step, reason: 'checks_broken', detail });
     return false;
   }

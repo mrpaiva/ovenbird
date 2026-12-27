@@ -13,7 +13,7 @@ export function reasonToNotify(flow: Flow, state: RunState): string | undefined 
     case 'failed':
       return `parou no passo ${state.current} (${state.reason}): ${state.detail}`;
     case 'delivered':
-      return 'terminou (delivered)';
+      return `terminou (delivered)${state.delivery === undefined ? '' : `: ${state.delivery.branch}`}`;
     default:
       return undefined;
   }

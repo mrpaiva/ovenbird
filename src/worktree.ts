@@ -33,6 +33,8 @@ export type Copy = {
   dir: string;
   repository: string;
   base: string;
+  /** A mudança com que esta cópia nasceu, se a base mudou: o que está nela conta, mesmo que a base nova o ignore. */
+  start?: string;
   /** Pasta do git desta cópia, dentro do repositório da pessoa. Nunca é lida do que está na cópia. */
   gitDir: string;
   commonDir: string;
@@ -46,7 +48,12 @@ export type Copy = {
   untouched: Map<string, string>;
 };
 
-type GitOptions = { copy?: Pick<Copy, 'dir' | 'gitDir' | 'commonDir' | 'objects'>; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[] };
+type GitOptions = {
+  copy?: Pick<Copy, 'dir' | 'gitDir' | 'commonDir' | 'objects'>; index?: string; cwd?: string; stdout?: number; input?: Buffer; ok?: number[];
+  /** Configuração só desta chamada, por cima da segura. */
+  extra?: Record<string, string>;
+  env?: Record<string, string>;
+};
 
 /**
  * O que muda na configuração da pessoa para o git não rodar programa nenhum nem depender do gosto dela:
@@ -62,24 +69,29 @@ const SAFE_CONFIG: Record<string, string> = {
   'core.splitIndex': 'false',
   'core.safecrlf': 'false',
   'core.fsync': 'loose-object',
+  'merge.default': 'text',
+  'i18n.commitEncoding': 'UTF-8',
   'submodule.recurse': 'false',
   'apply.whitespace': 'nowarn',
   'worktree.useRelativePaths': 'false',
 };
 
-function git(args: string[], options: GitOptions, config?: Record<string, string>): string {
+export function git(args: string[], options: GitOptions, config?: Record<string, string>): string {
   return runGit(args, options, config).toString('utf8');
 }
+
+/** O mesmo, sem ler a saída como texto. */
+git.raw = (args: string[], options: GitOptions): Buffer => runGit(args, options);
 
 /**
  * Uma lista de arquivos do git, com cada byte do nome numa letra (latin1): um nome pode não ser UTF-8, e lido como
  * texto ele não voltaria a ser o mesmo arquivo. Assim são os nomes dentro deste módulo; `toText` os mostra.
  */
-function gitList(args: string[], options: GitOptions): string[] {
+export function gitList(args: string[], options: GitOptions): string[] {
   return runGit(args, options).toString('latin1').split('\0').filter((item) => item !== '');
 }
 
-function toText(file: string): string {
+export function toText(file: string): string {
   return Buffer.from(file, 'latin1').toString('utf8');
 }
 
@@ -88,10 +100,10 @@ function locate(root: string, file: string): Buffer {
   return Buffer.concat([Buffer.from(root), Buffer.from(file === '' ? '' : `/${file}`, 'latin1')]);
 }
 
-function runGit(args: string[], { copy, index, cwd, stdout, input, ok = [0] }: GitOptions, config = safeConfig(copy === undefined ? { cwd: cwd! } : { copy })): Buffer {
+function runGit(args: string[], { copy, index, cwd, stdout, input, ok = [0], extra = {}, env: more = {} }: GitOptions, config = safeConfig(copy === undefined ? { cwd: cwd! } : { copy })): Buffer {
   const env = personEnv();
-  Object.assign(env, { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ATTR_NOSYSTEM: '1' });
-  const pairs = Object.entries(config);
+  Object.assign(env, { LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_ATTR_NOSYSTEM: '1' }, more);
+  const pairs = Object.entries({ ...config, ...extra });
   env.GIT_CONFIG_COUNT = String(pairs.length);
   pairs.forEach(([key, value], i) => Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: key, [`GIT_CONFIG_VALUE_${i}`]: value }));
   if (copy !== undefined) {
@@ -124,15 +136,16 @@ function personEnv(): Record<string, string> {
 }
 
 /**
- * Um filtro de `.gitattributes` também é um programa, e o nome dele só se sabe perguntando. A pergunta é feita antes
+ * Um filtro ou um programa de juntar arquivos também é um programa, e o nome dele só se sabe perguntando. A pergunta é feita antes
  * de cada uso e no mesmo lugar: a pessoa pode ter um que só vale nesta cópia, ou criar um com a execução andando.
  */
 function safeConfig(where: Pick<GitOptions, 'copy' | 'cwd'>): Record<string, string> {
-  const names = git(['config', '-z', '--name-only', '--get-regexp', '^(filter|hook)\\.'], { ...where, ok: [0, 1] }, SAFE_CONFIG);
+  const names = git(['config', '-z', '--name-only', '--get-regexp', '^(filter|hook)\\.|^merge\\..*\\.driver$'], { ...where, ok: [0, 1] }, SAFE_CONFIG);
   const config = { ...SAFE_CONFIG };
   for (const name of names.split('\0').filter((name) => name !== '')) {
     // Ganchos escritos na configuração não dependem de `core.hooksPath`.
-    if (name.startsWith('hook.')) config[name.replace(/\.[^.]*$/, '.enabled')] = 'false';
+    if (name.startsWith('merge.')) config[name] = 'false';
+    else if (name.startsWith('hook.')) config[name.replace(/\.[^.]*$/, '.enabled')] = 'false';
     else config[name] = name.endsWith('.required') ? 'false' : '';
   }
   return config;
@@ -242,8 +255,8 @@ export function createCopy(run: RunDir, version: number, base: string, project: 
   return created;
 }
 
-export function openCopy(run: RunDir, version: number, base: string, project: Project): Copy {
-  const copy = describeCopy(run, version, base, project);
+export function openCopy(run: RunDir, version: number, base: string, project: Project, start?: string): Copy {
+  const copy = { ...describeCopy(run, version, base, project), ...(start === undefined ? {} : { start }) };
   const gitDir = findGitDir(copy.commonDir, copy.dir);
   if (gitDir === undefined || !fs.existsSync(copy.dir)) throw new BrokenCopy(`a cópia de trabalho sumiu: ${copy.dir}`);
   dropIndexes(run);
@@ -354,7 +367,7 @@ function isTracked(copy: Copy, file: string): boolean {
 
 /** Grava a árvore do git com o que está na cópia agora, sem os ignorados. O índice nasce de novo a cada vez, para nada passar por igual. */
 export function snapshot(copy: Copy): string {
-  git(['read-tree', copy.base], { copy });
+  git(['read-tree', copy.start ?? copy.base], { copy });
   git(['add', '--all', '--', '.'], { copy });
   const tree = git(['write-tree'], { copy }).trim();
   const same = listEntries(copy, copy.base, tree).filter((entry) => isUntouched(copy, entry));
@@ -400,13 +413,13 @@ function listEntries(copy: Copy, from: string, to: string): Entry[] {
 }
 
 /** A árvore do commit de partida. */
-export function baseTree(copy: Copy): string {
+export function baseTree(copy: Store & Pick<Copy, 'dir' | 'base'>): string {
   return git(['rev-parse', `${copy.base}^{tree}`], { copy }).trim();
 }
 
 /** Arquivos ignorados pelo git. Uma pasta inteira vem como uma linha só. */
 export function ignoredFiles(copy: Copy): string[] {
-  git(['read-tree', copy.base], { copy });
+  git(['read-tree', copy.start ?? copy.base], { copy });
   return gitList(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory'], { copy }).map(toText);
 }
 
@@ -468,6 +481,49 @@ export function discard(dir: string): void {
   }
 }
 
+/** Os arquivos que a mudança cria, altera ou apaga. `erases` diz se alguma linha nova casa com `line`; `posix` é a mesma procura, para o git. */
+export function readChanges(copy: Copy, tree: string, posix: string, line: RegExp): { file: string; erases: boolean }[] {
+  // Um `.gitattributes` da mudança poderia dizer que um arquivo é binário, para ninguém olhar dentro dele.
+  const listed = new Set(gitList([...DIFF, '--raw', '--no-abbrev', '--no-renames', '--text', '-z', `-G${posix}`, copy.base, tree], { copy }));
+  return listEntries(copy, copy.base, tree).map(({ file, before, now }) => {
+    const [old, id] = [before, now].map((entry) => entry.split(' ')[1]!);
+    const isSuspect = listed.has(file) && !/^0+$/.test(id!) && !now.startsWith('160000');
+    return { file: toText(file), erases: isSuspect && newLines(copy, old!, id!).some((text) => line.test(text)) };
+  });
+}
+
+/**
+ * Os arquivos que a mudança cria ou altera e que passam por um filtro do git, como o do LFS, com o nome dele. Valem os
+ * atributos do commit de partida, os da própria mudança e os do repositório: nenhum programa roda, só se pergunta.
+ */
+export function filteredChanges(copy: Copy, tree: string): { file: string; filter: string }[] {
+  const written = listEntries(copy, copy.base, tree).filter(({ before, now }) => now.startsWith('100') && before.split(' ')[1] !== now.split(' ')[1]).map(({ file }) => file);
+  if (written.length === 0) return [];
+  const index = path.join(copy.objects, 'check-index');
+  const found = new Map<string, string>();
+  for (const from of [copy.base, tree]) {
+    git(['read-tree', from], { copy, index });
+    const answers = gitList(['check-attr', '--cached', '-z', '--stdin', 'filter'], { copy, index, input: Buffer.from(`${written.join('\0')}\0`, 'latin1') });
+    for (let i = 0; i < answers.length; i += 3) if (!['unspecified', 'unset', 'set'].includes(answers[i + 2]!)) found.set(answers[i]!, answers[i + 2]!);
+  }
+  return [...found].map(([file, filter]) => ({ file: toText(file), filter: toText(filter) })).sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** Os filtros que os atributos de um commit, ou os do próprio repositório, põem em algum arquivo. */
+export function filtersIn(repository: string, commit: string): string[] {
+  const listed = gitList(['ls-tree', '-r', '-z', commit], { cwd: repository }).flatMap((line) => /^100\d+ blob ([0-9a-f]+)\t(?:.*\/)?\.gitattributes$/s.exec(line)?.[1] ?? []);
+  const own = path.join(findCommonDir(repository), 'info', 'attributes');
+  const texts = [...listed.map((id) => git(['cat-file', 'blob', id], { cwd: repository })), ...(fs.existsSync(own) ? [fs.readFileSync(own, 'utf8')] : [])];
+  return [...new Set(texts.flatMap((text) => text.split('\n').filter((line) => !/^\s*#/.test(line)).flatMap((line) => [...line.matchAll(/\sfilter=(\S+)/g)].map(([, name]) => name!))))].sort();
+}
+
+/** As linhas de um conteúdo que não estavam no anterior. */
+function newLines(copy: Copy, before: string, now: string): string[] {
+  if (/^0+$/.test(before)) return git(['cat-file', 'blob', now], { copy }).split('\n');
+  const lines = git([...DIFF, '--text', '-U0', before, now], { copy }).split('\n');
+  return lines.slice(lines.findIndex((text) => text.startsWith('@@'))).filter((text) => text.startsWith('+'));
+}
+
 /** Os arquivos que diferem entre duas árvores. */
 function changedFiles(copy: Copy, from: string, to: string): string[] {
   return gitList(['diff-tree', '-r', '-z', '--name-only', '--no-renames', from, to], { copy });
@@ -480,6 +536,43 @@ function checkout(copy: Copy, files: string[]): void {
   for (const file of files) if (!known.has(file)) removeInside(copy, file);
   const wanted = files.filter((file) => known.has(file));
   if (wanted.length > 0) git(['checkout-index', '--force', '-z', '--stdin'], { copy, input: Buffer.from(wanted.join('\0') + '\0', 'latin1') });
+}
+
+/** Escreve numa cópia recém-criada a mudança que uma árvore traz. */
+export function layTree(copy: Copy, tree: string): Copy {
+  git(['read-tree', tree], { copy });
+  checkout(copy, changedFiles(copy, copy.base, tree));
+  return { ...copy, start: tree };
+}
+
+/** Num clone parcial, o git buscaria sozinho no remoto o conteúdo que falta. Sem transporte nenhum, ele para e diz. */
+export const NO_NETWORK = { GIT_ALLOW_PROTOCOL: 'nenhum', GIT_NO_LAZY_FETCH: '1' };
+
+/** Todo o conteúdo de uma árvore já está nesta máquina? Só pergunta, sem buscar nada. */
+export function isWhole(copy: Copy, tree: string): boolean {
+  try {
+    const ids = git(['ls-tree', '-r', '--full-tree', tree], { copy, env: NO_NETWORK }).split('\n').flatMap((line) => /^\d+ blob ([0-9a-f]+)\t/.exec(line)?.[1] ?? []);
+    return ids.length === 0 || !git(['cat-file', '--batch-check=%(objecttype)'], { copy, env: NO_NETWORK, input: Buffer.from(ids.join('\n') + '\n') }).includes(' missing');
+  } catch (error) {
+    if (error instanceof BrokenCopy) return false;
+    throw error;
+  }
+}
+
+/**
+ * O que se perderia se a cópia passasse a ser `tree`, em cima de `base`: ali um arquivo da mudança pode ser protegido, por
+ * exemplo. É visto em `target`, uma pasta à parte, para a cópia de agora não ser tocada.
+ */
+export function lostIn(copy: Copy, base: string, tree: string, target: string): string[] {
+  try {
+    exportTree(copy, tree, target);
+    const frozen = freeze({ ...copy, dir: target, base, start: tree });
+    const changed = new Set(changedFiles(copy, base, tree));
+    // Num arquivo em que a mudança não toca, uma diferença é só do jeito de o git escrever as linhas.
+    return listEntries(copy, tree, frozen).filter(({ file, now }) => changed.has(file) || now.startsWith('000000')).map(({ file }) => toText(file));
+  } finally {
+    discard(target);
+  }
 }
 
 /** Desfaz o que mudou nos arquivos protegidos, inclusive os que o git ignora, e diz quais foram. Antes, os diz a `announce`. */
@@ -540,6 +633,15 @@ export function diffSummary(copy: Copy, tree: string): string {
 export function saveChanges(copy: Copy, target: string, proven?: string): boolean {
   const tree = freeze(copy);
   if (proven !== undefined && tree !== proven) throw new ChangedAfterProof();
+  return writePatch(copy, tree, target);
+}
+
+/** O mesmo, de uma mudança que só existe entre os objetos da execução. */
+export function saveTree(run: RunDir, project: Project, base: string, tree: string, target: string): boolean {
+  return writePatch({ ...openStore(run, project), dir: project.repository, base }, tree, target);
+}
+
+function writePatch(copy: Store & Pick<Copy, 'dir' | 'base'>, tree: string, target: string): boolean {
   fs.rmSync(target, { force: true });
   if (tree === baseTree(copy)) return false;
   const draft = `${target}.new`;

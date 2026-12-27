@@ -17,11 +17,12 @@ export function ticket({
     caseText('case-2', { criterion: '2', level: 'api', action: 'chamar `formatColor`', expected: 'devolve `#036`', uses: 'formatColor' }),
   ].join('\n'),
   names = '- formatColor: função exportada em `src/color.ts`; recebe o tema',
+  delivery = '',
 } = {}): string {
   return [
     `# ${title}`, '', kind, '', '## Problem', '', 'Texto livre.', '',
     '## Criteria', '', '### S1: O botão aparece (P1)', '', '**Acceptance Criteria**', '', criteria, '',
-    '## Cases', '', cases, ...(names === '' ? [] : ['', '## Names', '', names]), '',
+    '## Cases', '', cases, ...(names === '' ? [] : ['', '## Names', '', names]), ...(delivery === '' ? [] : ['', '## Delivery', '', delivery]), '',
   ].join('\n');
 }
 
@@ -55,6 +56,9 @@ export const approvedScripts = {
   prove: `reply({ verdict: 'passed' });`,
 };
 
+/** Depois de um commit, um git novo arruma o repositório em segundo plano, e um arquivo dele aparece e some no meio do teste. */
+export const ALONE = ['-c', 'maintenance.auto=false'];
+
 /** Grava os arquivos no repositório do projeto e faz um commit. */
 export function commit(world: World, files: Record<string, string>): void {
   const repo = world.path('repo');
@@ -63,7 +67,7 @@ export function commit(world: World, files: Record<string, string>): void {
     fs.writeFileSync(path.join(repo, name), text);
   }
   const git = (...args: string[]) => {
-    const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: repo, env: world.env, encoding: 'utf8' });
+    const result = spawnSync('git', [...ALONE, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: repo, env: world.env, encoding: 'utf8' });
     if (result.status !== 0) throw new Error(result.stderr);
   };
   git('init', '-q');
