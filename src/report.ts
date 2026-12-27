@@ -1,14 +1,15 @@
+import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-report.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { workVersion } from './ending.ts';
-import { declaredVerdicts, hasProof, isApproval, isTerminal, own, ticketChanges } from './flow.ts';
+import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, own, ticketChanges } from './flow.ts';
 import type { CaseRecord, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo } from './proof-report.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { itemText, missingCase, newest } from './review.ts';
 import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
-import { readRuntime, type RunDir, type RunView } from './store.ts';
-import { type Case, readTicket, type Ticket } from './ticket.ts';
+import { readProject, readRuntime, type RunDir, type RunView } from './store.ts';
+import { type Case, type Promised, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { listCopies } from './worktree.ts';
 
@@ -24,6 +25,8 @@ type TicketInfo = {
   source_state?: SourceState;
   problem?: string;
   found?: Record<string, string>;
+  /** O que a entrega vai dizer a quem a ler. Só num fluxo que entrega numa branch. */
+  delivery?: Promised;
 } & Partial<Ticket>;
 
 type Row = {
@@ -38,6 +41,8 @@ type Row = {
   ticket?: TicketInfo;
   /** O que foi feito da mudança, quando a execução terminou. `path` é o arquivo dela, ou a cópia que não foi salva. */
   changes?: { state: 'saved' | 'none' | 'unsaved'; path?: string; detail?: string };
+  /** A branch da entrega, num fluxo que cria uma. */
+  delivery?: DeliveryInfo;
   /** Só quando algum agente já rodou. */
   usage?: UsageInfo;
   /** Uma queda levou o gasto de algum trecho: `usage` é o mínimo. */
@@ -91,8 +96,11 @@ function toDetails(view: RunView): Details {
   const shows = hasProof(flow) && state.ticket?.approved === true;
   const proof = shows ? toProofInfo(run, flow, state, ticketCases(run, state)) : undefined;
   const reviewer = shows ? toReviewerInfo(flow, state) : undefined;
+  const project = deliverStep(flow) === undefined ? undefined : readProject(run);
+  const delivery = project === undefined ? undefined : toDeliveryInfo(run, flow, project, state, casesIfThere(run, state));
   const row = {
     ...base,
+    ...(delivery === undefined ? {} : { delivery }),
     ...(proof === undefined ? {} : { proof }),
     ...(reviewer === undefined ? {} : { reviewer }),
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
@@ -106,23 +114,35 @@ function toDetails(view: RunView): Details {
     return {
       ...row,
       ...(screen.length === 0 ? {} : { screen_cases: screen }),
-      ...(row.ticket === undefined || !isApproval(step) ? {} : { ticket: withContents(run, state, row.ticket) }),
+      ...(row.ticket === undefined || !isApproval(step) ? {} : { ticket: withContents(run, flow, state, row.ticket) }),
       question: step.question,
       options: declaredVerdicts(step),
       previous: state.previous,
       ...(changes.length === 0 ? {} : { ticket_changes: changes }),
     };
   }
-  if (state.status === 'failed' && state.started && state.startedSeq !== undefined) {
+  // Um passo de entrega não roda nenhum programa, e não tem log.
+  if (state.status === 'failed' && state.started && state.startedSeq !== undefined && (step === undefined || !isDeliver(step))) {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
 }
 
 /** Os casos da versão atual do ticket. Nenhum, se a cópia dela não é a que foi conferida: o aviso disso já aparece. */
-function ticketCases(run: RunDir, { ticket }: RunState): Case[] {
+function ticketCases(run: RunDir, state: RunState): Case[] {
+  return casesIfThere(run, state) ?? [];
+}
+
+/** Os casos, ou nada se a cópia do ticket não pode ser lida como foi aprovada. */
+export function casesIfThere(run: RunDir, { ticket }: RunState): Case[] | undefined {
   const copy = ticket === undefined ? undefined : readCopy(run, ticket);
-  return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : [];
+  return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : undefined;
+}
+
+/** O que o ticket aprovado promete, se a cópia dele ainda é a mesma. */
+export function promiseIfThere(run: RunDir, { ticket }: RunState): Promised | undefined {
+  const copy = ticket === undefined ? undefined : readCopy(run, ticket);
+  return copy?.state === 'ok' ? readTicket(copy.text).promise : undefined;
 }
 
 function toReview({ review }: RunState): ReviewInfo {
@@ -184,10 +204,12 @@ function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
 }
 
 /** Na aprovação, critérios e casos vão junto: são o que a pessoa está aprovando. */
-function withContents(run: RunDir, { ticket }: RunState, info: TicketInfo): TicketInfo {
+function withContents(run: RunDir, flow: Flow, { ticket }: RunState, info: TicketInfo): TicketInfo {
   const copy = readCopy(run, ticket!);
   // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
-  return copy.state === 'ok' ? { ...info, ...readTicket(copy.text).ticket, found: ticket!.found } : info;
+  if (copy.state !== 'ok') return info;
+  const { ticket: contents, promise } = readTicket(copy.text);
+  return { ...info, ...contents, found: ticket!.found, ...(deliverStep(flow) === undefined ? {} : { delivery: promise }) };
 }
 
 function toRow(view: RunView): Row {
@@ -210,6 +232,7 @@ function toRow(view: RunView): Row {
     last_event_at: state.lastAt,
     idle_seconds: Math.max(0, Math.round((Date.now() - Date.parse(state.lastAt)) / 1000)),
     ...(ticket === undefined ? {} : { ticket }),
+    ...(state.status !== 'delivered' || state.delivery === undefined ? {} : { delivery: state.delivery }),
     ...(state.changes === undefined ? {} : { changes: toChanges(run, state) }),
     ...toUsage(view),
     ...(state.resetsAt === undefined ? {} : { resets_at: state.resetsAt }),
@@ -284,6 +307,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`ticket: ${row.title}`);
   console.log(`estado: ${stateText(row)}`);
   if (row.detail) console.log(`detalhe: ${oneLine(row.detail)}`);
+  if (row.delivery) for (const line of deliveryLines(row.id, readProject(view.run), view.state!, row.delivery)) console.log(line);
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   console.log(`último evento: ${idleText(row)}`);
   if (row.log) console.log(`log do passo: ${row.log}`);
@@ -452,7 +476,7 @@ function changesText({ state, path, detail }: NonNullable<Row['changes']>): stri
 }
 
 function printTicket(ticket: TicketInfo): void {
-  const { version, approved, path, approved_path: before, problem, kind, criteria = [], cases = [], names = [] } = ticket;
+  const { version, approved, path, approved_path: before, problem, kind, criteria = [], cases = [], names = [], delivery } = ticket;
   console.log(`versão do ticket: ${version} (${approved ? 'aprovada' : 'espera aprovação'}): ${path}`);
   if (before !== undefined) console.log(`última versão aprovada: ${before}`);
   if (problem !== undefined) console.log(`aviso: ${problem}`);
@@ -460,6 +484,11 @@ function printTicket(ticket: TicketInfo): void {
   if (warning !== undefined) console.log(`aviso: ${warning}`);
   if (kind === undefined) return;
   console.log(`tipo: ${kind}`);
+  if (delivery !== undefined) {
+    console.log(`o que você vai receber: ${indented(delivery.title, 2)}`);
+    console.log(`o que muda para quem usa: ${indented(delivery.changes, 2)}`);
+    console.log(`como conferir à mão: ${indented(delivery.check, 2)}`);
+  }
   for (const { id, text } of criteria) {
     console.log('');
     console.log(`critério ${id}: ${indented(text, 2)}`);

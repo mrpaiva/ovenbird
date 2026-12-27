@@ -30,7 +30,7 @@ const refusals: [string, string[], string[]][] = [
   ['prove com comando e isolated', errors(next('prove', {}, { command: ['x'], isolated: true })),
     ['passo prove: um passo com prove não aceita command: quem roda a prova é o Ovenbird', 'passo prove: um passo com prove não aceita isolated: quem roda a prova é o Ovenbird']],
   ['prove com outro valor', errors(next('prove', {}, { prove: 'novo' })), ['passo prove: prove só pode ser "old" ou "new"', 'o fluxo tem prova, mas falta o passo com "prove": "new"']],
-  ['accepts com outro valor', errors(next('ask_unproven', {}, { accepts: 'tudo' })), ['passo ask_unproven: accepts só pode ser "unproven"']],
+  ['accepts com outro valor', errors(next('ask_unproven', {}, { accepts: 'tudo' })), ['passo ask_unproven: accepts só pode ser "unproven" ou "old_base"']],
   ['proof_ready pula o código antigo', errors(next('write_proof', { proof_ready: 'plan' })).slice(0, 3),
     ['passo write_proof: next.proof_ready precisa levar a prove_old, que roda a prova no código antigo', 'passo implement: é alcançado sem passar por ready nem ready_changed de prove_old', 'passo prove: é alcançado sem passar por ready nem ready_changed de prove_old']],
   ['prova quebrada leva a quem implementa', errors(next('prove_old', { broken_proof: 'plan' })),

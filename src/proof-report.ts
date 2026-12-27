@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Finding, Guard, ReviewResult } from './findings.ts';
 import { oneLine } from './errors.ts';
-import { type Flow, own, ticketChanges } from './flow.ts';
+import { deliverStep, type Flow, own, ticketChanges } from './flow.ts';
 import {
   alreadyPassed, brokenText, type CaseResult, type CheckResult, matchesTicket, normalize, shorten, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
@@ -15,7 +15,7 @@ const MAX_NAMES = 5;
 
 /** O que cada caso mostrou, como o `status --json` o traz. `before` é o que ele mostrava no código de partida. */
 type ShownCase = CaseResult & { ticket_expected?: string; before?: CaseResult; accepted?: true };
-type ShownCheck = CheckResult & { accepted?: true };
+export type ShownCheck = CheckResult & { accepted?: true };
 
 export type ProofInfo = {
   /** Ausente enquanto nenhuma prova rodou: só há os avisos. */
@@ -102,9 +102,9 @@ function readNotices({ proof: current, baseline }: RunState, ticket: readonly Ca
     }
     const defect = ticket.some(({ old_code }) => old_code === 'fails');
     if (!defect && current.old !== undefined && alreadyPassed(current.old.cases)) notices.push('todos os casos já passavam antes da mudança; a prova não mostra que ela fez diferença');
-    if (current.flaky.length > 0) notices.push(`este mesmo código falhou na prova anterior: ${current.flaky.map(oneLine).join(', ')}`);
+    if (current.flaky.length > 0) notices.push(`este mesmo código falhou na prova anterior: ${someNames(current.flaky, MAX_NAMES)}`);
   }
-  if (current?.now?.undone !== undefined) notices.push(`isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: ${current.now.undone.map(oneLine).join(', ')}`);
+  if (current?.now?.undone !== undefined) notices.push(`isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: ${someNames(current.now.undone, MAX_NAMES)}`);
   for (const { check, junit, exit, last, passed, known } of baseline?.checks ?? []) {
     if (junit && passed + known.length === 0) notices.push(`${oneLine(check)} não rodou nenhum teste no código antigo, e não vai mostrar se algo piorou`);
     if (junit || exit === 0) continue;
@@ -170,7 +170,8 @@ function beforeText(before: CaseResult | undefined): string {
 
 const EXIT_ONLY = '; só o código de saída foi comparado, então teste apagado ou pulado não aparece';
 
-function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, known, unclear, dropped, accepted }: ShownCheck): string[] {
+/** O que se sabe de um item de `checks`, uma frase para cada coisa. */
+export function checkTexts({ outcome, why, exit, junit, detail = '', worse, missing, known, unclear, dropped, accepted }: ShownCheck): string[] {
   const end = accepted ? ACCEPTED : '';
   if (outcome === 'environment') return [`a máquina não conseguiu rodar: ${shorten(detail, MAX_VALUE)}${end}`];
   if (why === 'timeout') return [`passou de ${detail} segundos`];
@@ -199,9 +200,13 @@ export function toReviewerInfo(flow: Flow, state: RunState): ReviewerInfo | unde
   if (result.verdict === 'skipped') return { state: 'skipped', findings: [], notes: [], guards: [] };
   const { findings, notes, guards } = (result.data as { review: ReviewResult }).review;
   const open = result.verdict === 'defect';
-  const byPerson = state.previous !== null && own(flow.steps, state.previous.step)?.kind === 'person';
+  const deliver = deliverStep(flow);
+  // Com um passo de entrega no meio, o anterior ao fim nunca é da pessoa: vale ela ter respondido depois do último defeito.
+  const isDelivered = deliver === undefined
+    ? state.status === 'delivered' && state.previous !== null && own(flow.steps, state.previous.step)?.kind === 'person'
+    : state.answeredDefect !== undefined && (state.status === 'delivered' || state.current === deliver || state.current === 'delivered');
   const now = state.proof?.now?.tree;
-  return { state: open ? 'defect' : 'clean', findings, notes, guards, ...(open && byPerson && state.status === 'delivered' ? { delivered_anyway: true as const } : {}), ...(state.touched || (now !== undefined && now !== state.reviewed) ? { outdated: true as const } : {}) };
+  return { state: open ? 'defect' : 'clean', findings, notes, guards, ...(open && isDelivered ? { delivered_anyway: true as const } : {}), ...(state.touched || (now !== undefined && now !== state.reviewed) ? { outdated: true as const } : {}) };
 }
 
 export function reviewerLines({ state, findings, notes, guards, delivered_anyway: anyway, outdated }: ReviewerInfo): string[] {

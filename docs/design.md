@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Status** | confirmado pelo dono do projeto, 2026-12-23, com TypeScript, worktrees e várias execuções simultâneas |
-| **Pronto para planejar?** | 8 fatias claras (4 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
-| **Trava o uso real** | um teste com o Claude de verdade, que gasta do plano do dono do projeto. Em 2026-12-26 ele decidiu fazê-lo quando o Ovenbird der para usar como produto, e as fatias seguem até lá |
+| **Pronto para planejar?** | 8 fatias claras (2 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
+| **Uso real** | o caminho até `delivered` já rodou com o Claude de verdade, uma vez, em 2026-12-26: `examples/prova`, um caso mínimo, US$ 0,31. Plano refeito, prova recusada e limite estourado ainda não foram vistos com ele, e o [roteiro da Agente](teste-agente.md) não foi rodado |
 | **Revisão** | depois das duas primeiras issues do banco de prova - dono do projeto |
 
 **Nome.** Ovenbird é o projeto e o comando `ovenbird`. No texto, "a fábrica" é ele. O nome vem do joão-de-barro, que constrói a própria casa.
@@ -293,10 +293,10 @@ O que precisa de alguém para avançar.
 |---|---|---|
 | [Fluxo](#fluxo) | um fluxo só com scripts e perguntas roda, para e continua | clara |
 | [Ticket](#ticket) | ticket e roteiro conferidos e aprovados de uma vez | clara — 1 default assumido |
-| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta o teste com o Claude de verdade, num Ubuntu de mesa |
+| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta rodar o [roteiro de teste](teste-agente.md) com o Claude de verdade |
 | [Avaliação](#avaliação) | a pessoa diz se aceitaria a entrega, e um comando mostra as medidas do projeto | clara |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara |
-| [Entrega](#entrega) | branch ou PR com a prova anexada | clara — 1 default assumido |
+| [Entrega](#entrega) | uma branch com o que foi provado, um texto que diz o que mudou, e o PR quando a pessoa pede | clara |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |
@@ -377,7 +377,13 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
     },
     "deliver": {
       "kind": "script",
-      "next": { "done": "delivered", "base_changed": "prove", "conflict": "ask_work" }
+      "deliver": "branch",
+      "next": { "done": "delivered", "base_changed": "prove_old", "conflict": "ask_base" }
+    },
+    "ask_base": {
+      "kind": "person",
+      "accepts": "old_base",
+      "next": { "as_is": "deliver", "cancel": "cancelled" }
     }
   }
 }
@@ -432,7 +438,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 ### Agente
 
 > **Entrega:** um papel do fluxo é executado por um agente isolado, com modelo e limites definidos fora do fluxo.
-> **Status:** construída; falta o teste com o Claude de verdade, num Ubuntu de mesa · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
+> **Status:** construída; falta rodar o [roteiro de teste](teste-agente.md) com o Claude de verdade · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
 
 **Comportamento**
 
@@ -541,17 +547,17 @@ Duas falhas são iguais quando os mesmos casos falham pelo mesmo motivo observad
 ### Entrega
 
 > **Entrega:** uma mudança pronta para decisão humana, com o que foi provado e o que não foi.
-> **Status:** clara — 1 default assumido · **Aplica:** D5 (Cada agente trabalha preso na sua worktree), D7 (Cada Run é independente e retomável) · **Depende de:** Prova
+> **Status:** clara · **Aplica:** D5 (Cada agente trabalha preso na sua worktree), D7 (Cada Run é independente e retomável) · **Depende de:** Prova
 
 **Comportamento**
 
 | Situação | O que acontece | Resposta |
 |---|---|---|
-| Prova passou | o condutor faz o commit exato que foi provado | `delivered` |
-| A base mudou enquanto a fábrica trabalhava | a prova roda de novo sobre a base atual; se houver conflito, pergunta | `base_changed` ou `conflict` |
-| Projeto configurado para PR | abre o PR com casos, evidências e custo | link do PR |
-| Texto da entrega | diz, no começo e sem jargão, o que mudou para quem usa, como conferir à mão e o que ficou sem prova | na branch ou no PR |
-| Mudança apaga dados ou toca em atualização automática, login ou permissão | sempre exige merge humano, mesmo que o projeto um dia tenha merge automático | marcada na entrega |
+| Prova passou | o Ovenbird cria no repositório da pessoa uma branch nova, com um commit que é exatamente o que foi provado; nunca move nem junta outra | `delivered` |
+| A base mudou enquanto a fábrica trabalhava | num fluxo com `base_changed`, a mudança vai para a base nova e a prova roda de novo, até duas vezes; na terceira, ou em conflito, pergunta. Nos outros, só avisa | `base_changed` ou `conflict` |
+| A pessoa quer um PR | `ovenbird publish` envia só aquela branch, para o repositório que ela escreveu, e abre o PR com o texto. Nenhum passo do fluxo fala com a rede | link do PR |
+| Texto da entrega | diz, no começo e sem jargão, o que mudou para quem usa, como conferir à mão e o que ficou sem prova | `entrega.md`, na pasta da execução, e o corpo do PR; o commit leva o resumo |
+| Mudança toca em dados, atualização automática, login, permissão ou no que roda sozinho | sempre exige merge humano, mesmo que o projeto um dia tenha merge automático | marcada na entrega |
 
 A pessoa avalia a entrega com o `review` da fatia [Avaliação](#avaliação).
 
@@ -559,11 +565,11 @@ A pessoa avalia a entrega com o `review` da fatia [Avaliação](#avaliação).
 
 | Campo ou restrição | O que significa |
 |---|---|
-| `Project.delivery` | branch local ou PR |
+| Passo `"deliver": "branch"` | o fluxo cria a branch; sem ele, a mudança sai em `changes.patch` |
+| `## Delivery`, no ticket | o título, o que muda para quem usa e como conferir, aprovados junto com os critérios |
+| `Ovenbird-Run: <execução>` | a última linha da mensagem do commit, que é da pessoa e diz de onde ele veio |
 
-**Em aberto — defaults assumidos**
-
-1. Até onde a fábrica vai sozinha. **Default: branch local ou PR, com merge humano em todos os projetos.** Dez aceites seguidos abrem a conversa sobre merge automático naquele projeto.
+**Decidido em 2026-12-26.** A fábrica vai sozinha até a branch. O PR é um comando da pessoa, e o merge é sempre dela, em todos os projetos. Dez aceites seguidos abrem a conversa sobre merge automático naquele projeto.
 
 ---
 
