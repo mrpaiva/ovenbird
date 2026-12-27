@@ -11,6 +11,8 @@ Estão prontas as seis primeiras fatias do [desenho completo](docs/design.md):
 - **Prova:** cada caso do ticket roda no código antigo e no novo, sem script seu, e um revisor procura o que os casos não viram. [Spec](.specs/features/prova/plan.md), [resultado de cada critério](docs/criterios-prova.md) e [revisão](.specs/features/prova/review.md). O `examples/prova/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo.
 - **Entrega:** a mudança provada vira uma branch no seu repositório, com um texto que diz o que mudou e o que ficou sem prova, e um comando abre o PR. [Spec](.specs/features/entrega/plan.md), [resultado de cada critério](docs/criterios-entrega.md) e [revisão](.specs/features/entrega/review.md). O `examples/entrega/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo. O `publish` ainda não abriu um PR no GitHub de verdade.
 
+O horizonte do projeto, para depois de dez entregas aceitas seguidas num projeto real, está na [visão de futuro](docs/visao.md). Ele não muda a ordem das fatias, e nada nele deve ser lido como pronto.
+
 ## O que a máquina precisa ter
 
 Linux, Node 24, `flock` (util-linux), `bwrap` (bubblewrap), `git`, quando um ticket cita nomes do código, e, para os avisos na área de trabalho, `notify-send`. Passos `agent` pedem também o Claude Code 2.1.354 ou mais novo, com o login do plano feito. O `ovenbird publish` pede o [`gh`](https://cli.github.com), com o login feito, e refazer a prova quando a base anda pede o git 2.41 ou mais novo. Não há dependência em execução.
