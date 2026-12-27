@@ -66,7 +66,7 @@ As que desfazem uma correção da revisão: `entrega-r1`: "D30: um arquivo da mu
 ## O que não deu para testar
 
 - **O GitHub e o `gh` de verdade.** O `publish` nunca abriu um PR real. O que se sabe deles vem da documentação e da ajuda do programa.
-- **O Claude de verdade até a branch.** É o que `examples/entrega/testar.sh` confere, com até cerca de US$ 2. O teste da Prova passou uma vez, e parou em `changes.patch`.
+- **O Claude de verdade, fora do caminho feliz.** O `examples/entrega/testar.sh` passou uma vez, até a branch ([veja abaixo](#teste-com-o-claude-de-verdade)). Base que anda, conflito, queda no meio da entrega e arquivo delicado só foram vistos com o Claude de mentira.
 - **Um remoto no GitHub Enterprise.** O `publish` só conhece o github.com.
 - **Falta de energia com o commit a caminho.** O condutor foi morto em cada ponto, mas a máquina não foi desligada.
 
@@ -74,3 +74,16 @@ As que desfazem uma correção da revisão: `entrega-r1`: "D30: um arquivo da mu
 
 - Um caminho da máquina sem a primeira barra **e** cortado no meio pode aparecer no texto. Também não são reconhecidas formas raras, como a barra escapada duas vezes num HTML. Leia o texto antes de publicar.
 - Num fluxo próprio com um script `isolated` entre a troca de base e uma pergunta, o que você mudar à mão na cópia some sem aviso se os testes do projeto falharem na base nova. O fluxo de `examples/entrega` não chega aí.
+
+## Teste com o Claude de verdade
+
+Em 2026-12-26, `examples/entrega/testar.sh` rodou uma vez e terminou em `TUDO CERTO`. O código, os papéis e o exemplo eram os do commit `70124c9`. A máquina era um Ubuntu 26.04 de mesa, com Node 24.18.0, git 2.53.0, bubblewrap 0.11.1 e Claude Code 2.1.358.
+
+- Testador, planejador e revisor usaram o Opus 5.6, e o implementador, o Haiku 5.5. Cada passo rodou uma vez, sem nenhuma pergunta à pessoa além da aprovação, que o roteiro responde.
+- `case-1`, o defeito: `15` no código antigo e `0` no novo. `case-2`: `15` nos dois. Nenhum teste do projeto piorou.
+- A entrega criou a branch `ovenbird/4brh0e-frete-gratis-a-partir-de-r-100`, com um commit só. O roteiro conferiu à parte: `frete(100)` dá `15` na `main` e `0` na branch.
+- A mudança trocou `>` por `>=` em `src/frete.js` e acrescentou um teste do limite em `src/frete.test.js`.
+- O `entrega.md` disse `Nada` em `O que ficou sem prova`. O revisor não apontou defeito e deixou duas observações: o exemplo não tem `AGENTS.md`, e o ticket não tem `## Must never`.
+- Gasto de US$ 0,31, estimado a preço de API, e 0,6 minuto de agentes. O roteiro inteiro levou 38 segundos.
+
+Não foram vistos nesta execução: o `publish`, a base que anda, o conflito, a retomada depois de uma queda, a prova refeita, um defeito achado pelo revisor e o limite de gasto. A suíte do Ovenbird não foi repetida nessa máquina.

@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | confirmado pelo dono do projeto, 2026-12-23, com TypeScript, worktrees e várias execuções simultâneas |
 | **Pronto para planejar?** | 8 fatias claras (2 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
-| **Uso real** | o caminho até `delivered` já rodou com o Claude de verdade, uma vez, em 2026-12-26: `examples/prova`, um caso mínimo, US$ 0,31. Plano refeito, prova recusada e limite estourado ainda não foram vistos com ele, e o [roteiro da Agente](teste-agente.md) não foi rodado |
+| **Uso real** | o caminho até `delivered` já rodou com o Claude de verdade, duas vezes, em 2026-12-26: `examples/prova` e `examples/entrega`, que chegou até a branch. São casos mínimos, de US$ 0,31 cada um. Plano refeito, prova recusada e limite estourado ainda não foram vistos com ele, o `publish` ainda não abriu um PR de verdade, e o [roteiro da Agente](teste-agente.md) não foi rodado |
 | **Revisão** | depois das duas primeiras issues do banco de prova - dono do projeto |
 
 **Nome.** Ovenbird é o projeto e o comando `ovenbird`. No texto, "a fábrica" é ele. O nome vem do joão-de-barro, que constrói a própria casa.
