@@ -5,13 +5,16 @@ import path from 'node:path';
 import { branchBehind, gitVersion, missingIdentity, tipOf } from './branch.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
+import { type Prefixes, writtenRules } from './habits.ts';
+import { habitsLines, habitWarnings, type Planned, plannedBranch, toHabitsInfo } from './habits-report.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine, findMissing } from './preflight.ts';
 import { PROOF_DIR } from './proof.ts';
+import { readHabits, readPrefixes, readTree } from './repository.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
-import { type Hidden, readTicket } from './ticket.ts';
+import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
@@ -37,6 +40,10 @@ export type Request = {
   roleFiles?: RoleFiles;
   /** O que não impede de começar, mas a pessoa precisa saber antes de gastar. */
   warnings?: string[];
+  /** O costume de nome de branch do repositório, só num fluxo que entrega numa branch. */
+  prefixes?: Prefixes;
+  /** O jeito do repositório e como a entrega vai sair, para a pessoa ver antes de gastar. */
+  habits?: string[];
 };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -74,9 +81,24 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
   const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket, ...work };
   if (approval) {
-    request.version = { ...(await checkTicket(ticket, 1, project.repository, flow, work.base)), source: path.resolve(ticketPath) };
+    const prefixes = work.base === undefined || deliverStep(flow) === undefined ? undefined : readPrefixes(project.repository, work.base);
+    request.version = { ...(await checkTicket(ticket, 1, project.repository, flow, work.base, prefixes)), source: path.resolve(ticketPath) };
+    if (work.base !== undefined && Object.values(flow.steps).some(({ kind }) => kind === 'agent')) Object.assign(request, describeHabits(request, work.base, prefixes));
   }
   return request;
+}
+
+/** O que o repositório mostra do jeito dele, com os avisos de onde o ticket foge disso. */
+function describeHabits({ project: { repository }, flow, ticket: text, warnings = [] }: Request, base: string, prefixes: Prefixes | undefined): Pick<Request, 'prefixes' | 'habits' | 'warnings'> {
+  const tree = readTree(repository, base);
+  const habits = readHabits(repository, base, tree);
+  const { ticket: { kind }, promise } = readTicket(text);
+  const planned: Planned | undefined = deliverStep(flow) === undefined ? undefined : { run: '<execução>', kind, promise, ...(prefixes === undefined ? {} : { prefixes }) };
+  const all = [...warnings, ...(planned === undefined ? [] : habitWarnings(habits, planned, writtenRules(tree)))];
+  return {
+    habits: habitsLines(toHabitsInfo(habits, planned), repository),
+    ...(prefixes === undefined ? {} : { prefixes }), ...(all.length === 0 ? {} : { warnings: all }),
+  };
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
@@ -148,8 +170,13 @@ function checkBranch(repository: string, flow: Flow): string[] {
     ...missingIdentity(repository).map((key) => (
       `não sei em nome de quem gravar o commit em ${repository}; diga com: git -C ${shellWord(repository)} config ${key} "${key === 'user.name' ? '<seu nome>' : '<seu email>'}"`
     )),
-    ...(tipOf(repository, 'refs/heads/ovenbird') === undefined ? [] : [`já existe uma branch chamada ovenbird em ${repository}, e o git não aceita outra que comece por ovenbird/; troque o nome dela`]),
   ];
+}
+
+/** Uma branch que ocupa o começo do nome da entrega: com ela, o git não criaria a da entrega. */
+function takenStart(repository: string, kind: Ticket['kind'], promise: Promised, prefixes: Prefixes | undefined): string | undefined {
+  const parts = plannedBranch({ run: 'x', kind, promise, ...(prefixes === undefined ? {} : { prefixes }) }).split('/').slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join('/')).find((start) => tipOf(repository, `refs/heads/${start}`) !== undefined);
 }
 
 /** Os campos do projeto que só existem por causa da prova: num fluxo sem ela, seriam ignorados em silêncio. */
@@ -180,13 +207,13 @@ async function findPrograms({ checks = [], readonly = {}, tools = [], repository
 }
 
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
-export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string): Promise<{ text: string; version: TicketVersion }> {
+export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string, prefixes?: Prefixes): Promise<{ text: string; version: TicketVersion }> {
   const text = readTicketFile(ticket.source);
   if (isSameTicket(text, ticket, readCopy(run, ticket))) {
     throw new Refused(`o ticket não mudou desde a versão ${ticket.version}; edite o arquivo antes de responder: ${ticket.source}`);
   }
   try {
-    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository, flow, base) };
+    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository, flow, base, prefixes) };
   } catch (error) {
     if (error instanceof Refused) throw new Refused(error.message, `corrija o arquivo e responda de novo: ${ticket.source}`);
     throw error;
@@ -194,9 +221,16 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
 }
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
-async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string): Promise<TicketVersion> {
-  const { ticket, errors, promiseErrors } = readTicket(text, privateDirs(repository));
+async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes): Promise<TicketVersion> {
+  const { ticket, errors, promise, promiseErrors } = readTicket(text, privateDirs(repository));
   if (deliverStep(flow) !== undefined) errors.push(...promiseErrors);
+  const start = deliverStep(flow) === undefined || errors.length > 0 ? undefined : takenStart(repository, ticket.kind, promise, prefixes);
+  if (start !== undefined) {
+    const why = `já existe uma branch chamada ${start} em ${repository}, e o git não aceita outra que comece por ${start}/`;
+    // Só a primeira se resolve no ticket.
+    if (promise.branch === undefined) throw new Refused(`${why}; troque o nome dela`);
+    errors.push(`${why}; escolha outro nome`);
+  }
   const defined = new Set(ticket.names.map(({ name }) => name));
   const wanted = new Set(ticket.cases.flatMap(({ uses }) => uses).filter((name) => !defined.has(name)));
   const mustFail = hasProof(flow) ? ticket.cases.filter(({ old_code }) => old_code === 'fails') : [];

@@ -1,17 +1,19 @@
 import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-report.ts';
 import { oneLine, shellWord } from './errors.ts';
+import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, own, ticketChanges } from './flow.ts';
 import type { CaseRecord, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo } from './proof-report.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
+import { readHabits } from './repository.ts';
 import { itemText, missingCase, newest } from './review.ts';
 import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, type Ticket } from './ticket.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
-import { listCopies } from './worktree.ts';
+import { BrokenCopy, listCopies } from './worktree.ts';
 
 /** O ticket de uma execução com aprovação. Critérios e casos só vêm enquanto ele espera ser aprovado. */
 type TicketInfo = {
@@ -76,6 +78,8 @@ type Details = Row & {
   reviewer?: ReviewerInfo;
   /** Casos que ainda não há quem execute. Só na aprovação. */
   screen_cases?: string[];
+  /** O jeito do repositório e como a entrega vai sair. Só na aprovação. */
+  repository_rules?: HabitsInfo;
   /** O que os agentes escolheram por conta própria desde a aprovação. */
   decisions?: Decision[];
   /** Só quando a pessoa é chamada porque algum limite acabou. */
@@ -114,7 +118,7 @@ function toDetails(view: RunView): Details {
     return {
       ...row,
       ...(screen.length === 0 ? {} : { screen_cases: screen }),
-      ...(row.ticket === undefined || !isApproval(step) ? {} : { ticket: withContents(run, flow, state, row.ticket) }),
+      ...(row.ticket === undefined || !isApproval(step) ? {} : withContents(run, flow, state, row.ticket)),
       question: step.question,
       options: declaredVerdicts(step),
       previous: state.previous,
@@ -204,12 +208,29 @@ function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
 }
 
 /** Na aprovação, critérios e casos vão junto: são o que a pessoa está aprovando. */
-function withContents(run: RunDir, flow: Flow, { ticket }: RunState, info: TicketInfo): TicketInfo {
-  const copy = readCopy(run, ticket!);
+function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo): Pick<Details, 'ticket' | 'repository_rules'> {
+  const ticket = state.ticket!;
+  const copy = readCopy(run, ticket);
   // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
-  if (copy.state !== 'ok') return info;
+  if (copy.state !== 'ok') return { ticket: info };
   const { ticket: contents, promise } = readTicket(copy.text);
-  return { ...info, ...contents, found: ticket!.found, ...(deliverStep(flow) === undefined ? {} : { delivery: promise }) };
+  const delivers = deliverStep(flow) !== undefined;
+  const { base, prefixes } = state;
+  const hasAgent = Object.values(flow.steps).some(({ kind }) => kind === 'agent');
+  return {
+    ticket: { ...info, ...contents, found: ticket.found, ...(delivers ? { delivery: promise } : {}) },
+    ...(base === undefined || !hasAgent ? {} : { repository_rules: habitsIfReadable(run, base, delivers ? { run: run.id, kind: contents.kind, promise, ...(prefixes === undefined ? {} : { prefixes }) } : undefined) }),
+  };
+}
+
+/** Um repositório que sumiu ou não abre não pode esconder o resto do `status`. */
+function habitsIfReadable(run: RunDir, base: string, planned: Parameters<typeof toHabitsInfo>[1]): HabitsInfo {
+  try {
+    return toHabitsInfo(readHabits(readProject(run).repository, base), planned);
+  } catch (error) {
+    if (!(error instanceof BrokenCopy)) throw error;
+    return { unreadable: true };
+  }
 }
 
 function toRow(view: RunView): Row {
@@ -315,7 +336,7 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.usage) printUsage(row.usage, row.usage_incomplete === true);
   if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
-  if (row.ticket) printTicket(row.ticket);
+  if (row.ticket) printTicket(row.ticket, row.repository_rules === undefined ? [] : rulesText(view.run, row.repository_rules));
   for (const id of row.screen_cases ?? []) {
     console.log(`aviso: ${oneLine(id)} é de tela, e ainda não há quem o execute: no fim, a execução vai perguntar se você o aceita sem prova`);
   }
@@ -475,7 +496,13 @@ function changesText({ state, path, detail }: NonNullable<Row['changes']>): stri
   return `mudança: não foi salva (${oneLine(detail ?? '')}); o trabalho continua em ${path}`;
 }
 
-function printTicket(ticket: TicketInfo): void {
+function rulesText(run: RunDir, info: HabitsInfo): string[] {
+  const unused = 'unreadable' in info ? undefined : info.pull_request?.unused_template;
+  return [...habitsLines(info, readProject(run).repository), ...(unused === undefined ? [] : [templateWarning(unused)])];
+}
+
+/** `rules` é o jeito do repositório: ele vem junto do que a entrega promete, que o segue. */
+function printTicket(ticket: TicketInfo, rules: readonly string[]): void {
   const { version, approved, path, approved_path: before, problem, kind, criteria = [], cases = [], names = [], delivery } = ticket;
   console.log(`versão do ticket: ${version} (${approved ? 'aprovada' : 'espera aprovação'}): ${path}`);
   if (before !== undefined) console.log(`última versão aprovada: ${before}`);
@@ -489,6 +516,7 @@ function printTicket(ticket: TicketInfo): void {
     console.log(`o que muda para quem usa: ${indented(delivery.changes, 2)}`);
     console.log(`como conferir à mão: ${indented(delivery.check, 2)}`);
   }
+  for (const line of rules) console.log(line);
   for (const { id, text } of criteria) {
     console.log('');
     console.log(`critério ${id}: ${indented(text, 2)}`);

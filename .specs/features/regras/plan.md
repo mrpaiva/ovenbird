@@ -1,7 +1,7 @@
 # Regras do repositório
 
 **Approved**: 2026-12-27 - pelo dono do projeto: "Construir com as duas", em resposta a "Devo construir com as duas sugestões?"
-**Settled mid-build:** none
+**Settled mid-build:** S1 - a leitura do git ficou em `repository`, o modelo de PR em `template` e as linhas em `habits-report`, para `habits` só decidir; sem modelo de PR, o aviso de idioma diz `os commits deste repositório são em <idioma>` (critério 4)
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 3, high: 6 - os críticos, todos aceitos: sem a execução no nome da branch, o `publish` tomaria um PR antigo de mesmo nome por esta entrega, e mandaria apagar a branch de um colega (agora todo nome termina com a execução, critérios 13 e 14); e a primeira lista de palavras tirava a marca de arquivos de login de verdade (lista maior, medida em 9 repositórios, com o limite escrito, critério 23). Os altos, aceitos: o revisor leria a regra já afrouxada (10); sem `pr.md`, o relatório da pessoa iria para o PR (15); título parecido do modelo recebia o texto errado (17); regra escrita de branch parava a execução tarde (7, 13); um ajuste de regra podia perder uma mudança provada (11); link `CLAUDE.md` escondia a regra (1). Outro agente comparou a spec com o código e com o repositório de referência: 6 altos, 7 médios e 7 baixos, quase todos os mesmos, e tratados. Um terceiro agente conferiu as correções: nada crítico nem alto, 7 médios e 12 baixos, todos aplicados, e um quarto conferiu esse último ajuste: 3 médios e 5 baixos, de texto, aplicados como ele sugeriu; o de palavras de acesso foi medido de novo nos 9 repositórios, com os mesmos números
@@ -52,7 +52,7 @@ Quando isto ficar pronto, a pessoa vê, antes de gastar, que regras o repositór
 Reaproveita a leitura de árvore e de blob de `worktree`, o texto por seções de `prompt`, a volta `defect` do revisor, os itens sem prova de `delivery` e o `publish` como está; não há dependência nova. O que decide um resultado (que arquivos são regra, idioma, formato, prefixo, encaixe no modelo, palavras de acesso, quando uma regra volta) fica em funções puras, em `habits` e `delivery`, que os testes alcançam sem abrir processo.
 
 1. `ovenbird check` ou `run` -> `intake` (exists) - lê do commit de partida nomes de arquivo, modelo de PR e assuntos, e, dos nomes de branch e das junções, o prefixo, e passa tudo a `habits` (new)
-2. `habits` (new) - diz quais são os arquivos de regra, o idioma, o formato dos commits, o prefixo e os avisos; `run` grava o prefixo em `run_created` (door 1)
+2. `habits` (new) - diz quais são os arquivos de regra, o idioma, o formato dos commits e o prefixo; `template` (new) acha e lê o modelo de PR; `habits-report` (new) escreve as linhas e os avisos. Quem lê o git para eles é `repository` (new). `run` grava o prefixo em `run_created` (door 1)
 3. `report` (exists) - mostra isso na aprovação, junto do ticket
 4. `agent` (exists) e `prompt` (exists) - entregam a lista a todos os papéis, e ao planejador também como a entrega vai sair
 5. planejador -> `claude` (exists) - devolve as regras que valem para a mudança e as que não dá para seguir (door 2), ou para com `rule_conflict` (door 3)
@@ -62,7 +62,7 @@ Reaproveita a leitura de árvore e de blob de `worktree`, o texto por seções d
 
 ```mermaid
 flowchart TD
-  I["intake (exists): 1 lê o commit de partida"] --> H["habits (new): 2 regras, idioma, formato, prefixo"]
+  I["intake (exists) e repository (new): 1 lê o commit de partida"] --> H["habits, template e habits-report (new): 2 regras, idioma, formato, prefixo, modelo"]
   H -->|run_created guarda o prefixo| A["report (exists): 3 mostra na aprovação"]
   A -->|aprovado| P["agent e prompt (exists): 4 entregam as regras"]
   P --> L["claude (exists): 5 resposta do planejador"]

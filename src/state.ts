@@ -1,5 +1,6 @@
 import type { Kept, ReviewResult } from './findings.ts';
 import { APPROVED, AS_IS, type Flow, hasProof, isApproval, isDeliver, isProve, isTerminal, own, proveStep, type Terminal, usesCopy } from './flow.ts';
+import type { Prefixes } from './habits.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { StopReason } from './runtime.ts';
@@ -130,6 +131,8 @@ export type RunState = {
   asIs?: string;
   /** A branch que apontava para ele, como `refs/heads/main`. */
   from?: string;
+  /** Como o repositório começa o nome das branches, visto no `run`. */
+  prefixes?: Prefixes;
   /** Todas as que foram anunciadas, em ordem e sem repetir o nome. */
   branches: Made[];
   /** A entrega que vale. Cai se a cópia mudar antes do fim. */
@@ -259,6 +262,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
       if (event.from !== undefined) state.from = event.from;
+      if (event.branches !== undefined) state.prefixes = event.branches;
       return;
     case 'baseline':
       state.baseline = { checks: event.checks, seq: event.seq };

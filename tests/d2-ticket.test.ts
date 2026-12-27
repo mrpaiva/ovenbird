@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { readTicket } from '../src/ticket.ts';
 import { CHANGES, CHECK, deliverySteps, DeliveryWorld, promise, promised, TITLE } from './deliveries.ts';
 import { freight, proofSteps, ProofWorld } from './proofs.ts';
+import { NO_RULES } from './tickets.ts';
 
 const HIDDEN = [{ path: '/srv/loja', what: 'a pasta do repositório' }, { path: '/home/ana', what: 'a sua pasta pessoal' }];
 /** Os erros da seção, sem o número da linha, que é conferido à parte. */
@@ -70,7 +71,7 @@ test('D8: num fluxo com deliver, check, run e a resposta que muda o ticket recus
 
 test('D8: num fluxo sem deliver, a seção é texto livre', async (t) => {
   const world = new ProofWorld(t, { steps: proofSteps() }, freight({ delivery: 'qualquer coisa\n- risk: x' }));
-  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, 'válido\n');
+  assert.equal(world.cli('check', 'project.json', 'ticket.md').out, `${NO_RULES}válido\n`);
   const id = world.run();
   const status = await world.settled(id);
   assert.equal(status.ticket.delivery, undefined);

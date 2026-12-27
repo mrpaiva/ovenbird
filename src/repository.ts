@@ -1,0 +1,56 @@
+import { branchPrefixes, commitStyle, type Habits, mergedBranch, type Prefixes, RECENT, ruleFiles, type TreeFile } from './habits.ts';
+import { findTemplate, readTemplate } from './template.ts';
+import { git, gitList, toText } from './worktree.ts';
+
+/** O que um commit do repositório tem. Quem diz o que isto quer dizer é `habits`: aqui só se lê. */
+export function readTree(repository: string, commit: string): TreeFile[] {
+  const entries = gitList(['ls-tree', '-r', '-z', '--full-tree', commit], { cwd: repository }).flatMap((line) => {
+    const [, mode, id, file] = /^(\d+) blob ([0-9a-f]+)\t([^]*)$/.exec(line) ?? [];
+    return file === undefined ? [] : [{ file: toText(file), id: id!, isLink: mode === '120000' }];
+  });
+  const targets = readBlobs(repository, entries.filter(({ isLink }) => isLink).map(({ id }) => id));
+  return entries.map(({ file, id, isLink }) => ({ file, id, ...(isLink ? { link: targets.get(id)!.toString('utf8') } : {}) }));
+}
+
+/** O conteúdo de cada objeto, numa chamada só do git. */
+export function readBlobs(repository: string, ids: readonly string[]): Map<string, Buffer> {
+  const found = new Map<string, Buffer>();
+  if (ids.length === 0) return found;
+  const out = git.raw(['cat-file', '--batch'], { cwd: repository, input: Buffer.from(`${[...new Set(ids)].join('\n')}\n`) });
+  for (let at = 0; at < out.length; ) {
+    const end = out.indexOf('\n', at);
+    const [id = '', , size] = out.toString('latin1', at, end).split(' ');
+    const start = end + 1;
+    found.set(id, out.subarray(start, start + Number(size)));
+    at = start + Number(size) + 1;
+  }
+  return found;
+}
+
+/** O jeito do repositório no commit de partida: o que um agente mude depois não conta. */
+export function readHabits(repository: string, commit: string, tree = readTree(repository, commit)): Habits {
+  const template = findTemplate(tree);
+  const blob = template === undefined || 'problem' in template ? undefined : tree.find(({ file }) => file === template.file)!.id;
+  const usable = template === undefined || blob === undefined ? template as Habits['template'] : readTemplate(template.file, readBlobs(repository, [blob]).get(blob)!);
+  return {
+    rules: ruleFiles(tree),
+    commits: commitStyle(lines(repository, ['log', '--no-merges', `--max-count=${RECENT}`, '--format=%s', commit])),
+    ...(usable === undefined ? {} : { template: usable }),
+  };
+}
+
+/** Quantas junções, no máximo, dizem que nomes de branch o repositório já teve. */
+const MERGES = 300;
+
+/** O costume de nome de branch: o das que existem aqui e o das que o GitHub já juntou, mesmo as apagadas. */
+export function readPrefixes(repository: string, commit: string): Prefixes | undefined {
+  const heads = lines(repository, ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads']);
+  const remotes = lines(repository, ['for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes']);
+  const merged = lines(repository, ['log', '--merges', `--max-count=${MERGES}`, '--extended-regexp', '--grep=^Merge pull request #[0-9]+ from ', '--format=%s', commit]).flatMap((subject) => mergedBranch(subject) ?? []);
+  return branchPrefixes([...heads, ...remotes, ...merged], heads);
+}
+
+function lines(repository: string, args: string[]): string[] {
+  // Um commit sem assunto também conta. A pessoa pode ter mandado o git mostrar a assinatura de cada um.
+  return git(args[0] === 'log' ? ['log', '--no-show-signature', ...args.slice(1)] : args, { cwd: repository }).split('\n').slice(0, -1);
+}

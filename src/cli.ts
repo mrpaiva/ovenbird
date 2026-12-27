@@ -43,9 +43,7 @@ async function main(args: string[]): Promise<void> {
   switch (command) {
     case 'check':
       if (rest.length !== 2) return check(exactly(rest, 1)[0]!);
-      warn(await loadRequest(rest[0]!, rest[1]!));
-      console.log('válido');
-      return;
+      return checkRequest(rest[0]!, rest[1]!);
     case 'run': {
       const [project, ticket] = exactly(rest, 2);
       return run(project!, ticket!);
@@ -91,6 +89,13 @@ function check(flowPath: string): void {
   console.log('válido');
 }
 
+async function checkRequest(projectPath: string, ticketPath: string): Promise<void> {
+  const request = await loadRequest(projectPath, ticketPath);
+  warn(request);
+  for (const line of request.habits ?? []) console.log(line);
+  console.log('válido');
+}
+
 async function run(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(projectPath, ticketPath);
   warn(request);
@@ -107,6 +112,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
       flow: request.flow.flow,
       ...(request.base === undefined ? {} : { base: request.base }),
       ...(request.from === undefined ? {} : { from: request.from }),
+      ...(request.prefixes === undefined ? {} : { branches: request.prefixes }),
       ...(request.version === undefined ? {} : { ticket: request.version }),
     });
     copyFlow(request, draft.flowDir);
@@ -333,12 +339,12 @@ function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonS
   return { unproven: cases, ...(checks.length === 0 ? {} : { unproven_checks: checks }) };
 }
 
-async function nextTicket(run: RunDir, flow: Flow, { ticket, base }: RunState, text: string): ReturnType<typeof loadNextVersion> {
+async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes }: RunState, text: string): ReturnType<typeof loadNextVersion> {
   if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a mudar`);
   if (text.trim() !== '') {
     throw new Refused(`esta resposta não aceita texto, porque ele não passaria pela aprovação; escreva no ticket: ${ticket.source}`);
   }
-  return loadNextVersion(run, flow, ticket, base);
+  return loadNextVersion(run, flow, ticket, base, prefixes);
 }
 
 /** Só se aprova a versão que está guardada, do jeito que foi conferida, e se ela é a que está no arquivo da pessoa. */
