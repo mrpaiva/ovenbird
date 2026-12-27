@@ -592,7 +592,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-6a',
     breaks: 'o texto no meio do modelo esconde o que ficou sem prova, e ninguém confere',
-    edits: [{ file: 'src/pull-text.ts', find: '  if (isShown(text, labels.unproven, end)) return', put: "  if (isShown(text, labels.unproven, end) || text !== '') return" }],
+    edits: [{ file: 'src/pull-text.ts', find: 'if (isClear && isShown(text, labels.unproven, end)) return', put: "if (text !== '') return" }],
     test: { file: 'tests/r3-pull.test.ts', name: 'R17: se o nosso texto muda o sentido do modelo, ele vai inteiro antes, e nada se esconde' },
   },
   {

@@ -377,7 +377,7 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - Os eventos são a única fonte das medidas. Apagar a pasta de uma execução recusada apaga a recusa junto, e a sequência pode subir.
 - `caso` confere que o arquivo mudou, e não que ele prova o defeito.
 - A língua sai de palavras comuns, e só há duas: português e inglês. Num repositório em outra língua, o texto fixo do PR sai na do ticket ou, sem ela, em português.
-- O encaixe no modelo de PR é por título igual a um da lista do Ovenbird. O que não tem lugar vai no fim, fora do modelo. Num modelo que o Ovenbird não consegue ler até o fim, o texto vai inteiro antes dele.
+- O encaixe no modelo de PR é por título igual a um da lista do Ovenbird. O que não tem lugar vai no fim, fora do modelo. Num modelo que o Ovenbird não consegue ler até o fim, o texto vai inteiro antes dele. Se o próprio modelo já esconde o fim dele na página, com um HTML mal fechado, ele pode esconder também o nosso texto: vale abrir o `pr.md` antes do `publish`.
 - Quem diz se uma regra foi seguida é um modelo, e ele erra. O que o Ovenbird garante é que o trecho citado existe, e que uma regra apontada como não seguida aparece.
 - Um caso de `level: screen` ainda não tem quem o execute: a execução pergunta se você o aceita sem prova.
 - A prova mostra que o código responde o esperado naqueles casos. Um código que só copia o esperado passa por ela: quem procura isso é o revisor, e ele erra.

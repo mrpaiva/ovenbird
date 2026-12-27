@@ -64,7 +64,7 @@ export function scan(text: string): { lines: TemplateLine[]; isClear: boolean; o
   let isBare = false;
   let inQuote = false;
   const countFolds = (part: string): void => {
-    const tags = visible(part).match(/<\/?details\b/gi) ?? [];
+    const tags = visible(part).match(/<\/?details(?=[\s/>]|$)/gi) ?? [];
     folds = tags.reduce((sum, tag) => Math.max(0, sum + (tag.startsWith('</') ? -1 : 1)), folds);
   };
   const leave = (): void => {
@@ -87,7 +87,7 @@ export function scan(text: string): { lines: TemplateLine[]; isClear: boolean; o
 
     if (block?.kind === 'code') {
       const { mark, at } = block;
-      if (new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`).test(wide.slice(at))) block = undefined;
+      if (new RegExp(`^ {0,3}${mark[0]}{${mark.length},}[ \\t]*$`).test(wide.slice(at))) block = undefined;
       return { ...plain, code: true };
     }
     if (block?.kind === 'comment') {
@@ -113,15 +113,17 @@ export function scan(text: string): { lines: TemplateLine[]; isClear: boolean; o
     const before = items.length;
     const rest = goesOn ? (indent >= (items.at(-1) ?? 0) + 4 ? '    ' : '') + wide.trimStart() : enterItems(items, wide, indent, inText);
     // Um texto colado numa citação ainda é dela.
-    if (inQuote && indent !== -1 && !rest.trimStart().startsWith('>')) isClear = false;
+    if (inQuote && !rest.trimStart().startsWith('>') && /[<`~]/.test(rest)) isClear = false;
     inQuote = rest.trimStart().startsWith('>');
     // A marca de uma lista que ficou no texto de cima.
     if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|$)/.test(rest) && !IS_RULER.test(rest.trim())) isClear = false;
     isBare = items.length > 0 && rest.trim() === '' && indent !== -1;
-    if (UNCLEAR.test(wide.slice(Math.max(0, indent))) || indent >= 4 + (items.length === before ? items.at(-1) ?? 0 : Infinity) && /<\/?details\b/i.test(bare)) isClear = false;
-    const wasText = inText;
+    if (UNCLEAR.test(bare) || HIDES.test(bare.replace(CODE, '').replace(FOLDED, '')) || indent >= 4 + (items.length === before ? items.at(-1) ?? 0 : Infinity) && /<\/?details\b/i.test(bare)) isClear = false;
+    // O começo de um item novo não segue o texto de cima.
+    const isNew = !goesOn && /\S/.test(wide.slice(0, wide.length - rest.length));
+    const wasText = inText && !isNew;
     const at = items.at(-1) ?? 0;
-    inText = rest.trim() !== '' && (goesOn || !/^ {4}/.test(rest) && !startsBlock(rest.trimStart(), inText));
+    inText = rest.trim() !== '' && (goesOn || !/^ {4}/.test(rest) && !(inText && !isNew && /^ {0,3}=+\s*$/.test(rest)) && !startsBlock(rest.trimStart(), inText && !isNew));
     const [, mark] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(rest) ?? [];
     if (mark !== undefined) {
       block = { kind: 'code', mark, at };
@@ -161,22 +163,26 @@ const opens = (text: string): boolean => /<!--/.test(text.replace(/<!--[^]*?-->/
 /** O que vier primeiro: um comentário inteiro, ou um trecho entre crases, em que nada conta. */
 const CODE = /<!--[^]*?-->|(`+)(?!`)[^]*?(?<!`)\1(?!`)/g;
 /** Estas marcas começam um pedaço de HTML que vai até a próxima linha em branco. As outras, só se estão sozinhas na linha. */
-const STARTS_HTML = /^ {0,3}<\/?(?:address|article|aside|blockquote|body|center|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|option|p|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)(?:\s|\/?>|$)/i;
-const LONE_TAG = /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/i;
+const STARTS_HTML = /^ {0,3}<\/?(?:address|article|aside|base|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)(?:\s|\/?>|$)/i;
+const LONE_TAG = /^ {0,3}<(?:\/[a-z][a-z0-9-]*|[a-z][a-z0-9-]*(?:\s+[a-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?)\s*>\s*$/i;
 
 /** O começo de uma linha que não é texto corrido: título, bloco de código, citação, lista ou traço. */
-const STARTS_BLOCK = /^(?:#{1,6}(?:\s|$)|`{3}|~{3}|>|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$)/;
+const STARTS_BLOCK = /^(?:#{1,6}(?:\s|$)|`{3,}(?!.*`)|~{3}|>|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$)/;
 /** Esta linha começa outra coisa, em vez de seguir o texto de cima? */
 const startsBlock = (line: string, inText: boolean): boolean => STARTS_BLOCK.test(line) || line.startsWith('<!--') || STARTS_HTML.test(line) || (!inText && LONE_TAG.test(line));
-/** O que esta leitura não segue: uma citação com outra coisa dentro, uma marca escapada, um `<pre>` e parecidos, e um `<details>` que não começa a linha. */
-const UNCLEAR = /^(?:[-*+\s]|\d+[.)])*>.*(?:<|`{3}|~{3})|\\[<`]|<(?:pre|script|style|textarea)\b|\S.*<\/?details\b/i;
+/** O que esta leitura não segue: uma marca escapada, e o HTML que começa com `<?` ou `<!` e não é um comentário. */
+const UNCLEAR = /\\(?:`|<!--|<\/?details)|<[?!](?!--)/i;
+/** Nem isto, fora de um comentário fechado e de crases: algo que esconde aberto numa citação, um `<pre>` e parecidos, e um `<details>` no meio da linha. */
+const HIDES = /^(?:[-*+\s]|\d+[.)])*>.*(?:<!--|<\/?details|`{3}|~{3})|<\/?(?:pre|script|style|textarea)\b|\S.*<\/?details\b/i;
+/** Um `<details>` inteiro numa linha só. */
+const FOLDED = /^ {0,3}<details\b[^>]*>(?:(?!<\/?details\b).)*<\/details\s*>\s*$/i;
 /** Um traço de lado a lado, que também se escreve com as marcas de uma lista. */
 const IS_RULER = /^([-*_])(?:\s*\1){2,}$/;
 
-/** A linha com cada tabulação do começo trocada pelos espaços que ela vale. */
+/** A linha com cada tabulação do começo, também depois da marca de uma lista, trocada pelos espaços que ela vale. */
 function widen(line: string): string {
-  const [start] = /^[ \t]*/.exec(line)!;
-  return [...start].reduce((spaces, letter) => spaces + (letter === '\t' ? ' '.repeat(4 - (spaces.length % 4)) : ' '), '') + line.slice(start.length);
+  const [start] = /^(?:[ \t]|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t]))*/.exec(line)!;
+  return [...start].reduce((spaces, letter) => spaces + (letter === '\t' ? ' '.repeat(4 - (spaces.length % 4)) : letter), '') + line.slice(start.length);
 }
 
 /** Fecha os itens de lista que acabam nesta linha, abre os que começam nela, e devolve o que sobra depois das marcas deles. */

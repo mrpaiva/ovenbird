@@ -254,7 +254,9 @@ test('R17: num modelo que não dá para seguir até o fim, o nosso texto vai int
     const text = write({ template });
     assert.ok(text.startsWith('## What changed\n') && text.endsWith(`${LAST}\n\n${template}`), text);
   }
-  for (const template of ['1. a\n2. b\n   ```sh\n   c\n   ```\n\n## Testing\n', '> a\n> b\n\n## Testing\n', 'Fixes # <!-- the\nissue -->\n\n## Testing\n', '<a href="x"><img src="y"></a>\n<br>\n## Testing\n', '| a | b |\n|---|---|\n| c | <!-- d --> |\n\n## Testing\n']) {
+  for (const template of ['1. a\n2. b\n   ```sh\n   c\n   ```\n\n## Testing\n', '> a\n> b\n\n## Testing\n', 'Fixes # <!-- the\nissue -->\n\n## Testing\n', '<a href="x"><img src="y"></a>\n<br>\n## Testing\n', '| a | b |\n|---|---|\n| c | <!-- d --> |\n\n## Testing\n',
+    '<!-- For long logs, use a <details> block. -->\n\n## Testing\n', 'Use `<details>` for logs.\n\n## Testing\n', '<details><summary>Logs</summary>paste</details>\n\n## Testing\n', '> See <https://example.com>\nand more\n\n## Testing\n',
+    '<Paste the output, if any>\n```\nlogs\n\nmore\n```\n\n## Testing\n', '1.\tRun\n\n    ```sh\n    a\n    ```\n\n## Testing\n']) {
     assert.ok(write({ template }).includes(`${template.trimEnd()}\n\nStart a Claude session`), template);
   }
 });
@@ -304,7 +306,7 @@ test('R18: por que um modelo não serve', () => {
   assert.deepEqual(findTemplate(tree('.github/PULL_REQUEST_TEMPLATE/a.md', '.github/PULL_REQUEST_TEMPLATE/b.md')), { file: '.github/PULL_REQUEST_TEMPLATE', problem: 'há 2 modelos em .github/PULL_REQUEST_TEMPLATE, e quem escolhe é você' });
   const problem = (text: string | Buffer): string | undefined => (readTemplate('a.md', Buffer.from(text)) as { problem?: string } | undefined)?.problem;
   for (const text of ['## A\n<!-- b\n', '<!-- a --> <!-- b', '<!-- a --> <!-- b\nc -->\n', '- [ ] a\n  <!-- say\n-->\n- [ ] b\n', '<div>\n<!-- a\n\n-->\n']) assert.equal(problem(text), 'ele abre um comentário e não o fecha', text);
-  for (const text of ['```\na', '~~~\n```\n', '1. ```sh\n   npm start\n```\n\n## Checklist\n', '-\n  ```sh\n  npm test\n```\n\n## Testing\n', '- - -\n  ```sh\n  npm test\n', '- a\n\n```\nb\n']) assert.equal(problem(text), 'ele abre um bloco de código e não o fecha', text);
+  for (const text of ['```\na', '~~~\n```\n', '1. ```sh\n   npm start\n```\n\n## Checklist\n', '-\n  ```sh\n  npm test\n```\n\n## Testing\n', '- - -\n  ```sh\n  npm test\n', '1.\tRun\n\n   ```sh\n\n## Testing\n', '- a\n\n```\nb\n']) assert.equal(problem(text), 'ele abre um bloco de código e não o fecha', text);
   for (const text of ['<details>\n## Testing\n', '<!-- a\nb --><details>\n', '<details open><summary>a</summary>\n<details>\n</details>\n']) assert.equal(problem(text), 'ele abre um <details> e não o fecha', text);
   for (const text of ['- ```js\n  a\n  ```\n', '1. ```\n   a\n     ```\n', 'Use `<!--` para comentar\n', 'Use `<details>`\n', '<details>\na\n</details>\n', '<details>\n<!-- a\nb --></details>\n', '- ```js\n  a\n', '1. a\n\n\t```\n\tb\n\t```\n2. c\n', '1. a\n   - ```\n     b\n     ```\n   - c\n', '- - a\nb\nc\n    ```\n    d\n    ```\n', '- a\n```\nb\n```\n', '- - -\n\n  ```sh\n  npm test\n```\n', '## A <!-- b\n', 'a <!-- b\n\n## C\n', 'a <!-- b\nc -->\n', '<br>\n```\na\n\nb\n']) assert.equal(problem(text), undefined, text);
   for (const text of ['<!-- a -->', '```\na\n````\n', '~~~\n```\n~~~', 'a --> b', '`` ` ``']) assert.equal(problem(text), undefined, text);

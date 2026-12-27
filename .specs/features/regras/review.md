@@ -1,5 +1,5 @@
 verified_sha: e963a8674709e233a5224c4714fbdfa9ddbe9e2d
-fix_pass_sha: 74fb822ceebbe54fbfee273fef9bc19c69965ce7
+fix_pass_sha: 1589b1c884bdf148a73080bf452443327d20bd1c
 
 # Revisão da fatia Regras
 
@@ -173,8 +173,9 @@ O que as sondagens mostraram funcionando:
 
 ## Conferência das correções
 
-Outros três leitores, um depois do outro, conferiram o que foi corrigido. Nenhum achou algo alto nem perda de trabalho.
+Outros quatro leitores, um depois do outro, conferiram o que foi corrigido. Nenhum achou algo alto nem perda de trabalho.
 
 1. O primeiro achou 5 médios e 4 baixos: o custo de `reachable` com links para uma pasta de cima, um bloco de código em item de lista que escondia o `Sem prova`, a mesma regra que voltava por um ponto final, `- branch:` com o começo ocupado só no remoto, e a lista com mais de 20 arquivos numa pasta de regras. Corrigidos.
 2. O segundo achou 2 médios e 7 baixos: item vazio e comentário em item de lista que ainda escondiam o `Sem prova`, e casos raros da mesma leitura, da comparação de regras e dos links. Corrigidos, menos dois casos de pastas de links que apontam umas para as outras.
 3. O terceiro achou 2 médios e 5 baixos: um comentário aberto numa citação, e a comparação automática, que sorteava poucos modelos diferentes. A leitura ganhou uma saída segura: num modelo que ela não segue até o fim, o texto da entrega vai antes dele. A comparação foi refeita com um sorteio que não se repete e com o desse leitor. Ficou como está: uma regra citada junto com o título da seção conta como outra, porque o título também pode ser uma regra.
+4. O quarto só olhou essa saída. Não achou modelo saudável que esconda o texto, nem linha perdida ou repetida. Apontou 2 médios e 4 baixos: `<Paste the output, if any>` lido como HTML, e modelos comuns, com `<details>` citado num comentário ou com uma citação, que tinham perdido o encaixe. Corrigidos, com os scripts dele rodados de novo: dos 33 modelos comuns que ele escreveu, 31 recebem o texto no lugar e 2 vão para o caminho seguro. Ficam só modelos que já escondem o próprio fim.
