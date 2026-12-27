@@ -104,14 +104,13 @@ for (const [name, body, usd, incomplete] of [
   ['que ignora o pedido', `ignore(); spend(0.7); ${EDIT} ${HANG}`, 0, true],
 ] as const) {
   test(`A34: cancel durante um agente ${name} termina em até 5 s, com a mudança salva e o gasto que ele disse`, async (t) => {
-    const world = new AgentWorld(t, { script: { implementer: [body] } });
-    world.uncached();
+    const world = new AgentWorld(t, { script: { implementer: [body] } }).uncached();
     const id = await world.approved();
     await until(wrote(world, id, '#0af'));
-    const start = performance.now();
-    const result = world.cli('cancel', id);
-    const seconds = (performance.now() - start) / 1000;
-    assert.equal(result.code, 0, result.err);
+    const seconds = await world.elapsed(() => {
+      const result = world.cli('cancel', id);
+      assert.equal(result.code, 0, result.err);
+    }) / 1000;
     assert.ok(seconds <= 5, `demorou ${seconds} s`);
     const status = await world.settled(id);
     assert.deepEqual([status.state, status.changes.state, status.usage.usd, status.usage_incomplete], ['cancelled', 'saved', usd, incomplete]);
@@ -121,13 +120,11 @@ for (const [name, body, usd, incomplete] of [
 }
 
 test('A34: cancel com um comando do agente rodando também encerra os dois', async (t) => {
-  const world = new AgentWorld(t, { script: { implementer: [`await run('echo x > src/comando; trap "" INT TERM; sleep 9875'); answer('done');`] } });
-  world.uncached();
+  const world = new AgentWorld(t, { script: { implementer: [`await run('echo x > src/comando; trap "" INT TERM; sleep 9875'); answer('done');`] } }).uncached();
   const id = await world.approved();
   await until(() => fs.existsSync(world.runPath(id, 'worktree-1/src/comando')));
-  const start = performance.now();
-  assert.equal(world.cli('cancel', id).code, 0);
-  assert.ok(performance.now() - start <= 5000);
+  const time = await world.elapsed(() => assert.equal(world.cli('cancel', id).code, 0));
+  assert.ok(time <= 5000, `${time} ms`);
   assert.deepEqual(world.boxed(), []);
   assert.equal(world.delivered(id, 'src/comando'), 'x\n');
 });

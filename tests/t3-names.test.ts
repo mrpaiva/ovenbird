@@ -79,7 +79,7 @@ test('T17: sem o git na máquina, o motivo aparece', (t) => {
   assert.match(world.cli('check', 'project.json', 'ticket.md').err, /não consegui usar o git/);
 });
 
-test('T18: 10 nomes em 20 mil arquivos cabem nos 2 s do run', (t) => {
+test('T18: 10 nomes em 20 mil arquivos cabem nos 2 s do run', async (t) => {
   const names = Array.from({ length: 10 }, (_, i) => `nome${19_000 + i * 100}`);
   const world = new World(t).uncached().write({ ticket: uses(names.join(', ')), flow: approvedFlow(), scripts: approvedScripts });
   const files: Record<string, string> = {};
@@ -87,9 +87,7 @@ test('T18: 10 nomes em 20 mil arquivos cabem nos 2 s do run', (t) => {
   commit(world, files);
   let fastest = Infinity;
   for (let i = 0; i < 3 && fastest >= 2000; i++) {
-    const start = performance.now();
-    assert.equal(world.cli('run', 'project.json', 'ticket.md').code, 0);
-    fastest = Math.min(fastest, performance.now() - start);
+    fastest = Math.min(fastest, await world.elapsed(() => assert.equal(world.cli('run', 'project.json', 'ticket.md').code, 0)));
   }
   assert.ok(fastest < 2000, `${fastest} ms`);
 });

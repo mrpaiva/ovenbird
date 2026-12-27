@@ -161,13 +161,11 @@ test('P29: morto no meio dos achados, eles rodam de novo e o modelo não é cham
 });
 
 test('P30: cancel durante os achados encerra em 5 s', async (t) => {
-  const world = new ProofWorld(t, { project: ON, script: { reviewer: [review([['setInterval(() => {}, 1000);', '0']])] } });
-  world.uncached();
+  const world = new ProofWorld(t, { project: ON, script: { reviewer: [review([['setInterval(() => {}, 1000);', '0']])] } }).uncached();
   const id = await world.approved();
   await until(() => world.boxed('review/1.mjs').length > 0, 30);
-  const start = performance.now();
-  assert.equal(world.cli('cancel', id).code, 0);
-  assert.ok(performance.now() - start < 5500);
+  const time = await world.elapsed(() => assert.equal(world.cli('cancel', id).code, 0));
+  assert.ok(time < 5500, `${time} ms`);
   assertState(await world.settledAlone(id), 'cancelled');
   assert.deepEqual(world.boxed('review/1.mjs'), []);
   assert.equal(world.delivered(id, 'src/total.mjs'), FIXED);

@@ -163,11 +163,12 @@ test('P5: cada caso roda numa pasta só dele, escrita do git, com a prova só pa
 
 test('P5: um servidor em 127.0.0.1 dentro do caso funciona, e o que ele deixa aberto não segura a prova', async (t) => {
   const server = `import http from 'node:http';\nimport fs from 'node:fs';\nimport { spawn } from 'node:child_process';\nimport { frete } from '../src/total.mjs';\nspawn('sleep', ['300'], { detached: true, stdio: 'ignore' }).unref();\nconst s = http.createServer((q, r) => r.end(String(frete(100)))).listen(0, '127.0.0.1', async () => {\n  const text = await (await fetch('http://127.0.0.1:' + s.address().port)).text();\n  fs.writeFileSync('/out/observed', text);\n  process.exit();\n});\n`;
-  const world = new ProofWorld(t, { script: { tester: [proof({ 'case-1': [server, '0'] })] } });
-  const start = performance.now();
-  const { id, status } = await world.through();
+  const world = new ProofWorld(t, { script: { tester: [proof({ 'case-1': [server, '0'] })] } }).uncached();
+  let id = '';
+  let status: Record<string, any> = {};
+  const time = await world.elapsed(async () => ({ id, status } = await world.through()));
   assert.equal(status.state, 'delivered');
-  assert.ok(performance.now() - start < 60_000);
+  assert.ok(time < 60_000, `${time} ms`);
   assert.deepEqual(results(finished(world, id, 'prove')[0]), ['case-1 passed 0', 'case-2 passed 15']);
   assert.deepEqual(world.boxed('sleep'), []);
 });
