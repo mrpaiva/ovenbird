@@ -482,13 +482,14 @@ export function discard(dir: string): void {
 }
 
 /** Os arquivos que a mudança cria, altera ou apaga. `erases` diz se alguma linha nova casa com `line`; `posix` é a mesma procura, para o git. */
-export function readChanges(copy: Copy, tree: string, posix: string, line: RegExp): { file: string; erases: boolean }[] {
+export function readChanges(copy: Copy, tree: string, posix: string, line: RegExp): { file: string; erases: boolean; state?: 'new' | 'deleted' }[] {
   // Um `.gitattributes` da mudança poderia dizer que um arquivo é binário, para ninguém olhar dentro dele.
   const listed = new Set(gitList([...DIFF, '--raw', '--no-abbrev', '--no-renames', '--text', '-z', `-G${posix}`, copy.base, tree], { copy }));
   return listEntries(copy, copy.base, tree).map(({ file, before, now }) => {
     const [old, id] = [before, now].map((entry) => entry.split(' ')[1]!);
     const isSuspect = listed.has(file) && !/^0+$/.test(id!) && !now.startsWith('160000');
-    return { file: toText(file), erases: isSuspect && newLines(copy, old!, id!).some((text) => line.test(text)) };
+    const state = /^0+$/.test(old!) ? { state: 'new' as const } : /^0+$/.test(id!) ? { state: 'deleted' as const } : {};
+    return { file: toText(file), erases: isSuspect && newLines(copy, old!, id!).some((text) => line.test(text)), ...state };
   });
 }
 

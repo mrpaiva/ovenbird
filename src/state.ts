@@ -3,6 +3,7 @@ import { APPROVED, AS_IS, type Flow, hasProof, isApproval, isDeliver, isProve, i
 import type { Prefixes } from './habits.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
+import type { Pending } from './pull-text.ts';
 import type { StopReason } from './runtime.ts';
 
 /** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */
@@ -61,7 +62,15 @@ export type Announced = { branch: string; commit: string; base: string };
 /** `old`: a cópia mudou depois dela, e outra entrega vem no lugar. */
 type Made = Announced & { old?: true };
 /** O que o passo de entrega deixou no repositório da pessoa. `from` é a branch de onde a execução partiu. */
-export type Delivery = Announced & { from?: string; moved?: Moved; attention: Attention[] };
+export type Delivery = Announced & {
+  from?: string; moved?: Moved; attention: Attention[];
+  /** O resumo do `pr.md`, como foi gravado. Ausente numa entrega de antes dele, em que o PR leva o `entrega.md`. */
+  pull_text?: string;
+  /** O que o modelo de PR ainda pede à pessoa. */
+  pending?: Pending;
+  /** Um modelo de PR que o repositório tem e não serviu. */
+  unused_template?: { file: string; problem: string };
+};
 /** O que aconteceu com a branch de partida desde a prova. Sem `conflicts`, não deu para saber se a mudança entra nela. */
 export type Moved = { how: 'ahead' | 'rewritten' | 'gone'; commits?: number; conflicts?: string[] };
 /** Um arquivo mudado que pede cuidado, e por quê. */

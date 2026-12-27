@@ -1,11 +1,15 @@
+import fs from 'node:fs';
 import { tipOf } from './branch.ts';
 import { countOpen, movedText, type OpenCount, openSummary, shortId, shortName } from './delivery.ts';
 import { readFacts } from './delivering.ts';
 import { oneLine, shellWord } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
+import { templateWarning } from './habits-report.ts';
+import { pendingLine } from './pull-text.ts';
 import type { Delivery, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case } from './ticket.ts';
+import { sha256 } from './versions.ts';
 import { BrokenCopy } from './worktree.ts';
 
 /** Uma branch que a execução criou, e se ela ainda existe. `null` quando não deu para conferir. */
@@ -14,6 +18,8 @@ export type DeliveryInfo = Partial<Delivery> & {
   /** Só numa entrega. */
   exists?: boolean | null;
   text?: string;
+  /** O arquivo com o corpo do PR. Ausente numa entrega de antes dele. */
+  pull_path?: string;
   /** Ausente se a cópia do ticket foi mexida: sem os casos, a conta sairia menor. */
   unproven?: OpenCount;
   /** As que uma parada, um cancelamento ou uma mudança depois da prova deixaram no repositório. */
@@ -40,11 +46,19 @@ export function toDeliveryInfo(run: RunDir, flow: Flow, project: Project, state:
   const others = state.status === 'running' ? [] : state.branches.filter(({ branch }) => branch !== delivery?.branch).map(({ branch, old }) => ({ ...seen(project.repository, branch), ...(old ? { old } : {}) })).filter(({ exists }) => exists !== false);
   const more = others.length === 0 ? {} : { others };
   if (delivery === undefined) return others.length === 0 ? undefined : more;
+  const { pending, ...rest } = delivery;
   return {
-    ...delivery, exists: seen(project.repository, delivery.branch).exists, text: run.delivery,
+    ...rest, exists: seen(project.repository, delivery.branch).exists, text: run.delivery,
+    ...(delivery.pull_text === undefined ? {} : { pull_path: run.pull }),
+    // Quem já mexeu no arquivo sabe o que completou.
+    ...(pending === undefined || !isUntouched(run.pull, delivery.pull_text) ? {} : { pending }),
     ...(cases === undefined ? {} : { unproven: countOpen(readFacts(run, flow, project, state, cases)) }),
     ...(state.published.length === 0 ? {} : { pull_requests: state.published }), ...more,
   };
+}
+
+function isUntouched(file: string, saved: string | undefined): boolean {
+  return fs.existsSync(file) && sha256(fs.readFileSync(file)) === saved;
 }
 
 export function deliveryLines(run: string, { repository }: Project, state: RunState, info: DeliveryInfo): string[] {
@@ -76,12 +90,16 @@ export function deliveryLines(run: string, { repository }: Project, state: RunSt
 
 /** O que quem vai juntar ou publicar precisa ver antes: onde está o texto, o que falta provar e o que pede cuidado. */
 export function summaryLines(info: DeliveryInfo): string[] {
-  const { attention = [], unproven, text } = info;
+  const { attention = [], unproven, text, pull_path: pull, pending, unused_template: unused } = info;
+  const left = pending === undefined ? undefined : pendingLine(pending);
   const moved = movedText(info as Delivery);
   const marks = attention.map(({ file, why }) => `${oneLine(file)}: ${why}`);
   return [
     `texto da entrega: ${text}`,
     `sem prova: ${unproven === undefined ? 'veja o texto da entrega; a cópia do ticket mudou, e não dá para contar' : openSummary(unproven)}`,
+    ...(pull === undefined ? [] : [`texto do PR: ${pull}`]),
+    ...(left === undefined ? [] : [left]),
+    ...(unused === undefined ? [] : [templateWarning(unused)]),
     ...(moved === undefined ? [] : [`atenção: ${moved}`]),
     ...marks.slice(0, MAX_ATTENTION).map((mark) => `atenção: ${mark}`),
     ...(marks.length > MAX_ATTENTION ? [`atenção: e mais ${marks.length - MAX_ATTENTION}`] : []),

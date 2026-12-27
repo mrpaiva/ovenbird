@@ -10,11 +10,12 @@ import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { PROOF_DIR } from './proof.ts';
 import { readNotices, toProofInfo, toReviewerInfo } from './proof-report.ts';
+import { pullText } from './pull-text.ts';
 import { readHabits } from './repository.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised, Ticket } from './ticket.ts';
-import { saveVersion } from './versions.ts';
+import { saveVersion, sha256 } from './versions.ts';
 import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, isWhole, lostIn, onCopy, readChanges, treeOf } from './worktree.ts';
 
 type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; kind: Ticket['kind']; cases: Case[]; promise: Promised };
@@ -55,7 +56,8 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   const [filtered] = filteredChanges(copy, tree);
   if (filtered !== undefined) throw new Undeliverable(filteredText(run, repository, filtered));
   const facts = readFacts(run, flow, project, state, cases);
-  const language = deliveryLanguage(promise, readHabits(repository, base).commits);
+  const { commits, template } = readHabits(repository, base);
+  const language = deliveryLanguage(promise, commits);
   const contents: Contents = { tree, parent: base, message: commitMessage(promise, facts, language) };
   // Uma tentativa que caiu pode ter chegado a criar a branch. Se ela é esta mesma entrega, está pronta.
   const ready = state.branches.find(({ branch, commit }) => tipOf(repository, `refs/heads/${branch}`) === commit && isSame(repository, commit, contents));
@@ -80,14 +82,21 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   const wanted = plannedBranch({ run: run.id, kind, promise, ...(state.prefixes === undefined ? {} : { prefixes: state.prefixes }) });
   let branch = ready?.branch ?? wanted;
   for (let n = 2; ready === undefined && isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
-  const delivery: Delivery = {
+  const files = readChanges(copy, tree, ERASES_POSIX, ERASES_LINE);
+  const made = {
     branch, commit, base,
     ...(state.from === undefined ? {} : { from: state.from }),
     ...(moved.how === undefined ? {} : { moved: moved as Moved }),
-    attention: readAttention(readChanges(copy, tree, ERASES_POSIX, ERASES_LINE)),
+    attention: readAttention(files),
   };
-  // O texto e o nome chegam ao disco antes da branch: ela nunca existe sem que alguém possa dizer o que é.
+  const isUsable = template !== undefined && 'text' in template;
+  const pull = pullText({ promise, facts, language, delivery: made, files, ...(isUsable ? { template: template.text } : {}) });
+  const delivery: Delivery = {
+    ...made, pull_text: sha256(pull.text), ...(isUsable ? { pending: pull.pending } : {}), ...(template === undefined || isUsable ? {} : { unused_template: template }),
+  };
+  // Os textos e o nome chegam ao disco antes da branch: ela nunca existe sem que alguém possa dizer o que é.
   saveVersion(run.delivery, deliveryText(promise, facts, delivery));
+  saveVersion(run.pull, pull.text);
   const done: Ended = { verdict: 'done', summary: branch, data: { delivery } };
   if (ready !== undefined) return done;
   journal.append({ type: 'branching', step, branch, commit, base });

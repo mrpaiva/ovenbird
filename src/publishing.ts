@@ -57,15 +57,22 @@ export function checkDelivered(run: RunDir, state: RunState): Delivery {
   return delivery;
 }
 
+/** O arquivo que vai no corpo do PR. Se ele sumiu, o outro nunca entra no lugar: o da pessoa tem o que o PR não leva. */
+function bodyOf({ run, delivery }: Shipment): string {
+  return delivery.pull_text === undefined ? run.delivery : run.pull;
+}
+
 /** O que só importa se ainda vai sair daqui: a pessoa não a recusou, a branch como foi criada, e o texto dela. */
-function checkIntact({ run, state, project: { repository }, delivery: { branch, commit } }: Shipment): void {
+function checkIntact(shipment: Shipment): void {
+  const { run, state, project: { repository }, delivery: { branch, commit } } = shipment;
   if (reviewState(state.review) === 'refused') throw new Refused(`você recusou esta entrega; se foi um engano, retire a recusa com ovenbird review ${run.id} engano`);
   const tip = tipOf(repository, `refs/heads/${branch}`);
   if (tip === undefined) throw new Refused(`a branch ${branch} não existe mais em ${repository}; para criar de novo: git -C ${shellWord(repository)} branch ${branch} ${shortId(commit)}`);
   if (tip !== commit) throw new Refused(`a branch ${branch} já não é a que foi provada: ela está em ${shortId(tip)}, e a entrega é ${shortId(commit)}; envie você mesmo, ou volte a branch para a entrega`);
-  const text = fs.existsSync(run.delivery) ? fs.readFileSync(run.delivery, 'utf8') : undefined;
-  if (text === undefined) throw new Refused(`o texto da entrega sumiu: ${run.delivery}`);
-  if (text.length > MAX_BODY) throw new Refused(`o texto passa do que o GitHub aceita; encurte ${run.delivery} e repita`);
+  const body = bodyOf(shipment);
+  const text = fs.existsSync(body) ? fs.readFileSync(body, 'utf8') : undefined;
+  if (text === undefined) throw new Refused(`o texto ${body === run.pull ? 'do PR' : 'da entrega'} sumiu: ${body}`);
+  if (text.length > MAX_BODY) throw new Refused(`o texto passa do que o GitHub aceita; encurte ${body} e repita`);
 }
 
 /** O assunto do commit, que é o do ticket aprovado. */
@@ -123,7 +130,7 @@ export function publish(shipment: Shipment, wanted: string, into: string | undef
   if (isPublic(slug, repository)) say('aviso: o repositório é público');
   if (sent === undefined) send(repository, url, slug, delivery);
 
-  const made = gh(['pr', 'create', '--repo', slug, '--head', delivery.branch, '--base', target, '--title', readTitle(shipment.project, delivery), '--body-file', run.delivery]);
+  const made = gh(['pr', 'create', '--repo', slug, '--head', delivery.branch, '--base', target, '--title', readTitle(shipment.project, delivery), '--body-file', bodyOf(shipment)]);
   const address = /https:\/\/github\.com\/\S+\/pull\/\d+/.exec(made.out)?.[0] ?? findPull(gh, slug, delivery.branch)?.url;
   if (address === undefined) {
     throw new Refused(`a branch foi enviada a ${slug}, mas o PR não abriu: ${oneLine(made.err) || `o gh saiu com ${made.status}`}`, `para tentar de novo: ovenbird publish ${run.id} ${slug}${into === undefined ? '' : ` --into ${shellWord(into)}`}`);

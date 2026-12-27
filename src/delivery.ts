@@ -138,36 +138,39 @@ export function findOpen({ proof, reviewer, unreviewed, notices }: Facts): OpenI
   ];
 }
 
-/** O mesmo, uma linha para cada coisa, como o texto da entrega diz. */
+/** O mesmo, uma linha para cada coisa. */
 export function openItems(facts: Facts): string[] {
-  const { cases, unreviewed, acceptedAt, answeredAt } = facts;
-  const accepted = acceptedAt === undefined ? '' : `; aceito assim em ${day(acceptedAt)}`;
-  const known = answeredAt === undefined ? '' : ` em ${day(answeredAt)}`;
-  return findOpen(facts).map((item) => {
-    switch (item.kind) {
-      case 'defect':
-        return `defeito conhecido, entregue assim mesmo${known}: ${code(item.finding.text)}, disse o revisor; esperado ${code(normalize(item.finding.expected))}, ${seenText(item.finding)}`;
-      case 'case': {
-        const { case: id, outcome, why, detail = '' } = item.result;
-        const reason = outcome === 'environment' ? 'a máquina não conseguiu rodar' : why === 'screen' ? 'ninguém executa um caso de tela ainda' : `${code(detail)}, disse quem escreveu a prova`;
-        return `${code(actionOf(cases, id))}: ${reason}${accepted}`;
-      }
-      case 'check':
-        return `testes do projeto, ${code(item.check.check)}: ${checkText(item.check)}${accepted}`;
-      case 'dropped':
-        return `testes do projeto, ${code(item.check.check)}: ${count(item.check.dropped.length, 'que já falhava sumiu ou foi pulado', 'que já falhavam sumiram ou foram pulados')}: ${names(item.check.dropped)}`;
-      case 'unreviewed':
-        return `ninguém revisou esta mudança: ${unreviewed}`;
-      case 'outdated':
-        return 'a revisão viu um código que mudou depois dela';
-      case 'no_checks':
-        return 'nenhum teste do projeto rodou: não há nenhum configurado';
-      case 'late':
-        return 'a prova foi escrita depois do código';
-      case 'notice':
-        return code(item.text, Infinity);
+  return findOpen(facts).map((item) => openLine(item, facts));
+}
+
+export const acceptedText = ({ acceptedAt }: Facts): string => (acceptedAt === undefined ? '' : `; aceito assim em ${day(acceptedAt)}`);
+
+export function openLine(item: OpenItem, facts: Facts): string {
+  const { cases, unreviewed, answeredAt } = facts;
+  const accepted = acceptedText(facts);
+  switch (item.kind) {
+    case 'defect':
+      return `defeito conhecido, entregue assim mesmo${answeredAt === undefined ? '' : ` em ${day(answeredAt)}`}: ${code(item.finding.text)}, disse o revisor; esperado ${code(normalize(item.finding.expected))}, ${seenText(item.finding)}`;
+    case 'case': {
+      const { case: id, outcome, why, detail = '' } = item.result;
+      const reason = outcome === 'environment' ? 'a máquina não conseguiu rodar' : why === 'screen' ? 'ninguém executa um caso de tela ainda' : `${code(detail)}, disse quem escreveu a prova`;
+      return `${code(actionOf(cases, id))}: ${reason}${accepted}`;
     }
-  });
+    case 'check':
+      return `testes do projeto, ${code(item.check.check)}: ${checkText(item.check)}${accepted}`;
+    case 'dropped':
+      return `testes do projeto, ${code(item.check.check)}: ${count(item.check.dropped.length, 'que já falhava sumiu ou foi pulado', 'que já falhavam sumiram ou foram pulados')}: ${names(item.check.dropped)}`;
+    case 'unreviewed':
+      return `ninguém revisou esta mudança: ${unreviewed}`;
+    case 'outdated':
+      return 'a revisão viu um código que mudou depois dela';
+    case 'no_checks':
+      return 'nenhum teste do projeto rodou: não há nenhum configurado';
+    case 'late':
+      return 'a prova foi escrita depois do código';
+    case 'notice':
+      return code(item.text, Infinity);
+  }
 }
 
 /** O que o `status` diz do item, sem o aceite, que tem data, e sem os que sumiram, que têm linha própria. */
@@ -194,7 +197,7 @@ export function commitMessage({ title, changes, check }: Promised, facts: Facts,
 }
 
 /** Diz que nada ficou de fora, e o que isso não cobre. */
-function nothingText({ cases, proof: { checks = [] } }: Facts): string {
+export function nothingText({ cases, proof: { checks = [] } }: Facts): string {
   const bare = checks.filter(({ junit }) => !junit).map(({ check }) => check);
   const blind = 'mas só o código de saída foi comparado, e um teste apagado ou pulado não aparece';
   const tests = bare.length === 0 ? 'nenhum teste do projeto piorou'
@@ -232,7 +235,7 @@ export function conflictText(files: readonly string[], quote: Quote = oneLine, l
 }
 
 /** Um arquivo que a mudança cria, altera ou apaga, com as linhas novas dele que falam em apagar dados. */
-export type Changed = { file: string; erases: boolean };
+export type Changed = { file: string; erases: boolean; state?: 'new' | 'deleted' };
 
 /** Palavras que apagam dados. O git procura com a primeira forma, e cada linha nova é conferida com a segunda. */
 const ERASES = [['drop', 'table'], ['drop', 'column'], ['truncate', 'table'], ['delete', 'from'], ['droptable'], ['dropcolumn']];

@@ -75,7 +75,7 @@ test('D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá,
 
   const shown = world.publish(id);
   assert.deepEqual([shown.code, shown.out], [0, [
-    `branch: ${BRANCH(id)}`, `título: ${TITLE}`, `texto da entrega: ${world.runPath(id, 'entrega.md')}`, 'sem prova: 2 itens, no texto da entrega',
+    `branch: ${BRANCH(id)}`, `título: ${TITLE}`, `texto da entrega: ${world.runPath(id, 'entrega.md')}`, 'sem prova: 2 itens, no texto da entrega', `texto do PR: ${world.runPath(id, 'pr.md')}`,
     `para abrir o PR em dono/copia: ovenbird publish ${id} dono/copia`, `para abrir o PR em dono/loja: ovenbird publish ${id} dono/loja`, 'aviso: o repositório é público',
   ]]);
   assert.deepEqual([world.refs('dono/loja'), world.refs('dono/copia')], before);
@@ -84,12 +84,12 @@ test('D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá,
   const stats = world.cli('stats', '--json').out;
   const sent = world.publish(id, 'Dono/Loja');
   const url = 'https://github.com/dono/loja/pull/7';
-  assert.deepEqual([sent.code, sent.out], [0, [...shown.out.slice(0, 4), 'aviso: o repositório é público', `PR: ${url}`]], sent.err.join('\n'));
+  assert.deepEqual([sent.code, sent.out], [0, [...shown.out.slice(0, 5), 'aviso: o repositório é público', `PR: ${url}`]], sent.err.join('\n'));
   const commit = world.git('rev-parse', BRANCH(id)).trim();
   assert.deepEqual(world.refs('dono/loja'), [...before[0]!, `refs/heads/${BRANCH(id)} ${commit}`].sort());
   assert.deepEqual(world.refs('dono/copia'), before[1]);
   const [pull] = world.gh.pulls;
-  assert.deepEqual([pull!.title, pull!.baseRefName, pull!.body], [TITLE, 'main', read(world.runPath(id, 'entrega.md'))]);
+  assert.deepEqual([pull!.title, pull!.baseRefName, pull!.body], [TITLE, 'main', read(world.runPath(id, 'pr.md'))]);
 
   const { type, repository, into, url: saved } = world.events(id).at(-1) as unknown as Record<string, string>;
   assert.deepEqual([type, repository, into, saved], ['published', 'dono/loja', 'main', url]);
@@ -152,7 +152,7 @@ test('D26: cada coisa que impede o PR é dita, sai com 1 e não envia nada', asy
   assert.deepEqual(world.publish(id).err, [`só dá para publicar uma entrega; a execução ${id} está waiting`]);
   world.approve(id);
   assertState(await world.settled(id), 'delivered');
-  const [branch, repo, text] = [BRANCH(id), world.path('repo'), world.runPath(id, 'entrega.md')];
+  const [branch, repo, text] = [BRANCH(id), world.path('repo'), world.runPath(id, 'pr.md')];
   const commit = world.git('rev-parse', branch).trim();
   const refuses = (...expected: (string | RegExp)[]): void => refused(world, id, ...expected);
   const other = world.publish(id, 'dono/outra');
@@ -178,7 +178,9 @@ test('D26: cada coisa que impede o PR é dita, sai com 1 e não envia nada', asy
   fs.writeFileSync(text, 'é'.repeat(65_001));
   refuses(`o texto passa do que o GitHub aceita; encurte ${text} e repita`);
   fs.rmSync(text);
-  refuses(`o texto da entrega sumiu: ${text}`);
+  // O texto da pessoa está lá, e nunca vai no lugar dele.
+  assert.ok(fs.existsSync(world.runPath(id, 'entrega.md')));
+  refuses(`o texto do PR sumiu: ${text}`);
   fs.writeFileSync(text, body);
 
   // A main de lá anda, por um commit que nunca passou por esta máquina.
@@ -191,6 +193,35 @@ test('D26: cada coisa que impede o PR é dita, sai com 1 e não envia nada', asy
 
   assert.equal(world.cli('review', id, 'recusaria', 'não serve').code, 0);
   refuses(/^você recusou esta entrega; /);
+});
+
+test('R15: o que a pessoa mudou no pr.md vai como ela deixou', async (t) => {
+  const world = new GitHub(t);
+  const { id } = await world.through();
+  const mine = `${read(world.runPath(id, 'pr.md'))}\n- [x] Self-reviewed the diff\n`;
+  fs.writeFileSync(world.runPath(id, 'pr.md'), mine);
+  assert.equal(world.publish(id, 'dono/loja').code, 0);
+  assert.equal(world.gh.pulls[0]!.body, mine);
+});
+
+test('R15: numa entrega de antes do pr.md, o PR leva o texto da entrega, e o status não fala dele', async (t) => {
+  const world = new GitHub(t);
+  const { id } = await world.through();
+  const file = world.runPath(id, 'events.jsonl');
+  const events = world.events(id).map((event) => {
+    const { delivery } = ((event as { data?: { delivery?: Record<string, unknown> } }).data ?? {});
+    delete delivery?.pull_text;
+    return JSON.stringify(event);
+  });
+  fs.writeFileSync(file, `${events.join('\n')}\n`);
+  fs.rmSync(world.runPath(id, 'pr.md'));
+  assert.equal(world.lines(id).some((line) => line.includes('pr.md')), false);
+  const text = read(world.runPath(id, 'entrega.md'));
+  fs.rmSync(world.runPath(id, 'entrega.md'));
+  refused(world, id, `o texto da entrega sumiu: ${world.runPath(id, 'entrega.md')}`);
+  fs.writeFileSync(world.runPath(id, 'entrega.md'), text);
+  assert.equal(world.publish(id, 'dono/loja').code, 0);
+  assert.equal(world.gh.pulls[0]!.body, text);
 });
 
 test('D27: uma branch que já está lá com outro commit nunca é sobrescrita, e a recusa do gancho da pessoa aparece', async (t) => {

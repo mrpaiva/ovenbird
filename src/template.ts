@@ -34,8 +34,12 @@ export function readTemplate(file: string, content: Buffer): Template | undefine
   return { file, text };
 }
 
-/** Uma linha do modelo. `title` é o texto dela quando é um título; `level`, a altura dele, com 7 para uma linha em negrito. */
-export type TemplateLine = { text: string; comment: boolean; code: boolean; title?: string; level?: number };
+/**
+ * Uma linha do modelo. `comment`: não mostra nada além de um comentário; `open`: ele segue na linha de baixo. `title` é o
+ * texto de um título, e `level`, a altura dele: uma linha em negrito fica abaixo de todas.
+ */
+export type TemplateLine = { text: string; comment: boolean; open: boolean; code: boolean; title?: string; level?: number };
+const BOLD = 7;
 
 /**
  * Lê o modelo linha a linha, como o Markdown faz: dentro de um comentário ou de um bloco de código nada é título. `open`
@@ -43,33 +47,38 @@ export type TemplateLine = { text: string; comment: boolean; code: boolean; titl
  */
 export function scan(text: string): { lines: TemplateLine[]; open: boolean } {
   let fence = '';
-  let inComment = false;
+  let open = false;
   const lines = text.split('\n').map((line): TemplateLine => {
     const bare = line.replace(/\r$/, '');
+    const plain = { text: line, comment: false, open: false, code: false };
     if (fence !== '') {
       if (new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`).test(bare)) fence = '';
-      return { text: line, comment: false, code: true };
+      return { ...plain, code: true };
     }
-    if (inComment) {
+    if (open) {
       const end = bare.indexOf('-->');
-      if (end !== -1) inComment = opensComment(bare.slice(end + 3));
-      // Depois do fim do comentário pode vir texto na mesma linha: aí ela não é só comentário.
-      return { text: line, comment: end === -1 || bare.slice(end + 3).trim() === '' || inComment, code: false };
+      const after = end === -1 ? '' : bare.slice(end + 3);
+      open = end === -1 || opensComment(after);
+      return { ...plain, comment: visible(after) === '', open };
     }
     const [, start = ''] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(bare) ?? [];
     if (start !== '') {
       fence = start;
-      return { text: line, comment: false, code: true };
+      return { ...plain, code: true };
     }
-    inComment = opensComment(bare);
-    const visible = bare.replace(/<!--[^]*?(-->|$)/g, '').trim();
-    if (visible === '' && bare.trim() !== '') return { text: line, comment: true, code: false };
-    const [, marks = '', heading] = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/.exec(bare) ?? [];
-    if (marks !== '') return { text: line, comment: false, code: false, title: heading ?? '', level: marks.length };
-    const [, bold] = /^\s{0,3}(?:\*\*|__)(?=\S)((?:(?!\*\*|__).)+)(?:\*\*|__):?\s*$/.exec(bare) ?? [];
-    return { text: line, comment: false, code: false, ...(bold === undefined ? {} : { title: bold, level: 7 }) };
+    open = opensComment(bare);
+    if (visible(bare) === '' && bare.trim() !== '') return { ...plain, comment: true, open };
+    const [, marks = '', heading = ''] = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/.exec(bare) ?? [];
+    if (marks !== '') return { ...plain, open, title: heading, level: marks.length };
+    const [, bold] = /^ {0,3}(?:\*\*|__)(?=\S)((?:(?!\*\*|__).)+)(?:\*\*|__):?\s*$/.exec(bare) ?? [];
+    return { ...plain, open, ...(bold === undefined ? {} : { title: bold, level: BOLD }) };
   });
-  return { lines, open: fence !== '' || inComment };
+  return { lines, open: fence !== '' || open };
+}
+
+/** O que se vê de um texto, sem os comentários dele. */
+export function visible(text: string): string {
+  return text.replace(/<!--[^]*?(-->|$)/g, '').trim();
 }
 
 /** Um `<!--` da linha ficou sem o `-->` dele? */
