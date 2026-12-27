@@ -1,6 +1,6 @@
 # Os 27 critérios da fatia Regras
 
-Resultado de 2026-12-27, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem @TOTAL@ testes: os 899 que já estavam na `main` e @NOVOS@ desta fatia. Alguns dos 899 foram ajustados, porque a spec mudou o que eles conferiam; a lista está [abaixo](#testes-que-mudaram). No nome dos testes, `R8` é o critério 8 desta spec: `node --test --test-name-pattern='R8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-27, com Node 24.24.0, bubblewrap 0.9.0, util-linux 2.39.3 e git 2.43.0, no Linux em uma máquina na nuvem. A suíte tem 1021 testes: os 899 que já estavam na `main` e 122 desta fatia. Alguns dos 899 foram ajustados, porque a spec mudou o que eles conferiam; a lista está [abaixo](#testes-que-mudaram). No nome dos testes, `R8` é o critério 8 desta spec: `node --test --test-name-pattern='R8\b' 'tests/*.test.ts'`.
 
 Nenhum modelo foi chamado, nada foi gasto e nada foi enviado ao GitHub: o Claude e o `gh` são de mentira.
 
@@ -16,13 +16,13 @@ Nenhum modelo foi chamado, nada foi gasto e nada foi enviado ao GitHub: o Claude
 | 8 | o plano diz que regras valem, e o trecho é conferido no commit de partida | passou | `r5-rules.test.ts`, como "um trecho que só existe no que a mudança escreveu não vale, e um plano sem regra não mostra nada" |
 | 9 | uma regra que contradiz o ticket para e pergunta | passou | `r5-rules.test.ts`, um para cada papel que pode parar |
 | 10 | o revisor recebe as regras e o que a mudança fez nelas | passou | `r6-review.test.ts`, como "a mudança altera um arquivo de regra: quem revisa e quem é chamado de novo veem o texto de antes" |
-| 11 | uma regra não seguida volta uma vez, com sobra para o caminho, e a mudança provada fica guardada | passou | `r6-review.test.ts`, 14 testes, 8 deles de quando ela não volta |
+| 11 | uma regra não seguida volta uma vez, com sobra para o caminho, e a mudança provada fica guardada | passou | `r6-review.test.ts`, 15 testes, 8 deles de quando ela não volta |
 | 12 | o que ficou de fora aparece, com quem disse e o motivo | passou | `r6-review.test.ts`, como "o que conta, o que volta e o que cada linha diz" |
 | 13 | a branch começa como as do repositório e termina com a execução | passou | `r2-branch.test.ts`, como "as junções, os remotos e as branches daqui contam, e a entrega sai com o nome mostrado na aprovação" |
 | 14 | o campo `branch` do ticket, conferido antes de gastar | passou | `r2-branch.test.ts`, como "- branch: é opcional, e só aceita um nome que o git aceita e que não precisa de aspas" |
 | 15 | o `pr.md` separado do relatório, e o `publish` que o usa | passou | `d7-publish.test.ts`, `r3-pull.test.ts`, como "o que a pessoa mudou no pr.md vai como ela deixou" |
 | 16 | commit e PR numa língua só, com os mesmos itens sem prova do relatório | passou | `r2-branch.test.ts`, `r3-pull.test.ts`, como "o PR do repositório de referência, inteiro" |
-| 17 | o modelo de PR fica letra por letra, e só entram linhas | passou | `r3-pull.test.ts`, como "o que não tem lugar vai para fora do modelo, e nada some" |
+| 17 | o modelo de PR fica letra por letra, e só entram linhas | passou | `r3-pull.test.ts`, como "num modelo que não dá para seguir até o fim, o nosso texto vai inteiro antes dele" |
 | 18 | um modelo que não serve avisa, e o texto sai sem ele | passou | `r3-pull.test.ts`, como "por que um modelo não serve" |
 | 19 | as caixas ficam vazias, e o `status` diz o que falta | passou | `r3-pull.test.ts`, como "a linha tem só o que houver" |
 | 20 | a regra não seguida vai para o PR, se o trecho existe | passou | `r6-review.test.ts`, "na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR" |
@@ -73,3 +73,4 @@ A spec aprovada mudou o que estes conferiam. Nenhum foi apagado.
 
 - Uma regra escrita num lugar que o Ovenbird não procura, e que nenhum arquivo da lista cita, não chega aos agentes.
 - Só há texto fixo em português e em inglês.
+- Um modelo de PR que já esconde o próprio fim na página, com um HTML mal fechado, ainda pode esconder o nosso texto. Num sorteio com marcas estragadas de propósito, foram 13 de 181 mil modelos aceitos.

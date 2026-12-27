@@ -1,5 +1,5 @@
 verified_sha: e963a8674709e233a5224c4714fbdfa9ddbe9e2d
-fix_pass_sha: 1589b1c884bdf148a73080bf452443327d20bd1c
+fix_pass_sha: bbc07a7e648fc3facf8387d109b508b0fafbf8e5
 
 # Revisão da fatia Regras
 
