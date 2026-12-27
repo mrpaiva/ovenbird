@@ -1,17 +1,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, tipOf } from './branch.ts';
-import { commitMessage, conflictText, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, readAttention, shortId, shortName, toFacts } from './delivery.ts';
+import { type Changed, commitMessage, conflictText, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, isUnsure, readAttention, shortId, shortName, speaksOfAccess, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
 import { oneLine, shellWord } from './errors.ts';
-import { deliveryLanguage } from './habits.ts';
+import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { plannedBranch } from './habits-report.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { PROOF_DIR } from './proof.ts';
 import { readNotices, toProofInfo, toReviewerInfo } from './proof-report.ts';
 import { pullText } from './pull-text.ts';
-import { readHabits } from './repository.ts';
+import { readHabits, readTree } from './repository.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised, Ticket } from './ticket.ts';
@@ -56,7 +56,8 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   const [filtered] = filteredChanges(copy, tree);
   if (filtered !== undefined) throw new Undeliverable(filteredText(run, repository, filtered));
   const facts = readFacts(run, flow, project, state, cases);
-  const { commits, template } = readHabits(repository, base);
+  const start = readTree(repository, base);
+  const { commits, template } = readHabits(repository, base, start);
   const language = deliveryLanguage(promise, commits);
   const contents: Contents = { tree, parent: base, message: commitMessage(promise, facts, language) };
   // Uma tentativa que caiu pode ter chegado a criar a branch. Se ela é esta mesma entrega, está pronta.
@@ -82,7 +83,7 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   const wanted = plannedBranch({ run: run.id, kind, promise, ...(state.prefixes === undefined ? {} : { prefixes: state.prefixes }) });
   let branch = ready?.branch ?? wanted;
   for (let n = 2; ready === undefined && isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
-  const files = readChanges(copy, tree, ERASES_POSIX, ERASES_LINE);
+  const files = markRules(readChanges(copy, tree, { posix: ERASES_POSIX, line: ERASES_LINE, unsure: isUnsure, signs: speaksOfAccess }), start);
   const made = {
     branch, commit, base,
     ...(state.from === undefined ? {} : { from: state.from }),
@@ -102,6 +103,11 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   journal.append({ type: 'branching', step, branch, commit, base });
   createBranch(copy, repository, branch, commit, base);
   return done;
+}
+
+function markRules(changes: Changed[], tree: readonly TreeFile[]): Changed[] {
+  const rules = new Set(pickRules(changes.map(({ file }) => file), tree, { readme: false }));
+  return changes.map((change) => (rules.has(change.file) ? { ...change, rule: true } : change));
 }
 
 function filteredText(run: RunDir, repository: string, { file, filter }: { file: string; filter: string }): string {

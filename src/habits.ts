@@ -24,8 +24,9 @@ const PLACES: RegExp[] = [
   /^((\.github|docs)\/)?(pull_request_template\.md|pull_request_template\/.+)$/i,
   /^readme(\.[^/]+)?$/i,
 ];
-/** A linha dos modelos de PR. Dela em diante, um arquivo pode não ter regra nenhuma. */
+/** As linhas dos modelos de PR e do README. Desde a primeira, um arquivo pode não ter regra nenhuma. */
 const TEMPLATE_LINE = 3;
+const README_LINE = 4;
 
 const placeOf = (name: string): number => PLACES.findIndex((place) => place.test(name));
 
@@ -82,6 +83,16 @@ export function ruleFiles(tree: readonly TreeFile[]): string[] {
 /** Os que existem para dizer como trabalhar. O README e o modelo de PR quase sempre dizem outra coisa. */
 export function writtenRules(tree: readonly TreeFile[]): string[] {
   return findRules(tree).filter(({ place }) => place < TEMPLATE_LINE).map(({ file }) => file);
+}
+
+/**
+ * Quais destes arquivos são de regra, pelo nome ou porque um link de `tree` leva a eles. O README tem regra no meio de tudo
+ * o mais: quem só quer saber se uma regra mudou não o conta.
+ */
+export function pickRules(files: readonly string[], tree: readonly TreeFile[], { readme }: { readme: boolean }): string[] {
+  const isRule = (place: number): boolean => place !== -1 && (readme || place !== README_LINE);
+  const known = new Set(findRules(tree).filter(({ place }) => isRule(place)).map(({ file }) => file));
+  return files.filter((file) => known.has(file) || isRule(placeOf(file)));
 }
 
 /** Cada arquivo de regra, com a linha de `PLACES` em que o nome dele, ou o de um link que leva a ele, foi achado. */

@@ -1,4 +1,5 @@
 import { compare, reachable, type TreeFile } from './habits.ts';
+import { isText } from './worktree.ts';
 
 /** O modelo de PR do commit de partida, ou por que ele não serve. */
 export type Template = { file: string; text: string } | { file: string; problem: string };
@@ -27,7 +28,7 @@ const MAX_TEMPLATE = 20_000;
 /** O modelo com o texto dele, ou por que ele não pode ser usado. Nada, se ele não diz nada. */
 export function readTemplate(file: string, content: Buffer): Template | undefined {
   const text = content.toString('utf8');
-  if (content.includes(0) || !Buffer.from(text).equals(content)) return { file, problem: 'ele não é um texto' };
+  if (!isText(content)) return { file, problem: 'ele não é um texto' };
   if (text.trim() === '') return undefined;
   if ([...text].length > MAX_TEMPLATE) return { file, problem: 'ele passa de 20 mil letras' };
   if (scan(text).open) return { file, problem: 'ele abre um comentário ou um bloco de código e não o fecha' };
