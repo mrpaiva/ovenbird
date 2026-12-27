@@ -77,7 +77,7 @@ test('R11: uma regra não seguida volta uma vez, com o lugar e o porquê, e a mu
   assert.equal(world.lines(id).some((line) => /regra não seguida|passado na prova/.test(line)), false);
 });
 
-test('R11: na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR', async (t) => {
+test('R11, R12, R20: na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR', async (t) => {
   const other = { text: '# Rules', at, where: 'src/total.mjs:2', why: 'no heading' };
   const world = new HabitWorld(t, reviewed({ ...RETURN, reviewer: [points(broken), points(broken, other)] }));
   const { id, status } = await world.through();

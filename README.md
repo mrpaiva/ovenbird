@@ -2,7 +2,7 @@
 
 Conduz um processo descrito num arquivo, passo a passo, e para quando precisa de uma pessoa. Você inicia, fecha o terminal e volta depois: encontra o trabalho terminado ou uma pergunta esperando, com tudo registrado.
 
-Estão prontas as seis primeiras fatias do [desenho completo](docs/design.md):
+Estão prontas estas fatias do [desenho completo](docs/design.md):
 
 - **Fluxo:** os passos são scripts e perguntas. [Spec](.specs/features/fluxo/plan.md), [resultado de cada critério](docs/criterios.md) e [revisão](.specs/features/fluxo/review.md).
 - **Ticket:** critérios e roteiro entram juntos, são conferidos e aprovados numa parada só. [Spec](.specs/features/ticket/plan.md), [resultado de cada critério](docs/criterios-ticket.md) e [revisão](.specs/features/ticket/review.md).
@@ -10,6 +10,7 @@ Estão prontas as seis primeiras fatias do [desenho completo](docs/design.md):
 - **Avaliação:** você diz se aceitaria cada entrega, e um comando mostra as medidas do projeto. [Spec](.specs/features/avaliacao/plan.md), [resultado de cada critério](docs/criterios-avaliacao.md) e [revisão](.specs/features/avaliacao/review.md).
 - **Prova:** cada caso do ticket roda no código antigo e no novo, sem script seu, e um revisor procura o que os casos não viram. [Spec](.specs/features/prova/plan.md), [resultado de cada critério](docs/criterios-prova.md) e [revisão](.specs/features/prova/review.md). O `examples/prova/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo.
 - **Entrega:** a mudança provada vira uma branch no seu repositório, com um texto que diz o que mudou e o que ficou sem prova, e um comando abre o PR. [Spec](.specs/features/entrega/plan.md), [resultado de cada critério](docs/criterios-entrega.md) e [revisão](.specs/features/entrega/review.md). O `examples/entrega/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo. O `publish` ainda não abriu um PR no GitHub de verdade.
+- **Regras:** o Ovenbird acha as regras do repositório em que trabalha, as entrega a cada agente, confere se a mudança as segue e entrega com a cara dele. [Spec](.specs/features/regras/plan.md), [resultado de cada critério](docs/criterios-regras.md) e [revisão](.specs/features/regras/review.md). Ainda não rodou com o Claude de verdade.
 
 O horizonte do projeto, para depois de dez entregas aceitas seguidas num projeto real, está na [visão de futuro](docs/visao.md). Ele não muda a ordem das fatias, e nada nele deve ser lido como pronto.
 
@@ -22,7 +23,7 @@ npm link            # deixa o comando `ovenbird` disponível a partir desta past
 npm install && npm run typecheck && npm test
 ```
 
-Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova e a Entrega prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
+Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega e a Regras prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
 
 O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcionaria, porque o Node não executa `.ts` dentro de `node_modules`.
 
@@ -139,9 +140,9 @@ O projeto ganha estes campos:
 
 **O que o agente alcança.** Só uma cópia do último commit, dentro da pasta da execução. Ele não vê a pasta pessoal, o repositório de verdade, as variáveis de ambiente nem o seu `CLAUDE.md`. Os comandos que ele roda ficam sem rede, então as dependências precisam estar prontas em `readonly`. Um script do fluxo que roda código do agente deve ter `"isolated": true`: ele entra na mesma caixa e recebe a cópia em `worktree`.
 
-**Quando ele pergunta.** O agente só para por um motivo desta lista: conteúdo suspeito, desvio do objetivo escrito, falta de um jeito seguro, falta de um fato que só outra pessoa tem, decisão irreversível ou pública, ou ticket que se contradiz. O `status` mostra a dúvida, o motivo e o que ele já tentou. O que é pequeno e fácil de desfazer ele decide, e o `status` lista as decisões. Se foi um limite que parou a execução, o `status` lista as tentativas.
+**Quando ele pergunta.** O agente só para por um motivo desta lista: conteúdo suspeito, desvio do objetivo escrito, falta de um jeito seguro, falta de um fato que só outra pessoa tem, decisão irreversível ou pública, ticket que se contradiz, ou uma regra do repositório que contradiz o ticket. O `status` mostra a dúvida, o motivo e o que ele já tentou. O que é pequeno e fácil de desfazer ele decide, e o `status` lista as decisões. Se foi um limite que parou a execução, o `status` lista as tentativas.
 
-**O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. O ticket, as respostas, o plano, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
+**O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. O ticket, as respostas, o plano, a lista de [regras do repositório](#seguir-as-regras-do-repositório), a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
 
 **Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
 
@@ -185,6 +186,31 @@ Com `junit`, o comando grava o relatório em `/out/junit.xml`, e a comparação 
 
 **A evidência** fica em `evidence/`, na pasta da execução: o que cada programa imprimiu e respondeu, para cada vez que rodou.
 
+## Seguir as regras do repositório
+
+Todo repositório tem um jeito de trabalhar, e a mudança precisa segui-lo. Num fluxo com agente, o `check` e a aprovação mostram o que o Ovenbird achou, antes de gastar:
+
+```
+regras do repositório: AGENTS.md, .github/CONTRIBUTING.md, .github/pull_request_template.md, README.md
+commits do repositório: em inglês, no formato tipo(escopo): assunto
+branch da entrega: fix/keep-the-screen-of-a-session-p20xza
+texto do PR: em inglês, no modelo .github/pull_request_template.md
+```
+
+**Onde ele procura,** no commit de partida:
+
+- `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules` e `.clinerules`, em qualquer pasta, e tudo o que estiver em `.cursor/rules/`;
+- `.github/copilot-instructions.md` e `.github/instructions/`;
+- `CONTRIBUTING`, o modelo de PR e o `README`, na raiz; os dois primeiros também em `.github/` e em `docs/`.
+
+A lista é a mesma para qualquer programa de agente. Uma regra que está em outro lugar só é vista se um destes arquivos levar a ela.
+
+**O que acontece com elas.** Cada agente recebe a lista e lê os arquivos na cópia. O planejador diz que regras valem para a mudança, e qual não dá para seguir, com o motivo. O revisor confere. Uma regra que ele aponta como não seguida volta uma vez ao planejador, se ela está mesmo escrita onde ele diz e se sobra ao menos metade do limite. A mudança que já tinha passado na prova fica em `provada.patch`, na pasta da execução. O que continuar de fora aparece no `status`, no `entrega.md` e no PR, com quem disse e por quê.
+
+**O que uma regra não muda:** o ticket, os limites, os arquivos protegidos, a prova e a sua aprovação. Se a própria mudança altera um arquivo de regra, vale o texto de antes, e o arquivo aparece em `Leia com atenção`.
+
+**O que continua com você.** Quem escreve o ticket lê as regras antes, porque os campos de [`## Delivery`](docs/ticket.md#as-partes) vão como estão. E o que elas mandam rodar antes do PR vai em `checks`: o Ovenbird não roda um comando porque um arquivo do repositório mandou.
+
 ## Receber a mudança numa branch
 
 Com um passo `deliver` no fim do fluxo, a mudança provada vira uma branch nova no seu repositório. O fluxo inteiro está em [examples/entrega](examples/entrega), e o que muda é isto:
@@ -196,13 +222,15 @@ Com um passo `deliver` no fim do fluxo, a mudança provada vira uma branch nova 
   "next": { "as_is": "deliver", "cancel": "cancelled" } }
 ```
 
-**A branch** se chama `ovenbird/<execução>-<título>` e tem um commit só, com exatamente o que foi provado, no seu nome. A última linha dele, `Ovenbird-Run: <execução>`, diz de onde veio. O Ovenbird só cria: nunca move uma branch, não mexe na pasta aberta e não junta nada. Quem junta é você, e o `status` dá o comando.
+**A branch** começa como as do repositório: `fix/` ou `bugfix/` num defeito, `feature/` ou `feat/` no resto, se ele já teve ao menos três assim. O nome vem do título e termina com a execução, como `fix/<título>-<execução>`. Sem esse costume, ela se chama `ovenbird/<execução>-<título>`, e o campo `branch` do ticket escolhe outro começo. Ela tem um commit só, com exatamente o que foi provado, no seu nome. A última linha dele, `Ovenbird-Run: <execução>`, diz de onde veio. O Ovenbird só cria: nunca move uma branch, não mexe na pasta aberta e não junta nada. Quem junta é você, e o `status` dá o comando.
 
 **O ticket** ganha a seção [`## Delivery`](docs/ticket.md#as-partes), com o título, o que muda para quem usa e como conferir à mão. Você a aprova junto com os critérios, e é ela que abre a mensagem do commit e o texto.
 
-**O texto** fica em `entrega.md`, na pasta da execução. Ele começa pelo que mudou e por como conferir, e logo depois diz o que ficou sem prova: o que você aceitou, o que ninguém revisou e cada aviso do `status`. `Nada` só aparece quando não há nenhum.
+**O relatório** é seu, e fica em `entrega.md`, na pasta da execução. Ele começa pelo que mudou e por como conferir, e logo depois diz o que ficou sem prova: o que você aceitou, o que ninguém revisou e cada aviso do `status`. `Nada` só aparece quando não há nenhum.
 
-**O que pede atenção.** O texto e o `status` marcam arquivo que mexe em dados, em login ou permissão, em atualização automática, ou que roda sozinho no CI ou na máquina de quem baixa. A marca olha nomes de arquivo e algumas palavras, como `drop table`. A falta dela não quer dizer que não há risco, e ela não impede nem libera nada.
+**O texto do PR** é outro arquivo, o `pr.md`, ao lado do relatório. É curto, sai na língua em que você escreveu `changes` e `check`, no modelo de PR do repositório, e não leva custo, modelo de IA nem nota do revisor. O que ficou sem prova está sempre nele. As caixas do modelo ficam vazias, porque só você pode marcá-las, e o `status` diz o que falta preencher.
+
+**O que pede atenção.** O texto e o `status` marcam arquivo que mexe em dados, em login ou permissão, em atualização automática, que roda sozinho no CI ou na máquina de quem baixa, ou que é uma regra do repositório. A marca olha nomes de arquivo e algumas palavras, como `drop table`. Um arquivo com `session` ou `token` no nome só é marcado se também traz um sinal de acesso, como `cookie`, `jwt` ou `signIn`: um código de sessão que não traz nenhum passa sem marca. A falta dela não quer dizer que não há risco, e ela não impede nem libera nada.
 
 **Se a base andou** enquanto a execução trabalhava, a mudança vai para a base nova e tudo é provado de novo ali: os casos, os testes do projeto e a revisão, que gasta mais uma chamada do modelo dela. Isso acontece até duas vezes. Na terceira, ou se há conflito, a execução pergunta. Para só receber um aviso, tire `base_changed`, `conflict` e o passo `ask_base`. A base é a branch como está no seu repositório: o Ovenbird não busca nada na rede.
 
@@ -210,15 +238,16 @@ Com um passo `deliver` no fim do fluxo, a mudança provada vira uma branch nova 
 
 ```
 $ ovenbird publish p20xza
-branch: ovenbird/p20xza-frete-gratis-a-partir-de-r-100
+branch: fix/frete-gratis-a-partir-de-r-100-p20xza
 título: Frete grátis a partir de R$ 100
 texto da entrega: ~/.local/state/ovenbird/runs/p20xza/entrega.md
 sem prova: nada
+texto do PR: ~/.local/state/ovenbird/runs/p20xza/pr.md
 para abrir o PR em dono/loja: ovenbird publish p20xza dono/loja
 aviso: o repositório é público
 ```
 
-O segundo comando envia só aquela branch, só para aquele repositório, e abre o PR com o `entrega.md` no corpo. Se quiser, edite o arquivo antes. Enviar dispara o CI do repositório, com os segredos dele, sobre um código que talvez ninguém tenha lido: leia antes. O comando nunca força, e repeti-lo não abre outro PR.
+O segundo comando envia só aquela branch, só para aquele repositório, e abre o PR com o `pr.md` no corpo. Edite o arquivo antes, se quiser: vai o que estiver nele. Enviar dispara o CI do repositório, com os segredos dele, sobre um código que talvez ninguém tenha lido: leia antes. O comando nunca força, e repeti-lo não abre outro PR.
 
 ## Usar num projeto seu
 
@@ -316,6 +345,11 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/delivery.ts` | o que a entrega diz: o nome da branch, a mensagem do commit, o texto, o que ficou sem prova e o que pede atenção; funções puras |
 | `src/delivering.ts`, `src/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou |
 | `src/delivery-report.ts` | o que o `status` diz da entrega |
+| `src/habits.ts` | o jeito de um repositório: que arquivos são regra, a língua, o formato dos commits e o nome das branches; funções puras |
+| `src/rules.ts` | as regras que um plano ou uma revisão citam: o trecho existe, o que volta e o que cada linha diz; funções puras |
+| `src/template.ts`, `src/pull-text.ts` | leem o modelo de PR e escrevem o `pr.md` nele; funções puras |
+| `src/repository.ts` | lê do commit de partida o que os três acima precisam |
+| `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos |
 | `src/publishing.ts` | o `publish`: o único lugar que fala com a rede, com o git e o `gh` da pessoa |
 | `src/preflight.ts` | confere a máquina antes de gastar |
 | `src/notify.ts` | aviso na área de trabalho |
@@ -342,12 +376,15 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - O `publish` só conhece o github.com.
 - Os eventos são a única fonte das medidas. Apagar a pasta de uma execução recusada apaga a recusa junto, e a sequência pode subir.
 - `caso` confere que o arquivo mudou, e não que ele prova o defeito.
+- A língua sai de palavras comuns, e só há duas: português e inglês. Num repositório em outra língua, o texto fixo do PR sai na do ticket ou, sem ela, em português.
+- O encaixe no modelo de PR é por título igual a um da lista do Ovenbird. O que não tem lugar vai no fim, fora do modelo.
+- Quem diz se uma regra foi seguida é um modelo, e ele erra. O que o Ovenbird garante é que o trecho citado existe, e que uma regra apontada como não seguida aparece.
 - Um caso de `level: screen` ainda não tem quem o execute: a execução pergunta se você o aceita sem prova.
 - A prova mostra que o código responde o esperado naqueles casos. Um código que só copia o esperado passa por ela: quem procura isso é o revisor, e ele erra.
 - O relatório JUnit do Node não diz que um gancho `after` de um grupo falhou. Se o projeto já tinha um teste vermelho, essa piora não aparece.
 - Testes com o mesmo nome no mesmo arquivo só são distinguidos pela posição. Se algum já falha, ou se mais algum é pulado, uma mudança neles pode parar a execução para perguntar, e um teste vermelho do Node que tem outros dentro para sempre. E se um é apagado e outro entra ou volta a rodar no lugar dele, a troca não aparece. Nomes diferentes resolvem.
 - O código do agente roda no mesmo processo do programa que o observa, e poderia gravar em `/out/observed` no lugar dele. O que a prova garante é que ele não muda o esperado, nem quem compara.
-- Uma versão antiga do Ovenbird não lê uma execução já avaliada, nem uma que entregou numa branch.
+- Uma versão antiga do Ovenbird não lê uma execução já avaliada, nem uma que entregou numa branch ou que traz regras do repositório.
 
 ## Créditos
 

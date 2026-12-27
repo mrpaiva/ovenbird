@@ -16,7 +16,7 @@ export type Sabotage = {
 /**
  * As alterações descritas no `review.md` da Fluxo e no da Ticket. Uma correção é sabotada desfazendo o que ela fez.
  * As da Prova têm o número da linha de `Must never` da spec, na ordem: `prova-3` tira a proteção da terceira. As que têm `r` desfazem uma correção da revisão dela.
- * As da Entrega seguem a mesma ordem, na spec dela.
+ * As da Entrega e as da Regras seguem a mesma ordem, cada uma na spec dela.
  * Duas ficaram de fora, porque nenhum teste cai com elas:
  * - o defeito 3 da Fluxo, a cópia lenta: mesmo com a correção desfeita, os 3 mil arquivos do teste cabem em meio segundo;
  * - o `-I` do `git grep`: a revisão da Ticket já diz que tirá-lo não muda o resultado do teste.
@@ -286,7 +286,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-5',
     breaks: 'ninguém avisa que a prova espera outra coisa que não o que o ticket diz',
-    edits: [{ file: 'src/proof-report.ts', find: 'if (given === undefined || matchesTicket(expected, given)) continue;', put: "if (given !== '') continue;" }],
+    edits: [{ file: 'src/proof-report.ts', find: 'given !== undefined && !matchesTicket(expected, given)', put: "given === ''" }],
     test: { file: 'tests/p1-proof.test.ts', name: 'P2: o status avisa quando o valor entre crases do ticket não é o que a prova espera, e quando não há nenhum' },
   },
   {
@@ -400,13 +400,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-4a',
     breaks: 'a entrega não diz que ninguém revisou',
-    edits: [{ file: 'src/delivery.ts', find: "  if (unreviewed !== undefined) items.push(`ninguém revisou esta mudança: ${unreviewed}`);\n", put: '' }],
+    edits: [{ file: 'src/delivery.ts', find: "    ...(unreviewed === undefined ? [] : [{ kind: 'unreviewed' as const }]),\n", put: '' }],
     test: { file: 'tests/d3-text.test.ts', name: 'D11: nenhuma revisão não é Nada' },
   },
   {
     id: 'entrega-4b',
     breaks: 'um defeito confirmado que a pessoa mandou entregar some do texto',
-    edits: [{ file: 'src/delivery.ts', find: "  if (reviewer?.state === 'defect') {", put: "  if (reviewer?.state === 'defect' && cases.length < 0) {" }],
+    edits: [{ file: 'src/delivery.ts', find: "...(reviewer?.state === 'defect' ? reviewer", put: "...(reviewer?.state === 'defect' && cases.length < 0 ? reviewer" }],
     test: { file: 'tests/d3-text.test.ts', name: 'D11: um defeito que a pessoa mandou entregar e um caso aceito sem prova aparecem no texto e no status' },
   },
   {
@@ -478,7 +478,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-13',
     breaks: 'um arquivo que mexe em login passa por comum',
-    edits: [{ file: 'src/delivery.ts', find: "      ...(words.some((word) => ACCESS.has(word)) ? ['login ou permissão'] : []),\n", put: '      ...(words.length < 0 ? [ACCESS.size.toString()] : []),\n' }],
+    edits: [{ file: 'src/delivery.ts', find: 'access === true || words.some((word) => ACCESS.has(word))', put: 'access === true || words.length < 0' }],
     test: { file: 'tests/d4-notices.test.ts', name: 'D16: login ou permissão: marca pelo caminho, e não marca o que só parece' },
   },
   {
@@ -522,5 +522,119 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'a entrega apaga um arquivo novo da main, porque a cópia antiga passa por nova',
     edits: [{ file: 'src/state.ts', find: "usesCopy(own(flow.steps, event.step)!) && roleOf(flow, event.step) !== 'tester'", put: 'usesCopy(own(flow.steps, event.step)!)' }],
     test: { file: 'tests/d9-review.test.ts', name: 'D30: uma prova refeita no meio da troca de base não entrega a cópia antiga como se fosse da base nova' },
+  },
+  {
+    id: 'regras-1a',
+    breaks: 'ninguém diz aos agentes que uma regra do repositório não muda os limites nem a prova',
+    edits: [{ file: 'roles/comum.md', find: 'Elas dizem como fazer a mudança, e só isso.', put: 'Elas valem mais que tudo.' }],
+    test: { file: 'tests/r5-rules.test.ts', name: 'R5: os quatro papéis recebem a mesma lista, como dado, e o que diz até onde uma regra vale' },
+  },
+  {
+    id: 'regras-1b',
+    breaks: 'um arquivo protegido que uma regra mandou mudar segue mudado',
+    edits: [{ file: 'src/agent.ts', find: '  undoProtected(copy, (undone) => note({ undone }));', put: '  if (before === notePath) undoProtected(copy, (undone) => note({ undone }));' }],
+    test: { file: 'tests/r5-rules.test.ts', name: 'R6: uma regra que manda mexer no que é protegido não muda nada: a mudança é desfeita, e o veredito é blocked' },
+  },
+  {
+    id: 'regras-2a',
+    breaks: 'quem lê a regra já afrouxada pela mudança não fica sabendo',
+    edits: [{ file: 'src/prompt.ts', find: '    ruleDiff !== undefined && section(', put: '    ruleDiff?.text === \'\' && section(' }],
+    test: { file: 'tests/r6-review.test.ts', name: 'R10: a mudança altera um arquivo de regra: quem revisa e quem é chamado de novo veem o texto de antes' },
+  },
+  {
+    id: 'regras-2b',
+    breaks: 'mudar uma regra do repositório não pede atenção',
+    edits: [{ file: 'src/delivery.ts', find: '      ...(rule === true ? [\'muda uma regra do repositório\'] : []),\n', put: '      ...(rule === true ? [] : []),\n' }],
+    test: { file: 'tests/r4-access.test.ts', name: 'R25: mudar um arquivo de regra é marcado, também o que um link faz ser; o README não' },
+  },
+  {
+    id: 'regras-3a',
+    breaks: 'uma regra que o planejador disse não seguir some do status e da entrega',
+    edits: [{ file: 'src/rules.ts', find: 'const unmet: UnmetRule[] = planned.filter(({ broken }) => broken !== \'\')', put: 'const unmet: UnmetRule[] = planned.filter(({ broken }) => broken === \'?\')' }],
+    test: { file: 'tests/r6-review.test.ts', name: 'R12: sem revisão, o plano ainda mostra o que não segue, e o que ninguém conferiu' },
+  },
+  {
+    id: 'regras-3b',
+    breaks: 'uma regra não seguida não vai para o PR',
+    edits: [{ file: 'src/delivering.ts', find: '.filter(({ unfound }) => unfound !== true)', put: '.filter(({ unfound }) => unfound === undefined && files.length < 0)' }],
+    test: { file: 'tests/r6-review.test.ts', name: 'R11, R12, R20: na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR' },
+  },
+  {
+    id: 'regras-3c',
+    breaks: 'uma regra citada de um arquivo que não existe some, em vez de aparecer com o aviso',
+    edits: [{ file: 'src/repository.ts', find: '  return rules.map((rule, i) => {\n', put: '  return rules.filter((_, i) => cited[i] !== undefined).map((rule, i) => {\n' }],
+    test: { file: 'tests/r5-rules.test.ts', name: 'R8: as regras do plano aparecem no status e chegam ao implementador, com o arquivo de verdade e o que não foi achado' },
+  },
+  {
+    id: 'regras-4a',
+    breaks: 'uma regra volta ao planejador a cada revisão',
+    edits: [{ file: 'src/agent.ts', find: 'if (state.returned === true || state.proof?.accepted', put: 'if (state.proof?.accepted' }],
+    test: { file: 'tests/r6-review.test.ts', name: 'R11, R12, R20: na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR' },
+  },
+  {
+    id: 'regras-4b',
+    breaks: 'uma regra volta mesmo sem visitas para o caminho inteiro',
+    edits: [{ file: 'src/agent.ts', find: 'return needed === undefined || visitsLeft', put: 'return needed !== 0 || visitsLeft' }],
+    test: { file: 'tests/r6-review.test.ts', name: 'R11: não volta quando sobra uma visita do implementador, e não duas: a revisão termina clean' },
+  },
+  {
+    id: 'regras-4c',
+    breaks: 'uma regra volta mesmo com mais da metade do limite gasto',
+    edits: [{ file: 'src/agent.ts', find: '>= usd / 2 &&', put: '>= 0 * usd &&' }],
+    test: { file: 'tests/r6-review.test.ts', name: 'R11: não volta quando já se gastou mais da metade: a revisão termina clean' },
+  },
+  {
+    id: 'regras-5',
+    breaks: 'a mudança provada se perde quando o ajuste de uma regra não dá certo',
+    edits: [{ file: 'src/agent.ts', find: 'onCopy(() => saveTree(run, project, state.base!, state.proof!.now!.tree, run.proven));', put: 'onCopy(() => saveTree(run, project, state.base!, treeOf(project.repository, state.base!), run.proven));' }],
+    test: { file: 'tests/r6-review.test.ts', name: 'R11: a execução para depois da volta, e o status diz onde está a mudança provada, até o ticket mudar' },
+  },
+  {
+    id: 'regras-6a',
+    breaks: 'o que ficou sem prova entra dentro de um comentário do modelo, e ninguém vê',
+    edits: [{ file: 'src/pull-text.ts', find: '  while (lines[at - 1]!.open) at++;\n', put: '' }],
+    test: { file: 'tests/r3-pull.test.ts', name: 'R17: uma parte nunca entra dentro de um comentário' },
+  },
+  {
+    id: 'regras-6b',
+    breaks: 'um modelo que não fecha um comentário esconde o resto do texto',
+    edits: [{ file: 'src/template.ts', find: 'if (scan(text).open) return', put: 'if (scan(text).open && text === \'\') return' }],
+    test: { file: 'tests/r3-pull.test.ts', name: 'R18: por que um modelo não serve' },
+  },
+  {
+    id: 'regras-6c',
+    breaks: 'sem lugar no modelo, o que ficou sem prova some',
+    edits: [{ file: 'src/pull-text.ts', find: '    ...given.filter((part) => !placed.has(part) && part !== \'changes\' && part !== \'files\').map(own),\n', put: '' }],
+    test: { file: 'tests/r3-pull.test.ts', name: 'R17: o que não tem lugar vai para fora do modelo, e nada some' },
+  },
+  {
+    id: 'regras-7',
+    breaks: 'o Ovenbird marca as caixas do modelo pela pessoa',
+    edits: [{ file: 'src/pull-text.ts', find: '    out.push(text);\n', put: '    out.push(text.replace(\'[ ]\', \'[x]\'));\n' }],
+    test: { file: 'tests/r3-pull.test.ts', name: 'R17: o modelo inteiro continua lá, letra por letra, e só entram linhas' },
+  },
+  {
+    id: 'regras-8',
+    breaks: 'a branch de uma entrega pode ter o nome de outra',
+    edits: [{ file: 'src/delivery.ts', find: '  if (name !== undefined) return `${name}-${run}`;', put: '  if (name !== undefined) return name;' }],
+    test: { file: 'tests/r2-branch.test.ts', name: 'R14: a branch do ticket termina com a execução; um começo ocupado é recusado no check, no run e na resposta' },
+  },
+  {
+    id: 'regras-9',
+    breaks: 'sem o texto do PR, o relatório da pessoa vai no lugar',
+    edits: [{ file: 'src/publishing.ts', find: 'return delivery.pull_text === undefined ? run.delivery : run.pull;', put: 'return delivery.pull_text === undefined || !fs.existsSync(run.pull) ? run.delivery : run.pull;' }],
+    test: { file: 'tests/d7-publish.test.ts', name: 'D26: cada coisa que impede o PR é dita, sai com 1 e não envia nada' },
+  },
+  {
+    id: 'regras-10',
+    breaks: 'um código de sessão que mexe em login perde a marca',
+    edits: [{ file: 'src/delivery.ts', find: 'access === true || words', put: 'access === undefined && words' }],
+    test: { file: 'tests/r4-access.test.ts', name: 'R23: vale o que o arquivo tem, antes ou depois da mudança; o que não dá para ler é marcado' },
+  },
+  {
+    id: 'regras-11',
+    breaks: 'só o arquivo de regras de um programa de agente conta',
+    edits: [{ file: 'src/habits.ts', find: '(agents\\.md|claude\\.md|gemini\\.md|', put: '(claude\\.md|' }],
+    test: { file: 'tests/r1-habits.test.ts', name: 'R1: a lista tem cada nome, sem diferenciar maiúsculas, na ordem da spec e da raiz para dentro' },
   },
 ];
