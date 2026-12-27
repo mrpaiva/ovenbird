@@ -42,4 +42,7 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+      # Os testes abrem o Ovenbird milhares de vezes. Com a compilação guardada, o Node não a refaz a cada uma.
       - run: npm test
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache

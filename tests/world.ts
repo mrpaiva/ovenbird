@@ -60,6 +60,12 @@ export class World {
     this.env.PATH = dir;
   }
 
+  /** Para medir o tempo que a pessoa espera: ela roda sem a compilação guardada que o CI usa. */
+  withoutCompileCache(): this {
+    delete this.env.NODE_COMPILE_CACHE;
+    return this;
+  }
+
   write({ flow, scripts = {}, ticket = '# Um ticket\n', project = {} }: Written): this {
     fs.mkdirSync(this.path('flow', 'steps'), { recursive: true });
     if (flow) fs.writeFileSync(this.path('flow', 'flow.json'), JSON.stringify(flow));
