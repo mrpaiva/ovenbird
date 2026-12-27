@@ -61,7 +61,7 @@ test('28: o condutor aplica o prazo de 1800 segundos quando o fluxo não traz o 
 });
 
 test('29: cancel faz o condutor encerrar o passo e gravar ended, sem processo vivo em 5 s', async (t) => {
-  const world = new World(t).write({
+  const world = new World(t).uncached().write({
     flow: flow('a', { a: script('a', { done: 'delivered' }) }),
     scripts: { a: `spawn('setsid', ['sleep', '9874'], { detached: true, stdio: 'ignore' }).unref(); await sleep(60000);` },
   });
@@ -126,6 +126,7 @@ test('29: se a execução termina enquanto cancel espera, ele sai com 1 e não g
 
 test('29: com o aviso travado depois de uma queda, cancel ainda deixa zero processos em 5 s', async (t) => {
   const [world, id] = await inStepB(t);
+  world.uncached();
   fs.writeFileSync(world.path('bin/notify-send'), '#!/bin/sh\ntrap "" TERM\nsleep 600\n', { mode: 0o755 });
   kill(world.conductor());
   await until(() => world.status(id).state === 'failed');
@@ -137,6 +138,7 @@ test('29: com o aviso travado depois de uma queda, cancel ainda deixa zero proce
 
 test('29: condutor que não atende em 5 s faz cancel sair com 1 e dizer isso', async (t) => {
   const [world, id] = await inStepB(t);
+  world.uncached();
   const conductor = world.conductor();
   process.kill(conductor, 'SIGSTOP');
   const start = performance.now();

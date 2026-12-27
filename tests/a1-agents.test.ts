@@ -5,7 +5,7 @@ import { agentSteps, AgentWorld, FILES, flag } from './agents.ts';
 import { commit, ticket } from './tickets.ts';
 
 test('A1: run imprime o identificador em até 2 s e para na aprovação sem chamar o programa', async (t) => {
-  const world = new AgentWorld(t);
+  const world = new AgentWorld(t).uncached();
   const start = performance.now();
   const id = world.run();
   const seconds = (performance.now() - start) / 1000;
