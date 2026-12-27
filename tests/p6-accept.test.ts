@@ -180,6 +180,7 @@ test('P30: a prova interrompida roda inteira de novo, numa evidência nova', asy
 test('P30: cancel durante a prova encerra em 5 s, com a mudança salva e sem processo vivo', async (t) => {
   const stuck = `import { spawn } from 'node:child_process';\nimport fs from 'node:fs';\nimport { frete } from '../src/total.mjs';\nif (frete(100) === 0) { process.on('SIGTERM', () => {}); spawn('sleep', ['9871'], { detached: true }); setInterval(() => {}, 1000); } else fs.writeFileSync('/out/observed', '15');\n`;
   const world = new ProofWorld(t, { script: { tester: [proof({ 'case-2': [stuck, '15'] })] } });
+  world.uncached();
   const id = await world.approved();
   await until(() => world.boxed('sleep 9871').length > 0);
   const start = performance.now();

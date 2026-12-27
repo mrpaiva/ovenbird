@@ -81,7 +81,7 @@ test('T17: sem o git na máquina, o motivo aparece', (t) => {
 
 test('T18: 10 nomes em 20 mil arquivos cabem nos 2 s do run', (t) => {
   const names = Array.from({ length: 10 }, (_, i) => `nome${19_000 + i * 100}`);
-  const world = new World(t).write({ ticket: uses(names.join(', ')), flow: approvedFlow(), scripts: approvedScripts });
+  const world = new World(t).uncached().write({ ticket: uses(names.join(', ')), flow: approvedFlow(), scripts: approvedScripts });
   const files: Record<string, string> = {};
   for (let i = 0; i < 20_000; i++) files[path.join(`d${i % 200}`, `f${i}.ts`)] = `const nome${i} = 1;\n`.repeat(50);
   commit(world, files);

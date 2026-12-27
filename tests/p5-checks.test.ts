@@ -147,6 +147,7 @@ test('P23: evidência apagada faz os checks rodarem de novo; versão nova do tic
 
 test('P23: cancel durante os checks encerra em 5 s, sem processo vivo', async (t) => {
   const world = new ProofWorld(t, { files: { 'tipos.mjs': 'setTimeout(() => {}, 60000);\n' }, project: { checks: [PLAIN] } });
+  world.uncached();
   const id = await world.approved();
   await until(() => world.boxed('tipos.mjs').length > 0);
   const start = performance.now();

@@ -18,7 +18,7 @@ function fastest(action: () => void): number {
 }
 
 test('1: run imprime o identificador em até 2 s', (t) => {
-  const world = new World(t).write({ flow: single(), scripts: { a: `await sleep(60000);` } });
+  const world = new World(t).uncached().write({ flow: single(), scripts: { a: `await sleep(60000);` } });
   let result = { code: null as number | null, out: '', err: '' };
   const time = fastest(() => (result = world.cli('run', 'project.json', 'ticket.md')));
   assert.ok(time < 2000, `${time} ms`);
@@ -28,7 +28,7 @@ test('1: run imprime o identificador em até 2 s', (t) => {
 });
 
 test('1: run também cabe em 2 s com uma pasta de 3 mil arquivos', (t) => {
-  const world = new World(t).write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
+  const world = new World(t).uncached().write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
   for (let dir = 0; dir < 3; dir++) {
     fs.mkdirSync(world.path('flow', `d${dir}`));
     for (let file = 0; file < 1000; file++) fs.writeFileSync(world.path('flow', `d${dir}`, `f${file}`), 'x'.repeat(100));

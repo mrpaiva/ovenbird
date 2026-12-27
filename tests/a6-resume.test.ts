@@ -105,6 +105,7 @@ for (const [name, body, usd, incomplete] of [
 ] as const) {
   test(`A34: cancel durante um agente ${name} termina em até 5 s, com a mudança salva e o gasto que ele disse`, async (t) => {
     const world = new AgentWorld(t, { script: { implementer: [body] } });
+    world.uncached();
     const id = await world.approved();
     await until(wrote(world, id, '#0af'));
     const start = performance.now();
@@ -121,6 +122,7 @@ for (const [name, body, usd, incomplete] of [
 
 test('A34: cancel com um comando do agente rodando também encerra os dois', async (t) => {
   const world = new AgentWorld(t, { script: { implementer: [`await run('echo x > src/comando; trap "" INT TERM; sleep 9875'); answer('done');`] } });
+  world.uncached();
   const id = await world.approved();
   await until(() => fs.existsSync(world.runPath(id, 'worktree-1/src/comando')));
   const start = performance.now();

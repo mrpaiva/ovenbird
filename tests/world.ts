@@ -48,6 +48,12 @@ export class World {
     return path.join(this.home, ...parts);
   }
 
+  /** Sem a compilação guardada que o CI usa, como na máquina de uma pessoa. Todo teste que mede um prazo prometido roda assim. */
+  uncached(): this {
+    delete this.env.NODE_COMPILE_CACHE;
+    return this;
+  }
+
   /** Deixa só estes programas ao alcance, como numa máquina em que falta algum. */
   onlyPrograms(...names: string[]): void {
     const dir = this.path('only');

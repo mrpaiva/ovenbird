@@ -42,4 +42,7 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+      # O Node guarda a compilação de src/ e a reusa em cada processo que os testes abrem. A pasta nasce vazia em cada rodada.
       - run: npm test
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/compilacao
