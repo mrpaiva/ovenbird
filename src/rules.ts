@@ -12,7 +12,7 @@ export type RuleReport = { unmet: UnmetRule[]; unread: string[]; unchecked: bool
 
 /** O nome do arquivo que um agente cita, a partir da raiz: ele o vê em `/work`, e pode dizer também a linha ou a seção. */
 export function citedFile(at: string): string {
-  return at.trim().replace(/^`|`$/g, '').replace(/^\/work\//, '').replace(/^\.\//, '').replace(/(:\d+(-\d+)?|#\S*)$/, '');
+  return at.trim().replace(/^`|`$/g, '').replace(/`?((:\d+(-\d+)?)+|#\S*)$/, '').replace(/^\/work\//, '').replace(/^\.\//, '');
 }
 
 /** O que sobra de um texto sem o que muda quando alguém o copia: espaço, quebra de linha e marca de Markdown. */
@@ -25,10 +25,13 @@ export function isQuoted(quote: string, text: string): boolean {
   return /[\p{L}\p{N}]/u.test(quote) && bare(text).includes(bare(quote));
 }
 
-/** As que o revisor aponta e o plano ainda não trazia como não seguidas: a mesma regra não conta duas vezes. */
+/**
+ * As que o revisor aponta e o plano ainda não trazia como não seguidas: a mesma regra não conta duas vezes. É a mesma só se
+ * tudo o que ele cita já estava no trecho do plano: o que ele cita a mais pode ser outra regra.
+ */
 export function newRules(reviewed: readonly ReviewedRule[], planned: readonly PlanRule[]): ReviewedRule[] {
   const known = planned.filter(({ broken }) => broken !== '');
-  return reviewed.filter((rule) => !known.some(({ text, at }) => at === rule.at && (isQuoted(text, rule.text) || isQuoted(rule.text, text))));
+  return reviewed.filter((rule) => !known.some(({ text, at }) => at === rule.at && isQuoted(rule.text, text)));
 }
 
 /** As que podem voltar ao planejador: estão mesmo escritas no repositório, e o revisor disse onde a mudança não as segue. */

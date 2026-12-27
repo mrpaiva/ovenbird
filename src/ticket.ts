@@ -1,4 +1,5 @@
 import { mentions, oneLine } from './errors.ts';
+import { scan } from './template.ts';
 
 export type Criterion = { id: string; text: string };
 export type Case = {
@@ -408,6 +409,7 @@ function promiseProblems(name: PromiseField, text: string, hidden: readonly Hidd
   const vague = name === 'title' ? undefined : findVague(text);
   if (vague !== undefined) problems.push(`${name} diz "${vague}", que não dá para observar; diga o que aparece`);
   if (text.lastIndexOf('<!--') > text.lastIndexOf('-->')) problems.push(`${name} abre um comentário com "<!--" e não o fecha, e no GitHub ele esconderia o resto do texto`);
+  else if (scan(text).open === 'um bloco de código') problems.push(`${name} abre um bloco de código e não o fecha, e no GitHub o resto do texto entraria nele`);
   for (const { path, what } of hidden) {
     if (mentions(text, path)) problems.push(`${name} traz ${what}, e este texto pode ser publicado; use um caminho a partir do projeto: ${path}`);
   }

@@ -90,7 +90,7 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
 function describeRules(files: readonly string[]): string {
   if (files.length === 0) return 'nenhum arquivo de regras; siga o costume do código em volta';
   const left = files.length - MAX_RULES;
-  return `${asData(files.slice(0, MAX_RULES).map((file) => `- ${file}`).join('\n'))}${left <= 0 ? '' : `\n\nHá mais ${left}, com os mesmos nomes, em pastas de dentro.`}`;
+  return `${asData(files.slice(0, MAX_RULES).map((file) => `- ${file}`).join('\n'))}${left <= 0 ? '' : `\n\nHá mais ${left}, com os mesmos nomes ou nas mesmas pastas.`}`;
 }
 
 /** O resultado de um passo e o que a pessoa respondeu desde então, cada um na sua cerca: um não pode se passar pelo outro. */

@@ -66,7 +66,8 @@ export function readPrefixes(repository: string, commit: string): Prefixes | und
   const heads = lines(repository, ['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads']);
   const remotes = lines(repository, ['for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes']);
   const merged = lines(repository, ['log', '--merges', `--max-count=${MERGES}`, '--extended-regexp', '--grep=^Merge pull request #[0-9]+ from ', '--format=%s', commit]).flatMap((subject) => mergedBranch(subject) ?? []);
-  return branchPrefixes([...heads, ...remotes, ...merged], heads);
+  // Uma branch `fix` que só está no remoto também conta: ela não impede criar `fix/a` aqui, mas impede enviá-la.
+  return branchPrefixes([...heads, ...remotes, ...merged], [...heads, ...remotes]);
 }
 
 function lines(repository: string, args: string[]): string[] {

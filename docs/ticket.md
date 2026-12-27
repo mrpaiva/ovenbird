@@ -101,9 +101,11 @@ A busca no repositório é por palavra inteira, fora dos arquivos `.md`: uma pal
 | `title` | o assunto do commit e do PR, numa linha de até 100 letras |
 | `changes` | o que muda para quem usa, sem jargão, em até mil letras |
 | `check` | como conferir à mão, em até duas mil letras |
-| `branch` | opcional: o começo do nome da branch, como `feature/1234-exportar`; a execução entra no fim. Sem ele, o nome segue o [costume do repositório](../README.md#seguir-as-regras-do-repositório) |
+| `branch` | opcional: o começo do nome da branch, como `feature/1234-exportar`; a execução entra no fim. Até 100 letras sem acento, números, ponto, traço, sublinhado e barra. Sem ele, o nome segue o [costume do repositório](../README.md#seguir-as-regras-do-repositório) |
 
 **As regras do repositório valem para estes campos.** Eles vão para o repositório como estão, e o Ovenbird não os reescreve. Antes de escrevê-los, leia os arquivos que `ovenbird check` mostra em `regras do repositório`: a língua do commit e do PR, o formato do título e o nome da branch saem de lá. O `check` avisa quando o título foge do formato ou da língua dos últimos commits, mas é só um aviso, porque um costume não é uma regra.
+
+O texto do PR sai destes campos, num arquivo à parte, o `pr.md`, que você pode editar antes do `ovenbird publish`. Se a mudança mexe em login ou permissão, diga isso em `changes`: a marca que o Ovenbird põe sozinho depende de nomes e de algumas palavras, e um código de sessão ou de token sem nenhum sinal de acesso passa sem ela.
 
 O que as regras mandam rodar antes do PR, como um lint, não vai no ticket: vai em `checks`, no projeto.
 

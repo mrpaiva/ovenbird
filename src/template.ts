@@ -31,29 +31,34 @@ export function readTemplate(file: string, content: Buffer): Template | undefine
   if (!isText(content)) return { file, problem: 'ele não é um texto' };
   if (text.trim() === '') return undefined;
   if ([...text].length > MAX_TEMPLATE) return { file, problem: 'ele passa de 20 mil letras' };
-  if (scan(text).open) return { file, problem: 'ele abre um comentário ou um bloco de código e não o fecha' };
+  const { open } = scan(text);
+  if (open !== undefined) return { file, problem: `ele abre ${open} e não o fecha` };
   return { file, text };
 }
 
 /**
  * Uma linha do modelo. `comment`: não mostra nada além de um comentário; `open`: ele segue na linha de baixo. `title` é o
- * texto de um título, e `level`, a altura dele: uma linha em negrito fica abaixo de todas.
+ * texto de um título, e `level`, a altura dele: uma linha em negrito fica abaixo de todas. `folded`: está dentro de um
+ * `<details>`, que quem lê só vê se abrir.
  */
-export type TemplateLine = { text: string; comment: boolean; open: boolean; code: boolean; title?: string; level?: number };
+export type TemplateLine = { text: string; comment: boolean; open: boolean; code: boolean; folded: boolean; title?: string; level?: number };
 const BOLD = 7;
 
 /**
  * Lê o modelo linha a linha, como o Markdown faz: dentro de um comentário ou de um bloco de código nada é título. `open`
- * diz que um deles não termina, e o que viesse depois sumiria ou viraria código.
+ * diz o que não termina, e que esconderia o que viesse depois.
  */
-export function scan(text: string): { lines: TemplateLine[]; open: boolean } {
+export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentário' | 'um bloco de código' | 'um <details>' } {
   let fence = '';
+  let inList = false;
+  let folds = 0;
   let open = false;
   const lines = text.split('\n').map((line): TemplateLine => {
-    const bare = line.replace(/\r$/, '');
-    const plain = { text: line, comment: false, open: false, code: false };
+    // Um arquivo pode começar com uma marca invisível, que não é do texto.
+    const bare = line.replace(/\r$/, '').replace(/^\uFEFF/, '');
+    const plain = { text: line, comment: false, open: false, code: false, folded: folds > 0 };
     if (fence !== '') {
-      if (new RegExp(`^ {0,3}${fence[0]}{${fence.length},}\\s*$`).test(bare)) fence = '';
+      if (new RegExp(`^${inList ? ' *' : ' {0,3}'}${fence[0]}{${fence.length},}\\s*$`).test(bare)) fence = '';
       return { ...plain, code: true };
     }
     if (open) {
@@ -62,19 +67,25 @@ export function scan(text: string): { lines: TemplateLine[]; open: boolean } {
       open = end === -1 || opensComment(after);
       return { ...plain, comment: visible(after) === '', open };
     }
-    const [, start = ''] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(bare) ?? [];
+    // Um bloco pode abrir na mesma linha do item de uma lista, e aí fecha recuado.
+    const [, item = '', start = ''] = /^ {0,3}((?:(?:[-*+]|\d+[.)]) +)*)(`{3,}(?=[^`]*$)|~{3,})/.exec(bare) ?? [];
     if (start !== '') {
       fence = start;
+      inList = item !== '';
       return { ...plain, code: true };
     }
     open = opensComment(bare);
-    if (visible(bare) === '' && bare.trim() !== '') return { ...plain, comment: true, open };
+    const seen = visible(bare);
+    const tags = (tag: RegExp): number => (seen.replace(/(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, '').match(tag) ?? []).length;
+    folds = Math.max(0, folds + tags(/<details\b/gi) - tags(/<\/details\s*>/gi));
+    if (seen === '' && bare.trim() !== '') return { ...plain, comment: true, open };
     const [, marks = '', heading = ''] = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/.exec(bare) ?? [];
     if (marks !== '') return { ...plain, open, title: heading, level: marks.length };
     const [, bold] = /^ {0,3}(?:\*\*|__)(?=\S)((?:(?!\*\*|__).)+)(?:\*\*|__):?\s*$/.exec(bare) ?? [];
     return { ...plain, open, ...(bold === undefined ? {} : { title: bold, level: BOLD }) };
   });
-  return { lines, open: fence !== '' || open };
+  const left = open ? 'um comentário' : fence !== '' ? 'um bloco de código' : folds > 0 ? 'um <details>' : undefined;
+  return { lines, ...(left === undefined ? {} : { open: left }) };
 }
 
 /** O que se vê de um texto, sem os comentários dele. */
@@ -82,7 +93,7 @@ export function visible(text: string): string {
   return text.replace(/<!--[^]*?(-->|$)/g, '').trim();
 }
 
-/** Um `<!--` da linha ficou sem o `-->` dele? */
+/** Um `<!--` da linha ficou sem o `-->` dele? Entre crases ele é só texto. */
 function opensComment(text: string): boolean {
-  return /<!--/.test(text.replace(/<!--[^]*?-->/g, ''));
+  return /<!--/.test(text.replace(/<!--[^]*?-->|(`+)(?!`)[^]*?(?<!`)\1(?!`)/g, ''));
 }

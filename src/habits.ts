@@ -28,6 +28,9 @@ const PLACES: RegExp[] = [
 const TEMPLATE_LINE = 3;
 const README_LINE = 4;
 
+/** Dos que podem estar em qualquer pasta, os da raiz. */
+const ROOT_RULE = /^([^/]+|\.cursor\/rules\/.+)$/i;
+
 const placeOf = (name: string): number => PLACES.findIndex((place) => place.test(name));
 
 /** Quantos arquivos de regra aparecem numa lista. */
@@ -61,17 +64,22 @@ export function resolveLink(links: ReadonlyMap<string, string>, file: string): s
 export function reachable(tree: readonly TreeFile[], wants: (name: string) => boolean): { name: string; file: string }[] {
   const links = linksOf(tree);
   const real = new Set(tree.filter(({ link }) => link === undefined).map(({ file }) => file));
-  const names = tree.flatMap(({ file, link }) => {
-    const target = link === undefined ? file : resolveLink(links, file);
-    if (target === undefined || real.has(target)) return [file];
+  // Dentro da pasta para onde um link aponta pode haver outro link para pasta.
+  const open = (name: string, deep: number): string[] => {
+    const target = resolveLink(links, name);
+    if (target === undefined || real.has(target)) return [name];
+    if (deep === MAX_DEEP) return [];
     const start = target === '' ? '' : `${target}/`;
-    return tree.flatMap(({ file: inside }) => (inside.startsWith(start) ? [`${file}/${inside.slice(start.length)}`] : []));
-  });
-  return names.filter(wants).flatMap((name) => {
+    return tree.flatMap(({ file }) => (file.startsWith(start) ? open(`${name}/${file.slice(start.length)}`, deep + 1) : []));
+  };
+  return tree.flatMap(({ file }) => open(file, 0)).filter(wants).flatMap((name) => {
     const file = resolveLink(links, name);
     return file !== undefined && real.has(file) ? [{ name, file }] : [];
   });
 }
+
+/** Quantas pastas que são links se abrem, uma dentro da outra. */
+const MAX_DEEP = 3;
 
 export const linksOf = (tree: readonly TreeFile[]): Map<string, string> => new Map(tree.flatMap(({ file, link }) => (link === undefined ? [] : [[file, link] as const])));
 
@@ -91,16 +99,26 @@ export function writtenRules(tree: readonly TreeFile[]): string[] {
  */
 export function pickRules(files: readonly string[], tree: readonly TreeFile[], { readme }: { readme: boolean }): string[] {
   const isRule = (place: number): boolean => place !== -1 && (readme || place !== README_LINE);
-  const known = new Set(findRules(tree).filter(({ place }) => isRule(place)).map(({ file }) => file));
-  return files.filter((file) => known.has(file) || isRule(placeOf(file)));
+  const links = linksOf(tree);
+  const known = new Set(findRules(tree).filter(({ place }) => isRule(place)).flatMap(({ name, file }) => {
+    // Trocar para onde um link aponta também troca a regra que se lia por ele.
+    const parts = name.split('/');
+    return [file, ...parts.map((_, i) => parts.slice(0, i + 1).join('/')).filter((start) => links.has(start))];
+  }));
+  return files.filter((file) => known.has(file) || isRule(placeOf(file)) || isRule(placeOf(`${file}/x.md`)));
 }
 
-/** Cada arquivo de regra, com a linha de `PLACES` em que o nome dele, ou o de um link que leva a ele, foi achado. */
-function findRules(tree: readonly TreeFile[]): { file: string; place: number }[] {
+/**
+ * Cada arquivo de regra, com a linha de `PLACES` em que o nome dele, ou o de um link que leva a ele, foi achado. Os que valem
+ * para o repositório todo vêm antes dos que estão em pastas de dentro: num corte, são estes que saem.
+ */
+function findRules(tree: readonly TreeFile[]): { name: string; file: string; place: number }[] {
   const found = reachable(tree, (name) => placeOf(name) !== -1).map(({ name, file }) => {
     const near = NEAR.indexOf(path.posix.basename(name).toLowerCase());
-    return { file, place: placeOf(name), depth: name.split('/').length, near: near === -1 ? NEAR.length : near };
-  }).sort((a, b) => a.place - b.place || a.depth - b.depth || a.near - b.near || compare(a.file, b.file));
+    const place = placeOf(name);
+    const isInside = place === 0 && !ROOT_RULE.test(name);
+    return { name, file, isInside, place, depth: name.split('/').length, near: near === -1 ? NEAR.length : near };
+  }).sort((a, b) => Number(a.isInside) - Number(b.isInside) || a.place - b.place || a.depth - b.depth || a.near - b.near || compare(a.file, b.file));
   const seen = new Set<string>();
   return found.filter(({ file }) => !seen.has(file) && seen.add(file));
 }
@@ -148,7 +166,7 @@ const MIN_BRANCHES = 3;
 
 /**
  * Como o repositório começa o nome das branches de cada tipo de ticket. `names` são os que ele tem e já teve; `taken`, as
- * branches de hoje: uma chamada só `fix` impede o git de criar `fix/a`.
+ * branches de hoje, daqui e dos remotos: uma chamada só `fix` impede o git de criar `fix/a`.
  */
 export function branchPrefixes(names: readonly string[], taken: readonly string[]): Prefixes | undefined {
   const count = (prefix: string): number => new Set(names.filter((name) => name.startsWith(`${prefix}/`) && name.length > prefix.length + 1)).size;

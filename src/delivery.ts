@@ -271,7 +271,9 @@ export function isUnsure(file: string): boolean {
 
 /** Um caminho ou um conteúdo que fala de quem entra. `signInWithGoogle` é lido como `sign in with google`. */
 export function speaksOfAccess(text: string): boolean {
-  return SIGNS.test(text) || SIGN_WORDS.test(text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
+  const apart = text.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  // `IAuthService` só vira `i auth service` se a sigla do começo também se separa.
+  return SIGNS.test(text) || [apart, apart.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')].some((words) => SIGN_WORDS.test(words.toLowerCase()));
 }
 
 const UPDATER = new Set(['updater', 'autoupdate', 'autoupdater']);

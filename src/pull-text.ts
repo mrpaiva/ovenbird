@@ -56,7 +56,7 @@ export function pullText({ template, ...input }: PullInput): { text: string; pen
   const { lines } = scan(template);
   const places = new Map<number, Part[]>();
   for (const { parts: group, titles } of PLACES) {
-    const at = lines.findIndex(({ title }) => title !== undefined && titles.includes(plainTitle(title)));
+    const at = lines.findIndex(({ title, folded }) => title !== undefined && !folded && titles.includes(plainTitle(title)));
     if (at !== -1) places.set(at, group.filter((part) => given.includes(part)));
   }
   const placed = new Set([...places.values()].flat());
@@ -107,19 +107,23 @@ function afterComments(lines: readonly TemplateLine[], title: number): number {
 const isBox = (text: string): boolean => /^\s*(?:[-*+]|\d+[.)])\s+\[ \](\s|$)/.test(text);
 const hasBox = (text: string): boolean => /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\](\s|$)/.test(text);
 
+/** Um texto do modelo que alguém devia trocar pelo seu. */
+const isInstruction = ({ text, comment }: TemplateLine): boolean => !comment && /[\p{L}\p{N}]/u.test(visible(text)) && !hasBox(text);
+
 /** O que falta à pessoa num modelo já preenchido. */
 function readPending(lines: readonly TemplateLine[], places: ReadonlyMap<number, Part[]>): Pending {
   const titles = lines.flatMap(({ title, level }, at) => (title === undefined ? [] : [{ at, level: level!, name: visible(title) }]));
   const isFilled = (at: number): boolean => (places.get(at)?.length ?? 0) > 0;
   const seen = (from: number, to: number): TemplateLine[] => lines.slice(from, to).filter(({ comment, code: isCode, title }) => !comment && !isCode && title === undefined);
   const pending: Pending = { boxes: seen(0, lines.length).filter(({ text }) => isBox(text)).length, empty: [], left: [] };
+  if (lines.slice(0, titles[0]?.at ?? lines.length).some(isInstruction)) pending.left.push('começo do modelo');
   titles.forEach(({ at, level, name }, i) => {
     // O que é dele vai até o próximo título; o que está dentro dele, até o próximo da mesma altura.
     const next = titles[i + 1]?.at ?? lines.length;
     const end = titles.slice(i + 1).find((other) => other.level <= level)?.at ?? lines.length;
     if (name === '') return;
     if (isFilled(at)) {
-      if (lines.slice(at + 1, next).some(({ text, comment }) => !comment && /[\p{L}\p{N}]/u.test(text) && !hasBox(text))) pending.left.push(name);
+      if (lines.slice(at + 1, next).some(isInstruction)) pending.left.push(name);
     } else if (!seen(at + 1, end).some(({ text }) => hasBox(text)) && !titles.some((other) => other.at > at && other.at < end && isFilled(other.at))) pending.empty.push(name);
   });
   return pending;
@@ -148,7 +152,7 @@ function writeParts({ promise, facts, language, delivery, files, rules = [] }: P
     check: `${promise.check}\n\n${words.steps}`,
     unproven: open.length === 0 ? words.nothing(facts) : list(open),
     proven: list(words.proven(facts)),
-    attention: list([...delivery.attention.map(({ file, why }) => `${code(file)}: ${words.why(why)}`), ...(moved === undefined ? [] : [moved])]),
+    attention: [list(delivery.attention.map(({ file, why }) => `${code(file)}: ${words.why(why)}`), MAX_FILES), ...(moved === undefined ? [] : [`- ${moved}`])].filter((part) => part !== '').join('\n'),
     rules: list(rules.map(({ text, at, why }) => `${code(text)} (${code(at)}): ${code(why)}`)),
   };
 }

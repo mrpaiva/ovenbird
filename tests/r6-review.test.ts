@@ -52,6 +52,14 @@ test('R10: a mudança altera um arquivo de regra: quem revisa e quem é chamado 
   assert.equal(rulesOf(world, id).rules[0].unfound, undefined, 'a citação é procurada no texto de antes');
 });
 
+test('R10: um .gitattributes que esconde a diferença não esconde a regra de antes', async (t) => {
+  const hides = `${write('*.md -diff\n', '.gitattributes')} ${write('# Rules\n\nAnything goes.\n', 'AGENTS.md')} ${done()}`;
+  const world = new HabitWorld(t, reviewed({ implementer: [hides], reviewer: [review()] }));
+  const { id } = await world.through();
+  const text = part(world.calls(id, 'reviewer')[0]!.prompt, 'Regras que a mudança altera');
+  assert.ok(text.includes(`\n-${RULE}\n+Anything goes.\n`), text);
+});
+
 test('R10: uma diferença que não cabe vira uma lista de nomes, e o status diz que ninguém conferiu', async (t) => {
   const world = new HabitWorld(t, reviewed({ implementer: [`${write('x'.repeat(101 * 1024), 'AGENTS.md')} ${done()}`], reviewer: [review()] }));
   const { id, status } = await world.through();
@@ -200,6 +208,8 @@ test('R10, R12: o que conta, o que volta e o que cada linha diz', () => {
   const lost = { ...broken, text: 'Use tabs.', unfound: true as const };
   const planned = [{ text: `- **${RULE}**`, at, broken: 'x' }];
   assert.deepEqual(newRules([broken, outside], planned), [outside]);
+  const wider = { ...broken, text: `${RULE} Never add a dependency.` };
+  assert.deepEqual(newRules([wider], planned), [wider], 'o que ele cita a mais pode ser outra regra');
   assert.deepEqual(newRules([broken], [{ ...planned[0]!, at: 'web/AGENTS.md' }]), [broken], 'o mesmo trecho em outro arquivo é outra regra');
   assert.deepEqual(newRules([broken], [{ ...planned[0]!, broken: '' }]), [broken], 'a que o plano prometeu seguir conta');
   assert.deepEqual(returnable([broken, outside, lost]), [broken]);

@@ -14,9 +14,9 @@ const tree = (names: readonly string[], links: Record<string, string> = {}): Tre
 
 test('R1: a lista tem cada nome, sem diferenciar maiúsculas, na ordem da spec e da raiz para dentro', () => {
   const inOrder = [
-    'Agents.MD', 'CLAUDE.md', 'GEMINI.md', '.cursorrules', '.windsurfrules', '.clinerules', 'web/AGENTS.md', 'web/api/claude.md', '.cursor/rules/a.mdc',
+    'Agents.MD', 'CLAUDE.md', 'GEMINI.md', '.cursorrules', '.windsurfrules', '.clinerules', '.cursor/rules/a.mdc',
     '.github/copilot-instructions.md', '.github/instructions/web/ts.md', 'CONTRIBUTING', '.github/contributing.rst', 'docs/CONTRIBUTING.md',
-    'PULL_REQUEST_TEMPLATE.md', '.github/pull_request_template/a.md', 'readme.adoc',
+    'PULL_REQUEST_TEMPLATE.md', '.github/pull_request_template/a.md', 'readme.adoc', 'web/AGENTS.md', 'web/api/claude.md',
   ];
   const others = ['src/a.ts', 'web/README.md', 'web/CONTRIBUTING.md', 'docs/agents.txt', 'copilot-instructions.md', 'AGENTS.md.bak', 'src/pull_request_template.md', 'docs/README.md', 'x.cursorrules', '.cursor/config.json'];
   assert.deepEqual(ruleFiles(tree([...inOrder, ...others].reverse())), inOrder);
@@ -29,6 +29,16 @@ test('R1: um link vale pelo arquivo de verdade, uma vez só, também por uma pas
   assert.deepEqual(ruleFiles(tree(['tools/rules/a.mdc'], { '.cursor': 'tools' })), ['tools/rules/a.mdc'], 'a pasta de cima também pode ser um link');
   assert.deepEqual(ruleFiles(tree(['b.md'], { 'AGENTS.md': 'a', a: 'b.md' })), ['b.md'], 'um link para outro');
   assert.deepEqual(ruleFiles(tree(['b.md'], { 'AGENTS.md': '/etc/passwd', 'CLAUDE.md': '../fora.md', 'GEMINI.md': 'sumiu.md', '.clinerules': '.windsurfrules', '.windsurfrules': '.clinerules' })), []);
+});
+
+test('R1: as regras que valem para o repositório todo não saem da lista por haver muitas em pastas de dentro', () => {
+  const inside = Array.from({ length: 20 }, (_, i) => `p${String(i + 10)}/AGENTS.md`);
+  assert.deepEqual(ruleFiles(tree([...inside, 'CONTRIBUTING.md', '.cursor/rules/a.mdc'])).slice(0, 3), ['.cursor/rules/a.mdc', 'CONTRIBUTING.md', 'p10/AGENTS.md']);
+});
+
+test('R1: um link para pasta dentro de uma pasta que também é um link; uma volta não prende', () => {
+  assert.deepEqual(ruleFiles(tree(['regras/a.mdc'], { '.cursor': '.agents', '.agents/rules': '../regras' })), ['regras/a.mdc']);
+  assert.deepEqual(ruleFiles(tree(['AGENTS.md'], { a: '.', b: 'a' })), ['AGENTS.md']);
 });
 
 test('R1: a lista mostra até 20 e diz quantos ficaram', () => {

@@ -598,7 +598,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-6b',
     breaks: 'um modelo que não fecha um comentário esconde o resto do texto',
-    edits: [{ file: 'src/template.ts', find: 'if (scan(text).open) return', put: 'if (scan(text).open && text === \'\') return' }],
+    edits: [{ file: 'src/template.ts', find: 'if (open !== undefined) return', put: 'if (open !== undefined && text === \'\') return' }],
     test: { file: 'tests/r3-pull.test.ts', name: 'R18: por que um modelo não serve' },
   },
   {

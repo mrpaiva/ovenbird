@@ -205,7 +205,7 @@ test('R17: uma parte nunca entra dentro de um comentário', () => {
   for (const comments of ['<!-- a\nb --> texto', '<!-- a\n\nb -->\n\n<!-- c -->', '<!-- a --> <!-- b\nc -->', '<!-- a\n--> <!-- b\nc --> fim']) {
     const text = filled(`## Testing\n${comments}\n`);
     const { lines, open } = scan(text);
-    assert.equal(open, false);
+    assert.equal(open, undefined);
     const at = lines.findIndex((line) => line.text === '**Not proven**');
     assert.deepEqual([lines[at]!.title, lines[at]!.comment], ['Not proven', false], text);
     assert.equal(text.replace(/<!--[^]*?-->/g, '').includes('**Not proven**'), true, text);
@@ -230,6 +230,24 @@ for (const [name, template, expected] of [
   test(`R19: ${name}`, () => assert.deepEqual(pending(template), expected));
 }
 
+test('R17: um título dentro de um <details> não recebe nada, porque quem lê só o vê se abrir', () => {
+  const text = write({ template: '## Summary\n\n<details>\n<summary>For maintainers</summary>\n\n## Testing\n\n</details>\n' });
+  assert.ok(text.indexOf('## Not proven') > text.indexOf('</details>'), text);
+  assert.ok(write({ template: '## Summary\n\n<details>\na\n</details>\n\n## Testing\n' }).includes('**Not proven**'), 'depois dele, recebe');
+});
+
+test('R17: a marca invisível do começo de um arquivo não esconde o primeiro título', () => {
+  const text = write({ template: '\uFEFF## Summary\n\n<!-- What? -->\n\n## Testing\n' });
+  assert.ok(text.startsWith(`\uFEFF## Summary\n\n<!-- What? -->\n\n${PROMISE.changes}\n`), text);
+});
+
+test('R16: o que pede atenção vai até 20, e a base que andou não some', () => {
+  const attention = Array.from({ length: 1200 }, (_, i) => ({ file: `migrations/${i}.sql`, why: 'dados' }));
+  const text = write({ delivery: { ...DELIVERY, attention, moved: { how: 'ahead', ahead: 1 } as never } });
+  assert.ok(text.includes('- `migrations/19.sql`: data\n- and 1180 more\n- '), text.slice(0, 3000));
+  assert.ok(!text.includes('migrations/20.sql'));
+});
+
 test('R19: a linha tem só o que houver', () => {
   assert.equal(pendingLine({ boxes: 0, empty: [], left: [] }), undefined);
   assert.equal(pendingLine({ boxes: 1, empty: [], left: [] }), 'para você completar em pr.md: 1 caixa');
@@ -249,7 +267,10 @@ test('R17: qual é o modelo: .github, raiz e docs, e só então o único de uma 
 test('R18: por que um modelo não serve', () => {
   assert.deepEqual(findTemplate(tree('.github/PULL_REQUEST_TEMPLATE/a.md', '.github/PULL_REQUEST_TEMPLATE/b.md')), { file: '.github/PULL_REQUEST_TEMPLATE', problem: 'há 2 modelos em .github/PULL_REQUEST_TEMPLATE, e quem escolhe é você' });
   const problem = (text: string | Buffer): string | undefined => (readTemplate('a.md', Buffer.from(text)) as { problem?: string } | undefined)?.problem;
-  for (const text of ['## A\n<!-- b\n', '```\na', '~~~\n```\n', '<!-- a --> <!-- b', '## A <!-- b\n']) assert.equal(problem(text), 'ele abre um comentário ou um bloco de código e não o fecha', text);
+  for (const text of ['## A\n<!-- b\n', '<!-- a --> <!-- b', '## A <!-- b\n']) assert.equal(problem(text), 'ele abre um comentário e não o fecha', text);
+  for (const text of ['```\na', '~~~\n```\n', '- ```js\n  a']) assert.equal(problem(text), 'ele abre um bloco de código e não o fecha', text);
+  for (const text of ['<details>\n## Testing\n', '<details open><summary>a</summary>\n<details>\n</details>\n']) assert.equal(problem(text), 'ele abre um <details> e não o fecha', text);
+  for (const text of ['- ```js\n  a\n  ```\n', '1. ```\n   a\n     ```\n', 'Use `<!--` para comentar\n', 'Use `<details>`\n', '<details>\na\n</details>\n']) assert.equal(problem(text), undefined, text);
   for (const text of ['<!-- a -->', '```\na\n````\n', '~~~\n```\n~~~', 'a --> b', '`` ` ``']) assert.equal(problem(text), undefined, text);
   assert.equal(problem(Buffer.from([0x61, 0xff])), 'ele não é um texto');
   assert.equal(problem('a\0b'), 'ele não é um texto');
@@ -279,7 +300,7 @@ test('R15, R19: a entrega grava o texto do PR e o status diz onde ele está e o 
 
 test('R18: um modelo que não serve avisa no check, na aprovação e na entrega, e o texto sai sem ele', async (t) => {
   const world = new HabitWorld(t, { files: { '.github/pull_request_template.md': '## Summary\n<!-- say what\n' } }, english({ branch: 'x' }));
-  const warning = 'aviso: não usei o modelo de PR .github/pull_request_template.md: ele abre um comentário ou um bloco de código e não o fecha';
+  const warning = 'aviso: não usei o modelo de PR .github/pull_request_template.md: ele abre um comentário e não o fecha';
   const { warnings, lines } = world.check();
   assert.deepEqual([warnings, lines[3]], [[warning], 'texto do PR: em inglês, sem modelo']);
   const id = world.run();

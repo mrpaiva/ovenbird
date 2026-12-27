@@ -197,7 +197,7 @@ branch da entrega: fix/keep-the-screen-of-a-session-p20xza
 texto do PR: em inglês, no modelo .github/pull_request_template.md
 ```
 
-**Onde ele procura,** no commit de partida:
+**Onde ele procura,** no commit de partida (a lista mostra até 20, com os da raiz primeiro):
 
 - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules` e `.clinerules`, em qualquer pasta, e tudo o que estiver em `.cursor/rules/`;
 - `.github/copilot-instructions.md` e `.github/instructions/`;

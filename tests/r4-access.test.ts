@@ -15,6 +15,7 @@ test('R23: os que valem como palavras inteiras, lendo um nome em partes', () => 
   for (const text of [
     'auth', 'authOptions', 'useAuth()', 'signInWithGoogle', 'sign_in user', 'Sign out', 'logOut()', 'log-out', 'currentUser', 'current_user', 'belongsToUser', 'belongs_to :user', 'user?.id', 'userId', 'user_id', 'sessionKey',
     'accessToken', 'refresh_tokens', 'BOOTSTRAP_TOKEN', 'api-token', 'AdminToken', 'personal_access_tokens', 'PersonalAccessToken',
+    'IAuthService', 'ISignInManager', 'HTTPAuth', 'MYUserId', 'APIToken',
   ]) assert.ok(speaksOfAccess(text), text);
   for (const text of ['author', 'authored', 'designing', 'logOutput', 'blog out', 'superuser id', 'userIdle', 'currentUsers', 'session keyboard', 'tokenize', 'nextToken', 'user - id de', 'assign index']) assert.ok(!speaksOfAccess(text), text);
 });
@@ -69,4 +70,7 @@ test('R25: mudar um arquivo de regra é marcado, também o que um link faz ser; 
   const tree = [{ file: 'docs/ia.md', id: '1' }, { file: 'CLAUDE.md', id: '2', link: 'docs/ia.md' }, { file: 'readme.md', id: '3' }];
   assert.deepEqual(pickRules(['docs/ia.md', 'CLAUDE.md', 'readme.md', 'docs/b.md'], tree, { readme: false }), ['docs/ia.md', 'CLAUDE.md']);
   assert.deepEqual(pickRules(['docs/ia.md', 'readme.md'], tree, { readme: true }), ['docs/ia.md', 'readme.md']);
+  const folder = [{ file: 'tools/rules/a.mdc', id: '1' }, { file: '.cursor', id: '2', link: 'tools' }, { file: 'x', id: '3', link: 'tools' }];
+  assert.deepEqual(pickRules(['.cursor', 'x', 'tools/rules/a.mdc'], folder, { readme: false }), ['.cursor', 'tools/rules/a.mdc'], 'trocar para onde o link aponta troca a regra');
+  assert.deepEqual(pickRules(['.cursor/rules', '.github/instructions'], [], { readme: false }), ['.cursor/rules', '.github/instructions'], 'um link novo também');
 });

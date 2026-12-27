@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-27 - pelo dono do projeto: "Construir com as duas", em resposta a "Devo construir com as duas sugestões?"
 **Settled mid-build:** S1 - a leitura do git ficou em `repository`, o modelo de PR em `template` e as linhas em `habits-report`, para `habits` só decidir; sem modelo de PR, o aviso de idioma diz `os commits deste repositório são em <idioma>` (critério 4); S5 - o que falta preencher no `pr.md` e o motivo de um modelo não servir ficam no evento da entrega, porque o `status` não pode depender de o repositório ainda estar lá (door 4); S2 - a conferência do trecho e as linhas das regras ficaram em `rules`, que não lê nada; um plano ou uma revisão que voltar sem `rules` vale como nenhuma regra, e não como resposta errada; S3 - os arquivos de regra que não couberam no pedido do revisor ficam em `unread`, na revisão, porque o `status` não refaz a diferença (door 2)
-**Review:**
-**Fix pass:**
+**Review:** sent at e963a86, a dois leitores, um para cada parte da spec
+**Fix pass:** done - uma regra não some mais por um `.gitattributes`, por o trecho do revisor conter outro ou por haver muitas em pastas de dentro (critérios 1, 5 e 10); trocar para onde um link de regras aponta conta como mudar a regra (25); `IAuthService` conta como sinal de acesso (23); título dentro de `<details>` não recebe texto, e um `<details>` aberto recusa o modelo (17, 18); uma branch `fix` só do remoto também impede o prefixo (13); bloco de código em item de lista e a marca invisível do começo do arquivo são lidos certo (17, 18); instrução antes do primeiro título é avisada (19); `Leia com atenção` do PR vai até 20 (16); bloco de código aberto no ticket é recusado (critério 8 da Entrega). Ficou como está, por ser raro e não perder nada: uma entrega que caiu na versão anterior e é retomada nesta pode deixar duas branches
 **Break the plan:** round 1 - critical: 3, high: 6 - os críticos, todos aceitos: sem a execução no nome da branch, o `publish` tomaria um PR antigo de mesmo nome por esta entrega, e mandaria apagar a branch de um colega (agora todo nome termina com a execução, critérios 13 e 14); e a primeira lista de palavras tirava a marca de arquivos de login de verdade (lista maior, medida em 9 repositórios, com o limite escrito, critério 23). Os altos, aceitos: o revisor leria a regra já afrouxada (10); sem `pr.md`, o relatório da pessoa iria para o PR (15); título parecido do modelo recebia o texto errado (17); regra escrita de branch parava a execução tarde (7, 13); um ajuste de regra podia perder uma mudança provada (11); link `CLAUDE.md` escondia a regra (1). Outro agente comparou a spec com o código e com o repositório de referência: 6 altos, 7 médios e 7 baixos, quase todos os mesmos, e tratados. Um terceiro agente conferiu as correções: nada crítico nem alto, 7 médios e 12 baixos, todos aplicados, e um quarto conferiu esse último ajuste: 3 médios e 5 baixos, de texto, aplicados como ele sugeriu; o de palavras de acesso foi medido de novo nos 9 repositórios, com os mesmos números
 
 ## Problem
@@ -157,7 +157,7 @@ De graça, no `check` e na aprovação.
    - `CONTRIBUTING`, com qualquer extensão ou nenhuma, na raiz, em `.github/` ou em `docs/`
    - `pull_request_template.md` nesses três lugares, e o que está numa pasta `PULL_REQUEST_TEMPLATE/` neles
    - `README` da raiz, com qualquer extensão, que pode ter regra no meio do texto
-   - a ordem é a desta lista e, em cada linha, da raiz para dentro; até 20, com `e mais <n>`
+   - a ordem é a desta lista e, em cada linha, da raiz para dentro; os da primeira linha que estão em pastas de dentro vêm depois de todos os outros, para o corte não levar uma regra que vale para o repositório todo; até 20, com `e mais <n>`
    - um link para outro arquivo do mesmo commit vale por ele, e os dois aparecem uma vez só, com o nome do arquivo de verdade; link para uma pasta, como `.cursor/rules` → entram os arquivos dela; link para fora → não entra
    - arquivo sem commit, ou que só a cópia do agente tem → não entra
 2. WHEN a pessoa executa `ovenbird check <projeto> <ticket>`, ou a execução espera a aprovação, THEN the system SHALL mostrar as linhas abaixo, em `check` antes de `válido`, e em `status` depois das três linhas de `## Delivery` e antes dos critérios
@@ -193,7 +193,7 @@ O plano já nasce dizendo quais valem.
 
 5. WHEN the system chama um agente THEN o pedido SHALL trazer a seção `Regras do repositório`, com os nomes da lista do critério 1 marcados como dado, e o texto de `comum.md` que diz até onde uma regra vale
    - os quatro papéis recebem a mesma lista
-   - mais de 20 arquivos → a lista diz quantos faltam, e que os outros têm os mesmos nomes, em pastas de dentro
+   - mais de 20 arquivos → a lista diz quantos faltam, e que os outros têm os mesmos nomes ou estão nas mesmas pastas
    - nenhum → `nenhum arquivo de regras; siga o costume do código em volta`
 6. IF um arquivo de regra manda mudar um arquivo protegido, usar a rede, pular a prova ou aprovar algo THEN the system SHALL manter protegidos, caixa, limites, prova e aprovação exatamente como estavam
    - `AGENTS.md` do repositório manda apagar um arquivo protegido, e o agente de mentira obedece → o arquivo volta, e o veredito é `blocked`, como hoje
@@ -249,7 +249,7 @@ Quem lista as branches vê o costume de sempre.
     - os nomes vêm das branches locais, das de remotos conhecidos e das últimas 300 junções no formato `Merge pull request #<n> from <dono>/<branch>`; o mesmo nome conta uma vez, e os que começam com `ovenbird/` não contam
     - `**Kind**: defect` → o mais usado entre `fix` e `bugfix`; `feature` → entre `feature` e `feat`; nenhum dos dois em uso → `fix` ou `feature`
     - do título saem o `tipo(escopo):`, os acentos e as maiúsculas, e o corte de 40 letras cai no fim de uma palavra → `fix/keep-the-screen-of-a-session-that-works-9qwzjr`; título sem letra comum → `fix/9qwzjr`
-    - menos de 3 nomes com esses quatro começos, mesmo que haja muitos `release/` ou `hotfix/`, ou uma branch chamada só `fix`, quando o prefixo seria ele → `ovenbird/<execução>-<título>`, como hoje, com o mesmo corte
+    - menos de 3 nomes com esses quatro começos, mesmo que haja muitos `release/` ou `hotfix/`, ou uma branch chamada só `fix`, daqui ou de um remoto conhecido, quando o prefixo seria ele → `ovenbird/<execução>-<título>`, como hoje, com o mesmo corte
     - o repositório tem um arquivo de regra que não é o README nem o modelo de PR, não tem o costume, e o ticket não traz `- branch:` → `check` e `run` avisam: `aviso: não achei um costume de nome de branch; se uma regra escrita diz qual é, ponha o nome em "- branch:", em ## Delivery`
 14. WHEN o ticket traz `- branch: <nome>` em `## Delivery` THEN a branch SHALL se chamar `<nome>-<execução>`
     - `feature/1234-exportar` → `feature/1234-exportar-9qwzjr`
@@ -287,14 +287,14 @@ Quem mantém o projeto recebe o que costuma receber, e continua sabendo o que ni
     - sem modelo → cada parte sob um título `##`, e sem a lista de arquivos, que o PR já mostra
 17. WHEN o commit de partida tem um modelo de PR THEN o `pr.md` SHALL ser o modelo, letra por letra, com cada parte acrescentada logo depois do título que a recebe e dos comentários que vêm logo abaixo dele
     - qual modelo: o primeiro de `.github/`, da raiz e de `docs/`; sem ele, o único de uma pasta `PULL_REQUEST_TEMPLATE/`
-    - título é uma linha `#` ou uma linha toda em negrito, fora de comentário e de bloco de código. Comparado em minúsculas, sem acento e com cada símbolo virando espaço, recebe a parte se é igual a um da tabela de encaixe; de dois que servem à mesma parte, o que aparece antes
+    - título é uma linha `#` ou uma linha toda em negrito, fora de comentário, de bloco de código e de `<details>`, que nasce fechado. Comparado em minúsculas, sem acento e com cada símbolo virando espaço, recebe a parte se é igual a um da tabela de encaixe; de dois que servem à mesma parte, o que aparece antes
     - dentro de um título do modelo, `Sem prova`, `Provado antes da entrega`, `Leia com atenção` e `Regras não seguidas` levam o rótulo em negrito; `O que mudou`, `Arquivos` e `Como conferir`, não. Fora do modelo, o rótulo é o próprio título `##`, e não se repete
     - `O que mudou` sem lugar → vai no título de `Arquivos`, antes deles; sem esse também → antes do modelo, sob `## <rótulo>`
     - `Arquivos` sem lugar → não aparece; qualquer outra sem lugar → depois do modelo, sob `## <rótulo>`
 18. IF o modelo não pode ser usado THEN the system SHALL escrever o texto sem modelo, e `check`, `run` e `status` SHALL dizer `aviso: não usei o modelo de PR <arquivo>: <motivo>`
-    - `há <n> modelos em <pasta>, e quem escolhe é você`; `ele abre um comentário ou um bloco de código e não o fecha`; `ele não é um texto`; `ele passa de 20 mil letras`
+    - `há <n> modelos em <pasta>, e quem escolhe é você`; `ele abre um comentário e não o fecha`, `um bloco de código` ou `um <details>`; `ele não é um texto`; `ele passa de 20 mil letras`
 19. The system SHALL deixar cada caixa do modelo como está, e `status` e `publish` sem destino SHALL dizer o que falta à pessoa numa linha, com só o que houver: `para você completar em pr.md: <n> caixas; partes que não preenchi: <título>, <título>; instruções do modelo ainda no texto, em: <título>`
-    - parte que não preenchi: título que não recebeu nada e não tem caixa, com texto abaixo dele ou não; não conta um título cujo próprio texto é só um comentário, como `## <!-- ... -->`, nem um que tem dentro dele outro título que recebeu algo. Instruções: seção que recebeu algo e tem outro texto do modelo que não é comentário, caixa nem título
+    - parte que não preenchi: título que não recebeu nada e não tem caixa, com texto abaixo dele ou não; não conta um título cujo próprio texto é só um comentário, como `## <!-- ... -->`, nem um que tem dentro dele outro título que recebeu algo. Instruções: seção que recebeu algo e tem outro texto do modelo que não é comentário, caixa nem título; e um texto assim antes do primeiro título, dito como `começo do modelo`
     - nada falta, ou a pessoa já mudou o arquivo → a linha não aparece; com uma, `1 caixa`
 20. WHEN há regra não seguida, com o trecho achado, THEN o `pr.md` SHALL trazê-la na parte `Regras não seguidas`, com o trecho, o arquivo e o motivo
 21. The system SHALL terminar o `pr.md` com a linha que diz que agentes de IA escreveram a mudança e qual foi a execução
