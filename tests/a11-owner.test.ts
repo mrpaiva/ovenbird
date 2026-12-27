@@ -79,7 +79,7 @@ for (const [reason, words] of [
 }
 
 for (const [name, body, detail] of [
-  ['motivo fora da lista', stopped({ reason: 'está grande', tried: ['x'] }), /motivo "está grande" em stop\.reason; contradiction só vale por um destes: suspicious, off_goal, unsafe, missing, irreversible, ticket_conflict$/],
+  ['motivo fora da lista', stopped({ reason: 'está grande', tried: ['x'] }), /motivo "está grande" em stop\.reason; contradiction só vale por um destes: suspicious, off_goal, unsafe, missing, irreversible, ticket_conflict, rule_conflict$/],
   ['none como motivo', stopped({ reason: 'none', tried: ['x'] }), /motivo "none"/],
   ['um nome que todo objeto tem como motivo', stopped({ reason: 'constructor', tried: ['x'] }), /motivo "constructor"/],
   ['nenhum motivo', stopped({ tried: ['x'] }), /motivo ausente/],

@@ -190,10 +190,14 @@ export function openSummary({ items, exit_only: only, checks }: OpenCount, where
 }
 
 /** Só o que está no ticket e contas: a mensagem de um commit não tem como mostrar um texto sem que ele valha. */
-export function commitMessage({ title, changes, check }: Promised, facts: Facts, language: Language = 'pt'): string {
-  const [how, open, of] = language === 'en' ? ['How to check', 'Not proven', 'of run'] : ['Como conferir', 'Sem prova', ''];
-  const where = `${of === '' ? '' : ` ${of}`} ${facts.run}`;
-  return `${title}\n\n${changes}\n\n${how}:\n${check}\n\n${open}: ${openSummary(countOpen(facts), where, language)}\n\nOvenbird-Run: ${facts.run}\n`;
+export function commitMessage(promise: Promised, facts: Facts, language: Language = 'pt'): string {
+  return layCommit(promise, facts.run, openSummary(countOpen(facts), language === 'en' ? ` of run ${facts.run}` : ` ${facts.run}`, language), language);
+}
+
+/** A forma da mensagem. `open` diz o que falta provar, e antes da prova ninguém sabe. */
+export function layCommit({ title, changes, check }: Promised, run: string, open: string, language: Language): string {
+  const [how, missing] = language === 'en' ? ['How to check', 'Not proven'] : ['Como conferir', 'Sem prova'];
+  return `${title}\n\n${changes}\n\n${how}:\n${check}\n\n${missing}: ${open}\n\nOvenbird-Run: ${run}\n`;
 }
 
 /** Diz que nada ficou de fora, e o que isso não cobre. */

@@ -4,6 +4,7 @@ import type { Prefixes } from './habits.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { Pending } from './pull-text.ts';
+import type { PlanRule } from './rules.ts';
 import type { StopReason } from './runtime.ts';
 
 /** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */
@@ -28,6 +29,8 @@ export type Plan = {
   revision: number; reason: string; files: string[]; steps: string[]; avoid: string[];
   /** O que já existe pronto, ou onde se procurou sem achar. */
   reuse: { project: string; platform: string; dependencies: string };
+  /** As regras do repositório que valem para a mudança. Ausente num plano de antes delas. */
+  rules?: PlanRule[];
 };
 
 /** Por que o agente parou e o que ele já tinha tentado. Sem `reason` quando foi o plano que não funcionou. */

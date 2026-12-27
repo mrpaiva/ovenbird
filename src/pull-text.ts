@@ -74,6 +74,11 @@ export function pullText({ template, ...input }: PullInput): { text: string; pen
   return { text: `${text}\n`, pending: readPending(lines, places) };
 }
 
+/** As partes do PR, na ordem, para quem planeja saber que forma ele vai ter. */
+export function partLabels(language: Language, hasTemplate: boolean): string[] {
+  return PARTS.filter((part) => hasTemplate || part !== 'files').map((part) => WORDS[language].labels[part]);
+}
+
 /** Em minúsculas, sem acento, sem comentário e com cada símbolo virando espaço. */
 function plainTitle(title: string): string {
   return visible(title).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

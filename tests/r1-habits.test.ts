@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { commitStyle, languageOf, listRules, ruleFiles, type TreeFile } from '../src/habits.ts';
 import { AgentWorld, agentSteps } from './agents.ts';
 import { DeliveryWorld, promise, promised } from './deliveries.ts';
-import { ENGLISH, english, HabitWorld, TEMPLATE, TYPED } from './repositories.ts';
+import { ENGLISH, english, HabitWorld, TYPED } from './repositories.ts';
 import { approvedFlow, approvedScripts, ticket } from './tickets.ts';
 import { World } from './world.ts';
 
@@ -158,5 +158,4 @@ test('R2: a língua do texto é a do que a pessoa escreveu; sem ela, a dos commi
   assert.equal(says({ changes: ENGLISH.changes, check: ENGLISH.check }, PT), `texto do PR: em inglês${model}`);
   assert.equal(says(mute, TYPED), `texto do PR: em inglês${model}`);
   assert.equal(says(mute, ['x']), `texto do PR: em português${model}`);
-  assert.ok(TEMPLATE.includes('Summary'));
 });

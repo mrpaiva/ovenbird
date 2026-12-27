@@ -63,7 +63,7 @@ test('A15: sem as opções que fecham, o mesmo projeto roda o gancho dele; é is
 
 test('A12, A15: o planejador de verdade só recebe leitura, e a resposta dele vira um plano', { skip }, async (t) => {
   const bench = new Bench(t);
-  const plan = { reason: 'r', files: ['a.ts'], steps: ['um'], avoid: [], reuse };
+  const plan = { reason: 'r', files: ['a.ts'], steps: ['um'], avoid: [], reuse, rules: [{ text: 'use tabs', at: 'AGENTS.md', broken: '' }] };
   const { stream } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
     tool('Write', { file_path: '/work/x', content: 'x' }), structured({ answer: { verdict: 'planned', summary: '', plan } }), say('fim'),
   ]);
@@ -101,10 +101,10 @@ test('A3, A19: o programa de verdade devolve ao modelo a resposta fora do format
   for (const [worker, wrong, right, outcome] of [
     ['planner', [asks, { ...asks, stop: { tried } }, { ...asks, stop: { reason: 'está grande', tried } }, { ...asks, stop: { reason: 'missing' } }],
       { ...asks, stop: { reason: 'missing', tried } }, { ...asks, stop: { reason: 'missing', tried } }],
-    ['planner', [{ ...asks, stop: { reason: 'missing', tried: [] } }, planned, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [] } }, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse: { ...reuse, platform: '' } } }],
-      { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse } }, { ...planned, plan: { reason: '', files: ['a'], steps: ['b'], avoid: [], reuse } }],
-    ['planner', [{ ...planned, plan: { files: [], steps: ['b'], avoid: [], reuse } }, { ...planned, plan: { files: ['a'], steps: [' '], avoid: [], reuse } }],
-      { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse } }, { ...planned, plan: { reason: '', files: ['a'], steps: ['b'], avoid: [], reuse } }],
+    ['planner', [{ ...asks, stop: { reason: 'missing', tried: [] } }, planned, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [] } }, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse: { ...reuse, platform: '' }, rules: [] } }],
+      { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse, rules: [] } }, { ...planned, plan: { reason: '', files: ['a'], steps: ['b'], avoid: [], reuse, rules: [] } }],
+    ['planner', [{ ...planned, plan: { files: [], steps: ['b'], avoid: [], reuse, rules: [] } }, { ...planned, plan: { files: ['a'], steps: [' '], avoid: [], reuse, rules: [] } }, { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse } }],
+      { ...planned, plan: { files: ['a'], steps: ['b'], avoid: [], reuse, rules: [] } }, { ...planned, plan: { reason: '', files: ['a'], steps: ['b'], avoid: [], reuse, rules: [] } }],
     ['implementer', [blocked, { ...blocked, stop: { tried: [' '] } }, { ...blocked, verdict: 'contradiction', stop: { tried } }, { ...blocked, verdict: 'no_change' }],
       { ...blocked, stop: { tried } }, { ...blocked, stop: { tried } }],
   ] as const) {
@@ -122,7 +122,7 @@ test('A3, A19: o programa de verdade devolve ao modelo a resposta fora do format
 test('A15, A24: o programa de verdade que responde com outro modelo não vale, mesmo com a resposta certa', { skip }, async (t) => {
   const bench = new Bench(t);
   const { stream } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
-    { ...structured({ answer: { verdict: 'planned', summary: '', plan: { files: ['a'], steps: ['b'], avoid: [], reuse } } }), model: 'claude-haiku-5-5' } as never,
+    { ...structured({ answer: { verdict: 'planned', summary: '', plan: { files: ['a'], steps: ['b'], avoid: [], reuse, rules: [] } } }), model: 'claude-haiku-5-5' } as never,
   ]);
   const outcome = read(stream, 'planner') as Record<string, string>;
   assert.deepEqual([outcome.kind, outcome.reason], ['failed', 'agent_broken']);
@@ -136,7 +136,7 @@ test('A27, A32: orçamento e conversa retomada no programa de verdade', { skip }
   const first = await bench.claude(args({ usd: 0.01 }), [tool('Read', { file_path: '/work/.git' })]);
   assert.equal(first.stream.result?.subtype, 'error_max_budget_usd');
   assert.equal((read(first.stream, 'planner') as { reason: string }).reason, 'cost_limit');
-  const plan = { files: ['a'], steps: ['b'], avoid: ['c'], reuse };
+  const plan = { files: ['a'], steps: ['b'], avoid: ['c'], reuse, rules: [] };
   const second = await bench.claude(args({ resume: true, usd: 1 }), [structured({ answer: { verdict: 'planned', summary: '', plan } })]);
   assert.equal((read(second.stream, 'planner') as { verdict: string }).verdict, 'planned');
   assert.ok(second.stream.result!.total_cost_usd! > first.stream.result!.total_cost_usd!, 'o total da conversa inclui o que veio antes');

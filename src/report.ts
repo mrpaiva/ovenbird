@@ -1,6 +1,7 @@
 import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-report.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
+import { type PlanRule, planRuleLines } from './rules.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, own, ticketChanges } from './flow.ts';
 import type { CaseRecord, Pause } from './journal.ts';
@@ -74,6 +75,8 @@ type Details = Row & {
   review?: ReviewInfo;
   /** O que a prova mostrou, num fluxo que prova. */
   proof?: ProofInfo;
+  /** As regras do repositório que o plano diz valer para a mudança. */
+  rules?: PlanRule[];
   /** O que o revisor apontou, e o que o Ovenbird confirmou. */
   reviewer?: ReviewerInfo;
   /** Casos que ainda não há quem execute. Só na aprovação. */
@@ -106,6 +109,7 @@ function toDetails(view: RunView): Details {
     ...base,
     ...(delivery === undefined ? {} : { delivery }),
     ...(proof === undefined ? {} : { proof }),
+    ...((state.plan?.rules ?? []).length === 0 ? {} : { rules: state.plan!.rules! }),
     ...(reviewer === undefined ? {} : { reviewer }),
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
     ...(state.status === 'delivered' ? { review: toReview(state) } : {}),
@@ -340,6 +344,7 @@ export function printRun(view: RunView, json: boolean): void {
   for (const id of row.screen_cases ?? []) {
     console.log(`aviso: ${oneLine(id)} é de tela, e ainda não há quem o execute: no fim, a execução vai perguntar se você o aceita sem prova`);
   }
+  if (row.rules) for (const line of planRuleLines(row.rules)) console.log(line);
   if (row.proof) console.log(proofLines(row.proof, ticketCases(view.run, view.state!)).join('\n'));
   if (row.reviewer) console.log(reviewerLines(row.reviewer).join('\n'));
   if (row.decisions) {

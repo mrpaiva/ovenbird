@@ -1,4 +1,5 @@
-import { branchPrefixes, commitStyle, type Habits, mergedBranch, type Prefixes, RECENT, ruleFiles, type TreeFile } from './habits.ts';
+import { branchPrefixes, commitStyle, type Habits, linksOf, mergedBranch, type Prefixes, RECENT, resolveLink, ruleFiles, type TreeFile } from './habits.ts';
+import { citedFile, isQuoted } from './rules.ts';
 import { findTemplate, readTemplate } from './template.ts';
 import { git, gitList, toText } from './worktree.ts';
 
@@ -37,6 +38,24 @@ export function readHabits(repository: string, commit: string, tree = readTree(r
     commits: commitStyle(lines(repository, ['log', '--no-merges', `--max-count=${RECENT}`, '--format=%s', commit])),
     ...(usable === undefined ? {} : { template: usable }),
   };
+}
+
+/**
+ * Confere cada trecho que um agente citou no commit de partida, e troca o nome do arquivo pelo de verdade. O que ele cita
+ * pode não existir, ou ter nascido da própria mudança: aí a regra continua à vista, com a marca de que não foi achada.
+ */
+export function checkQuotes<T extends { text: string; at: string }>(repository: string, commit: string, rules: readonly T[], tree?: readonly TreeFile[]): (T & { unfound?: true })[] {
+  if (rules.length === 0) return [];
+  const files = tree ?? readTree(repository, commit);
+  const links = linksOf(files);
+  const real = new Map(files.flatMap(({ file, id, link }) => (link === undefined ? [[file, id] as const] : [])));
+  const cited = rules.map(({ at }) => [at, citedFile(at)].map((name) => resolveLink(links, name)).find((name) => name !== undefined && real.has(name)));
+  const contents = readBlobs(repository, cited.flatMap((file) => (file === undefined ? [] : [real.get(file)!])));
+  return rules.map((rule, i) => {
+    const file = cited[i];
+    const found = file !== undefined && isQuoted(rule.text, contents.get(real.get(file)!)!.toString('utf8'));
+    return { ...rule, at: file ?? rule.at, ...(found ? {} : { unfound: true as const }) };
+  });
 }
 
 /** Quantas junções, no máximo, dizem que nomes de branch o repositório já teve. */

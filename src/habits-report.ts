@@ -1,6 +1,7 @@
-import { branchName } from './delivery.ts';
+import { branchName, layCommit } from './delivery.ts';
 import { oneLine } from './errors.ts';
 import { deliveryLanguage, type Habits, type Language, LANGUAGE_NAMES, languageOf, listRules, type Prefixes, untyped } from './habits.ts';
+import { partLabels } from './pull-text.ts';
 import type { Promised, Ticket } from './ticket.ts';
 
 /** O que a entrega vai ser: só num fluxo que cria uma branch. */
@@ -65,4 +66,17 @@ export function habitWarnings({ commits, template }: Habits, { promise, prefixes
       ? ['aviso: não achei um costume de nome de branch; se uma regra escrita diz qual é, ponha o nome em "- branch:", em ## Delivery'] : []),
     ...(template !== undefined && 'problem' in template ? [templateWarning(template)] : []),
   ];
+}
+
+/** Como a entrega vai sair, para o planejador: uma regra escrita pode pedir outra coisa, e ele é quem as lê. */
+export function describeShape({ commits, template }: Habits, planned: Planned): string {
+  const { promise, run } = planned;
+  const language = deliveryLanguage(promise, commits);
+  const model = template !== undefined && 'text' in template ? template.file : undefined;
+  return [
+    `Título do commit e do PR: ${promise.title}`,
+    `Branch: ${plannedBranch(planned)}`,
+    `Mensagem do commit:\n${layCommit(promise, run, '<o que faltar provar>', language).trimEnd()}`,
+    `Texto do PR: em ${LANGUAGE_NAMES[language]}, ${model === undefined ? 'sem modelo' : `no modelo ${model}`}, com estas partes, nesta ordem, menos as que ficarem vazias: ${partLabels(language, model !== undefined).join('; ')}`,
+  ].join('\n\n');
 }

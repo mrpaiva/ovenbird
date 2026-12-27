@@ -31,6 +31,8 @@ const text = { type: 'string' };
 const texts = { type: 'array', items: text };
 const filled = { type: 'string', pattern: '\\S' };
 const some = { type: 'array', items: filled, minItems: 1 };
+/** Regras do repositório: o trecho, o arquivo, e o que cada papel diz dela. */
+const rulesOf = (more: Record<string, object>): object => ({ type: 'array', items: { type: 'object', properties: { text: filled, at: filled, ...more }, required: ['text', 'at', ...Object.keys(more)] } });
 /**
  * O que o programa obriga o modelo a responder: cada veredito com o que ele precisa trazer. As formas ficam dentro de
  * `answer` porque a API não aceita alternativas no primeiro nível do formato de uma ferramenta.
@@ -43,8 +45,9 @@ const SCHEMAS: Record<Worker, object> = {
         properties: {
           reason: text, files: some, steps: some, avoid: texts,
           reuse: { type: 'object', properties: { project: filled, platform: filled, dependencies: filled }, required: ['project', 'platform', 'dependencies'] },
+          rules: rulesOf({ broken: text }),
         },
-        required: ['files', 'steps', 'avoid', 'reuse'],
+        required: ['files', 'steps', 'avoid', 'reuse', 'rules'],
       },
     }),
     form('product_question', { stop: stopForm(true) }),
@@ -387,7 +390,7 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
     return typeof review === 'string' ? invalid(review) : { ...outcome, review };
   }
   if (verdict !== 'planned') return outcome;
-  const { reason = '', files, steps, avoid, reuse } = (plan ?? {}) as Record<string, unknown>;
+  const { reason = '', files, steps, avoid, reuse, rules = [] } = (plan ?? {}) as Record<string, unknown>;
   if (!isTexts(files) || files.length === 0) return invalid('o plano não diz os arquivos (files)');
   if (!isTexts(steps) || steps.length === 0) return invalid('o plano não diz os passos (steps)');
   if (!isTexts(avoid)) return invalid('o plano não diz o que evitar (avoid)');
@@ -395,7 +398,13 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
   if (!isFilled(project) || !isFilled(platform) || !isFilled(dependencies)) {
     return invalid('o plano não diz que solução pronta foi procurada (reuse): project, platform e dependencies, os três preenchidos');
   }
-  return { ...outcome, plan: { reason: typeof reason === 'string' ? reason : '', files, steps, avoid, reuse: { project, platform, dependencies } } };
+  if (!isRecords(rules)) return invalid('as regras do plano (rules) precisam ser uma lista de objetos');
+  return {
+    ...outcome, plan: {
+      reason: typeof reason === 'string' ? reason : '', files, steps, avoid, reuse: { project, platform, dependencies },
+      rules: rules.map(({ text, at, broken }) => ({ text: say(text), at: say(at), broken: say(broken).trim() })).filter(({ text }) => text.trim() !== ''),
+    },
+  };
 }
 
 /** Só o formato: o que está errado numa prova volta ao testador, e não é uma resposta ilegível. */
@@ -415,7 +424,6 @@ function readReviewed({ findings, notes = [], guards = [] }: Record<string, unkn
   if (!isRecords(findings)) return 'a revisão não diz os achados (findings), que podem ser uma lista vazia';
   if (!isTexts(notes)) return 'notes precisa ser uma lista de textos';
   if (!isRecords(guards)) return 'guards precisa ser uma lista de objetos';
-  const say = (part: unknown): string => (typeof part === 'string' ? part : '');
   return {
     findings: findings.map(({ text, at, criterion, command, expected }) => ({
       text: say(text), at: say(at), ...(say(criterion).trim() === '' ? {} : { criterion: say(criterion).trim() }), command: isTexts(command) ? command : [], expected: say(expected),
@@ -424,6 +432,8 @@ function readReviewed({ findings, notes = [], guards = [] }: Record<string, unkn
     guards: guards.map(({ never, code, test }) => ({ never: say(never), code: say(code), test: say(test) })).filter(({ never }) => never.trim() !== ''),
   };
 }
+
+const say = (part: unknown): string => (typeof part === 'string' ? part : '');
 
 function isRecords(value: unknown): value is Record<string, unknown>[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item));

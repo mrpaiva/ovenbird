@@ -7,19 +7,22 @@ import {
 import { serveCommands } from './commands.ts';
 import { oneLine } from './errors.ts';
 import { type Finding, findingProblem, judgeAgain, judgeFinding, judgeReview, type ReviewResult } from './findings.ts';
-import { type AgentStep, type Flow, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
+import { type AgentStep, deliverStep, type Flow, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
+import { deliveryLanguage } from './habits.ts';
+import { describeShape } from './habits-report.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { findProgram } from './preflight.ts';
 import { type CaseProgram, type Proof, PROOF_DIR, proofProblems, REVIEW_DIR } from './proof.ts';
 import { type Briefing, writeContinue, writePrompt } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
+import { checkQuotes, readHabits } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, FORBIDDEN_NOTES, type RunState } from './state.ts';
 import type { RunDir } from './store.ts';
-import type { Ticket } from './ticket.ts';
+import { readTicket, type Ticket } from './ticket.ts';
 import {
   baseTree, BrokenCopy, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, lockedPaths, onCopy, openStore, readDiff, snapshot, treeOf, undoProtected,
 } from './worktree.ts';
@@ -118,7 +121,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
     lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers,
     ...(rejected === undefined ? {} : { rejected }),
-    ...onCopy(() => brief(work, state, worker, action.step, tree)),
+    ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree) })),
   });
   const { seq } = journal.append({
     type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
@@ -200,6 +203,15 @@ function prepareFolder(work: AgentWork, state: RunState, worker: Worker, interru
 function takeTree(copy: Copy): string {
   clean(copy);
   return snapshot(copy);
+}
+
+/** O jeito do repositório, que é igual para todos os papéis. Só quem planeja lê a forma da entrega: é ele que diz que regra ela não segue. */
+function briefRepository({ run, flow, project, ticket: text, approved }: AgentWork, state: RunState, worker: Worker): Pick<Briefing, 'rules' | 'language' | 'delivery'> {
+  const habits = readHabits(project.repository, state.base!);
+  if (deliverStep(flow) === undefined) return { rules: habits.rules };
+  const { promise } = readTicket(text);
+  const planned = { run: run.id, kind: approved.kind, promise, ...(state.prefixes === undefined ? {} : { prefixes: state.prefixes }) };
+  return { rules: habits.rules, language: deliveryLanguage(promise, habits.commits), ...(worker === 'planner' ? { delivery: describeShape(habits, planned) } : {}) };
 }
 
 /** O que cada papel recebe além do ticket e das respostas da pessoa. O que falta aqui é o que ele não pode saber. */
@@ -467,6 +479,7 @@ async function conclude(
       checked = onCopy(() => inspect(copy!, run.forbidden, session, answered, tree));
       if (copy!.proves && onCopy(() => snapshot(copy!)) !== tree) kept = { changed: true };
     }
+    if (answered.plan !== undefined) checked = { ...answered, plan: { ...answered.plan, rules: onCopy(() => checkQuotes(project.repository, state.base!, answered.plan!.rules ?? [])) } };
     if (answered.cases !== undefined) kept = { proof: onCopy(() => keepProof(run, state, answered.cases!, approved, project)) };
     if (answered.review !== undefined) {
       const { review, ...judged } = await checkFindings(work, state, answered.review, tree, seq);
