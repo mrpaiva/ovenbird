@@ -6,6 +6,7 @@ import { CHECK_EVERY_MS } from './runner.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
 import type { CaseProgram } from './proof.ts';
+import type { ReviewedRule } from './rules.ts';
 import type { GivenFinding, Guard } from './findings.ts';
 import type { Halt, Plan } from './state.ts';
 
@@ -66,6 +67,7 @@ const SCHEMAS: Record<Worker, object> = {
       } },
       notes: texts,
       guards: { type: 'array', items: { type: 'object', properties: { never: filled, code: text, test: text }, required: ['never', 'code', 'test'] } },
+      rules: rulesOf({ where: text, why: filled }),
     }),
   ]),
   implementer: schema([form('done'), form('contradiction', { stop: stopForm(true) }), form('blocked', { stop: stopForm(false) }, { failure: text })]),
@@ -317,7 +319,7 @@ function lastLine(file: string): string {
 }
 
 /** O que o revisor aponta, antes de alguém conferir. */
-export type Reviewed = { findings: GivenFinding[]; notes: string[]; guards: Guard[] };
+export type Reviewed = { findings: GivenFinding[]; notes: string[]; guards: Guard[]; rules: ReviewedRule[] };
 
 export type AgentOutcome =
   | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed }
@@ -420,16 +422,18 @@ function readCases(value: unknown): CaseProgram[] | undefined {
   return cases;
 }
 
-function readReviewed({ findings, notes = [], guards = [] }: Record<string, unknown>): Reviewed | string {
+function readReviewed({ findings, notes = [], guards = [], rules = [] }: Record<string, unknown>): Reviewed | string {
   if (!isRecords(findings)) return 'a revisão não diz os achados (findings), que podem ser uma lista vazia';
   if (!isTexts(notes)) return 'notes precisa ser uma lista de textos';
   if (!isRecords(guards)) return 'guards precisa ser uma lista de objetos';
+  if (!isRecords(rules)) return 'rules precisa ser uma lista de objetos';
   return {
     findings: findings.map(({ text, at, criterion, command, expected }) => ({
       text: say(text), at: say(at), ...(say(criterion).trim() === '' ? {} : { criterion: say(criterion).trim() }), command: isTexts(command) ? command : [], expected: say(expected),
     })),
     notes: notes.filter((note) => note.trim() !== ''),
     guards: guards.map(({ never, code, test }) => ({ never: say(never), code: say(code), test: say(test) })).filter(({ never }) => never.trim() !== ''),
+    rules: rules.map(({ text, at, where, why }) => ({ text: say(text), at: say(at), where: say(where), why: say(why) })).filter(({ text }) => text.trim() !== ''),
   };
 }
 

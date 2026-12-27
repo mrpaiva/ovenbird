@@ -9,7 +9,7 @@ import { plannedBranch } from './habits-report.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { PROOF_DIR } from './proof.ts';
-import { readNotices, toProofInfo, toReviewerInfo } from './proof-report.ts';
+import { readNotices, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { pullText } from './pull-text.ts';
 import { readHabits, readTree } from './repository.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
@@ -91,7 +91,7 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
     attention: readAttention(files),
   };
   const isUsable = template !== undefined && 'text' in template;
-  const pull = pullText({ promise, facts, language, delivery: made, files, ...(isUsable ? { template: template.text } : {}) });
+  const pull = pullText({ promise, facts, language, delivery: made, files, rules: (facts.rules?.unmet ?? []).filter(({ unfound }) => unfound !== true), ...(isUsable ? { template: template.text } : {}) });
   const delivery: Delivery = {
     ...made, pull_text: sha256(pull.text), ...(isUsable ? { pending: pull.pending } : {}), ...(template === undefined || isUsable ? {} : { unused_template: template }),
   };
@@ -118,10 +118,11 @@ function filteredText(run: RunDir, repository: string, { file, filter }: { file:
 /** O que a execução sabe da mudança, sem nenhuma pasta desta máquina. */
 export function readFacts(run: RunDir, flow: Flow, project: Project, state: RunState, cases: Case[]): Facts {
   const reviewer = toReviewerInfo(flow, state);
+  const rules = toRuleReport(flow, state);
   const hidden = ([[run.dir, '<execução>'], [project.repository, '<repositório>'], [os.homedir(), '~']] as const)
     .flatMap(([dir, name]) => [[dir, name], [realPath(dir), name]] as const).filter(([dir]) => dir.length > 1);
   return toFacts({
-    run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, notices: readNotices(state, cases), ...(reviewer === undefined ? {} : { reviewer }),
+    run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, notices: readNotices(state, cases), ...(rules === undefined ? {} : { rules }), ...(reviewer === undefined ? {} : { reviewer }),
   }, hidden);
 }
 

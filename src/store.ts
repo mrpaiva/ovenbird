@@ -67,6 +67,8 @@ export function runDir(dir: string) {
     delivery: path.join(dir, 'entrega.md'),
     /** O corpo do PR, que a pessoa pode mudar antes de publicar. */
     pull: path.join(dir, 'pr.md'),
+    /** A mudança que tinha passado na prova, antes de uma regra do repositório a levar de volta ao planejador. */
+    proven: path.join(dir, 'provada.patch'),
     /** O trabalho feito para uma versão do ticket que foi trocada. */
     oldChanges: (version: number) => path.join(dir, `changes-${version}.patch`),
   };

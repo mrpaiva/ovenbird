@@ -1,7 +1,7 @@
 # Regras do repositório
 
 **Approved**: 2026-12-27 - pelo dono do projeto: "Construir com as duas", em resposta a "Devo construir com as duas sugestões?"
-**Settled mid-build:** S1 - a leitura do git ficou em `repository`, o modelo de PR em `template` e as linhas em `habits-report`, para `habits` só decidir; sem modelo de PR, o aviso de idioma diz `os commits deste repositório são em <idioma>` (critério 4); S5 - o que falta preencher no `pr.md` e o motivo de um modelo não servir ficam no evento da entrega, porque o `status` não pode depender de o repositório ainda estar lá (door 4)
+**Settled mid-build:** S1 - a leitura do git ficou em `repository`, o modelo de PR em `template` e as linhas em `habits-report`, para `habits` só decidir; sem modelo de PR, o aviso de idioma diz `os commits deste repositório são em <idioma>` (critério 4); S5 - o que falta preencher no `pr.md` e o motivo de um modelo não servir ficam no evento da entrega, porque o `status` não pode depender de o repositório ainda estar lá (door 4); S2 - a conferência do trecho e as linhas das regras ficaram em `rules`, que não lê nada; um plano ou uma revisão que voltar sem `rules` vale como nenhuma regra, e não como resposta errada; S3 - os arquivos de regra que não couberam no pedido do revisor ficam em `unread`, na revisão, porque o `status` não refaz a diferença (door 2)
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 3, high: 6 - os críticos, todos aceitos: sem a execução no nome da branch, o `publish` tomaria um PR antigo de mesmo nome por esta entrega, e mandaria apagar a branch de um colega (agora todo nome termina com a execução, critérios 13 e 14); e a primeira lista de palavras tirava a marca de arquivos de login de verdade (lista maior, medida em 9 repositórios, com o limite escrito, critério 23). Os altos, aceitos: o revisor leria a regra já afrouxada (10); sem `pr.md`, o relatório da pessoa iria para o PR (15); título parecido do modelo recebia o texto errado (17); regra escrita de branch parava a execução tarde (7, 13); um ajuste de regra podia perder uma mudança provada (11); link `CLAUDE.md` escondia a regra (1). Outro agente comparou a spec com o código e com o repositório de referência: 6 altos, 7 médios e 7 baixos, quase todos os mesmos, e tratados. Um terceiro agente conferiu as correções: nada crítico nem alto, 7 médios e 12 baixos, todos aplicados, e um quarto conferiu esse último ajuste: 3 médios e 5 baixos, de texto, aplicados como ele sugeriu; o de palavras de acesso foi medido de novo nos 9 repositórios, com os mesmos números
@@ -52,11 +52,11 @@ Quando isto ficar pronto, a pessoa vê, antes de gastar, que regras o repositór
 Reaproveita a leitura de árvore e de blob de `worktree`, o texto por seções de `prompt`, a volta `defect` do revisor, os itens sem prova de `delivery` e o `publish` como está; não há dependência nova. O que decide um resultado (que arquivos são regra, idioma, formato, prefixo, encaixe no modelo, palavras de acesso, quando uma regra volta) fica em funções puras, em `habits` e `delivery`, que os testes alcançam sem abrir processo.
 
 1. `ovenbird check` ou `run` -> `intake` (exists) - lê do commit de partida nomes de arquivo, modelo de PR e assuntos, e, dos nomes de branch e das junções, o prefixo, e passa tudo a `habits` (new)
-2. `habits` (new) - diz quais são os arquivos de regra, o idioma, o formato dos commits e o prefixo; `template` (new) acha e lê o modelo de PR; `habits-report` (new) escreve as linhas e os avisos. Quem lê o git para eles é `repository` (new). `run` grava o prefixo em `run_created` (door 1)
+2. `habits` (new) - diz quais são os arquivos de regra, o idioma, o formato dos commits e o prefixo; `template` (new) acha e lê o modelo de PR; `habits-report` (new) escreve as linhas e os avisos. Quem lê o git para eles é `repository` (new), que também procura nesse commit o trecho de cada regra citada. `run` grava o prefixo em `run_created` (door 1)
 3. `report` (exists) - mostra isso na aprovação, junto do ticket
 4. `agent` (exists) e `prompt` (exists) - entregam a lista a todos os papéis, e ao planejador também como a entrega vai sair
-5. planejador -> `claude` (exists) - devolve as regras que valem para a mudança e as que não dá para seguir (door 2), ou para com `rule_conflict` (door 3)
-6. revisor -> `findings` (exists) - aponta a regra não seguida; o Ovenbird confere o trecho no commit de partida e guarda a mudança provada e devolve uma vez ao planejador
+5. planejador -> `claude` (exists) e `rules` (new) - devolve as regras que valem para a mudança e as que não dá para seguir (door 2), ou para com `rule_conflict` (door 3)
+6. revisor -> `findings` (exists) e `rules` (new) - aponta a regra não seguida; o Ovenbird confere o trecho no commit de partida e guarda a mudança provada e devolve uma vez ao planejador
 7. `delivering` (exists) - escolhe o nome da branch, escreve a mensagem do commit, o `entrega.md` e, por `pull-text` (new), o `pr.md` (door 4)
 8. out: `delivery-report` (exists) mostra os dois textos e o que falta preencher; `publishing` (exists) usa o `pr.md` como corpo
 
@@ -65,10 +65,10 @@ flowchart TD
   I["intake (exists) e repository (new): 1 lê o commit de partida"] --> H["habits, template e habits-report (new): 2 regras, idioma, formato, prefixo, modelo"]
   H -->|run_created guarda o prefixo| A["report (exists): 3 mostra na aprovação"]
   A -->|aprovado| P["agent e prompt (exists): 4 entregam as regras"]
-  P --> L["claude (exists): 5 resposta do planejador"]
+  P --> L["claude (exists) e rules (new): 5 resposta do planejador"]
   L -->|rule_conflict| Q["out: pergunta à pessoa"]
   L --> M["conductor (exists): implementa e prova, como hoje"]
-  M --> R["findings (exists): 6 regra não seguida?"]
+  M --> R["findings (exists) e rules (new): 6 regra não seguida?"]
   R -->|sim, a primeira vez, e sobra limite| P
   R -->|não, ou já voltou uma vez| D["delivering (exists) e pull-text (new): 7 branch, commit, entrega.md, pr.md"]
   D --> S["delivery-report (exists): 8 mostra"]
@@ -126,7 +126,7 @@ None - nenhuma rota de rede. Nenhum comando novo: `check`, `run`, `status` e `pu
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
 | 1. Prefixo gravado | `run_created` ganha `"branches":{"defect":"fix","feature":"feature"}`, ausente quando o repositório não tem o costume; a branch vira `fix/<título>-<execução>` | calcular na entrega: os nomes de branch mudam no meio, e o nome criado não seria o que a pessoa viu ao aprovar |
-| 2. Regras no plano e na revisão | no plano, `"rules":[{"text":"<trecho copiado>","at":"CONTRIBUTING.md","broken":""}]`, com o motivo em `broken` quando não dá para seguir; na revisão, `"rules":[{"text":"...","at":"...","where":"src/a.ts:12","why":"..."}]`, e `"returned":true` quando ela voltou ao planejador por isso | um modelo resumir as regras num passo próprio: gasta em toda execução, e o resumo pode perder a regra. Mandar o conteúdo dos arquivos no pedido: não cabe num repositório grande, e o agente já os alcança na pasta |
+| 2. Regras no plano e na revisão | no plano, `"rules":[{"text":"<trecho copiado>","at":"CONTRIBUTING.md","broken":""}]`, com o motivo em `broken` quando não dá para seguir; na revisão, `"rules":[{"text":"...","at":"...","where":"src/a.ts:12","why":"..."}]`, `"returned":true` quando ela voltou ao planejador por isso, e `"unread":["AGENTS.md"]` com os arquivos de regra que a mudança altera e que não couberam no pedido do revisor | um modelo resumir as regras num passo próprio: gasta em toda execução, e o resumo pode perder a regra. Mandar o conteúdo dos arquivos no pedido: não cabe num repositório grande, e o agente já os alcança na pasta |
 | 3. Motivo de parada | `rule_conflict`: `uma regra do repositório contradiz o ticket` | usar `ticket_conflict`: a pessoa procuraria o erro no ticket |
 | 4. Texto do PR | `pr.md`, na pasta da execução, gravado junto do `entrega.md` e antes da branch; `data.delivery` ganha `"pull_text":"<sha256 do pr.md>"` e, só para o `status`, `"pending":{"boxes":6,"empty":["<título>"],"left":["<título>"]}` ou `"unused_template":{"file":"...","problem":"..."}` | um texto só, no idioma e no modelo do repositório: a pessoa perderia o resumo em português, e quem mantém o projeto receberia custo, modelos e notas que não pediu (Q1) |
 | 5. Campo do ticket | `- branch: <nome>`, opcional, em `## Delivery` | um campo no `project.json`: o nome depende do ticket, como em `feature/1234-exportar`. Usar o nome sem a execução no fim: um PR antigo com o mesmo nome passaria por esta entrega |

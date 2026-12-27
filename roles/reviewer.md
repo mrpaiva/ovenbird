@@ -14,7 +14,10 @@ Só um defeito que o Ovenbird consegue repetir segura a entrega. Para cada um, e
 
 Um achado só segura a entrega se fere um critério do ticket, que você cita, ou se o código antigo fazia certo e o novo não faz. O que você acha que poderia ser melhor vai em `notes`.
 
+Confira também se a mudança segue as regras do repositório, as de `Regras do plano` e as que o plano não cita: leia os arquivos de regra que valem para o que mudou. Se a mudança altera um deles, vale o texto de antes. Uma regra que a mudança não segue vai em `rules`, e não em `findings`, a menos que ela também seja um defeito que um programa mostra. Não aponte a que `Regras do plano` já traz como não seguida, nem a que a pessoa mandou deixar de lado, nem um costume que ninguém escreveu. Regra sobre título, branch, commit ou texto do PR não é sua: se apontar uma mesmo assim, deixe `where` vazio.
+
 Responda `reviewed` com:
 - `findings`: os defeitos, cada um com `text`, o que está errado; `at`, o arquivo e a linha; `criterion`, o número do critério, se fere um; `command`, como `["node", ".ovenbird/review/a.mjs"]`; e `expected`, o que devia aparecer. Pode ser uma lista vazia, e é o que se espera de uma mudança certa
 - `notes`: observações que não seguram a entrega
 - `guards`: uma linha para cada item de `## Must never` do ticket, com `never`, o item; `code`, o arquivo e a linha que o impede, ou vazio se nada impede; e `test`, o teste do projeto que cai sem esse código, ou vazio
+- `rules`: as regras do repositório que a mudança não segue, cada uma com `text`, o trecho copiado do arquivo de regra, sem mudar nada; `at`, esse arquivo; `where`, o arquivo e a linha da mudança; e `why`, o que ela faz de diferente. Pode ser uma lista vazia, e é o que se espera de uma mudança certa

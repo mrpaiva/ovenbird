@@ -5,7 +5,8 @@ import { deliverStep, type Flow, own, ticketChanges } from './flow.ts';
 import {
   alreadyPassed, brokenText, type CaseResult, type CheckResult, matchesTicket, normalize, shorten, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
-import type { RunState } from './state.ts';
+import { reportRules, type RuleReport } from './rules.ts';
+import { hasDefect, type Result, type RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case } from './ticket.ts';
 
@@ -213,16 +214,27 @@ export function checkTexts({ outcome, why, exit, junit, detail = '', worse, miss
   ];
 }
 
+function lastReview(flow: Flow, state: RunState): Result | undefined {
+  const step = Object.entries(flow.steps).find(([, given]) => given.kind === 'agent' && given.role === 'reviewer')?.[0];
+  return step === undefined ? undefined : state.results.get(step);
+}
+
+/** As regras do repositório que ficaram de fora. Nada, enquanto ninguém revisou e a mudança não foi entregue. */
+export function toRuleReport(flow: Flow, state: RunState): RuleReport | undefined {
+  const result = lastReview(flow, state);
+  const deliver = deliverStep(flow);
+  const ended = state.status === 'delivered' || state.current === 'delivered' || (deliver !== undefined && state.current === deliver);
+  if (result === undefined && !ended) return undefined;
+  const review = result === undefined || result.verdict === 'skipped' ? undefined : (result.data as { review: ReviewResult }).review;
+  return reportRules(state.plan?.rules ?? [], review, ended);
+}
+
 export function toReviewerInfo(flow: Flow, state: RunState): ReviewerInfo | undefined {
-  const step = Object.keys(flow.steps).find((name) => {
-    const given = flow.steps[name]!;
-    return given.kind === 'agent' && given.role === 'reviewer';
-  });
-  const result = step === undefined ? undefined : state.results.get(step);
+  const result = lastReview(flow, state);
   if (result === undefined) return undefined;
   if (result.verdict === 'skipped') return { state: 'skipped', findings: [], notes: [], guards: [] };
   const { findings, notes, guards } = (result.data as { review: ReviewResult }).review;
-  const open = result.verdict === 'defect';
+  const open = hasDefect(result);
   const deliver = deliverStep(flow);
   // Com um passo de entrega no meio, o anterior ao fim nunca é da pessoa: vale ela ter respondido depois do último defeito.
   const isDelivered = deliver === undefined

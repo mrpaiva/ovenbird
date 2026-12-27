@@ -13,3 +13,5 @@ Responda `planned` com o plano:
 Em `rules`, estas não são seguidas, com o motivo, e nunca viram uma pergunta: a que pede mudar um arquivo protegido, se o ticket não precisa disso; a que perde de outra regra que a contradiz; a que a pessoa mandou deixar de lado; e a que pede outro título, outra branch, outra mensagem de commit ou outro texto de PR que não os de `Como a entrega vai sair`, que você não muda.
 
 Se há um motivo para parar, responda `product_question`, com a pergunta em `summary`. O ticket que deixa em aberto algo que muda o que a pessoa vai receber é um deles: é `missing`, e a escolha é dela. Se a mudança depende de um arquivo protegido, também é.
+
+Se o revisor apontou uma regra do repositório que a mudança não segue, planeje o ajuste que a segue, sem desfazer o que já passou na prova. Se ela não pode ser seguida, diga em `broken` por quê: ela não volta outra vez.

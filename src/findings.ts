@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { failureOf, normalize, PROOF_DIR, type Ran, REVIEW_DIR, shorten } from './proof.ts';
+import { returnedLines, type ReviewedRule } from './rules.ts';
 
 /** Um defeito que o revisor aponta: o programa que o mostra, e o que ele veria se o código estivesse certo. */
 export type GivenFinding = { text: string; at: string; criterion?: string; command: string[]; expected: string };
@@ -26,6 +27,12 @@ export type ReviewResult = {
   guards: Guard[];
   files?: Record<string, string>;
   evidence?: string;
+  /** Regras do repositório que a mudança não segue, fora as que o plano já trazia assim. */
+  rules?: ReviewedRule[];
+  /** Arquivos de regra que a mudança altera e que o revisor não pôde ver como eram: a diferença não coube no pedido. */
+  unread?: string[];
+  /** Alguma delas voltou ao planejador. Acontece uma vez por versão do ticket. */
+  returned?: true;
 };
 /** Um achado confirmado e onde estão os programas dele. */
 export type Kept = { finding: Finding; number: number };
@@ -79,12 +86,14 @@ function describeRan(ran: Ran): Pick<Finding, 'observed' | 'why' | 'detail'> {
   return { why: 'silent' };
 }
 
-export function judgeReview(findings: readonly Finding[]): { verdict: 'clean' | 'defect'; summary: string; failure?: string } {
+/** `returned`: as regras que voltam ao planejador. Sozinhas, elas não têm nome de falha: só voltam uma vez, e não há o que repetir. */
+export function judgeReview(findings: readonly Finding[], returned: readonly ReviewedRule[] = []): { verdict: 'clean' | 'defect'; summary: string; failure?: string } {
   const confirmed = findings.filter((finding) => finding.confirmed);
-  if (confirmed.length === 0) return { verdict: 'clean', summary: 'nenhum defeito confirmado' };
+  const rules = returnedLines(returned);
+  if (confirmed.length === 0) return rules.length === 0 ? { verdict: 'clean', summary: 'nenhum defeito confirmado' } : { verdict: 'defect', summary: rules.join('\n') };
   // A resposta pode trazer hora ou caminho: o que diz se é o mesmo defeito é o achado.
   const ids = confirmed.map(({ id }) => id).sort();
-  return { verdict: 'defect', summary: confirmed.map(findingLine).join('\n'), failure: failureOf(confirmed.map(({ text }) => shorten(text, 60)).join(', '), ids) };
+  return { verdict: 'defect', summary: [...confirmed.map(findingLine), ...rules].join('\n'), failure: failureOf(confirmed.map(({ text }) => shorten(text, 60)).join(', '), ids) };
 }
 
 /** Um defeito confirmado, para o planejador. */

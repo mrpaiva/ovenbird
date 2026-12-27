@@ -4,6 +4,7 @@ import type { Finding } from './findings.ts';
 import { type Language, untyped } from './habits.ts';
 import { checkTexts, type Notice, type ProofInfo, type ReviewerInfo, type ShownCheck } from './proof-report.ts';
 import { CUT, normalize, shorten } from './proof.ts';
+import { type RuleReport, ruleReportLines } from './rules.ts';
 import type { Attention, Decision, Delivery, RunState } from './state.ts';
 import type { Case, Promised } from './ticket.ts';
 
@@ -42,15 +43,17 @@ export type Facts = {
   /** Quando a pessoa respondeu ao último defeito confirmado. */
   answeredAt?: string;
   attempts: number;
+  /** As regras do repositório que ficaram de fora. */
+  rules?: RuleReport;
   /** As partes de cada aviso de `proof.notices`, na mesma ordem. */
   notices?: Notice[];
   usage?: { usd: number; seconds: number; models: string[]; incomplete: boolean };
 };
 
-type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; notices?: Notice[]; reviewer?: ReviewerInfo };
+type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; notices?: Notice[]; rules?: RuleReport; reviewer?: ReviewerInfo };
 
 /** `hidden` troca cada pasta da máquina pelo nome dela. Um texto pode já ter chegado cortado no meio de uma: o pedaço some. */
-export function toFacts({ run, flow, project, state, cases, proof, notices, reviewer }: Known, hidden: readonly (readonly [string, string])[]): Facts {
+export function toFacts({ run, flow, project, state, cases, proof, notices, rules, reviewer }: Known, hidden: readonly (readonly [string, string])[]): Facts {
   const seen = reviewer !== undefined && reviewer.state !== 'skipped';
   const hasReviewer = Object.values(flow.steps).some((step) => step.kind === 'agent' && step.role === 'reviewer');
   return hide({
@@ -59,6 +62,7 @@ export function toFacts({ run, flow, project, state, cases, proof, notices, revi
     ...(state.proof?.accepted === undefined ? {} : { acceptedAt: state.proof.accepted.at }),
     ...(state.answeredDefect === undefined ? {} : { answeredAt: state.answeredDefect }),
     ...(notices === undefined ? {} : { notices }),
+    ...(rules === undefined ? {} : { rules }),
     attempts: state.attempts.length,
     ...(state.usage === undefined ? {} : { usage: { usd: state.usage.usd, seconds: state.usage.seconds, models: state.usage.models, incomplete: state.usage.incomplete } }),
   }, hidden);
@@ -330,9 +334,10 @@ function provenItems({ cases, proof: { cases: results = [], checks = [] }, revie
   ];
 }
 
-function leftItems({ reviewer, decisions }: Facts): string[] {
+function leftItems({ reviewer, decisions, rules }: Facts): string[] {
   const { findings = [], notes = [], guards = [] } = reviewer ?? {};
   return [
+    ...(rules === undefined ? [] : ruleReportLines(rules, code)),
     ...findings.filter(({ confirmed }) => !confirmed).map(({ text, reason = '' }) => `${code(text)}, disse o revisor; não segurou a entrega: ${code(reason)}`),
     ...notes.map((note) => `${code(note)}, disse o revisor; não segurou a entrega: era só uma observação`),
     ...guards.filter(({ code: where }) => where.trim() === '').map(({ never }) => `${code(never)}: nada no código a protege, disse o revisor`),

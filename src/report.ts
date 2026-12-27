@@ -1,11 +1,12 @@
 import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-report.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
-import { type PlanRule, planRuleLines } from './rules.ts';
+import { type PlanRule, planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
 import { workVersion } from './ending.ts';
 import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, own, ticketChanges } from './flow.ts';
 import type { CaseRecord, Pause } from './journal.ts';
-import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo } from './proof-report.ts';
+import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
+import { shorten } from './proof.ts';
 import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
 import { itemText, missingCase, newest } from './review.ts';
@@ -44,6 +45,8 @@ type Row = {
   ticket?: TicketInfo;
   /** O que foi feito da mudança, quando a execução terminou. `path` é o arquivo dela, ou a cópia que não foi salva. */
   changes?: { state: 'saved' | 'none' | 'unsaved'; path?: string; detail?: string };
+  /** A mudança que tinha passado na prova, se a execução parou depois de uma regra a levar de volta. */
+  proven_before?: string;
   /** A branch da entrega, num fluxo que cria uma. */
   delivery?: DeliveryInfo;
   /** Só quando algum agente já rodou. */
@@ -77,6 +80,8 @@ type Details = Row & {
   proof?: ProofInfo;
   /** As regras do repositório que o plano diz valer para a mudança. */
   rules?: PlanRule[];
+  /** As que ficaram de fora, segundo o planejador e o revisor. */
+  unmet_rules?: RuleReport;
   /** O que o revisor apontou, e o que o Ovenbird confirmou. */
   reviewer?: ReviewerInfo;
   /** Casos que ainda não há quem execute. Só na aprovação. */
@@ -103,6 +108,7 @@ function toDetails(view: RunView): Details {
   const shows = hasProof(flow) && state.ticket?.approved === true;
   const proof = shows ? toProofInfo(run, flow, state, ticketCases(run, state)) : undefined;
   const reviewer = shows ? toReviewerInfo(flow, state) : undefined;
+  const unmet = state.ticket?.approved === true ? toRuleReport(flow, state) : undefined;
   const project = deliverStep(flow) === undefined ? undefined : readProject(run);
   const delivery = project === undefined ? undefined : toDeliveryInfo(run, flow, project, state, casesIfThere(run, state));
   const row = {
@@ -111,6 +117,7 @@ function toDetails(view: RunView): Details {
     ...(proof === undefined ? {} : { proof }),
     ...((state.plan?.rules ?? []).length === 0 ? {} : { rules: state.plan!.rules! }),
     ...(reviewer === undefined ? {} : { reviewer }),
+    ...(unmet === undefined || ruleReportLines(unmet, oneLine).length === 0 ? {} : { unmet_rules: unmet }),
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
     ...(state.status === 'delivered' ? { review: toReview(state) } : {}),
     ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
@@ -259,6 +266,7 @@ function toRow(view: RunView): Row {
     ...(ticket === undefined ? {} : { ticket }),
     ...(state.status !== 'delivered' || state.delivery === undefined ? {} : { delivery: state.delivery }),
     ...(state.changes === undefined ? {} : { changes: toChanges(run, state) }),
+    ...(state.kept !== true || state.status === 'running' || state.status === 'delivered' ? {} : { proven_before: run.proven }),
     ...toUsage(view),
     ...(state.resetsAt === undefined ? {} : { resets_at: state.resetsAt }),
   };
@@ -340,6 +348,7 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.usage) printUsage(row.usage, row.usage_incomplete === true);
   if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
+  if (row.proven_before) console.log(`mudança que tinha passado na prova, antes do ajuste: ${row.proven_before}`);
   if (row.ticket) printTicket(row.ticket, row.repository_rules === undefined ? [] : rulesText(view.run, row.repository_rules));
   for (const id of row.screen_cases ?? []) {
     console.log(`aviso: ${oneLine(id)} é de tela, e ainda não há quem o execute: no fim, a execução vai perguntar se você o aceita sem prova`);
@@ -347,6 +356,7 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.rules) for (const line of planRuleLines(row.rules)) console.log(line);
   if (row.proof) console.log(proofLines(row.proof, ticketCases(view.run, view.state!)).join('\n'));
   if (row.reviewer) console.log(reviewerLines(row.reviewer).join('\n'));
+  if (row.unmet_rules) for (const line of ruleReportLines(row.unmet_rules, (text) => shorten(text, 300))) console.log(`- ${line}`);
   if (row.decisions) {
     console.log('decisões do agente:');
     for (const { step, text } of row.decisions) console.log(`- ${oneLine(step)}: ${oneLine(text)}`);

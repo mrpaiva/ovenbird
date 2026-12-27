@@ -638,9 +638,14 @@ export function lockedPaths(copy: Copy): string[] {
 /** Opções que anulam o gosto da pessoa, para o arquivo servir em qualquer lugar. */
 const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--submodule=short', '--src-prefix=a/', '--dst-prefix=b/'];
 
-/** A mudança em texto, para um agente ler, ou `undefined` se ela passa de `limit` bytes. */
-export function readDiff(copy: Copy, tree: string, limit: number): string | undefined {
-  const text = git([...DIFF, '-U3', copy.base, tree], { copy });
+/** Os nomes dos arquivos que a mudança cria, altera ou apaga. */
+export function changedNames(copy: Copy, tree: string): string[] {
+  return changedFiles(copy, copy.base, tree).map(toText);
+}
+
+/** A mudança em texto, para um agente ler, ou `undefined` se ela passa de `limit` bytes. Com `files`, só a deles. */
+export function readDiff(copy: Copy, tree: string, limit: number, files?: readonly string[]): string | undefined {
+  const text = git([...DIFF, '-U3', copy.base, tree, ...(files === undefined ? [] : ['--', ...files])], { copy, env: { GIT_LITERAL_PATHSPECS: '1' } });
   return Buffer.byteLength(text) > limit ? undefined : text;
 }
 
