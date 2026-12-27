@@ -48,7 +48,7 @@ export function toProofInfo(run: RunDir, flow: Flow, state: RunState, ticket: re
   const { proof: current } = state;
   const old = current?.old;
   const now = current?.now;
-  const notices = readNotices(state, ticket);
+  const notices = readNotices(state, ticket).map(noticeText);
   if (current === undefined || (old === undefined && now === undefined)) return notices.length === 0 ? undefined : { notices };
   const { proof, late, accepted } = current;
   const base = { number: proof.number, late, notices };
@@ -91,26 +91,49 @@ function isBroken(result: CaseResult, ticket: readonly Case[]): boolean {
   return mustFail(result, ticket) && result.outcome === 'failed' && result.why !== 'different';
 }
 
-/** O que a pessoa precisa saber e nenhum veredito diz. Vale até o fim da execução. */
-function readNotices({ proof: current, baseline }: RunState, ticket: readonly Case[]): string[] {
-  const notices: string[] = [];
+/** O que a pessoa precisa saber e nenhum veredito diz, em partes: quem o escreve pode ser noutra língua. */
+export type Notice =
+  | { kind: 'mismatch'; case: string; ticket: string; proof: string }
+  | { kind: 'already_passed' }
+  | { kind: 'flaky' | 'undone'; names: string[] }
+  | { kind: 'no_tests'; check: string }
+  | { kind: 'already_fails'; check: string; exit: number; last: string };
+
+/** Os avisos de uma execução. Valem até o fim dela. */
+export function readNotices({ proof: current, baseline }: RunState, ticket: readonly Case[]): Notice[] {
+  const notices: Notice[] = [];
   if (current !== undefined && (current.old ?? current.now) !== undefined) {
     for (const { id, expected } of ticket) {
       const given = current.proof.cases.find((item) => item.case === id)?.expected;
-      if (given === undefined || matchesTicket(expected, given)) continue;
-      notices.push(`${oneLine(id)}: o ticket diz "${shorten(expected, MAX_VALUE)}", e a prova espera ${value(given)}; confira se é o mesmo`);
+      if (given !== undefined && !matchesTicket(expected, given)) notices.push({ kind: 'mismatch', case: id, ticket: expected, proof: given });
     }
     const defect = ticket.some(({ old_code }) => old_code === 'fails');
-    if (!defect && current.old !== undefined && alreadyPassed(current.old.cases)) notices.push('todos os casos já passavam antes da mudança; a prova não mostra que ela fez diferença');
-    if (current.flaky.length > 0) notices.push(`este mesmo código falhou na prova anterior: ${someNames(current.flaky, MAX_NAMES)}`);
+    if (!defect && current.old !== undefined && alreadyPassed(current.old.cases)) notices.push({ kind: 'already_passed' });
+    if (current.flaky.length > 0) notices.push({ kind: 'flaky', names: current.flaky });
   }
-  if (current?.now?.undone !== undefined) notices.push(`isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: ${someNames(current.now.undone, MAX_NAMES)}`);
+  if (current?.now?.undone !== undefined) notices.push({ kind: 'undone', names: current.now.undone });
   for (const { check, junit, exit, last, passed, known } of baseline?.checks ?? []) {
-    if (junit && passed + known.length === 0) notices.push(`${oneLine(check)} não rodou nenhum teste no código antigo, e não vai mostrar se algo piorou`);
-    if (junit || exit === 0) continue;
-    notices.push(`${oneLine(check)} já sai com ${exit} no código antigo, e não vai mostrar se algo piorou: ${shorten(last, MAX_VALUE) || 'não imprimiu nada'}`);
+    if (junit && passed + known.length === 0) notices.push({ kind: 'no_tests', check });
+    if (!junit && exit !== 0) notices.push({ kind: 'already_fails', check, exit, last });
   }
   return notices;
+}
+
+function noticeText(notice: Notice): string {
+  switch (notice.kind) {
+    case 'mismatch':
+      return `${oneLine(notice.case)}: o ticket diz "${shorten(notice.ticket, MAX_VALUE)}", e a prova espera ${value(notice.proof)}; confira se é o mesmo`;
+    case 'already_passed':
+      return 'todos os casos já passavam antes da mudança; a prova não mostra que ela fez diferença';
+    case 'flaky':
+      return `este mesmo código falhou na prova anterior: ${someNames(notice.names, MAX_NAMES)}`;
+    case 'undone':
+      return `isto mudou na cópia fora da vez do agente, não pode mudar nesta execução, e foi desfeito: ${someNames(notice.names, MAX_NAMES)}`;
+    case 'no_tests':
+      return `${oneLine(notice.check)} não rodou nenhum teste no código antigo, e não vai mostrar se algo piorou`;
+    case 'already_fails':
+      return `${oneLine(notice.check)} já sai com ${notice.exit} no código antigo, e não vai mostrar se algo piorou: ${shorten(notice.last, MAX_VALUE) || 'não imprimiu nada'}`;
+  }
 }
 
 function value(text: string): string {

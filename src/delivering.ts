@@ -1,20 +1,23 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, tipOf } from './branch.ts';
-import { branchName, commitMessage, conflictText, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, readAttention, shortId, shortName, toFacts } from './delivery.ts';
+import { commitMessage, conflictText, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, readAttention, shortId, shortName, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
 import { oneLine, shellWord } from './errors.ts';
+import { deliveryLanguage } from './habits.ts';
+import { plannedBranch } from './habits-report.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { PROOF_DIR } from './proof.ts';
-import { toProofInfo, toReviewerInfo } from './proof-report.ts';
+import { readNotices, toProofInfo, toReviewerInfo } from './proof-report.ts';
+import { readHabits } from './repository.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
-import type { Case, Promised } from './ticket.ts';
+import type { Case, Promised, Ticket } from './ticket.ts';
 import { saveVersion } from './versions.ts';
 import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, isWhole, lostIn, onCopy, readChanges, treeOf } from './worktree.ts';
 
-type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; cases: Case[]; promise: Promised };
+type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; kind: Ticket['kind']; cases: Case[]; promise: Promised };
 
 /** Entregar perderia algo, e tentar de novo não resolve. O texto já diz o que fazer. */
 class Undeliverable extends Error {}
@@ -46,13 +49,14 @@ const MAX_MOVES = 2;
 /** Quantas vezes os testes do projeto são tentados num mesmo commit da base que não os roda. */
 const MAX_TRIES = 2;
 
-function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Ended {
+function deliver({ run, flow, journal, project, kind, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Ended {
   const { repository } = project;
   const base = state.base!;
   const [filtered] = filteredChanges(copy, tree);
   if (filtered !== undefined) throw new Undeliverable(filteredText(run, repository, filtered));
   const facts = readFacts(run, flow, project, state, cases);
-  const contents: Contents = { tree, parent: base, message: commitMessage(promise, facts) };
+  const language = deliveryLanguage(promise, readHabits(repository, base).commits);
+  const contents: Contents = { tree, parent: base, message: commitMessage(promise, facts, language) };
   // Uma tentativa que caiu pode ter chegado a criar a branch. Se ela é esta mesma entrega, está pronta.
   const ready = state.branches.find(({ branch, commit }) => tipOf(repository, `refs/heads/${branch}`) === commit && isSame(repository, commit, contents));
   const commit = ready?.commit ?? createCommit(copy, repository, contents);
@@ -73,7 +77,7 @@ function deliver({ run, flow, journal, project, cases, promise }: DeliveryWork, 
     if (state.moves >= MAX_MOVES) return ask(`a ${name} andou de novo depois de duas provas refeitas`);
     return { verdict: 'base_changed', summary: `a ${name} andou, e a prova roda de novo em ${shortId(tip!)}`, data: { base: tip!, tree: merged! } };
   }
-  const wanted = branchName(run.id, promise.title);
+  const wanted = plannedBranch({ run: run.id, kind, promise, ...(state.prefixes === undefined ? {} : { prefixes: state.prefixes }) });
   let branch = ready?.branch ?? wanted;
   for (let n = 2; ready === undefined && isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
   const delivery: Delivery = {
@@ -102,7 +106,7 @@ export function readFacts(run: RunDir, flow: Flow, project: Project, state: RunS
   const hidden = ([[run.dir, '<execução>'], [project.repository, '<repositório>'], [os.homedir(), '~']] as const)
     .flatMap(([dir, name]) => [[dir, name], [realPath(dir), name]] as const).filter(([dir]) => dir.length > 1);
   return toFacts({
-    run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, ...(reviewer === undefined ? {} : { reviewer }),
+    run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, notices: readNotices(state, cases), ...(reviewer === undefined ? {} : { reviewer }),
   }, hidden);
 }
 

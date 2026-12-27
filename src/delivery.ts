@@ -1,8 +1,8 @@
 import { hidePath, oneLine, plain } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Finding } from './findings.ts';
-import { untyped } from './habits.ts';
-import { checkTexts, type ProofInfo, type ReviewerInfo } from './proof-report.ts';
+import { type Language, untyped } from './habits.ts';
+import { checkTexts, type Notice, type ProofInfo, type ReviewerInfo, type ShownCheck } from './proof-report.ts';
 import { CUT, normalize, shorten } from './proof.ts';
 import type { Attention, Decision, Delivery, RunState } from './state.ts';
 import type { Case, Promised } from './ticket.ts';
@@ -42,13 +42,15 @@ export type Facts = {
   /** Quando a pessoa respondeu ao último defeito confirmado. */
   answeredAt?: string;
   attempts: number;
+  /** As partes de cada aviso de `proof.notices`, na mesma ordem. */
+  notices?: Notice[];
   usage?: { usd: number; seconds: number; models: string[]; incomplete: boolean };
 };
 
-type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; reviewer?: ReviewerInfo };
+type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; notices?: Notice[]; reviewer?: ReviewerInfo };
 
 /** `hidden` troca cada pasta da máquina pelo nome dela. Um texto pode já ter chegado cortado no meio de uma: o pedaço some. */
-export function toFacts({ run, flow, project, state, cases, proof, reviewer }: Known, hidden: readonly (readonly [string, string])[]): Facts {
+export function toFacts({ run, flow, project, state, cases, proof, notices, reviewer }: Known, hidden: readonly (readonly [string, string])[]): Facts {
   const seen = reviewer !== undefined && reviewer.state !== 'skipped';
   const hasReviewer = Object.values(flow.steps).some((step) => step.kind === 'agent' && step.role === 'reviewer');
   return hide({
@@ -56,6 +58,7 @@ export function toFacts({ run, flow, project, state, cases, proof, reviewer }: K
     ...(seen ? { reviewer } : { unreviewed: !hasReviewer ? 'o fluxo não tem revisor' : project.review !== true ? 'a revisão está desligada no projeto' : 'o caminho até a entrega não passou pelo revisor' }),
     ...(state.proof?.accepted === undefined ? {} : { acceptedAt: state.proof.accepted.at }),
     ...(state.answeredDefect === undefined ? {} : { answeredAt: state.answeredDefect }),
+    ...(notices === undefined ? {} : { notices }),
     attempts: state.attempts.length,
     ...(state.usage === undefined ? {} : { usage: { usd: state.usage.usd, seconds: state.usage.seconds, models: state.usage.models, incomplete: state.usage.incomplete } }),
   }, hidden);
@@ -83,12 +86,18 @@ export function code(text: string, limit = MAX_VALUE): string {
   return `${'`'.repeat(longest + 1)}${pad}${line}${pad}${'`'.repeat(longest + 1)}`;
 }
 
-const names = (items: readonly string[]): string => `${items.slice(0, MAX_NAMES).map((item) => code(item)).join(', ')}${items.length > MAX_NAMES ? ` e mais ${items.length - MAX_NAMES}` : ''}`;
+/** Os primeiros nomes de uma lista, e quantos ficaram. */
+export function joinSome(items: readonly string[], language: Language = 'pt'): string {
+  const left = items.length - MAX_NAMES;
+  return `${items.slice(0, MAX_NAMES).join(', ')}${left <= 0 ? '' : language === 'en' ? ` and ${left} more` : ` e mais ${left}`}`;
+}
+
+export const names = (items: readonly string[], language: Language = 'pt'): string => joinSome(items.map((item) => code(item)), language);
 const day = (at: string): string => new Date(at).toLocaleDateString('pt-BR');
-const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** O que o caso faz, como o ticket diz. */
-const actionOf = (cases: readonly Case[], id: string): string => cases.find((item) => item.id === id)?.action ?? id;
+export const actionOf = (cases: readonly Case[], id: string): string => cases.find((item) => item.id === id)?.action ?? id;
 
 function seenText({ why, observed = '' }: Finding): string {
   return why === 'silent' ? 'não respondeu' : why === 'not_started' ? 'a máquina não conseguiu rodar de novo' : `veio ${code(normalize(observed))}`;
@@ -99,50 +108,89 @@ export type OpenCount = { items: number; exit_only: number; checks: number };
 
 export function countOpen(facts: Facts): OpenCount {
   const { checks = [] } = facts.proof;
-  return { items: openItems(facts).length, exit_only: checks.filter(({ junit }) => !junit).length, checks: checks.length };
+  return { items: findOpen(facts).length, exit_only: checks.filter(({ junit }) => !junit).length, checks: checks.length };
 }
 
-/** O que ficou sem prova, uma linha para cada coisa, o mais grave antes. Vazio só quando nenhum aviso do `status` existe. */
-export function openItems({ cases, proof, reviewer, unreviewed, acceptedAt, answeredAt }: Facts): string[] {
+/** Uma coisa que ficou sem prova. */
+export type OpenItem =
+  | { kind: 'defect'; finding: Finding }
+  | { kind: 'case'; result: NonNullable<ProofInfo['cases']>[number] }
+  | { kind: 'check' | 'dropped'; check: ShownCheck }
+  | { kind: 'unreviewed' | 'outdated' | 'no_checks' | 'late' }
+  /** `notice` traz as partes do aviso, para quem o escreve noutra língua. */
+  | { kind: 'notice'; text: string; notice?: Notice };
+
+/** O que ficou sem prova, o mais grave antes. Vazio só quando nenhum aviso do `status` existe. */
+export function findOpen({ proof, reviewer, unreviewed, notices }: Facts): OpenItem[] {
+  const { cases = [], checks = [], late } = proof;
+  return [
+    ...(reviewer?.state === 'defect' ? reviewer.findings.filter(({ confirmed }) => confirmed).map((finding) => ({ kind: 'defect' as const, finding })) : []),
+    ...cases.filter(({ outcome }) => outcome !== 'passed').map((result) => ({ kind: 'case' as const, result })),
+    ...checks.flatMap((check) => [
+      ...(check.outcome === 'passed' ? [] : [{ kind: 'check' as const, check }]),
+      ...(check.dropped.length === 0 ? [] : [{ kind: 'dropped' as const, check }]),
+    ]),
+    ...(unreviewed === undefined ? [] : [{ kind: 'unreviewed' as const }]),
+    ...(reviewer?.outdated === true ? [{ kind: 'outdated' as const }] : []),
+    ...(checks.length === 0 ? [{ kind: 'no_checks' as const }] : []),
+    ...(late === true ? [{ kind: 'late' as const }] : []),
+    ...proof.notices.map((text, i) => ({ kind: 'notice' as const, text, ...(notices?.[i] === undefined ? {} : { notice: notices[i] }) })),
+  ];
+}
+
+/** O mesmo, uma linha para cada coisa, como o texto da entrega diz. */
+export function openItems(facts: Facts): string[] {
+  const { cases, unreviewed, acceptedAt, answeredAt } = facts;
   const accepted = acceptedAt === undefined ? '' : `; aceito assim em ${day(acceptedAt)}`;
   const known = answeredAt === undefined ? '' : ` em ${day(answeredAt)}`;
-  const { cases: results = [], checks = [], late, notices } = proof;
-  const items: string[] = [];
-  if (reviewer?.state === 'defect') {
-    for (const finding of reviewer.findings.filter(({ confirmed }) => confirmed)) {
-      items.push(`defeito conhecido, entregue assim mesmo${known}: ${code(finding.text)}, disse o revisor; esperado ${code(normalize(finding.expected))}, ${seenText(finding)}`);
+  return findOpen(facts).map((item) => {
+    switch (item.kind) {
+      case 'defect':
+        return `defeito conhecido, entregue assim mesmo${known}: ${code(item.finding.text)}, disse o revisor; esperado ${code(normalize(item.finding.expected))}, ${seenText(item.finding)}`;
+      case 'case': {
+        const { case: id, outcome, why, detail = '' } = item.result;
+        const reason = outcome === 'environment' ? 'a máquina não conseguiu rodar' : why === 'screen' ? 'ninguém executa um caso de tela ainda' : `${code(detail)}, disse quem escreveu a prova`;
+        return `${code(actionOf(cases, id))}: ${reason}${accepted}`;
+      }
+      case 'check':
+        return `testes do projeto, ${code(item.check.check)}: ${checkText(item.check)}${accepted}`;
+      case 'dropped':
+        return `testes do projeto, ${code(item.check.check)}: ${count(item.check.dropped.length, 'que já falhava sumiu ou foi pulado', 'que já falhavam sumiram ou foram pulados')}: ${names(item.check.dropped)}`;
+      case 'unreviewed':
+        return `ninguém revisou esta mudança: ${unreviewed}`;
+      case 'outdated':
+        return 'a revisão viu um código que mudou depois dela';
+      case 'no_checks':
+        return 'nenhum teste do projeto rodou: não há nenhum configurado';
+      case 'late':
+        return 'a prova foi escrita depois do código';
+      case 'notice':
+        return code(item.text, Infinity);
     }
-  }
-  for (const result of results.filter(({ outcome }) => outcome !== 'passed')) {
-    const why = result.outcome === 'environment' ? 'a máquina não conseguiu rodar' : result.why === 'screen' ? 'ninguém executa um caso de tela ainda' : `${code(result.detail ?? '')}, disse quem escreveu a prova`;
-    items.push(`${code(actionOf(cases, result.case))}: ${why}${accepted}`);
-  }
-  for (const check of checks) {
-    if (check.outcome !== 'passed') items.push(`testes do projeto, ${code(check.check)}: ${checkText(check)}${accepted}`);
-    if (check.dropped.length > 0) items.push(`testes do projeto, ${code(check.check)}: ${count(check.dropped.length, 'que já falhava sumiu ou foi pulado', 'que já falhavam sumiram ou foram pulados')}: ${names(check.dropped)}`);
-  }
-  if (unreviewed !== undefined) items.push(`ninguém revisou esta mudança: ${unreviewed}`);
-  if (reviewer?.outdated === true) items.push('a revisão viu um código que mudou depois dela');
-  if (checks.length === 0) items.push('nenhum teste do projeto rodou: não há nenhum configurado');
-  if (late === true) items.push('a prova foi escrita depois do código');
-  return [...items, ...notices.map((notice) => code(notice, Infinity))];
+  });
 }
 
 /** O que o `status` diz do item, sem o aceite, que tem data, e sem os que sumiram, que têm linha própria. */
-function checkText(check: NonNullable<ProofInfo['checks']>[number]): string {
+function checkText(check: ShownCheck): string {
   const { accepted: _, ...rest } = check;
   return code(checkTexts({ ...rest, dropped: [] }).join('; '), Infinity);
 }
 
 /** O que falta provar, numa linha. `where` diz onde estão os itens. */
-export function openSummary({ items, exit_only: only, checks }: OpenCount, where = ''): string {
+export function openSummary({ items, exit_only: only, checks }: OpenCount, where = '', language: Language = 'pt'): string {
+  if (language === 'en') {
+    if (items > 0) return `${count(items, 'item', 'items')}, in the delivery text${where}`;
+    return only === 0 ? 'nothing' : `nothing; in ${only} of ${count(checks, 'project test command', 'project test commands')}, only the exit code was compared`;
+  }
   if (items > 0) return `${count(items, 'item', 'itens')}, no texto da entrega${where}`;
   return only === 0 ? 'nada' : `nada; em ${only} de ${count(checks, 'comando', 'comandos')} de teste do projeto, só o código de saída foi comparado`;
 }
 
 /** Só o que está no ticket e contas: a mensagem de um commit não tem como mostrar um texto sem que ele valha. */
-export function commitMessage({ title, changes, check }: Promised, facts: Facts): string {
-  return `${title}\n\n${changes}\n\nComo conferir:\n${check}\n\nSem prova: ${openSummary(countOpen(facts), ` ${facts.run}`)}\n\nOvenbird-Run: ${facts.run}\n`;
+export function commitMessage({ title, changes, check }: Promised, facts: Facts, language: Language = 'pt'): string {
+  const [how, open, of] = language === 'en' ? ['How to check', 'Not proven', 'of run'] : ['Como conferir', 'Sem prova', ''];
+  const where = `${of === '' ? '' : ` ${of}`} ${facts.run}`;
+  return `${title}\n\n${changes}\n\n${how}:\n${check}\n\n${open}: ${openSummary(countOpen(facts), where, language)}\n\nOvenbird-Run: ${facts.run}\n`;
 }
 
 /** Diz que nada ficou de fora, e o que isso não cobre. */
@@ -155,21 +203,32 @@ function nothingText({ cases, proof: { checks = [] } }: Facts): string {
   return `Nada: ${cases.length === 1 ? 'o caso do ticket passou' : `os ${cases.length} casos do ticket passaram`}, e ${tests}.`;
 }
 
+type Quote = (text: string) => string;
+
 /** O aviso de que a branch de partida andou. Nada, se ela está onde estava. `quote` escreve um nome. */
-export function movedText({ from, base, moved }: Delivery, quote: (text: string) => string = oneLine): string | undefined {
+export function movedText({ from, base, moved }: Delivery, quote: Quote = oneLine, language: Language = 'pt'): string | undefined {
   if (moved === undefined || from === undefined) return undefined;
   const { how, commits = 0, conflicts } = moved;
   const branch = quote(shortName(from));
+  const start = quote(shortId(base));
+  if (language === 'en') {
+    if (how === 'gone') return `${branch}, where this run started, no longer exists`;
+    const fits = conflicts === undefined ? 'it was not possible to check for conflicts'
+      : conflicts.length === 0 ? 'it merges cleanly'
+      : `there are conflicts in ${conflictText(conflicts, quote, language)}`;
+    if (how === 'rewritten') return `${branch} was rewritten since ${start}, and the proof did not see what changed; ${fits}`;
+    return `${branch} moved ${count(commits, 'commit', 'commits')} since ${start}, and the proof did not see ${commits === 1 ? 'it' : 'them'}; ${fits}`;
+  }
   if (how === 'gone') return `a ${branch}, de onde a execução partiu, não existe mais`;
   const fits = conflicts === undefined ? 'não deu para conferir se há conflito'
     : conflicts.length === 0 ? 'a mudança entra sem conflito'
     : `há conflito em ${conflictText(conflicts, quote)}`;
-  if (how === 'rewritten') return `a ${branch} foi reescrita desde ${quote(shortId(base))}, e a prova não viu o que mudou; ${fits}`;
-  return `a ${branch} andou ${count(commits, 'commit', 'commits')} desde ${quote(shortId(base))}, e a prova não ${commits === 1 ? 'o viu' : 'os viu'}; ${fits}`;
+  if (how === 'rewritten') return `a ${branch} foi reescrita desde ${start}, e a prova não viu o que mudou; ${fits}`;
+  return `a ${branch} andou ${count(commits, 'commit', 'commits')} desde ${start}, e a prova não ${commits === 1 ? 'o viu' : 'os viu'}; ${fits}`;
 }
 
-export function conflictText(files: readonly string[], quote: (text: string) => string = oneLine): string {
-  return `${files.slice(0, MAX_NAMES).map((file) => quote(shorten(file, MAX_VALUE))).join(', ')}${files.length > MAX_NAMES ? ` e mais ${files.length - MAX_NAMES}` : ''}`;
+export function conflictText(files: readonly string[], quote: Quote = oneLine, language: Language = 'pt'): string {
+  return joinSome(files.map((file) => quote(shorten(file, MAX_VALUE))), language);
 }
 
 /** Um arquivo que a mudança cria, altera ou apaga, com as linhas novas dele que falam em apagar dados. */

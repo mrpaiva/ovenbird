@@ -77,7 +77,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
         continue;
       }
       if (isDeliver(step)) {
-        runDelivery({ run, flow, journal, project, cases: approved!.cases, promise: readTicket(text).promise }, onCopy(() => prepareCopy(run, state, project)), state, action);
+        runDelivery({ run, flow, journal, project, kind: approved!.kind, cases: approved!.cases, promise: readTicket(text).promise }, onCopy(() => prepareCopy(run, state, project)), state, action);
         continue;
       }
       const isolated = step.isolated === true ? onCopy(() => isolate(run, prepareCopy(run, state, project))) : undefined;
