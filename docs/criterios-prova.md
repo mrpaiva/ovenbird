@@ -66,8 +66,17 @@ Cada linha de `Must never` da spec, onde está a proteção e o teste que cai qu
 
 ## O que não deu para testar
 
-- **Os modelos de verdade.** Se o testador escreve provas que servem, se o revisor aponta o que importa e quanto cada um custa. É o que `examples/prova/testar.sh` confere, com até cerca de US$ 2.
+- **Os modelos de verdade, fora do caminho feliz.** O `examples/prova/testar.sh` passou uma vez (veja abaixo). Prova refeita, conserto errado, achado do revisor e limite de gasto só foram vistos com o Claude de mentira. Um exemplo de uma linha também não diz se as provas e as revisões servem num projeto real, nem quanto custam nele.
 - **As ferramentas do Claude Code de verdade com a prova só para leitura.** Foi conferido uma vez, à mão, antes da construção, com uma API de mentira. Os testes da suíte usam o Claude de mentira.
-- **As caixas num Ubuntu de mesa.** Ele restringe o isolamento que o `bwrap` usa, e o `run` recusa com o motivo se não conseguir.
 - **Disco cheio no meio de uma prova, na suíte.** Foi provocado à mão, num disco de 8 MiB, dos três jeitos de enchê-lo: os três viram problema da máquina, e não do código. Nenhum teste automático repete isso.
 - **Relatório JUnit de outras ferramentas.** Foram lidos os do Node e do Vitest. Outra ferramenta que repita nomes de um jeito diferente pode juntar dois testes num só.
+
+## Teste com o Claude de verdade
+
+Em 2026-12-26, `examples/prova/testar.sh` rodou no commit `f2c60ea` e terminou em `TUDO CERTO`. A máquina era um Ubuntu 26.04 de mesa, com a restrição do AppArmor a isolamento sem privilégio ligada, o perfil `bwrap-userns-restrict` e o Claude Code 2.1.358. As caixas abriram, e a suíte passou inteira na mesma máquina, 756 de 756.
+
+- Testador, planejador e revisor usaram o Opus 5.6, e o implementador, o Haiku 5.5. Cada um rodou uma vez, sem nenhuma pergunta à pessoa além da aprovação, que o roteiro responde.
+- `case-1`, o defeito: `15` no código antigo e `0` no novo. `case-2`: `15` nos dois. Nenhum teste do projeto piorou.
+- O revisor não apontou defeito e deixou uma observação, sobre somas em ponto flutuante.
+- Gasto de US$ 0,31, estimado a preço de API, e 0,6 minuto de agentes.
+- O dono do projeto avaliou a entrega como `aceitaria`.
