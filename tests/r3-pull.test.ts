@@ -246,6 +246,19 @@ test('R17: se o nosso texto muda o sentido do modelo, ele vai inteiro antes, e n
   assert.deepEqual(left, { boxes: 0, empty: ['Testing'], left: [] });
 });
 
+test('R17: num modelo que não dá para seguir até o fim, o nosso texto vai inteiro antes dele', () => {
+  for (const template of [
+    '## Testing\n\n> <!-- describe the\nchange -->\n', '## Testing\n\n> <!-- describe the change\n', '<details>\n<summary>Logs</summary>\n\n    paste\n\n    </details>\n\n## Testing\n',
+    '<details>\n\nuse `a\nb </details>` c\n\n## Testing\n', 'text <!-- <details>\n\n## Testing\n', '<pre>\n\n## Testing\n\n</pre>\n', 'text\n2. z\n   ```\n   ```\n## Testing\n', '> q\n<br>\n\n## Testing\n',
+  ]) {
+    const text = write({ template });
+    assert.ok(text.startsWith('## What changed\n') && text.endsWith(`${LAST}\n\n${template}`), text);
+  }
+  for (const template of ['1. a\n2. b\n   ```sh\n   c\n   ```\n\n## Testing\n', '> a\n> b\n\n## Testing\n', 'Fixes # <!-- the\nissue -->\n\n## Testing\n', '<a href="x"><img src="y"></a>\n<br>\n## Testing\n', '| a | b |\n|---|---|\n| c | <!-- d --> |\n\n## Testing\n']) {
+    assert.ok(write({ template }).includes(`${template.trimEnd()}\n\nStart a Claude session`), template);
+  }
+});
+
 test('R17: um título dentro de um item de lista é do item', () => {
   const text = write({ template: '- [ ] box\n  ## Summary\n   ```\n- [ ] box\n' });
   assert.ok(text.startsWith('## What changed\n') && text.includes('- [ ] box\n  ## Summary\n   ```\n- [ ] box\n'), text);

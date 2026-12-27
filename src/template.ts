@@ -49,9 +49,10 @@ type Block = { at: number } & ({ kind: 'code'; mark: string } | { kind: 'comment
 
 /**
  * Lê o modelo linha a linha, como o CommonMark faz: dentro de um comentário, de um bloco de código, de HTML ou de um item de
- * lista nada é título. `open` diz o que não termina, e que esconderia o que viesse depois.
+ * lista nada é título. `open` diz o que não termina, e que esconderia o que viesse depois. `isClear` é falso se há nele algo
+ * que esta leitura não segue até o fim, como um bloco dentro de uma citação: aí ninguém deve contar com o que ela diz.
  */
-export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentário' | 'um bloco de código' | 'um <details>' } {
+export function scan(text: string): { lines: TemplateLine[]; isClear: boolean; open?: 'um comentário' | 'um bloco de código' | 'um <details>' } {
   let block: Block | undefined;
   // Onde começa o texto de cada item de lista aberto, um dentro do outro.
   const items: number[] = [];
@@ -59,6 +60,9 @@ export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentá
   let inText = false;
   // Um comentário que acaba com o item, ou com o HTML em volta dele, continua aberto na página: o `-->` de baixo já é texto.
   let isLost = false;
+  let isClear = true;
+  let isBare = false;
+  let inQuote = false;
   const countFolds = (part: string): void => {
     const tags = visible(part).match(/<\/?details\b/gi) ?? [];
     folds = tags.reduce((sum, tag) => Math.max(0, sum + (tag.startsWith('</') ? -1 : 1)), folds);
@@ -73,10 +77,11 @@ export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentá
     const plain = { text: line, comment: false, open: false, code: false, folded: folds > 0 };
     const wide = widen(bare);
     const indent = wide.search(/\S/);
-    const isText = indent !== -1 && !STARTS_BLOCK.test(wide.slice(indent));
+    const isText = indent !== -1 && (indent >= (items.at(-1) ?? 0) + 4 || !startsBlock(wide.slice(indent), true));
     if (block?.kind === 'comment' && block.inText) {
-      // Um comentário no meio de um parágrafo só existe se acaba nele.
+      // Um comentário no meio de um parágrafo só existe se acaba nele. Senão era só texto, e o que veio depois dele também contava.
       if (!isText) block = undefined;
+      if (!isText || bare.includes('<')) isClear = false;
     } else if (block !== undefined && indent !== -1 && indent < block.at) leave();
     if (block?.kind === 'html' && indent === -1) leave();
 
@@ -103,10 +108,20 @@ export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentá
 
     // Um texto logo abaixo de outro continua o parágrafo dele, mesmo com menos recuo: o item não acaba ali.
     const goesOn = inText && isText;
-    const rest = goesOn ? wide.trimStart() : enterItems(items, wide, indent, inText);
+    // Um item vazio acaba na primeira linha em branco.
+    if (isBare && indent === -1) items.pop();
+    const before = items.length;
+    const rest = goesOn ? (indent >= (items.at(-1) ?? 0) + 4 ? '    ' : '') + wide.trimStart() : enterItems(items, wide, indent, inText);
+    // Um texto colado numa citação ainda é dela.
+    if (inQuote && indent !== -1 && !rest.trimStart().startsWith('>')) isClear = false;
+    inQuote = rest.trimStart().startsWith('>');
+    // A marca de uma lista que ficou no texto de cima.
+    if (/^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:\s|$)/.test(rest) && !IS_RULER.test(rest.trim())) isClear = false;
+    isBare = items.length > 0 && rest.trim() === '' && indent !== -1;
+    if (UNCLEAR.test(wide.slice(Math.max(0, indent))) || indent >= 4 + (items.length === before ? items.at(-1) ?? 0 : Infinity) && /<\/?details\b/i.test(bare)) isClear = false;
     const wasText = inText;
     const at = items.at(-1) ?? 0;
-    inText = rest.trim() !== '' && !STARTS_BLOCK.test(rest.trimStart());
+    inText = rest.trim() !== '' && (goesOn || !/^ {4}/.test(rest) && !startsBlock(rest.trimStart(), inText));
     const [, mark] = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(rest) ?? [];
     if (mark !== undefined) {
       block = { kind: 'code', mark, at };
@@ -138,7 +153,7 @@ export function scan(text: string): { lines: TemplateLine[]; open?: 'um comentá
   });
   if (block?.kind !== 'code') leave();
   const left = isLost ? 'um comentário' : block?.kind === 'code' && block.at === 0 ? 'um bloco de código' : folds > 0 ? 'um <details>' : undefined;
-  return { lines, ...(left === undefined ? {} : { open: left }) };
+  return { lines, isClear, ...(left === undefined ? {} : { open: left }) };
 }
 
 /** Um `<!--` do texto ficou sem o `-->` dele? */
@@ -149,8 +164,12 @@ const CODE = /<!--[^]*?-->|(`+)(?!`)[^]*?(?<!`)\1(?!`)/g;
 const STARTS_HTML = /^ {0,3}<\/?(?:address|article|aside|blockquote|body|center|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|html|iframe|legend|li|link|main|menu|nav|ol|option|p|section|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)(?:\s|\/?>|$)/i;
 const LONE_TAG = /^ {0,3}<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/i;
 
-/** O começo de uma linha que não é texto corrido: título, bloco de código, citação, HTML, lista ou traço. */
-const STARTS_BLOCK = /^(?:#{1,6}(?:\s|$)|`{3}|~{3}|[>|<]|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$)/;
+/** O começo de uma linha que não é texto corrido: título, bloco de código, citação, lista ou traço. */
+const STARTS_BLOCK = /^(?:#{1,6}(?:\s|$)|`{3}|~{3}|>|[-*+](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$)/;
+/** Esta linha começa outra coisa, em vez de seguir o texto de cima? */
+const startsBlock = (line: string, inText: boolean): boolean => STARTS_BLOCK.test(line) || line.startsWith('<!--') || STARTS_HTML.test(line) || (!inText && LONE_TAG.test(line));
+/** O que esta leitura não segue: uma citação com outra coisa dentro, uma marca escapada, um `<pre>` e parecidos, e um `<details>` que não começa a linha. */
+const UNCLEAR = /^(?:[-*+\s]|\d+[.)])*>.*(?:<|`{3}|~{3})|\\[<`]|<(?:pre|script|style|textarea)\b|\S.*<\/?details\b/i;
 /** Um traço de lado a lado, que também se escreve com as marcas de uma lista. */
 const IS_RULER = /^([-*_])(?:\s*\1){2,}$/;
 
@@ -172,8 +191,9 @@ function enterItems(items: number[], line: string, indent: number, afterText: bo
     const at = items.at(-1) ?? 0;
     const rest = line.slice(at);
     const [, mark = '', gap = ''] = (IS_RULER.test(rest.trim()) ? null : /^( {0,3}(?:[-*+]|\d{1,9}[.)]))(\s+(?=\S)|\s*$)/.exec(rest)) ?? [];
-    // Uma marca sozinha logo abaixo de um texto não abre um item: é um sublinhado, ou parte dele.
-    if (mark === '' || (isBelow && gap.trim() === '' && rest.trim() === mark.trim())) return rest;
+    // Logo abaixo de um texto, uma marca sozinha ou um número que não é 1 não abrem um item: são parte dele.
+    if (mark === '' || (isBelow && (rest.trim() === mark.trim() || /^\d/.test(mark.trim()) && Number.parseInt(mark, 10) !== 1))) return rest;
+    isBelow = false;
     items.push(at + mark.length + (gap.length > 4 || gap === '' ? 1 : gap.length));
   }
 }

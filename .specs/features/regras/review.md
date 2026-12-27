@@ -170,3 +170,11 @@ O que as sondagens mostraram funcionando:
 - O GitHub e o Claude de verdade; nada foi enviado. Como o GitHub mostra os textos dos achados 1, 3 e 8 é inferência pelas regras do Markdown e do HTML.
 - Queda no meio da troca de base num repositório com costume, repositório em clone parcial e versões do git além da instalada.
 - A qualidade dos testes, de propósito. `@TOTAL@` e `@NOVOS@` continuam por preencher.
+
+## Conferência das correções
+
+Outros três leitores, um depois do outro, conferiram o que foi corrigido. Nenhum achou algo alto nem perda de trabalho.
+
+1. O primeiro achou 5 médios e 4 baixos: o custo de `reachable` com links para uma pasta de cima, um bloco de código em item de lista que escondia o `Sem prova`, a mesma regra que voltava por um ponto final, `- branch:` com o começo ocupado só no remoto, e a lista com mais de 20 arquivos numa pasta de regras. Corrigidos.
+2. O segundo achou 2 médios e 7 baixos: item vazio e comentário em item de lista que ainda escondiam o `Sem prova`, e casos raros da mesma leitura, da comparação de regras e dos links. Corrigidos, menos dois casos de pastas de links que apontam umas para as outras.
+3. O terceiro achou 2 médios e 5 baixos: um comentário aberto numa citação, e a comparação automática, que sorteava poucos modelos diferentes. A leitura ganhou uma saída segura: num modelo que ela não segue até o fim, o texto da entrega vai antes dele. A comparação foi refeita com um sorteio que não se repete e com o desse leitor. Ficou como está: uma regra citada junto com o título da seção conta como outra, porque o título também pode ser uma regra.

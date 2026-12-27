@@ -53,7 +53,7 @@ export function pullText({ template, ...input }: PullInput): { text: string; pen
   const end = last(facts.run);
   if (template === undefined) return { text: `${[...given.filter((part) => part !== 'files').map(own), end].join('\n\n')}\n`, pending: { boxes: 0, empty: [], left: [] } };
 
-  const { lines } = scan(template);
+  const { lines, isClear } = scan(template);
   const places = new Map<number, Part[]>();
   for (const { parts: group, titles } of PLACES) {
     const at = lines.findIndex(({ title, folded }) => title !== undefined && !folded && titles.includes(plainTitle(title)));
@@ -71,8 +71,8 @@ export function pullText({ template, ...input }: PullInput): { text: string; pen
     ...given.filter((part) => !placed.has(part) && part !== 'changes' && part !== 'files').map(own),
     end,
   ].join('\n\n');
-  if (isShown(text, labels.unproven, end)) return { text: `${text}\n`, pending: readPending(lines, places) };
-  // O modelo mudou de sentido com o nosso texto no meio. Antes dele, nada pode esconder o que ficou sem prova.
+  if (isClear && isShown(text, labels.unproven, end)) return { text: `${text}\n`, pending: readPending(lines, places) };
+  // O modelo não é claro, ou mudou de sentido com o nosso texto no meio. Antes dele, nada pode esconder o que ficou sem prova.
   return { text: `${[...given.filter((part) => part !== 'files').map(own), end, template.trimEnd()].join('\n\n')}\n`, pending: readPending(lines, new Map()) };
 }
 
