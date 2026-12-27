@@ -9,7 +9,7 @@ Estão prontas as seis primeiras fatias do [desenho completo](docs/design.md):
 - **Agente:** um modelo planeja, outro escreve o código numa cópia separada do projeto, e a mudança sai num arquivo. [Spec](.specs/features/agente/plan.md), [resultado de cada critério](docs/criterios-agente.md) e [revisão](.specs/features/agente/review.md). O planejador e o implementador já rodaram com o Claude de verdade no teste da Prova, num Ubuntu de mesa. Falta o [roteiro](docs/teste-agente.md) próprio dela, que também mata e retoma uma execução.
 - **Avaliação:** você diz se aceitaria cada entrega, e um comando mostra as medidas do projeto. [Spec](.specs/features/avaliacao/plan.md), [resultado de cada critério](docs/criterios-avaliacao.md) e [revisão](.specs/features/avaliacao/review.md).
 - **Prova:** cada caso do ticket roda no código antigo e no novo, sem script seu, e um revisor procura o que os casos não viram. [Spec](.specs/features/prova/plan.md), [resultado de cada critério](docs/criterios-prova.md) e [revisão](.specs/features/prova/review.md). O `examples/prova/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo.
-- **Entrega:** a mudança provada vira uma branch no seu repositório, com um texto que diz o que mudou e o que ficou sem prova, e um comando abre o PR. [Spec](.specs/features/entrega/plan.md), [resultado de cada critério](docs/criterios-entrega.md) e [revisão](.specs/features/entrega/review.md). Ainda não rodou com o Claude nem com o GitHub de verdade.
+- **Entrega:** a mudança provada vira uma branch no seu repositório, com um texto que diz o que mudou e o que ficou sem prova, e um comando abre o PR. [Spec](.specs/features/entrega/plan.md), [resultado de cada critério](docs/criterios-entrega.md) e [revisão](.specs/features/entrega/review.md). O `examples/entrega/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo. O `publish` ainda não abriu um PR no GitHub de verdade.
 
 ## O que a máquina precisa ter
 
@@ -240,7 +240,7 @@ Isto confere tudo sem começar nada e sem gastar:
 ovenbird check project.json ticket.md
 ```
 
-Comece por um ticket pequeno e leia o código da branch. Com o Claude de verdade, o caminho até `delivered` só foi visto uma vez, em 2026-12-26, no exemplo da Prova e por US$ 0,31. Aquela execução não mostrou plano refeito, prova recusada nem limite estourado. A entrega numa branch e o PR só foram testados com programas de mentira.
+Comece por um ticket pequeno e leia o código da branch. Com o Claude de verdade, o caminho até `delivered` só foi visto duas vezes, em 2026-12-26: no exemplo da Prova e no da Entrega, que chegou até a branch. Cada um gastou US$ 0,31. Nenhuma das duas execuções mostrou plano refeito, prova recusada nem limite estourado. O PR e a base que anda no meio da execução só foram testados com programas de mentira.
 
 ## Avaliar uma entrega
 
