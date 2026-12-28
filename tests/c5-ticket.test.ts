@@ -190,7 +190,7 @@ test('C18: o que nenhum ticket resolve é dito antes de gastar, ou na primeira v
   assert.deepEqual([code, out, err], [1, '', `${why}\n`]);
   assert.equal(world.asked('writer').length, 0);
   // Só um defeito usaria este começo, e antes do ticket não se sabe o tipo dele.
-  for (const name of ['a', 'b', 'c']) world.git('branch', `feature/${name}`);
+  for (const name of ['fix', 'feature/a', 'feature/b', 'feature/c']) world.git('branch', name);
   const late = world.cli('ticket', 'loja', '25');
   assert.equal(late.code, 1);
   assert.ok(late.err.startsWith(`${why}\n`), late.err);

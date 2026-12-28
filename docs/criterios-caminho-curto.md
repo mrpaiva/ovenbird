@@ -1,6 +1,6 @@
 # Os 22 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.094 testes: os 1.021 que já estavam na `main` e 73 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.101 testes: os 1.021 que já estavam na `main` e 80 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
 Nenhum modelo foi chamado, nada foi gasto e nada foi escrito no GitHub: o Claude e o `gh` dos testes são de mentira. **A meta de 20 minutos ainda não foi medida.**
 
@@ -63,6 +63,7 @@ O maior alarme falso é `admin`: um projeto com uma pasta `admin/` vai quase sem
 
 Nenhum foi apagado nem afrouxado.
 
+- `a7`: o `status --json` ganhou `times`, também numa execução sem agente.
 - `d6`: o fluxo do exemplo é o da Prova com as diferenças de antes, mais `approved_short`.
 - `deadlines`: a lista de exceções ganhou `c1-times.test.ts`, que lê a hora dos eventos, e não mede um prazo.
 
