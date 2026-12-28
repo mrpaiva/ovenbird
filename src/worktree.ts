@@ -650,6 +650,14 @@ export function readDiff(copy: Copy, tree: string, limit: number, files?: readon
   return Buffer.byteLength(text) > limit ? undefined : text;
 }
 
+/** Quantas linhas entraram e saíram de cada arquivo mudado. Um que não é texto conta zero. */
+export function lineCounts(copy: Copy, tree: string): Map<string, number> {
+  return new Map(gitList([...DIFF, '--numstat', '--no-renames', '--text', '-z', copy.base, tree], { copy }).map((entry) => {
+    const [added = '0', removed = '0', ...name] = entry.split('\t');
+    return [toText(name.join('\t')), Number(added) + Number(removed)];
+  }));
+}
+
 /** Uma linha por arquivo mudado, com quantas linhas entraram e saíram. */
 export function diffSummary(copy: Copy, tree: string): string {
   return git([...DIFF, '--stat=200,150', '--stat-count=1000', copy.base, tree], { copy });

@@ -11,19 +11,20 @@ Estão prontas estas fatias do [desenho completo](docs/design.md):
 - **Prova:** cada caso do ticket roda no código antigo e no novo, sem script seu, e um revisor procura o que os casos não viram. [Spec](.specs/features/prova/plan.md), [resultado de cada critério](docs/criterios-prova.md) e [revisão](.specs/features/prova/review.md). O `examples/prova/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo.
 - **Entrega:** a mudança provada vira uma branch no seu repositório, com um texto que diz o que mudou e o que ficou sem prova, e um comando abre o PR. [Spec](.specs/features/entrega/plan.md), [resultado de cada critério](docs/criterios-entrega.md) e [revisão](.specs/features/entrega/review.md). O `examples/entrega/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo. O `publish` ainda não abriu um PR no GitHub de verdade.
 - **Regras:** o Ovenbird acha as regras do repositório em que trabalha, as entrega a cada agente, confere se a mudança as segue e entrega com a cara dele. [Spec](.specs/features/regras/plan.md), [resultado de cada critério](docs/criterios-regras.md) e [revisão](.specs/features/regras/review.md). Ainda não rodou com o Claude de verdade.
+- **Caminho curto:** um comando configura o projeto, outro transforma uma issue em ticket conferido, e um ticket pequeno e sem risco usa modelos mais rápidos e uma revisão só do que mudou. O `status` mostra quanto cada etapa levou. [Spec](.specs/features/caminho-curto/plan.md), [resultado de cada critério](docs/criterios-caminho-curto.md) e [revisão](.specs/features/caminho-curto/review.md). Ainda não rodou com o Claude de verdade.
 
 O horizonte do projeto, para depois de dez entregas aceitas seguidas num projeto real, está na [visão de futuro](docs/visao.md). Ele não muda a ordem das fatias, e nada nele deve ser lido como pronto.
 
 ## O que a máquina precisa ter
 
-Linux, Node 24, `flock` (util-linux), `bwrap` (bubblewrap), `git`, quando um ticket cita nomes do código, e, para os avisos na área de trabalho, `notify-send`. Passos `agent` pedem também o Claude Code 2.1.354 ou mais novo, com o login do plano feito. O `ovenbird publish` pede o [`gh`](https://cli.github.com), com o login feito, e refazer a prova quando a base anda pede o git 2.41 ou mais novo. Não há dependência em execução.
+Linux, Node 24, `flock` (util-linux), `bwrap` (bubblewrap), `git`, quando um ticket cita nomes do código, e, para os avisos na área de trabalho, `notify-send`. Passos `agent` pedem também o Claude Code 2.1.354 ou mais novo, com o login do plano feito. O `ovenbird publish` e o `ovenbird ticket` com uma issue do GitHub pedem o [`gh`](https://cli.github.com), com o login feito, e refazer a prova quando a base anda pede o git 2.41 ou mais novo. Não há dependência em execução.
 
 ```bash
 npm link            # deixa o comando `ovenbird` disponível a partir desta pasta
 npm install && npm run typecheck && npm test
 ```
 
-Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega e a Regras prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
+Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega, a Regras e o Caminho curto prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
 
 O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcionaria, porque o Node não executa `.ts` dentro de `node_modules`.
 
@@ -31,10 +32,12 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 
 | Comando | O que faz |
 | --- | --- |
+| `ovenbird setup <repositório>` | grava a configuração do projeto, uma vez, e diz o que conferir nela |
+| `ovenbird ticket <projeto> <issue> [texto]` | transforma uma issue em ticket conferido; gasta, até o teto que mostra antes |
 | `ovenbird check <fluxo.json>` | imprime `válido`, ou um erro por linha |
-| `ovenbird check <projeto.json> <ticket.md>` | o mesmo, para projeto, fluxo e ticket, sem começar nada |
-| `ovenbird run <projeto.json> <ticket.md>` | começa e imprime o identificador da execução |
-| `ovenbird status [execução] [--json]` | lista todas, ou detalha uma |
+| `ovenbird check <projeto> <ticket.md>` | o mesmo, para projeto, fluxo e ticket, sem começar nada |
+| `ovenbird run <projeto> <ticket.md>` | começa e imprime o identificador da execução |
+| `ovenbird status [execução] [--json]` | lista todas, ou detalha uma, com o tempo de cada etapa |
 | `ovenbird answer <execução> <resposta> [texto]` | responde à pergunta pendente |
 | `ovenbird resume <execução>` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual |
 | `ovenbird cancel <execução>` | encerra uma execução que não terminou |
@@ -42,7 +45,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
 | `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos |
 
-Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumentos errados.
+`<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida. Saída 2: argumentos errados.
 
 ## Um exemplo pequeno
 
@@ -182,6 +185,14 @@ Sem prova no fluxo, quem confere o código é um script seu, como no exemplo aci
 
 Com `junit`, o comando grava o relatório em `/out/junit.xml`, e a comparação é teste a teste: o que já falhava não atrapalha, e o que sumiu ou foi pulado aparece. Sem ele, só o código de saída é comparado. Eles rodam no código antigo antes do primeiro modelo, para um erro de configuração aparecer sem gastar.
 
+Um item que já falha inteiro ali quase não mostra se algo piorou. Então a execução para uma vez, logo depois da aprovação e antes do primeiro modelo:
+
+```
+estado: failed (checks_failing)
+detalhe: testes: já sai com 1 no código antigo, e não vai mostrar se algo piorou: bwrap: No permissions to create a new namespace
+  a caixa não tem rede nem deixa abrir outra caixa. Se o comando não serve: ovenbird cancel p20xza, corrija checks e rode outra vez. Se a falha é esperada, ou é o que este ticket conserta: ovenbird resume p20xza
+```
+
 - **Vitest:** com `node_modules` em `readonly`, ele precisa de `--configLoader runner`: `["npx", "vitest", "run", "--configLoader", "runner", "--reporter=junit", "--outputFile=/out/junit.xml"]`.
 
 **A evidência** fica em `evidence/`, na pasta da execução: o que cada programa imprimiu e respondeu, para cada vez que rodou.
@@ -249,12 +260,56 @@ aviso: o repositório é público
 
 O segundo comando envia só aquela branch, só para aquele repositório, e abre o PR com o `pr.md` no corpo. Edite o arquivo antes, se quiser: vai o que estiver nele. Enviar dispara o CI do repositório, com os segredos dele, sobre um código que talvez ninguém tenha lido: leia antes. O comando nunca força, e repeti-lo não abre outro PR.
 
+## Ir da issue à entrega
+
+Uma vez por projeto:
+
+```bash
+ovenbird setup ~/projetos/loja
+```
+
+Ele lê o repositório, sem rodar nada dele, e grava `~/.config/ovenbird/loja/`, com o fluxo, os modelos e o `project.json`. Confira o que ele disse, principalmente `checks`: cada item precisa terminar em 10 minutos, sem rede e sem abrir outra caixa. O `setup` não tem como saber se eles funcionam ali: a primeira execução os roda [antes do primeiro modelo dela](#provar-a-mudança), e para se já falham. O ticket já pago não se perde: só `checks` precisa mudar. Só o Node é reconhecido: nos outros, `checks` sai vazio e você o completa. Para refazer, mude o nome da pasta: ela também guarda os tickets.
+
+Depois, para cada issue:
+
+```
+$ ovenbird ticket loja 25
+teto: US$ 1,50 e 10 min
+a segunda leitura achou um conserto errado que passaria em todos os casos:
+1. trocar só o valor do exemplo
+   passaria porque: nenhum caso testa 99
+   o que mudou: entrou o case-3, com 99
+ticket gravado em ~/.config/ovenbird/loja/tickets/25.md
+caminho sugerido: curto (1 arquivo previsto, 3 casos, nenhum risco)
+preparo: US$ 0,62 em 6 min 12 s
+para começar: ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
+```
+
+**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`.
+
+A issue pode ser um número, do `origin`; `dono/repositório#25`; ou um arquivo. Leia o ticket antes de aprovar: a issue pode ter sido escrita por qualquer um, e é a sua aprovação que vale.
+
+### Escolher o caminho
+
+Num fluxo com `approved_short` na aprovação, o Ovenbird sugere um caminho e diz por quê. Quem escolhe é você:
+
+| Resposta | O que muda |
+| --- | --- |
+| `approved` | os modelos de `roles`, como sempre |
+| `approved_short` | os modelos de `short`, e uma revisão só dos arquivos que a mudança tocou e de quem os chama |
+
+Os passos são os mesmos nos dois: a aprovação, a prova no código antigo e no novo, os testes do projeto e as regras do repositório.
+
+O curto é sugerido com até 3 arquivos previstos, fora os de teste e os de documentação, até 5 casos e nenhum risco. O tamanho só aconselha. O risco proíbe: login, permissão, dinheiro, dados ou dependência, no que o ticket declara em [`## Scope`](docs/ticket.md#as-partes), no texto dele ou nos arquivos previstos. As palavras são poucas e tomadas ao pé da letra, então há alarme falso, que só leva ao caminho completo, e há risco sem nenhuma delas. Se você sabe que há um, escreva em `risk`.
+
+Se a mudança pronta toca um arquivo de fora da lista, ou passa de 200 linhas, a execução segue pelo completo. Testes e documentação não contam, menos uma spec em `.specs` que o ticket não previa. Documentação é o README, o CHANGELOG e os textos de `docs`, `doc` e `.specs`; um `.md` de outro lugar conta, porque pode ser a instrução de um agente. Se ela mostra um risco que o ticket não mostrava, a prova também é refeita. O `status` diz quando e por quê.
+
 ## Usar num projeto seu
 
-Você escreve quatro coisas, numa pasta fora do repositório do projeto:
+O [`setup`](#ir-da-issue-à-entrega) faz os três primeiros itens. À mão, são quatro coisas, numa pasta fora do repositório do projeto:
 
 1. **O fluxo:** copie a pasta [examples/entrega/flow](examples/entrega/flow). Ela serve como está.
-2. **Os modelos e os limites:** copie [claude.json](examples/entrega/claude.json) e ajuste `limits`, que vale para cada ticket.
+2. **Os modelos e os limites:** copie [claude.json](examples/entrega/claude.json) e ajuste `limits`, que vale para cada execução. `short` troca o modelo de um papel no caminho curto, e `ticket` é de quem escreve o ticket.
 3. **O projeto,** num `project.json` como [este](examples/entrega/project.json):
    - `repository`: a pasta do projeto, que precisa ser a raiz do repositório;
    - `base`: a branch de partida, como `main`. Sem ela, vale a que estiver aberta;
@@ -263,7 +318,7 @@ Você escreve quatro coisas, numa pasta fora do repositório do projeto:
    - `tools`: programas de fora de `/usr`, como um SDK em `/opt`;
    - `checks`: os testes do projeto, com `junit` se a ferramenta gravar esse relatório. O commit da entrega não passa pelos seus ganchos, como `pre-commit` e `commit-msg`, então ponha aqui o que eles conferem;
    - `review`: `true` para chamar o revisor.
-4. **O ticket,** como diz [ticket.md](docs/ticket.md), com a seção `## Delivery`.
+4. **O ticket,** como diz [ticket.md](docs/ticket.md), com as seções `## Delivery` e `## Scope`.
 
 Isto confere tudo sem começar nada e sem gastar:
 
@@ -308,7 +363,9 @@ sem caso:
 
 ## Onde fica cada coisa
 
-O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`.
+A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<projeto>/`; ao lado de cada ticket, `25.preparo.json` guarda quanto ele custou e o que você respondeu. As conversas do `ticket` ficam em `~/.local/state/ovenbird/tickets/`.
+
+O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`.
 
 | Arquivo | Papel |
 | --- | --- |
@@ -316,6 +373,11 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/state.ts` | estado, contagens e próximo passo a partir dos eventos; funções puras |
 | `src/runtime.ts` | formato do `RuntimePlan`, papéis e saldo dos limites; funções puras |
 | `src/ticket.ts` | formato do ticket e a conferência; funções puras |
+| `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
+| `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
+| `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro do teto, e grava |
+| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, e a leitura da issue |
+| `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto; funções puras |
@@ -350,7 +412,7 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 | `src/template.ts`, `src/pull-text.ts` | leem o modelo de PR e escrevem o `pr.md` nele; funções puras |
 | `src/repository.ts` | lê do commit de partida o que os três acima precisam |
 | `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos |
-| `src/publishing.ts` | o `publish`: o único lugar que fala com a rede, com o git e o `gh` da pessoa |
+| `src/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
 | `src/preflight.ts` | confere a máquina antes de gastar |
 | `src/notify.ts` | aviso na área de trabalho |
 
@@ -373,7 +435,10 @@ O estado mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o regis
 - Submódulos e Git LFS não são trazidos para a cópia. Se a mudança cria ou altera um arquivo que passa por um filtro do git, como o do LFS, a entrega para sem criar a branch, e o `status` diz como ficar com a mudança.
 - Os filtros da sua configuração global de atributos do git (`core.attributesFile`) não são vistos: só os do projeto e os de `.git/info/attributes`.
 - Um conflito com a base é procurado sem os seus programas de juntar arquivos. Um arquivo que usa um aparece como conflito, mesmo que ele o resolvesse.
-- O `publish` só conhece o github.com.
+- O `publish` e o `ticket` só conhecem o github.com.
+- O risco de um ticket é procurado por palavras, em português e em inglês, e não entende o código. Uma pasta `admin/` marca tudo o que há nela, e uma regra de dinheiro num arquivo sem nenhuma dessas palavras passa.
+- O tempo por etapa mede o relógio: a máquina suspensa no meio de um passo conta como trabalho dele.
+- Dois projetos em pastas de mesmo nome não cabem no `setup`: o segundo é recusado. Renomeie a pasta da configuração do primeiro.
 - Os eventos são a única fonte das medidas. Apagar a pasta de uma execução recusada apaga a recusa junto, e a sequência pode subir.
 - `caso` confere que o arquivo mudou, e não que ele prova o defeito.
 - A língua sai de palavras comuns, e só há duas: português e inglês. Num repositório em outra língua, o texto fixo do PR sai na do ticket ou, sem ela, em português.

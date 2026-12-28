@@ -126,13 +126,15 @@ for (const [name, given, en, pt] of [
   ['o que ninguém olhou', { ...facts({ unreviewed: 'o fluxo não tem revisor', proof: { checks: [], late: true } }), reviewer: { ...CLEAN, outdated: true as const } }, [
     'no one reviewed this change', 'the review saw code that changed after it', 'no project tests ran: none are configured', 'the proof was written after the code',
   ], ['ninguém revisou esta mudança', 'a revisão viu um código que mudou depois dela', 'nenhum teste do projeto rodou: não há nenhum configurado', 'a prova foi escrita depois do código']],
-  ['os avisos', facts({ proof: { notices: ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sem partes'] }, notices: [
+  ['os avisos', facts({ proof: { notices: ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'sem partes'] }, notices: [
     { kind: 'mismatch', case: 'case-1', ticket: 'devolve `0`', proof: '1' }, { kind: 'already_passed' }, { kind: 'flaky', names: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }, { kind: 'undone', names: ['package.json'] },
     { kind: 'no_tests', check: 'testes' }, { kind: 'already_fails', check: 'lint', exit: 2, last: 'não vai para o PR' },
+    { kind: 'none_passes', check: 'unit', exit: 1, last: 'também não vai' },
   ] }), [
     '`case-1`: the ticket says `` devolve `0` ``, and the proof expects `1`', 'all cases already passed before the change, so the proof does not show that it made a difference',
     'this same code failed in the previous proof: `a`, `b`, `c`, `d`, `e` and 2 more', "this changed outside the agent's turn and was undone: `package.json`",
-    '`testes` ran no tests in the old code, and cannot show whether something got worse', '`lint` already exits with 2 in the old code, and cannot show whether something got worse', '`sem partes`',
+    '`testes` ran no tests in the old code, and cannot show whether something got worse', '`lint` already exits with 2 in the old code, and cannot show whether something got worse',
+    '`unit` already exits with 1 in the old code with no test passing, and can only show additional failures', '`sem partes`',
   ], undefined],
 ] as const) {
   test(`R16: ${name}, nas duas línguas, com os mesmos itens do texto da entrega`, () => {

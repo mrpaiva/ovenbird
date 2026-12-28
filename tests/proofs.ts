@@ -77,6 +77,14 @@ export class ProofWorld extends AgentWorld {
     return { id, status: await this.settled(id) };
   }
 
+  /** O mesmo, num projeto em que um item de `checks` já falha inteiro: a execução para uma vez, e a pessoa manda seguir. */
+  async throughFailing(): Promise<{ id: string; status: Record<string, any> }> {
+    const { id, status } = await this.through();
+    assertState(status, 'failed', 'checks_failing', 'write_proof');
+    assert.equal(this.cli('resume', id).code, 0);
+    return { id, status: await this.settled(id) };
+  }
+
   async answer(id: string, ...args: string[]): Promise<Record<string, any>> {
     const { code, err } = this.cli('answer', id, ...args);
     if (code !== 0) throw new Error(err);

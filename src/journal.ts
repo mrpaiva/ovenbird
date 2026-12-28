@@ -14,7 +14,9 @@ export type CaseRecord = { file: string; commit: string } | { none: string };
 export type EventBody =
   | { type: 'run_created'; project: string; flow: string; base?: string; from?: string; ticket?: TicketVersion & { source: string };
     /** O começo do nome da branch da entrega para cada tipo de ticket, se o repositório tem esse costume. */
-    branches?: Prefixes }
+    branches?: Prefixes;
+    /** Quanto o `ovenbird ticket` levou e gastou para escrever este ticket. */
+    prepared?: Prepared }
   /** O pedido mínimo a cada modelo vai começar. O gasto dele vem no evento seguinte. */
   | { type: 'probing'; step: string; models: string[] }
   /** Os testes do projeto no código de partida, antes do primeiro agente. O relatório de cada um fica na evidência. */
@@ -29,8 +31,9 @@ export type EventBody =
   | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; unproven?: string[]; unproven_checks?: string[] }
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; usage?: Usage }
-  | { type: 'resumed'; step: string; reason: string }
-  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage }
+  /** `died_at`: a última escrita em disco de um condutor que caiu, porque a queda não deixa evento. O mesmo em `ended`, se a pessoa cancelou em vez de retomar. */
+  | { type: 'resumed'; step: string; reason: string; died_at?: string }
+  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage; died_at?: string }
   /** O que a pessoa achou da entrega. Vem depois de `ended`, e não muda nada da execução. */
   | { type: 'reviewed'; result: 'accepted'; text: string }
   /** Uma recusa, ou um defeito achado depois do aceite: abre um item. `commit` é o do repositório nessa hora. */
@@ -45,6 +48,9 @@ export type RunEvent = Base & EventBody;
 const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
 export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn', 'published'];
+
+/** O tempo e o gasto do preparo de um ticket, com todas as chamadas somadas. */
+export type Prepared = { seconds: number; usd: number };
 
 export class UnreadableJournal extends Error {}
 

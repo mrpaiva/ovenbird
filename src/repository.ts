@@ -1,7 +1,9 @@
-import { branchPrefixes, commitStyle, type Habits, linksOf, mergedBranch, type Prefixes, RECENT, resolveLink, ruleFiles, type TreeFile } from './habits.ts';
+import { type Changed, ERASES_LINE, ERASES_POSIX, isUnsure, speaksOfAccess } from './delivery.ts';
+import type { Project } from './flow.ts';
+import { branchPrefixes, commitStyle, type Habits, linksOf, mergedBranch, pickRules, type Prefixes, RECENT, resolveLink, ruleFiles, type TreeFile } from './habits.ts';
 import { citedFile, isQuoted } from './rules.ts';
 import { findTemplate, readTemplate } from './template.ts';
-import { git, gitList, toText } from './worktree.ts';
+import { type Copy, git, gitList, isText, lineCounts, readChanges, toText } from './worktree.ts';
 
 /** O que um commit do repositório tem. Quem diz o que isto quer dizer é `habits`: aqui só se lê. */
 export function readTree(repository: string, commit: string): TreeFile[] {
@@ -56,6 +58,30 @@ export function checkQuotes<T extends { text: string; at: string }>(repository: 
     const found = file !== undefined && isQuoted(rule.text, contents.get(real.get(file)!)!.toString('utf8'));
     return { ...rule, at: file ?? rule.at, ...(found ? {} : { unfound: true as const }) };
   });
+}
+
+/** Cada arquivo que a mudança toca, com o que pede cuidado nele e quantas linhas entraram e saíram. */
+export function readChanged(copy: Copy, { repository }: Project, base: string, tree: string, start = readTree(repository, base)): (Changed & { lines: number })[] {
+  const lines = lineCounts(copy, tree);
+  const changes = readChanges(copy, tree, { posix: ERASES_POSIX, line: ERASES_LINE, unsure: isUnsure, signs: speaksOfAccess });
+  return markRules(changes, start).map((change) => ({ ...change, lines: lines.get(change.file) ?? 0 }));
+}
+
+/** O mesmo, de arquivos que ainda vão mudar: o que há neles no commit de partida. */
+export function readPlanned(repository: string, base: string, files: readonly string[]): Changed[] {
+  const start = readTree(repository, base);
+  const ids = new Map(start.filter(({ file }) => isUnsure(file) && files.includes(file)).map(({ file, id }) => [file, id]));
+  const contents = readBlobs(repository, [...ids.values()]);
+  return markRules(files.map((file) => {
+    const content = contents.get(ids.get(file) ?? '');
+    const access = isUnsure(file) && (speaksOfAccess(file) || (content !== undefined && (!isText(content) || speaksOfAccess(content.toString('utf8')))));
+    return { file, erases: false, ...(access ? { access: true as const } : {}) };
+  }), start);
+}
+
+function markRules<T extends Changed>(changes: readonly T[], tree: readonly TreeFile[]): T[] {
+  const rules = new Set(pickRules(changes.map(({ file }) => file), tree, { readme: false }));
+  return changes.map((change) => (rules.has(change.file) ? { ...change, rule: true } : change));
 }
 
 /** Quantas junções, no máximo, dizem que nomes de branch o repositório já teve. */

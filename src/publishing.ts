@@ -39,8 +39,14 @@ function listRemotes(repository: string): Remote[] {
   return [...found.values()];
 }
 
+/** O repositório do GitHub por trás do `origin`, de onde a pessoa busca. */
+export function originSlug(repository: string): string | undefined {
+  const url = (args: string[]): string => git(args, { cwd: repository, ok: [0, 1, 2] }).split('\n')[0]!;
+  return toSlug(url(['config', '--get', 'remote.origin.url'])) ?? toSlug(url(['ls-remote', '--get-url', 'origin']));
+}
+
 /** Aqui o git e o `gh` são os da pessoa, com o login, os ganchos e a configuração dela. */
-function personal(program: string, args: string[], cwd: string, stdio: StdioOptions = ['ignore', 'pipe', 'pipe']): { status: number | null; out: string; err: string; missing: boolean } {
+export function personal(program: string, args: string[], cwd: string, stdio: StdioOptions = ['ignore', 'pipe', 'pipe']): { status: number | null; out: string; err: string; missing: boolean } {
   // Chamado de dentro de um gancho do git, estas variáveis apontariam para outro repositório.
   const { GIT_DIR: _, GIT_WORK_TREE: __, GIT_INDEX_FILE: ___, ...env } = process.env;
   const { status, stdout, stderr, error } = spawnSync(program, args, { cwd, env: { ...env, GH_PROMPT_DISABLED: '1', GH_HOST: 'github.com' }, encoding: 'utf8', stdio, maxBuffer: 2 ** 26 });

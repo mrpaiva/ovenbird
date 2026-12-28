@@ -94,8 +94,20 @@ export function own<T>(record: Record<string, T>, key: string): T | undefined {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-/** A única resposta com nome fixo: a que aprova o ticket, no passo de aprovação. */
+/** A resposta com nome fixo que aprova o ticket, no passo de aprovação. */
 export const APPROVED = 'approved';
+/** A que também o aprova, pelo caminho curto. Só num fluxo que a tem. */
+export const APPROVED_SHORT = 'approved_short';
+
+export function isApproving(verdict: string): boolean {
+  return verdict === APPROVED || verdict === APPROVED_SHORT;
+}
+
+/** O fluxo deixa a pessoa escolher o caminho curto? */
+export function offersShort(flow: Flow): boolean {
+  const approval = approvalStep(flow);
+  return approval !== undefined && own(flow.steps[approval]!.next, APPROVED_SHORT) !== undefined;
+}
 
 /** A única resposta com nome fixo no passo que pergunta pelo que ficou sem prova. */
 export const ACCEPT = 'accept';
@@ -227,6 +239,13 @@ function checkApproval(start: unknown, steps: Fields): string[] {
   if (isRecord(next)) {
     if (own(next, APPROVED) === undefined) errors.push(`passo ${oneLine(name)}: falta o destino de ${APPROVED} em next`);
     for (const [verdict, target] of Object.entries(next)) {
+      if (verdict === APPROVED_SHORT) {
+        if (target !== next[APPROVED]) errors.push(`passo ${oneLine(name)}: next.${APPROVED_SHORT} precisa levar ao mesmo passo que ${APPROVED}`);
+        if (!Object.values(steps).some((step) => isRecord(step) && step.kind === 'script' && own(step, 'prove') === 'new')) {
+          errors.push(`passo ${oneLine(name)}: ${APPROVED_SHORT} só vale num fluxo com prova: é ela que mostra se a mudança passou do previsto`);
+        }
+        continue;
+      }
       if (verdict === APPROVED && target === name) errors.push(`passo ${oneLine(name)}: next.${APPROVED} volta à própria aprovação`);
       if (verdict !== APPROVED && target !== name && target !== 'cancelled') {
         errors.push(`passo ${oneLine(name)}: next.${oneLine(verdict)} só pode levar a ${oneLine(name)} ou cancelled, porque nada roda sem aprovação`);

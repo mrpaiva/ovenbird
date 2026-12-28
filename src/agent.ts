@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, type Reviewed, runClaude, type Worker, writes,
+  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, type Reviewed, runClaude, writes,
 } from './claude.ts';
 import { serveCommands } from './commands.ts';
 import { oneLine } from './errors.ts';
 import { type Finding, findingProblem, judgeAgain, judgeFinding, judgeReview, type ReviewResult } from './findings.ts';
-import { type AgentStep, deliverStep, type Flow, isProve, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
+import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
 import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { describeShape } from './habits-report.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
@@ -18,7 +18,7 @@ import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, 
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
-import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft } from './state.ts';
@@ -46,8 +46,8 @@ export type AgentWork = {
  */
 export async function runAgent(work: AgentWork, state: RunState, step: AgentStep, action: Action & { do: 'run' }): Promise<Usage | undefined> {
   const { run, journal, runtime } = work;
-  const worker = step.role as Worker;
-  const { model, effort } = runtime.roles[worker]!;
+  const worker = step.role as Role;
+  const { model, effort } = roleRuntime(runtime, worker, state.path)!;
   const session = action.interrupted ? state.session : undefined;
   const counted = session === undefined ? 0 : (state.sessions.get(session) ?? 0);
 
@@ -78,7 +78,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   if (worker === 'reviewer' && session === undefined && state.confirmed.length > 0 && (await recheck(work, state, action)) !== 'fixed') return undefined;
   let instructions: Instructions;
   try {
-    instructions = readInstructions(run.roles, worker);
+    instructions = readInstructions(run.roles, worker, state.path === 'short');
   } catch (error) {
     if (!(error instanceof BrokenRoles)) throw error;
     recordStop(journal, action.step, { kind: 'failed', reason: 'roles_broken', detail: error.message.replaceAll('\n', '; ') }, undefined);
@@ -166,7 +166,7 @@ type Folder = {
  * e o revisor ganham uma escrita do git: a dele, do commit de partida; a do revisor, do que a mudança entrega. Uma visita
  * retomada continua na pasta como estava.
  */
-function prepareFolder(work: AgentWork, state: RunState, worker: Worker, interrupted: boolean, talked: boolean): Folder {
+function prepareFolder(work: AgentWork, state: RunState, worker: Role, interrupted: boolean, talked: boolean): Folder {
   const { run, project, copy } = work;
   const proof = state.proof?.proof;
   const kept = talked && fs.existsSync(run.desk);
@@ -207,7 +207,7 @@ function takeTree(copy: Copy): string {
 }
 
 /** O jeito do repositório, que é igual para todos os papéis. Só quem planeja lê a forma da entrega: é ele que diz que regra ela não segue. */
-function briefRepository({ run, flow, project, ticket: text, approved }: AgentWork, state: RunState, worker: Worker): Pick<Briefing, 'rules' | 'language' | 'delivery'> {
+function briefRepository({ run, flow, project, ticket: text, approved }: AgentWork, state: RunState, worker: Role): Pick<Briefing, 'rules' | 'language' | 'delivery'> {
   const habits = readHabits(project.repository, state.base!);
   if (deliverStep(flow) === undefined) return { rules: habits.rules };
   const { promise } = readTicket(text);
@@ -216,7 +216,7 @@ function briefRepository({ run, flow, project, ticket: text, approved }: AgentWo
 }
 
 /** O que cada papel recebe além do ticket e das respostas da pessoa. O que falta aqui é o que ele não pode saber. */
-function brief(work: AgentWork, state: RunState, worker: Worker, step: string, tree: string | undefined): Partial<Briefing> {
+function brief(work: AgentWork, state: RunState, worker: Role, step: string, tree: string | undefined): Partial<Briefing> {
   const { run, project, copy, approved, flow } = work;
   const { proof, plan, lastWork, decisions } = state;
   if (worker === 'tester') {
@@ -421,7 +421,9 @@ async function probeModels(work: AgentWork, step: string, state: RunState, left:
   const { run, flow, journal, runtime } = work;
   const total: Usage = { usd: 0, seconds: 0, models: [] };
   let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
-  const models = [...new Set(rolesInUse(flow, work.project).map((role) => runtime.roles[role]!.model))];
+  // A execução pode passar de um caminho ao outro no meio, e uma cópia do `claude.json` é dela até o fim.
+  const paths = offersShort(flow) ? ['short', 'full'] as const : ['full'] as const;
+  const models = [...new Set(paths.flatMap((path) => rolesInUse(flow, work.project).map((role) => roleRuntime(runtime, role, path)!.model)))];
   journal.append({ type: 'probing', step, models });
   for (const model of models) {
     const rest = { usd: Number((left.usd - total.usd).toFixed(4)), seconds: left.seconds - total.seconds };
@@ -514,7 +516,7 @@ function describeDiff(copy: Copy, tree: string): { text: string; cut: boolean } 
  * evento que a começou. Se a pessoa cancelou no meio da conferência, não grava nada e devolve o gasto.
  */
 async function conclude(
-  work: AgentWork, state: RunState, step: string, worker: Worker, session: string, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string, seq: number,
+  work: AgentWork, state: RunState, step: string, worker: Role, session: string, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string, seq: number,
 ): Promise<Usage | undefined> {
   const { run, journal, copy, approved, project } = work;
   let checked: AgentOutcome & { kind: 'verdict' } = answered;
@@ -573,7 +575,7 @@ function withUsage(usage: Usage | undefined): { usage?: Usage } {
 }
 
 /** O gasto deste trecho, ou `undefined` se o programa morreu sem dizer. `counted` é o que já foi somado desta conversa. */
-function measure({ stream, seconds }: Finished, counted: number): Usage | undefined {
+export function measure({ stream, seconds }: Finished, counted: number): Usage | undefined {
   const total = stream.result?.total_cost_usd;
   if (total === undefined) return undefined;
   // Depois de uma morte à força o programa recomeça a conta do zero, e o total fica menor que o já contado.

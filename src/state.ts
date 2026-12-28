@@ -1,5 +1,5 @@
 import type { Kept, ReviewResult } from './findings.ts';
-import { APPROVED, AS_IS, type Flow, hasProof, isApproval, isDeliver, isProve, isTerminal, own, proveStep, type Terminal, usesCopy } from './flow.ts';
+import { APPROVED_SHORT, AS_IS, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import type { Prefixes } from './habits.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
@@ -11,6 +11,8 @@ import type { StopReason } from './runtime.ts';
 export type Stop = { reason: StopReason | Pause } | { step: string; verdict: string };
 /** O veredito de uma pergunta que abre o fluxo, sem nenhum passo antes. */
 export const FLOW_START = '(start)';
+/** Parou porque um item de `checks` já falha inteiro no código de partida. */
+export const CHECKS_FAILING = 'checks_failing';
 
 export type Result = { step: string; verdict: string; summary: string; data: unknown; failure?: string };
 export type Answer = { step: string; verdict: string; text: string; at: string };
@@ -52,6 +54,8 @@ export type ProofState = {
   proof: Proof;
   /** Já havia código do implementador quando ela foi escrita. */
   late: boolean;
+  /** Foi escrita com o modelo do caminho curto. */
+  short?: true;
   old?: OldResult & { verdict: string };
   now?: NewResult & { verdict: string; tree: string };
   /** O que a pessoa aceitou sem prova. Cai quando o código muda. */
@@ -59,6 +63,9 @@ export type ProofState = {
   /** Falhou e depois passou, com a mesma prova e o mesmo código. */
   flaky: string[];
 };
+
+/** Os dois caminhos de um ticket. O curto usa os modelos de `short` e uma revisão que só olha o que mudou. */
+export type PathChoice = 'short' | 'full';
 
 /** Uma branch anunciada antes de ser criada: ela pode não existir. */
 export type Announced = { branch: string; commit: string; base: string };
@@ -125,6 +132,10 @@ export type RunState = {
   previous: Result | null;
   answers: Answer[];
   ticket?: TicketState;
+  /** O caminho de agora, num fluxo que oferece o curto. Só passa do curto ao completo. */
+  path?: PathChoice;
+  /** Por que a execução saiu do curto, e em que passo. Com `risky`, a prova é refeita. */
+  widened?: { step: string; reasons: string[]; risky: boolean };
   /** Commit de onde parte a cópia de trabalho. */
   base?: string;
   /** A mudança já levada para uma base nova, que ainda não foi escrita na cópia. */
@@ -156,6 +167,8 @@ export type RunState = {
   reviews: number;
   /** Os testes do projeto no código de partida. `seq` dá nome à evidência. */
   baseline?: { checks: BaselineCheck[]; seq: number };
+  /** A execução já parou, nesta versão do ticket, por um item de `checks` que falha inteiro no código de partida. */
+  toldFailing?: true;
   /** O código que a última revisão viu. */
   reviewed?: string;
   /** O implementador mexeu no código, e ninguém o provou ainda. */
@@ -330,6 +343,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
       state.current = follow(flow, state, target);
       state.limited = repeated || state.current !== target || (state.limited && !isWorker(flow, event.step));
+      if (state.path === 'short' || state.proof?.short === true) leaveShort(flow, state, result);
       return;
     }
     case 'branching': {
@@ -348,7 +362,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         Object.assign(state.ticket, event.ticket, { approved: false });
         delete state.kept;
       }
-      if (event.verdict === APPROVED && isApproval(flow.steps[step]!)) approve(state);
+      if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, offersShort(flow) ? (event.verdict === APPROVED_SHORT ? 'short' : 'full') : undefined);
       state.answers.push({ step, verdict, text, at });
       state.lastWork?.answers.push({ step, verdict, text, at });
       if (state.proof !== undefined && (event.unproven !== undefined || event.unproven_checks !== undefined)) {
@@ -379,6 +393,11 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         state.started = false;
         delete state.delivery;
         for (const made of state.branches) made.old = true;
+      }
+      if (event.reason === CHECKS_FAILING) {
+        state.toldFailing = true;
+        // Retomar roda os itens de novo, também numa execução que já tinha a base gravada.
+        delete state.baseline;
       }
       // Os testes do projeto não rodam na base nova: o que já foi provado volta para onde estava, e retomar tenta entregar de novo.
       if (event.reason === 'checks_broken' && state.before !== undefined) goBack(state, state.before);
@@ -492,7 +511,7 @@ function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: R
   if (role === 'tester' && verdict === 'proof_ready') {
     const { proof } = data as { proof: Proof };
     state.proofs = proof.number;
-    state.proof = { proof, late: state.attempts.length > 0, flaky: [] };
+    state.proof = { proof, late: state.attempts.length > 0, flaky: [], ...(state.path === 'short' ? { short: true as const } : {}) };
   }
   if (role === 'reviewer' && verdict !== 'skipped') {
     delete state.answeredDefect;
@@ -625,7 +644,7 @@ function addUsage(state: RunState, usage: Usage | undefined): void {
  * Aprovar recomeça o trabalho: limite gasto, prova, plano e aceite de um ticket antigo não valem para o novo.
  * O histórico inteiro continua nos eventos.
  */
-function approve(state: RunState): void {
+function approve(state: RunState, path: PathChoice | undefined): void {
   if (state.ticket === undefined) throw new UnreadableJournal('aprovação de um ticket sem versão gravada');
   state.ticket.approved = true;
   const { carried, laid } = state;
@@ -647,10 +666,37 @@ function approve(state: RunState): void {
   delete state.plan;
   delete state.proof;
   delete state.baseline;
+  delete state.toldFailing;
   delete state.lastWork;
   delete state.answeredDefect;
   delete state.returned;
   delete state.kept;
+  delete state.widened;
+  delete state.path;
+  if (path !== undefined) state.path = path;
+}
+
+/**
+ * Passa ao caminho completo se a mudança saiu do que o ticket previa, ou se a revisão curta confirmou um defeito. Um risco que
+ * o ticket não mostrava também refaz a prova, se ela foi escrita com o modelo do curto: o código fica, e é provado de novo. Isso
+ * vale também depois de sair do curto por outro motivo, porque a prova continua sendo a mesma.
+ */
+function leaveShort(flow: Flow, state: RunState, result: Result): void {
+  const step = own(flow.steps, result.step)!;
+  const { widened = [], risky = false } = isProve(step) && step.prove === 'new' ? result.data as { widened?: string[]; risky?: boolean } : {};
+  const isDefect = roleOf(flow, result.step) === 'reviewer' && hasDefect(result);
+  const before = state.path === 'short' ? undefined : state.widened;
+  if (before === undefined ? widened.length === 0 && !isDefect : !risky) return;
+  state.path = 'full';
+  state.widened = { step: before?.step ?? result.step, reasons: [...new Set([...(before?.reasons ?? []), ...(isDefect ? ['a revisão confirmou um defeito'] : widened)])], risky };
+  if (!risky) return;
+  const tester = Object.keys(flow.steps).find((name) => roleOf(flow, name) === 'tester')!;
+  // Uma prova nova tem as visitas dela, e o que a anterior gastou não a deixa no meio do caminho.
+  for (const name of [tester, proveStep(flow, 'old')!]) state.visits.delete(name);
+  state.streaks.delete(result.step);
+  delete state.proof;
+  state.current = tester;
+  state.limited = false;
 }
 
 function finish(state: RunState, result: Result): void {

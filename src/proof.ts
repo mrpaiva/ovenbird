@@ -208,6 +208,9 @@ export function alreadyPassed(results: readonly CaseResult[]): boolean {
   return tried.length > 0 && tried.every(({ outcome }) => outcome === 'passed');
 }
 
+/** O item saiu com erro e nenhum teste dele passou: depois da mudança, ele quase não tem com o que ser comparado. */
+export const failsWhole = ({ exit, passed }: BaselineCheck): boolean => exit !== 0 && passed === 0;
+
 export type CheckRan = { state: 'ended'; exit: number; report?: Report; last: string } | { state: 'timeout'; seconds: number } | { state: 'not_started'; last: string };
 
 /** Compara um item de `checks` com o que ele mostrava no código de partida. */

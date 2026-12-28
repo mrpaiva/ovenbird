@@ -2,7 +2,7 @@ import { oneLine } from './errors.ts';
 import {
   type AgentStep, approvalStep, type Check, checkFields, type Flow, hasProof, isLimitVerdict, isProve, isRecord, own, type Project, record, type Side, text, version,
 } from './flow.ts';
-import type { RunState } from './state.ts';
+import type { PathChoice, RunState } from './state.ts';
 
 export const ROLES = ['planner', 'tester', 'implementer', 'reviewer'] as const;
 export type Role = (typeof ROLES)[number];
@@ -11,6 +11,10 @@ export type RuntimePlan = {
   version: 1;
   roles: Partial<Record<Role, RoleRuntime>>;
   limits: { usd: number; minutes: number };
+  /** Os papéis que trocam de modelo no caminho curto. O que falta é o mesmo do completo. */
+  short?: Partial<Record<Role, RoleRuntime>>;
+  /** Quem escreve e quem lê o ticket, e quanto os dois podem gastar num `ovenbird ticket`. */
+  ticket?: { writer: RoleRuntime; reader: RoleRuntime; limits: { usd: number; minutes: number } };
   /** Pasta de configuração do Claude Code com o login a usar. Sem ela, a da pessoa. */
   login?: string;
 };
@@ -106,20 +110,38 @@ const model: Check = (v) => text(v) ?? (/^[\w.[\]-]+$/.test(v as string) && !(v 
 /** Confere o `RuntimePlan` e se ele diz o modelo de cada papel que o fluxo usa. */
 export function checkRuntime(value: unknown, used: readonly Role[]): string[] {
   if (!isRecord(value)) return ['precisa ser um objeto JSON'];
-  const errors = checkFields(value, { version, roles: record, limits: record }, { login: text });
+  const errors = checkFields(value, { version, roles: record, limits: record }, { login: text, short: record, ticket: record });
   if (isRecord(value.limits)) {
     errors.push(...checkFields(value.limits, { usd: positive, minutes: positive }).map((error) => `limits: ${error}`));
   }
+  if (isRecord(value.ticket)) errors.push(...checkTicketPlan(value.ticket).map((error) => `ticket: ${error}`));
+  for (const field of ['roles', 'short']) if (isRecord(value[field])) errors.push(...checkModels(field, value[field]));
   if (!isRecord(value.roles)) return errors;
-  for (const [role, given] of Object.entries(value.roles)) {
-    if (!isRole(role)) errors.push(`roles: papel desconhecido: ${oneLine(role)}`);
-    else if (!isRecord(given)) errors.push(`roles.${role} precisa ser um objeto`);
-    else errors.push(...checkFields(given, { program, model, effort }).map((error) => `roles.${role}: ${error}`));
-  }
   for (const role of used) {
     if (own(value.roles, role) === undefined) errors.push(`roles: falta o papel ${role}, que o fluxo usa`);
   }
   return errors;
+}
+
+function checkTicketPlan(plan: Record<string, unknown>): string[] {
+  const parts = { writer: { program, model, effort }, reader: { program, model, effort }, limits: { usd: positive, minutes: positive } };
+  return [
+    ...checkFields(plan, { writer: record, reader: record, limits: record }),
+    ...Object.entries(parts).flatMap(([field, fields]) => (isRecord(plan[field]) ? checkFields(plan[field], fields).map((error) => `${field}: ${error}`) : [])),
+  ];
+}
+
+function checkModels(field: string, models: Record<string, unknown>): string[] {
+  return Object.entries(models).flatMap(([role, given]) => {
+    if (!isRole(role)) return [`${field}: papel desconhecido: ${oneLine(role)}`];
+    if (!isRecord(given)) return [`${field}.${role} precisa ser um objeto`];
+    return checkFields(given, { program, model, effort }).map((error) => `${field}.${role}: ${error}`);
+  });
+}
+
+/** O modelo de um papel no caminho em que a execução está. */
+export function roleRuntime({ roles, short = {} }: RuntimePlan, role: Role, path: PathChoice | undefined): RoleRuntime | undefined {
+  return (path === 'short' ? short[role] : undefined) ?? roles[role];
 }
 
 /** Os limites que valem agora: cada `resume` depois de uma pausa por limite libera mais um igual. */

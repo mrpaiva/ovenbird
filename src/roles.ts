@@ -5,6 +5,8 @@ import type { Role } from './runtime.ts';
 /** As instruções dos papéis moram fora do código, um arquivo por papel e um com o que vale para todos. */
 const SOURCE = path.join(import.meta.dirname, '..', 'roles');
 const COMMON = 'comum.md';
+/** O que a revisão do caminho curto acrescenta à do completo. */
+const LIGHT = 'reviewer-curto.md';
 
 /** Partes de `comum.md`, pelo título de cada uma. */
 const PARTS = {
@@ -24,8 +26,8 @@ export type RoleFiles = Record<string, string>;
 export class BrokenRoles extends Error {}
 
 /** Lê e confere as instruções dos papéis que o fluxo usa. O que a execução copia é o texto lido aqui. */
-export function loadRoles(roles: readonly Role[]): RoleFiles {
-  return roles.length === 0 ? {} : readRoles(SOURCE, roles);
+export function loadRoles(roles: readonly Role[], short = false): RoleFiles {
+  return roles.length === 0 ? {} : readRoles(SOURCE, roles, short);
 }
 
 /** Grava as instruções na execução, que só usa as dela: editar as do Ovenbird não muda um trabalho em andamento. */
@@ -36,17 +38,23 @@ export function saveRoles(files: RoleFiles, target: string): void {
 }
 
 /** O que vai a um papel, das instruções guardadas na execução. */
-export function readInstructions(dir: string, role: Role): Instructions {
-  const files = readRoles(dir, [role]);
+export function readInstructions(dir: string, role: Role, short = false): Instructions {
+  const files = readRoles(dir, [role], short);
   const parts = splitParts(files[COMMON]!);
   const common = Object.fromEntries(Object.entries(PARTS).map(([name, title]) => [name, parts.get(title)!])) as Record<keyof typeof PARTS, string>;
-  return { role: files[`${role}.md`]!.trim(), ...common };
+  const light = files[LIGHT];
+  return { role: `${files[`${role}.md`]!.trim()}${light === undefined ? '' : `\n\n${light.trim()}`}`, ...common };
 }
 
-function readRoles(dir: string, roles: readonly Role[]): RoleFiles {
+/** A instrução de quem trabalha antes de haver uma execução: um arquivo só, sem a parte comum. */
+export function readRole(name: 'writer' | 'reader'): string {
+  return fs.readFileSync(path.join(SOURCE, `${name}.md`), 'utf8').trim();
+}
+
+function readRoles(dir: string, roles: readonly Role[], short: boolean): RoleFiles {
   const problems: string[] = [];
   const files: RoleFiles = {};
-  for (const name of [COMMON, ...roles.map((role) => `${role}.md`)]) {
+  for (const name of [COMMON, ...roles.map((role) => `${role}.md`), ...(short && roles.includes('reviewer') ? [LIGHT] : [])]) {
     const file = path.join(dir, name);
     let text = '';
     try {

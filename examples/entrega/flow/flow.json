@@ -4,7 +4,7 @@
   "start": "approve",
   "steps": {
     "approve": { "kind": "person", "approves": "ticket", "question": "Aprova o ticket e o roteiro?",
-      "next": { "approved": "write_proof", "change_ticket": "approve", "cancel": "cancelled" } },
+      "next": { "approved": "write_proof", "approved_short": "write_proof", "change_ticket": "approve", "cancel": "cancelled" } },
     "write_proof": { "kind": "agent", "role": "tester", "max_visits": 2,
       "next": { "proof_ready": "prove_old", "product_question": "ask_tester", "exhausted": "ask_proof" } },
     "prove_old": { "kind": "script", "prove": "old",

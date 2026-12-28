@@ -64,7 +64,8 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       if (isProve(step)) {
         // No código de partida, só interessa a cópia que já existe: antes do implementador não há o que julgar.
         const copy = step.prove === 'new' || state.copied || state.carried !== undefined ? onCopy(() => prepareCopy(run, state, project)) : undefined;
-        await runProof({ run, flow, journal, project, approved: approved! }, copy, state, step, action);
+        const { scope } = readTicket(text);
+        await runProof({ run, flow, journal, project, approved: approved!, ...(scope === undefined ? {} : { scope }) }, copy, state, step, action);
         continue;
       }
       if (step.kind === 'agent') {

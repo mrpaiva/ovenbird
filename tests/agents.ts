@@ -7,7 +7,7 @@ import { ALONE, approval, commit, ticket } from './tickets.ts';
 import { flow, person, script, until, World } from './world.ts';
 
 /** O que o Claude de mentira faz em cada chamada de cada papel. A última se repete. */
-export type Script = { planner?: string[]; tester?: string[]; implementer?: string[]; reviewer?: string[]; probe?: string[]; version?: string; auth?: string };
+export type Script = { writer?: string[]; reader?: string[]; ticket?: object; planner?: string[]; tester?: string[]; implementer?: string[]; reviewer?: string[]; probe?: string[]; version?: string; auth?: string };
 export type Seen = { args: string[]; prompt: string; env: Record<string, string> };
 type Called = 'planner' | 'tester' | 'implementer' | 'reviewer' | 'probe';
 export type Options = { script?: Script; steps?: Record<string, object>; project?: object; runtime?: object; files?: Record<string, string>; scripts?: Record<string, string> };

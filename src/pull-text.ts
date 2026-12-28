@@ -197,6 +197,8 @@ function englishNotice(notice: Notice): string {
       return `${code(notice.check)} ran no tests in the old code, and cannot show whether something got worse`;
     case 'already_fails':
       return `${code(notice.check)} already exits with ${notice.exit} in the old code, and cannot show whether something got worse`;
+    case 'none_passes':
+      return `${code(notice.check)} already exits with ${notice.exit} in the old code with no test passing, and can only show additional failures`;
   }
 }
 

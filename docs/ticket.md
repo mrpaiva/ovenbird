@@ -1,8 +1,8 @@
 # Como escrever um ticket
 
-O ticket é o `plan.md` que o [tlc-spec-lean](https://github.com/tech-leads-club/agent-skills) escreve, com algumas partes a mais: a linha `**Kind**`, a seção `## Cases` e, quando preciso, as seções `## Names` e `## Delivery`. A pessoa aprova tudo de uma vez, e dali em diante os passos trabalham com aquele texto.
+O ticket é o `plan.md` que o [tlc-spec-lean](https://github.com/tech-leads-club/agent-skills) escreve, com algumas partes a mais: a linha `**Kind**`, a seção `## Cases` e, quando preciso, as seções `## Names`, `## Delivery` e `## Scope`. A pessoa aprova tudo de uma vez, e dali em diante os passos trabalham com aquele texto.
 
-Escreva em conversa com o TLC, passe este arquivo a ele e confira até sair `válido`:
+O `ovenbird ticket` [escreve um a partir de uma issue](../README.md#ir-da-issue-à-entrega). Para escrever à mão, em conversa com o TLC, passe este arquivo a ele e confira até sair `válido`:
 
 ```bash
 ovenbird check projeto.json ticket.md
@@ -60,6 +60,11 @@ No tema escuro o botão fica da cor do fundo. Texto livre: aqui cabe tudo o que 
 - changes: Quem usa o tema escuro passa a ver o botão, em azul. No tema claro nada muda.
 - check: ligue o tema escuro e abra a tela inicial: o botão aparece em azul.
   Volte ao tema claro: ele continua como era.
+
+## Scope
+
+- files: src/color.ts, tests/color.test.ts
+- risk: none
 ````
 
 ## As partes
@@ -111,6 +116,15 @@ O que as regras mandam rodar antes do PR, como um lint, não vai no ticket: vai 
 
 A seção vai para o PR como você a escreveu: um `@nome` avisa a pessoa, e um `Closes #12` fecha a issue. Por isso um caminho da sua máquina é recusado, e um comentário aberto com `<!--` e não fechado também, porque ele esconderia o resto do texto.
 
+**`## Scope`** só é conferida num fluxo que oferece o [caminho curto](../README.md#escolher-o-caminho). Sem ela, a execução vai pelo completo.
+
+| Campo | Valor |
+| --- | --- |
+| `files` | os arquivos que a mudança deve tocar, separados por vírgula, com o caminho a partir da raiz do repositório, inclusive os que ainda não existem e os de teste |
+| `risk` | `none`, ou uma lista de `login`, `permission`, `money`, `data` e `dependency` |
+
+Os arquivos não são um limite: se a mudança toca outro, ela segue pelo caminho completo. Na dúvida sobre o risco, declare: ele só escolhe o caminho.
+
 ## O que não é lido
 
-O resto do arquivo é texto livre e chega aos passos como está. A linha `**Approved**` do TLC não aprova nada aqui: quem aprova é `ovenbird answer <execução> approved`. O `spec.md` do `tlc-spec-driven`, com critérios em `## User Stories`, não é aceito.
+O resto do arquivo é texto livre e chega aos passos como está. A aprovação mostra `## Problem` inteiro e diz o nome das outras seções, que estão só no arquivo. A linha `**Approved**` do TLC não aprova nada aqui: quem aprova é `ovenbird answer <execução> approved`. O `spec.md` do `tlc-spec-driven`, com critérios em `## User Stories`, não é aceito.
