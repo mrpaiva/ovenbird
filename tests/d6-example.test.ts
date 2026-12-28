@@ -48,12 +48,13 @@ test('D22, R26: o exemplo vai de run a delivered, e a branch faz passar o caso q
   assert.ok(world.lines(id).includes('para você completar em pr.md: 1 caixa'));
 });
 
-test('D22: o fluxo do exemplo é o da Prova, com as diferenças que a spec diz', () => {
+test('D22, C7: o fluxo do exemplo é o da Prova, com as diferenças que a spec diz, e com o caminho curto', () => {
   const read = (...parts: string[]): any => JSON.parse(fs.readFileSync(path.join(EXAMPLES, ...parts), 'utf8'));
   const { flow: _, steps: before, ...rest } = read('prova', 'flow', 'flow.json');
   const plan = fs.readFileSync(path.join(EXAMPLES, '../.specs/features/entrega/plan.md'), 'utf8');
   const changes = JSON.parse(/```json\n([^]*?)```/.exec(plan)![1]!) as Record<string, object>;
   const steps = { ...before, ...Object.fromEntries(Object.entries(changes).map(([name, step]) => [name, { ...before[name], ...step }])) };
+  steps.approve.next = { ...steps.approve.next, approved_short: 'write_proof' };
   assert.deepEqual(read('entrega', 'flow', 'flow.json'), { ...rest, flow: 'com-entrega', steps });
 });
 

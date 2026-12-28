@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { currentCommit, findCase } from './cases.ts';
+import { findProject, setup } from './configured.ts';
 import { currentCopy, endRun } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
@@ -23,9 +24,10 @@ import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
+  ovenbird setup <repositório>
   ovenbird check <fluxo.json>
-  ovenbird check <projeto.json> <ticket.md>
-  ovenbird run <projeto.json> <ticket.md>
+  ovenbird check <projeto> <ticket.md>
+  ovenbird run <projeto> <ticket.md>
   ovenbird status [execução] [--json]
   ovenbird answer <execução> <resposta> [texto]
   ovenbird resume <execução>
@@ -37,11 +39,19 @@ const USAGE = `uso:
   ovenbird review <execução> sem-caso <item> <motivo>
   ovenbird review <execução> engano <número> <motivo>
   ovenbird publish <execução> [<dono/repositório>] [--into <branch>]
-  ovenbird stats [projeto] [--json]`;
+  ovenbird stats [projeto] [--json]
+
+<projeto> é o nome que o setup deu, ou o caminho de um projeto.json`;
 
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   switch (command) {
+    case 'setup': {
+      const { lines, warnings } = setup(exactly(rest, 1)[0]!);
+      for (const line of lines) console.log(line);
+      warn({ warnings });
+      return;
+    }
     case 'check':
       if (rest.length !== 2) return check(exactly(rest, 1)[0]!);
       return checkRequest(rest[0]!, rest[1]!);
@@ -91,14 +101,14 @@ function check(flowPath: string): void {
 }
 
 async function checkRequest(projectPath: string, ticketPath: string): Promise<void> {
-  const request = await loadRequest(projectPath, ticketPath);
+  const request = await loadRequest(findProject(projectPath), ticketPath);
   warn(request);
   for (const line of request.habits ?? []) console.log(line);
   console.log('válido');
 }
 
 async function run(projectPath: string, ticketPath: string): Promise<void> {
-  const request = await loadRequest(projectPath, ticketPath);
+  const request = await loadRequest(findProject(projectPath), ticketPath);
   warn(request);
   const draft = draftRun();
   let started: RunDir;

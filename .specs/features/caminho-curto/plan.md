@@ -1,7 +1,7 @@
 # Caminho curto para ticket pequeno
 
 **Approved**: 2026-12-28 - user: "Construir com as quatro", em resposta a "Devo construir com as quatro sugestões?"
-**Settled mid-build:** S2 - o módulo se chama `short-path`, para não se confundir com o `path` do Node; cada motivo de risco traz a palavra que o mostrou
+**Settled mid-build:** S2 - o módulo se chama `short-path`, para não se confundir com o `path` do Node; cada motivo de risco traz a palavra que o mostrou. S3 - `setup` só decide, e quem lê, grava e acha a configuração pelo nome é `configured`; o fluxo e os modelos vêm de `examples/entrega`, que ganhou `approved_short`
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 2, high: 6, todos aceitos - críticos: dinheiro e permissão chegavam ao fim pelo curto, porque a marca `Leia com atenção` não os conhece (agora há uma lista própria, que também lê o texto do ticket, e um risco achado tarde refaz a prova: critérios 5, 6 e 11); e `ticket` podia gravar por cima de um rascunho ou ticket editado (18). Altos: a resposta a uma dúvida chegava sem a pergunta (21); a aprovação não mostrava o texto livre, que agora sai de um modelo que leu a issue (19); a revisão leve não procurava o que quebrou (9); o `setup` não avisava do prazo nem da caixa (14); o pedido mínimo e o `status` liam só o modelo do completo (8); uma queda contava como trabalho (2)
@@ -38,7 +38,7 @@ Quando isto ficar pronto, quem tem uma issue roda um comando e recebe um ticket 
 
 Reaproveita `runClaude`, as caixas de `sandbox`, a conferência do ticket de `intake` e o fluxo de exemplo, sem dependência nova. O que decide um resultado (se o ticket é pequeno, se a mudança saiu do previsto, o tempo de cada etapa, o que o `setup` deduz) fica em funções puras.
 
-1. `ovenbird setup <repositório>` -> `setup` (new) - lê o repositório e grava a configuração (door 1)
+1. `ovenbird setup <repositório>` -> `configured` (new) - lê o repositório, e grava a configuração que `setup` (new) deduz (door 1)
 2. `ovenbird ticket <projeto> <issue>` -> `drafting` (new) - lê a issue, chama quem escreve, confere com `intake` (exists), chama quem lê com desconfiança, e grava o ticket e o tempo gasto
 3. `ovenbird run` ou `check` -> `intake` (exists) - lê `## Scope` por `ticket` (exists, door 2); `short-path` (new) sugere o caminho
 4. aprovação -> `state` (exists) - `approved` segue no completo, `approved_short`, no curto (door 3)
