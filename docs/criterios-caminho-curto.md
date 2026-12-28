@@ -1,6 +1,6 @@
 # Os 22 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.102 testes: os 1.021 que já estavam na `main` e 81 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.107 testes: os 1.026 que já estavam na `main` e 81 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
 Nenhum modelo foi chamado, nada foi gasto e nada foi escrito no GitHub: o Claude e o `gh` dos testes são de mentira. **A meta de 20 minutos ainda não foi medida.**
 
