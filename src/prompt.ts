@@ -1,5 +1,6 @@
 import type { Worker } from './claude.ts';
-import { isApproving } from './flow.ts';
+import { oneLine, shellWord } from './errors.ts';
+import { isApproving, type ProjectCheck } from './flow.ts';
 import { type Language, LANGUAGE_NAMES, MAX_RULES } from './habits.ts';
 import type { Instructions } from './roles.ts';
 import type { PlanRule } from './rules.ts';
@@ -20,6 +21,8 @@ export type Briefing = {
   protects?: string[];
   /** Os arquivos de regra do commit de partida. */
   rules: string[];
+  /** Os testes do projeto que rodam na caixa. Vazia se não há nenhum. */
+  checks: ProjectCheck[];
   /** Num fluxo que abre um PR: a língua do que vai para ele. */
   language?: Language;
   /** Para o planejador: o título, a branch, o commit e o PR, como vão sair. */
@@ -53,18 +56,25 @@ export function writeContinue({ goOn, refused }: Instructions, rejected: string 
 }
 
 /**
+ * O que a caixa dos comandos não permite. Os seis papéis o recebem daqui, também numa execução que guardou instruções antigas.
+ */
+export const BOX_LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp de um comando para o outro.';
+
+/**
  * O texto entregue a um papel. Tudo o que ele precisa saber está aqui ou na pasta de trabalho. A instrução vem
  * primeiro, e o que outra pessoa ou outro programa escreveu vem marcado como dado.
  */
 export function writePrompt(instructions: Instructions, briefing: Briefing): string {
-  const { worker, lost, rejected, ticket, rules, planRules = [], ruleDiff, language, delivery = '', found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '', programs = '' } = briefing;
+  const { worker, lost, rejected, ticket, rules, checks, planRules = [], ruleDiff, language, delivery = '', found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '', programs = '' } = briefing;
   return [
     instructions.role,
+    BOX_LIMITS,
     instructions.everyone,
     lost && instructions.lost,
     lost && rejected !== undefined && `${instructions.refused}\n\n${asData(rejected)}`,
     section('Arquivos protegidos', protects.map((pattern) => `- \`${pattern}\``).join('\n')),
     section('Regras do repositório', describeRules(rules)),
+    section('Testes do projeto que rodam na caixa', describeChecks(checks)),
     ruleDiff !== undefined && section('Regras que a mudança altera', `A mudança altera estas regras. Vale o texto de antes, que está nas linhas com -${ruleDiff.cut ? '. A diferença é grande demais, e aqui vão só os nomes' : ''}\n\n${asData(ruleDiff.text)}`),
     data('Regras do plano', describePlanRules(planRules)),
     data('Ticket aprovado', ticket),
@@ -91,6 +101,12 @@ function describeRules(files: readonly string[]): string {
   if (files.length === 0) return 'nenhum arquivo de regras; siga o costume do código em volta';
   const left = files.length - MAX_RULES;
   return `${asData(files.slice(0, MAX_RULES).map((file) => `- ${file}`).join('\n'))}${left <= 0 ? '' : `\n\nHá mais ${left}, com os mesmos nomes ou nas mesmas pastas.`}`;
+}
+
+/** Os `checks` do projeto, com o comando como se escreve num terminal. Sem nenhum, a seção diz isso, sem cerca. */
+function describeChecks(checks: readonly ProjectCheck[]): string {
+  if (checks.length === 0) return 'nenhum configurado';
+  return asData(checks.map(({ name, command }) => `- ${oneLine(name)}: ${command.map(shellWord).join(' ')}`).join('\n'));
 }
 
 /** O resultado de um passo e o que a pessoa respondeu desde então, cada um na sua cerca: um não pode se passar pelo outro. */

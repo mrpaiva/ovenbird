@@ -120,7 +120,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const resume = session !== undefined && hasSession(run.sessions, session);
   const id = resume ? session : randomUUID();
   const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
-    lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers,
+    lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
     ...(rejected === undefined ? {} : { rejected }),
     ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree) })),
   });
