@@ -185,6 +185,14 @@ Sem prova no fluxo, quem confere o código é um script seu, como no exemplo aci
 
 Com `junit`, o comando grava o relatório em `/out/junit.xml`, e a comparação é teste a teste: o que já falhava não atrapalha, e o que sumiu ou foi pulado aparece. Sem ele, só o código de saída é comparado. Eles rodam no código antigo antes do primeiro modelo, para um erro de configuração aparecer sem gastar.
 
+Um item que já falha inteiro ali quase não mostra se algo piorou. Então a execução para uma vez, logo depois da aprovação e antes do primeiro modelo:
+
+```
+estado: failed (checks_failing)
+detalhe: testes: já sai com 1 no código antigo, e não vai mostrar se algo piorou: bwrap: No permissions to create a new namespace
+  a caixa não tem rede nem deixa abrir outra caixa. Se o comando não serve: ovenbird cancel p20xza, corrija checks e rode outra vez. Se a falha é esperada, ou é o que este ticket conserta: ovenbird resume p20xza
+```
+
 - **Vitest:** com `node_modules` em `readonly`, ele precisa de `--configLoader runner`: `["npx", "vitest", "run", "--configLoader", "runner", "--reporter=junit", "--outputFile=/out/junit.xml"]`.
 
 **A evidência** fica em `evidence/`, na pasta da execução: o que cada programa imprimiu e respondeu, para cada vez que rodou.
@@ -260,7 +268,7 @@ Uma vez por projeto:
 ovenbird setup ~/projetos/loja
 ```
 
-Ele lê o repositório, sem rodar nada dele, e grava `~/.config/ovenbird/loja/`, com o fluxo, os modelos e o `project.json`. Confira o que ele disse, principalmente `checks`: cada item precisa terminar em 10 minutos, sem rede e sem abrir outra caixa. Só o Node é reconhecido: nos outros, `checks` sai vazio e você o completa. Para refazer, mude o nome da pasta: ela também guarda os tickets.
+Ele lê o repositório, sem rodar nada dele, e grava `~/.config/ovenbird/loja/`, com o fluxo, os modelos e o `project.json`. Confira o que ele disse, principalmente `checks`: cada item precisa terminar em 10 minutos, sem rede e sem abrir outra caixa. O `setup` não tem como saber se eles funcionam ali: a primeira execução os roda [antes de gastar](#provar-a-mudança), e para se já falham. Só o Node é reconhecido: nos outros, `checks` sai vazio e você o completa. Para refazer, mude o nome da pasta: ela também guarda os tickets.
 
 Depois, para cada issue:
 
@@ -292,9 +300,9 @@ Num fluxo com `approved_short` na aprovação, o Ovenbird sugere um caminho e di
 
 Os passos são os mesmos nos dois: a aprovação, a prova no código antigo e no novo, os testes do projeto e as regras do repositório.
 
-O curto é sugerido com até 3 arquivos previstos, fora os de teste, até 5 casos e nenhum risco. O tamanho só aconselha. O risco proíbe: login, permissão, dinheiro, dados ou dependência, no que o ticket declara em [`## Scope`](docs/ticket.md#as-partes), no texto dele ou nos arquivos previstos. As palavras são poucas e tomadas ao pé da letra, então há alarme falso, que só leva ao caminho completo, e há risco sem nenhuma delas. Se você sabe que há um, escreva em `risk`.
+O curto é sugerido com até 3 arquivos previstos, fora os de teste e os de documentação, até 5 casos e nenhum risco. O tamanho só aconselha. O risco proíbe: login, permissão, dinheiro, dados ou dependência, no que o ticket declara em [`## Scope`](docs/ticket.md#as-partes), no texto dele ou nos arquivos previstos. As palavras são poucas e tomadas ao pé da letra, então há alarme falso, que só leva ao caminho completo, e há risco sem nenhuma delas. Se você sabe que há um, escreva em `risk`.
 
-Se a mudança pronta toca um arquivo de fora da lista, ou passa de 200 linhas, a execução segue pelo completo. Se ela mostra um risco que o ticket não mostrava, a prova também é refeita. O `status` diz quando e por quê.
+Se a mudança pronta toca um arquivo de fora da lista, ou passa de 200 linhas, a execução segue pelo completo. Testes e documentação não contam, menos uma spec em `.specs` que o ticket não previa. Documentação é o README, o CHANGELOG e os textos de `docs`, `doc` e `.specs`; um `.md` de outro lugar conta, porque pode ser a instrução de um agente. Se ela mostra um risco que o ticket não mostrava, a prova também é refeita. O `status` diz quando e por quê.
 
 ## Usar num projeto seu
 

@@ -1,15 +1,15 @@
-# Os 22 critérios do Caminho curto
+# Os 23 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.107 testes: os 1.026 que já estavam na `main` e 81 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.120 testes: os 1.026 que já estavam na `main` e 94 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
-Nenhum modelo foi chamado, nada foi gasto e nada foi escrito no GitHub: o Claude e o `gh` dos testes são de mentira. **A meta de 20 minutos ainda não foi medida.**
+Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: o Claude e o `gh` dos testes são de mentira. O que rodou com o Claude de verdade está em [O primeiro ticket real](#o-primeiro-ticket-real). **A meta de 20 minutos ainda não foi medida.**
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 1 | o `status` mostra o tempo de cada etapa e o total | passou | `c1-times.test.ts`, como "uma linha por passo, na ordem em que começaram, com as visitas somadas, os testes do projeto e o total" |
 | 2 | a espera pela pessoa e o tempo parado depois de uma queda não contam | passou | `c1-times.test.ts`, como "um condutor morto deixa o tempo parado, e resume e cancel guardam quando ele parou" |
 | 3 | o mesmo em `--json`, em segundos | passou | `c1-times.test.ts`, "--json traz o mesmo em times, em segundos, e o status diz o mesmo em linhas" |
-| 4 | o curto é sugerido até 3 arquivos, 5 casos e nenhum risco | passou | `c2-suggest.test.ts`, `c3-short.test.ts`, como "um a mais leva ao completo, e a pessoa ainda pode escolher o curto; os testes não contam" |
+| 4 | o curto é sugerido até 3 arquivos, fora testes e documentação, 5 casos e nenhum risco | passou | `c2-suggest.test.ts`, `c3-short.test.ts`, como "um a mais leva ao completo, e a pessoa ainda pode escolher o curto; os testes não contam" |
 | 5 | um risco, ou a falta de `## Scope`, proíbe o curto e diz por quê | passou | `c2-suggest.test.ts`, como "dinheiro, permissão, login e dados no caminho de um arquivo travam o curto, mesmo com risk: none" |
 | 6 | `approved_short` é recusado nesse caso, sem gravar nada | passou | `c3-short.test.ts`, "num ticket com risco o curto não é opção, e approved_short é recusado sem gravar nada" |
 | 7 | um fluxo sem `approved_short` funciona como antes | passou | `c3-short.test.ts`, "um fluxo sem approved_short não fala de caminho, e ## Scope nele é texto livre", e os testes que já existiam |
@@ -28,6 +28,7 @@ Nenhum modelo foi chamado, nada foi gasto e nada foi escrito no GitHub: o Claude
 | 20 | a segunda leitura traz até 3 consertos errados, uma vez | passou | `c5-ticket.test.ts`, como "se a segunda leitura não termina, o ticket que valia é gravado com o aviso" |
 | 21 | uma dúvida para e guarda a conversa | passou | `c5-ticket.test.ts`, como "uma dúvida para sem ticket, com o comando da resposta, e a chamada seguinte leva todas as perguntas e respostas" |
 | 22 | o preparo é a primeira linha do tempo | passou | `c5-ticket.test.ts`, "o status mostra o preparo como a primeira linha, com todas as chamadas somadas" |
+| 23 | um item de `checks` que já falha inteiro para a execução uma vez, antes do primeiro modelo | passou | `c6-failing.test.ts`, como "itens que falham inteiros param a execução antes de qualquer modelo, uma linha para cada um, com o que fazer" |
 
 ## O que nunca pode acontecer
 
@@ -37,11 +38,27 @@ Cada linha de `Must never` da spec, na ordem dela, e a sabotagem que tira a prot
 | --- | --- |
 | Login, permissão, dinheiro, dados ou dependência nova pelo caminho curto | `curto-1a`, `curto-1b`, `curto-1c`, `curto-1d` |
 | O curto pular a aprovação, o caso que falha no código antigo, os testes do projeto ou as regras do repositório | `curto-2a`, `curto-2b` |
-| Uma mudança maior do que a prevista sair com a revisão leve | `curto-3` |
+| Uma mudança maior do que a prevista sair com a revisão leve | `curto-3`, `curto-3b` |
 | Um texto da issue mandar no Ovenbird | `curto-4a`, `curto-4b`, `curto-4c`, `curto-4d` |
 | Gastar sem a pessoa pedir, ou além do que ela viu | `curto-5a`, `curto-5b` |
 | Apagar um ticket ou uma configuração que a pessoa editou | `curto-6a`, `curto-6b`, `curto-6c` |
+| Começar a gastar numa versão do ticket em que um item de `checks` falha inteiro no código de partida, sem ter parado uma vez para a pessoa ver | `curto-8a`, `curto-8b` |
 | O `setup` rodar algo porque o repositório mandou | `curto-7` |
+
+## O primeiro ticket real
+
+Em 2026-12-28, antes do critério 23 e da regra de documentação, no computador do dono do projeto, com o próprio Ovenbird e a issue 23:
+
+| | Resultado |
+| --- | --- |
+| `setup` | 0,2 s, sem gastar |
+| `ticket` | US$ 1,01 em 1 min 57 s, sem dúvida para a pessoa |
+| Caminho sugerido | completo: 5 arquivos previstos, 3 deles de documentação, e 8 casos |
+| Segunda leitura | achou um conserto errado que passaria, e o ticket ganhou um caso que o pega |
+
+Quem leu o ticket depois achou outros dois consertos errados que ainda passariam, e que ele não diz como montar uma entrega pronta dentro da caixa. O ticket não foi aprovado, e nenhuma execução começou.
+
+O `setup` gravou `npm test`, que abre outra caixa e falha dentro da caixa da prova, e nada avisava antes do gasto. Daí veio o critério 23. Os 3 arquivos de documentação levaram à regra nova dos critérios 4 e 10.
 
 ## O que as palavras de risco marcam
 
@@ -64,17 +81,20 @@ O maior alarme falso é `admin`: um projeto com uma pasta `admin/` vai quase sem
 Nenhum foi apagado nem afrouxado.
 
 - `a7`: o `status --json` ganhou `times`, também numa execução sem agente.
+- `P22` (dois), `P23` e `D13`: num projeto com um item de `checks` que já falha inteiro, a execução agora para uma vez, e o teste responde `resume`. O que eles conferem depois é o mesmo. A mudança é da spec da Prova, critério 23 e decisão Q3.
 - `d6`: o fluxo do exemplo é o da Prova com as diferenças de antes, mais `approved_short`.
 - `deadlines`: a lista de exceções ganhou `c1-times.test.ts`, que lê a hora dos eventos, e não mede um prazo.
 
 ## O que não deu para testar
 
-- **O Claude de verdade.** Se o ticket que sai de uma issue serve, se a segunda leitura acha o que uma pessoa acharia, e se a revisão curta se limita ao que mudou, nenhum teste daqui mostra.
-- **O tempo e o gasto.** Os 20 minutos, o teto de US$ 1,50 e os modelos de `short` e de `ticket` são palpites. O `status` agora mede.
-- **O `setup` num projeto de verdade.** Os comandos que ele escreve foram conferidos como texto. O do Vitest é o que o README já recomendava, e não rodou aqui.
+- **Uma execução pelo caminho curto com o Claude de verdade.** Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta da prova e do plano, nenhum teste daqui mostra.
+- **O tempo e o gasto de uma execução.** Os 20 minutos e os modelos de `short` são palpites. O teto de US$ 1,50 do `ticket` só foi visto numa issue. O `status` agora mede.
+- **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que o README já recomendava, e não rodou aqui.
 
 ## O que se sabe que falta
 
+- Com `junit`, um item em que só parte dos testes falha por causa da caixa não para a execução. O que já falhava só aparece depois da prova do código novo.
+- Uma instrução para agente guardada em `docs/` passa por documentação.
 - Uma regra de dinheiro ou de acesso num arquivo sem nenhuma das palavras, e que ninguém declarou em `risk`, passa pelo curto.
 - `node_modules` de pastas de dentro, num repositório com vários pacotes, não entram em `readonly`.
 - Os tipos e o lint só entram se têm um script com um nome conhecido.
