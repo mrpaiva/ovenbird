@@ -96,8 +96,11 @@ export function destinations(shipment: Shipment, into: string | undefined): stri
   return remotes.flatMap(({ slug }) => [`para abrir o PR em ${slug}: ovenbird publish ${run.id} ${slug}${target}`, ...(isPublic(slug, repository) ? ['aviso: o repositório é público'] : [])]);
 }
 
-/** Envia só a branch, só para um repositório, e abre o PR. Repetido, continua de onde parou. Quem chama tem a trava. */
-export function publish(shipment: Shipment, wanted: string, into: string | undefined, say: (line: string) => void): Published {
+/**
+ * Envia só a branch, só para um repositório, e abre o PR. Repetido, continua de onde parou. Quem chama tem a trava.
+ * `opened` diz que o PR nasceu nesta chamada; um que já existia pode estar fechado.
+ */
+export function publish(shipment: Shipment, wanted: string, into: string | undefined, say: (line: string) => void): { event: Published; opened: boolean } {
   const { run, project: { repository }, delivery } = shipment;
   const remotes = listRemotes(repository);
   const remote = remotes.find(({ slug }) => slug.toLowerCase() === wanted.toLowerCase());
@@ -112,7 +115,7 @@ export function publish(shipment: Shipment, wanted: string, into: string | undef
 
   // Antes de tudo: com o PR aberto, o que aconteceu depois com a branch daqui não importa.
   const open = findPull(gh, slug, delivery.branch);
-  if (open !== undefined) return { type: 'published', repository: slug, into: open.into, url: open.url };
+  if (open !== undefined) return { event: { type: 'published', repository: slug, into: open.into, url: open.url }, opened: false };
   checkIntact(shipment);
   const target = into ?? targetOf(repository, delivery);
   if (target === undefined) throw new Refused(`a execução não partiu de uma branch; diga para onde vai o PR com --into <branch>`);
@@ -135,7 +138,7 @@ export function publish(shipment: Shipment, wanted: string, into: string | undef
   if (address === undefined) {
     throw new Refused(`a branch foi enviada a ${slug}, mas o PR não abriu: ${oneLine(made.err) || `o gh saiu com ${made.status}`}`, `para tentar de novo: ovenbird publish ${run.id} ${slug}${into === undefined ? '' : ` --into ${shellWord(into)}`}`);
   }
-  return { type: 'published', repository: slug, into: target, url: address };
+  return { event: { type: 'published', repository: slug, into: target, url: address }, opened: made.status === 0 };
 }
 
 /** O PR mais novo desta branch naquele repositório, aberto ou fechado. O de uma cópia de outra pessoa, com o mesmo nome, não conta. */
