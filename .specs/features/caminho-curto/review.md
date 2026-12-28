@@ -1,5 +1,5 @@
 verified_sha: 4f4cfeec29e0b0185289f5fd200e3adfb97363a9
-fix_pass_sha: ab39f16b9947730d79058aab77175885e030b2b9
+fix_pass_sha: 5d8c0f0d0c083e89f0cec95a31e991b4889d4801
 
 # Revisão da fatia Caminho curto
 
@@ -346,3 +346,15 @@ Outro leitor, que também não escreveu o código. **Veredito:** nenhum defeito 
 O que se sustentou nas sondas dele: nenhum pedido mínimo e nenhum agente antes da parada; depois do `resume`, a execução continua no curto; uma queda ou um `cancel` no meio dos itens; o aviso novo não leva a pasta pessoal à entrega; um arquivo de regra em `docs/` vence; e sete alterações feitas à mão no código foram pegas pelos testes novos.
 
 Não conferiu: a suíte inteira, o `npm run sabotage`, o Claude de verdade, uma notificação na tela e o texto em inglês do aviso novo, que só leu.
+
+## Conferência das correções dos dois ajustes, b2d00e1..5d8c0f0
+
+Mais um leitor, que não escreveu o código. **Veredito:** os achados 1, 2, 4 e 5 estão corrigidos, com sonda nos de código, e o 3 ficou de propósito. Nenhum problema novo alto ou médio, e nada pendente que impeça seguir. Três notas baixas:
+
+1. Numa execução de antes desta mudança que para agora em `checks_failing`, o `status` soma o tempo dos itens no passo do testador, e não em "testes do projeto, antes de começar". Numa execução nova, a linha é a certa. Fica assim.
+2. O exemplo do critério 23 em que a evidência apagada não para a execução vale depois do primeiro agente. Antes dele, a execução para, como diz o começo do critério.
+3. O teste "P22: a ferramenta continua saindo com erro, mas nenhum teste falha mais" falhava em b2d00e1, porque a execução passou a parar e ele não respondia `resume`. Quem o achou foi a suíte, e não a revisão. Está corrigido, com as mesmas conferências de antes.
+
+O que se sustentou nas sondas dele: um script antes do agente, a base que anda na entrega, um risco tardio com a evidência apagada, o modelo fora do ar duas vezes e uma queda no meio dos itens. O primeiro caso não tem teste, só a sonda. Os testes mudados em `p10-review` e `c1-times` não foram afrouxados.
+
+Não conferiu: a suíte inteira, o `npm run sabotage`, o Claude de verdade e a causa da falha que `c1-times` teve uma vez, com a máquina cheia, que ele não reproduziu.
