@@ -80,7 +80,7 @@ Hoje uma pessoa acompanha cada sessão de agente e decide sozinha se o resultado
 
 - o ai-memory pessoal de quem usa a fábrica
 - a `main` do projeto de referência
-- o jeito de escrever tickets com o TLC
+- o jeito de escrever tickets com o TLC, que continua valendo ao lado do `ovenbird ticket`
 
 ## Como funciona
 
@@ -274,6 +274,8 @@ São as decisões difíceis de desfazer. As fatias as citam pelo código.
 
 **Consequência.** O trecho que mais gasta tokens roda no modelo barato. A prova e a revisão ficam com o forte, porque prova fraca é o erro mais caro daqui. O plano diz como fazer e não muda o esperado, então não cria outra parada humana.
 
+**No caminho curto,** de um ticket pequeno e sem risco que a pessoa escolheu, a prova e o plano saem de um modelo do meio, e a revisão continua com o forte, olhando só o que a mudança tocou. A prova fraca é barrada por outros dois: ela precisa falhar no código antigo, e o revisor a confere. A [spec](../.specs/features/caminho-curto/plan.md) diz o que tira uma execução desse caminho.
+
 **Cuidado.** Só planejar no início não basta. Em um estudo, um modelo fraco foi de 18% para 24% com uma consulta inicial, e a 41% com consultas em momentos definidos; o forte sozinho fez 62%. Em outro, o par empatou com o forte sozinho (62% e 60%), e a economia depende de o executor custar menos de cerca de 39% do forte. Plano errado foi pior que nenhum.
 
 **Alternativa.** Um modelo forte em tudo. Vence se o par custar mais por entrega aceita no banco de prova.
@@ -298,6 +300,7 @@ O que precisa de alguém para avançar.
 | [Avaliação](#avaliação) | a pessoa diz se aceitaria a entrega, e um comando mostra as medidas do projeto | clara |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara |
 | [Entrega](#entrega) | uma branch com o que foi provado, um texto que diz o que mudou, e o PR quando a pessoa pede | clara |
+| [Caminho curto](../.specs/features/caminho-curto/plan.md) | da issue ao ticket num comando, e modelos mais rápidos para o que é pequeno e sem risco | construída; falta medir com o Claude de verdade |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |

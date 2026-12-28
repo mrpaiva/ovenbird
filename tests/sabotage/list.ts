@@ -16,7 +16,7 @@ export type Sabotage = {
 /**
  * As alterações descritas no `review.md` da Fluxo e no da Ticket. Uma correção é sabotada desfazendo o que ela fez.
  * As da Prova têm o número da linha de `Must never` da spec, na ordem: `prova-3` tira a proteção da terceira. As que têm `r` desfazem uma correção da revisão dela.
- * As da Entrega e as da Regras seguem a mesma ordem, cada uma na spec dela.
+ * As da Entrega, as da Regras e as do Caminho curto (`curto-`) seguem a mesma ordem, cada uma na spec dela.
  * Duas ficaram de fora, porque nenhum teste cai com elas:
  * - o defeito 3 da Fluxo, a cópia lenta: mesmo com a correção desfeita, os 3 mil arquivos do teste cabem em meio segundo;
  * - o `-I` do `git grep`: a revisão da Ticket já diz que tirá-lo não muda o resultado do teste.
@@ -636,5 +636,101 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'só o arquivo de regras de um programa de agente conta',
     edits: [{ file: 'src/habits.ts', find: '(agents\\.md|claude\\.md|gemini\\.md|', put: '(claude\\.md|' }],
     test: { file: 'tests/r1-habits.test.ts', name: 'R1: a lista tem cada nome, sem diferenciar maiúsculas, na ordem da spec e da raiz para dentro' },
+  },
+  {
+    id: 'curto-1a',
+    breaks: 'um risco só desaconselha o curto, em vez de o proibir',
+    edits: [{ file: 'src/short-path.ts', find: 'if (risky.length > 0) return { path: \'full\', locked: true,', put: 'if (risky.length > 0) return { path: \'full\', locked: false,' }],
+    test: { file: 'tests/c3-short.test.ts', name: 'C5, C6: num ticket com risco o curto não é opção, e approved_short é recusado sem gravar nada' },
+  },
+  {
+    id: 'curto-1b',
+    breaks: 'o risco que só o texto do ticket diz não conta',
+    edits: [{ file: 'src/short-path.ts', find: 'risksIn([title, ...criteria, changes].join(\'\\n\'))', put: 'risksIn(\'\')' }],
+    test: { file: 'tests/c2-suggest.test.ts', name: 'C5: o título, os critérios e changes também são lidos, com a palavra no motivo' },
+  },
+  {
+    id: 'curto-1c',
+    breaks: 'um risco achado na mudança pronta não refaz a prova',
+    edits: [{ file: 'src/state.ts', find: '  if (!risky) return;', put: '  if (risky || !risky) return;' }],
+    test: { file: 'tests/c3-short.test.ts', name: 'C11: um risco que só a mudança mostra refaz a prova com o modelo do completo, e o código é provado de novo' },
+  },
+  {
+    id: 'curto-2a',
+    breaks: 'a revisão curta perde o que a completa procura',
+    edits: [{ file: 'src/roles.ts', find: '`${files[`${role}.md`]!.trim()}${light === undefined ? \'\' : `\\n\\n${light.trim()}`}`', put: 'light === undefined ? files[`${role}.md`]!.trim() : light.trim()' }],
+    test: { file: 'tests/c3-short.test.ts', name: 'C4, C8, C9: check e a aprovação sugerem o curto, e ele usa os modelos dele, os mesmos passos e a revisão curta' },
+  },
+  {
+    id: 'curto-2b',
+    breaks: 'o curto pode levar a outro passo, sem a prova no código antigo',
+    edits: [{ file: 'src/flow.ts', find: 'if (target !== next[APPROVED]) errors.push(', put: 'if (target === undefined) errors.push(' }],
+    test: { file: 'tests/c2-suggest.test.ts', name: 'C7: approved_short só vale num fluxo com prova, e leva ao mesmo passo que approved' },
+  },
+  {
+    id: 'curto-3',
+    breaks: 'um arquivo fora dos previstos segue com a revisão curta',
+    edits: [{ file: 'src/short-path.ts', find: 'filter(({ file }) => !files.includes(file))', put: 'filter(() => false)' }],
+    test: { file: 'tests/c3-short.test.ts', name: 'C10: um arquivo fora dos previstos passa ao completo depois da prova, com a revisão completa e a mesma prova' },
+  },
+  {
+    id: 'curto-4a',
+    breaks: 'a issue vai a quem escreve como se fosse instrução',
+    edits: [{ file: 'src/draft.ts', find: '`# ${title}\\n\\n${asData(text)}`', put: '`# ${title}\\n\\n${text}`' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C19: quem escreve e quem lê só têm ferramentas de leitura, e a issue vai marcada como dado' },
+  },
+  {
+    id: 'curto-4b',
+    breaks: 'uma seção livre num ticket gerado passa sem ninguém ver',
+    edits: [{ file: 'src/intake.ts', find: 'if (generated) errors.push(...others.map(', put: 'if (generated && text === \'\') errors.push(...others.map(' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C19: um campo do ticket gerado não consegue abrir outra seção, e uma em ## Problem é recusada' },
+  },
+  {
+    id: 'curto-4c',
+    breaks: 'quem escreve o ticket pode mudar arquivos',
+    edits: [{ file: 'src/claude.ts', find: '  writer: READ_TOOLS,', put: '  writer: [...READ_TOOLS, \'Edit\'],' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C19: quem escreve e quem lê só têm ferramentas de leitura, e a issue vai marcada como dado' },
+  },
+  {
+    id: 'curto-4d',
+    breaks: 'a aprovação não diz que seções estão só no arquivo',
+    edits: [{ file: 'src/report.ts', find: '  if (ticket.other_sections !== undefined) console.log(', put: '  if (ticket.other_sections !== undefined && ticket.version === 0) console.log(' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C19: a aprovação mostra o problema, os arquivos previstos e o risco, e diz que seções estão só no arquivo' },
+  },
+  {
+    id: 'curto-5a',
+    breaks: 'cada chamada pode gastar o teto inteiro',
+    edits: [{ file: 'src/drafting.ts', find: 'limits.usd - this.spent.usd', put: 'limits.usd' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C17: cada chamada recebe só o que resta do teto' },
+  },
+  {
+    id: 'curto-5b',
+    breaks: 'o teto não aparece antes do gasto',
+    edits: [{ file: 'src/drafting.ts', find: '  say(`teto: ', put: '  if (text === \'\') say(`teto: ' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C16, C17, C18: a issue vira um ticket conferido, com o teto antes, o caminho sugerido e o comando que começa' },
+  },
+  {
+    id: 'curto-6a',
+    breaks: 'um ticket que nasceu no meio é apagado',
+    edits: [{ file: 'src/drafting.ts', find: '{ flag: \'wx\' }', put: '{ flag: \'w\' }' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C18: um arquivo que nasce no meio não é tocado, e o ticket vai para 25-2.md, com o preparo dele' },
+  },
+  {
+    id: 'curto-6b',
+    breaks: 'um rascunho que a pessoa editou não impede gastar de novo',
+    edits: [{ file: 'src/drafting.ts', find: 'if (fs.existsSync(files.draft)) throw', put: 'if (fs.existsSync(files.draft) && text === \'\') throw' }],
+    test: { file: 'tests/c5-ticket.test.ts', name: 'C18: com ticket ou rascunho da issue, recusa antes de gastar e não toca nele' },
+  },
+  {
+    id: 'curto-6c',
+    breaks: 'o setup troca uma configuração que já existe',
+    edits: [{ file: 'src/configured.ts', find: '  if (fs.existsSync(place.dir)) throw taken(name, place.dir);', put: '  fs.rmSync(place.dir, { recursive: true, force: true });' }],
+    test: { file: 'tests/c4-setup.test.ts', name: 'C14: setup recusa um nome que já tem configuração, e não toca nela' },
+  },
+  {
+    id: 'curto-7',
+    breaks: 'o setup roda os testes do repositório para ver se funcionam',
+    edits: [{ file: 'src/configured.ts', find: '  const tree = readTree(repository, commit);', put: '  const tree = readTree(repository, commit);\n  process.getBuiltinModule(\'node:child_process\').spawnSync(\'npm\', [\'test\'], { cwd: repository });' }],
+    test: { file: 'tests/c4-setup.test.ts', name: 'C14: setup não roda comando do repositório nem gancho dele' },
   },
 ];
