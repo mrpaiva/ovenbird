@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { Changed } from '../src/delivery.ts';
 import { checkFlow } from '../src/flow.ts';
 import { checkRuntime } from '../src/runtime.ts';
-import { type Asked, isDependency, isTest, judgeChange, risksIn, suggestionLine, suggestPath } from '../src/short-path.ts';
+import { type Asked, isDependency, isDocs, isTest, judgeChange, risksIn, suggestionLine, suggestPath } from '../src/short-path.ts';
 import { readTicket } from '../src/ticket.ts';
 import { shortSteps, SHORT_RUNTIME, small } from './shorts.ts';
 import { approval, approvedFlow } from './tickets.ts';
@@ -21,10 +21,24 @@ test('C4: até 3 arquivos previstos e 5 casos, sem risco, o curto é sugerido, c
 });
 
 test('C4: um a mais leva ao completo, e a pessoa ainda pode escolher o curto; os testes não contam', () => {
-  assert.equal(line(files(4)), 'caminho sugerido: completo, porque são 4 arquivos previstos, e o curto é para até 3');
+  assert.equal(line(files(4)), 'caminho sugerido: completo, porque são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3');
   assert.equal(line(files(3), { cases: 6 }), 'caminho sugerido: completo, porque são 6 casos, e o curto é para até 5');
   assert.equal(suggestPath(asked(files(4)), changed(files(4))).locked, false);
   assert.match(line([...files(3), 'tests/a.test.ts', 'src/b.spec.ts', 'src/__tests__/c.ts']), /curto \(3 arquivos/);
+});
+
+test('C4: o que é documentação, e o que só parece', () => {
+  for (const file of ['README', 'README.md', 'pacotes/a/readme.rst', 'CHANGELOG.adoc', 'docs/uso.md', 'doc/a/b.rst', 'pacotes/a/docs/uso.adoc', '.specs/features/x/plan.md', 'Docs/USO.MD']) assert.equal(isDocs(file), true, file);
+  for (const file of ['README.ts', 'readme-gen.md', 'prompts/revisor.md', 'roles/writer.md', 'NOTAS.md', 'docs/conf.py', 'docs/pagina.mdx', 'docs/CMakeLists.txt', 'src/docs.md', 'docs', 'mydocs/a.md']) assert.equal(isDocs(file), false, file);
+});
+
+test('C4: a documentação não conta, mas um .md de outro lugar, uma regra e um risco contam', () => {
+  const docs = ['README.md', 'docs/uso.md', '.specs/features/x/plan.md', 'CHANGELOG'];
+  assert.equal(line([...files(3), ...docs]), 'caminho sugerido: curto (3 arquivos previstos, 5 casos, nenhum risco)');
+  assert.equal(line([...files(4), 'README.md']), 'caminho sugerido: completo, porque são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3');
+  assert.equal(line([...files(3), 'prompts/revisor.md']), 'caminho sugerido: completo, porque são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3');
+  assert.match(line(['docs/pagamento.md']), /docs\/pagamento\.md fala de dinheiro \(pagamento\); o curto não vale/);
+  assert.match(line(['docs/estilo.md'], {}, { rule: true }), /muda uma regra do repositório; o curto não vale/);
 });
 
 test('C5: sem ## Scope ou com um risco declarado, o curto não vale', () => {
@@ -58,8 +72,13 @@ test('C10: um arquivo fora dos previstos e a linha 201 passam ao completo; um te
   const scope = { files: ['src/a.ts'], risk: [] };
   const judge = (...changes: [string, number][]) => judgeChange(scope, changes.map(([file, lines]) => ({ file, erases: false, lines })));
   assert.deepEqual(judge(['src/a.ts', 200], ['tests/a.test.ts', 900]), { widened: [], risks: [] });
-  assert.deepEqual(judge(['src/a.ts', 201]), { widened: ['são 201 linhas mudadas fora dos testes, e o curto é para até 200'], risks: [] });
+  assert.deepEqual(judge(['src/a.ts', 201]), { widened: ['são 201 linhas mudadas fora dos testes e da documentação, e o curto é para até 200'], risks: [] });
   assert.deepEqual(judge(['src/a.ts', 1], ['src/b.ts', 1]), { widened: ['src/b.ts, fora dos arquivos previstos'], risks: [] });
+  assert.deepEqual(judge(['src/a.ts', 200], ['README.md', 900], ['docs/uso.md', 900]), { widened: [], risks: [] });
+  assert.deepEqual(judge(['src/a.ts', 1], ['prompts/revisor.md', 200]), { widened: ['prompts/revisor.md, fora dos arquivos previstos', 'são 201 linhas mudadas fora dos testes e da documentação, e o curto é para até 200'], risks: [] });
+  // Uma spec fora dos previstos conta mesmo com nome de teste, mas as linhas dela, não.
+  for (const spec of ['.specs/features/x/plan.md', '.specs/features/x/auth.spec.md', '.specs/README.md']) assert.deepEqual(judge(['src/a.ts', 200], [spec, 900]).widened.at(-1), `${spec}, fora dos arquivos previstos`, spec);
+  assert.deepEqual(judgeChange({ files: ['.specs/features/x/plan.md'], risk: [] }, [{ file: '.specs/features/x/plan.md', erases: false, lines: 900 }]), { widened: [], risks: [] });
 });
 
 test('C5: o plural de cada palavra também conta, em português e em inglês', () => {

@@ -3,7 +3,7 @@ import { oneLine } from './errors.ts';
 import { joinSome, pathWords, readAttention, type Changed } from './delivery.ts';
 import { RISK_NAMES, type Scope } from './ticket.ts';
 
-/** O que ainda é um ticket pequeno, e a mudança que cabe nele. Os testes não contam. */
+/** O que ainda é um ticket pequeno, e a mudança que cabe nele. Os testes e a documentação não contam. */
 const MAX_FILES = 3;
 const MAX_CASES = 5;
 const MAX_LINES = 200;
@@ -36,6 +36,18 @@ export function isTest(file: string): boolean {
   const name = parts.pop()!;
   return parts.some((dir) => /^(tests?|__tests__|specs?|e2e)$/i.test(dir) || /\.Tests?$/.test(dir)) || /[._-](test|spec)s?\.[^.]+$/i.test(name) || /^test_.+\.py$/.test(name) || /Tests?\.[a-z]+$/.test(name);
 }
+
+/** O README, o histórico de versões e o que mora na pasta da documentação. Outro texto conta como código: pode ser a instrução de um agente. */
+export function isDocs(file: string): boolean {
+  const dirs = file.split('/');
+  const name = dirs.pop()!;
+  return /^(readme|changelog)(\.(md|rst|adoc))?$/i.test(name) || (/\.(md|rst|adoc)$/i.test(name) && dirs.some((dir) => /^(docs?|\.specs)$/i.test(dir)));
+}
+
+/** O que conta no tamanho de um ticket e de uma mudança. */
+const isCounted = (file: string): boolean => !isTest(file) && !isDocs(file);
+/** Uma spec aprovada não muda sem aviso, nem no curto. */
+const isSpec = (file: string): boolean => file.split('/').slice(0, -1).includes('.specs');
 
 export function isDependency(file: string): boolean {
   const name = file.split('/').at(-1)!.toLowerCase();
@@ -87,9 +99,9 @@ export function suggestPath({ scope, cases, title, criteria, changes }: Asked, f
     ...(spoken.length === 0 ? [] : [`o ticket fala de ${spoken.join(' e de ')}`]),
   ];
   if (risky.length > 0) return { path: 'full', locked: true, reasons: risky };
-  const count = scope.files.filter((file) => !isTest(file)).length;
+  const count = scope.files.filter(isCounted).length;
   const big = [
-    ...(count > MAX_FILES ? [`são ${count} arquivos previstos, e o curto é para até ${MAX_FILES}`] : []),
+    ...(count > MAX_FILES ? [`são ${count} arquivos previstos, fora testes e documentação, e o curto é para até ${MAX_FILES}`] : []),
     ...(cases > MAX_CASES ? [`são ${cases} casos, e o curto é para até ${MAX_CASES}`] : []),
   ];
   if (big.length > 0) return { path: 'full', locked: false, reasons: big };
@@ -108,14 +120,13 @@ export type Widened = { widened: string[]; risks: string[] };
 /** A mudança passou do que o ticket previa? `lines` são as que entraram e saíram de cada arquivo. */
 export function judgeChange({ files }: Scope, changes: readonly (Changed & { lines: number })[]): Widened {
   const risks = fileRisks(changes);
-  const code = changes.filter(({ file }) => !isTest(file));
-  const extra = code.filter(({ file }) => !files.includes(file)).map(({ file }) => oneLine(file));
-  const lines = code.reduce((sum, change) => sum + change.lines, 0);
+  const extra = changes.filter(({ file }) => (isCounted(file) || isSpec(file)) && !files.includes(file)).map(({ file }) => oneLine(file));
+  const lines = changes.filter(({ file }) => isCounted(file)).reduce((sum, change) => sum + change.lines, 0);
   return {
     widened: [
       ...risks,
       ...(extra.length === 0 ? [] : [`${joinSome(extra)}, fora dos arquivos previstos`]),
-      ...(lines > MAX_LINES ? [`são ${lines} linhas mudadas fora dos testes, e o curto é para até ${MAX_LINES}`] : []),
+      ...(lines > MAX_LINES ? [`são ${lines} linhas mudadas fora dos testes e da documentação, e o curto é para até ${MAX_LINES}`] : []),
     ],
     risks,
   };

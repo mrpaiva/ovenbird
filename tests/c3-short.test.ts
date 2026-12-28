@@ -64,7 +64,7 @@ test('C5, C6: num ticket com risco o curto não é opção, e approved_short é 
 
 test('C4: com 4 arquivos previstos o completo é sugerido, e a pessoa ainda escolhe o curto', async (t) => {
   const world = new ShortWorld(t, {}, small(scope('src/total.mjs, src/a.mjs, src/b.mjs, src/c.mjs')));
-  assert.match(world.cli('check', 'project.json', 'ticket.md').out, /caminho sugerido: completo, porque são 4 arquivos previstos, e o curto é para até 3\n/);
+  assert.match(world.cli('check', 'project.json', 'ticket.md').out, /caminho sugerido: completo, porque são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3\n/);
   const { status } = await world.short();
   assertState(status, 'delivered');
   assert.deepEqual(status.path, { now: 'short' });
@@ -101,6 +101,21 @@ test('C10: um arquivo de teste fora dos previstos e 200 linhas ficam no curto; 2
     const { status } = await world.short();
     assertState(status, 'delivered');
     assert.equal(status.path.now, path, `${extra} linhas a mais`);
+  }
+});
+
+test('C4, C10: a documentação não conta no que o ticket prevê nem no que a mudança toca, e uma spec fora dos previstos conta', async (t) => {
+  const mkdir = (dir: string): string => `fs.mkdirSync('${dir}', { recursive: true });`;
+  const planned = small(scope('src/total.mjs, src/a.mjs, src/b.mjs, README.md, docs/uso.md, .specs/features/limite/plan.md'));
+  const long = '# Uso\n'.repeat(300);
+  for (const [extra, now] of [['docs/outro.md', 'short'], ['.specs/features/outra/plan.md', 'full']] as const) {
+    const docs = [['README.md', long], ['docs/uso.md', long], ['.specs/features/limite/plan.md', long], [extra, 'x\n']].map(([file, text]) => write(text!, file)).join(' ');
+    const world = new ShortWorld(t, { script: { implementer: [`${mkdir('docs')} ${mkdir('.specs/features/limite')} ${mkdir('.specs/features/outra')} ${docs} ${done()}`] } }, planned);
+    assert.match(world.cli('check', 'project.json', 'ticket.md').out, /caminho sugerido: curto \(3 arquivos previstos, /);
+    const { id, status } = await world.short();
+    assertState(status, 'delivered');
+    assert.equal(status.path.now, now, extra);
+    if (now === 'full') assert.ok(world.lines(id).includes(`caminho: completo desde prove: ${extra}, fora dos arquivos previstos`), world.lines(id).join('\n'));
   }
 });
 
