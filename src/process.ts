@@ -38,11 +38,19 @@ export function interruptChildren(init: ProcessId): void {
   }
 }
 
-/** Hora em que este programa foi chamado, mesmo que a máquina ocupada o tenha feito demorar a começar. */
+// O nascimento do processo vem cortado para baixo em até 10 ms, e `Date.now()` em até 1 ms. O resto é folga:
+// a hora de `/proc/uptime`, também cortada, pode adiantar a conta em 10 ms, e um comando chamado 50 ms antes
+// do evento tem de continuar recusado, por isso o valor fica bem abaixo de 40.
+const ROUNDING_MS = 20;
+
+/**
+ * Hora mais tarde em que este programa pode ter sido chamado, mesmo que a máquina ocupada o tenha feito demorar a começar.
+ * Nunca antes da hora real, e até uns 30 ms depois dela.
+ */
 export function calledAt(): number {
   const uptime = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
   // O kernel conta o nascimento do processo em centésimos de segundo desde que a máquina ligou.
-  return Date.now() - (uptime - Number(readStat(process.pid)!.born) / 100) * 1000;
+  return Date.now() - (uptime - Number(readStat(process.pid)!.born) / 100) * 1000 + ROUNDING_MS;
 }
 
 /** Outros processos que têm este arquivo aberto no descritor `fd`. */
