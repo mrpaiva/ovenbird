@@ -3,7 +3,7 @@ import type { Finding, Guard, ReviewResult } from './findings.ts';
 import { oneLine } from './errors.ts';
 import { deliverStep, type Flow, isApproving, own, ticketChanges } from './flow.ts';
 import {
-  alreadyPassed, brokenText, type CaseResult, type CheckResult, matchesTicket, normalize, shorten, silenceText, someNames, UNCLEAR, untestedText,
+  alreadyPassed, type BaselineCheck, brokenText, type CaseResult, type CheckResult, failsWhole, matchesTicket, normalize, shorten, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
 import { reportRules, type RuleReport } from './rules.ts';
 import { hasDefect, type Result, type RunState } from './state.ts';
@@ -98,7 +98,7 @@ export type Notice =
   | { kind: 'already_passed' }
   | { kind: 'flaky' | 'undone'; names: string[] }
   | { kind: 'no_tests'; check: string }
-  | { kind: 'already_fails'; check: string; exit: number; last: string };
+  | { kind: 'already_fails' | 'none_passes'; check: string; exit: number; last: string };
 
 /** Os avisos de uma execução. Valem até o fim dela. */
 export function readNotices({ proof: current, baseline }: RunState, ticket: readonly Case[]): Notice[] {
@@ -113,11 +113,26 @@ export function readNotices({ proof: current, baseline }: RunState, ticket: read
     if (current.flaky.length > 0) notices.push({ kind: 'flaky', names: current.flaky });
   }
   if (current?.now?.undone !== undefined) notices.push({ kind: 'undone', names: current.now.undone });
-  for (const { check, junit, exit, last, passed, known } of baseline?.checks ?? []) {
-    if (junit && passed + known.length === 0) notices.push({ kind: 'no_tests', check });
-    if (!junit && exit !== 0) notices.push({ kind: 'already_fails', check, exit, last });
+  for (const item of baseline?.checks ?? []) {
+    const { check, junit, exit, last, passed, known } = item;
+    if (failsWhole(item)) notices.push({ kind: junit ? 'none_passes' : 'already_fails', check, exit, last });
+    else if (junit && passed + known.length === 0) notices.push({ kind: 'no_tests', check });
   }
   return notices;
+}
+
+/** O que se perde com um item de `checks` que falha inteiro no código de partida. */
+function failingText({ junit, exit, last }: Pick<BaselineCheck, 'junit' | 'exit' | 'last'>): string {
+  const what = junit ? 'sem nenhum teste passar, e só vai mostrar falha a mais' : 'e não vai mostrar se algo piorou';
+  return `já sai com ${exit} no código antigo, ${what}: ${shorten(last, MAX_VALUE) || 'não imprimiu nada'}`;
+}
+
+/** Por que a execução para antes do primeiro modelo: uma linha por item, e o que fazer na última. */
+export function failingDetail(checks: readonly BaselineCheck[], id: string): string {
+  return [
+    ...checks.map((item) => `${oneLine(item.check)}: ${failingText(item)}`),
+    `a caixa não tem rede nem deixa abrir outra caixa. Se o comando não serve: ovenbird cancel ${id}, corrija checks e rode outra vez. Se a falha é esperada, ou é o que este ticket conserta: ovenbird resume ${id}`,
+  ].join('\n');
 }
 
 function noticeText(notice: Notice): string {
@@ -133,7 +148,8 @@ function noticeText(notice: Notice): string {
     case 'no_tests':
       return `${oneLine(notice.check)} não rodou nenhum teste no código antigo, e não vai mostrar se algo piorou`;
     case 'already_fails':
-      return `${oneLine(notice.check)} já sai com ${notice.exit} no código antigo, e não vai mostrar se algo piorou: ${shorten(notice.last, MAX_VALUE) || 'não imprimiu nada'}`;
+    case 'none_passes':
+      return `${oneLine(notice.check)} ${failingText({ ...notice, junit: notice.kind === 'none_passes' })}`;
   }
 }
 

@@ -11,6 +11,8 @@ import type { StopReason } from './runtime.ts';
 export type Stop = { reason: StopReason | Pause } | { step: string; verdict: string };
 /** O veredito de uma pergunta que abre o fluxo, sem nenhum passo antes. */
 export const FLOW_START = '(start)';
+/** Parou porque um item de `checks` já falha inteiro no código de partida. */
+export const CHECKS_FAILING = 'checks_failing';
 
 export type Result = { step: string; verdict: string; summary: string; data: unknown; failure?: string };
 export type Answer = { step: string; verdict: string; text: string; at: string };
@@ -165,6 +167,8 @@ export type RunState = {
   reviews: number;
   /** Os testes do projeto no código de partida. `seq` dá nome à evidência. */
   baseline?: { checks: BaselineCheck[]; seq: number };
+  /** A execução já parou, nesta versão do ticket, por um item de `checks` que falha inteiro no código de partida. */
+  toldFailing?: true;
   /** O código que a última revisão viu. */
   reviewed?: string;
   /** O implementador mexeu no código, e ninguém o provou ainda. */
@@ -390,6 +394,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         delete state.delivery;
         for (const made of state.branches) made.old = true;
       }
+      if (event.reason === CHECKS_FAILING) state.toldFailing = true;
       // Os testes do projeto não rodam na base nova: o que já foi provado volta para onde estava, e retomar tenta entregar de novo.
       if (event.reason === 'checks_broken' && state.before !== undefined) goBack(state, state.before);
       return;
@@ -657,6 +662,7 @@ function approve(state: RunState, path: PathChoice | undefined): void {
   delete state.plan;
   delete state.proof;
   delete state.baseline;
+  delete state.toldFailing;
   delete state.lastWork;
   delete state.answeredDefect;
   delete state.returned;

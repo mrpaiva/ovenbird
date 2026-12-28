@@ -12,7 +12,7 @@ import { checkRuntime, grantedLimits, roleRuntime, type Role, type RuntimePlan, 
 import { readHabits } from './repository.ts';
 import { itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
-import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
@@ -382,7 +382,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`execução: ${row.id}`);
   console.log(`ticket: ${row.title}`);
   console.log(`estado: ${stateText(row)}`);
-  if (row.detail) console.log(`detalhe: ${oneLine(row.detail)}`);
+  if (row.detail) for (const [i, line] of (row.reason === CHECKS_FAILING ? row.detail.split('\n') : [row.detail]).entries()) console.log(`${i === 0 ? 'detalhe: ' : '  '}${oneLine(line)}`);
   if (row.delivery) for (const line of deliveryLines(row.id, readProject(view.run), view.state!, row.delivery)) console.log(line);
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   if (row.path) console.log(`caminho: ${pathText(view.state!)}`);

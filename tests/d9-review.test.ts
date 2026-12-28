@@ -48,7 +48,7 @@ test('D13: o que um teste do projeto imprime não leva a pasta da pessoa ao text
   for (const [name, body] of Object.entries(bodies)) fs.writeFileSync(`${sdk}/bin/${name}`, `#!/bin/sh\n${body}\nexit 1\n`, { mode: 0o755 });
   const project = JSON.parse(read(world.path('project.json')));
   fs.writeFileSync(world.path('project.json'), JSON.stringify({ ...project, tools: [sdk], checks: Object.keys(bodies).map((name) => ({ name, command: [name] })) }));
-  const { id, status } = await world.through();
+  const { id, status } = await world.throughFailing();
   assertState(status, 'delivered');
   const text = read(world.runPath(id, 'entrega.md'));
   for (const name of ['limpo', 'cor']) assert.ok(text.includes(`~/sdk/bin/${name}: erro`), text);

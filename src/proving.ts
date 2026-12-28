@@ -3,9 +3,10 @@ import { type Flow, isApproving, own, type Project, type ProveStep, proveStep, t
 import { shortId, shortName } from './delivery.ts';
 import type { Journal } from './journal.ts';
 import type { Report } from './junit.ts';
-import { type CheckResult, judgeCheck, judgeNew, judgeOld, type NewResult } from './proof.ts';
+import { type CheckResult, failsWhole, judgeCheck, judgeNew, judgeOld, type NewResult } from './proof.ts';
 import { alteredFile, type Bench, Cancelled, readBaseline, runBaseline, runCases, runCheck } from './prover.ts';
-import type { Action, RunState } from './state.ts';
+import { failingDetail } from './proof-report.ts';
+import { type Action, CHECKS_FAILING, type RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import { judgeChange } from './short-path.ts';
 import { readChanged } from './repository.ts';
@@ -21,7 +22,7 @@ function openBench({ run, flow, project }: ProofWork, step = own(flow.steps, pro
 
 /**
  * Antes do primeiro agente de cada versão do ticket, roda os testes que o projeto já tem no código de partida: um erro
- * de configuração aparece antes de gastar. Devolve `false` se a execução parou aqui.
+ * de configuração aparece antes de gastar, e um item que falha inteiro para a execução uma vez. Devolve `false` se a execução parou aqui.
  */
 export async function prepareBaseline(work: ProofWork, state: RunState, step: string): Promise<boolean> {
   const { run, journal, project } = work;
@@ -38,6 +39,13 @@ export async function prepareBaseline(work: ProofWork, state: RunState, step: st
     const detail = state.before === undefined ? `${checks.problem}; se o conserto é fora do projeto, faça e use ovenbird resume ${run.id}; se é em checks, cancele, corrija o projeto e rode outra vez`
       : `${checks.problem}, no commit ${shortId(state.base!)}, o último de ${shortName(state.from!)}; a mudança provada voltou para a base anterior; conserte e use ovenbird resume ${run.id}, que tenta a entrega outra vez`;
     journal.append({ type: 'failed', step, reason: 'checks_broken', detail });
+    return false;
+  }
+  // Só antes do primeiro agente, e uma vez: depois a pessoa já sabe, ou o trabalho já foi pago.
+  const isFirst = state.baseline === undefined && state.before === undefined && state.toldFailing !== true;
+  const failing = isFirst ? checks.filter(failsWhole) : [];
+  if (failing.length > 0) {
+    journal.append({ type: 'failed', step, reason: CHECKS_FAILING, detail: failingDetail(failing, run.id) });
     return false;
   }
   journal.append({ type: 'baseline', checks, evidence: path.relative(run.dir, run.evidence(seq)) });

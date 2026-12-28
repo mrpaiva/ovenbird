@@ -670,8 +670,14 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-3',
     breaks: 'um arquivo fora dos previstos segue com a revisão curta',
-    edits: [{ file: 'src/short-path.ts', find: 'filter(({ file }) => !files.includes(file))', put: 'filter(() => false)' }],
+    edits: [{ file: 'src/short-path.ts', find: 'filter(({ file }) => (isCounted(file) || isSpec(file)) && !files.includes(file))', put: 'filter(() => false)' }],
     test: { file: 'tests/c3-short.test.ts', name: 'C10: um arquivo fora dos previstos passa ao completo depois da prova, com a revisão completa e a mesma prova' },
+  },
+  {
+    id: 'curto-3b',
+    breaks: 'uma spec fora dos previstos muda sem ninguém saber',
+    edits: [{ file: 'src/short-path.ts', find: '(isCounted(file) || isSpec(file))', put: 'isCounted(file)' }],
+    test: { file: 'tests/c3-short.test.ts', name: 'C4, C10: a documentação não conta no que o ticket prevê nem no que a mudança toca, e uma spec fora dos previstos conta' },
   },
   {
     id: 'curto-4a',
@@ -738,5 +744,17 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'um risco que aparece depois de a execução sair do curto não refaz a prova',
     edits: [{ file: 'src/proving.ts', find: "state.path === 'short' || state.proof!.short === true", put: "state.path === 'short'" }],
     test: { file: 'tests/c3-short.test.ts', name: 'C11: depois de sair do curto por outro motivo, um risco ainda refaz a prova que veio dele' },
+  },
+  {
+    id: 'curto-8a',
+    breaks: 'a execução começa a gastar com um item de checks que já falha inteiro',
+    edits: [{ file: 'src/proving.ts', find: 'const failing = isFirst ? checks.filter(failsWhole) : [];', put: 'const failing: typeof checks = [];' }],
+    test: { file: 'tests/c6-failing.test.ts', name: 'C23: itens que falham inteiros param a execução antes de qualquer modelo, uma linha para cada um, com o que fazer' },
+  },
+  {
+    id: 'curto-8b',
+    breaks: 'uma falha aceita na versão anterior do ticket vale para a nova',
+    edits: [{ file: 'src/state.ts', find: '  delete state.toldFailing;\n', put: '' }],
+    test: { file: 'tests/c6-failing.test.ts', name: 'C23: numa versão nova do ticket, a execução para de novo, mesmo que a pessoa tenha seguido na anterior' },
   },
 ];

@@ -53,7 +53,7 @@ for (const [name, check, more, verdict, line] of [
 ] as const) {
   test(`P22: item ${name}: ${verdict}`, async (t) => {
     const world = new ProofWorld(t, { files: more, project: { checks: [check] }, script: { implementer: [done(), `answer('done');`] } });
-    const { id } = await world.through();
+    const { id } = await (name === 'sem junit, já falhava' ? world.throughFailing() : world.through());
     assert.equal(finished(world, id, 'prove')[0].verdict, verdict);
     const lines = world.lines(id);
     assert.equal(lines[lines.indexOf('testes do projeto:') + 1], `- ${check.name}: ${line}`, lines.join('\n'));
@@ -122,7 +122,7 @@ for (const [name, check, detail] of [
 
 test('P23: o aviso de um item que já saía com erro aparece desde o começo, também sem ter impresso nada', async (t) => {
   const world = new ProofWorld(t, { files: { 'tipos.mjs': 'process.exit(4);\n' }, project: { checks: [PLAIN] }, script: { tester: [`answer('product_question', { summary: 'qual?' });`] } });
-  const { id, status } = await world.through();
+  const { id, status } = await world.throughFailing();
   assertState(status, 'waiting', undefined, 'ask_tester');
   const line = 'atenção: tipos já sai com 4 no código antigo, e não vai mostrar se algo piorou: não imprimiu nada';
   assert.ok(world.lines(id).includes(line), world.lines(id).join('\n'));
