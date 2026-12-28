@@ -1,7 +1,7 @@
 # Várias execuções ao mesmo tempo
 
 **Approved**: 2026-12-28 - user: "Construir com as cinco recomendações", em resposta a "Aprovar a spec, com a dependente esperando a outra entrar na main?"
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-28 - user: "spbre a execução em paralelo precisamos seguir o padrao das skills tlc. ou seja o trabalho precisa virar issue no github" - 10 issues, #38 a #47, com a skill `tlc-tickets`. 2026-12-28 - user: "a construção do trabalho paralelo precisa seguir também com o ovenbird" - cada issue vira um ticket, uma entrega e um PR, e não mais um PR só para a fatia (ver Issues)
 **Review:** pendente
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 1, high: 4, todos aceitos - crítico: `reprove` gravaria por cima do texto do PR que a pessoa editou, e desistir deixaria o patch da tentativa abandonada no lugar do entregue; agora os arquivos da entrega são guardados antes (door 5, critérios 19 e 20). Altos: três clones do mesmo repositório não se viam, e um repositório apagado derrubaria a comparação (14); o limite do plano era tratado como um só, mas há limites por família de modelo, e cada projeto pode ter o seu login (10 e 12); `ovenbird ticket` podia ficar recusado sem saída (11); uma entrega juntada com squash podia continuar como não juntada, quando a base mudou uma linha vizinha (15). Conferência à parte, de outro agente, sobre a espera entre execuções (22 a 29) e as correções acima: critical: 2, high: 4, todos aceitos - críticos: um ticket que usa um nome que a outra ainda vai criar era recusado no `run`, antes de poder esperar (22, 26); a que espera não via a outra juntada em outro clone, nem com um commit a mais, e mandava juntar o que já estava juntado (26, 27). Altos: uma dependência juntada entre o `run` e a aprovação deixava a execução na base velha (23, 24, 26); o gasto da visita que apontou não tinha onde ficar (door 7); o código antigo podia ser salvo contra a base errada ou apagado (26); e a pausa não dizia que modelo bateu no limite (10, 12, door 8)
@@ -300,6 +300,23 @@ Pedido do dono do projeto em 2026-12-28. Continuar sozinha aqui não contradiz a
 20. IF a pessoa cancela antes de a nova prova virar entrega THEN the system SHALL voltar a `delivered`, com a branch, os textos, o patch e a avaliação de antes
     - `a nova prova foi abandonada; continua valendo a entrega <branch>`
     - vale também se a queda ou o cancelamento vier depois de os textos novos serem gravados; `review <execução> caso` compara com o patch da entrega que vale
+
+## Issues
+
+Os critérios não mudaram. A divisão segue o que a caixa da prova alcança: o comando, o condutor, `flock`, `kill -9` e git funcionam nela; rede, modelo e outra caixa, não. O que precisa de uma execução inteira ganha um teste em `tests/`, que roda fora da caixa, com a suíte, antes de cada PR.
+
+| Issue | Critérios | Depende de | Fora da caixa |
+| --- | --- | --- | --- |
+| #38 cópias, uma de cada vez | 9 | nenhuma | nada, além da suíte |
+| #39 vagas e fila | 1, 2, 3, 5, 6, 8, 21 | nenhuma | três execuções até o fim |
+| #40 troca de vaga, `ovenbird ticket` e tempo | 1, 3, 4, 6, 7 | #39 | dois revisores até o fim |
+| #41 limite do plano | 10 a 13 | nenhuma | a sequência com o Claude de mentira |
+| #42 mesmos arquivos | 14 | nenhuma | nada, além da suíte |
+| #43 prova velha | 15, 16 | #42 | nada, além da suíte |
+| #44 `reprove` | 3, 16 a 20 | #39, #43 | a prova nova, o revisor e a segunda branch |
+| #45 `after` no ticket | 14, 22 | #43 | se o modelo segue o texto novo |
+| #46 esperar outra execução | 22, 23, 25 a 29 | #39, #45 | o que vem depois da espera |
+| #47 o agente aponta | 24 a 26, 28 | #46 | o agente apontando, com o Claude de mentira |
 
 ## Out of scope
 
