@@ -7,7 +7,7 @@ import {
 import { serveCommands } from './commands.ts';
 import { oneLine } from './errors.ts';
 import { type Finding, findingProblem, judgeAgain, judgeFinding, judgeReview, type ReviewResult } from './findings.ts';
-import { type AgentStep, deliverStep, type Flow, isProve, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
+import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
 import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { describeShape } from './habits-report.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
@@ -18,7 +18,7 @@ import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, 
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
-import { balance, grantedLimits, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { balance, grantedLimits, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft } from './state.ts';
@@ -47,7 +47,7 @@ export type AgentWork = {
 export async function runAgent(work: AgentWork, state: RunState, step: AgentStep, action: Action & { do: 'run' }): Promise<Usage | undefined> {
   const { run, journal, runtime } = work;
   const worker = step.role as Worker;
-  const { model, effort } = runtime.roles[worker]!;
+  const { model, effort } = roleRuntime(runtime, worker, state.path)!;
   const session = action.interrupted ? state.session : undefined;
   const counted = session === undefined ? 0 : (state.sessions.get(session) ?? 0);
 
@@ -78,7 +78,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   if (worker === 'reviewer' && session === undefined && state.confirmed.length > 0 && (await recheck(work, state, action)) !== 'fixed') return undefined;
   let instructions: Instructions;
   try {
-    instructions = readInstructions(run.roles, worker);
+    instructions = readInstructions(run.roles, worker, state.path === 'short');
   } catch (error) {
     if (!(error instanceof BrokenRoles)) throw error;
     recordStop(journal, action.step, { kind: 'failed', reason: 'roles_broken', detail: error.message.replaceAll('\n', '; ') }, undefined);
@@ -421,7 +421,9 @@ async function probeModels(work: AgentWork, step: string, state: RunState, left:
   const { run, flow, journal, runtime } = work;
   const total: Usage = { usd: 0, seconds: 0, models: [] };
   let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
-  const models = [...new Set(rolesInUse(flow, work.project).map((role) => runtime.roles[role]!.model))];
+  // A execução pode passar de um caminho ao outro no meio, e uma cópia do `claude.json` é dela até o fim.
+  const paths = offersShort(flow) ? ['short', 'full'] as const : ['full'] as const;
+  const models = [...new Set(paths.flatMap((path) => rolesInUse(flow, work.project).map((role) => roleRuntime(runtime, role, path)!.model)))];
   journal.append({ type: 'probing', step, models });
   for (const model of models) {
     const rest = { usd: Number((left.usd - total.usd).toFixed(4)), seconds: left.seconds - total.seconds };

@@ -3,14 +3,16 @@ import { oneLine, shellWord } from './errors.ts';
 import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
 import { type PlanRule, planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
 import { workVersion } from './ending.ts';
-import { declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, own, ticketChanges } from './flow.ts';
+import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
+import { suggest } from './intake.ts';
 import type { CaseRecord, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { shorten } from './proof.ts';
-import { checkRuntime, grantedLimits, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
+import { checkRuntime, grantedLimits, roleRuntime, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
 import { itemText, missingCase, newest } from './review.ts';
-import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
+import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, type Ticket } from './ticket.ts';
@@ -91,6 +93,10 @@ type Details = Row & {
   screen_cases?: string[];
   /** O jeito do repositório e como a entrega vai sair. Só na aprovação. */
   repository_rules?: HabitsInfo;
+  /** O caminho que o ticket pede, num fluxo que oferece o curto. Só na aprovação. */
+  suggested_path?: Suggestion;
+  /** Por onde a execução vai. Só depois de aprovada. */
+  path?: { now: PathChoice; left_short?: { step: string; reasons: string[]; risky: boolean } };
   /** O que os agentes escolheram por conta própria desde a aprovação. */
   decisions?: Decision[];
   /** Só quando a pessoa é chamada porque algum limite acabou. */
@@ -117,6 +123,7 @@ function toDetails(view: RunView): Details {
   const times = toTimes(run, flow, state);
   const row = {
     ...base,
+    ...(state.path === undefined || state.ticket?.approved !== true ? {} : { path: { now: state.path, ...(state.widened === undefined ? {} : { left_short: state.widened }) } }),
     ...(times.stages.length === 0 ? {} : { times }),
     ...(delivery === undefined ? {} : { delivery }),
     ...(proof === undefined ? {} : { proof }),
@@ -130,13 +137,15 @@ function toDetails(view: RunView): Details {
   const step = own(flow.steps, state.current);
   if (state.status === 'waiting' && step?.kind === 'person') {
     const changes = ticketChanges(flow, step);
+    const contents: Partial<Details> = row.ticket === undefined || !isApproval(step) ? {} : withContents(run, flow, state, row.ticket);
     const screen = isApproval(step) && hasProof(flow) ? ticketCases(run, state).filter(({ level }) => level === 'screen').map(({ id }) => id) : [];
     return {
       ...row,
       ...(screen.length === 0 ? {} : { screen_cases: screen }),
-      ...(row.ticket === undefined || !isApproval(step) ? {} : withContents(run, flow, state, row.ticket)),
+      ...contents,
       question: step.question,
-      options: declaredVerdicts(step),
+      // O que não vale não é uma opção.
+      options: declaredVerdicts(step).filter((verdict) => verdict !== APPROVED_SHORT || contents.suggested_path?.locked !== true),
       previous: state.previous,
       ...(changes.length === 0 ? {} : { ticket_changes: changes }),
     };
@@ -231,7 +240,7 @@ function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
 }
 
 /** Na aprovação, critérios e casos vão junto: são o que a pessoa está aprovando. */
-function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo): Pick<Details, 'ticket' | 'repository_rules'> {
+function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo): Pick<Details, 'ticket' | 'repository_rules' | 'suggested_path'> {
   const ticket = state.ticket!;
   const copy = readCopy(run, ticket);
   // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
@@ -242,8 +251,18 @@ function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo
   const hasAgent = Object.values(flow.steps).some(({ kind }) => kind === 'agent');
   return {
     ticket: { ...info, ...contents, found: ticket.found, ...(delivers ? { delivery: promise } : {}) },
+    ...(base === undefined || !offersShort(flow) ? {} : suggestedIfReadable(run, base, copy.text)),
     ...(base === undefined || !hasAgent ? {} : { repository_rules: habitsIfReadable(run, base, delivers ? { run: run.id, kind: contents.kind, promise, ...(prefixes === undefined ? {} : { prefixes }) } : undefined) }),
   };
+}
+
+function suggestedIfReadable(run: RunDir, base: string, text: string): Pick<Details, 'suggested_path'> {
+  try {
+    return { suggested_path: suggest(readProject(run).repository, base, text) };
+  } catch (error) {
+    if (!(error instanceof BrokenCopy)) throw error;
+    return {};
+  }
 }
 
 /** Um repositório que sumiu ou não abre não pode esconder o resto do `status`. */
@@ -296,7 +315,7 @@ function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_inco
       ...(runtime === undefined ? {} : { limits: grantedLimits(runtime, state) }),
       estimate: true,
       by_role: Object.fromEntries([...byRole].map(([role, share]) => [role, { ...share, usd: Number(share.usd.toFixed(4)), seconds: Math.round(share.seconds) }])),
-      ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: runtime.roles[running as Role]?.model ?? '?' }) }),
+      ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: roleRuntime(runtime, running as Role, state.path)?.model ?? '?' }) }),
     },
     usage_incomplete: incomplete || (state.open && state.status !== 'running'),
   };
@@ -354,6 +373,7 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.detail) console.log(`detalhe: ${oneLine(row.detail)}`);
   if (row.delivery) for (const line of deliveryLines(row.id, readProject(view.run), view.state!, row.delivery)) console.log(line);
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
+  if (row.path) console.log(`caminho: ${pathText(view.state!)}`);
   console.log(`último evento: ${idleText(row)}`);
   if (row.log) console.log(`log do passo: ${row.log}`);
   if (row.resets_at) console.log(`o limite volta em: ${new Date(row.resets_at).toLocaleString('pt-BR')}`);
@@ -362,7 +382,7 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
   if (row.proven_before) console.log(`mudança que tinha passado na prova, antes do ajuste: ${row.proven_before}`);
-  if (row.ticket) printTicket(row.ticket, row.repository_rules === undefined ? [] : rulesText(view.run, row.repository_rules));
+  if (row.ticket) printTicket(row.ticket, [...(row.repository_rules === undefined ? [] : rulesText(view.run, row.repository_rules)), ...(row.suggested_path === undefined ? [] : [suggestionLine(row.suggested_path)])]);
   for (const id of row.screen_cases ?? []) {
     console.log(`aviso: ${oneLine(id)} é de tela, e ainda não há quem o execute: no fim, a execução vai perguntar se você o aceita sem prova`);
   }

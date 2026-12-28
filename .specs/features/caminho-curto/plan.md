@@ -1,7 +1,7 @@
 # Caminho curto para ticket pequeno
 
 **Approved**: 2026-12-28 - user: "Construir com as quatro", em resposta a "Devo construir com as quatro sugestões?"
-**Settled mid-build:** none
+**Settled mid-build:** S2 - o módulo se chama `short-path`, para não se confundir com o `path` do Node; cada motivo de risco traz a palavra que o mostrou
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 2, high: 6, todos aceitos - críticos: dinheiro e permissão chegavam ao fim pelo curto, porque a marca `Leia com atenção` não os conhece (agora há uma lista própria, que também lê o texto do ticket, e um risco achado tarde refaz a prova: critérios 5, 6 e 11); e `ticket` podia gravar por cima de um rascunho ou ticket editado (18). Altos: a resposta a uma dúvida chegava sem a pergunta (21); a aprovação não mostrava o texto livre, que agora sai de um modelo que leu a issue (19); a revisão leve não procurava o que quebrou (9); o `setup` não avisava do prazo nem da caixa (14); o pedido mínimo e o `status` liam só o modelo do completo (8); uma queda contava como trabalho (2)
@@ -40,20 +40,20 @@ Reaproveita `runClaude`, as caixas de `sandbox`, a conferência do ticket de `in
 
 1. `ovenbird setup <repositório>` -> `setup` (new) - lê o repositório e grava a configuração (door 1)
 2. `ovenbird ticket <projeto> <issue>` -> `drafting` (new) - lê a issue, chama quem escreve, confere com `intake` (exists), chama quem lê com desconfiança, e grava o ticket e o tempo gasto
-3. `ovenbird run` ou `check` -> `intake` (exists) - lê `## Scope` por `ticket` (exists, door 2); `path` (new) sugere o caminho
+3. `ovenbird run` ou `check` -> `intake` (exists) - lê `## Scope` por `ticket` (exists, door 2); `short-path` (new) sugere o caminho
 4. aprovação -> `state` (exists) - `approved` segue no completo, `approved_short`, no curto (door 3)
 5. `agent` (exists) - escolhe o modelo e a instrução pelo caminho (door 4)
-6. prova no código novo -> `proving` (exists) e `path` (new) - compara a mudança com o previsto; se passou, o resto é completo, e se há risco a prova é refeita antes
+6. prova no código novo -> `proving` (exists) e `short-path` (new) - compara a mudança com o previsto; se passou, o resto é completo, e se há risco a prova é refeita antes
 7. out: `report` (exists) - mostra o caminho e o tempo de cada etapa, calculados dos eventos
 
 ```mermaid
 flowchart TD
     A["1. setup (new), uma vez por repositório"] --> B["2. drafting (new) e intake (exists): a issue vira ticket conferido"]
-    B --> C["3. intake (exists), ticket (exists) e path (new): sugerem o caminho"]
+    B --> C["3. intake (exists), ticket (exists) e short-path (new): sugerem o caminho"]
     C --> D{"4. state (exists): a pessoa escolhe"}
     D -->|approved_short| E["5. agent (exists): modelos do curto"]
     D -->|approved| F["5. agent (exists): modelos do completo"]
-    E --> G{"6. proving (exists) e path (new): a mudança saiu do previsto?"}
+    E --> G{"6. proving (exists) e short-path (new): a mudança saiu do previsto?"}
     G -->|não: revisão leve| H["7. report (exists): entrega e tempo de cada etapa"]
     G -->|sim: revisão completa| H
     F --> H
@@ -128,7 +128,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
     - `caminho: completo desde prove: src/a.ts, fora dos arquivos previstos`
     - um arquivo de teste fora dos previstos → continua no curto; 200 linhas → curto; 201 → completo
 11. IF a mudança pronta mostra um risco do critério 5 que o ticket não mostrava THEN the system SHALL passar ao completo e refazer a prova com o modelo dele, antes da revisão completa
-    - `caminho: completo desde prove: src/acl.ts fala de permissão; a prova vai ser refeita`
+    - `caminho: completo desde prove: src/acl.ts fala de permissão (acl); a prova vai ser refeita`
 12. IF a revisão leve confirma um defeito THEN the system SHALL passar ao completo dali em diante, com a próxima revisão completa
 
 ### S3: A configuração é feita uma vez (P1)

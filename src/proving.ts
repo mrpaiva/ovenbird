@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { type Flow, own, type Project, type ProveStep, proveStep, ticketChanges, timeoutSeconds } from './flow.ts';
+import { type Flow, isApproving, own, type Project, type ProveStep, proveStep, ticketChanges, timeoutSeconds } from './flow.ts';
 import { shortId, shortName } from './delivery.ts';
 import type { Journal } from './journal.ts';
 import type { Report } from './junit.ts';
@@ -7,10 +7,12 @@ import { type CheckResult, judgeCheck, judgeNew, judgeOld, type NewResult } from
 import { alteredFile, type Bench, Cancelled, readBaseline, runBaseline, runCases, runCheck } from './prover.ts';
 import type { Action, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
-import type { Ticket } from './ticket.ts';
+import { judgeChange } from './short-path.ts';
+import { readChanged } from './repository.ts';
+import type { Scope, Ticket } from './ticket.ts';
 import { baseTree, type Copy, freeze, onCopy, openStore, treeOf } from './worktree.ts';
 
-export type ProofWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; approved: Ticket };
+export type ProofWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; approved: Ticket; scope?: Scope };
 
 /** A prova roda sempre com o prazo do passo que julga o código novo, também antes de ele existir. */
 function openBench({ run, flow, project }: ProofWork, step = own(flow.steps, proveStep(flow, 'new')!) as ProveStep): Bench {
@@ -71,7 +73,7 @@ async function proveOld(work: ProofWork, copy: Copy | undefined, state: RunState
   const cases = problems.length > 0 ? [] : await runCases(openBench(work, step), { side: 'old', tree, proof, dir: run.proof(proof.number), ticket: approved, seq });
   // Uma prova refeita pode encontrar o código que o implementador já escreveu: ele é julgado sem ser refeito.
   const hasCode = copy !== undefined && onCopy(() => freeze(copy) !== baseTree(copy));
-  const change = Object.values(flow.steps).flatMap((other) => ticketChanges(flow, other)).find((answer) => answer !== 'approved');
+  const change = Object.values(flow.steps).flatMap((other) => ticketChanges(flow, other)).find((answer) => !isApproving(answer));
   journal.append({
     type: 'step_finished', step: name, ...judgeOld(approved.cases, cases, problems, hasCode, change),
     data: { side: 'old', proof: proof.number, cases, ...(problems.length > 0 ? {} : { evidence: path.relative(run.dir, run.evidence(seq)) }) },
@@ -79,7 +81,7 @@ async function proveOld(work: ProofWork, copy: Copy | undefined, state: RunState
 }
 
 async function proveNew(work: ProofWork, copy: Copy, state: RunState, step: ProveStep, { step: name, visit, interrupted }: Action & { do: 'run' }): Promise<void> {
-  const { run, journal, approved } = work;
+  const { run, journal, approved, project, scope } = work;
   const undone: string[] = [];
   const tree = onCopy(() => freeze(copy, (names) => undone.push(...names)));
   const { seq } = journal.append({ type: 'step_started', step: name, visit, interrupted, tree });
@@ -90,7 +92,12 @@ async function proveNew(work: ProofWork, copy: Copy, state: RunState, step: Prov
     const cases = await runCases(bench, { side: 'new', tree, proof, dir: run.proof(proof.number), ticket: approved, seq });
     result = { side: 'new', proof: proof.number, cases, checks: await compareChecks(bench, state, tree, seq), evidence: path.relative(run.dir, run.evidence(seq)) };
   }
-  journal.append({ type: 'step_finished', step: name, ...judgeNew(result), data: { ...result, ...(undone.length === 0 ? {} : { undone }) } });
+  // Quem diz se a mudança passou do previsto é o que há nela, e não um modelo.
+  const { widened, risky } = state.path !== 'short' || scope === undefined ? { widened: [], risky: false } : judgeChange(scope, onCopy(() => readChanged(copy, project, state.base!, tree)));
+  journal.append({
+    type: 'step_finished', step: name, ...judgeNew(result),
+    data: { ...result, ...(undone.length === 0 ? {} : { undone }), ...(widened.length === 0 ? {} : { widened }), ...(risky ? { risky } : {}) },
+  });
 }
 
 async function compareChecks(bench: Bench, state: RunState, tree: string, seq: number): Promise<CheckResult[]> {

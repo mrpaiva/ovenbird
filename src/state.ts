@@ -1,5 +1,5 @@
 import type { Kept, ReviewResult } from './findings.ts';
-import { APPROVED, AS_IS, type Flow, hasProof, isApproval, isDeliver, isProve, isTerminal, own, proveStep, type Terminal, usesCopy } from './flow.ts';
+import { APPROVED_SHORT, AS_IS, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import type { Prefixes } from './habits.ts';
 import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
@@ -59,6 +59,9 @@ export type ProofState = {
   /** Falhou e depois passou, com a mesma prova e o mesmo código. */
   flaky: string[];
 };
+
+/** Os dois caminhos de um ticket. O curto usa os modelos de `short` e uma revisão que só olha o que mudou. */
+export type PathChoice = 'short' | 'full';
 
 /** Uma branch anunciada antes de ser criada: ela pode não existir. */
 export type Announced = { branch: string; commit: string; base: string };
@@ -125,6 +128,10 @@ export type RunState = {
   previous: Result | null;
   answers: Answer[];
   ticket?: TicketState;
+  /** O caminho de agora, num fluxo que oferece o curto. Só passa do curto ao completo. */
+  path?: PathChoice;
+  /** Por que a execução saiu do curto, e em que passo. Com `risky`, a prova é refeita. */
+  widened?: { step: string; reasons: string[]; risky: boolean };
   /** Commit de onde parte a cópia de trabalho. */
   base?: string;
   /** A mudança já levada para uma base nova, que ainda não foi escrita na cópia. */
@@ -330,6 +337,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
       state.current = follow(flow, state, target);
       state.limited = repeated || state.current !== target || (state.limited && !isWorker(flow, event.step));
+      if (state.path === 'short') leaveShort(flow, state, result);
       return;
     }
     case 'branching': {
@@ -348,7 +356,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         Object.assign(state.ticket, event.ticket, { approved: false });
         delete state.kept;
       }
-      if (event.verdict === APPROVED && isApproval(flow.steps[step]!)) approve(state);
+      if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, offersShort(flow) ? (event.verdict === APPROVED_SHORT ? 'short' : 'full') : undefined);
       state.answers.push({ step, verdict, text, at });
       state.lastWork?.answers.push({ step, verdict, text, at });
       if (state.proof !== undefined && (event.unproven !== undefined || event.unproven_checks !== undefined)) {
@@ -625,7 +633,7 @@ function addUsage(state: RunState, usage: Usage | undefined): void {
  * Aprovar recomeça o trabalho: limite gasto, prova, plano e aceite de um ticket antigo não valem para o novo.
  * O histórico inteiro continua nos eventos.
  */
-function approve(state: RunState): void {
+function approve(state: RunState, path: PathChoice | undefined): void {
   if (state.ticket === undefined) throw new UnreadableJournal('aprovação de um ticket sem versão gravada');
   state.ticket.approved = true;
   const { carried, laid } = state;
@@ -651,6 +659,30 @@ function approve(state: RunState): void {
   delete state.answeredDefect;
   delete state.returned;
   delete state.kept;
+  delete state.widened;
+  delete state.path;
+  if (path !== undefined) state.path = path;
+}
+
+/**
+ * Passa ao caminho completo se a mudança saiu do que o ticket previa, ou se a revisão curta confirmou um defeito. Um risco que
+ * o ticket não mostrava também refaz a prova, que foi escrita com o modelo do curto: o código fica, e é provado de novo.
+ */
+function leaveShort(flow: Flow, state: RunState, result: Result): void {
+  const step = own(flow.steps, result.step)!;
+  const { widened = [], risky = false } = isProve(step) && step.prove === 'new' ? result.data as { widened?: string[]; risky?: boolean } : {};
+  const isDefect = roleOf(flow, result.step) === 'reviewer' && hasDefect(result);
+  if (widened.length === 0 && !isDefect) return;
+  state.path = 'full';
+  state.widened = { step: result.step, reasons: isDefect ? ['a revisão confirmou um defeito'] : widened, risky };
+  if (!risky) return;
+  const tester = Object.keys(flow.steps).find((name) => roleOf(flow, name) === 'tester')!;
+  // Uma prova nova tem as visitas dela, e o que a anterior gastou não a deixa no meio do caminho.
+  for (const name of [tester, proveStep(flow, 'old')!]) state.visits.delete(name);
+  state.streaks.delete(result.step);
+  delete state.proof;
+  state.current = tester;
+  state.limited = false;
 }
 
 function finish(state: RunState, result: Result): void {

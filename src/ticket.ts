@@ -15,6 +15,12 @@ export type Case = {
 export type DefinedName = { name: string; text: string };
 export type Ticket = { kind: string; criteria: Criterion[]; cases: Case[]; names: DefinedName[] };
 
+/** Os riscos que levam sempre ao caminho completo, como o ticket os escreve e como a tela os diz. */
+export const RISK_NAMES = { login: 'login', permission: 'permissão', money: 'dinheiro', data: 'dados', dependency: 'dependência nova' } as const;
+export type Risk = keyof typeof RISK_NAMES;
+/** Os arquivos que a mudança deve tocar, e o que há de risco nela. Só é lido num fluxo que oferece o caminho curto. */
+export type Scope = { files: string[]; risk: Risk[] };
+
 /** O que a pessoa promete a quem vai ler a entrega. Só é lido num fluxo que entrega numa branch. */
 export type Promised = { title: string; changes: string; check: string;
   /** O nome da branch, quando a pessoa o escolhe. A execução vai no fim dele. */
@@ -33,7 +39,7 @@ type Line = { number: number; text: string; fenced?: true; heading?: { level: nu
  * Dentro das três seções, uma linha que não foi entendida é um erro, e nunca é ignorada:
  * um critério perdido em silêncio chegaria à aprovação sem prova.
  */
-export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[] } {
+export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[]; scope?: Scope; scopeErrors: string[] } {
   const errors: string[] = [];
   const lines = readLines(text, errors);
   const sections = splitSections(lines, errors);
@@ -53,7 +59,9 @@ export function readTicket(text: string, hidden: readonly Hidden[] = []): { tick
   // À parte, porque num fluxo sem entrega a seção é texto livre.
   const promiseErrors: string[] = [];
   const promise = readPromise(lines, hidden, promiseErrors);
-  return { ticket: { kind, criteria, cases, names }, errors, promise, promiseErrors };
+  const scopeErrors: string[] = [];
+  const scope = readScope(lines, scopeErrors);
+  return { ticket: { kind, criteria, cases, names }, errors, promise, promiseErrors, ...(scope === undefined ? {} : { scope }), scopeErrors };
 }
 
 /** O que só aparece olhando o ticket inteiro: critério sem prova, caso sem critério e defeito que não se mostra. */
@@ -347,16 +355,15 @@ const PROMISE_LIMITS = { title: 100, changes: 1000, check: 2000, branch: 100 } a
 type PromiseField = keyof typeof PROMISE_LIMITS;
 const PROMISE = '## Delivery';
 
-function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[]): Promised {
-  const starts = lines.flatMap(({ heading }, i) => (heading?.level === 2 && heading.text.toLowerCase() === 'delivery' ? [i] : []));
-  const names = Object.keys(PROMISE_LIMITS) as PromiseField[];
-  if (starts.length === 0) errors.push(`falta a seção ${PROMISE}, com ${names.filter((name) => name !== 'branch').map((name) => `"- ${name}: ..."`).join(', ')}: é o que vai na branch e no PR`);
-  if (starts[1] !== undefined) errors.push(`linha ${lines[starts[1]]!.number}: a seção ${PROMISE} aparece duas vezes`);
-  const fields = new Map<PromiseField, RawField>();
+/** Uma seção com um campo por linha, `- <campo>: <valor>`, em que a continuação de cada um vem recuada. `at` é a linha do título, ou nada, sem a seção. */
+function readFields<Name extends string>(lines: Line[], title: string, names: readonly Name[], errors: string[]): { at?: number; fields: Map<Name, RawField> } {
+  const starts = lines.flatMap(({ heading }, i) => (heading?.level === 2 && `## ${heading.text}`.toLowerCase() === title.toLowerCase() ? [i] : []));
+  if (starts[1] !== undefined) errors.push(`linha ${lines[starts[1]]!.number}: a seção ${title} aparece duas vezes`);
+  const fields = new Map<Name, RawField>();
   let field: RawField | undefined;
   for (const { number, text, heading } of starts[0] === undefined ? [] : lines.slice(starts[0] + 1)) {
     if (heading !== undefined && heading.level <= 2) break;
-    const refuse = (why: string): void => void errors.push(`linha ${number}: ${PROMISE}: ${why}: ${oneLine(text).slice(0, 80)}`);
+    const refuse = (why: string): void => void errors.push(`linha ${number}: ${title}: ${why}: ${oneLine(text).slice(0, 80)}`);
     if (text.trim() === '') {
       field?.rest.push('');
       continue;
@@ -379,10 +386,19 @@ function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[])
       else fields.set(known, field);
     }
   }
+  return { ...(starts[0] === undefined ? {} : { at: lines[starts[0]]!.number }), fields };
+}
+
+function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[]): Promised {
+  const names = Object.keys(PROMISE_LIMITS) as PromiseField[];
+  const read: string[] = [];
+  const { at, fields } = readFields(lines, PROMISE, names, read);
+  if (at === undefined) errors.push(`falta a seção ${PROMISE}, com ${names.filter((name) => name !== 'branch').map((name) => `"- ${name}: ..."`).join(', ')}: é o que vai na branch e no PR`);
+  errors.push(...read);
   const value = (name: PromiseField): string => {
     const given = fields.get(name);
     if (given === undefined) {
-      if (starts.length > 0) errors.push(`linha ${lines[starts[0]!]!.number}: ${PROMISE}: falta o campo ${name}`);
+      if (at !== undefined) errors.push(`linha ${at}: ${PROMISE}: falta o campo ${name}`);
       return '';
     }
     const text = joinItem(given.first, given.rest);
@@ -391,6 +407,33 @@ function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[])
   };
   const branch = fields.has('branch') ? { branch: value('branch') } : {};
   return { title: value('title'), changes: value('changes'), check: value('check'), ...branch };
+}
+
+export const SCOPE = '## Scope';
+
+/** Os arquivos previstos e o risco. Uma linha que não foi entendida é um erro: um risco perdido levaria ao caminho curto. */
+function readScope(lines: Line[], errors: string[]): Scope | undefined {
+  const { at, fields } = readFields(lines, SCOPE, ['files', 'risk'], errors);
+  if (at === undefined) return undefined;
+  const list = (name: 'files' | 'risk'): string[] => {
+    const given = fields.get(name);
+    const items = given === undefined ? [] : joinItem(given.first, given.rest).split(',').map(bareName);
+    if (given === undefined) errors.push(`linha ${at}: ${SCOPE}: falta o campo ${name}`);
+    else if (items.includes('')) errors.push(`linha ${given.number}: ${SCOPE}: ${items.length === 1 ? `o campo ${name} está vazio` : `${name} tem um item vazio`}`);
+    return items.filter((item) => item !== '');
+  };
+  const refuse = (name: 'files' | 'risk', why: string): void => void errors.push(`linha ${fields.get(name)!.number}: ${SCOPE}: ${why}`);
+  const files = list('files');
+  for (const file of files) {
+    if (/[\p{Cc}*?]/u.test(file) || file.split('/').some((part) => part === '' || part === '.' || part === '..')) {
+      refuse('files', `"${oneLine(file)}" não é o caminho de um arquivo a partir da raiz do repositório`);
+    }
+  }
+  const risk = list('risk');
+  const known = Object.keys(RISK_NAMES);
+  if (risk.length > 1 && risk.includes('none')) refuse('risk', 'risk é none ou uma lista de riscos, não os dois');
+  for (const item of risk) if (item !== 'none' && !known.includes(item)) refuse('risk', `risk precisa ser none, ou uma lista com ${known.join(', ')}, e tem "${oneLine(item)}"`);
+  return { files: [...new Set(files)], risk: [...new Set(risk.filter((item): item is Risk => known.includes(item)))] };
 }
 
 /** Um nome que o git aceita e que não precisa de aspas em nenhum comando. */

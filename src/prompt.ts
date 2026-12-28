@@ -1,5 +1,5 @@
 import type { Worker } from './claude.ts';
-import { APPROVED } from './flow.ts';
+import { isApproving } from './flow.ts';
 import { type Language, LANGUAGE_NAMES, MAX_RULES } from './habits.ts';
 import type { Instructions } from './roles.ts';
 import type { PlanRule } from './rules.ts';
@@ -71,7 +71,7 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
     data('Como a entrega vai sair', delivery),
     language !== undefined && section('Língua do PR', `Escreva em ${LANGUAGE_NAMES[language]} o que vai para o PR: o motivo de uma regra não seguida, o texto de um defeito e o porquê de um caso que não pode ser testado. O resto da resposta, como uma pergunta à pessoa, é em português.`),
     data('Onde estão os nomes citados nos casos', Object.entries(found).map(([name, where]) => `- \`${name}\`: ${where}`).join('\n')),
-    data('Respostas da pessoa, da mais antiga para a mais nova', answers.filter(({ verdict, text }) => verdict !== APPROVED || text !== '').map(describeAnswer).join('\n')),
+    data('Respostas da pessoa, da mais antiga para a mais nova', answers.filter(({ verdict, text }) => !isApproving(verdict) || text !== '').map(describeAnswer).join('\n')),
     data('Decisões que os agentes já tomaram', decisions.map(({ step, text }) => `- em ${step}: ${text}`).join('\n')),
     worker === 'implementer' && (plan === undefined ? section('Plano', instructions.noPlan) : data('Plano', describePlan(plan))),
     worker === 'planner' && plan !== undefined && `${data('Plano anterior, a revisar', describePlan(plan))}\n\n${instructions.revise}`,

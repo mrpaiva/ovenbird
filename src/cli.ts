@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import { currentCommit, findCase } from './cases.ts';
 import { currentCopy, endRun } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
-import { ACCEPT, APPROVED, declaredVerdicts, type Flow, hasProof, isApproval, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
+import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
-import { copyFlow, loadFlow, loadNextVersion, loadRequest } from './intake.ts';
+import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
@@ -17,6 +17,7 @@ import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { type Facts, projectStats, type Stats, type Unreadable } from './stats.ts';
+import { LOCKED } from './short-path.ts';
 import { diedAt, draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
 import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
@@ -272,7 +273,8 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
   if (hasProof(flow)) checkRedo(id, flow, state, step, verdict, text);
   const next = ticketChanges(flow, step).includes(verdict) ? await nextTicket(run, flow, state, text) : undefined;
   const { lock, journal } = await takeOver(run, state);
-  if (isApproval(step) && verdict === APPROVED) checkApprovable(run, flow, state);
+  if (isApproval(step) && isApproving(verdict)) checkApprovable(run, flow, state);
+  if (isApproval(step) && verdict === APPROVED_SHORT) checkShort(run, state);
   if (hasProof(flow) && state.copied && !isApproval(step) && next === undefined && step.next[verdict] !== 'cancelled') checkByHand(run, state);
   const accepted = step.accepts === 'unproven' && verdict === ACCEPT ? checkAccept(run, flow, state, step) : {};
   // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
@@ -367,6 +369,14 @@ function checkApprovable(run: RunDir, flow: Flow, { ticket, current }: RunState)
       ? 'restaure o arquivo para aprovar essa versão, ou cancele a execução'
       : `para carregar o texto novo: ovenbird answer ${run.id} ${shellWord(change)}`,
   );
+}
+
+/** O curto só vale se nada no ticket, nem nos arquivos que ele prevê, mostra um risco. */
+function checkShort(run: RunDir, { ticket, base }: RunState): void {
+  const copy = readCopy(run, ticket!);
+  if (copy.state !== 'ok') return;
+  const { locked, reasons } = suggest(readProject(run).repository, base!, copy.text);
+  if (locked) throw new Refused(LOCKED, ...reasons, `para seguir pelo completo: ovenbird answer ${run.id} approved`);
 }
 
 async function resume(id: string): Promise<void> {

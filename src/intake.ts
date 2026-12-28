@@ -4,19 +4,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { branchBehind, gitVersion, missingIdentity, tipOf } from './branch.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
-import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, own, type Project } from './flow.ts';
+import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, offersShort, own, type Project } from './flow.ts';
 import { type Prefixes, writtenRules } from './habits.ts';
 import { habitsLines, habitWarnings, type Planned, plannedBranch, toHabitsInfo } from './habits-report.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine, findMissing } from './preflight.ts';
 import { PROOF_DIR } from './proof.ts';
-import { readHabits, readPrefixes, readTree } from './repository.ts';
+import { readHabits, readPlanned, readPrefixes, readTree } from './repository.ts';
+import { type Suggestion, suggestionLine, suggestPath } from './short-path.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
 import type { TicketState } from './state.ts';
-import { readProject, type RunDir } from './store.ts';
+import { readProject, type RunDir, ticketTitle } from './store.ts';
 import { isSameTicket, readCopy, sha256 } from './versions.ts';
 import { blobAt, filtersIn, git, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
@@ -96,9 +97,15 @@ function describeHabits({ project: { repository }, flow, ticket: text, warnings 
   const planned: Planned | undefined = deliverStep(flow) === undefined ? undefined : { run: '<execução>', kind, promise, ...(prefixes === undefined ? {} : { prefixes }) };
   const all = [...warnings, ...(planned === undefined ? [] : habitWarnings(habits, planned, writtenRules(tree)))];
   return {
-    habits: habitsLines(toHabitsInfo(habits, planned), repository),
+    habits: [...habitsLines(toHabitsInfo(habits, planned), repository), ...(offersShort(flow) ? [suggestionLine(suggest(repository, base, text))] : [])],
     ...(prefixes === undefined ? {} : { prefixes }), ...(all.length === 0 ? {} : { warnings: all }),
   };
+}
+
+/** O caminho que o ticket pede. Um risco pode estar no arquivo, e não no ticket, então o commit de partida é lido. */
+export function suggest(repository: string, base: string, text: string): Suggestion {
+  const { ticket: { cases, criteria }, promise: { title, changes }, scope } = readTicket(text);
+  return suggestPath({ scope, cases: cases.length, title: `${ticketTitle(text)}\n${title}`, criteria: criteria.map((one) => one.text), changes }, readPlanned(repository, base, scope?.files ?? []));
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
@@ -107,7 +114,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 
   const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
   try {
-    roleFiles = loadRoles(roles);
+    roleFiles = loadRoles(roles, offersShort(flow));
   } catch (error) {
     if (!(error instanceof BrokenRoles)) throw error;
     errors.push(...error.message.split('\n'));
@@ -228,7 +235,8 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
 
 /** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
 async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes): Promise<TicketVersion> {
-  const { ticket, errors, promise, promiseErrors } = readTicket(text, privateDirs(repository));
+  const { ticket, errors, promise, promiseErrors, scopeErrors } = readTicket(text, privateDirs(repository));
+  if (offersShort(flow)) errors.push(...scopeErrors);
   if (deliverStep(flow) !== undefined) errors.push(...promiseErrors);
   const taken = deliverStep(flow) === undefined || errors.length > 0 ? undefined : takenStart(repository, ticket.kind, promise, prefixes);
   if (taken !== undefined) {

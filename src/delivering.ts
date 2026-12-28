@@ -1,22 +1,23 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, tipOf } from './branch.ts';
-import { type Changed, commitMessage, conflictText, deliveryText, ERASES_LINE, ERASES_POSIX, type Facts, isUnsure, readAttention, shortId, shortName, speaksOfAccess, toFacts } from './delivery.ts';
+import { commitMessage, conflictText, deliveryText, type Facts, readAttention, shortId, shortName, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
 import { oneLine, shellWord } from './errors.ts';
-import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
+import { deliveryLanguage } from './habits.ts';
 import { plannedBranch } from './habits-report.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { PROOF_DIR } from './proof.ts';
 import { readNotices, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { pullText } from './pull-text.ts';
-import { readHabits, readTree } from './repository.ts';
+import { readChanged, readHabits, readTree } from './repository.ts';
+import { pathText } from './short-path.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised, Ticket } from './ticket.ts';
 import { saveVersion, sha256 } from './versions.ts';
-import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, isWhole, lostIn, onCopy, readChanges, treeOf } from './worktree.ts';
+import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, isWhole, lostIn, onCopy, treeOf } from './worktree.ts';
 
 type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; kind: Ticket['kind']; cases: Case[]; promise: Promised };
 
@@ -83,7 +84,7 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   const wanted = plannedBranch({ run: run.id, kind, promise, ...(state.prefixes === undefined ? {} : { prefixes: state.prefixes }) });
   let branch = ready?.branch ?? wanted;
   for (let n = 2; ready === undefined && isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
-  const files = markRules(readChanges(copy, tree, { posix: ERASES_POSIX, line: ERASES_LINE, unsure: isUnsure, signs: speaksOfAccess }), start);
+  const files = readChanged(copy, project, base, tree, start);
   const made = {
     branch, commit, base,
     ...(state.from === undefined ? {} : { from: state.from }),
@@ -105,11 +106,6 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   return done;
 }
 
-function markRules(changes: Changed[], tree: readonly TreeFile[]): Changed[] {
-  const rules = new Set(pickRules(changes.map(({ file }) => file), tree, { readme: false }));
-  return changes.map((change) => (rules.has(change.file) ? { ...change, rule: true } : change));
-}
-
 function filteredText(run: RunDir, repository: string, { file, filter }: { file: string; filter: string }): string {
   return `${oneLine(file)} passa pelo filtro ${oneLine(filter)} do git, e o conteúdo dele iria cru para o commit; para ficar com a mudança: ovenbird cancel ${run.id}, `
     + `depois git -C ${shellWord(repository)} apply ${shellWord(run.changes)}, e só então git add e git commit; não use apply com --index nem --cached, que gravariam o conteúdo sem o filtro`;
@@ -119,10 +115,11 @@ function filteredText(run: RunDir, repository: string, { file, filter }: { file:
 export function readFacts(run: RunDir, flow: Flow, project: Project, state: RunState, cases: Case[]): Facts {
   const reviewer = toReviewerInfo(flow, state);
   const rules = toRuleReport(flow, state);
+  const path = pathText(state);
   const hidden = ([[run.dir, '<execução>'], [project.repository, '<repositório>'], [os.homedir(), '~']] as const)
     .flatMap(([dir, name]) => [[dir, name], [realPath(dir), name]] as const).filter(([dir]) => dir.length > 1);
   return toFacts({
-    run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, notices: readNotices(state, cases), ...(rules === undefined ? {} : { rules }), ...(reviewer === undefined ? {} : { reviewer }),
+    run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, notices: readNotices(state, cases), ...(rules === undefined ? {} : { rules }), ...(reviewer === undefined ? {} : { reviewer }), ...(path === undefined ? {} : { path }),
   }, hidden);
 }
 

@@ -38,6 +38,8 @@ export type Facts = {
   reviewer?: ReviewerInfo;
   /** Por que ninguém revisou, quando foi assim. */
   unreviewed?: string;
+  /** Por que caminho a execução foi, num fluxo que oferece o curto. */
+  path?: string;
   decisions: Decision[];
   acceptedAt?: string;
   /** Quando a pessoa respondeu ao último defeito confirmado. */
@@ -50,14 +52,14 @@ export type Facts = {
   usage?: { usd: number; seconds: number; models: string[]; incomplete: boolean };
 };
 
-type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; notices?: Notice[]; rules?: RuleReport; reviewer?: ReviewerInfo };
+type Known = { run: string; flow: Flow; project: Project; state: RunState; cases: Case[]; proof: ProofInfo; notices?: Notice[]; rules?: RuleReport; reviewer?: ReviewerInfo; path?: string };
 
 /** `hidden` troca cada pasta da máquina pelo nome dela. Um texto pode já ter chegado cortado no meio de uma: o pedaço some. */
-export function toFacts({ run, flow, project, state, cases, proof, notices, rules, reviewer }: Known, hidden: readonly (readonly [string, string])[]): Facts {
+export function toFacts({ run, flow, project, state, cases, proof, notices, rules, reviewer, path }: Known, hidden: readonly (readonly [string, string])[]): Facts {
   const seen = reviewer !== undefined && reviewer.state !== 'skipped';
   const hasReviewer = Object.values(flow.steps).some((step) => step.kind === 'agent' && step.role === 'reviewer');
   return hide({
-    run, cases, proof, decisions: state.decisions,
+    run, cases, proof, decisions: state.decisions, ...(path === undefined ? {} : { path }),
     ...(seen ? { reviewer } : { unreviewed: !hasReviewer ? 'o fluxo não tem revisor' : project.review !== true ? 'a revisão está desligada no projeto' : 'o caminho até a entrega não passou pelo revisor' }),
     ...(state.proof?.accepted === undefined ? {} : { acceptedAt: state.proof.accepted.at }),
     ...(state.answeredDefect === undefined ? {} : { answeredAt: state.answeredDefect }),
@@ -298,7 +300,7 @@ export function readAttention(changes: readonly Changed[]): Attention[] {
 }
 
 /** `src/AuthToken.cs` tem `auth`, `token` e também `authtoken`, sem acento e sem maiúscula. */
-function pathWords(file: string): string[] {
+export function pathWords(file: string): string[] {
   const plain = file.normalize('NFD').replace(/\p{M}/gu, '');
   return (plain.match(/[A-Za-z0-9]+/g) ?? []).flatMap((piece) => [piece, ...(piece.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g) ?? [])]).map((word) => word.toLowerCase());
 }
@@ -347,12 +349,13 @@ function leftItems({ reviewer, decisions, rules }: Facts): string[] {
   ];
 }
 
-function workItems({ run, attempts, usage }: Facts, { from, base }: Delivery): string[] {
+function workItems({ run, attempts, usage, path }: Facts, { from, base }: Delivery): string[] {
   const decimal = (value: number, digits: number): string => value.toFixed(digits).replace('.', ',');
   const spent = usage === undefined ? '' : `, ${decimal(usage.seconds / 60, 1)} min de agentes, ${usage.incomplete ? 'ao menos ' : ''}US$ ${decimal(usage.usd, 2)} estimados a preço de API`;
   return [
     `partiu de ${from === undefined ? 'um commit sem branch' : code(shortName(from))} (${code(shortId(base))}), execução ${code(run)}`,
     `${count(attempts, 'tentativa', 'tentativas')}${spent}`,
+    ...(path === undefined ? [] : [`caminho ${path}`]),
     ...(usage === undefined || usage.models.length === 0 ? [] : [`modelos: ${usage.models.map((model) => code(model)).join(', ')}`]),
   ];
 }

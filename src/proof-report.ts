@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Finding, Guard, ReviewResult } from './findings.ts';
 import { oneLine } from './errors.ts';
-import { deliverStep, type Flow, own, ticketChanges } from './flow.ts';
+import { deliverStep, type Flow, isApproving, own, ticketChanges } from './flow.ts';
 import {
   alreadyPassed, brokenText, type CaseResult, type CheckResult, matchesTicket, normalize, shorten, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
@@ -81,7 +81,7 @@ export function toProofInfo(run: RunDir, flow: Flow, state: RunState, ticket: re
 
 /** A resposta que muda o ticket, em qualquer pergunta do fluxo. */
 function changeAnswer(flow: Flow): string | undefined {
-  return Object.values(flow.steps).flatMap((step) => ticketChanges(flow, step)).find((answer) => answer !== 'approved');
+  return Object.values(flow.steps).flatMap((step) => ticketChanges(flow, step)).find((answer) => !isApproving(answer));
 }
 
 function mustFail(result: CaseResult, ticket: readonly Case[]): boolean {
