@@ -29,8 +29,9 @@ export type EventBody =
   | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; unproven?: string[]; unproven_checks?: string[] }
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; usage?: Usage }
-  | { type: 'resumed'; step: string; reason: string }
-  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage }
+  /** `died_at`: a última escrita em disco de um condutor que caiu, porque a queda não deixa evento. O mesmo em `ended`, se a pessoa cancelou em vez de retomar. */
+  | { type: 'resumed'; step: string; reason: string; died_at?: string }
+  | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage; died_at?: string }
   /** O que a pessoa achou da entrega. Vem depois de `ended`, e não muda nada da execução. */
   | { type: 'reviewed'; result: 'accepted'; text: string }
   /** Uma recusa, ou um defeito achado depois do aceite: abre um item. `commit` é o do repositório nessa hora. */

@@ -17,7 +17,7 @@ import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { type Facts, projectStats, type Stats, type Unreadable } from './stats.ts';
-import { draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
+import { diedAt, draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
 import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
@@ -373,8 +373,9 @@ async function resume(id: string): Promise<void> {
   const { run, state } = readable(id);
   const paused = state.status === 'waiting' && state.reason !== undefined;
   if (state.status !== 'failed' && !paused) throw new Refused(`só dá para retomar uma execução failed ou parada num limite; ${id} está ${state.status}`);
+  const died = diedAt(run, state);
   const { lock, journal } = await takeOver(run, state);
-  journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '' });
+  journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '', ...died });
   relaunch(run, lock);
   console.log(`a execução ${id} foi retomada`);
 }
@@ -391,6 +392,7 @@ async function cancel(id: string): Promise<void> {
   const { run, flow, state } = readable(id);
   if (isTerminal(state.status)) throw new Refused(`a execução ${id} já terminou: ${state.status}`);
 
+  const died = diedAt(run, state);
   // Ter a trava prova que não há condutor nem passo vivo. Enquanto ela tem dono, é ele quem encerra.
   const lock = await acquireIdle(run.lock, CANCEL_SECONDS, () => fs.writeFileSync(run.cancel, ''));
   if (lock === undefined) {
@@ -399,7 +401,7 @@ async function cancel(id: string): Promise<void> {
   const journal = new Journal(run.events);
   const { status } = computeState(flow, journal.events);
   if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);
-  if (status !== 'cancelled') endRun(run, flow, journal, 'cancelled');
+  if (status !== 'cancelled') endRun(run, flow, journal, 'cancelled', undefined, died);
   const end = computeState(flow, journal.events);
   if (end.status !== 'cancelled') throw new Refused(`a execução ${id} não foi encerrada: ${oneLine(end.detail ?? describe(end))}`);
   console.log(`a execução ${id} foi cancelada`);

@@ -27,6 +27,7 @@ const EXCEPTIONS = [
   'a7-tickets.test.ts: bench.credentials({ accessToken: \'acesso-velho\', refreshToken: \'renovar-velho\', expiresAt: Date.now() - 60_000 });',
   'd3-text.test.ts: const today = new Date().toLocaleDateString(\'pt-BR\');',
   'real-claude.ts: this.credentials({ accessToken: \'token-de-mentira\', refreshToken: \'renovar-de-mentira\', expiresAt: Date.now() + 86_400_000 });',
+  'c1-times.test.ts: const START = Date.parse(\'2026-01-01T10:00:00Z\');',
   's4-person.test.ts: const old = new Date(Date.now() - 30 * 86400 * 1000).toISOString();',
   's5-cancel.test.ts: const ended = { v: 1, seq: world.events(id).length + 1, at: new Date().toISOString(), type: \'ended\', state: \'delivered\' };',
   's5-resume.test.ts: const tail = torn ?? JSON.stringify({ v: 1, seq: 5, at: new Date().toISOString(), type: \'step_finished\', step: \'b\', verdict: \'done\' });',

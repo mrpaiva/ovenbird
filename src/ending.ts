@@ -83,9 +83,9 @@ function dropCopies(run: RunDir, { repository }: Project): void {
  * e só quando não há mais nada nela a perder. Num fluxo que prova, só se entrega a árvore que foi julgada. Quem chama
  * tem a trava.
  */
-export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal, usage?: Usage): void {
+export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal, usage?: Usage, died: { died_at?: string } = {}): void {
   if (!needsCopy(flow)) {
-    journal.append({ type: 'ended', state: end });
+    journal.append({ type: 'ended', state: end, ...died });
     return;
   }
   const state = computeState(flow, journal.events);
@@ -122,6 +122,6 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
     }
     result = { changes: 'unsaved', detail: error.message };
   }
-  journal.append({ type: 'ended', state: end, ...result, ...(usage === undefined ? {} : { usage }) });
+  journal.append({ type: 'ended', state: end, ...result, ...(usage === undefined ? {} : { usage }), ...died });
   if (result.changes !== 'unsaved') dropCopies(run, project);
 }

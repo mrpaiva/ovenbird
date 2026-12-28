@@ -5,7 +5,7 @@ import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import { isConducted } from './lock.ts';
-import { parseJournal } from './journal.ts';
+import { parseJournal, type RunEvent } from './journal.ts';
 import type { RuntimePlan } from './runtime.ts';
 import { computeState, type RunState } from './state.ts';
 import { readIfThere } from './versions.ts';
@@ -184,8 +184,25 @@ export function viewRun(run: RunDir): RunView {
   }
 }
 
+export function readEvents(run: RunDir): RunEvent[] {
+  return parseJournal(fs.readFileSync(run.events)).events;
+}
+
 function readState(run: RunDir, flow: Flow): RunState {
-  return computeState(flow, parseJournal(fs.readFileSync(run.events)).events);
+  return computeState(flow, readEvents(run));
+}
+
+/** Quando a execução gravou algo pela última vez: um evento, o que um agente disse, ou a resposta de um programa da prova. */
+export function lastWrite(run: RunDir): number {
+  const files = [run.logs, path.join(run.dir, 'evidence')].flatMap((dir) => (
+    fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).map((name) => path.join(dir, name)) : []
+  ));
+  return Math.max(...[run.events, ...files].map((file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0));
+}
+
+/** Só numa execução que o condutor largou no meio: a hora que o evento de quem a retoma ou cancela guarda. */
+export function diedAt(run: RunDir, { reason }: RunState): { died_at?: string } {
+  return reason === 'interrupted' ? { died_at: new Date(lastWrite(run)).toISOString() } : {};
 }
 
 /**

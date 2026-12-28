@@ -12,8 +12,9 @@ import { readHabits } from './repository.ts';
 import { itemText, missingCase, newest } from './review.ts';
 import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
-import { readProject, readRuntime, type RunDir, type RunView } from './store.ts';
+import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, type Ticket } from './ticket.ts';
+import { measureTimes, timeLines, type Times } from './times.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { BrokenCopy, listCopies } from './worktree.ts';
 
@@ -74,6 +75,8 @@ type ReviewInfo = {
 };
 
 type Details = Row & {
+  /** Quanto cada etapa levou, em segundos. Ausente antes da primeira. */
+  times?: Times;
   /** Só numa entrega. */
   review?: ReviewInfo;
   /** O que a prova mostrou, num fluxo que prova. */
@@ -111,8 +114,10 @@ function toDetails(view: RunView): Details {
   const unmet = state.ticket?.approved === true ? toRuleReport(flow, state) : undefined;
   const project = deliverStep(flow) === undefined ? undefined : readProject(run);
   const delivery = project === undefined ? undefined : toDeliveryInfo(run, flow, project, state, casesIfThere(run, state));
+  const times = toTimes(run, flow, state);
   const row = {
     ...base,
+    ...(times.stages.length === 0 ? {} : { times }),
     ...(delivery === undefined ? {} : { delivery }),
     ...(proof === undefined ? {} : { proof }),
     ...((state.plan?.rules ?? []).length === 0 ? {} : { rules: state.plan!.rules! }),
@@ -141,6 +146,13 @@ function toDetails(view: RunView): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+function toTimes(run: RunDir, flow: Flow, { status, reason }: RunState): Times {
+  const events = readEvents(run);
+  if (isTerminal(status)) return measureTimes(flow, events);
+  if (reason === 'interrupted') return measureTimes(flow, events, { at: lastWrite(run), state: 'died' });
+  return measureTimes(flow, events, { at: Date.now(), state: status === 'running' ? 'running' : 'waiting' });
 }
 
 /** Os casos da versão atual do ticket. Nenhum, se a cópia dela não é a que foi conferida: o aviso disso já aparece. */
@@ -346,6 +358,7 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.log) console.log(`log do passo: ${row.log}`);
   if (row.resets_at) console.log(`o limite volta em: ${new Date(row.resets_at).toLocaleString('pt-BR')}`);
   if (row.usage) printUsage(row.usage, row.usage_incomplete === true);
+  if (row.times) for (const line of timeLines(row.times, oneLine)) console.log(line);
   if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
   if (row.proven_before) console.log(`mudança que tinha passado na prova, antes do ajuste: ${row.proven_before}`);
