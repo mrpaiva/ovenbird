@@ -13,6 +13,7 @@ import { Blocked, checkTicket, checkUnwritten, loadProject, suggest } from './in
 import { findIssue, readIssue } from './issue.ts';
 import type { Prefixes } from './habits.ts';
 import type { Prepared } from './journal.ts';
+import { acquireLock } from './lock.ts';
 import { findProgram } from './preflight.ts';
 import { readHabits, readPrefixes } from './repository.ts';
 import { readRole } from './roles.ts';
@@ -21,6 +22,7 @@ import { programBox, writeBoxFiles } from './sandbox.ts';
 import { suggestionLine } from './short-path.ts';
 import { runDir, type RunDir } from './store.ts';
 import { duration } from './times.ts';
+import { sha256 } from './versions.ts';
 import { discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
 
 /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */
@@ -41,11 +43,14 @@ function filesOf(dir: string, key: string, copy = 1) {
   return { ticket: `${base}.md`, draft: `${base}.rascunho.md`, memo: `${base}.preparo.json` };
 }
 
-/** O ticket ou o rascunho que já existe desta issue, também com o número que um arquivo ocupado o fez ganhar. */
+/**
+ * O ticket ou o rascunho que já existe desta issue, também com o número que um arquivo ocupado o fez ganhar. No de outro
+ * repositório só vale o nome inteiro: `x-api-2-5` é a issue 5 de `x/api-2`, e não uma cópia da 2 de `x/api`.
+ */
 function findSaved(dir: string, key: string): { file: string; isDraft: boolean } | undefined {
   if (!fs.existsSync(dir)) return undefined;
   const saved = fs.readdirSync(dir).sort().flatMap((name) => {
-    const found = name.startsWith(key) ? /^(?:-\d+)?(\.rascunho)?\.md$/.exec(name.slice(key.length)) : null;
+    const found = name.startsWith(key) ? (/^\d+$/.test(key) ? /^(?:-\d+)?(\.rascunho)?\.md$/ : /^(\.rascunho)?\.md$/).exec(name.slice(key.length)) : null;
     return found === null ? [] : [{ file: path.join(dir, name), isDraft: found[1] !== undefined }];
   });
   return saved.find(({ isDraft }) => !isDraft) ?? saved[0];
@@ -104,7 +109,8 @@ class Desk {
     onCopy(() => exportTree(openStore(run, project), treeOf(project.repository, base), run.desk));
     // O `bwrap` cobre este nome, e não consegue criá-lo numa pasta que é só para leitura.
     fs.writeFileSync(path.join(run.desk, '.git'), '');
-    for (const signal of SIGNALS) process.once(signal, this.#stop);
+    // Fechar o terminal manda o mesmo sinal mais de uma vez, e o segundo não pode matar antes de gravar.
+    for (const signal of SIGNALS) process.on(signal, this.#stop);
   }
 
   /** Segundos desde o começo, e não só os dos modelos: é o que a pessoa espera. */
@@ -189,6 +195,10 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   const dir = path.join(path.dirname(path.resolve(projectPath)), 'tickets');
   const files = filesOf(dir, ref.key);
   const command = (word: string): string => `ovenbird ticket ${shellWord(given)} ${shellWord(issueGiven)} ${word}`;
+  // Dois ao mesmo tempo gastariam os dois, e um gravaria a conversa por cima do outro. A trava cai quando este processo termina.
+  const locks = path.join(os.homedir(), '.local', 'state', 'ovenbird', 'locks');
+  fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
+  if (acquireLock(path.join(locks, `ticket-${sha256(files.ticket).slice(0, 16)}`)) === undefined) throw new Refused('outro ovenbird ticket já está escrevendo o ticket desta issue; espere ele terminar');
   const saved = findSaved(dir, ref.key);
   if (saved !== undefined) {
     throw saved.isDraft

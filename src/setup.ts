@@ -72,12 +72,21 @@ function readScripts(text: string): Record<string, string> | undefined {
   }
 }
 
-/** O script muda arquivos, ou chama outro que muda? Ele alteraria o código em vez de conferi-lo. */
+/** O que faz um programa de conferência gravar o conserto. O `-w` só diz isso no Prettier: no npm, é a pasta de um pacote. */
+const FIXES = /(^|[\s"'])--(fix|write|apply|apply-unsafe)(?![\w-])|\bprettier\b[^;&|]*\s-w(?![\w-])/;
+const RUNNER = /\b(npm|pnpm|yarn|bun|npx|run-s|run-p|npm-run-all|concurrently)\b|\bnode\s+--run\b/;
+
+/** O script muda arquivos, ou chama outro que muda? Ele alteraria o código em vez de conferi-lo. O npm roda junto o que vem antes e depois. */
 function fixes(scripts: Record<string, string>, name: string, seen: readonly string[] = []): boolean {
-  const text = own(scripts, name);
-  if (text === undefined || seen.includes(name)) return false;
-  if (/(^|\s)(--(fix|write|apply|apply-unsafe)|-w)(?=\s|=|$)/.test(text)) return true;
-  return [...text.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*([\w:.-]+)/g)].some(([, called]) => fixes(scripts, called!, [...seen, name]));
+  if (seen.includes(name)) return false;
+  return [`pre${name}`, name, `post${name}`].some((one) => {
+    const text = own(scripts, one) ?? '';
+    if (FIXES.test(text)) return true;
+    if (!RUNNER.test(text)) return false;
+    // `lint:*` chama todos os que começam assim, e o concurrently escreve `npm:lint`.
+    const said = text.split(/[\s"'();&|]+/).map((word) => word.replace(/^npm:/, ''));
+    return Object.keys(scripts).some((other) => said.some((word) => word === other || (word.endsWith('*') && other.startsWith(word.replace(/\*+$/, '')))) && fixes(scripts, other, [...seen, name]));
+  });
 }
 
 /** Os testes, os tipos e o lint, pelos scripts do `package.json`. Nenhum deles é executado aqui. */

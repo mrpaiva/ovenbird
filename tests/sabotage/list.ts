@@ -718,7 +718,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-6b',
     breaks: 'um rascunho que a pessoa editou não impede gastar de novo',
-    edits: [{ file: 'src/drafting.ts', find: 'if (fs.existsSync(files.draft)) throw', put: 'if (fs.existsSync(files.draft) && text === \'\') throw' }],
+    edits: [{ file: 'src/drafting.ts', find: 'if (saved !== undefined) {', put: 'if (saved !== undefined && !saved.isDraft) {' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C18: com ticket ou rascunho da issue, recusa antes de gastar e não toca nele' },
   },
   {
@@ -732,5 +732,11 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'o setup roda os testes do repositório para ver se funcionam',
     edits: [{ file: 'src/configured.ts', find: '  const tree = readTree(repository, commit);', put: '  const tree = readTree(repository, commit);\n  process.getBuiltinModule(\'node:child_process\').spawnSync(\'npm\', [\'test\'], { cwd: repository });' }],
     test: { file: 'tests/c4-setup.test.ts', name: 'C14: setup não roda comando do repositório nem gancho dele' },
+  },
+  {
+    id: 'curto-1d',
+    breaks: 'um risco que aparece depois de a execução sair do curto não refaz a prova',
+    edits: [{ file: 'src/proving.ts', find: "state.path === 'short' || state.proof!.short === true", put: "state.path === 'short'" }],
+    test: { file: 'tests/c3-short.test.ts', name: 'C11: depois de sair do curto por outro motivo, um risco ainda refaz a prova que veio dele' },
   },
 ];

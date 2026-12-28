@@ -41,8 +41,10 @@ export function toDraft(given: Given): Draft {
   };
 }
 
-/** Um texto que começa por um bloco de código. */
-const FENCE = /^(`{3}|~{3})/;
+/** Um texto que começa por um bloco de código. Com outra crase na linha, é só um trecho dela. */
+const FENCE = /^(`{3,}(?!.*`)|~{3})/;
+/** Uma cerca no fim de uma linha que já tem texto, como `1. ```bash`: ali ela não abre nada, e a que fecha abriria. */
+const LATE_FENCE = /^[ \t]*[^\s`~].*?(`{3,}|~{3,})[\w-]*[ \t]*$/m;
 
 /** Um item do arquivo, com as outras linhas recuadas: assim nenhuma delas abre uma seção nem outro item. */
 function item(start: string, text: string, indent = 2): string {
@@ -69,13 +71,24 @@ export function renderTicket({ title, kind, problem, criteria, cases, names, del
   ].join('\n\n') + '\n';
 }
 
+function hasLateFence(text: string): boolean {
+  const line = LATE_FENCE.exec(text);
+  // Um trecho que abre e fecha na mesma linha não é um bloco.
+  return line !== null && (line[0].split(line[1]!).length - 1) % 2 === 1;
+}
+
 /** O que o arquivo montado esconderia, ou diria com o motivo errado. */
-export function draftProblems({ problem, criteria, names }: Draft): string[] {
+export function draftProblems({ problem, criteria, cases, names, delivery }: Draft): string[] {
   const say = (what: string): string => `${what} não pode começar por um bloco de código; escreva uma frase antes dele`;
   return [
     ...(problem === '' ? ['o campo problem está vazio'] : []),
     ...criteria.filter(({ text }) => FENCE.test(text)).map(({ id }) => say(`o critério ${oneLine(id)}`)),
     ...names.filter(({ text }) => FENCE.test(text)).map(({ name }) => say(`o nome ${oneLine(name)}`)),
+    ...([
+      ...criteria.map(({ id, text }) => [`o critério ${oneLine(id)}`, text]), ...names.map(({ name, text }) => [`o nome ${oneLine(name)}`, text]),
+      ...cases.flatMap(({ id, action, expected }) => [[`o caso ${oneLine(id)}, em action,`, action], [`o caso ${oneLine(id)}, em expected,`, expected]]),
+      ...Object.entries(delivery).map(([name, text]) => [`o campo ${name} de delivery`, text]),
+    ] as [string, string][]).filter(([, text]) => hasLateFence(text)).map(([what]) => `${what} abre um bloco de código na mesma linha de outro texto; ponha a cerca numa linha só dela`),
   ];
 }
 

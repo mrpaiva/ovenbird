@@ -1,6 +1,6 @@
 # Os 22 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.101 testes: os 1.021 que já estavam na `main` e 80 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.102 testes: os 1.021 que já estavam na `main` e 81 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
 Nenhum modelo foi chamado, nada foi gasto e nada foi escrito no GitHub: o Claude e o `gh` dos testes são de mentira. **A meta de 20 minutos ainda não foi medida.**
 
@@ -35,7 +35,7 @@ Cada linha de `Must never` da spec, na ordem dela, e a sabotagem que tira a prot
 
 | Nunca | Sabotagens |
 | --- | --- |
-| Login, permissão, dinheiro, dados ou dependência nova pelo caminho curto | `curto-1a`, `curto-1b`, `curto-1c` |
+| Login, permissão, dinheiro, dados ou dependência nova pelo caminho curto | `curto-1a`, `curto-1b`, `curto-1c`, `curto-1d` |
 | O curto pular a aprovação, o caso que falha no código antigo, os testes do projeto ou as regras do repositório | `curto-2a`, `curto-2b` |
 | Uma mudança maior do que a prevista sair com a revisão leve | `curto-3` |
 | Um texto da issue mandar no Ovenbird | `curto-4a`, `curto-4b`, `curto-4c`, `curto-4d` |

@@ -8,8 +8,8 @@ const MAX_FILES = 3;
 const MAX_CASES = 5;
 const MAX_LINES = 200;
 
-/** `tax` e `taxes`, `currency` e `currencies`, `price` e `prices`. O plural do português que foge disso vem escrito. */
-const toPlural = (word: string): string => (/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(s|x|z|r|ch|sh)$/.test(word) ? `${word}es` : `${word}s`);
+/** `tax` e `taxes`, `currency` e `currencies`, `price` e `prices`, `permissao` e `permissoes`. */
+const toPlural = (word: string): string => (/ao$/.test(word) ? `${word.slice(0, -2)}oes` : /[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(s|x|z|r|ch|sh)$/.test(word) ? `${word}es` : `${word}s`);
 const plural = (words: string): Set<string> => new Set(words.split(/\s+/).filter((word) => word !== '').flatMap((word) => [word, `${word}s`, toPlural(word)]));
 /**
  * Palavras inteiras, sem acento, que falam de um risco num caminho ou no texto do ticket. Um alarme falso só leva ao caminho
@@ -17,10 +17,10 @@ const plural = (words: string): Set<string> => new Set(words.split(/\s+/).filter
  */
 const WORDS: Record<'login' | 'permission' | 'money' | 'data', Set<string>> = {
   login: plural('login logout signin signout signup auth oauth authentication autenticacao password passwd senha credential credencial credenciais jwt'),
-  permission: plural('permission permissao permissoes role rbac acl authorization autorizacao autorizacoes admin administrator administrador policy guard'),
+  permission: plural('permission permissao role rbac acl authorization autorizacao admin administrator administrador policy guard'),
   money: plural(`money dinheiro price pricing preco payment pagamento checkout billing charge cobranca invoice fatura faturamento boleto pix refund reembolso estorno
     currency moeda tax imposto discount desconto coupon cupom cupons salary salario payroll wallet carteira cart carrinho stripe paypal frete`),
-  data: plural('schema migration migracao migracoes migrate prisma sql database db backup'),
+  data: plural('schema migration migracao migrate prisma sql database db backup'),
 };
 const MONEY_SIGN = /R\$|US\$|€|£/;
 

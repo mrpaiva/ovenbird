@@ -179,7 +179,9 @@ test('C18: um campo que começa por um bloco de código não estraga o resto do 
   assert.deepEqual(draftProblems(toDraft({ ...DRAFT, problem: ' ', criteria: [{ id: '1', text: code }], names: [{ name: 'x', text: code }] })), [
     'o campo problem está vazio', 'o critério 1 não pode começar por um bloco de código; escreva uma frase antes dele', 'o nome x não pode começar por um bloco de código; escreva uma frase antes dele',
   ]);
+  assert.deepEqual(draftProblems(toDraft({ ...DRAFT, delivery: { ...DRAFT.delivery, check: '1. ```bash\n   node x.mjs\n   ```' } })), ['o campo check de delivery abre um bloco de código na mesma linha de outro texto; ponha a cerca numa linha só dela']);
   assert.deepEqual(draftProblems(toDraft(DRAFT)), []);
+  assert.deepEqual(draftProblems(toDraft({ ...DRAFT, criteria: [{ id: '1', text: '```frete(100)``` devolve ```0```' }] })), []);
 });
 
 test('C18: o que nenhum ticket resolve é dito antes de gastar, ou na primeira vez em que aparece', (t) => {
@@ -207,10 +209,26 @@ test('C21, C22: se o terminal fecha no meio, a resposta e o gasto ficam, e o tic
   assert.equal(memo(world).prepared.usd, 0.3);
   child.stdout.destroy();
   child.stderr.destroy();
+  // O terminal que fecha manda o sinal pelo shell e pelo kernel.
+  child.kill('SIGHUP');
+  await new Promise((resolve) => setTimeout(resolve, 20));
   child.kill('SIGHUP');
   await closed;
   assert.deepEqual(world.tickets(), ['25.md', '25.preparo.json']);
   assert.equal(read(world.ticket()), renderTicket(toDraft(DRAFT)));
+});
+
+test('C18: dois ao mesmo tempo não gastam os dois, e a issue de outro repositório não se passa por cópia', async (t) => {
+  const world = new DraftWorld(t, { writer: ['spend(0.3); await sleep(1500); draft();'] });
+  const first = world.cliAsync('ticket', 'loja', '25');
+  await until(() => world.asked('writer').length === 1);
+  const second = world.cli('ticket', 'loja', '25');
+  assert.deepEqual([second.code, second.out, second.err], [1, '', 'outro ovenbird ticket já está escrevendo o ticket desta issue; espere ele terminar\n']);
+  assert.equal((await first).code, 0);
+  assert.equal(world.asked('writer').length, 1);
+  world.gh = { ...world.gh, issues: { 'x/api#2': { title: 'a', body: 'b' } } };
+  fs.writeFileSync(world.ticket('x-api-2-5.md'), 'a issue 5 de x/api-2');
+  assert.equal(world.cli('ticket', 'loja', 'x/api#2').code, 0);
 });
 
 test('C19: quem escreve e quem lê só têm ferramentas de leitura, e a issue vai marcada como dado', (t) => {

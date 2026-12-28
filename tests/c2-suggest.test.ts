@@ -63,7 +63,7 @@ test('C10: um arquivo fora dos previstos e a linha 201 passam ao completo; um te
 });
 
 test('C5: o plural de cada palavra também conta, em português e em inglês', () => {
-  for (const word of ['tax', 'taxes', 'currency', 'currencies', 'salary', 'salaries', 'policy', 'policies', 'prices', 'precos', 'permissoes', 'administradores', 'schemas']) {
+  for (const word of ['tax', 'taxes', 'currency', 'currencies', 'salary', 'salaries', 'policy', 'policies', 'prices', 'precos', 'permissoes', 'autenticacoes', 'migracoes', 'administradores', 'schemas']) {
     assert.equal(risksIn(`src/${word}.ts`).length, 1, word);
   }
 });
