@@ -176,12 +176,16 @@ test('C18: um campo que começa por um bloco de código não estraga o resto do 
   assert.deepEqual([errors, promiseErrors, scope], [[], [], { files: ['src/total.mjs'], risk: [] }]);
   assert.equal(promise.check, `${code}\nimprime 0`);
   assert.equal(ticket.cases[0]!.action, code);
-  assert.deepEqual(draftProblems(toDraft({ ...DRAFT, problem: ' ', criteria: [{ id: '1', text: code }], names: [{ name: 'x', text: code }] })), [
-    'o campo problem está vazio', 'o critério 1 não pode começar por um bloco de código; escreva uma frase antes dele', 'o nome x não pode começar por um bloco de código; escreva uma frase antes dele',
-  ]);
-  assert.deepEqual(draftProblems(toDraft({ ...DRAFT, delivery: { ...DRAFT.delivery, check: '1. ```bash\n   node x.mjs\n   ```' } })), ['o campo check de delivery abre um bloco de código na mesma linha de outro texto; ponha a cerca numa linha só dela']);
-  assert.deepEqual(draftProblems(toDraft(DRAFT)), []);
-  assert.deepEqual(draftProblems(toDraft({ ...DRAFT, criteria: [{ id: '1', text: '```frete(100)``` devolve ```0```' }] })), []);
+  const problems = (more: object): string[] => draftProblems(toDraft({ ...DRAFT, ...more }));
+  const check = (text: string): object => ({ delivery: { ...DRAFT.delivery, check: text } });
+  const lost = (what: string): string[] => [`${what} não é lido como foi escrito; comece por uma frase, e ponha cada bloco de código em linhas só dele`];
+  assert.deepEqual(problems({ problem: ' ' }), ['o campo problem está vazio']);
+  assert.deepEqual(problems({ problem: 'Rode: ```bash\nx\n```' }), lost('o campo problem'));
+  assert.deepEqual(problems({ criteria: [{ id: '1', text: code }] }), lost('o critério 1'));
+  assert.deepEqual(problems({ names: [{ name: 'x', text: code }] }), lost('o nome x'));
+  // O que volta igual da leitura não é recusado, por mais que pareça uma cerca.
+  for (const text of [code, 'rode:\n```c++\nx\n```', 'rode:\n```\nerro ~~~\n```', '````md\n```\nx\n```\n````', 'o arquivo termina com ```', '```frete(100)``` devolve ```0```']) assert.deepEqual(problems(check(text)), [], text);
+  assert.deepEqual(problems({}), []);
 });
 
 test('C18: o que nenhum ticket resolve é dito antes de gastar, ou na primeira vez em que aparece', (t) => {

@@ -78,14 +78,14 @@ test('C13: os tipos e o lint entram pelo nome do script, menos o que muda arquiv
     { name: 'tipos', command: ['npm', 'run', 'type-check'] },
     { name: 'lint', command: ['npm', 'run', 'lint'] },
   ]);
-  for (const lint of ['eslint . --fix', 'prettier -w .', 'biome check --apply .', 'biome check --write', 'npm run -s lint:js', 'concurrently "eslint . --fix" "tsc"', 'run-p "lint:js -- --fix"', 'eslint --fix; true', '(eslint --fix)', 'eslint --fix&&tsc', 'run-s lint:*', 'npm-run-all lint:js', 'node --run lint:js', 'npm --silent run lint:js', 'concurrently npm:lint:js']) {
+  for (const lint of ['eslint . --fix', 'prettier -w .', 'biome check --apply .', 'biome check --write', 'npm run -s lint:js', 'concurrently "eslint . --fix" "tsc"', 'run-p "lint:js -- --fix"', 'eslint --fix; true', '(eslint --fix)', 'eslint --fix&&tsc', 'run-s lint:*', 'npm-run-all lint:js', 'node --run lint:js', 'npm --silent run lint:js', 'concurrently npm:lint:js', 'yarn lint:js', 'pnpm lint:js', 'npm-run-all --parallel "lint:**"', 'prettier "src/**/*.+(ts|js)" -w', 'tsc --noEmit -w']) {
     const fixes = deduce({ files: [], packageJson: scripts({ lint, 'lint:js': 'npm run fix', fix: 'eslint --fix', test: 'jest' }), hasModules: true });
     assert.deepEqual(fixes.checks!.map(({ name }) => name), ['testes'], lint);
     assert.ok(fixes.warnings.includes('aviso: o script lint muda arquivos em vez de só conferir, então ficou fora de checks'), lint);
   }
   for (const hook of ['prelint', 'postlint']) assert.deepEqual(checks({ [hook]: 'eslint --fix', lint: 'eslint .' }), [], hook);
-  for (const lint of ['prettier --check . && npm run lint:js', 'npm run lint:js -w pkg', 'eslint --fix-dry-run .']) {
-    assert.deepEqual(checks({ lint, 'lint:js': 'eslint --fix-type=layout .' }), [{ name: 'lint', command: ['npm', 'run', 'lint'] }], lint);
+  for (const lint of ['prettier --check . && npm run lint:js', 'npm run lint:js -w pkg', 'eslint --fix-dry-run .', 'npx eslint . && npx prettier --check .', 'npx eslint src format', 'npx eslint *', 'run-s lint:*', 'npx prettier --check . -w web']) {
+    assert.deepEqual(checks({ lint, 'lint:js': 'eslint --fix-type=layout .', 'lint:js:fix': 'eslint --fix', prettier: 'prettier --write .', format: 'prettier --write .' }), [{ name: 'lint', command: ['npm', 'run', 'lint'] }], lint);
   }
 });
 

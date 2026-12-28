@@ -50,7 +50,7 @@ function filesOf(dir: string, key: string, copy = 1) {
 function findSaved(dir: string, key: string): { file: string; isDraft: boolean } | undefined {
   if (!fs.existsSync(dir)) return undefined;
   const saved = fs.readdirSync(dir).sort().flatMap((name) => {
-    const found = name.startsWith(key) ? (/^\d+$/.test(key) ? /^(?:-\d+)?(\.rascunho)?\.md$/ : /^(\.rascunho)?\.md$/).exec(name.slice(key.length)) : null;
+    const found = name.startsWith(key) ? (/^(\d+$|arquivo-)/.test(key) ? /^(?:-\d+)?(\.rascunho)?\.md$/ : /^(\.rascunho)?\.md$/).exec(name.slice(key.length)) : null;
     return found === null ? [] : [{ file: path.join(dir, name), isDraft: found[1] !== undefined }];
   });
   return saved.find(({ isDraft }) => !isDraft) ?? saved[0];
@@ -94,6 +94,7 @@ class Desk {
   #calls = 0;
   #isCancelled = false;
   readonly #stop = (): void => {
+    if (this.#isCancelled) return;
     this.#isCancelled = true;
     // O terminal pode ter fechado, e o que falta dizer não pode impedir de gravar.
     process.stdout.on('error', () => {});
@@ -174,7 +175,7 @@ class Writer {
       if (outcome.question !== undefined) return { question: outcome.question };
       const text = renderTicket(outcome.draft!);
       const { errors: found, isFinal } = await this.#check(text);
-      const errors = [...draftProblems(outcome.draft!).map((problem) => `ticket: ${problem}`), ...found];
+      const errors = [...found, ...draftProblems(outcome.draft!).map((problem) => `ticket: ${problem}`)];
       if (errors.length === 0) return { text, changed: outcome.changed! };
       last = { text, errors };
       if (isFinal || this.#returns++ >= MAX_RETURNS) return last;

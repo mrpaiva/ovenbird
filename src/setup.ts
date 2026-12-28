@@ -72,21 +72,41 @@ function readScripts(text: string): Record<string, string> | undefined {
   }
 }
 
-/** O que faz um programa de conferência gravar o conserto. O `-w` só diz isso no Prettier: no npm, é a pasta de um pacote. */
-const FIXES = /(^|[\s"'])--(fix|write|apply|apply-unsafe)(?![\w-])|\bprettier\b[^;&|]*\s-w(?![\w-])/;
-const RUNNER = /\b(npm|pnpm|yarn|bun|npx|run-s|run-p|npm-run-all|concurrently)\b|\bnode\s+--run\b/;
+/** O que faz um programa gravar o conserto. */
+const FIXES = /(^|[\s"'])--(fix|write|apply|apply-unsafe)(?![\w-])/;
+/** Nestes, `-w` grava, ou fica vigiando e nunca termina. No npm, ele é só a pasta de um pacote. */
+const WRITERS = /(^|[\s"'(;&|])(prettier|gofmt|shfmt|tsc)\s([^;&]*\s)?-w(?![\w-])/;
+const CHECKS_ONLY = /\s--check(?![\w-])/;
+/** Como um script chama outro, com o nome dele no grupo. O npm só aceita o nome depois de `run`. */
+const CALLS = [
+  /\b(?:npm|pnpm|yarn|bun)\s+(?:-\S+\s+)*(?:run|run-script)\s+(?:-\S+\s+)*["']?([\w:.*-]+)/g, /\b(?:pnpm|yarn|bun)\s+(?:-\S+\s+)*([\w:.-]+)/g,
+  /\bnode\s+--run[ =]([\w:.-]+)/g, /\bnpm:([\w:.*-]+)/g,
+];
+const RUN_MANY = /\b(?:run-s|run-p|npm-run-all)\s([^;&|)]*)/g;
+
+/** Os scripts que este texto chama. Num nome, `*` vale por um trecho entre dois pontos, e `**`, por qualquer coisa. */
+function calledIn(text: string, names: readonly string[]): string[] {
+  const said = [...CALLS.flatMap((call) => [...text.matchAll(call)].map(([, name]) => name!)), ...[...text.matchAll(RUN_MANY)].flatMap(([, many]) => many!.split(/[\s"']+/))];
+  return said.flatMap((name) => {
+    if (!name.includes('*')) return names.filter((other) => other === name);
+    const pattern = new RegExp(`^${name.split(/(\*+)/).map((part) => (part === '*' ? '[^:]*' : /^\*+$/.test(part) ? '.*' : part.replace(/[.\\^$+?()[\]{}|]/g, '\\$&'))).join('')}$`);
+    return names.filter((other) => pattern.test(other));
+  });
+}
 
 /** O script muda arquivos, ou chama outro que muda? Ele alteraria o código em vez de conferi-lo. O npm roda junto o que vem antes e depois. */
-function fixes(scripts: Record<string, string>, name: string, seen: readonly string[] = []): boolean {
-  if (seen.includes(name)) return false;
-  return [`pre${name}`, name, `post${name}`].some((one) => {
-    const text = own(scripts, one) ?? '';
-    if (FIXES.test(text)) return true;
-    if (!RUNNER.test(text)) return false;
-    // `lint:*` chama todos os que começam assim, e o concurrently escreve `npm:lint`.
-    const said = text.split(/[\s"'();&|]+/).map((word) => word.replace(/^npm:/, ''));
-    return Object.keys(scripts).some((other) => said.some((word) => word === other || (word.endsWith('*') && other.startsWith(word.replace(/\*+$/, '')))) && fixes(scripts, other, [...seen, name]));
-  });
+function fixes(scripts: Record<string, string>, name: string): boolean {
+  const seen = new Set<string>();
+  const left = [name];
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    if (seen.has(next)) continue;
+    seen.add(next);
+    for (const text of [`pre${next}`, next, `post${next}`].map((one) => own(scripts, one) ?? '')) {
+      if (FIXES.test(text) || (WRITERS.test(text) && !CHECKS_ONLY.test(text))) return true;
+      left.push(...calledIn(text, Object.keys(scripts)));
+    }
+  }
+  return false;
 }
 
 /** Os testes, os tipos e o lint, pelos scripts do `package.json`. Nenhum deles é executado aqui. */

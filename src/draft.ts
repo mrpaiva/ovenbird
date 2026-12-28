@@ -1,5 +1,6 @@
 import { oneLine } from './errors.ts';
 import { asData } from './prompt.ts';
+import { readTicket } from './ticket.ts';
 
 /** O ticket como quem o escreve responde. Quem o põe no formato do arquivo é o Ovenbird: nada fora destes campos chega a ele. */
 export type Draft = {
@@ -43,8 +44,6 @@ export function toDraft(given: Given): Draft {
 
 /** Um texto que começa por um bloco de código. Com outra crase na linha, é só um trecho dela. */
 const FENCE = /^(`{3,}(?!.*`)|~{3})/;
-/** Uma cerca no fim de uma linha que já tem texto, como `1. ```bash`: ali ela não abre nada, e a que fecha abriria. */
-const LATE_FENCE = /^[ \t]*[^\s`~].*?(`{3,}|~{3,})[\w-]*[ \t]*$/m;
 
 /** Um item do arquivo, com as outras linhas recuadas: assim nenhuma delas abre uma seção nem outro item. */
 function item(start: string, text: string, indent = 2): string {
@@ -71,25 +70,29 @@ export function renderTicket({ title, kind, problem, criteria, cases, names, del
   ].join('\n\n') + '\n';
 }
 
-function hasLateFence(text: string): boolean {
-  const line = LATE_FENCE.exec(text);
-  // Um trecho que abre e fecha na mesma linha não é um bloco.
-  return line !== null && (line[0].split(line[1]!).length - 1) % 2 === 1;
-}
+/** O mesmo texto, sem o recuo, que muda de lugar no arquivo. */
+const bare = (text = ''): string => text.split(/\r?\n/).map((line) => line.trim()).join('\n').trim();
 
-/** O que o arquivo montado esconderia, ou diria com o motivo errado. */
-export function draftProblems({ problem, criteria, cases, names, delivery }: Draft): string[] {
-  const say = (what: string): string => `${what} não pode começar por um bloco de código; escreva uma frase antes dele`;
-  return [
-    ...(problem === '' ? ['o campo problem está vazio'] : []),
-    ...criteria.filter(({ text }) => FENCE.test(text)).map(({ id }) => say(`o critério ${oneLine(id)}`)),
-    ...names.filter(({ text }) => FENCE.test(text)).map(({ name }) => say(`o nome ${oneLine(name)}`)),
-    ...([
-      ...criteria.map(({ id, text }) => [`o critério ${oneLine(id)}`, text]), ...names.map(({ name, text }) => [`o nome ${oneLine(name)}`, text]),
-      ...cases.flatMap(({ id, action, expected }) => [[`o caso ${oneLine(id)}, em action,`, action], [`o caso ${oneLine(id)}, em expected,`, expected]]),
-      ...Object.entries(delivery).map(([name, text]) => [`o campo ${name} de delivery`, text]),
-    ] as [string, string][]).filter(([, text]) => hasLateFence(text)).map(([what]) => `${what} abre um bloco de código na mesma linha de outro texto; ponha a cerca numa linha só dela`),
+/**
+ * O primeiro campo que a leitura do arquivo não devolve como foi escrito, porque algo nele, quase sempre a cerca de um bloco de
+ * código, foi lido como formato. Os seguintes costumam ser só consequência dele.
+ */
+export function draftProblems(draft: Draft): string[] {
+  if (draft.problem === '') return ['o campo problem está vazio'];
+  const { ticket, promise, problem, others } = readTicket(renderTicket(draft));
+  const fields: [string, string, string | undefined][] = [
+    // Uma seção a mais dentro dele já é recusada pelo nome.
+    ...(others.length > 0 ? [] : [['o campo problem', draft.problem, problem]] as [string, string, string | undefined][]),
+    ...draft.criteria.map(({ id, text }): [string, string, string | undefined] => [`o critério ${oneLine(id)}`, text, ticket.criteria.find((one) => one.id === oneLine(id))?.text]),
+    ...draft.cases.flatMap(({ id, action, expected }): [string, string, string | undefined][] => {
+      const found = ticket.cases.find((one) => one.id === oneLine(id));
+      return [[`o caso ${oneLine(id)}, em action,`, action, found?.action], [`o caso ${oneLine(id)}, em expected,`, expected, found?.expected]];
+    }),
+    ...draft.names.map(({ name, text }, i): [string, string, string | undefined] => [`o nome ${oneLine(name)}`, text, ticket.names[i]?.text]),
+    ...(['title', 'changes', 'check'] as const).map((name): [string, string, string | undefined] => [`o campo ${name} de delivery`, draft.delivery[name], promise[name]]),
   ];
+  const lost = fields.find(([, text, found]) => bare(text) !== bare(found));
+  return lost === undefined ? [] : [`${lost[0]} não é lido como foi escrito; comece por uma frase, e ponha cada bloco de código em linhas só dele`];
 }
 
 export type Comment = { author: string; role: string; at: string; text: string };

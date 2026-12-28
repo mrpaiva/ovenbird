@@ -156,3 +156,124 @@ As sondas estão em `sondas-B/p.test.ts`, e a saída, em `out.txt`, na mesma pas
 - S1 e S2, a não ser onde alimentam estes critérios.
 - Os números de `docs/criterios-caminho-curto.md` (contagem de testes e palavras marcadas em pacotes).
 
+## Conferência das correções do Caminho curto (4f4cfee..47e3839)
+
+**Veredito: falta pouco.** 9 dos 12 achados estão corrigidos, 3 em parte. Dois pontos pedem conserto antes do PR: fechar o terminal ainda perde o ticket que valia, e o `setup` voltou a aceitar alguns lints com `--fix` que antes recusava. O resto é baixo.
+
+### Achados
+
+#### Parte A (S1 e S2)
+
+1. **corrigido**: a prova escrita no curto fica marcada, e um risco posterior a refaz uma vez, com o modelo `provador`. Sondei a saída por escopo seguida de base nova, defeito e risco (terminou `delivered`); o ticket trocado no meio e aprovado de novo pelo curto (refez uma vez); o risco que continua depois da prova refeita (não entrou em laço, parou em `ask_work`); e uma base nova em que o arquivo de risco é da pessoa (não acusou). Um diário gravado pelo código de 4f4cfee dá o mesmo estado nos dois códigos, nos 27 eventos.
+2. **corrigido em parte**: `taxes`, `currencies` e `salaries` já contam. Ainda falta um plural: `src/autenticacoes.ts` não mostra risco, embora `autenticacao`, `permissoes`, `autorizacoes` e `migracoes` estejam na lista. Baixa.
+3. **corrigido**: em 8 histórias montadas à mão (queda, duas quedas, falha, cancelamento, segunda versão do ticket, base nova que falha, cai ou é cancelada, e sondagem que falha), os testes do projeto ficaram na linha deles, e trabalho mais espera deu exatamente o tempo do relógio.
+
+#### Parte B (S3 e S4)
+
+1. **corrigido**: um campo que começa por cerca (crases, `~~~`, quatro crases, CRLF, com `## Scope` dentro) volta igual na leitura. Sobram dois casos vizinhos, nos problemas novos 5 e 6.
+2. **corrigido**: com os dois tipos impedidos, recusa sem gastar; com um só, para na primeira vez. O rascunho que fica passa no `check` depois que a branch muda de nome.
+3. **corrigido**: num fluxo sem o curto, a aprovação cita `## Scope` como texto livre e não fala de arquivos nem de risco. Conferido pela leitura e pelo teste C7, C19, que passou.
+4. **corrigido em parte**: a resposta e o gasto ficam, também com `SIGKILL` no meio de quem escreve. O ticket que já valia ainda se perde quando o terminal fecha de verdade (problema novo 1).
+5. **corrigido**: um pedido com mais de 100.000 letras é recusado antes de gastar, no arquivo e na issue. No arquivo, pelo teste C16, que passou; na issue, só pela leitura.
+6. **corrigido**: uma pasta não passa mais por configuração, em `check`, `run` e `ticket` (teste C15, que passou).
+7. **corrigido em parte**: `-w`, `--apply` e um script que chama outro já ficam fora, mas a troca de `\b` por espaço, `=` ou fim perdeu casos que antes eram pegos (problema novo 2). Também seguem entrando: `prelint` ou `postlint` que muda arquivos (o `npm run lint` os roda), `run-s lint:*`, `npm-run-all lint:js`, `node --run lint:js` e `npm --silent run lint:js`.
+8. **corrigido**: um `25-2.md` impede o gasto. A busca pega um ticket alheio num caso raro (problema novo 4).
+9. **corrigido**: o caminho do arquivo entra no nome, e dois arquivos com o mesmo nome, ou um `25.md`, são pedidos separados (teste C16, que passou).
+
+### Problemas novos
+
+1. **Média. Fechar o terminal ainda pode perder o ticket pago.**
+   - Onde: `src/drafting.ts`, construtor de `Desk`, `process.once(signal, ...)`.
+   - Causa: ao fechar, chegam dois `SIGHUP`, um do shell e um do kernel. O primeiro gasta o `once`, e o segundo mata o processo antes de gravar.
+   - Sonda: `c.test.ts`, bash interativo num pty, fechado durante a segunda leitura. Em 2 de 4 vezes só sobrou `25.preparo.json`, com US$ 0,30 e sem `25.md`. Dois `SIGHUP` com 20 ms, ou dois Ctrl+C com 60 ms, deram o mesmo na única vez em que rodei cada um. O teste do repositório manda um sinal só, e por isso passa.
+   - Esperado: `25.md` gravado, como diz a linha `Fix pass`. Numa cópia com `process.on` no lugar de `once`, foram 4 de 4. Com `on`, um segundo Ctrl+C deixa de matar na hora, e o que sobra é o prazo de cancelamento de `runClaude`. Outra saída é gravar o ticket antes da segunda leitura.
+2. **Média. Regressão: o `setup` volta a pôr em `checks` lints com `--fix`.**
+   - Onde: `src/setup.ts`, `fixes`, o `(?=\s|=|$)`.
+   - Sonda: `b.ts`. `concurrently "eslint . --fix" "tsc"`, `run-p "lint:js -- --fix"`, `eslint --fix; true`, `(eslint --fix)` e `eslint --fix&&tsc` ficavam fora em 4f4cfee e agora entram, sem aviso.
+   - Esperado: fora, com o aviso. Recusar só quando vem letra ou `-` depois, `(?![\w-])`, deve cobrir os dois lados; não testei.
+3. **Baixa. `-w` do npm é tomado como "muda arquivos".**
+   - Onde: a mesma expressão.
+   - Sonda: `b.ts`. `npm run lint:js -w pkg`, com `lint:js` igual a `eslint .`, entrava e agora sai, com um aviso falso. Ali `-w` é o workspace.
+   - Esperado: continuar em `checks`.
+4. **Baixa. A busca por cópias numeradas confunde repositórios.**
+   - Onde: `src/drafting.ts`, `findSaved`.
+   - Sonda: `c.test.ts`. Com o ticket de `x/api-2#5` gravado (`x-api-2-5.md`), `ticket loja x/api#2` é recusado com `já há um ticket desta issue`.
+   - Esperado: seguir, porque são issues diferentes. É raro, e não gasta nem apaga nada.
+5. **Baixa. Um critério que começa por código na linha, com três crases, passou a ser recusado.**
+   - Onde: `src/draft.ts`, `FENCE`, que não olha se há outra crase na linha, como `readLines` faz.
+   - Sonda: `c.test.ts`. O critério "```frete(100)``` devolve 0" é recusado como bloco de código. Pela leitura, o mesmo vale para nomes, e antes o critério passava.
+   - Esperado: aceitar. O custo é uma volta paga a quem escreve.
+6. **Baixa, e já existia. Uma lista que começa por bloco de código é recusada com o motivo errado.**
+   - Onde: `src/draft.ts`, `item`, com `check` igual a "1. ```bash", o comando e a cerca de fechamento, recuados.
+   - Sonda: `c.test.ts`. Devolve `check abre um bloco de código e não o fecha`, embora ele feche. "Rode: ```bash" na primeira linha também quebra, mas aí o texto já vem malformado.
+   - Esperado: aceitar, ou dizer para pôr uma frase antes. "Como conferir à mão" costuma ser uma lista.
+7. **Baixa. Dois `ticket loja 25` ao mesmo tempo: o `25.md` perde o preparo.**
+   - Onde: `src/drafting.ts`, `saveNew`, o `renameSync`.
+   - Sonda: `c.test.ts`. O segundo a terminar leva `25.preparo.json` para `25-2.preparo.json`, e o `25.md`, que também foi gerado, fica sem ele. Antes o arquivo era copiado.
+   - Esperado: cada ticket gerado com o seu. O gasto em dobro já estava nas notas da revisão.
+
+### Não conferido
+
+- A suíte inteira. Rodei `c1-times`, `c2-suggest` e `c4-setup` (39 testes) e, de `c5-ticket`, só os testes com C7, C16, C18 ou C21 no nome: passaram.
+- `c3-short` e `a7-tickets` não foram rodados. A execução real da base que falha nos testes e volta (`checks_broken`) só foi vista com eventos montados.
+- Queda do condutor no meio da prova refeita.
+- Duas correções só por leitura: `roles/reviewer-curto.md`, que agora manda ler os arquivos de regra, e os textos do README e dos documentos. A contagem de 1.101 testes não foi conferida.
+- Claude, `gh`, GitHub, npm e ESLint de verdade. O que cada comando de lint faz foi julgado pela forma do texto.
+- Disco cheio ao gravar o preparo.
+
+## Conferência do commit a307123
+
+**Veredito: 7 dos 10 pontos estão corrigidos e 3 em parte.** O terminal, os sinais e a trava ficaram bons. Vale mexer antes do PR em dois lugares: o `setup` agora deixa de fora lints que só conferem, e `LATE_FENCE` recusa tickets que antes passavam sem defeito.
+
+### Correções que estavam incompletas
+
+1. **A2, plurais: corrigido.** `autenticacoes` mostra risco, e os outros 12 plurais que sondei e já mostravam continuam mostrando (`risk.ts`).
+2. **B4, ticket pago perdido ao fechar o terminal: corrigido.** Num bash em pty, fechado durante a segunda leitura, o `25.md` ficou em 4 de 4 vezes (`desk.test.ts`).
+3. **B7, scripts que mudam arquivos: corrigido em parte.** `prelint`, `postlint`, `run-s lint:*`, `npm-run-all`, `node --run` e `npm --silent run` ficam fora. Ainda entram `run-s "lint:{js,css}"`, `pnpm run "/^lint:.*/"` e `nr lint:js`, que já entravam antes. A busca nova também criou alarmes falsos (problema novo 1).
+
+### Problemas novos da conferência anterior
+
+1. **Dois sinais seguidos: corrigido.** Com um Claude que ignora o pedido de parar, o programa terminou em cerca de 3,2 s, com 1 ou com 12 Ctrl+C. Com quem lê, o `25.md` ficou; com quem escreve, saiu com `você interrompeu` (`deaf.test.ts`).
+2. **`--fix` dentro de aspas, parênteses, `;` ou `&&`: corrigido.** Os cinco casos do relatório ficam fora, e também `--fix|cat`, `--fix>x` e `'--fix'` (`setup.ts`).
+3. **`-w` do npm: corrigido em parte.** `npm run lint:js -w pkg` entra. `npm run prettier:check -w web` e `npx prettier --check . -w web` continuam fora, com o aviso falso, porque a expressão toma o nome `prettier` pelo programa (`setup.ts`).
+4. **Repositórios confundidos: corrigido.** `x/api#2` e `x/api-2#5` geram cada um o seu ticket. A troca abriu um caso raro (problema novo 4).
+5. **Critério que começa por código na linha: corrigido.** "```frete(100)``` devolve ```0```" é aceito e volta igual na leitura (`draft.ts`).
+6. **Lista que começa por bloco de código: corrigido em parte.** "1. ```bash" agora é recusado com o motivo certo, em critério, nome, `action`, `expected` e nos campos de `delivery`. O motivo antigo, `o bloco de código aberto aqui não foi fechado`, ainda aparece em quatro casos: no campo `problem`; com linguagem fora de `[\w-]`, como "```c++" ou "```js title=..."; quando a linha começa por crase, como "`frete`: ```js"; e quando uma linha anterior termina num trecho fechado, porque só a primeira ocorrência é olhada. O ticket quebrado não passa, mas quem escreve recebe a dica errada.
+7. **Dois ao mesmo tempo: corrigido.** O segundo sai na hora, com a mensagem da trava, e `25` e `dono/loja#25` disputam a mesma. A trava caiu depois do fim normal, dos sinais e do `SIGKILL`, e o comando seguinte rodou (`desk.test.ts`).
+
+### Problemas novos
+
+1. **Média. Regressão: o `setup` tira de `checks` lints que só conferem, com um aviso falso.**
+   - Onde: `src/setup.ts`, `fixes`. Se o texto cita `npm`, `npx`, `concurrently` ou outro da lista, qualquer palavra igual ao nome de um script conta como chamada.
+   - Sonda: `setup.ts`. Entravam em 47e3839 e agora ficam fora:
+     - `npx eslint . && npx prettier --check .`, com um script `prettier` igual a `prettier --write .`. É uma combinação comum, e também falha com `npm run lint:js && prettier --check .` e com `concurrently`.
+     - `npx eslint src format`, com um script `format`. A pasta é tomada pelo script.
+     - `npx eslint *`, com qualquer script que conserte. O `*` sozinho vale por todos.
+     - `run-s lint:*`, com `lint:js:fix`. No npm-run-all, até onde sei, um `*` não passa do `:`; não rodei o de verdade.
+   - Esperado: contar só a palavra na posição de script: depois de `run`, `run-script` ou `--run`, logo depois de `yarn`, `pnpm` ou `bun`, os argumentos de `run-s`, `run-p` e `npm-run-all`, e `npm:` no concurrently.
+2. **Média. Regressão: `LATE_FENCE` recusa texto que o leitor lê certo.**
+   - Onde: `src/draft.ts`, `hasLateFence`. Ela olha linha por linha, sem saber o que está dentro de um bloco.
+   - Sonda: `draft.ts`. Passavam em 47e3839, voltavam iguais na leitura e agora são recusados: um bloco bem aberto com uma linha que termina em `~~~`, como a saída de um compilador; um bloco de quatro crases com um exemplo de Markdown dentro; um bloco em citação, com `>`; "a linha é ~~~" e "o arquivo termina com ```"; e, fora dos critérios, uma lista com dois itens "```bash".
+   - Custo: uma volta paga por recusa. Se o texto for insistente, as voltas acabam e sobra um rascunho.
+   - Esperado: recusar só quando o ticket montado não volta igual na leitura. Pela lógica, isso também cobriria os quatro casos do ponto 6; não testei.
+   - Do outro lado, 47.797 textos sorteados em critério, `expected`, nome e `check` não deram nenhum ticket aceito que voltasse diferente (`fuzz.ts`).
+3. **Baixa. Regressão: alguns `-w` que gravam ou não terminam voltaram a entrar em `checks`.**
+   - Onde: `src/setup.ts`, `FIXES`.
+   - Sonda: `setup.ts`. `prettier "src/**/*.+(ts|js)" -w` entra, porque a busca para no `|` dentro das aspas. Entram também `gofmt -w .`, `shfmt -w .` e `tsc --noEmit -w`, que fica vigiando e só pararia no limite. Os quatro ficavam fora em 47e3839, mas já entravam em 4f4cfee.
+4. **Baixa. Regressão: a cópia numerada de um pedido de outro repositório não impede mais o gasto.**
+   - Onde: `src/drafting.ts`, `findSaved`.
+   - Sonda: `desk.test.ts`. O nome `x-api-2.md` foi ocupado durante a escrita, e o ticket ficou em `x-api-2-2.md`. Depois de tirar o primeiro arquivo, o mesmo comando gastou de novo. Pela leitura, vale também para pedido em arquivo, em que não há nome a confundir.
+5. **Baixa. Muitos sinais seguidos mostram um aviso do Node na tela.**
+   - Onde: `src/drafting.ts`, `#stop`, que acrescenta um `on('error')` a cada sinal.
+   - Sonda: `deaf.test.ts`. Com 12 Ctrl+C aparece `MaxListenersExceededWarning`, em inglês. Não muda o resultado.
+6. **Baixa, caso extremo. `fixes` cresce sem controle quando muitos scripts se citam.**
+   - Onde: `src/setup.ts`, `seen`, que vale por caminho e não por busca.
+   - Sonda: `setup.ts`, com scripts que chamam todos os outros. Com 9, 0,2 s; com 10, 1,9 s; com 11, não terminou em 20 s. Um projeto real dificilmente chega nisso.
+
+### Não conferido
+
+- A suíte inteira. Passaram `c2-suggest` e `c4-setup` (28 testes) e, de `c5-ticket`, os que têm C16, C18 ou C21 no nome (15). As sabotagens `curto-6b` e `curto-1d` não foram rodadas, nem a contagem de 1.102 testes.
+- Um sinal no meio dos comandos `git` da conferência do ticket. Num Ctrl+C de verdade, eles também o recebem.
+- O efeito da frase nova de `roles/writer.md`, que pede um modelo de verdade.
+- npm, npm-run-all, concurrently, Prettier e ESLint de verdade. O que cada script faz foi julgado pela forma do texto.
+- A trava com a configuração vista por dois caminhos (link simbólico) ou numa pasta de rede.

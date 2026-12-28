@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { finished } from './agents.ts';
 import { assertState, done, FIXED, proof, read, review, sees, write } from './proofs.ts';
@@ -19,7 +20,10 @@ test('C4, C8, C9: check e a aprovação sugerem o curto, e ele usa os modelos de
   assertState(status, 'delivered');
   assert.deepEqual(world.verdicts(id).map((line) => line.split(' ')[0]), ['write_proof', 'prove_old', 'plan', 'implement', 'prove', 'review', 'deliver']);
   assert.deepEqual(['tester', 'planner', 'implementer', 'reviewer'].map((role) => world.models(id, role as 'tester')), [['provador-curto'], ['forte-curto'], ['barato'], ['olhador-curto']]);
-  assert.match(world.calls(id, 'reviewer')[0]!.prompt, LIGHT);
+  const { prompt } = world.calls(id, 'reviewer')[0]!;
+  assert.match(prompt, LIGHT);
+  // A curta só acrescenta onde olhar: o que procurar é a instrução inteira de sempre.
+  assert.ok(prompt.includes(read(path.join(import.meta.dirname, '../roles/reviewer.md')).trim()));
   assert.deepEqual(status.path, { now: 'short' });
   assert.ok(world.lines(id).includes('caminho: curto'));
   assert.match(read(world.runPath(id, 'entrega.md')), /^- caminho curto$/m);
