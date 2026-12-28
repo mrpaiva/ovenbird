@@ -358,3 +358,17 @@ Mais um leitor, que não escreveu o código. **Veredito:** os achados 1, 2, 4 e 
 O que se sustentou nas sondas dele: um script antes do agente, a base que anda na entrega, um risco tardio com a evidência apagada, o modelo fora do ar duas vezes e uma queda no meio dos itens. O primeiro caso não tem teste, só a sonda. Os testes mudados em `p10-review` e `c1-times` não foram afrouxados.
 
 Não conferiu: a suíte inteira, o `npm run sabotage`, o Claude de verdade e a causa da falha que `c1-times` teve uma vez, com a máquina cheia, que ele não reproduziu.
+
+## Revisão do texto da sugestão sem arquivo que conte (critério 4), execução `reebv1`
+
+Outro agente, que não escreveu o código. **Veredito:** o código cumpre os três critérios do ticket, sem defeito. Os cinco achados são de texto e de processo.
+
+1. **Média: `docs/design.md` contradizia o README** sobre o que já rodou com o Claude de verdade. Corrigido.
+2. **Baixa: o README dizia que a fatia Regras nunca rodou com o Claude de verdade.** Na `reebv1`, o planejador apontou uma regra do `AGENTS.md` que não dava para seguir. Corrigido.
+3. **Baixa: a contagem de testes levava a um total errado,** porque a `main` já tinha outros cinco. Corrigido.
+4. **Baixa: "tickets pequenos" no README não tinha fonte.** Corrigido.
+5. **Baixa: a spec e o código estão no mesmo commit.** É como o Ovenbird entrega, e fica dito no PR. O corpo do commit, que estava em português, foi traduzido.
+
+O que se sustentou nas sondas dele: 20 listas de arquivos no código antigo e no novo, em que só mudaram as linhas que diziam `0 arquivos previstos`; os três textos no `ovenbird check`, com o Claude falso; o teste novo falha no código antigo pelo comportamento; e três alterações feitas à mão em `sizeText` foram pegas.
+
+Não conferiu: a suíte inteira, o `npm run sabotage` e os registros da `reebv1`, cujos números vêm da máquina em que ela rodou.

@@ -4,7 +4,7 @@
 |---|---|
 | **Status** | confirmado pelo dono do projeto, 2026-12-23, com TypeScript, worktrees e várias execuções simultâneas |
 | **Pronto para planejar?** | 8 fatias claras (2 com defaults assumidos), 1 em spike, 1 bloqueada por ela. A primeira fatia pode começar |
-| **Uso real** | o caminho até `delivered` já rodou com o Claude de verdade, duas vezes, em 2026-12-26: `examples/prova` e `examples/entrega`, que chegou até a branch. São casos mínimos, de US$ 0,31 cada um. Plano refeito, prova recusada e limite estourado ainda não foram vistos com ele, o `publish` ainda não abriu um PR de verdade, e o [roteiro da Agente](teste-agente.md) não foi rodado |
+| **Uso real** | o caminho até `delivered` já rodou com o Claude de verdade. Em 2026-12-26, em `examples/prova` e `examples/entrega`, que chegou até a branch: casos mínimos, de US$ 0,31 cada um. Em 2026-12-28, em tickets do próprio Ovenbird, como a [primeira execução pelo caminho curto](criterios-caminho-curto.md#a-primeira-execução-pelo-caminho-curto). Nos exemplos e nela não houve plano refeito, prova recusada nem limite estourado, o `publish` ainda não abriu um PR de verdade, e o [roteiro da Agente](teste-agente.md) não foi rodado |
 | **Revisão** | depois das duas primeiras issues do banco de prova - dono do projeto |
 | **Horizonte** | o que vem depois da entrega dos tickets está na [visão de futuro](visao.md), que não muda o escopo nem a ordem das fatias daqui |
 
@@ -300,7 +300,7 @@ O que precisa de alguém para avançar.
 | [Avaliação](#avaliação) | a pessoa diz se aceitaria a entrega, e um comando mostra as medidas do projeto | clara |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara |
 | [Entrega](#entrega) | uma branch com o que foi provado, um texto que diz o que mudou, e o PR quando a pessoa pede | clara |
-| [Caminho curto](../.specs/features/caminho-curto/plan.md) | da issue ao ticket num comando, e modelos mais rápidos para o que é pequeno e sem risco | construída; falta medir com o Claude de verdade |
+| [Caminho curto](../.specs/features/caminho-curto/plan.md) | da issue ao ticket num comando, e modelos mais rápidos para o que é pequeno e sem risco | construída; medida com o Claude de verdade [uma vez](criterios-caminho-curto.md#a-primeira-execução-pelo-caminho-curto) |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |

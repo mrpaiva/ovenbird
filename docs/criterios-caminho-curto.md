@@ -1,8 +1,8 @@
 # Os 23 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.121 testes: os 1.026 que já estavam na `main` e 95 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.121 testes: os 1.026 que já estavam na `main` e 95 desta fatia. Depois do merge, a correção do texto da sugestão trouxe mais um, e a da issue 23, de fora desta fatia, cinco: 1.127. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
-Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: o Claude e o `gh` dos testes são de mentira. O que rodou com o Claude de verdade está em [O primeiro ticket real](#o-primeiro-ticket-real). **A meta de 20 minutos ainda não foi medida.**
+Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: o Claude e o `gh` dos testes são de mentira. O que rodou com o Claude de verdade está em [O primeiro ticket real](#o-primeiro-ticket-real) e em [A primeira execução pelo caminho curto](#a-primeira-execução-pelo-caminho-curto). **A meta de 20 minutos foi medida uma vez, com ressalva.**
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
@@ -60,6 +60,28 @@ Quem leu o ticket depois achou outros dois consertos errados que ainda passariam
 
 O `setup` gravou `npm test`, que abre outra caixa: 9 dos 10 testes de um arquivo falharam numa caixa parecida com a da prova, e nada avisava antes do gasto. Daí veio o critério 23. Os 3 arquivos de documentação levaram à regra nova dos critérios 4 e 10.
 
+## A primeira execução pelo caminho curto
+
+Em 2026-12-28, no mesmo computador e com o próprio Ovenbird, a execução `reebv1` corrigiu o texto que a sugestão mostra num ticket só de documentação ou de testes. Ela foi de `approved_short` a `delivered` sem perguntar nada e sem sair do curto. Os 5 casos passaram, e 4 deles falhavam no código antigo.
+
+| Etapa | Tempo |
+| --- | --- |
+| preparo do ticket | 1 min 39 s |
+| testes do projeto, antes de começar | 1 s |
+| `write_proof` | 25 s |
+| `prove_old` | 1 s |
+| `plan` | 38 s |
+| `implement` | 11 min 8 s |
+| `prove` | 1 s |
+| `review` | 13 s |
+| `deliver` | 1 s |
+| total | 14 min 7 s, fora a espera pela pessoa |
+
+Gastou US$ 1,82, estimados a preço de API: 1,00 no preparo e 0,82 na execução.
+
+- **A ressalva:** o `ticket` escreveu 11 casos e sugeriu o completo, e 9 deles abriam outra caixa. Eles foram reduzidos a 5 à mão, e esse tempo não está na conta. O pedido veio de um arquivo, e não de uma issue.
+- **O que mais demorou:** 10 dos 11 minutos de `implement` foram um comando só, a suíte inteira, que não cabe na caixa e foi cortada pelo prazo. É a [issue 29](https://github.com/mrpaiva/ovenbird/issues/29).
+
 ## O que as palavras de risco marcam
 
 O critério 5 pede o que a lista marca em código de verdade. Aqui está só o caminho dos arquivos, sem testes, em pacotes publicados no npm:
@@ -88,8 +110,8 @@ Nenhum foi apagado nem afrouxado.
 
 ## O que não deu para testar
 
-- **Uma execução pelo caminho curto com o Claude de verdade.** Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta da prova e do plano, nenhum teste daqui mostra.
-- **O tempo e o gasto de uma execução.** Os 20 minutos e os modelos de `short` são palpites. O teto de US$ 1,50 do `ticket` só foi visto numa issue. O `status` agora mede.
+- **O curto em mudanças variadas.** Ele só rodou com o Claude de verdade uma vez, numa mudança de uma função. Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta de uma prova ou de um plano mais difícil, isso não mostra.
+- **O tempo e o gasto em geral.** Os 20 minutos e os modelos de `short` continuam palpites, com uma medida só. O teto de US$ 1,50 do `ticket` foi visto em dois pedidos.
 - **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que o README já recomendava, e não rodou aqui.
 
 ## O que se sabe que falta
