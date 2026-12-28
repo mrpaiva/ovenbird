@@ -43,7 +43,7 @@ Hoje uma pessoa acompanha cada sessão de agente e decide sozinha se o resultado
 |---|---|---|
 | Issues já resolvidas do projeto de referência que a fábrica refaz sem ajuda no código | 2 de 2 (A e B) na primeira rodada do banco de prova | testes escritos na correção real, mais o roteiro da issue |
 | Entrega dada como pronta que o gabarito reprova | zero | comparação entre o resultado da `Run` e o gabarito |
-| Entregas que a pessoa aceitaria sem mexer | 10 seguidas antes de discutir merge automático | resposta dela registrada em cada entrega |
+| Entregas que a pessoa aceitaria sem mexer | 10 seguidas, somando os projetos, antes de discutir merge automático | resposta dela registrada em cada entrega; a sequência geral junta todos os projetos, menos os de exemplo |
 | Custo por ticket | até US$ 5 | estimativa do Claude Code a preço de API; na assinatura não é uma cobrança |
 
 **Sinais de que está indo mal:**
@@ -484,7 +484,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 
 ### Avaliação
 
-> **Entrega:** a pessoa registra se aceitaria cada entrega sem mexer, e um comando mostra, por projeto, a sequência de aceites e o quanto a fábrica para.
+> **Entrega:** a pessoa registra se aceitaria cada entrega sem mexer, e um comando mostra a sequência de aceites por projeto e uma geral, e o quanto a fábrica para.
 > **Status:** clara · **Aplica:** D2 (Código escolhe o próximo passo), D7 (Cada Run é independente e retomável) · **Depende de:** Agente
 
 **Comportamento**
@@ -492,20 +492,22 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 | Situação | O que acontece | Resposta |
 |---|---|---|
 | Ninguém avaliou a entrega | aparece como não avaliada, nunca conta como aceita e interrompe a sequência se houver uma aceita mais nova | não avaliada |
-| Pessoa recusa a entrega, ou acha um defeito depois do aceite | o motivo fica registrado e a sequência zera | item em aberto |
-| Item em aberto | a sequência fica em 0 até ele ter um caso novo no projeto, ou o motivo de não haver um | item fechado |
+| Pessoa recusa a entrega, ou acha um defeito depois do aceite | o motivo fica registrado e a sequência do projeto e a geral zeram | item em aberto |
+| Item em aberto | as duas sequências ficam em 0 até ele ter um caso novo no projeto, ou o motivo de não haver um | item fechado |
 | Avaliação errada | é retirada com um motivo, e continua no registro | avaliação anterior volta a valer |
 
 **Contrato**
 
 `ovenbird review <run> <aceitaria | recusaria | defeito | caso | sem-caso | engano> ...` → registra a avaliação, o caso que saiu dela ou um engano
-`ovenbird stats [projeto]` → sequência, entregas, defeitos, paradas e o que está em aberto
+`ovenbird stats [projeto]` → sequência geral, com dois ou mais projetos; depois, por projeto, sequência, entregas, defeitos, paradas e o que está em aberto
 
 **Dados**
 
 | Campo ou restrição | O que significa |
 |---|---|
 | avaliação da `Run` | calculada dos eventos, como todo o estado; nenhum número fica gravado à parte |
+
+A sequência geral segue a mesma regra, com as entregas de todos os projetos na ordem em que terminaram; ficam fora os projetos de exemplo, o de nome `demo` e os de nome que começa por `exemplo`.
 
 O número só informa a conversa sobre merge automático. Nada na fábrica age por causa dele.
 
