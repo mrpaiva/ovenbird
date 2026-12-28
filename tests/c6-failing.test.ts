@@ -104,6 +104,27 @@ test('C23: depois da primeira vez, a evidência apagada roda os itens de novo se
   assertState(await world.settled(id), 'delivered');
 });
 
+test('C23: uma execução de antes desta parada, com a base já gravada e nenhum agente chamado, também para uma vez', async (t) => {
+  const world = new ProofWorld(t, { project: { checks: [sh('tipos', 'exit 1')] } });
+  const { id } = await world.through();
+  // Como a versão anterior deixava: a base gravada, e a execução parada no pedido mínimo.
+  const file = world.runPath(id, 'events.jsonl');
+  const events = world.events(id) as any[];
+  const { seq, at } = events.at(-1);
+  const old = [
+    { v: 1, seq, at, type: 'baseline', checks: [{ check: 'tipos', junit: false, exit: 1, passed: 0, known: [], last: '' }], evidence: `evidence/${seq}` },
+    { v: 1, seq: seq + 1, at, type: 'failed', step: 'write_proof', reason: 'agent_unavailable', detail: 'fora do ar' },
+  ];
+  fs.writeFileSync(file, [...events.slice(0, -1), ...old].map((event) => `${JSON.stringify(event)}\n`).join(''));
+  assertState(world.status(id), 'failed', 'agent_unavailable');
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'failed', 'checks_failing', 'write_proof');
+  assert.equal(called(world, id), 0);
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'delivered');
+  assert.equal(count(world, id, 'baseline'), 2);
+});
+
 test('C23: numa versão nova do ticket, a execução para de novo, mesmo que a pessoa tenha seguido na anterior', async (t) => {
   const world = new ProofWorld(t, { project: { checks: [sh('tipos', 'exit 1')] }, script: { tester: [`answer('product_question', { summary: 'qual?' });`, proof()] } });
   const { id, status } = await world.throughFailing();

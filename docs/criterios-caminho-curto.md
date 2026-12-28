@@ -1,6 +1,6 @@
 # Os 23 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.120 testes: os 1.026 que já estavam na `main` e 94 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.121 testes: os 1.026 que já estavam na `main` e 95 desta fatia. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
 Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: o Claude e o `gh` dos testes são de mentira. O que rodou com o Claude de verdade está em [O primeiro ticket real](#o-primeiro-ticket-real). **A meta de 20 minutos ainda não foi medida.**
 
@@ -58,7 +58,7 @@ Em 2026-12-28, antes do critério 23 e da regra de documentação, no computador
 
 Quem leu o ticket depois achou outros dois consertos errados que ainda passariam, e que ele não diz como montar uma entrega pronta dentro da caixa. O ticket não foi aprovado, e nenhuma execução começou.
 
-O `setup` gravou `npm test`, que abre outra caixa e falha dentro da caixa da prova, e nada avisava antes do gasto. Daí veio o critério 23. Os 3 arquivos de documentação levaram à regra nova dos critérios 4 e 10.
+O `setup` gravou `npm test`, que abre outra caixa: 9 dos 10 testes de um arquivo falharam numa caixa parecida com a da prova, e nada avisava antes do gasto. Daí veio o critério 23. Os 3 arquivos de documentação levaram à regra nova dos critérios 4 e 10.
 
 ## O que as palavras de risco marcam
 
@@ -82,6 +82,7 @@ Nenhum foi apagado nem afrouxado.
 
 - `a7`: o `status --json` ganhou `times`, também numa execução sem agente.
 - `P22` (dois), `P23` e `D13`: num projeto com um item de `checks` que já falha inteiro, a execução agora para uma vez, e o teste responde `resume`. O que eles conferem depois é o mesmo. A mudança é da spec da Prova, critério 23 e decisão Q3.
+- `c1-times`, desta fatia: um teste de queda matava o script antes do condutor, e com a máquina cheia o condutor às vezes gravava uma falha do passo. Agora ele mata o condutor primeiro, como os outros testes de queda.
 - `d6`: o fluxo do exemplo é o da Prova com as diferenças de antes, mais `approved_short`.
 - `deadlines`: a lista de exceções ganhou `c1-times.test.ts`, que lê a hora dos eventos, e não mede um prazo.
 
@@ -94,6 +95,7 @@ Nenhum foi apagado nem afrouxado.
 ## O que se sabe que falta
 
 - Com `junit`, um item em que só parte dos testes falha por causa da caixa não para a execução. O que já falhava só aparece depois da prova do código novo.
+- Num ticket só de documentação ou de testes, a sugestão diz `curto (0 arquivos previstos, …)`: o que não conta não aparece no número.
 - Uma instrução para agente guardada em `docs/` passa por documentação.
 - Uma regra de dinheiro ou de acesso num arquivo sem nenhuma das palavras, e que ninguém declarou em `risk`, passa pelo curto.
 - `node_modules` de pastas de dentro, num repositório com vários pacotes, não entram em `readonly`.

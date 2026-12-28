@@ -50,7 +50,7 @@ test('P22: um teste que já falhava e foi apagado não segura a entrega, e o sta
 test('P22: a ferramenta continua saindo com erro, mas nenhum teste falha mais: a pessoa é que diz se piorou', async (t) => {
   const code = `import fs from 'node:fs';\nconst old = !fs.readFileSync('src/total.mjs', 'utf8').includes('>=');\nfs.writeFileSync('/out/junit.xml', '<testsuites><testcase name="a">' + (old ? '<failure/>' : '') + '</testcase></testsuites>');\nprocess.exit(1);\n`;
   const world = new ProofWorld(t, { files: { 'checar.mjs': code }, project: { checks: [{ name: 'testes', command: ['node', 'checar.mjs'], junit: true }] } });
-  const { id, status } = await world.through();
+  const { id, status } = await world.throughFailing();
   assertState(status, 'waiting', undefined, 'ask_unproven');
   const line = 'saiu com 1 sem nenhum teste falhando, e não dá para saber se piorou';
   assert.equal(finished(world, id, 'prove')[0].summary, `testes: ${line}`);

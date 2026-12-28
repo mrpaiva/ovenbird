@@ -268,7 +268,7 @@ Uma vez por projeto:
 ovenbird setup ~/projetos/loja
 ```
 
-Ele lê o repositório, sem rodar nada dele, e grava `~/.config/ovenbird/loja/`, com o fluxo, os modelos e o `project.json`. Confira o que ele disse, principalmente `checks`: cada item precisa terminar em 10 minutos, sem rede e sem abrir outra caixa. O `setup` não tem como saber se eles funcionam ali: a primeira execução os roda [antes de gastar](#provar-a-mudança), e para se já falham. Só o Node é reconhecido: nos outros, `checks` sai vazio e você o completa. Para refazer, mude o nome da pasta: ela também guarda os tickets.
+Ele lê o repositório, sem rodar nada dele, e grava `~/.config/ovenbird/loja/`, com o fluxo, os modelos e o `project.json`. Confira o que ele disse, principalmente `checks`: cada item precisa terminar em 10 minutos, sem rede e sem abrir outra caixa. O `setup` não tem como saber se eles funcionam ali: a primeira execução os roda [antes do primeiro modelo dela](#provar-a-mudança), e para se já falham. O ticket já pago não se perde: só `checks` precisa mudar. Só o Node é reconhecido: nos outros, `checks` sai vazio e você o completa. Para refazer, mude o nome da pasta: ela também guarda os tickets.
 
 Depois, para cada issue:
 

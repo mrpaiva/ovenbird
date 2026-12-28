@@ -332,3 +332,17 @@ Baixas:
 - A suíte inteira. Passaram os 26 testes de `c4-setup` e `c5-ticket` com C13, C16, C18 ou C21 no nome.
 - npm, pnpm, yarn, concurrently e Prettier de verdade. O que cada script faz foi julgado pela forma do texto.
 - O fechamento do terminal e o `SIGKILL`, que este commit não muda.
+
+## Revisão dos dois ajustes (critérios 4, 10 e 23), b8a2406..b2d00e1
+
+Outro leitor, que também não escreveu o código. **Veredito:** nenhum defeito alto ou médio, e cinco achados baixos.
+
+1. **Critério 23 e `Must never`: uma execução anterior a esta mudança podia gastar sem ter parado.** Em `prepareBaseline` (`src/proving.ts`), "há `baseline`" valia como "já houve um agente". Com o código de b8a2406, um item que sai com 1 e o modelo sem responder ao pedido mínimo, a execução ficou em `failed (agent_unavailable)`, com a base gravada e nenhum agente. O `resume` com o código novo chamou o modelo sem parar. Esperado: parar uma vez.
+2. **Critério 10: `.Specs` escapava do aviso de spec.** `isDocs` ignorava maiúsculas, e `isSpec` não. `judgeChange` com 900 linhas em `.Specs/features/x/plan.md`, fora dos previstos, devolveu `widened: []`.
+3. **Critério 4: a tela diz `curto (0 arquivos previstos, …)` num ticket só de documentação.** O texto segue o exemplo da spec, e o mesmo já valia para um ticket só de testes. Mudar o texto pede o sim do dono do projeto.
+4. **README: "antes de gastar" não valia no caminho que ele ensina,** porque o `ticket` já foi pago quando a execução para.
+5. **Spec e critérios:** faltavam no `plan.md` três frases do texto aprovado, sobre a documentação. E o documento dizia que os testes falham "dentro da caixa da prova", quando o teste de origem usou uma caixa parecida.
+
+O que se sustentou nas sondas dele: nenhum pedido mínimo e nenhum agente antes da parada; depois do `resume`, a execução continua no curto; uma queda ou um `cancel` no meio dos itens; o aviso novo não leva a pasta pessoal à entrega; um arquivo de regra em `docs/` vence; e sete alterações feitas à mão no código foram pegas pelos testes novos.
+
+Não conferiu: a suíte inteira, o `npm run sabotage`, o Claude de verdade, uma notificação na tela e o texto em inglês do aviso novo, que só leu.

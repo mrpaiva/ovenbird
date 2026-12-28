@@ -117,6 +117,8 @@ test('C2: um condutor morto deixa o tempo parado, e resume e cancel guardam quan
     const world = new World(t).write({ flow: flow('work', { work: script('work', { ok: 'delivered' }) }), scripts: { work: `if (!input.interrupted) await sleep(60000); reply({ verdict: 'ok' });` } });
     const id = world.run();
     await until(() => world.seen('work').length === 1);
+    // Primeiro quem conduz: vivo, ele gravaria a morte do script como falha do passo.
+    for (const pid of [...world.processes('watch.sh'), world.conductor()]) kill(pid);
     for (const pid of world.processes()) kill(pid);
     await until(() => world.processes().length === 0);
     // A queda foi há uma hora.

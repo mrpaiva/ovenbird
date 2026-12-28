@@ -47,7 +47,7 @@ export function isDocs(file: string): boolean {
 /** O que conta no tamanho de um ticket e de uma mudança. */
 const isCounted = (file: string): boolean => !isTest(file) && !isDocs(file);
 /** Uma spec aprovada não muda sem aviso, nem no curto. */
-const isSpec = (file: string): boolean => file.split('/').slice(0, -1).includes('.specs');
+const isSpec = (file: string): boolean => file.toLowerCase().split('/').slice(0, -1).includes('.specs');
 
 export function isDependency(file: string): boolean {
   const name = file.split('/').at(-1)!.toLowerCase();

@@ -748,7 +748,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-8a',
     breaks: 'a execução começa a gastar com um item de checks que já falha inteiro',
-    edits: [{ file: 'src/proving.ts', find: 'const failing = isFirst ? checks.filter(failsWhole) : [];', put: 'const failing: typeof checks = [];' }],
+    edits: [{ file: 'src/proving.ts', find: 'const failing = canStop ? checks.filter(failsWhole) : [];', put: 'const failing: typeof checks = [];' }],
     test: { file: 'tests/c6-failing.test.ts', name: 'C23: itens que falham inteiros param a execução antes de qualquer modelo, uma linha para cada um, com o que fazer' },
   },
   {

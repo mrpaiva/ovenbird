@@ -394,7 +394,11 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         delete state.delivery;
         for (const made of state.branches) made.old = true;
       }
-      if (event.reason === CHECKS_FAILING) state.toldFailing = true;
+      if (event.reason === CHECKS_FAILING) {
+        state.toldFailing = true;
+        // Retomar roda os itens de novo, também numa execução que já tinha a base gravada.
+        delete state.baseline;
+      }
       // Os testes do projeto não rodam na base nova: o que já foi provado volta para onde estava, e retomar tenta entregar de novo.
       if (event.reason === 'checks_broken' && state.before !== undefined) goBack(state, state.before);
       return;

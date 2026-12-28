@@ -77,7 +77,7 @@ test('C10: um arquivo fora dos previstos e a linha 201 passam ao completo; um te
   assert.deepEqual(judge(['src/a.ts', 200], ['README.md', 900], ['docs/uso.md', 900]), { widened: [], risks: [] });
   assert.deepEqual(judge(['src/a.ts', 1], ['prompts/revisor.md', 200]), { widened: ['prompts/revisor.md, fora dos arquivos previstos', 'são 201 linhas mudadas fora dos testes e da documentação, e o curto é para até 200'], risks: [] });
   // Uma spec fora dos previstos conta mesmo com nome de teste, mas as linhas dela, não.
-  for (const spec of ['.specs/features/x/plan.md', '.specs/features/x/auth.spec.md', '.specs/README.md']) assert.deepEqual(judge(['src/a.ts', 200], [spec, 900]).widened.at(-1), `${spec}, fora dos arquivos previstos`, spec);
+  for (const spec of ['.specs/features/x/plan.md', '.specs/features/x/auth.spec.md', '.specs/README.md', '.Specs/features/x/plan.md']) assert.deepEqual(judge(['src/a.ts', 200], [spec, 900]).widened.at(-1), `${spec}, fora dos arquivos previstos`, spec);
   assert.deepEqual(judgeChange({ files: ['.specs/features/x/plan.md'], risk: [] }, [{ file: '.specs/features/x/plan.md', erases: false, lines: 900 }]), { widened: [], risks: [] });
 });
 

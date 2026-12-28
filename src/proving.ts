@@ -26,7 +26,11 @@ function openBench({ run, flow, project }: ProofWork, step = own(flow.steps, pro
  */
 export async function prepareBaseline(work: ProofWork, state: RunState, step: string): Promise<boolean> {
   const { run, journal, project } = work;
-  if (state.baseline !== undefined && readBaseline(run, state.baseline) !== undefined) return true;
+  // Só antes do primeiro agente, e uma vez: depois a pessoa já sabe, ou o trabalho já foi pago.
+  const canStop = state.toldFailing !== true && ![...state.visits.keys()].some((name) => own(work.flow.steps, name)?.kind === 'agent');
+  // Uma execução de antes desta parada pode ter a base gravada sem ninguém ter sido avisado.
+  const isUntold = canStop && state.baseline?.checks.some(failsWhole) === true;
+  if (!isUntold && state.baseline !== undefined && readBaseline(run, state.baseline) !== undefined) return true;
   const seq = journal.events.length + 1;
   let checks: Awaited<ReturnType<typeof runBaseline>>;
   try {
@@ -41,9 +45,7 @@ export async function prepareBaseline(work: ProofWork, state: RunState, step: st
     journal.append({ type: 'failed', step, reason: 'checks_broken', detail });
     return false;
   }
-  // Só antes do primeiro agente, e uma vez: depois a pessoa já sabe, ou o trabalho já foi pago.
-  const isFirst = state.baseline === undefined && state.before === undefined && state.toldFailing !== true;
-  const failing = isFirst ? checks.filter(failsWhole) : [];
+  const failing = canStop ? checks.filter(failsWhole) : [];
   if (failing.length > 0) {
     journal.append({ type: 'failed', step, reason: CHECKS_FAILING, detail: failingDetail(failing, run.id) });
     return false;
