@@ -16,6 +16,16 @@ db.calls.push(args);
 save();
 
 const what = args.slice(0, 2).join(' ');
+if (args[0] === 'api') {
+  if (!db.login) fail('To get started with GitHub CLI, please run:  gh auth login');
+  if (args[1] !== '--method' || args[2] !== 'GET' || args.length !== 4) fail(`só leitura, e veio: ${args.join(' ')}`);
+  const [, slug, number, list, page] = /^repos\/([^/]+\/[^/]+)\/issues\/(\d+)(\/comments\?per_page=100&page=(\d+))?$/.exec(args[3]) ?? [];
+  const issue = db.issues?.[`${slug}#${number}`];
+  if (issue === undefined) fail('gh: Not Found (HTTP 404)');
+  const { comments = [], ...rest } = issue;
+  console.log(JSON.stringify(list === undefined ? { number: Number(number), state: 'open', ...rest, comments: comments.length } : comments.slice((page - 1) * 100, page * 100)));
+  process.exit(0);
+}
 if (what === 'auth status') process.exit(db.login ? 0 : 1);
 if (what === 'repo view') {
   if (!(args[2] in db.repos)) fail('Could not resolve to a Repository');

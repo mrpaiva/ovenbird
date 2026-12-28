@@ -15,7 +15,7 @@ import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
 import { type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Stats, TARGET, type Unreadable } from './stats.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
-import { type Case, type Promised, readTicket, type Ticket } from './ticket.ts';
+import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
 import { measureTimes, timeLines, type Times } from './times.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { BrokenCopy, listCopies } from './worktree.ts';
@@ -34,6 +34,12 @@ type TicketInfo = {
   found?: Record<string, string>;
   /** O que a entrega vai dizer a quem a ler. Só num fluxo que entrega numa branch. */
   delivery?: Promised;
+  /** O texto de `## Problem`. */
+  problem_text?: string;
+  /** Os arquivos previstos e o risco que o ticket declara. */
+  scope?: Scope;
+  /** Seções que vão aos agentes e que nada aqui mostra. */
+  other_sections?: string[];
 } & Partial<Ticket>;
 
 type Row = {
@@ -245,12 +251,17 @@ function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo
   const copy = readCopy(run, ticket);
   // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
   if (copy.state !== 'ok') return { ticket: info };
-  const { ticket: contents, promise } = readTicket(copy.text);
+  const { ticket: contents, promise, scope, problem, others } = readTicket(copy.text);
   const delivers = deliverStep(flow) !== undefined;
+  // Num fluxo sem entrega, ela também é texto livre.
+  const hidden = [...others, ...(!delivers && (promise.title !== '' || promise.changes !== '' || promise.check !== '') ? ['## Delivery'] : [])];
   const { base, prefixes } = state;
   const hasAgent = Object.values(flow.steps).some(({ kind }) => kind === 'agent');
   return {
-    ticket: { ...info, ...contents, found: ticket.found, ...(delivers ? { delivery: promise } : {}) },
+    ticket: {
+      ...info, ...contents, found: ticket.found, ...(delivers ? { delivery: promise } : {}),
+      ...(problem === undefined ? {} : { problem_text: problem }), ...(scope === undefined ? {} : { scope }), ...(hidden.length === 0 ? {} : { other_sections: hidden }),
+    },
     ...(base === undefined || !offersShort(flow) ? {} : suggestedIfReadable(run, base, copy.text)),
     ...(base === undefined || !hasAgent ? {} : { repository_rules: habitsIfReadable(run, base, delivers ? { run: run.id, kind: contents.kind, promise, ...(prefixes === undefined ? {} : { prefixes }) } : undefined) }),
   };
@@ -559,6 +570,12 @@ function printTicket(ticket: TicketInfo, rules: readonly string[]): void {
   if (warning !== undefined) console.log(`aviso: ${warning}`);
   if (kind === undefined) return;
   console.log(`tipo: ${kind}`);
+  if (ticket.problem_text !== undefined) console.log(`problema: ${indented(ticket.problem_text, 2)}`);
+  if (ticket.scope !== undefined) {
+    console.log(`arquivos previstos: ${ticket.scope.files.map(oneLine).join(', ') || 'nenhum'}`);
+    console.log(`risco que o ticket declara: ${ticket.scope.risk.map((risk) => RISK_NAMES[risk]).join(', ') || 'nenhum'}`);
+  }
+  if (ticket.other_sections !== undefined) console.log(`também vai aos agentes, e está só no arquivo: ${ticket.other_sections.map(oneLine).join(', ')}`);
   if (delivery !== undefined) {
     console.log(`o que você vai receber: ${indented(delivery.title, 2)}`);
     console.log(`o que muda para quem usa: ${indented(delivery.changes, 2)}`);

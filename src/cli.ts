@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { currentCommit, findCase } from './cases.ts';
 import { findProject, setup } from './configured.ts';
+import { draftTicket, readPrepared } from './drafting.ts';
 import { currentCopy, endRun } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
@@ -25,6 +26,7 @@ import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from '.
 
 const USAGE = `uso:
   ovenbird setup <repositório>
+  ovenbird ticket <projeto> <issue> [texto]
   ovenbird check <fluxo.json>
   ovenbird check <projeto> <ticket.md>
   ovenbird run <projeto> <ticket.md>
@@ -41,7 +43,8 @@ const USAGE = `uso:
   ovenbird publish <execução> [<dono/repositório>] [--into <branch>]
   ovenbird stats [projeto] [--json]
 
-<projeto> é o nome que o setup deu, ou o caminho de um projeto.json`;
+<projeto> é o nome que o setup deu, ou o caminho de um projeto.json
+<issue> é o número dela, dono/repositório#25 ou um arquivo`;
 
 async function main(args: string[]): Promise<void> {
   const [command, ...rest] = args;
@@ -51,6 +54,11 @@ async function main(args: string[]): Promise<void> {
       for (const line of lines) console.log(line);
       warn({ warnings });
       return;
+    }
+    case 'ticket': {
+      if (rest.length > 3) throw new BadUsage('texto com espaços precisa vir entre aspas');
+      if (rest.length < 2) throw new BadUsage('faltam o projeto e a issue');
+      return draftTicket(rest[0]!, rest[1]!, rest[2], console.log);
     }
     case 'check':
       if (rest.length !== 2) return check(exactly(rest, 1)[0]!);
@@ -109,6 +117,7 @@ async function checkRequest(projectPath: string, ticketPath: string): Promise<vo
 
 async function run(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(findProject(projectPath), ticketPath);
+  const prepared = readPrepared(ticketPath);
   warn(request);
   const draft = draftRun();
   let started: RunDir;
@@ -125,6 +134,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
       ...(request.from === undefined ? {} : { from: request.from }),
       ...(request.prefixes === undefined ? {} : { branches: request.prefixes }),
       ...(request.version === undefined ? {} : { ticket: request.version }),
+      ...(prepared === undefined ? {} : { prepared }),
     });
     copyFlow(request, draft.flowDir);
     fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');

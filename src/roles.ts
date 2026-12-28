@@ -46,6 +46,11 @@ export function readInstructions(dir: string, role: Role, short = false): Instru
   return { role: `${files[`${role}.md`]!.trim()}${light === undefined ? '' : `\n\n${light.trim()}`}`, ...common };
 }
 
+/** A instrução de quem trabalha antes de haver uma execução: um arquivo só, sem a parte comum. */
+export function readRole(name: 'writer' | 'reader'): string {
+  return fs.readFileSync(path.join(SOURCE, `${name}.md`), 'utf8').trim();
+}
+
 function readRoles(dir: string, roles: readonly Role[], short: boolean): RoleFiles {
   const problems: string[] = [];
   const files: RoleFiles = {};

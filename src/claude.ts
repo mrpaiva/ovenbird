@@ -3,6 +3,8 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { oneLine } from './errors.ts';
 import { CHECK_EVERY_MS } from './runner.ts';
+import { type Draft, MAX_WRONG, toDraft, type WrongFix } from './draft.ts';
+import { RISK_NAMES } from './ticket.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
 import type { CaseProgram } from './proof.ts';
@@ -10,22 +12,27 @@ import type { ReviewedRule } from './rules.ts';
 import type { GivenFinding, Guard } from './findings.ts';
 import type { Halt, Plan } from './state.ts';
 
+/** Quem escreve e quem lê um ticket antes de haver uma execução, ao lado dos papéis do fluxo. */
+const WORKER_VERDICTS = { ...AGENT_VERDICTS, writer: ['drafted', 'open_question'], reader: ['read'] } as const satisfies Record<string, readonly string[]>;
 /** Papéis que chamam o Claude Code. */
-export type Worker = keyof typeof AGENT_VERDICTS;
+export type Worker = keyof typeof WORKER_VERDICTS;
 
 const COMMAND_TOOL = 'mcp__ovenbird__run';
 const EDIT_TOOLS = ['Edit', 'Write'];
-/** Ferramentas oferecidas a cada papel. O planejador só lê. */
+const READ_TOOLS = ['Read', 'Glob', 'Grep'];
+/** Ferramentas oferecidas a cada papel. O planejador, e quem escreve ou lê o ticket, só leem. */
 const TOOLS: Record<Worker, string[]> = {
-  planner: ['Read', 'Glob', 'Grep'],
+  writer: READ_TOOLS,
+  reader: READ_TOOLS,
+  planner: READ_TOOLS,
   tester: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
   implementer: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
   reviewer: ['Read', 'Edit', 'Write', 'Glob', 'Grep'],
 };
 
-/** O papel escreve na pasta em que trabalha e roda comandos nela? O planejador só lê. */
+/** O papel escreve na pasta em que trabalha e roda comandos nela? */
 export function writes(worker: Worker): boolean {
-  return worker !== 'planner';
+  return TOOLS[worker].includes('Write');
 }
 
 const text = { type: 'string' };
@@ -70,8 +77,29 @@ const SCHEMAS: Record<Worker, object> = {
       rules: rulesOf({ where: text, why: filled }),
     }),
   ]),
+  writer: schema([
+    form('drafted', {
+      ticket: object({
+        title: filled, kind: { type: 'string', enum: ['feature', 'defect'] }, problem: filled,
+        criteria: { type: 'array', items: object({ id: filled, text: filled }), minItems: 1 },
+        cases: { type: 'array', minItems: 1, items: object({
+          id: filled, criterion: filled, level: { type: 'string', enum: ['command', 'api', 'screen'] }, action: filled, expected: filled, uses: texts, fails_before: { type: 'boolean' },
+        }) },
+        names: { type: 'array', items: object({ name: filled, text: filled }) },
+        delivery: object({ title: filled, changes: filled, check: filled }),
+        scope: object({ files: some, risk: { type: 'array', items: { type: 'string', enum: Object.keys(RISK_NAMES) } } }),
+      }),
+    }, { changed: texts }),
+    form('open_question', { question: filled }),
+  ]),
+  reader: schema([form('read', { wrong_fixes: { type: 'array', items: object({ fix: filled, passes: filled }) } })]),
   implementer: schema([form('done'), form('contradiction', { stop: stopForm(true) }), form('blocked', { stop: stopForm(false) }, { failure: text })]),
 };
+
+/** Um objeto em que todos os campos são obrigatórios. */
+function object(properties: Record<string, object>): object {
+  return { type: 'object', properties, required: Object.keys(properties) };
+}
 
 function schema(forms: object[]): object {
   return { type: 'object', properties: { answer: { anyOf: forms } }, required: ['answer'] };
@@ -322,7 +350,7 @@ function lastLine(file: string): string {
 export type Reviewed = { findings: GivenFinding[]; notes: string[]; guards: Guard[]; rules: ReviewedRule[] };
 
 export type AgentOutcome =
-  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed }
+  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed; draft?: Draft; changed?: string[]; question?: string; wrong?: WrongFix[] }
   | { kind: 'cancelled' }
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
@@ -364,7 +392,7 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
   const invalid = (detail: string): AgentOutcome => ({ kind: 'failed', reason: 'invalid_verdict', detail });
   if (typeof value !== 'object' || value === null) return invalid(`a resposta não traz um veredito: ${oneLine(result ?? '').slice(0, 500) || 'vazia'}`);
   const { verdict, summary, failure, plan, stop, decisions = [] } = value as Record<string, unknown>;
-  const allowed: readonly string[] = AGENT_VERDICTS[worker];
+  const allowed: readonly string[] = WORKER_VERDICTS[worker];
   if (typeof verdict !== 'string' || !allowed.includes(verdict)) {
     return invalid(`veredito ${JSON.stringify(verdict) ?? 'ausente'}; o papel ${worker} responde ${allowed.join(', ')}`);
   }
@@ -390,6 +418,19 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
   if (verdict === 'reviewed') {
     const review = readReviewed(value as Record<string, unknown>);
     return typeof review === 'string' ? invalid(review) : { ...outcome, review };
+  }
+  if (verdict === 'drafted') {
+    const { ticket, changed } = value as Record<string, unknown>;
+    return isRecords([ticket]) ? { ...outcome, draft: toDraft(ticket as Record<string, unknown>), changed: isTexts(changed) ? changed : [] } : invalid('a resposta não traz o ticket');
+  }
+  if (verdict === 'open_question') {
+    const { question } = value as Record<string, unknown>;
+    return isFilled(question) ? { ...outcome, question } : invalid('a pergunta (question) está vazia');
+  }
+  if (verdict === 'read') {
+    const { wrong_fixes: wrong } = value as Record<string, unknown>;
+    if (!isRecords(wrong)) return invalid('a leitura não diz os consertos errados (wrong_fixes), que podem ser uma lista vazia');
+    return { ...outcome, wrong: wrong.map(({ fix, passes }) => ({ fix: say(fix), passes: say(passes) })).filter(({ fix }) => fix.trim() !== '').slice(0, MAX_WRONG) };
   }
   if (verdict !== 'planned') return outcome;
   const { reason = '', files, steps, avoid, reuse, rules = [] } = (plan ?? {}) as Record<string, unknown>;

@@ -77,6 +77,8 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
     }
   }
   const found = [...stages.values()].map((stage) => ({ ...stage, visits: Math.max(1, stage.visits), seconds: Math.round(stage.seconds) }));
+  const prepared = events[0]?.type === 'run_created' ? events[0].prepared : undefined;
+  if (prepared !== undefined) found.unshift({ name: '(prepared)', kind: 'prepared', visits: 1, seconds: Math.round(prepared.seconds) });
   return { stages: found, total: found.reduce((sum, { seconds }) => sum + seconds, 0), waiting: Math.round(waiting) };
 }
 

@@ -23,7 +23,7 @@ const prompt = fs.readFileSync(0, 'utf8');
 const model = option('--model');
 const tools = option('--tools').split(',').filter((name) => name !== '');
 const answers = option('--json-schema') ?? '';
-const role = tools.length === 0 ? 'probe' : !tools.includes('Edit') ? 'planner' : answers.includes('proof_ready') ? 'tester' : answers.includes('reviewed') ? 'reviewer' : 'implementer';
+const role = tools.length === 0 ? 'probe' : answers.includes('open_question') ? 'writer' : answers.includes('wrong_fixes') ? 'reader' : !tools.includes('Edit') ? 'planner' : answers.includes('proof_ready') ? 'tester' : answers.includes('reviewed') ? 'reviewer' : 'implementer';
 const session = option('--resume') ?? option('--session-id') ?? 'nenhuma';
 
 const seen = CONFIG + '/projects/seen';
@@ -61,6 +61,10 @@ const STOP = { reason: 'missing', tried: ['procurei no projeto'] };
 const REUSE = { project: 'nada parecido', platform: 'não precisa', dependencies: 'nenhuma instalada' };
 const answer = (verdict, extra = {}) => end({ structured_output: { answer: { verdict, summary: '', stop: STOP, ...extra } } });
 const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano', files: ['src/color.ts'], steps: ['trocar a cor'], avoid: ['o tema claro'], reuse: REUSE, ...extra } });
+
+/** Escreve um ticket, com os campos trocados por `more`. */
+const draft = (more = {}, extra = {}) => answer('drafted', { ticket: { ...SCRIPT.ticket, ...more }, ...extra });
+const read = (...wrong) => answer('read', { wrong_fixes: wrong.map(([fix, passes]) => ({ fix, passes })) });
 
 /** Grava os programas da prova e responde com eles: `{ 'case-1': [corpo, esperado] }`. Um texto no lugar do par é o motivo de não testar. */
 const prove = (cases, extra = {}) => {
@@ -124,5 +128,5 @@ if (body === undefined) {
   process.exit(3);
 }
 if (!body.startsWith('// sem init')) init();
-const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, prove, review, init, speak, used, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
+const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, prove, review, draft, read, init, speak, used, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
 await new (Object.getPrototypeOf(async () => {}).constructor)(...Object.keys(helpers), body)(...Object.values(helpers));

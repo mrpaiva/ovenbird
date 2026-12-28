@@ -39,7 +39,7 @@ type Line = { number: number; text: string; fenced?: true; heading?: { level: nu
  * Dentro das três seções, uma linha que não foi entendida é um erro, e nunca é ignorada:
  * um critério perdido em silêncio chegaria à aprovação sem prova.
  */
-export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[]; scope?: Scope; scopeErrors: string[] } {
+export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[]; scope?: Scope; scopeErrors: string[]; problem?: string; others: string[] } {
   const errors: string[] = [];
   const lines = readLines(text, errors);
   const sections = splitSections(lines, errors);
@@ -61,7 +61,20 @@ export function readTicket(text: string, hidden: readonly Hidden[] = []): { tick
   const promise = readPromise(lines, hidden, promiseErrors);
   const scopeErrors: string[] = [];
   const scope = readScope(lines, scopeErrors);
-  return { ticket: { kind, criteria, cases, names }, errors, promise, promiseErrors, ...(scope === undefined ? {} : { scope }), scopeErrors };
+  return { ticket: { kind, criteria, cases, names }, errors, promise, promiseErrors, ...(scope === undefined ? {} : { scope }), scopeErrors, ...readRest(lines) };
+}
+
+/** As seções que têm um lugar próprio na aprovação. */
+const SHOWN = ['problem', 'delivery', 'scope', ...SECTIONS];
+
+/** O texto de `## Problem`, e as seções que nada aqui lê: elas vão aos agentes do mesmo jeito. */
+function readRest(lines: Line[]): { problem?: string; others: string[] } {
+  const starts = lines.flatMap(({ heading }, i) => (heading !== undefined && heading.level <= 2 ? [{ i, ...heading }] : []));
+  const isProblem = ({ level, text }: { level: number; text: string }): boolean => level === 2 && text.toLowerCase() === 'problem';
+  const problem = starts.flatMap((start, at) => (isProblem(start) ? [lines.slice(start.i + 1, starts[at + 1]?.i).map(({ text }) => text).join('\n').trim()] : [])).filter((text) => text !== '').join('\n\n');
+  const title = starts.findIndex(({ level }) => level === 1);
+  const others = starts.filter(({ level, text }, at) => at !== title && !(level === 2 && SHOWN.includes(text.toLowerCase()))).map(({ level, text }) => `${'#'.repeat(level)} ${oneLine(text)}`.trim());
+  return { ...(problem === '' ? {} : { problem }), others };
 }
 
 /** O que só aparece olhando o ticket inteiro: critério sem prova, caso sem critério e defeito que não se mostra. */

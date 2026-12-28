@@ -1,7 +1,7 @@
 # Caminho curto para ticket pequeno
 
 **Approved**: 2026-12-28 - user: "Construir com as quatro", em resposta a "Devo construir com as quatro sugestões?"
-**Settled mid-build:** S2 - o módulo se chama `short-path`, para não se confundir com o `path` do Node; cada motivo de risco traz a palavra que o mostrou. S3 - `setup` só decide, e quem lê, grava e acha a configuração pelo nome é `configured`; o fluxo e os modelos vêm de `examples/entrega`, que ganhou `approved_short`
+**Settled mid-build:** S2 - o módulo se chama `short-path`, para não se confundir com o `path` do Node; cada motivo de risco traz a palavra que o mostrou. S3 - `setup` só decide, e quem lê, grava e acha a configuração pelo nome é `configured`; o fluxo e os modelos vêm de `examples/entrega`, que ganhou `approved_short`. S4 - quem escreve responde campo a campo, e o arquivo quem monta é o Ovenbird (`draft`), então nada de fora deles chega ao ticket; `issue` lê o GitHub; o que já custou e a conversa com a pessoa ficam em `tickets/25.preparo.json`; o modelo de quem escreve e de quem lê é o Opus com esforço médio, a medir no primeiro ticket real
 **Review:**
 **Fix pass:**
 **Break the plan:** round 1 - critical: 2, high: 6, todos aceitos - críticos: dinheiro e permissão chegavam ao fim pelo curto, porque a marca `Leia com atenção` não os conhece (agora há uma lista própria, que também lê o texto do ticket, e um risco achado tarde refaz a prova: critérios 5, 6 e 11); e `ticket` podia gravar por cima de um rascunho ou ticket editado (18). Altos: a resposta a uma dúvida chegava sem a pergunta (21); a aprovação não mostrava o texto livre, que agora sai de um modelo que leu a issue (19); a revisão leve não procurava o que quebrou (9); o `setup` não avisava do prazo nem da caixa (14); o pedido mínimo e o `status` liam só o modelo do completo (8); uma queda contava como trabalho (2)
@@ -39,7 +39,7 @@ Quando isto ficar pronto, quem tem uma issue roda um comando e recebe um ticket 
 Reaproveita `runClaude`, as caixas de `sandbox`, a conferência do ticket de `intake` e o fluxo de exemplo, sem dependência nova. O que decide um resultado (se o ticket é pequeno, se a mudança saiu do previsto, o tempo de cada etapa, o que o `setup` deduz) fica em funções puras.
 
 1. `ovenbird setup <repositório>` -> `configured` (new) - lê o repositório, e grava a configuração que `setup` (new) deduz (door 1)
-2. `ovenbird ticket <projeto> <issue>` -> `drafting` (new) - lê a issue, chama quem escreve, confere com `intake` (exists), chama quem lê com desconfiança, e grava o ticket e o tempo gasto
+2. `ovenbird ticket <projeto> <issue>` -> `drafting` (new) - lê a issue por `issue` (new), chama quem escreve, monta o arquivo com `draft` (new), confere com `intake` (exists), chama quem lê com desconfiança, e grava o ticket e o tempo gasto
 3. `ovenbird run` ou `check` -> `intake` (exists) - lê `## Scope` por `ticket` (exists, door 2); `short-path` (new) sugere o caminho
 4. aprovação -> `state` (exists) - `approved` segue no completo, `approved_short`, no curto (door 3)
 5. `agent` (exists) - escolhe o modelo e a instrução pelo caminho (door 4)
@@ -48,7 +48,7 @@ Reaproveita `runClaude`, as caixas de `sandbox`, a conferência do ticket de `in
 
 ```mermaid
 flowchart TD
-    A["1. setup (new), uma vez por repositório"] --> B["2. drafting (new) e intake (exists): a issue vira ticket conferido"]
+    A["1. configured (new) e setup (new), uma vez por repositório"] --> B["2. drafting (new), issue (new), draft (new) e intake (exists): a issue vira ticket conferido"]
     B --> C["3. intake (exists), ticket (exists) e short-path (new): sugerem o caminho"]
     C --> D{"4. state (exists): a pessoa escolhe"}
     D -->|approved_short| E["5. agent (exists): modelos do curto"]

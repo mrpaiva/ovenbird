@@ -14,7 +14,9 @@ export type CaseRecord = { file: string; commit: string } | { none: string };
 export type EventBody =
   | { type: 'run_created'; project: string; flow: string; base?: string; from?: string; ticket?: TicketVersion & { source: string };
     /** O começo do nome da branch da entrega para cada tipo de ticket, se o repositório tem esse costume. */
-    branches?: Prefixes }
+    branches?: Prefixes;
+    /** Quanto o `ovenbird ticket` levou e gastou para escrever este ticket. */
+    prepared?: Prepared }
   /** O pedido mínimo a cada modelo vai começar. O gasto dele vem no evento seguinte. */
   | { type: 'probing'; step: string; models: string[] }
   /** Os testes do projeto no código de partida, antes do primeiro agente. O relatório de cada um fica na evidência. */
@@ -46,6 +48,9 @@ export type RunEvent = Base & EventBody;
 const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
 export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn', 'published'];
+
+/** O tempo e o gasto do preparo de um ticket, com todas as chamadas somadas. */
+export type Prepared = { seconds: number; usd: number };
 
 export class UnreadableJournal extends Error {}
 

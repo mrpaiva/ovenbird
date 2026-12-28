@@ -55,8 +55,10 @@ export function loadFlow(flowPath: string): { flow: Flow; text: string } {
   return { flow: flow as Flow, text };
 }
 
-/** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
-export async function loadRequest(projectPath: string, ticketPath: string): Promise<Request> {
+type Work = Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'>;
+
+/** O projeto e o fluxo conferidos, com o que os passos dele precisam da máquina e do repositório. */
+export async function loadProject(projectPath: string): Promise<{ project: Project; flow: Flow; flowText: string; work: Work }> {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
   if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
@@ -76,7 +78,12 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  const work: Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'> = needsCopy(flow) ? await prepareWork(project, flow) : {};
+  return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow) : {} };
+}
+
+/** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
+export async function loadRequest(projectPath: string, ticketPath: string): Promise<Request> {
+  const { project, flow, flowText, work } = await loadProject(projectPath);
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -109,7 +116,7 @@ export function suggest(repository: string, base: string, text: string): Suggest
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-async function prepareWork(project: Project, flow: Flow): Promise<Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'>> {
+async function prepareWork(project: Project, flow: Flow): Promise<Work> {
   const roles = rolesInUse(flow, project);
   const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
@@ -233,11 +240,15 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
   }
 }
 
-/** Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. */
-async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes): Promise<TicketVersion> {
-  const { ticket, errors, promise, promiseErrors, scopeErrors } = readTicket(text, privateDirs(repository));
-  if (offersShort(flow)) errors.push(...scopeErrors);
-  if (deliverStep(flow) !== undefined) errors.push(...promiseErrors);
+/**
+ * Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. O que um modelo escreveu (`generated`) traz
+ * sempre as seções que a pessoa precisa ver, e nenhuma que a aprovação não mostre.
+ */
+export async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes, generated = false): Promise<TicketVersion> {
+  const { ticket, errors, promise, promiseErrors, scopeErrors, others } = readTicket(text, privateDirs(repository));
+  if (generated || offersShort(flow)) errors.push(...scopeErrors);
+  if (generated || deliverStep(flow) !== undefined) errors.push(...promiseErrors);
+  if (generated) errors.push(...others.map((name) => `um ticket gerado não pode ter a seção ${name}: só ## Problem e as que a conferência lê`));
   const taken = deliverStep(flow) === undefined || errors.length > 0 ? undefined : takenStart(repository, ticket.kind, promise, prefixes);
   if (taken !== undefined) {
     const why = `já existe uma branch chamada ${taken.branch} em ${repository}, e o git não aceita outra que comece por ${taken.start}/`;
