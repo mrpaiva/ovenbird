@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import { citedFile, isQuoted } from '../src/rules.ts';
 import { AgentWorld, agentSteps, finished, split, stopped } from './agents.ts';
@@ -178,4 +179,54 @@ test('R7, R9: as instruções dizem o que nunca vira pergunta', () => {
   assert.match(planner, /Em `rules`, estas não são seguidas, com o motivo, e nunca viram uma pergunta: a que pede mudar um arquivo protegido/);
   const everyone = read(import.meta.dirname, '../roles/comum.md');
   assert.match(everyone, /- `rule_conflict`: uma regra do repositório contradiz o que o ticket pede/);
+});
+
+const LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp de um comando para o outro.';
+const SUITE = 'Se uma regra do repositório pede a suíte inteira ou outro teste que não está nessa lista nem foi escrito por você, não rode: escreva em decisions o comando que falta rodar fora da caixa.';
+const times = (text: string, phrase: string): number => text.split(phrase).length - 1;
+/** As sete partes de `comum.md` de antes desta mudança, com o mesmo título. */
+const OLD_PARTS = ['Para todos', 'Ao continuar', 'Depois de uma resposta recusada', 'Quando a conversa se perdeu', 'Ao revisar o plano', 'Quando não há plano', 'Quando a mudança é grande demais'];
+
+test('issues 29 e 32, critérios 1, 2 e 3: os checks do project.json e os limites da caixa chegam aos quatro papéis', async (t) => {
+  const world = new HabitWorld(t, {
+    script: { reviewer: [review()] }, files: { 'confere a.mjs': '', 'tipos.mjs': '' },
+    project: { review: true, checks: [{ name: 'testes', command: ['node', 'confere a.mjs'] }, { name: 'tipos', command: ['node', 'tipos.mjs'] }] },
+  });
+  const { id, status } = await world.through();
+  assertState(status, 'delivered');
+  for (const role of ['tester', 'planner', 'implementer', 'reviewer'] as const) {
+    const { prompt } = world.calls(id, role)[0]!;
+    assert.equal(part(prompt, 'Testes do projeto que rodam na caixa'), "```dado\n- testes: node 'confere a.mjs'\n- tipos: node tipos.mjs\n```", role);
+    assert.equal(times(split(prompt).outside, LIMITS), 1, role);
+    assert.equal(times(prompt, SUITE), role === 'implementer' ? 1 : 0, role);
+  }
+});
+
+test('issue 29, critério 1: sem checks, a seção diz nenhum configurado', async (t) => {
+  const world = new HabitWorld(t, { script: { reviewer: [review()] }, project: { review: true } });
+  const { id, status } = await world.through();
+  assertState(status, 'delivered');
+  for (const role of ['tester', 'planner', 'implementer', 'reviewer'] as const) {
+    assert.equal(part(world.calls(id, role)[0]!.prompt, 'Testes do projeto que rodam na caixa'), 'nenhum configurado', role);
+  }
+  const agents = new AgentWorld(t, { steps: agentSteps() });
+  const other = await agents.approved();
+  await agents.settled(other);
+  for (const role of ['planner', 'implementer'] as const) {
+    assert.equal(part(agents.calls(other, role)[0]!.prompt, 'Testes do projeto que rodam na caixa'), 'nenhum configurado', role);
+  }
+});
+
+test('issue 29, critério 5: uma execução com as instruções de antes continua até o fim', async (t) => {
+  const world = new AgentWorld(t, { steps: agentSteps() });
+  const id = world.run();
+  await world.settled(id);
+  fs.writeFileSync(world.runPath(id, 'roles/comum.md'), OLD_PARTS.map((title) => `# ${title}\n\nx\n`).join('\n'));
+  fs.writeFileSync(world.runPath(id, 'roles/implementer.md'), 'antigo\n');
+  world.approve(id);
+  const status = await world.settled(id);
+  assertState(status, 'delivered');
+  const [first] = world.calls(id, 'implementer');
+  assert.ok(first!.prompt.startsWith('antigo\n'), first!.prompt.slice(0, 80));
+  assert.equal(times(first!.prompt, LIMITS), 1);
 });

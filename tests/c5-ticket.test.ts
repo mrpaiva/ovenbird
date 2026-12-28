@@ -421,3 +421,19 @@ test('C16: uma issue grande demais perde os comentários mais antigos, e diz qua
   const whole = fitIssue({ name: 'x', title: '', text: 'a'.repeat(99_999), closed: false, comments: [say('b')] });
   assert.equal(whole.dropped, 0);
 });
+
+test('issue 32, critérios 3 e 4: quem escreve e quem relê o ticket sabem o que a caixa não permite e o que fazer com um caso que não cabe', (t) => {
+  const world = new DraftWorld(t);
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 0, err);
+  const count = (text: string, phrase: string): number => text.split(phrase).length - 1;
+  const LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp de um comando para o outro.';
+  const WRITER_CASE = 'Um caso que precisa de internet ou de outra caixa diz, em action, como montar só com arquivos o estado de que ele parte. Se não há como, não escreva o caso: diga em problem o que fica sem prova.';
+  const READER_CASE = 'Um caso que precisa do que a caixa não dá não pega conserto nenhum: leia o ticket como se ele não existisse.';
+  const [writer] = world.asked('writer');
+  const [reader] = world.asked('reader');
+  const writerOutside = split(writer!.prompt).outside;
+  const readerOutside = split(reader!.prompt).outside;
+  assert.deepEqual([count(writerOutside, LIMITS), count(writerOutside, WRITER_CASE), count(writerOutside, READER_CASE)], [1, 1, 0]);
+  assert.deepEqual([count(readerOutside, LIMITS), count(readerOutside, READER_CASE), count(readerOutside, WRITER_CASE)], [1, 1, 0]);
+});
