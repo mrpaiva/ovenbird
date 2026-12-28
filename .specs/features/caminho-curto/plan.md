@@ -1,6 +1,6 @@
 # Caminho curto para ticket pequeno
 
-**Approved**: 2026-12-28 - user: "Construir com as quatro", em resposta a "Devo construir com as quatro sugestões?"
+**Approved**: 2026-12-28 - user: "Construir com as quatro", em resposta a "Devo construir com as quatro sugestões?"; e 2026-12-28 - user: "Só depois da aprovação", em resposta a onde parar quando os testes do projeto já falham, com os dois ajustes que o primeiro ticket real mostrou (critérios 4, 10 e 23, e o critério 23 e a decisão Q3 da [Prova](../prova/plan.md))
 **Settled mid-build:** S2 - o módulo se chama `short-path`, para não se confundir com o `path` do Node; cada motivo de risco traz a palavra que o mostrou. S3 - `setup` só decide, e quem lê, grava e acha a configuração pelo nome é `configured`; o fluxo e os modelos vêm de `examples/entrega`, que ganhou `approved_short`. S4 - quem escreve responde campo a campo, e o arquivo quem monta é o Ovenbird (`draft`), então nada de fora deles chega ao ticket; `issue` lê o GitHub; o que já custou e a conversa com a pessoa ficam em `tickets/25.preparo.json`; o ticket de um arquivo se chama `arquivo-<nome>-<parte do caminho>.md`, para não se passar pelo de uma issue; o modelo de quem escreve e de quem lê é o Opus com esforço médio, a medir no primeiro ticket real
 **Review:** sent at f11f51f, a dois leitores, um para cada parte da spec
 **Fix pass:** done - um risco que aparece depois de sair do curto também refaz a prova que veio dele (critério 11), e o plural de cada palavra de risco conta (5); a revisão curta também lê os arquivos de regra (9); os testes do projeto que não terminam continuam na linha deles (1, 2); um campo que começa por bloco de código não estraga o ticket, o que nenhum ticket resolve é dito antes do gasto, e um `25-2.md` também impede gastar (18); o que já custou e a resposta da pessoa são gravados a cada chamada, e fechar o terminal não perde o ticket que valia (21, 22); um pedido grande demais é recusado, e o de um arquivo tem nome próprio (16); num fluxo sem o curto, `## Scope` é texto livre também na aprovação (7, 19); uma pasta com o nome do projeto não se passa por configuração (15); um lint que muda arquivos fica fora de `checks`, escrito de outro jeito ou chamado por outro script (13); dois `ovenbird ticket` ao mesmo tempo não gastam os dois (18). As correções passaram por três conferências independentes, que estão no fim de `review.md`
@@ -24,6 +24,7 @@ Quando isto ficar pronto, quem tem uma issue roda um comando e recebe um ticket 
 | Um texto da issue, que qualquer um pode ter escrito, mandar no Ovenbird | quem escreve o ticket só lê a cópia do projeto: não edita, não roda comando e não tem rede. A issue vai marcada como dado, o ticket gerado não tem seção livre além de `## Problem`, e a aprovação mostra tudo o que os agentes vão ler | 16, 19 |
 | Gastar sem a pessoa pedir, ou além do que ela viu | só `ovenbird ticket` gasta antes da aprovação, com teto próprio, mostrado antes; ele nunca começa uma execução | 17, 19 |
 | Apagar um ticket ou uma configuração que a pessoa editou | `setup` e `ticket` recusam antes de gastar se há ticket, rascunho ou configuração, e a gravação falha se o arquivo nasceu nesse meio | 14, 18 |
+| Começar a gastar numa versão do ticket em que um item de `checks` falha inteiro no código de partida, sem ter parado uma vez para a pessoa ver | a execução o roda antes do primeiro modelo, e para | 23 |
 | O `setup` rodar algo porque o repositório mandou | ele só lê arquivos e escreve a configuração, que a pessoa confere | 14 |
 
 ## External behavior
@@ -112,8 +113,11 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
 
 **Acceptance Criteria**
 
-4. WHEN o fluxo tem `approved_short` e o ticket tem até 3 arquivos previstos, fora os de teste, até 5 casos e nenhum risco THEN the system SHALL sugerir o curto no `check` e na aprovação: `caminho sugerido: curto (2 arquivos previstos, 5 casos, nenhum risco)`
+4. WHEN o fluxo tem `approved_short` e o ticket tem até 3 arquivos previstos, fora os de teste e os de documentação, até 5 casos e nenhum risco THEN the system SHALL sugerir o curto no `check` e na aprovação: `caminho sugerido: curto (2 arquivos previstos, 5 casos, nenhum risco)`
    - 3 arquivos e 5 casos → curto; 4 arquivos, ou 6 casos → completo, e a pessoa ainda pode escolher o curto
+   - documentação é um `README` ou `CHANGELOG`, sem extensão ou com `.md`, `.rst` ou `.adoc`, em qualquer pasta; e um `.md`, `.rst` ou `.adoc` dentro de uma pasta `docs`, `doc` ou `.specs`. Um risco ou um arquivo de regra, como `AGENTS.md`, vence
+   - 3 arquivos de código, o README e `docs/uso.md` → curto; `prompts/revisor.md` conta como código
+   - 4 arquivos de código e o README → `são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3`
 5. IF o ticket mostra um risco ou não tem `## Scope` THEN the system SHALL sugerir o completo com o motivo e dizer `o curto não vale para este ticket`. O risco é qualquer um destes:
    - `risk` diferente de `none`
    - um arquivo previsto que `Leia com atenção` marcaria, lendo também o que há nele, ou um arquivo de dependências, como `package.json` e `*.csproj`
@@ -124,9 +128,10 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
 8. WHILE a execução está no curto the system SHALL usar o modelo de `short` para cada papel que o tem, e os mesmos passos, limites, provas e regras do completo; o `status` diz o modelo que está mesmo rodando
    - um modelo que não existe, em qualquer dos dois caminhos → a execução para antes do primeiro agente
 9. WHILE a execução está no curto the system SHALL pedir ao revisor que olhe só os arquivos que a mudança tocou e quem os chama direto, procurando neles tudo o que procura hoje: o que funcionava e quebrou, valor copiado da prova, teste afrouxado, o que o ticket diz que nunca pode acontecer e regra não seguida
-10. WHEN a prova roda no código novo e a mudança tocou um arquivo fora dos previstos ou passou de 200 linhas fora dos testes THEN the system SHALL passar ao completo dali em diante, com o motivo no `status` e no `entrega.md`
+10. WHEN a prova roda no código novo e a mudança tocou um arquivo fora dos previstos ou passou de 200 linhas, fora os testes e a documentação, THEN the system SHALL passar ao completo dali em diante, com o motivo no `status` e no `entrega.md`
     - `caminho: completo desde prove: src/a.ts, fora dos arquivos previstos`
-    - um arquivo de teste fora dos previstos → continua no curto; 200 linhas → curto; 201 → completo
+    - um arquivo de teste ou de documentação fora dos previstos → continua no curto, menos um de `.specs`, porque uma spec aprovada não muda sem aviso
+    - 200 linhas → curto; 201 → completo, com `são 201 linhas mudadas fora dos testes e da documentação, e o curto é para até 200`
 11. IF a mudança pronta mostra um risco do critério 5 que o ticket não mostrava THEN the system SHALL passar ao completo e refazer a prova com o modelo dele, antes da revisão completa
     - `caminho: completo desde prove: src/acl.ts fala de permissão (acl); a prova vai ser refeita`
 12. IF a revisão leve confirma um defeito THEN the system SHALL passar ao completo dali em diante, com a próxima revisão completa
@@ -140,6 +145,17 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
     - sem `package.json` → `checks` vazio, com o aviso de que nenhum teste do projeto vai rodar
 14. The system SHALL dizer no `setup` cada coisa que deduziu e o arquivo a conferir, avisar que `cada item de checks precisa terminar em 10 minutos, sem rede e sem abrir outra caixa`, não rodar comando do repositório, e recusar se já existe configuração com esse nome
 15. WHEN `check`, `run` ou `ticket` recebe um nome no lugar do `projeto.json` THEN the system SHALL usar a configuração com esse nome; se não há, sair com 1 e listar as que existem
+
+23. IF, antes do primeiro agente de uma versão do ticket, um item de `checks` sai com erro no código de partida e nenhum teste dele passou, THEN the system SHALL parar com `failed (checks_failing)`, sem chamar nenhum modelo, e mostrar uma linha por item que falhou e, no fim, o que fazer
+    - `<item>: já sai com <código> no código antigo, e não vai mostrar se algo piorou: <última linha|não imprimiu nada>`
+    - `a caixa não tem rede nem deixa abrir outra caixa. Se o comando não serve: ovenbird cancel <execução>, corrija checks e rode outra vez. Se a falha é esperada, ou é o que este ticket conserta: ovenbird resume <execução>`
+    - com `junit`, a linha é `<item>: já sai com <código> no código antigo, sem nenhum teste passar, e só vai mostrar falha a mais: <última linha|não imprimiu nada>`
+    - um item sem `junit` não diz que testes passaram → para sempre que sai com erro
+    - `resume` roda todos os itens de novo, e nenhuma falha dessas para outra vez nesta versão do ticket: segue com o aviso de hoje. Uma versão nova do ticket pode parar de novo
+    - um item que não começa, passa do prazo ou não grava o relatório → continua `checks_broken`, que vence se houver os dois
+    - os itens rodam de novo mais tarde, porque a base andou ou a evidência foi apagada → não para; segue com o aviso de hoje
+    - com `junit`, uns passam e outros falham → segue, como hoje, porque os que passam ainda são comparados um a um
+    - no `status`, cada item fica numa linha; a notificação diz só quantos falham, e manda ver o `status`
 
 ### S4: Da issue ao ticket (P1)
 
@@ -171,10 +187,11 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| O que é um ticket pequeno (Q1) | até 3 arquivos fora os testes, até 5 casos e nenhum risco. O risco sempre proíbe o curto; o tamanho só sugere | mistura arquivo e risco, que o Ovenbird consegue conferir depois; o tipo não ajuda, porque há defeito grande e melhoria pequena. A issue 18 caberia | y |
+| O que é um ticket pequeno (Q1) | até 3 arquivos fora os testes e a documentação, até 5 casos e nenhum risco. O risco sempre proíbe o curto; o tamanho só sugere | mistura arquivo e risco, que o Ovenbird consegue conferir depois; o tipo não ajuda, porque há defeito grande e melhoria pequena. A issue 18 caberia | y |
 | Gastar para escrever o ticket (Q2) | `ovenbird ticket` gasta antes da aprovação, uma exceção ao que a issue diz que não muda, com teto de US$ 1,50 e uma segunda leitura no lugar de três rodadas | é onde estão 41 dos 53 minutos, e a pergunta da segunda leitura é a que pegou os dois consertos errados. O teto é um palpite, e muda em `claude.json` | y |
 | Modelo mais rápido (Q3) | no curto, a prova e o plano usam o Sonnet; a revisão continua no Opus, com esforço médio, e olha só o que a mudança tocou | a prova é conferida duas vezes depois, no código antigo e pelo revisor; ninguém confere o revisor | y |
 | Meta de tempo (Q4) | 20 minutos, 10 de preparo e 10 de execução | hoje são 69; o `status` mostra, e nada é cortado por passar dela | y |
+| Testes do projeto que já falham (Q5) | a execução para uma vez, logo depois da aprovação. Rodar os testes também antes do `ticket` faria cada ticket esperar por eles, e no `setup` quebraria a promessa de não rodar nada do repositório | no teste com a issue 23, o `setup` gravou um `npm test` que falha dentro da caixa, e nada avisava antes do gasto. O ticket já pago não se perde | y |
 
 **Open questions:** none - all resolved or logged above.
 
@@ -184,6 +201,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
 - Q2 gastar até US$ 1,50 para escrever o ticket, com uma segunda leitura: "Construir com as quatro" - criteria 17, 20 / Assumptions
 - Q3 modelo mais rápido na prova e no plano, e revisão só do que mudou: "Construir com as quatro" - criteria 8, 9 / Assumptions
 - Q4 meta de 20 minutos: "Construir com as quatro" - Assumptions
+- Q5 onde parar quando os testes do projeto já falham: "Só depois da aprovação" - criterion 23 / Assumptions
 
 ## Differences from the source
 
