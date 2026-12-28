@@ -9,7 +9,7 @@ Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: 
 | 1 | o `status` mostra o tempo de cada etapa e o total | passou | `c1-times.test.ts`, como "uma linha por passo, na ordem em que começaram, com as visitas somadas, os testes do projeto e o total" |
 | 2 | a espera pela pessoa e o tempo parado depois de uma queda não contam | passou | `c1-times.test.ts`, como "um condutor morto deixa o tempo parado, e resume e cancel guardam quando ele parou" |
 | 3 | o mesmo em `--json`, em segundos | passou | `c1-times.test.ts`, "--json traz o mesmo em times, em segundos, e o status diz o mesmo em linhas" |
-| 4 | o curto é sugerido até 3 arquivos, fora testes e documentação, 5 casos e nenhum risco | passou | `c2-suggest.test.ts`, `c3-short.test.ts`, como "um a mais leva ao completo, e a pessoa ainda pode escolher o curto; os testes não contam" |
+| 4 | o curto é sugerido até 3 arquivos, fora testes e documentação, 5 casos e nenhum risco | passou | `c2-suggest.test.ts`, `c3-short.test.ts`, como "um a mais leva ao completo, e a pessoa ainda pode escolher o curto; os testes não contam", e "C4: sem nenhum arquivo que conte no tamanho, o curto diz se são só testes, só documentação ou os dois" |
 | 5 | um risco, ou a falta de `## Scope`, proíbe o curto e diz por quê | passou | `c2-suggest.test.ts`, como "dinheiro, permissão, login e dados no caminho de um arquivo travam o curto, mesmo com risk: none" |
 | 6 | `approved_short` é recusado nesse caso, sem gravar nada | passou | `c3-short.test.ts`, "num ticket com risco o curto não é opção, e approved_short é recusado sem gravar nada" |
 | 7 | um fluxo sem `approved_short` funciona como antes | passou | `c3-short.test.ts`, "um fluxo sem approved_short não fala de caminho, e ## Scope nele é texto livre", e os testes que já existiam |
@@ -95,7 +95,6 @@ Nenhum foi apagado nem afrouxado.
 ## O que se sabe que falta
 
 - Com `junit`, um item em que só parte dos testes falha por causa da caixa não para a execução. O que já falhava só aparece depois da prova do código novo.
-- Num ticket só de documentação ou de testes, a sugestão diz `curto (0 arquivos previstos, …)`: o que não conta não aparece no número.
 - Uma instrução para agente guardada em `docs/` passa por documentação.
 - Uma regra de dinheiro ou de acesso num arquivo sem nenhuma das palavras, e que ninguém declarou em `risk`, passa pelo curto.
 - `node_modules` de pastas de dentro, num repositório com vários pacotes, não entram em `readonly`.

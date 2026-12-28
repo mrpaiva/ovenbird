@@ -119,6 +119,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
    - 3 arquivos de código, o README e `docs/uso.md` → curto; `prompts/revisor.md` conta como código, e uma instrução para agente guardada em `docs/` passa por documentação
    - o risco continua procurado na documentação, no nome do arquivo e nas linhas novas que apagam dados, e o revisor continua a ler toda ela
    - 4 arquivos de código e o README → `são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3`
+   - nenhum arquivo previsto conta no tamanho → no lugar do número, `caminho sugerido: curto (só documentação, 2 casos, nenhum risco)`, `caminho sugerido: curto (só testes, 2 casos, nenhum risco)` ou, com ao menos um de cada e em qualquer ordem, `caminho sugerido: curto (só testes e documentação, 2 casos, nenhum risco)`; um arquivo de documentação numa pasta de testes, como `tests/README.md`, vale como documentação
 5. IF o ticket mostra um risco ou não tem `## Scope` THEN the system SHALL sugerir o completo com o motivo e dizer `o curto não vale para este ticket`. O risco é qualquer um destes:
    - `risk` diferente de `none`
    - um arquivo previsto que `Leia com atenção` marcaria, lendo também o que há nele, ou um arquivo de dependências, como `package.json` e `*.csproj`

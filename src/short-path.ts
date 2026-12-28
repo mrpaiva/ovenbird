@@ -89,6 +89,15 @@ export type Asked = { scope: Scope | undefined; cases: number; title: string; cr
 
 const some = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+/** O que vai no lugar do número quando nenhum arquivo previsto conta. `isDocs` é testado antes, para que `tests/README.md` valha como documentação. */
+function sizeText(files: readonly string[]): string {
+  const count = files.filter(isCounted).length;
+  if (count > 0) return some(count, 'arquivo previsto', 'arquivos previstos');
+  if (files.every(isDocs)) return 'só documentação';
+  if (files.some(isDocs)) return 'só testes e documentação';
+  return 'só testes';
+}
+
 /** Que caminho o ticket pede. `files` são os arquivos previstos, com o que há neles no commit de partida. */
 export function suggestPath({ scope, cases, title, criteria, changes }: Asked, files: readonly Changed[]): Suggestion {
   if (scope === undefined) return { path: 'full', locked: true, reasons: ['o ticket não tem a seção ## Scope, com os arquivos previstos'] };
@@ -105,7 +114,7 @@ export function suggestPath({ scope, cases, title, criteria, changes }: Asked, f
     ...(cases > MAX_CASES ? [`são ${cases} casos, e o curto é para até ${MAX_CASES}`] : []),
   ];
   if (big.length > 0) return { path: 'full', locked: false, reasons: big };
-  return { path: 'short', locked: false, reasons: [some(count, 'arquivo previsto', 'arquivos previstos'), some(cases, 'caso', 'casos'), 'nenhum risco'] };
+  return { path: 'short', locked: false, reasons: [sizeText(scope.files), some(cases, 'caso', 'casos'), 'nenhum risco'] };
 }
 
 export const LOCKED = 'o curto não vale para este ticket';

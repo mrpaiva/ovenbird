@@ -41,6 +41,16 @@ test('C4: a documentação não conta, mas um .md de outro lugar, uma regra e um
   assert.match(line(['docs/estilo.md'], {}, { rule: true }), /muda uma regra do repositório; o curto não vale/);
 });
 
+test('C4: sem nenhum arquivo que conte no tamanho, o curto diz se são só testes, só documentação ou os dois', () => {
+  const short = (names: string[]): string => line(names, { cases: 2 });
+  const shortLine = (what: string): string => `caminho sugerido: curto (${what}, 2 casos, nenhum risco)`;
+  assert.equal(short(['README.md', 'CHANGELOG.md', 'docs/uso.md', 'docs/guia.md']), shortLine('só documentação'));
+  assert.equal(short(['tests/README.md']), shortLine('só documentação'));
+  assert.equal(short(['tests/a.test.ts', 'src/b.spec.ts']), shortLine('só testes'));
+  for (const names of [['README.md', 'tests/a.test.ts'], ['tests/a.test.ts', 'README.md'], ['tests/a.test.ts', 'tests/README.md']]) assert.equal(short(names), shortLine('só testes e documentação'), names.join(', '));
+  assert.equal(line(['README.md', 'tests/a.test.ts', 'src/a.ts'], { cases: 2 }), 'caminho sugerido: curto (1 arquivo previsto, 2 casos, nenhum risco)');
+});
+
 test('C5: sem ## Scope ou com um risco declarado, o curto não vale', () => {
   assert.equal(line([], { scope: undefined }), 'caminho sugerido: completo, porque o ticket não tem a seção ## Scope, com os arquivos previstos; o curto não vale para este ticket');
   for (const [risk, name] of [['login', 'login'], ['permission', 'permissão'], ['money', 'dinheiro'], ['data', 'dados'], ['dependency', 'dependência nova']] as const) {
