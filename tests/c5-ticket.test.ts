@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { fitIssue, renderTicket, toDraft } from '../src/draft.ts';
+import { draftProblems, fitIssue, renderTicket, toDraft } from '../src/draft.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { readTicket } from '../src/ticket.ts';
 import { flag, spentOut, split } from './agents.ts';
 import { comment, DRAFT, DraftWorld, LAST_CASE, TICKET_RUNTIME, WRONG } from './drafts.ts';
-import { small } from './shorts.ts';
+import { shortSteps, small } from './shorts.ts';
+import { approval } from './tickets.ts';
 import { until } from './world.ts';
 
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
@@ -59,8 +61,14 @@ test('C16: a issue também pode ser de outro repositório ou um arquivo, cada um
   assert.equal(world.cli('ticket', 'loja', 'Outro/api#7').code, 0);
   assert.equal(world.cli('ticket', 'loja', 'DONO/loja#25').code, 0);
   assert.equal(world.cli('ticket', 'loja', 'Meu pedido.md').code, 0);
-  assert.deepEqual(world.tickets().filter((name) => name.endsWith('.md')), ['25.md', 'Meu-pedido.md', 'outro-api-7.md']);
-  assert.ok(world.asked('writer').at(-1)!.prompt.includes('o texto do arquivo'));
+  // O lugar do arquivo entra no nome: outro com o mesmo nome, ou com o número de uma issue, é outro pedido.
+  for (const name of ['Meu pedido.md', '25.md']) {
+    fs.writeFileSync(world.path('seen', name), 'outro texto');
+    assert.equal(world.cli('ticket', 'loja', `seen/${name}`).code, 0);
+  }
+  const saved = world.tickets().filter((name) => name.endsWith('.md')).map((name) => name.replace(/-[0-9a-f]{6}\.md$/, '-X.md'));
+  assert.deepEqual(saved, ['25.md', 'arquivo-25-X.md', 'arquivo-Meu-pedido-X.md', 'arquivo-Meu-pedido-X.md', 'outro-api-7.md']);
+  assert.ok(world.asked('writer').some(({ prompt }) => prompt.includes('o texto do arquivo')));
 });
 
 test('C16: o que não dá para ler é recusado com o motivo, antes de gastar', (t) => {
@@ -69,6 +77,8 @@ test('C16: o que não dá para ler é recusado com o motivo, antes de gastar', (
     const result = world.cli('ticket', 'loja', given);
     assert.deepEqual([result.code, result.out, result.err], [1, '', `${err}\n`]);
   };
+  fs.writeFileSync(world.path('grande.md'), 'a'.repeat(100_001));
+  refuse('grande.md', `o arquivo ${world.path('grande.md')} tem 100001 letras, e quem escreve o ticket recebe até 100000; resuma o pedido num arquivo`);
   refuse('99', 'não achei a issue 99 de dono/loja, ou o seu gh não tem acesso a ela; confira com: gh auth status');
   refuse('nada', 'não entendi a issue nada: use um número, dono/repositório#25 ou um arquivo que existe');
   refuse('025', 'não entendi a issue 025: use um número, dono/repositório#25 ou um arquivo que existe');
@@ -81,7 +91,7 @@ test('C16: o que não dá para ler é recusado com o motivo, antes de gastar', (
 });
 
 test('C17: cada chamada recebe só o que resta do teto', (t) => {
-  const world = new DraftWorld(t, { writer: ['spend(0.9); draft();', `spend(0.1); draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['novo caso'] });`], reader: [`spend(0.2); read(${J(WRONG)});`] });
+  const world = new DraftWorld(t, { writer: ['spend(0.9); draft();', `spend(0.1); draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['novo caso'] });`], reader: [`spend(0.2); doubt(${J(WRONG)});`] });
   const { code, out } = world.cli('ticket', 'loja', '25');
   assert.equal(code, 0);
   assert.deepEqual([...world.asked('writer'), ...world.asked('reader')].map((call) => flag(call, '--max-budget-usd')), ['1.5', '0.4', '0.6']);
@@ -94,7 +104,7 @@ test('C17: o teto que acaba antes de um ticket para com 1, e o gasto entra na co
   assert.equal(first.code, 1);
   assert.match(first.err, /^nenhum ticket foi gravado: o gasto chegou ao limite no meio do passo\na conversa está em /);
   assert.deepEqual(world.tickets(), ['25.preparo.json']);
-  world.claude({ ticket: DRAFT, writer: ['spend(0.3); draft();'], reader: ['read();'] } as object);
+  world.claude({ ticket: DRAFT, writer: ['spend(0.3); draft();'], reader: ['doubt();'] } as object);
   assert.equal(world.cli('ticket', 'loja', '25').code, 0);
   assert.equal(memo(world).prepared.usd, 1.8);
 });
@@ -134,7 +144,7 @@ test('C18: depois de duas voltas ele vira rascunho, com os erros na tela e saíd
 test('C18: com ticket ou rascunho da issue, recusa antes de gastar e não toca nele', (t) => {
   const world = new DraftWorld(t);
   fs.mkdirSync(world.config('tickets'));
-  for (const [name, start] of [['25.md', 'já há um ticket desta issue'], ['25.rascunho.md', 'já há um rascunho desta issue']] as const) {
+  for (const [name, start] of [['25.md', 'já há um ticket desta issue'], ['25-2.md', 'já há um ticket desta issue'], ['25.rascunho.md', 'já há um rascunho desta issue']] as const) {
     fs.writeFileSync(world.ticket(name), 'editado');
     const { code, out, err } = world.cli('ticket', 'loja', '25');
     assert.deepEqual([code, out], [1, '']);
@@ -155,7 +165,52 @@ test('C18: um arquivo que nasce no meio não é tocado, e o ticket vai para 25-2
   assert.equal(read(world.ticket()), 'da pessoa');
   assert.equal(read(world.ticket('25-2.md')), renderTicket(toDraft(DRAFT)));
   assert.equal(memo(world, '25-2.preparo.json').prepared.usd, 0.4);
+  assert.deepEqual(world.tickets(), ['25-2.md', '25-2.preparo.json', '25.md']);
   assert.ok(out.includes(`aviso: ${world.ticket()} apareceu enquanto este ticket era escrito, e não foi tocado\nticket gravado em ${world.ticket('25-2.md')}\n`));
+});
+
+test('C18: um campo que começa por um bloco de código não estraga o resto do arquivo', () => {
+  const code = '```bash\nnode x.mjs\n```';
+  const cases = DRAFT.cases.map((one) => ({ ...one, action: code, expected: `~~~\n\`0\`\n~~~` }));
+  const { errors, promise, promiseErrors, scope, ticket } = readTicket(renderTicket(toDraft({ ...DRAFT, cases, delivery: { ...DRAFT.delivery, check: `${code}\nimprime 0` } })));
+  assert.deepEqual([errors, promiseErrors, scope], [[], [], { files: ['src/total.mjs'], risk: [] }]);
+  assert.equal(promise.check, `${code}\nimprime 0`);
+  assert.equal(ticket.cases[0]!.action, code);
+  assert.deepEqual(draftProblems(toDraft({ ...DRAFT, problem: ' ', criteria: [{ id: '1', text: code }], names: [{ name: 'x', text: code }] })), [
+    'o campo problem está vazio', 'o critério 1 não pode começar por um bloco de código; escreva uma frase antes dele', 'o nome x não pode começar por um bloco de código; escreva uma frase antes dele',
+  ]);
+  assert.deepEqual(draftProblems(toDraft(DRAFT)), []);
+});
+
+test('C18: o que nenhum ticket resolve é dito antes de gastar, ou na primeira vez em que aparece', (t) => {
+  const world = new DraftWorld(t);
+  world.git('branch', 'ovenbird');
+  const why = `já existe uma branch chamada ovenbird em ${world.path('repo')}, e o git não aceita outra que comece por ovenbird/; troque o nome dela`;
+  const { code, out, err } = world.cli('ticket', 'loja', '25');
+  assert.deepEqual([code, out, err], [1, '', `${why}\n`]);
+  assert.equal(world.asked('writer').length, 0);
+  // Só um defeito usaria este começo, e antes do ticket não se sabe o tipo dele.
+  for (const name of ['a', 'b', 'c']) world.git('branch', `feature/${name}`);
+  const late = world.cli('ticket', 'loja', '25');
+  assert.equal(late.code, 1);
+  assert.ok(late.err.startsWith(`${why}\n`), late.err);
+  assert.equal(world.asked('writer').length, 1);
+});
+
+test('C21, C22: se o terminal fecha no meio, a resposta e o gasto ficam, e o ticket que valia também', async (t) => {
+  const world = new DraftWorld(t, { reader: ['await sleep(60000);'] });
+  const child = spawn(process.execPath, [world.program, 'ticket', 'loja', '25', 'minha palavra'], { cwd: world.home, env: world.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  await until(() => world.asked('writer').length === 1);
+  assert.deepEqual(memo(world).talk, [{ answer: 'minha palavra' }]);
+  await until(() => world.asked('reader').length === 1);
+  assert.equal(memo(world).prepared.usd, 0.3);
+  child.stdout.destroy();
+  child.stderr.destroy();
+  child.kill('SIGHUP');
+  await closed;
+  assert.deepEqual(world.tickets(), ['25.md', '25.preparo.json']);
+  assert.equal(read(world.ticket()), renderTicket(toDraft(DRAFT)));
 });
 
 test('C19: quem escreve e quem lê só têm ferramentas de leitura, e a issue vai marcada como dado', (t) => {
@@ -180,7 +235,7 @@ test('C19: quem escreve vê o projeto no commit de partida, e não consegue mud�
   const body = `let edit = 'gravou'; try { fs.writeFileSync('src/total.mjs', 'x'); } catch (error) { edit = error.code; }
     const seen = [edit, fs.existsSync('src/total.mjs'), fs.existsSync(${J('LONGE')}), fs.readdirSync('.git', { throwIfNoEntry: false }) === undefined];`;
   const world = new DraftWorld(t);
-  world.claude({ ticket: DRAFT, reader: ['read();'], writer: [`${body.replace('LONGE', world.path('repo')).replace(/, fs\.readdirSync.*undefined\]/, ']')} draft({ problem: JSON.stringify(seen) });`] } as object);
+  world.claude({ ticket: DRAFT, reader: ['doubt();'], writer: [`${body.replace('LONGE', world.path('repo')).replace(/, fs\.readdirSync.*undefined\]/, ']')} draft({ problem: JSON.stringify(seen) });`] } as object);
   const { code, err } = world.cli('ticket', 'loja', '25');
   assert.equal(code, 0, err);
   assert.match(read(world.ticket()), /\["EROFS",true,false\]/);
@@ -213,9 +268,20 @@ test('C19: a aprovação mostra o problema, os arquivos previstos e o risco, e d
   assert.deepEqual(world.status(other).ticket.other_sections, ['## Fora do escopo', '## Must never']);
 });
 
+test('C7, C19: num fluxo sem o curto, ## Scope é texto livre, e a aprovação não diz que não há risco', async (t) => {
+  const world = new DraftWorld(t, {}, { steps: shortSteps({ approve: approval({ approved: 'write_proof' }) }) });
+  fs.writeFileSync(world.path('ticket.md'), `${small('')}\n## Scope\n\nNão mexa no resto.\n`);
+  const id = world.cli('run', 'loja', 'ticket.md').out.trim();
+  await world.settled(id);
+  const { out } = world.cli('status', id);
+  assert.match(out, /^também vai aos agentes, e está só no arquivo: ## Scope$/m);
+  assert.doesNotMatch(out, /arquivos previstos|risco que o ticket declara/);
+  assert.equal(world.status(id).ticket.scope, undefined);
+});
+
 test('C20: os consertos errados voltam a quem escreveu, uma vez, e a tela diz cada um e o que mudou', (t) => {
   const more = [['só o valor 100', 'só há um caso acima'], ['terceiro', 'c'], ['quarto', 'd']];
-  const world = new DraftWorld(t, { writer: ['draft();', `draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['entrou o case-3, com 99'] });`], reader: [`read(${[WRONG, ...more].map((one) => J(one)).join(', ')});`] });
+  const world = new DraftWorld(t, { writer: ['draft();', `draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['entrou o case-3, com 99'] });`], reader: [`doubt(${[WRONG, ...more].map((one) => J(one)).join(', ')});`] });
   const { code, out, err } = world.cli('ticket', 'loja', '25');
   assert.equal(code, 0, err);
   assert.ok(out.includes([
@@ -236,7 +302,7 @@ test('C20: os consertos errados voltam a quem escreveu, uma vez, e a tela diz ca
 });
 
 test('C20: se o ticket não mudou, a tela não repete que mudou', (t) => {
-  const world = new DraftWorld(t, { writer: ['draft();', `draft({}, { changed: ['entrou um caso'] });`], reader: [`read(${J(WRONG)});`] });
+  const world = new DraftWorld(t, { writer: ['draft();', `draft({}, { changed: ['entrou um caso'] });`], reader: [`doubt(${J(WRONG)});`] });
   const { out } = world.cli('ticket', 'loja', '25');
   assert.match(out, /a segunda leitura achou um conserto errado que passaria em todos os casos:/);
   assert.match(out, /o que mudou: nada; quem escreveu diz: entrou um caso$/m);
@@ -246,9 +312,9 @@ test('C20: se a segunda leitura não termina, o ticket que valia é gravado com 
   const broken = `draft({ kind: 'outro' });`;
   const cases: [string[], string[], RegExp][] = [
     [['draft();'], [`spend(1); ${spentOut}`], /^aviso: a segunda leitura não terminou: o gasto chegou ao limite/m],
-    [['spend(1.5); draft();'], ['read();'], /^aviso: a segunda leitura não terminou: o gasto chegou ao teto$/m],
-    [['draft();', spentOut], [`read(${J(WRONG)});`], /^aviso: a segunda leitura não terminou: o gasto chegou ao limite.*ficou o ticket de antes dela$/m],
-    [['draft();', broken], [`read(${J(WRONG)});`], /^aviso: a segunda leitura não terminou: o ticket corrigido não passou na conferência.*ficou o ticket de antes dela$/m],
+    [['spend(1.5); draft();'], ['doubt();'], /^aviso: a segunda leitura não terminou: o gasto chegou ao teto$/m],
+    [['draft();', spentOut], [`doubt(${J(WRONG)});`], /^aviso: a segunda leitura não terminou: o gasto chegou ao limite.*ficou o ticket de antes dela$/m],
+    [['draft();', broken], [`doubt(${J(WRONG)});`], /^aviso: a segunda leitura não terminou: o ticket corrigido não passou na conferência.*ficou o ticket de antes dela$/m],
   ];
   for (const [writer, reader, warning] of cases) {
     const world = new DraftWorld(t, { writer, reader });
@@ -262,7 +328,7 @@ test('C20: se a segunda leitura não termina, o ticket que valia é gravado com 
 test('C21: uma dúvida para sem ticket, com o comando da resposta, e a chamada seguinte leva todas as perguntas e respostas', (t) => {
   const ask = (question: string): string => `spend(0.2); answer('open_question', { question: ${J(question)} });`;
   const world = new DraftWorld(t, { writer: [ask('Vale para 100?')] });
-  const again = (writer: string): void => world.claude({ ticket: DRAFT, writer: [writer], reader: ['read();'] } as object);
+  const again = (writer: string): void => world.claude({ ticket: DRAFT, writer: [writer], reader: ['doubt();'] } as object);
   const first = world.cli('ticket', 'loja', '25');
   assert.equal(first.code, 1);
   assert.equal(first.err, 'dúvida: Vale para 100?\nnenhum ticket foi gravado\npara responder: ovenbird ticket loja 25 "<resposta>"\n');
@@ -281,7 +347,7 @@ test('C21: uma dúvida para sem ticket, com o comando da resposta, e a chamada s
 });
 
 test('C21: uma dúvida que nasce da segunda leitura também não grava ticket', (t) => {
-  const world = new DraftWorld(t, { writer: ['draft();', `answer('open_question', { question: 'E o 99?' });`], reader: [`read(${J(WRONG)});`] });
+  const world = new DraftWorld(t, { writer: ['draft();', `answer('open_question', { question: 'E o 99?' });`], reader: [`doubt(${J(WRONG)});`] });
   assert.equal(world.cli('ticket', 'loja', '25').code, 1);
   assert.deepEqual(world.tickets(), ['25.preparo.json']);
 });

@@ -57,16 +57,22 @@ test('C5: o título, os critérios e changes também são lidos, com a palavra n
 test('C10: um arquivo fora dos previstos e a linha 201 passam ao completo; um teste a mais e 200 linhas, não', () => {
   const scope = { files: ['src/a.ts'], risk: [] };
   const judge = (...changes: [string, number][]) => judgeChange(scope, changes.map(([file, lines]) => ({ file, erases: false, lines })));
-  assert.deepEqual(judge(['src/a.ts', 200], ['tests/a.test.ts', 900]), { widened: [], risky: false });
-  assert.deepEqual(judge(['src/a.ts', 201]), { widened: ['são 201 linhas mudadas fora dos testes, e o curto é para até 200'], risky: false });
-  assert.deepEqual(judge(['src/a.ts', 1], ['src/b.ts', 1]), { widened: ['src/b.ts, fora dos arquivos previstos'], risky: false });
+  assert.deepEqual(judge(['src/a.ts', 200], ['tests/a.test.ts', 900]), { widened: [], risks: [] });
+  assert.deepEqual(judge(['src/a.ts', 201]), { widened: ['são 201 linhas mudadas fora dos testes, e o curto é para até 200'], risks: [] });
+  assert.deepEqual(judge(['src/a.ts', 1], ['src/b.ts', 1]), { widened: ['src/b.ts, fora dos arquivos previstos'], risks: [] });
+});
+
+test('C5: o plural de cada palavra também conta, em português e em inglês', () => {
+  for (const word of ['tax', 'taxes', 'currency', 'currencies', 'salary', 'salaries', 'policy', 'policies', 'prices', 'precos', 'permissoes', 'administradores', 'schemas']) {
+    assert.equal(risksIn(`src/${word}.ts`).length, 1, word);
+  }
 });
 
 test('C11: um risco que só a mudança mostra refaz a prova', () => {
   const scope = { files: ['src/a.ts'], risk: [] };
-  assert.equal(judgeChange(scope, [{ file: 'src/a.ts', erases: true, lines: 1 }]).risky, true);
-  assert.deepEqual(judgeChange(scope, [{ file: 'src/acl.ts', erases: false, lines: 1 }]), { widened: ['src/acl.ts fala de permissão (acl)', 'src/acl.ts, fora dos arquivos previstos'], risky: true });
-  assert.equal(judgeChange(scope, [{ file: 'package.json', erases: false, lines: 1 }]).risky, true);
+  assert.equal(judgeChange(scope, [{ file: 'src/a.ts', erases: true, lines: 1 }]).risks.length, 1);
+  assert.deepEqual(judgeChange(scope, [{ file: 'src/acl.ts', erases: false, lines: 1 }]), { widened: ['src/acl.ts fala de permissão (acl)', 'src/acl.ts, fora dos arquivos previstos'], risks: ['src/acl.ts fala de permissão (acl)'] });
+  assert.equal(judgeChange(scope, [{ file: 'package.json', erases: false, lines: 1 }]).risks.length, 1);
 });
 
 test('C4: o que é teste e o que é arquivo de dependência', () => {

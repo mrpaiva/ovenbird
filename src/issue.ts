@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Comment, fitIssue, type Issue } from './draft.ts';
+import { type Comment, fitIssue, type Issue, MAX_ISSUE } from './draft.ts';
 import { oneLine, Refused } from './errors.ts';
 import { originSlug, personal } from './publishing.ts';
+import { sha256 } from './versions.ts';
 
 /** O pedido que a pessoa apontou. `key` é o começo do nome dos arquivos dele. */
 export type IssueRef = { key: string } & ({ slug: string; number: number } | { file: string });
@@ -17,9 +18,15 @@ export function findIssue(given: string, repository: string): IssueRef {
     return { key: isOrigin ? digits : `${slug.replace('/', '-').toLowerCase()}-${digits}`, slug: isOrigin ? origin! : slug, number: Number(digits) };
   }
   if (fs.statSync(given, { throwIfNoEntry: false })?.isFile() !== true) throw new Refused(`não entendi a issue ${oneLine(given)}: use um número, dono/repositório#25 ou um arquivo que existe`);
-  const key = path.basename(given).replace(/\.[^.]+$/, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
-  if (key === '') throw new Refused(`não dá para tirar um nome de ticket deste arquivo: ${given}`);
-  return { key, file: path.resolve(given) };
+  const name = path.basename(given).replace(/\.[^.]+$/, '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (name === '') throw new Refused(`não dá para tirar um nome de ticket deste arquivo: ${given}`);
+  // O lugar do arquivo entra no nome: dois `pedido.md` em pastas diferentes, ou um `25.md`, são outros pedidos.
+  const file = fs.realpathSync(given);
+  return { key: `arquivo-${name}-${sha256(file).slice(0, 6)}`, file };
+}
+
+function checkSize(text: string, what: string): void {
+  if (text.length > MAX_ISSUE) throw new Refused(`${what} tem ${text.length} letras, e quem escreve o ticket recebe até ${MAX_ISSUE}; resuma o pedido num arquivo`);
 }
 
 /** Quantos comentários o GitHub devolve por vez, no máximo. */
@@ -30,6 +37,7 @@ export function readIssue(ref: IssueRef, repository: string): Issue {
   if ('file' in ref) {
     const text = fs.readFileSync(ref.file, 'utf8');
     if (text.trim() === '') throw new Refused(`o arquivo está vazio: ${ref.file}`);
+    checkSize(text, `o arquivo ${ref.file}`);
     return fitIssue({ name: path.basename(ref.file), title: '', text, closed: false, comments: [] });
   }
   const { slug, number } = ref;
@@ -50,6 +58,7 @@ export function readIssue(ref: IssueRef, repository: string): Issue {
   const say = (value: unknown): string => (typeof value === 'string' ? value : '');
   const issue = get('') as Record<string, unknown>;
   if (issue.pull_request !== undefined) throw new Refused(`${number} é um PR de ${slug}, e não uma issue`);
+  checkSize(say(issue.body), `a ${name}`);
   const comments: Comment[] = [];
   for (let page = 1; page <= Math.ceil(Number(issue.comments ?? 0) / PAGE); page++) {
     for (const { user, author_association: role, created_at: at, body } of get(`/comments?per_page=${PAGE}&page=${page}`) as Record<string, unknown>[]) {

@@ -199,6 +199,18 @@ function takenStart(repository: string, kind: Ticket['kind'], promise: Promised,
   return far === '' ? undefined : { start: far.replace(/^[^/]*\//, ''), branch: far };
 }
 
+const describeTaken = (repository: string, { start, branch }: { start: string; branch: string }): string => `já existe uma branch chamada ${branch} em ${repository}, e o git não aceita outra que comece por ${start}/`;
+
+/** O repositório impede a entrega, qualquer que seja o texto do ticket. */
+export class Blocked extends Refused {}
+
+/** O que já se sabe que impediria a entrega de um ticket que ainda não existe, dos dois tipos. */
+export function checkUnwritten(repository: string, flow: Flow, prefixes: Prefixes | undefined): void {
+  if (deliverStep(flow) === undefined) return;
+  const taken = ['defect', 'feature'].map((kind) => takenStart(repository, kind, { title: 'x', changes: '', check: '' }, prefixes));
+  if (taken[0] !== undefined && taken[1] !== undefined) throw new Blocked(`${describeTaken(repository, taken[0])}; troque o nome dela`);
+}
+
 /** Os campos do projeto que só existem por causa da prova: num fluxo sem ela, seriam ignorados em silêncio. */
 function checkSetup(flow: Flow, project: Project): string[] {
   const inside = Object.keys(project.readonly ?? {}).filter((name) => path.posix.normalize(name).split('/')[0] === PROOF_DIR);
@@ -251,9 +263,9 @@ export async function checkTicket(text: string, version: number, repository: str
   if (generated) errors.push(...others.map((name) => `um ticket gerado não pode ter a seção ${name}: só ## Problem e as que a conferência lê`));
   const taken = deliverStep(flow) === undefined || errors.length > 0 ? undefined : takenStart(repository, ticket.kind, promise, prefixes);
   if (taken !== undefined) {
-    const why = `já existe uma branch chamada ${taken.branch} em ${repository}, e o git não aceita outra que comece por ${taken.start}/`;
-    // Só a primeira se resolve no ticket.
-    if (promise.branch === undefined) throw new Refused(`${why}; troque o nome dela`);
+    const why = describeTaken(repository, taken);
+    // Só a que a pessoa escolheu se resolve no ticket.
+    if (promise.branch === undefined) throw new Blocked(`${why}; troque o nome dela`);
     errors.push(`${why}; escolha outro nome`);
   }
   const defined = new Set(ticket.names.map(({ name }) => name));

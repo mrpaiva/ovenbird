@@ -74,6 +74,18 @@ test('C2: o que passou depois de uma queda é espera, e o passo diz ao menos', (
   assert.deepEqual(lines(cancelled).slice(1), ['  implement: ao menos 2 min', '  total: ao menos 2 min, fora 9 h 58 min esperando você']);
 });
 
+test('C1, C2: os testes do projeto que não terminam continuam na linha deles', () => {
+  const checking = [[0, created], [0, asked], [60, answered]] as [number, EventBody][];
+  const CHECKS_8 = '  testes do projeto, antes de começar: 8 min';
+  const broken = story(...checking, [540, { type: 'failed', step: 'write_proof', reason: 'checks_broken', detail: '' }]);
+  assert.deepEqual(lines(broken).slice(1, 3), [CHECKS_8, '  total: 8 min, fora 1 min esperando você']);
+  assert.deepEqual(lines(story(...checking, [540, { type: 'ended', state: 'cancelled' }])).slice(1, 3), [CHECKS_8, '  total: 8 min, fora 1 min esperando você']);
+  const back: [number, EventBody][] = [...checking, [4140, { type: 'resumed', step: 'write_proof', reason: 'interrupted', died_at: at(540) }]];
+  assert.deepEqual(lines(story(...back), { at: START + 4150_000, state: 'running' }).slice(1, 2), ['  testes do projeto, antes de começar: ao menos 8 min 10 s até agora']);
+  const whole = story(...back, [4170, { type: 'baseline', checks: [], evidence: 'e' }], [4170, started('write_proof')], [4200, finishedAs('write_proof', 'proof_ready')]);
+  assert.deepEqual(lines(whole).slice(1, 3), ['  testes do projeto, antes de começar: ao menos 8 min 30 s', '  write_proof: 30 s']);
+});
+
 test('C2: um relógio atrasado no meio não cria tempo negativo', () => {
   const events = story([100, created], [100, started('plan')], [40, finishedAs('plan', 'planned')], [50, { type: 'ended', state: 'delivered' }]);
   assert.deepEqual(measureTimes(PROOF, events), { stages: [{ name: 'plan', kind: 'step', visits: 1, seconds: 10 }], total: 10, waiting: 0 });

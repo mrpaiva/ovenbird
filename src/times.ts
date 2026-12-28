@@ -1,4 +1,4 @@
-import { type Flow, hasProof } from './flow.ts';
+import { approvalStep, type Flow, hasProof, isApproving } from './flow.ts';
 import type { RunEvent } from './journal.ts';
 
 /** Quanto um passo levou. `checks` são os testes do projeto na base, que não são de nenhum passo; `prepared`, o preparo do ticket. */
@@ -18,6 +18,7 @@ export type Times = { stages: Stage[]; total: number; waiting: number };
 export type Until = { at: number; state: 'running' | 'waiting' | 'died' };
 
 const CHECKS = '(checks)';
+const STOPS: ReadonlySet<string> = new Set(['resumed', 'failed', 'paused', 'ended']);
 
 /**
  * O tempo de cada passo, só a partir dos eventos. Cada intervalo entre dois eventos é do passo do segundo, menos o que vem
@@ -38,16 +39,18 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
   let before = events[0] === undefined ? 0 : Date.parse(events[0].at);
   /** O relógio da máquina pode ter sido atrasado, e nenhum tempo é negativo. */
   const spent = (from: number, to: number): number => Math.max(0, to - from) / 1000;
-  let knowsChecks = false;
+  /** Os testes do projeto na base ainda vão rodar: a cada ticket aprovado, e a cada base nova. */
+  let owesChecks = false;
   let ended = false;
 
   for (const event of events) {
     if (ended) break;
     const at = Date.parse(event.at);
-    const own = event.type === 'baseline' ? CHECKS : 'step' in event ? event.step : last;
+    // Se eles param no meio, por queda, falha ou cancelamento, o evento seguinte fala do passo que esperava por eles.
+    const own = event.type === 'baseline' || (owesChecks && STOPS.has(event.type)) ? CHECKS : 'step' in event ? event.step : last;
     const died = 'died_at' in event && event.died_at !== undefined ? Date.parse(event.died_at) : undefined;
     // Uma pergunta, ou o fim, é do passo que levou até ela.
-    const owner = event.type === 'asked' || event.type === 'ended' ? last : own;
+    const owner = event.type === 'asked' || (event.type === 'ended' && !owesChecks) ? last : own;
     if (isWaiting) waiting += spent(before, at);
     else if (owner !== undefined) {
       const stage = stageOf(owner);
@@ -58,8 +61,9 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
       }
     }
     if (event.type === 'step_started' && !event.interrupted) stageOf(event.step).visits++;
-    if (event.type === 'baseline') knowsChecks = true;
-    if (event.type === 'step_finished' && event.verdict === 'base_changed') knowsChecks = false;
+    if (event.type === 'baseline' || event.type === 'probing' || event.type === 'step_started') owesChecks = false;
+    const isApproved = event.type === 'answered' && isApproving(event.verdict) && event.step === approvalStep(flow);
+    if (isApproved || (event.type === 'step_finished' && event.verdict === 'base_changed')) owesChecks = hasProof(flow);
     if (event.type === 'answered') last = undefined;
     else if (event.type !== 'asked' && own !== undefined) last = own;
     isWaiting = event.type === 'asked' || event.type === 'paused' || event.type === 'failed';
@@ -69,10 +73,7 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
   if (until !== undefined && !ended && events.length > 0) {
     if (until.state === 'waiting' || isWaiting) waiting += spent(before, until.at);
     else {
-      const final = events.at(-1)!;
-      // Entre a aprovação e o primeiro agente, o que roda são os testes do projeto.
-      const isChecking = hasProof(flow) && !knowsChecks && (final.type === 'answered' || final.type === 'step_finished');
-      const now = isChecking ? CHECKS : last;
+      const now = owesChecks ? CHECKS : last;
       if (now !== undefined) Object.assign(stageOf(now), { seconds: stageOf(now).seconds + spent(before, until.at), ...(until.state === 'running' ? { running: true } : { at_least: true }) });
     }
   }

@@ -115,6 +115,23 @@ test('C11: um risco que só a mudança mostra refaz a prova com o modelo do comp
   assert.deepEqual(finished(world, id, 'prove').map(({ data }) => data.widened?.length), [2, undefined]);
 });
 
+test('C11: depois de sair do curto por outro motivo, um risco ainda refaz a prova que veio dele', async (t) => {
+  const broken = FIXED.replace(': 15', ': total < 0 ? 99 : 15');
+  const acl = doneWith('src/acl.mjs', 'export const x = 1;\n');
+  const ways: [object, string][] = [
+    [{ implementer: [done(broken), acl], reviewer: [review([[sees('m.frete(-1)', '../../src/total.mjs'), '15', { criterion: '2' }]]), review()] }, 'completo desde review: a revisão confirmou um defeito; src/acl.mjs fala de permissão (acl); a prova foi refeita'],
+    [{ planner: ['plan();', `plan({ reason: 'a prova falhou' });`], implementer: [`fs.writeFileSync('src/outro.mjs', 'export const x = 1;\\n'); answer('done', { summary: 'errei' });`, acl] }, 'completo desde prove: src/outro.mjs, fora dos arquivos previstos; src/acl.mjs fala de permissão (acl); a prova foi refeita'],
+  ];
+  for (const [script, line] of ways) {
+    const world = new ShortWorld(t, { script: { tester: [proof(), proof()], ...script } });
+    const { id, status } = await world.short();
+    assertState(status, 'delivered');
+    assert.deepEqual(world.models(id, 'tester'), ['provador-curto', 'provador']);
+    assert.equal(world.models(id, 'reviewer').at(-1), 'olhador');
+    assert.ok(world.lines(id).includes(`caminho: ${line}`), world.lines(id).filter((one) => one.startsWith('caminho')).join());
+  }
+});
+
 test('C11: a prova que não passou também é refeita, mesmo com as visitas do testador gastas', async (t) => {
   const steps = shortSteps();
   (steps.write_proof as { max_visits: number }).max_visits = 1;

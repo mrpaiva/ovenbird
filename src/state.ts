@@ -52,6 +52,8 @@ export type ProofState = {
   proof: Proof;
   /** Já havia código do implementador quando ela foi escrita. */
   late: boolean;
+  /** Foi escrita com o modelo do caminho curto. */
+  short?: true;
   old?: OldResult & { verdict: string };
   now?: NewResult & { verdict: string; tree: string };
   /** O que a pessoa aceitou sem prova. Cai quando o código muda. */
@@ -337,7 +339,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
       state.current = follow(flow, state, target);
       state.limited = repeated || state.current !== target || (state.limited && !isWorker(flow, event.step));
-      if (state.path === 'short') leaveShort(flow, state, result);
+      if (state.path === 'short' || state.proof?.short === true) leaveShort(flow, state, result);
       return;
     }
     case 'branching': {
@@ -500,7 +502,7 @@ function noteProof(flow: Flow, state: RunState, { step: name, verdict, data }: R
   if (role === 'tester' && verdict === 'proof_ready') {
     const { proof } = data as { proof: Proof };
     state.proofs = proof.number;
-    state.proof = { proof, late: state.attempts.length > 0, flaky: [] };
+    state.proof = { proof, late: state.attempts.length > 0, flaky: [], ...(state.path === 'short' ? { short: true as const } : {}) };
   }
   if (role === 'reviewer' && verdict !== 'skipped') {
     delete state.answeredDefect;
@@ -666,15 +668,17 @@ function approve(state: RunState, path: PathChoice | undefined): void {
 
 /**
  * Passa ao caminho completo se a mudança saiu do que o ticket previa, ou se a revisão curta confirmou um defeito. Um risco que
- * o ticket não mostrava também refaz a prova, que foi escrita com o modelo do curto: o código fica, e é provado de novo.
+ * o ticket não mostrava também refaz a prova, se ela foi escrita com o modelo do curto: o código fica, e é provado de novo. Isso
+ * vale também depois de sair do curto por outro motivo, porque a prova continua sendo a mesma.
  */
 function leaveShort(flow: Flow, state: RunState, result: Result): void {
   const step = own(flow.steps, result.step)!;
   const { widened = [], risky = false } = isProve(step) && step.prove === 'new' ? result.data as { widened?: string[]; risky?: boolean } : {};
   const isDefect = roleOf(flow, result.step) === 'reviewer' && hasDefect(result);
-  if (widened.length === 0 && !isDefect) return;
+  const before = state.path === 'short' ? undefined : state.widened;
+  if (before === undefined ? widened.length === 0 && !isDefect : !risky) return;
   state.path = 'full';
-  state.widened = { step: result.step, reasons: isDefect ? ['a revisão confirmou um defeito'] : widened, risky };
+  state.widened = { step: before?.step ?? result.step, reasons: [...new Set([...(before?.reasons ?? []), ...(isDefect ? ['a revisão confirmou um defeito'] : widened)])], risky };
   if (!risky) return;
   const tester = Object.keys(flow.steps).find((name) => roleOf(flow, name) === 'tester')!;
   // Uma prova nova tem as visitas dela, e o que a anterior gastou não a deixa no meio do caminho.

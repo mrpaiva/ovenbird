@@ -78,9 +78,12 @@ test('C13: os tipos e o lint entram pelo nome do script, menos o que muda arquiv
     { name: 'tipos', command: ['npm', 'run', 'type-check'] },
     { name: 'lint', command: ['npm', 'run', 'lint'] },
   ]);
-  const fixes = deduce({ files: [], packageJson: scripts({ lint: 'eslint . --fix' }), hasModules: true });
-  assert.deepEqual(fixes.checks, []);
-  assert.ok(fixes.warnings.includes('aviso: o script lint muda arquivos em vez de só conferir, então ficou fora de checks'));
+  for (const lint of ['eslint . --fix', 'prettier -w .', 'biome check --apply .', 'biome check --write', 'npm run -s lint:js']) {
+    const fixes = deduce({ files: [], packageJson: scripts({ lint, 'lint:js': 'npm run fix', fix: 'eslint --fix', test: 'jest' }), hasModules: true });
+    assert.deepEqual(fixes.checks!.map(({ name }) => name), ['testes'], lint);
+    assert.ok(fixes.warnings.includes('aviso: o script lint muda arquivos em vez de só conferir, então ficou fora de checks'), lint);
+  }
+  assert.equal(deduce({ files: [], packageJson: scripts({ lint: 'prettier --check . && npm run lint:js', 'lint:js': 'eslint --fix-type=layout .' }), hasModules: true }).checks!.length, 1);
 });
 
 test('C13: sem package.json, sem o script ou com um que não dá para ler, checks fica vazio com o aviso', () => {
@@ -231,7 +234,9 @@ test('C15: um nome que não existe sai com 1 e lista os que existem', (t) => {
   world.repo('api', NODE);
   world.cli('setup', 'site');
   world.cli('setup', 'api');
-  for (const command of ['check', 'run']) {
+  // Uma pasta com o nome dele no lugar em que se está não é uma configuração.
+  fs.mkdirSync(world.path('loja'));
+  for (const command of ['check', 'run', 'ticket']) {
     const { code, err } = world.cli(command, 'loja', 'ticket.md');
     assert.deepEqual([code, err], [1, 'não há uma configuração com o nome loja\nas que existem: api, site\n']);
   }

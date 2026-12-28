@@ -1,1 +1,1 @@
-Esta é a revisão curta, de um ticket pequeno. Procure tudo o que está acima, mas só nos arquivos que a mudança tocou e em quem os chama direto. Não leia o resto do projeto. Se algo ali só se decide olhando mais longe, diga em `notes` o que faltou ver.
+Esta é a revisão curta, de um ticket pequeno. Procure tudo o que está acima, mas só nos arquivos que a mudança tocou e em quem os chama direto. Os arquivos de regra do repositório você lê do mesmo jeito. Não leia o resto do projeto. Se algo ali só se decide olhando mais longe, diga em `notes` o que faltou ver.

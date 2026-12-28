@@ -31,7 +31,7 @@ export function findProject(given: string): string {
   const names = configured();
   if (names.includes(given)) return configDir(given).project;
   // Um caminho que não existe é recusado por quem o lê, com o motivo.
-  if (given.includes('/') || given.endsWith('.json') || fs.existsSync(given)) return given;
+  if (given.includes('/') || given.endsWith('.json') || fs.statSync(given, { throwIfNoEntry: false })?.isFile() === true) return given;
   throw new Refused(`não há uma configuração com o nome ${oneLine(given)}`, names.length === 0
     ? 'nenhum projeto foi configurado; para configurar um: ovenbird setup <repositório>'
     : `as que existem: ${names.join(', ')}`);

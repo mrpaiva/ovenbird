@@ -41,9 +41,13 @@ export function toDraft(given: Given): Draft {
   };
 }
 
+/** Um texto que começa por um bloco de código. */
+const FENCE = /^(`{3}|~{3})/;
+
 /** Um item do arquivo, com as outras linhas recuadas: assim nenhuma delas abre uma seção nem outro item. */
 function item(start: string, text: string, indent = 2): string {
-  const [first = '', ...rest] = text.split(/\r?\n/);
+  // Na linha do campo, a cerca que abre um bloco de código não é reconhecida, e a que fecha abriria outro.
+  const [first = '', ...rest] = `${FENCE.test(text) ? '\n' : ''}${text}`.split(/\r?\n/);
   return [`${start} ${first}`.trimEnd(), ...rest.map((line) => (line.trim() === '' ? '' : ' '.repeat(indent) + line))].join('\n');
 }
 
@@ -65,21 +69,31 @@ export function renderTicket({ title, kind, problem, criteria, cases, names, del
   ].join('\n\n') + '\n';
 }
 
+/** O que o arquivo montado esconderia, ou diria com o motivo errado. */
+export function draftProblems({ problem, criteria, names }: Draft): string[] {
+  const say = (what: string): string => `${what} não pode começar por um bloco de código; escreva uma frase antes dele`;
+  return [
+    ...(problem === '' ? ['o campo problem está vazio'] : []),
+    ...criteria.filter(({ text }) => FENCE.test(text)).map(({ id }) => say(`o critério ${oneLine(id)}`)),
+    ...names.filter(({ text }) => FENCE.test(text)).map(({ name }) => say(`o nome ${oneLine(name)}`)),
+  ];
+}
+
 export type Comment = { author: string; role: string; at: string; text: string };
 /** De onde sai o pedido: uma issue do GitHub, ou um arquivo da pessoa. */
 export type Issue = { name: string; title: string; text: string; closed: boolean; comments: Comment[]; dropped: number };
 /** Uma pergunta que ficou sem resposta não tem `answer`; a palavra que a pessoa deu sem ninguém perguntar não tem `question`. */
 export type Talk = { question?: string; answer?: string }[];
 
-/** Quantas letras de uma issue vão a quem escreve. Os comentários mais antigos são os que ficam de fora. */
-const MAX_ISSUE = 100_000;
+/** Quantas letras de uma issue vão a quem escreve. Um pedido maior é recusado; dos comentários, os mais antigos ficam de fora. */
+export const MAX_ISSUE = 100_000;
 
 export function fitIssue(issue: Omit<Issue, 'dropped'>): Issue {
   let room = MAX_ISSUE - issue.text.length;
   const kept = issue.comments.toReversed();
   const end = kept.findIndex(({ text }) => (room -= text.length) < 0);
   const comments = end === -1 ? issue.comments : kept.slice(0, end).reverse();
-  return { ...issue, text: issue.text.slice(0, MAX_ISSUE), comments, dropped: issue.comments.length - comments.length };
+  return { ...issue, comments, dropped: issue.comments.length - comments.length };
 }
 
 function describeIssue({ name, title, text, closed, comments, dropped }: Issue): string {

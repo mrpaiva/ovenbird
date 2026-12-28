@@ -93,7 +93,11 @@ async function proveNew(work: ProofWork, copy: Copy, state: RunState, step: Prov
     result = { side: 'new', proof: proof.number, cases, checks: await compareChecks(bench, state, tree, seq), evidence: path.relative(run.dir, run.evidence(seq)) };
   }
   // Quem diz se a mudança passou do previsto é o que há nela, e não um modelo.
-  const { widened, risky } = state.path !== 'short' || scope === undefined ? { widened: [], risky: false } : judgeChange(scope, onCopy(() => readChanged(copy, project, state.base!, tree)));
+  // Fora do curto, só interessa se um risco apareceu com uma prova que ainda é a dele.
+  const isJudged = state.path === 'short' || state.proof!.short === true;
+  const judged = !isJudged || scope === undefined ? { widened: [], risks: [] } : judgeChange(scope, onCopy(() => readChanged(copy, project, state.base!, tree)));
+  const widened = state.path === 'short' ? judged.widened : judged.risks;
+  const risky = judged.risks.length > 0;
   journal.append({
     type: 'step_finished', step: name, ...judgeNew(result),
     data: { ...result, ...(undone.length === 0 ? {} : { undone }), ...(widened.length === 0 ? {} : { widened }), ...(risky ? { risky } : {}) },

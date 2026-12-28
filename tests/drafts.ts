@@ -29,7 +29,7 @@ export const comment = (login: string, body: string, role = 'NONE'): object => (
 /** Um projeto configurado com o nome `loja`, com uma issue no GitHub de mentira. */
 export class DraftWorld extends ShortWorld {
   constructor(t: TestContext, script: Script = {}, options: Options = {}) {
-    super(t, { runtime: TICKET_RUNTIME, ...options, script: { ticket: DRAFT, writer: ['spend(0.3); draft();'], reader: ['spend(0.1); read();'], ...script } });
+    super(t, { runtime: TICKET_RUNTIME, ...options, script: { ticket: DRAFT, writer: ['spend(0.3); draft();'], reader: ['spend(0.1); doubt();'], ...script } });
     fs.copyFileSync(path.join(import.meta.dirname, 'fake-gh.mjs'), this.path('bin/gh'));
     fs.chmodSync(this.path('bin/gh'), 0o755);
     this.gh = { login: true, repos: {}, pulls: [], calls: [], issues: { 'dono/loja#25': { title: 'Limite errado', body: 'Com 100 vem 15.', comments: [comment('bia', 'Aqui também.')] } } };

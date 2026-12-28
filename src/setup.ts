@@ -72,6 +72,14 @@ function readScripts(text: string): Record<string, string> | undefined {
   }
 }
 
+/** O script muda arquivos, ou chama outro que muda? Ele alteraria o código em vez de conferi-lo. */
+function fixes(scripts: Record<string, string>, name: string, seen: readonly string[] = []): boolean {
+  const text = own(scripts, name);
+  if (text === undefined || seen.includes(name)) return false;
+  if (/(^|\s)(--(fix|write|apply|apply-unsafe)|-w)(?=\s|=|$)/.test(text)) return true;
+  return [...text.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*([\w:.-]+)/g)].some(([, called]) => fixes(scripts, called!, [...seen, name]));
+}
+
 /** Os testes, os tipos e o lint, pelos scripts do `package.json`. Nenhum deles é executado aqui. */
 function readChecks(packageJson: string | undefined): { checks: (ProjectCheck & { why: string })[]; warnings: string[] } {
   const none = (why: string): string => `aviso: ${why}, então nenhum teste do projeto vai rodar; se ele tem testes, escreva o comando em checks`;
@@ -93,8 +101,7 @@ function readChecks(packageJson: string | undefined): { checks: (ProjectCheck & 
   const types = TYPES.find((name) => own(scripts, name) !== undefined);
   for (const [name, script] of [['tipos', types], ['lint', own(scripts, 'lint') === undefined ? undefined : 'lint']] as const) {
     if (script === undefined) continue;
-    // Um comando que conserta arquivos mudaria o código em vez de conferi-lo.
-    if (/(^|\s)--(fix|write)\b/.test(scripts[script]!)) warnings.push(`aviso: o script ${script} muda arquivos em vez de só conferir, então ficou fora de checks`);
+    if (fixes(scripts, script)) warnings.push(`aviso: o script ${script} muda arquivos em vez de só conferir, então ficou fora de checks`);
     else checks.push({ name, command: run(script), why: `do script ${script}, só pelo código de saída` });
   }
   return { checks, warnings };

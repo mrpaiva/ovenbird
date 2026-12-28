@@ -64,7 +64,7 @@ const plan = (extra = {}) => answer('planned', { plan: { reason: 'primeiro plano
 
 /** Escreve um ticket, com os campos trocados por `more`. */
 const draft = (more = {}, extra = {}) => answer('drafted', { ticket: { ...SCRIPT.ticket, ...more }, ...extra });
-const read = (...wrong) => answer('read', { wrong_fixes: wrong.map(([fix, passes]) => ({ fix, passes })) });
+const doubt = (...wrong) => answer('read', { wrong_fixes: wrong.map(([fix, passes]) => ({ fix, passes })) });
 
 /** Grava os programas da prova e responde com eles: `{ 'case-1': [corpo, esperado] }`. Um texto no lugar do par é o motivo de não testar. */
 const prove = (cases, extra = {}) => {
@@ -128,5 +128,5 @@ if (body === undefined) {
   process.exit(3);
 }
 if (!body.startsWith('// sem init')) init();
-const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, prove, review, draft, read, init, speak, used, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
+const helpers = { fs, prompt, args, model, session, count, spent, say, sleep, spend, end, answer, plan, prove, review, draft, doubt, init, speak, used, run, spawn, option, ignore, limit, resumed: args.includes('--resume') };
 await new (Object.getPrototypeOf(async () => {}).constructor)(...Object.keys(helpers), body)(...Object.values(helpers));

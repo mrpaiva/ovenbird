@@ -8,14 +8,16 @@ const MAX_FILES = 3;
 const MAX_CASES = 5;
 const MAX_LINES = 200;
 
-const plural = (words: string): Set<string> => new Set(words.split(/\s+/).filter((word) => word !== '').flatMap((word) => [word, `${word}s`]));
+/** `tax` e `taxes`, `currency` e `currencies`, `price` e `prices`. O plural do português que foge disso vem escrito. */
+const toPlural = (word: string): string => (/[^aeiou]y$/.test(word) ? `${word.slice(0, -1)}ies` : /(s|x|z|r|ch|sh)$/.test(word) ? `${word}es` : `${word}s`);
+const plural = (words: string): Set<string> => new Set(words.split(/\s+/).filter((word) => word !== '').flatMap((word) => [word, `${word}s`, toPlural(word)]));
 /**
  * Palavras inteiras, sem acento, que falam de um risco num caminho ou no texto do ticket. Um alarme falso só leva ao caminho
  * completo; o que elas marcam em repositórios de verdade está em `docs/criterios-caminho-curto.md`.
  */
 const WORDS: Record<'login' | 'permission' | 'money' | 'data', Set<string>> = {
   login: plural('login logout signin signout signup auth oauth authentication autenticacao password passwd senha credential credencial credenciais jwt'),
-  permission: plural('permission permissao permissoes role rbac acl authorization autorizacao autorizacoes admin administrator administrador administradores policy policies guard'),
+  permission: plural('permission permissao permissoes role rbac acl authorization autorizacao autorizacoes admin administrator administrador policy guard'),
   money: plural(`money dinheiro price pricing preco payment pagamento checkout billing charge cobranca invoice fatura faturamento boleto pix refund reembolso estorno
     currency moeda tax imposto discount desconto coupon cupom cupons salary salario payroll wallet carteira cart carrinho stripe paypal frete`),
   data: plural('schema migration migracao migracoes migrate prisma sql database db backup'),
@@ -101,7 +103,7 @@ export function suggestionLine({ path, locked, reasons }: Suggestion): string {
   return `caminho sugerido: completo, porque ${joinSome(reasons)}${locked ? `; ${LOCKED}` : ''}`;
 }
 
-export type Widened = { widened: string[]; risky: boolean };
+export type Widened = { widened: string[]; risks: string[] };
 
 /** A mudança passou do que o ticket previa? `lines` são as que entraram e saíram de cada arquivo. */
 export function judgeChange({ files }: Scope, changes: readonly (Changed & { lines: number })[]): Widened {
@@ -115,7 +117,7 @@ export function judgeChange({ files }: Scope, changes: readonly (Changed & { lin
       ...(extra.length === 0 ? [] : [`${joinSome(extra)}, fora dos arquivos previstos`]),
       ...(lines > MAX_LINES ? [`são ${lines} linhas mudadas fora dos testes, e o curto é para até ${MAX_LINES}`] : []),
     ],
-    risky: risks.length > 0,
+    risks,
   };
 }
 

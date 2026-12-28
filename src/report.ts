@@ -251,16 +251,17 @@ function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo
   const copy = readCopy(run, ticket);
   // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
   if (copy.state !== 'ok') return { ticket: info };
-  const { ticket: contents, promise, scope, problem, others } = readTicket(copy.text);
+  const { ticket: contents, promise, scope, problem, others, sections } = readTicket(copy.text);
   const delivers = deliverStep(flow) !== undefined;
-  // Num fluxo sem entrega, ela também é texto livre.
-  const hidden = [...others, ...(!delivers && (promise.title !== '' || promise.changes !== '' || promise.check !== '') ? ['## Delivery'] : [])];
+  // Num fluxo que não entrega, ou que não oferece o curto, a seção dele também é texto livre, que ninguém conferiu.
+  const scoped = offersShort(flow);
+  const hidden = [...others, ...(delivers || !sections.includes('delivery') ? [] : ['## Delivery']), ...(scoped || !sections.includes('scope') ? [] : ['## Scope'])];
   const { base, prefixes } = state;
   const hasAgent = Object.values(flow.steps).some(({ kind }) => kind === 'agent');
   return {
     ticket: {
       ...info, ...contents, found: ticket.found, ...(delivers ? { delivery: promise } : {}),
-      ...(problem === undefined ? {} : { problem_text: problem }), ...(scope === undefined ? {} : { scope }), ...(hidden.length === 0 ? {} : { other_sections: hidden }),
+      ...(problem === undefined ? {} : { problem_text: problem }), ...(scope === undefined || !scoped ? {} : { scope }), ...(hidden.length === 0 ? {} : { other_sections: hidden }),
     },
     ...(base === undefined || !offersShort(flow) ? {} : suggestedIfReadable(run, base, copy.text)),
     ...(base === undefined || !hasAgent ? {} : { repository_rules: habitsIfReadable(run, base, delivers ? { run: run.id, kind: contents.kind, promise, ...(prefixes === undefined ? {} : { prefixes }) } : undefined) }),

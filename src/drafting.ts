@@ -5,12 +5,13 @@ import path from 'node:path';
 import { measure } from './agent.ts';
 import { type AgentOutcome, agentArgs, readOutcome, runClaude, type Worker } from './claude.ts';
 import { findProject } from './configured.ts';
-import { errorsPrompt, type Issue, readerPrompt, renderTicket, type Talk, writerPrompt, wrongPrompt } from './draft.ts';
+import { draftProblems, errorsPrompt, type Issue, readerPrompt, renderTicket, type Talk, writerPrompt, wrongPrompt } from './draft.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, type Flow, isRecord, offersShort, type Project } from './flow.ts';
 import { habitsLines, toHabitsInfo } from './habits-report.ts';
-import { checkTicket, loadProject, suggest } from './intake.ts';
+import { Blocked, checkTicket, checkUnwritten, loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';
+import type { Prefixes } from './habits.ts';
 import type { Prepared } from './journal.ts';
 import { findProgram } from './preflight.ts';
 import { readHabits, readPrefixes } from './repository.ts';
@@ -26,6 +27,8 @@ import { discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
 const MAX_RETURNS = 2;
 
 type TicketPlan = NonNullable<RuntimePlan['ticket']>;
+/** O que uma pessoa faz para parar: Ctrl+C, fechar o terminal ou encerrar o processo. */
+const SIGNALS = ['SIGINT', 'SIGHUP', 'SIGTERM'] as const;
 type Say = (line: string) => void;
 /** O que fica ao lado do ticket entre uma chamada e outra: o que já custou, e a conversa com a pessoa. */
 type Memo = { prepared: Prepared; talk: Talk };
@@ -36,6 +39,16 @@ const money = (usd: number): string => usd.toFixed(2).replace('.', ',');
 function filesOf(dir: string, key: string, copy = 1) {
   const base = path.join(dir, copy === 1 ? key : `${key}-${copy}`);
   return { ticket: `${base}.md`, draft: `${base}.rascunho.md`, memo: `${base}.preparo.json` };
+}
+
+/** O ticket ou o rascunho que já existe desta issue, também com o número que um arquivo ocupado o fez ganhar. */
+function findSaved(dir: string, key: string): { file: string; isDraft: boolean } | undefined {
+  if (!fs.existsSync(dir)) return undefined;
+  const saved = fs.readdirSync(dir).sort().flatMap((name) => {
+    const found = name.startsWith(key) ? /^(?:-\d+)?(\.rascunho)?\.md$/.exec(name.slice(key.length)) : null;
+    return found === null ? [] : [{ file: path.join(dir, name), isDraft: found[1] !== undefined }];
+  });
+  return saved.find(({ isDraft }) => !isDraft) ?? saved[0];
 }
 
 function readMemo(file: string): Memo {
@@ -67,12 +80,20 @@ export function readPrepared(ticketPath: string): Prepared | undefined {
 class Desk {
   readonly run: RunDir;
   readonly spent = { usd: 0, isWhole: true };
+  /** Chamado no fim de cada conversa. */
+  onSpent: () => void = () => {};
   readonly #plan: TicketPlan;
   readonly #login: string;
   readonly #started = performance.now();
   readonly #counted = new Map<string, number>();
   #calls = 0;
   #isCancelled = false;
+  readonly #stop = (): void => {
+    this.#isCancelled = true;
+    // O terminal pode ter fechado, e o que falta dizer não pode impedir de gravar.
+    process.stdout.on('error', () => {});
+    process.stderr.on('error', () => {});
+  };
 
   constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string) {
     this.run = run;
@@ -83,7 +104,7 @@ class Desk {
     onCopy(() => exportTree(openStore(run, project), treeOf(project.repository, base), run.desk));
     // O `bwrap` cobre este nome, e não consegue criá-lo numa pasta que é só para leitura.
     fs.writeFileSync(path.join(run.desk, '.git'), '');
-    process.once('SIGINT', () => (this.#isCancelled = true));
+    for (const signal of SIGNALS) process.once(signal, this.#stop);
   }
 
   /** Segundos desde o começo, e não só os dos modelos: é o que a pessoa espera. */
@@ -111,6 +132,7 @@ class Desk {
       this.#counted.set(session, usage.session_usd ?? 0);
       this.spent.usd += usage.usd;
     }
+    this.onSpent();
     return readOutcome(finished, worker);
   }
 }
@@ -121,15 +143,18 @@ type Written = { text: string; changed: string[] } | { text: string; errors: str
 
 const explain = (outcome: AgentOutcome): string => (outcome.kind === 'cancelled' ? 'você interrompeu' : outcome.kind === 'verdict' ? '' : oneLine(outcome.detail));
 
+/** O que falta no ticket. `isFinal`: nada que se escreva nele resolve. */
+type Check = (text: string) => Promise<{ errors: string[]; isFinal: boolean }>;
+
 /** Uma conversa com quem escreve: um ticket que não passa volta a ele, até o limite, que vale para a conversa inteira. */
 class Writer {
   readonly #desk: Desk;
-  readonly #check: (text: string) => Promise<string[]>;
+  readonly #check: Check;
   readonly #session = randomUUID();
   #returns = 0;
   #isOpen = false;
 
-  constructor(desk: Desk, check: (text: string) => Promise<string[]>) {
+  constructor(desk: Desk, check: Check) {
     this.#desk = desk;
     this.#check = check;
   }
@@ -142,10 +167,11 @@ class Writer {
       if (outcome.kind !== 'verdict') return last === undefined ? { problem: explain(outcome) } : { ...last, errors: [...last.errors, `parou antes de corrigir: ${explain(outcome)}`] };
       if (outcome.question !== undefined) return { question: outcome.question };
       const text = renderTicket(outcome.draft!);
-      const errors = await this.#check(text);
+      const { errors: found, isFinal } = await this.#check(text);
+      const errors = [...draftProblems(outcome.draft!).map((problem) => `ticket: ${problem}`), ...found];
       if (errors.length === 0) return { text, changed: outcome.changed! };
       last = { text, errors };
-      if (this.#returns++ >= MAX_RETURNS) return last;
+      if (isFinal || this.#returns++ >= MAX_RETURNS) return last;
       next = errorsPrompt(errors, text);
     }
   }
@@ -163,8 +189,14 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   const dir = path.join(path.dirname(path.resolve(projectPath)), 'tickets');
   const files = filesOf(dir, ref.key);
   const command = (word: string): string => `ovenbird ticket ${shellWord(given)} ${shellWord(issueGiven)} ${word}`;
-  if (fs.existsSync(files.ticket)) throw new Refused(`já há um ticket desta issue: ${files.ticket}`, `para começar por ele: ovenbird run ${shellWord(given)} ${shellWord(files.ticket)}`, 'para escrever outro, tire esse arquivo do lugar');
-  if (fs.existsSync(files.draft)) throw new Refused(`já há um rascunho desta issue: ${files.draft}`, 'corrija e use esse arquivo, ou tire-o do lugar para escrever outro');
+  const saved = findSaved(dir, ref.key);
+  if (saved !== undefined) {
+    throw saved.isDraft
+      ? new Refused(`já há um rascunho desta issue: ${saved.file}`, 'corrija e use esse arquivo, ou tire-o do lugar para escrever outro')
+      : new Refused(`já há um ticket desta issue: ${saved.file}`, `para começar por ele: ovenbird run ${shellWord(given)} ${shellWord(saved.file)}`, 'para escrever outro, tire esse arquivo do lugar');
+  }
+  const prefixes = readPrefixes(project.repository, base);
+  checkUnwritten(project.repository, flow, prefixes);
   const memo = readMemo(files.memo);
   const pending = memo.talk.at(-1);
   const isPending = pending?.question !== undefined && pending.answer === undefined;
@@ -183,14 +215,21 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   fs.mkdirSync(dir, { recursive: true });
   const run = runDir(fs.mkdtempSync(path.join(root, `${ref.key}-`)));
   const desk = new Desk(run, project, base, plan, login!);
+  const before = memo.prepared;
+  // Antes da primeira chamada e depois de cada uma: uma queda não perde a resposta da pessoa nem o que já foi pago.
+  const keep = (): void => {
+    memo.prepared = { seconds: Math.round(before.seconds + desk.seconds()), usd: Number((before.usd + desk.spent.usd).toFixed(4)) };
+    saveMemo(files.memo, memo);
+  };
+  keep();
+  desk.onSpent = keep;
   let result: Result;
   try {
-    result = await converse(desk, { project, flow, base, issue, talk: memo.talk });
+    result = await converse(desk, { project, flow, base, prefixes, issue, talk: memo.talk });
   } finally {
     // As conversas ficam, como as de uma execução. A cópia do projeto não.
     for (const extra of [run.desk, run.objects, run.box]) discard(extra);
-    memo.prepared = { seconds: Math.round(memo.prepared.seconds + desk.seconds()), usd: Number((memo.prepared.usd + desk.spent.usd).toFixed(4)) };
-    saveMemo(files.memo, memo);
+    keep();
   }
   const cost = `preparo: ${desk.spent.isWhole ? '' : 'ao menos '}US$ ${money(desk.spent.usd)} em ${duration(desk.seconds())}`;
   if ('question' in result) {
@@ -203,32 +242,31 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
     throw new Refused(`nenhum ticket foi gravado: ${result.problem}`, `a conversa está em ${run.dir}`);
   }
   if ('errors' in result) {
-    const saved = saveNew(dir, ref.key, result.text, memo, 'draft');
+    const kept = saveNew(dir, ref.key, result.text, 'draft');
     say(cost);
-    throw new Refused(...result.errors, `o ticket não passou na conferência, e ficou em ${saved}`, `corrija o arquivo e confira: ovenbird check ${shellWord(given)} ${shellWord(saved)}`);
+    throw new Refused(...result.errors, `o ticket não passou na conferência, e ficou em ${kept}`, `corrija o arquivo e confira: ovenbird check ${shellWord(given)} ${shellWord(kept)}`);
   }
+  const file = saveNew(dir, ref.key, result.text, 'ticket');
   for (const line of result.notes) say(line);
-  const saved = saveNew(dir, ref.key, result.text, memo, 'ticket');
-  if (saved !== files.ticket) say(`aviso: ${files.ticket} apareceu enquanto este ticket era escrito, e não foi tocado`);
-  say(`ticket gravado em ${saved}`);
+  if (file !== files.ticket) say(`aviso: ${files.ticket} apareceu enquanto este ticket era escrito, e não foi tocado`);
+  say(`ticket gravado em ${file}`);
   if (offersShort(flow)) say(suggestionLine(suggest(project.repository, base, result.text)));
   say(cost);
-  say(`para começar: ovenbird run ${shellWord(given)} ${shellWord(saved)}`);
+  say(`para começar: ovenbird run ${shellWord(given)} ${shellWord(file)}`);
 }
 
 type Result = { text: string; notes: string[] } | { text: string; errors: string[] } | { question: string } | Halt;
-type Subject = { project: Project; flow: Flow; base: string; issue: Issue; talk: Talk };
+type Subject = { project: Project; flow: Flow; base: string; prefixes: Prefixes | undefined; issue: Issue; talk: Talk };
 
-async function converse(desk: Desk, { project, flow, base, issue, talk }: Subject): Promise<Result> {
+async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk }: Subject): Promise<Result> {
   const { repository } = project;
-  const prefixes = readPrefixes(repository, base);
-  const check = async (text: string): Promise<string[]> => {
+  const check: Check = async (text) => {
     try {
       await checkTicket(text, 1, repository, flow, base, prefixes, true);
-      return [];
+      return { errors: [], isFinal: false };
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
-      return error.message.split('\n');
+      return { errors: error.message.split('\n'), isFinal: error instanceof Blocked };
     }
   };
   const writer = new Writer(desk, check);
@@ -260,7 +298,7 @@ async function converse(desk: Desk, { project, flow, base, issue, talk }: Subjec
 }
 
 /** Grava sem nunca tocar num arquivo que já existe: se o nome foi ocupado, tenta o seguinte. */
-function saveNew(dir: string, key: string, text: string, memo: Memo, kind: 'ticket' | 'draft'): string {
+function saveNew(dir: string, key: string, text: string, kind: 'ticket' | 'draft'): string {
   for (let copy = 1; ; copy++) {
     const files = filesOf(dir, key, copy);
     try {
@@ -269,7 +307,8 @@ function saveNew(dir: string, key: string, text: string, memo: Memo, kind: 'tick
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue;
       throw error;
     }
-    if (copy > 1) saveMemo(files.memo, memo);
+    // O arquivo que ocupou o nome é da pessoa, e o preparo não é dele.
+    if (copy > 1) fs.renameSync(filesOf(dir, key).memo, files.memo);
     return files[kind];
   }
 }
