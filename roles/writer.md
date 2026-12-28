@@ -16,7 +16,7 @@ Escreva o ticket mais curto que ainda impeça um conserto errado:
 
 Escolha casos que separem o conserto certo do errado: o limite exato, o vizinho dele, a entrada vazia, e o que já funciona e poderia quebrar. "Corretamente" e "como esperado" não são valores.
 
-Um caso que precisa de internet ou de outra caixa diz, em action, como montar só com arquivos o estado de que ele parte. Se não há como, não escreva o caso: diga em problem o que fica sem prova.
+Um caso que precisa de internet ou de outra caixa diz, em action, como montar só com arquivos o estado de que ele parte. Se não há como, não escreva o caso nem o critério que só ele provaria: diga em problem o que fica sem prova.
 
 Comece cada campo por uma frase, e ponha um bloco de código em linhas só dele.
 

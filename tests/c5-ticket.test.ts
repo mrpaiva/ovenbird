@@ -428,7 +428,7 @@ test('issue 32, critérios 3 e 4: quem escreve e quem relê o ticket sabem o que
   assert.equal(code, 0, err);
   const count = (text: string, phrase: string): number => text.split(phrase).length - 1;
   const LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp de um comando para o outro.';
-  const WRITER_CASE = 'Um caso que precisa de internet ou de outra caixa diz, em action, como montar só com arquivos o estado de que ele parte. Se não há como, não escreva o caso: diga em problem o que fica sem prova.';
+  const WRITER_CASE = 'Um caso que precisa de internet ou de outra caixa diz, em action, como montar só com arquivos o estado de que ele parte. Se não há como, não escreva o caso nem o critério que só ele provaria: diga em problem o que fica sem prova.';
   const READER_CASE = 'Um caso que precisa do que a caixa não dá não pega conserto nenhum: leia o ticket como se ele não existisse.';
   const [writer] = world.asked('writer');
   const [reader] = world.asked('reader');

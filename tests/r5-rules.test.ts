@@ -189,14 +189,14 @@ const OLD_PARTS = ['Para todos', 'Ao continuar', 'Depois de uma resposta recusad
 
 test('issues 29 e 32, critérios 1, 2 e 3: os checks do project.json e os limites da caixa chegam aos quatro papéis', async (t) => {
   const world = new HabitWorld(t, {
-    script: { reviewer: [review()] }, files: { 'confere a.mjs': '', 'tipos.mjs': '' },
-    project: { review: true, checks: [{ name: 'testes', command: ['node', 'confere a.mjs'] }, { name: 'tipos', command: ['node', 'tipos.mjs'] }] },
+    script: { reviewer: [review()] }, files: { 'tipos.mjs': '', 'confere a.mjs': '' },
+    project: { review: true, checks: [{ name: 'tipos', command: ['node', 'tipos.mjs'] }, { name: 'testes', command: ['node', 'confere a.mjs'] }] },
   });
   const { id, status } = await world.through();
   assertState(status, 'delivered');
   for (const role of ['tester', 'planner', 'implementer', 'reviewer'] as const) {
     const { prompt } = world.calls(id, role)[0]!;
-    assert.equal(part(prompt, 'Testes do projeto que rodam na caixa'), "```dado\n- testes: node 'confere a.mjs'\n- tipos: node tipos.mjs\n```", role);
+    assert.equal(part(prompt, 'Testes do projeto que rodam na caixa'), "```dado\n- tipos: node tipos.mjs\n- testes: node 'confere a.mjs'\n```", role);
     assert.equal(times(split(prompt).outside, LIMITS), 1, role);
     assert.equal(times(prompt, SUITE), role === 'implementer' ? 1 : 0, role);
   }
@@ -221,8 +221,11 @@ test('issue 29, critério 5: uma execução com as instruções de antes continu
   const world = new AgentWorld(t, { steps: agentSteps() });
   const id = world.run();
   await world.settled(id);
+  // Só os arquivos que uma execução de antes guardava: um arquivo novo que passe a ser exigido falta aqui.
+  fs.rmSync(world.runPath(id, 'roles'), { recursive: true });
+  fs.mkdirSync(world.runPath(id, 'roles'));
   fs.writeFileSync(world.runPath(id, 'roles/comum.md'), OLD_PARTS.map((title) => `# ${title}\n\nx\n`).join('\n'));
-  fs.writeFileSync(world.runPath(id, 'roles/implementer.md'), 'antigo\n');
+  for (const role of ['planner', 'implementer']) fs.writeFileSync(world.runPath(id, `roles/${role}.md`), 'antigo\n');
   world.approve(id);
   const status = await world.settled(id);
   assertState(status, 'delivered');
