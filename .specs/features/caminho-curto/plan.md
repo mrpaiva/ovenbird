@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-28 - user: "Construir com as quatro", em resposta a "Devo construir com as quatro sugestões?"
 **Settled mid-build:** S2 - o módulo se chama `short-path`, para não se confundir com o `path` do Node; cada motivo de risco traz a palavra que o mostrou. S3 - `setup` só decide, e quem lê, grava e acha a configuração pelo nome é `configured`; o fluxo e os modelos vêm de `examples/entrega`, que ganhou `approved_short`. S4 - quem escreve responde campo a campo, e o arquivo quem monta é o Ovenbird (`draft`), então nada de fora deles chega ao ticket; `issue` lê o GitHub; o que já custou e a conversa com a pessoa ficam em `tickets/25.preparo.json`; o modelo de quem escreve e de quem lê é o Opus com esforço médio, a medir no primeiro ticket real
-**Review:** sent at 4d9ffbc mais a documentação, a dois leitores, um para cada parte da spec
+**Review:** sent at f11f51f, a dois leitores, um para cada parte da spec
 **Fix pass:**
 **Break the plan:** round 1 - critical: 2, high: 6, todos aceitos - críticos: dinheiro e permissão chegavam ao fim pelo curto, porque a marca `Leia com atenção` não os conhece (agora há uma lista própria, que também lê o texto do ticket, e um risco achado tarde refaz a prova: critérios 5, 6 e 11); e `ticket` podia gravar por cima de um rascunho ou ticket editado (18). Altos: a resposta a uma dúvida chegava sem a pergunta (21); a aprovação não mostrava o texto livre, que agora sai de um modelo que leu a issue (19); a revisão leve não procurava o que quebrou (9); o `setup` não avisava do prazo nem da caixa (14); o pedido mínimo e o `status` liam só o modelo do completo (8); uma queda contava como trabalho (2)
 
