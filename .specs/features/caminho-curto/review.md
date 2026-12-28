@@ -1,4 +1,5 @@
 verified_sha: 4f4cfeec29e0b0185289f5fd200e3adfb97363a9
+fix_pass_sha: ab39f16b9947730d79058aab77175885e030b2b9
 
 # Revisão da fatia Caminho curto
 
@@ -277,3 +278,57 @@ As sondas estão em `sondas-B/p.test.ts`, e a saída, em `out.txt`, na mesma pas
 - O efeito da frase nova de `roles/writer.md`, que pede um modelo de verdade.
 - npm, npm-run-all, concurrently, Prettier e ESLint de verdade. O que cada script faz foi julgado pela forma do texto.
 - A trava com a configuração vista por dois caminhos (link simbólico) ou numa pasta de rede.
+
+## Conferência do commit ab39f16
+
+**Veredito: não achei nada de gravidade alta ou média.** Os dois problemas médios do relatório anterior estão corrigidos. Sobram formas raras, todas baixas.
+
+### (a) `src/setup.ts`
+
+Sondei 81 scripts que deviam sair de `checks` e 41 que deviam ficar, e rodei os mesmos no commit anterior (`setup.ts`, `setup-old.ts`).
+
+- **Lints que só conferem voltaram a entrar:** `npx eslint . && npx prettier --check .` com um script `prettier`, `npx eslint src format`, `npx eslint *`, `run-s lint:*` com `lint:js:fix`, `npm run prettier:check -w web` e `npx prettier --check . -w web`.
+- **Os quatro `-w` do ponto 3 saem:** `prettier "src/**/*.+(ts|js)" -w`, `gofmt -w`, `shfmt -w` e `tsc --noEmit -w`.
+- **Scripts que se citam em círculo:** 40 terminaram em 5 ms. Antes, 11 não terminavam em 20 s.
+
+Baixas, que este commit criou:
+
+- Mudam arquivos e agora entram:
+  - `prettier --check . && prettier -w .`, e também `prettier -w . && black --check .`: um `--check` em qualquer ponto do texto libera o `-w`.
+  - `node_modules/.bin/prettier -w .`: a `/` antes do nome não é aceita. Com `--write`, sai certo.
+  - Opção com valor antes do nome do script: `npm --prefix . run lint:js`, `npm run -w pkg lint:js`, `pnpm --filter web lint:js` (com ou sem `run`), `bun run --filter web lint:js`, `yarn workspace web lint:js`. Em quase todas o script chamado é o de outro pacote, que o `setup` não lê.
+  - Nome entre aspas: `yarn "lint:js"` e `node --run "lint:js"`.
+  - `npm test`, com um script `test` que conserta: só `npm run test` é visto como chamada.
+- Só conferem e agora saem, com o aviso falso: `npm run tsc -w web`, `npm exec tsc -w web`, `concurrently "tsc --noEmit" "npm run types2 -w web"`, `tsc --noEmit | npm run types2 -w web` e `npm run lint -w tsc -w web`. O `-w` do npm é tomado pelo do `tsc`.
+- Um nome com muitos `**`, como `a**` repetido 12 vezes, trava a expressão montada em `calledIn`: não terminou até o limite da sonda. Só acontece com um nome feito para isso.
+
+Baixas, que já existiam:
+
+- Entram: `run-s "lint:{js,css}"`, `pnpm run "/^lint:.*/"`, `nr lint:js`, `concurrently "pnpm:lint:*"` e `"yarn:lint:js"`, `prettier -lw`, `tsc --watch`, `vue-tsc -w`, `cargo fmt`, `turbo run` e `lerna run`.
+- Saem: `eslint . || (echo "Rode npm run lint:fix" && exit 1)` (o texto do `echo` conta como chamada) e `npm run prettier -w web`.
+
+### (b) `src/draft.ts`
+
+- **Nada quebrado passou no sorteio.** Em 20 s, 117.439 tickets foram aceitos, e em nenhum um dos campos de texto voltou diferente, fora o recuo (`fuzz2.ts`).
+- **Nenhuma recusa à toa.** Fora o `problem` vazio, `draftProblems` nunca foi o único motivo de uma recusa: a leitura do ticket também acusava erro.
+- **Os casos do relatório anterior passam:** bloco com linha que termina em `~~~`, quatro crases com Markdown dentro, bloco em citação, "a linha é ~~~", "o arquivo termina com ```" e lista de blocos.
+- **Os abertos no meio da linha são recusados com a dica certa:** "x: ```c++", "```js title=..." e "`frete`: ```js", também no campo `problem`.
+
+Baixas:
+
+- O recuo comum das linhas seguintes some sem aviso: "SHALL\n    c1" volta como "SHALL\nc1". Só muda o sentido de código escrito fora de um bloco. É o que o comentário de `bare` já admite.
+- `draftProblems` não compara `uses` nem `files`: `total(a, b)` vira dois nomes, e `src/a,b.ts` vira dois arquivos (`uses.ts`). A leitura já fazia isso antes. Não testei se a busca do nome no repositório o recusa depois.
+
+### `src/drafting.ts`
+
+- **Ordem dos erros: certa.** Os da leitura vêm primeiro, e a dica do campo, no fim. Com um bloco mal aberto, a pessoa vê antes vários erros que são só consequência dele.
+- **`findSaved` com `arquivo-`: corrigido.** O ticket ficou em `arquivo-pedido-9416be-2.md`. Sem o primeiro arquivo, o mesmo comando recusou, com uma só chamada paga (`desk.test.ts`).
+- **Pedido em `x/api#2`:** a cópia numerada continua sem impedir o gasto, pela leitura do código. É a escolha que evita confundir `x/api-2#5`.
+- **12 sinais seguidos, com um Claude que ignora o pedido de parar:** terminou em cerca de 3,2 s, sem o aviso do Node. Com quem lê, o `25.md` ficou; com quem escreve, saiu com `você interrompeu` (`deaf.test.ts`).
+- Baixa: quando o sinal vai ao grupo inteiro, como num Ctrl+C no terminal, o Claude falso morreu com ele, e a tela disse `o programa do agente terminou sem resultado: morreu com SIGINT`, e não `você interrompeu`. O preparo ficou guardado. Não conferi se já era assim antes, nem como o Claude real reage.
+
+### Não conferido
+
+- A suíte inteira. Passaram os 26 testes de `c4-setup` e `c5-ticket` com C13, C16, C18 ou C21 no nome.
+- npm, pnpm, yarn, concurrently e Prettier de verdade. O que cada script faz foi julgado pela forma do texto.
+- O fechamento do terminal e o `SIGKILL`, que este commit não muda.

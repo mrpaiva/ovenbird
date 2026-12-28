@@ -78,3 +78,4 @@ Nenhum foi apagado nem afrouxado.
 - Uma regra de dinheiro ou de acesso num arquivo sem nenhuma das palavras, e que ninguém declarou em `risk`, passa pelo curto.
 - `node_modules` de pastas de dentro, num repositório com vários pacotes, não entram em `readonly`.
 - Os tipos e o lint só entram se têm um script com um nome conhecido.
+- O `setup` julga um lint pela forma do texto. Algumas formas raras de chamar um script que conserta arquivos ainda entram em `checks`, e algumas de só conferir ficam fora com aviso. Elas estão no fim da [revisão](../.specs/features/caminho-curto/review.md).
