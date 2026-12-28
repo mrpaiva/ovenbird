@@ -233,10 +233,12 @@ async function publishDelivery(args: string[]): Promise<void> {
   }
   const { lock, journal } = await takeOver(run, state);
   describeShipment(run, flow, project, state);
-  const made = publish(shipment, slug, into, console.log);
-  if (!state.published.some(({ url }) => url === made.url)) journal.append(made);
+  const { event, opened } = publish(shipment, slug, into, console.log);
+  if (!state.published.some(({ url }) => url === event.url)) journal.append(event);
   fs.closeSync(lock);
-  console.log(`PR: ${made.url}`);
+  // O convite do GitHub apareceu neste envio ou no de uma chamada anterior, e este aviso fica colado ao link.
+  if (opened) console.error('o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro');
+  console.log(`PR: ${event.url}`);
 }
 
 function describeShipment(run: RunDir, flow: Flow, project: Project, state: RunState): void {
