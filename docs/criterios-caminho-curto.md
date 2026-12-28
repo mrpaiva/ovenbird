@@ -22,10 +22,10 @@ Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: 
 | 14 | ele diz o que deduziu, não roda nada e não troca uma configuração | passou | `c4-setup.test.ts`, como "setup não roda comando do repositório nem gancho dele" |
 | 15 | `check`, `run` e `ticket` aceitam o nome do projeto | passou | `c4-setup.test.ts`, como "um nome que não existe sai com 1 e lista os que existem" |
 | 16 | a issue e os comentários são lidos, sem escrever nada; um PR é recusado | passou | `c5-ticket.test.ts`, como "a issue e todos os comentários são lidos, só com GET, e um PR é recusado antes de gastar" |
-| 17 | o teto aparece antes do gasto, e o comando para nele | passou | `c5-ticket.test.ts`, como "cada chamada recebe só o que resta do teto" |
+| 17 | o teto aparece antes do gasto, e o comando para nele | passou | `c5-ticket.test.ts`, como "cada chamada recebe só o que resta do teto", e "issue 33, critério 1" para as etapas na saída de erro |
 | 18 | o ticket passa pela conferência do `check` e nunca apaga um arquivo | passou | `c5-ticket.test.ts`, como "um arquivo que nasce no meio não é tocado, e o ticket vai para 25-2.md, com o preparo dele" |
 | 19 | quem escreve só lê, e a aprovação mostra o que ele escreveu | passou | `c5-ticket.test.ts`, como "um campo do ticket gerado não consegue abrir outra seção, e uma em ## Problem é recusada" |
-| 20 | a segunda leitura traz até 3 consertos errados, uma vez | passou | `c5-ticket.test.ts`, como "se a segunda leitura não termina, o ticket que valia é gravado com o aviso" |
+| 20 | a segunda leitura traz até 3 consertos errados, uma vez | passou | `c5-ticket.test.ts`, como "se a segunda leitura não termina, o ticket que valia é gravado com o aviso", "os consertos errados voltam a quem escreveu" e "issue 33, critério 4" para as 80 letras |
 | 21 | uma dúvida para e guarda a conversa | passou | `c5-ticket.test.ts`, como "uma dúvida para sem ticket, com o comando da resposta, e a chamada seguinte leva todas as perguntas e respostas" |
 | 22 | o preparo é a primeira linha do tempo | passou | `c5-ticket.test.ts`, "o status mostra o preparo como a primeira linha, com todas as chamadas somadas" |
 | 23 | um item de `checks` que já falha inteiro para a execução uma vez, antes do primeiro modelo | passou | `c6-failing.test.ts`, como "itens que falham inteiros param a execução antes de qualquer modelo, uma linha para cada um, com o que fazer" |
@@ -113,6 +113,7 @@ Nenhum foi apagado nem afrouxado.
 - **O curto em mudanças variadas.** Ele só rodou com o Claude de verdade uma vez, numa mudança de uma função. Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta de uma prova ou de um plano mais difícil, isso não mostra.
 - **O tempo e o gasto em geral.** Os 20 minutos e os modelos de `short` continuam palpites, com uma medida só. O teto de US$ 1,50 do `ticket` foi visto em dois pedidos.
 - **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que o README já recomendava, e não rodou aqui.
+- **A linha do andamento num terminal de verdade (17, 20).** Os testes usam o `script` e um terminal de mentira. Ninguém viu a linha se reescrever, nem o Ctrl+C, nem o terminal fechado no meio de uma etapa.
 
 ## O que se sabe que falta
 

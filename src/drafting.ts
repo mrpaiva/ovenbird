@@ -5,7 +5,7 @@ import path from 'node:path';
 import { measure } from './agent.ts';
 import { type AgentOutcome, agentArgs, readOutcome, runClaude, type Worker } from './claude.ts';
 import { findProject } from './configured.ts';
-import { draftProblems, errorsPrompt, type Issue, readerPrompt, renderTicket, type Talk, writerPrompt, wrongPrompt } from './draft.ts';
+import { draftProblems, errorsPrompt, fixLines, type Issue, readerPrompt, renderTicket, type Talk, writerPrompt, wrongPrompt } from './draft.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, type Flow, isRecord, offersShort, type Project } from './flow.ts';
 import { habitsLines, toHabitsInfo } from './habits-report.ts';
@@ -15,6 +15,7 @@ import type { Prefixes } from './habits.ts';
 import type { Prepared } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { findProgram } from './preflight.ts';
+import { type Progress, startProgress } from './progress.ts';
 import { readHabits, readPrefixes } from './repository.ts';
 import { readRole } from './roles.ts';
 import type { RuntimePlan } from './runtime.ts';
@@ -27,6 +28,8 @@ import { discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
 
 /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */
 const MAX_RETURNS = 2;
+/** De quantos em quantos milissegundos a linha da etapa atual é reescrita com o tempo dela. */
+const TICK_MS = 1000;
 
 type TicketPlan = NonNullable<RuntimePlan['ticket']>;
 /** O que uma pessoa faz para parar: Ctrl+C, fechar o terminal ou encerrar o processo. */
@@ -93,18 +96,22 @@ class Desk {
   readonly #counted = new Map<string, number>();
   #calls = 0;
   #isCancelled = false;
+  readonly #progress: Progress;
   readonly #stop = (): void => {
     if (this.#isCancelled) return;
     this.#isCancelled = true;
     // O terminal pode ter fechado, e o que falta dizer não pode impedir de gravar.
     process.stdout.on('error', () => {});
     process.stderr.on('error', () => {});
+    // A linha da etapa termina antes de qualquer coisa que a interrupção diga.
+    this.#progress.end();
   };
 
-  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string) {
+  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string, progress: Progress) {
     this.run = run;
     this.#plan = plan;
     this.#login = login;
+    this.#progress = progress;
     for (const dir of [run.logs, run.sessions]) fs.mkdirSync(dir, { recursive: true });
     writeBoxFiles(run.box);
     onCopy(() => exportTree(openStore(run, project), treeOf(project.repository, base), run.desk));
@@ -117,6 +124,11 @@ class Desk {
   /** Segundos desde o começo, e não só os dos modelos: é o que a pessoa espera. */
   seconds(): number {
     return (performance.now() - this.#started) / 1000;
+  }
+
+  /** Abre a etapa no andamento, se a pessoa não interrompeu; depois de uma interrupção, nenhuma etapa nova aparece. */
+  stage(name: string): void {
+    if (!this.#isCancelled) this.#progress.stage(name);
   }
 
   async ask(worker: 'writer' | 'reader', prompt: string, session: string, resume: boolean): Promise<AgentOutcome> {
@@ -169,11 +181,13 @@ class Writer {
   async write(prompt: string): Promise<Written> {
     let last: { text: string; errors: string[] } | undefined;
     for (let next = prompt; ;) {
+      this.#desk.stage(this.#isOpen ? 'corrigindo o ticket' : 'escrevendo o ticket');
       const outcome = await this.#desk.ask('writer', next, this.#session, this.#isOpen);
       this.#isOpen = true;
       if (outcome.kind !== 'verdict') return last === undefined ? { problem: explain(outcome) } : { ...last, errors: [...last.errors, `parou antes de corrigir: ${explain(outcome)}`] };
       if (outcome.question !== undefined) return { question: outcome.question };
       const text = renderTicket(outcome.draft!);
+      this.#desk.stage('conferindo o ticket');
       const { errors: found, isFinal } = await this.#check(text);
       const errors = [...found, ...draftProblems(outcome.draft!).map((problem) => `ticket: ${problem}`)];
       if (errors.length === 0) return { text, changed: outcome.changed! };
@@ -216,7 +230,17 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   if (isPending) pending.answer = text!;
   else if (text !== undefined) memo.talk.push({ answer: text });
 
-  const issue = readIssue(ref, project.repository);
+  // Num terminal, a etapa atual aparece na saída de erro; fora dele, nada do andamento é escrito.
+  if (process.stderr.isTTY) process.stderr.on('error', () => {}); // Um terminal que fecha não pode derrubar o processo antes de gravar.
+  const progress = startProgress(process.stderr, () => performance.now());
+  setInterval(() => progress.tick(), TICK_MS).unref();
+  let issue: Issue;
+  progress.stage('lendo a issue');
+  try {
+    issue = readIssue(ref, project.repository);
+  } finally {
+    progress.end();
+  }
   if (issue.closed) say(`aviso: a ${issue.name} está fechada`);
   if (issue.dropped > 0) say(`aviso: a ${issue.name} é grande demais, e os ${issue.dropped} comentários mais antigos ficaram de fora`);
   say(`teto: US$ ${money(plan.limits.usd)} e ${plan.limits.minutes} min`);
@@ -225,7 +249,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   fs.mkdirSync(dir, { recursive: true });
   const run = runDir(fs.mkdtempSync(path.join(root, `${ref.key}-`)));
-  const desk = new Desk(run, project, base, plan, login!);
+  const desk = new Desk(run, project, base, plan, login!, progress);
   const before = memo.prepared;
   // Antes da primeira chamada e depois de cada uma: uma queda não perde a resposta da pessoa nem o que já foi pago.
   const keep = (): void => {
@@ -238,6 +262,8 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   try {
     result = await converse(desk, { project, flow, base, prefixes, issue, talk: memo.talk });
   } finally {
+    // A linha da etapa termina antes de qualquer aviso, recusa ou ticket que sai depois.
+    progress.end();
     // As conversas ficam, como as de uma execução. A cópia do projeto não.
     for (const extra of [run.desk, run.objects, run.box]) discard(extra);
     keep();
@@ -287,6 +313,7 @@ async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk
 
   // Daqui em diante há um ticket que vale, e nada do que falhe o perde.
   const unfinished = (why: string): Result => ({ text: first.text, notes: [`aviso: a segunda leitura não terminou: ${why}`] });
+  desk.stage('segunda leitura');
   const read = await desk.ask('reader', readerPrompt(readRole('reader'), issue, talk, first.text), randomUUID(), false);
   if (read.kind !== 'verdict') return unfinished(explain(read));
   const wrong = read.wrong!;
@@ -298,10 +325,9 @@ async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk
   const isSame = !isKept && second.text === first.text;
   const notes = [
     `a segunda leitura achou ${wrong.length === 1 ? 'um conserto errado que passaria' : `${wrong.length} consertos errados que passariam`} em todos os casos:`,
-    ...wrong.flatMap(({ fix, passes }, i) => [
-      `${i + 1}. ${oneLine(fix)}`, `   passaria porque: ${oneLine(passes)}`,
-      `   o que mudou: ${isKept || isSame ? 'nada' : oneLine(changes[i] ?? '') || 'quem escreveu não disse'}${isSame && (changes[i] ?? '') !== '' ? `; quem escreveu diz: ${oneLine(changes[i]!)}` : ''}`,
-    ]),
+    ...fixLines(wrong.map(({ fix, passes }, i) => ({
+      fix, passes, changed: `${isKept || isSame ? 'nada' : oneLine(changes[i] ?? '') || 'quem escreveu não disse'}${isSame && (changes[i] ?? '') !== '' ? `; quem escreveu diz: ${oneLine(changes[i]!)}` : ''}`,
+    }))),
   ];
   if (!isKept) return { text: second.text, notes };
   const why = 'problem' in second ? second.problem : `o ticket corrigido não passou na conferência (${second.errors.map(oneLine).join('; ')})`;

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { draftProblems, fitIssue, renderTicket, toDraft } from '../src/draft.ts';
+import { draftProblems, fitIssue, fixLines, renderTicket, toDraft } from '../src/draft.ts';
+import { shellWord } from '../src/errors.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { readTicket } from '../src/ticket.ts';
 import { flag, spentOut, split } from './agents.ts';
@@ -307,10 +308,10 @@ test('C20: os consertos errados voltam a quem escreveu, uma vez, e a tela diz ca
   const { code, out, err } = world.cli('ticket', 'loja', '25');
   assert.equal(code, 0, err);
   assert.ok(out.includes([
-    'a segunda leitura achou 3 consertos errados que passariam em todos os casos:',
-    '1. trocar o limite por 99', '   passaria porque: nenhum caso testa 99', '   o que mudou: entrou o case-3, com 99',
-    '2. só o valor 100', '   passaria porque: só há um caso acima', '   o que mudou: quem escreveu não disse',
-    '3. terceiro', '   passaria porque: c', '   o que mudou: quem escreveu não disse',
+    'a segunda leitura achou 3 consertos errados que passariam em todos os casos:', '',
+    '1. trocar o limite por 99', '   passaria porque: nenhum caso testa 99', '   o que mudou: entrou o case-3, com 99', '',
+    '2. só o valor 100', '   passaria porque: só há um caso acima', '   o que mudou: quem escreveu não disse', '',
+    '3. terceiro', '   passaria porque: c', '   o que mudou: quem escreveu não disse', '',
     `ticket gravado em ${world.ticket()}`,
   ].join('\n')), out);
   assert.match(read(world.ticket()), /### case-3/);
@@ -328,6 +329,32 @@ test('C20: se o ticket não mudou, a tela não repete que mudou', (t) => {
   const { out } = world.cli('ticket', 'loja', '25');
   assert.match(out, /a segunda leitura achou um conserto errado que passaria em todos os casos:/);
   assert.match(out, /o que mudou: nada; quem escreveu diz: entrou um caso$/m);
+});
+
+test('issue 33, critério 1: num terminal, cada etapa ganha uma linha, na ordem, com o teto antes de quem escreve', (t) => {
+  const world = new DraftWorld(t, { writer: ['draft();', `draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['entrou o case-3'] });`], reader: [`doubt(${J(WRONG)});`] });
+  // `script` dá um terminal de verdade ao processo: a saída de erro é um TTY.
+  const run = spawnSync('script', ['-qec', [process.execPath, world.program, 'ticket', 'loja', '25'].map(shellWord).join(' '), '/dev/null'], {
+    cwd: world.home, env: { ...world.env, SHELL: '/bin/sh' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  assert.equal(run.status, 0, run.stdout);
+  // Cada linha que a tela reescreveu conta só pelo último trecho, que é o que ficou.
+  const lines = run.stdout.split(/\r?\n/).map((line) => line.split('\x1b[K').at(-1)!)
+    .filter((line) => /^(lendo a issue|teto|escrevendo o ticket|conferindo o ticket|corrigindo o ticket|segunda leitura): /.test(line));
+  assert.deepEqual(lines.map((line) => line.split(': ')[0]), ['lendo a issue', 'teto', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura', 'corrigindo o ticket', 'conferindo o ticket']);
+  for (const line of lines.filter((line) => !line.startsWith('teto: '))) assert.match(line, /: \d+ s$/);
+});
+
+test('issue 33, critério 4: cada conserto quebra em até 80 letras, e um caminho fica inteiro', () => {
+  const path = `/${'a'.repeat(99)}`;
+  const lines = fixLines([{ fix: Array(30).fill('tudo').join(' '), passes: `veja ${path} fim`, changed: Array(14).fill('ação').join(' ') }]);
+  const count = (word: string): number => lines.join('\n').split(word).length - 1;
+  const longest = Math.max(0, ...lines.filter((line) => !line.includes(path)).map((line) => [...line].length));
+  assert.equal(longest, 80);
+  assert.ok(lines.includes(`   ${path}`), 'o caminho não ficou sozinho numa linha');
+  const badIndent = lines.filter((line) => line !== '').slice(1).filter((line) => !/^ {3}(?! )/.test(line));
+  assert.deepEqual(badIndent, []);
+  assert.deepEqual([count('tudo'), count('ação')], [30, 14]);
 });
 
 test('C20: se a segunda leitura não termina, o ticket que valia é gravado com o aviso', (t) => {

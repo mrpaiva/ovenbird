@@ -151,3 +151,29 @@ export function wrongPrompt(wrong: readonly WrongFix[]): string {
     section('Consertos errados que passariam', wrong.map(({ fix, passes }, i) => `${i + 1}. ${fix}\n   passaria porque: ${passes}`).join('\n')),
   );
 }
+
+/** Largura da tela para a segunda leitura, e o recuo das linhas que continuam um item. */
+const WIDTH = 80;
+const INDENT = '   ';
+
+/** O texto numa ou mais linhas de até `WIDTH` letras, quebradas entre palavras. Uma palavra que não cabe fica inteira na sua. */
+function wrap(indent: string, text: string): string[] {
+  const [first = '', ...words] = oneLine(text).split(/ +/);
+  const lines = [indent + first];
+  for (const word of words) {
+    const last = lines.at(-1)!;
+    if ([...`${last} ${word}`].length <= WIDTH) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(INDENT + word);
+  }
+  return lines;
+}
+
+/** As linhas da tela de cada conserto errado, na ordem, com uma linha em branco antes de cada um e depois do último. */
+export function fixLines(fixes: readonly (WrongFix & { changed: string })[]): string[] {
+  return [
+    ...fixes.flatMap(({ fix, passes, changed }, i) => [
+      '', ...wrap('', `${i + 1}. ${fix}`), ...wrap(INDENT, `passaria porque: ${passes}`), ...wrap(INDENT, `o que mudou: ${changed}`),
+    ]),
+    '',
+  ];
+}

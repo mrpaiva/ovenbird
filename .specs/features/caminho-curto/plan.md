@@ -165,6 +165,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
 
 16. WHEN a pessoa roda `ticket loja 25` THEN the system SHALL ler a issue e os comentários com o `gh` dela, no repositório do remoto `origin`, sem escrever nada no GitHub, e recusar um PR
 17. The system SHALL mostrar o teto antes de gastar, `teto: US$ 1,50 e 10 min`, e parar nele
+    - num terminal, a saída de erro mostra cada etapa (`lendo a issue`, `escrevendo o ticket`, `conferindo o ticket`, `corrigindo o ticket`, `segunda leitura`) numa linha `<etapa>: <tempo>`, reescrita no lugar; fora de um terminal, nada disso é escrito
 18. WHEN o ticket passa pela mesma conferência do `check`, com `## Scope` e `## Delivery`, THEN the system SHALL gravá-lo no lugar da door 1 e mostrar o caminho sugerido e o comando `ovenbird run loja <arquivo>`
     - já há ticket ou rascunho dessa issue → recusa antes de gastar, com o caminho dele
     - o arquivo nasceu enquanto o comando trabalhava → grava como `25-2.md`, e diz
@@ -173,6 +174,17 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
     - um ticket escrito à mão com outra seção → a aprovação diz `também vai aos agentes, e está só no arquivo: ## Fora do escopo`
 20. WHEN o ticket passa na conferência THEN the system SHALL pedir a outra conversa, uma vez, até 3 consertos errados que passariam em todos os casos, devolver o que ela achar a quem escreveu, uma vez, e mostrar na tela cada um e o que mudou
     - o teto acaba nesse meio → o ticket válido é gravado, com `aviso: a segunda leitura não terminou`
+    - cada conserto sai com o número, `passaria porque:` e `o que mudou:`, uma linha em branco antes de cada um e depois do último; as linhas têm até 80 letras, quebradas entre palavras, com a continuação recuada em 3 espaços; uma palavra que não cabe, como um caminho, fica inteira numa linha dela
+
+    ```
+    a segunda leitura achou um conserto errado que passaria em todos os casos:
+
+    1. trocar só o valor do exemplo
+       passaria porque: nenhum caso testa 99
+       o que mudou: entrou o case-3, com 99
+
+    ticket gravado em ...
+    ```
 21. IF a issue deixa em aberto algo que muda o que a pessoa vai receber THEN the system SHALL mostrar a pergunta, sem gravar o ticket, e o comando para responder: `ovenbird ticket loja 25 "<resposta>"`; a chamada seguinte recebe todas as perguntas e respostas de antes
 22. WHEN a pessoa roda o ticket gravado THEN the system SHALL mostrar o preparo como a primeira linha de `tempo por etapa`, com todas as chamadas somadas
 
