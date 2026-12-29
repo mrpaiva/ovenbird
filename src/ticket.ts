@@ -20,6 +20,8 @@ export const RISK_NAMES = { login: 'login', permission: 'permissão', money: 'di
 export type Risk = keyof typeof RISK_NAMES;
 /** Os arquivos que a mudança deve tocar, e o que há de risco nela. Só é conferido num fluxo que oferece o caminho curto; os arquivos servem também para avisar de outra execução que mexe neles. */
 export type Scope = { files: string[]; risk: Risk[] };
+/** De que outra issue ou execução o ticket depende, com `- after:` em `## Scope`. `line` é a linha do campo, para o erro. */
+export type After = { line: number; items: string[] };
 
 /** O que a pessoa promete a quem vai ler a entrega. Só é lido num fluxo que entrega numa branch. */
 export type Promised = { title: string; changes: string; check: string;
@@ -39,7 +41,7 @@ type Line = { number: number; text: string; fenced?: true; heading?: { level: nu
  * Dentro das três seções, uma linha que não foi entendida é um erro, e nunca é ignorada:
  * um critério perdido em silêncio chegaria à aprovação sem prova.
  */
-export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[]; scope?: Scope; scopeErrors: string[]; problem?: string; others: string[]; sections: string[] } {
+export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[]; scope?: Scope; after?: After; afterErrors: string[]; scopeErrors: string[]; problem?: string; others: string[]; sections: string[] } {
   const errors: string[] = [];
   const lines = readLines(text, errors);
   const sections = splitSections(lines, errors);
@@ -60,8 +62,8 @@ export function readTicket(text: string, hidden: readonly Hidden[] = []): { tick
   const promiseErrors: string[] = [];
   const promise = readPromise(lines, hidden, promiseErrors);
   const scopeErrors: string[] = [];
-  const scope = readScope(lines, scopeErrors);
-  return { ticket: { kind, criteria, cases, names }, errors, promise, promiseErrors, ...(scope === undefined ? {} : { scope }), scopeErrors, ...readRest(lines) };
+  const { scope, after, afterErrors } = readScope(lines, scopeErrors);
+  return { ticket: { kind, criteria, cases, names }, errors, promise, promiseErrors, ...(scope === undefined ? {} : { scope }), ...(after === undefined ? {} : { after }), afterErrors, scopeErrors, ...readRest(lines) };
 }
 
 /** As seções que têm um lugar próprio na aprovação. */
@@ -424,10 +426,18 @@ function readPromise(lines: Line[], hidden: readonly Hidden[], errors: string[])
 
 export const SCOPE = '## Scope';
 
-/** Os arquivos previstos e o risco. Uma linha que não foi entendida é um erro: um risco perdido levaria ao caminho curto. */
-function readScope(lines: Line[], errors: string[]): Scope | undefined {
-  const { at, fields } = readFields(lines, SCOPE, ['files', 'risk'], errors);
-  if (at === undefined) return undefined;
+/**
+ * Os arquivos previstos, o risco e de que o ticket depende. Uma linha que não foi entendida é um erro: um risco perdido levaria ao caminho curto.
+ * `after` é lido mesmo sem `files` ou `risk`; a forma de cada item é conferida em `src/after.ts`.
+ */
+function readScope(lines: Line[], errors: string[]): { scope?: Scope; after?: After; afterErrors: string[] } {
+  const { at, fields } = readFields(lines, SCOPE, ['files', 'risk', 'after'], errors);
+  const given = fields.get('after');
+  const after = given === undefined ? undefined : { line: given.number, items: [...new Set(joinItem(given.first, given.rest).split(',').map(bareName))] };
+  const afterErrors = strayAfter(lines, after?.line);
+  errors.push(...afterErrors);
+  const withAfter = after === undefined ? {} : { after };
+  if (at === undefined) return { ...withAfter, afterErrors };
   const list = (name: 'files' | 'risk'): string[] => {
     const given = fields.get(name);
     const items = given === undefined ? [] : joinItem(given.first, given.rest).split(',').map(bareName);
@@ -446,7 +456,20 @@ function readScope(lines: Line[], errors: string[]): Scope | undefined {
   const known = Object.keys(RISK_NAMES);
   if (risk.length > 1 && risk.includes('none')) refuse('risk', 'risk é none ou uma lista de riscos, não os dois');
   for (const item of risk) if (item !== 'none' && !known.includes(item)) refuse('risk', `risk precisa ser none, ou uma lista com ${known.join(', ')}, e tem "${oneLine(item)}"`);
-  return { files: [...new Set(files)], risk: [...new Set(risk.filter((item): item is Risk => known.includes(item)))] };
+  const scope = { files: [...new Set(files)], risk: [...new Set(risk.filter((item): item is Risk => known.includes(item)))] };
+  return { scope, ...withAfter, afterErrors };
+}
+
+/** Um `after` que a leitura não pega, como repetido, recuado, com maiúscula ou numa segunda `## Scope`: ele sumiria sem aviso. */
+function strayAfter(lines: Line[], line: number | undefined): string[] {
+  const errors: string[] = [];
+  let inScope = false;
+  for (const { number, text, fenced, heading } of lines) {
+    if (heading !== undefined && heading.level <= 2) inScope = heading.level === 2 && heading.text.toLowerCase() === SCOPE.slice(3).toLowerCase();
+    if (!inScope || fenced || number === line) continue;
+    if (/^\s*[-*+]\s+after\s*:/i.test(text)) errors.push(`linha ${number}: ${SCOPE}: after aparece uma vez só, sem recuo, como "- after: #25": ${oneLine(text).slice(0, 80)}`);
+  }
+  return errors;
 }
 
 /** Um nome que o git aceita e que não precisa de aspas em nenhum comando. */

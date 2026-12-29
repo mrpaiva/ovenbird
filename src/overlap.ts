@@ -18,11 +18,11 @@ import { BrokenCopy, findCommonDir, git, gitList, NO_NETWORK, onCopy, type Store
 /** Um lugar do git: a pasta do repositório, a pasta do git que ele compartilha, e o `origin` no GitHub, se há. */
 export type Place = { repository: string; common: string; slug?: string };
 /** Uma ponta de branch num lugar: o commit de onde a conta parte. */
-type Target = { place: Place; tip: string };
+export type Target = { place: Place; tip: string };
 type Context = { comparison: Comparison; here: Place; start?: Target; planned?: string[]; ticketPath: string };
 
 /** Uma leitura que o git não consegue fazer deixa de contar, sem derrubar o comando. Outros erros seguem. */
-function attempt<T>(work: () => T): T | undefined {
+export function attempt<T>(work: () => T): T | undefined {
   try {
     return onCopy(work);
   } catch (error) {
@@ -48,7 +48,7 @@ export function unrefused(state: RunState): Delivery | undefined {
 }
 
 /** O que já foi lido do git nesta conta. Cada leitura acontece uma vez por repositório, para a conta não custar por entrega. */
-class Comparison {
+export class Comparison {
   #places = new Map<string, Place>();
   #refs = new Map<string, Map<string, string>>();
   #runs = new Map<string, Set<string>>();
@@ -109,6 +109,11 @@ class Comparison {
     return targets.some((target) => this.runsIn(target.place, target.tip).has(id)) || targets.some((target) => this.#hasChange(target, delivery));
   }
 
+  /** A entrega já está em `target`: pela linha da execução, ou pela mudança. Olha só o commit dado, e não a branch de onde a entrega saiu. */
+  isIn(id: string, delivery: Delivery, target: Target): boolean {
+    return this.runsIn(target.place, target.tip).has(id) || this.#hasChange(target, delivery);
+  }
+
   /** O commit em que a branch da entrega está agora, ou nada, se ela foi apagada. */
   branchTip(place: Place, { branch }: Delivery): string | undefined {
     return this.refsOf(place).get(`refs/heads/${branch}`);
@@ -154,10 +159,13 @@ class Comparison {
   }
 }
 
-const byId = (a: RunDir, b: RunDir): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+export const byId = (a: RunDir, b: RunDir): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** Os avisos de outras execuções e entregas do mesmo repositório que mexem nos arquivos previstos. Só num fluxo que aprova o ticket. */
-export function overlapWarnings({ project, ticket, version, base }: Pick<Request, 'project' | 'ticket' | 'version' | 'base'>, ticketPath: string): string[] {
+/**
+ * Os avisos de outras execuções e entregas do mesmo repositório que mexem nos arquivos previstos. Só num fluxo que aprova o ticket.
+ * As execuções que o ticket põe em `after` não geram aviso: ele já diz de que depende.
+ */
+export function overlapWarnings({ project, ticket, version, base, after = [] }: Pick<Request, 'project' | 'ticket' | 'version' | 'base' | 'after'>, ticketPath: string): string[] {
   // Sem aprovação, o ticket é texto livre: não há o que comparar.
   if (version === undefined) return [];
   const comparison = new Comparison();
@@ -168,7 +176,8 @@ export function overlapWarnings({ project, ticket, version, base }: Pick<Request
     const ctx: Context = {
       comparison, here, start: tip === undefined ? undefined : { place: here, tip }, planned: plannedFiles(ticket), ticketPath: oneLine(ticketPath),
     };
-    return (attempt(listRuns) ?? []).sort(byId).flatMap((run) => runLine(ctx, run) ?? []);
+    const used = new Set(after.flatMap(({ run }) => (run === undefined ? [] : [run])));
+    return (attempt(listRuns) ?? []).filter((run) => !used.has(run.id)).sort(byId).flatMap((run) => runLine(ctx, run) ?? []);
   } finally {
     comparison.close();
   }
@@ -183,7 +192,7 @@ function plannedFiles(text: string): string[] | undefined {
 const missingScope = (ticket: string, id: string): string =>
   `aviso: não dá para saber se este ticket e a execução ${id} mexem nos mesmos arquivos: falta ## Scope em ${ticket}`;
 
-function folderExists(dir: string): boolean {
+export function folderExists(dir: string): boolean {
   try {
     return fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true;
   } catch {
@@ -191,7 +200,7 @@ function folderExists(dir: string): boolean {
   }
 }
 
-function repositoryOf(run: RunDir): string | undefined {
+export function repositoryOf(run: RunDir): string | undefined {
   try {
     const value: unknown = readProject(run).repository;
     return typeof value === 'string' ? value : undefined;

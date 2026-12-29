@@ -18,6 +18,7 @@ import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, 
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
+import { type Dependency, dependencyLines, describeAfter } from './after.ts';
 import { measureTimes, timeLines, type Times } from './times.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { BrokenCopy, listCopies } from './worktree.ts';
@@ -40,6 +41,8 @@ type TicketInfo = {
   problem_text?: string;
   /** Os arquivos previstos e o risco que o ticket declara. */
   scope?: Scope;
+  /** De que o ticket depende, com o que se vê agora. Só quando o ticket tem `after`. */
+  after?: Dependency[];
   /** Seções que vão aos agentes e que nada aqui mostra. */
   other_sections?: string[];
 } & Partial<Ticket>;
@@ -256,7 +259,7 @@ function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo
   const copy = readCopy(run, ticket);
   // Um texto que não é o que foi conferido não pode ser mostrado como o que se está aprovando.
   if (copy.state !== 'ok') return { ticket: info };
-  const { ticket: contents, promise, scope, problem, others, sections } = readTicket(copy.text);
+  const { ticket: contents, promise, scope, after, problem, others, sections } = readTicket(copy.text);
   const delivers = deliverStep(flow) !== undefined;
   // Num fluxo que não entrega, ou que não oferece o curto, a seção dele também é texto livre, que ninguém conferiu.
   const scoped = offersShort(flow);
@@ -267,6 +270,7 @@ function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo
     ticket: {
       ...info, ...contents, found: ticket.found, ...(delivers ? { delivery: promise } : {}),
       ...(problem === undefined ? {} : { problem_text: problem }), ...(scope === undefined || !scoped ? {} : { scope }), ...(hidden.length === 0 ? {} : { other_sections: hidden }),
+      ...(after === undefined ? {} : { after: describeAfter(after, { project: readProject(run), base: state.base, from: state.from, source: ticket.source, run: run.id }) }),
     },
     ...(base === undefined || !offersShort(flow) ? {} : suggestedIfReadable(run, base, copy.text)),
     ...(base === undefined || !hasAgent ? {} : { repository_rules: habitsIfReadable(run, base, delivers ? { run: run.id, kind: contents.kind, promise, ...(prefixes === undefined ? {} : { prefixes }) } : undefined) }),
@@ -653,6 +657,7 @@ function printTicket(ticket: TicketInfo, rules: readonly string[]): void {
     console.log(`arquivos previstos: ${ticket.scope.files.map(oneLine).join(', ') || 'nenhum'}`);
     console.log(`risco que o ticket declara: ${ticket.scope.risk.map((risk) => RISK_NAMES[risk]).join(', ') || 'nenhum'}`);
   }
+  for (const line of dependencyLines(ticket.after ?? [])) console.log(line);
   if (ticket.other_sections !== undefined) console.log(`também vai aos agentes, e está só no arquivo: ${ticket.other_sections.map(oneLine).join(', ')}`);
   if (delivery !== undefined) {
     console.log(`o que você vai receber: ${indented(delivery.title, 2)}`);

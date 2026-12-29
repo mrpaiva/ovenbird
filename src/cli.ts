@@ -8,6 +8,7 @@ import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
+import { dependencyLines } from './after.ts';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
 import { deliveryWarnings, overlapWarnings } from './overlap.ts';
@@ -116,6 +117,7 @@ function check(flowPath: string): void {
 async function checkRequest(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(findProject(projectPath), ticketPath);
   warn(request);
+  warn({ warnings: dependencyLines(request.after ?? []) });
   warn({ warnings: overlapWarnings(request, ticketPath) });
   for (const line of request.habits ?? []) console.log(line);
   console.log('válido');
@@ -125,6 +127,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(findProject(projectPath), ticketPath);
   const prepared = readPrepared(ticketPath);
   warn(request);
+  warn({ warnings: dependencyLines(request.after ?? []) });
   warn({ warnings: overlapWarnings(request, ticketPath) });
   const draft = draftRun();
   let started: RunDir;
@@ -389,12 +392,12 @@ function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonS
   return { unproven: cases, ...(checks.length === 0 ? {} : { unproven_checks: checks }) };
 }
 
-async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes }: RunState, text: string): ReturnType<typeof loadNextVersion> {
+async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes, from }: RunState, text: string): ReturnType<typeof loadNextVersion> {
   if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a mudar`);
   if (text.trim() !== '') {
     throw new Refused(`esta resposta não aceita texto, porque ele não passaria pela aprovação; escreva no ticket: ${ticket.source}`);
   }
-  return loadNextVersion(run, flow, ticket, base, prefixes);
+  return loadNextVersion(run, flow, ticket, base, prefixes, from);
 }
 
 /** Só se aprova a versão que está guardada, do jeito que foi conferida, e se ela é a que está no arquivo da pessoa. */
