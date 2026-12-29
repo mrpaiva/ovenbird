@@ -140,7 +140,7 @@ O design já prevê, depois de dez entregas aceitas seguidas, somando os projeto
 
 Esta seção não faz parte da visão. São perguntas que um agente anotou em 2026-12-27 e que o dono do projeto ainda não respondeu. Nenhuma pede mudança agora.
 
-- **Tipo de trabalho:** o que conta como um tipo, para a autonomia cair só nele depois de uma recusa? Hoje a recusa zera a sequência de aceites do projeto inteiro.
+- **Tipo de trabalho:** o que conta como um tipo, para a autonomia cair só nele depois de uma recusa? Hoje a recusa zera a sequência de aceites do projeto e a geral.
 - **Decisão de produto:** como a fábrica reconheceria uma?
 - **Prova incompleta:** o que a fábrica faria sozinha quando não consegue provar tudo? Hoje ela para e pergunta.
 - **Sinais:** como a resposta do usuário e o dado de produção chegariam à fábrica?
