@@ -10,7 +10,7 @@ import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
-import { overlapWarnings } from './overlap.ts';
+import { deliveryWarnings, overlapWarnings } from './overlap.ts';
 import { type Compared, type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
@@ -270,6 +270,7 @@ function describeShipment(run: RunDir, flow: Flow, project: Project, state: RunS
   const promise = promiseIfThere(run, state);
   if (promise !== undefined) console.log(`título: ${oneLine(promise.title)}`);
   for (const line of summaryLines(toDeliveryInfo(run, flow, project, state, casesIfThere(run, state))!)) console.log(line);
+  for (const line of deliveryWarnings(run.id, project.repository, state)) console.log(line);
 }
 
 function publishArgs(args: string[]): { id: string; slug?: string; into?: string } {

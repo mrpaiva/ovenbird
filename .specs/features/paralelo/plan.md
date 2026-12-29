@@ -224,10 +224,16 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumento
     - uma entrega está juntada se o commit dela ou um com a mesma mudança está na branch de onde partiu, ou se juntá-la de novo não mudaria nada; a conferência não grava no repositório
     - se ela ganhou outros commits antes de ser juntada, pode não dar para ver → o aviso termina com `se ela já foi juntada, apague a branch: git -C <repositório> branch -D <branch>`
     - deixa de contar também se a branch foi apagada ou se a pessoa recusou a entrega
+    - as linhas saem em ordem alfabética dos arquivos, até 3 e o resto contado (`a.txt, b.txt, c.txt e mais 1`); o fim `apague a branch` só aparece se a branch tem commit além do provado
+    - se a pasta de outra entrega existe mas o git não a lê: `atenção: não deu para comparar com a entrega da execução <id>: <motivo>`; uma pasta que não existe mais não gera linha
 16. WHEN a branch de onde a entrega partiu andou depois da prova THEN the system SHALL dizer isso no `status <execução>` e no `publish`, antes de enviar, e na lista do `status`
     - `atenção: a main andou 2 commits depois desta prova, e mexeu em src/a.ts, que esta entrega também muda`
     - sem arquivo em comum → `atenção: a main andou 2 commits depois desta prova, em outros arquivos`
     - com o histórico reescrito → `atenção: a main foi reescrita depois desta prova`
+    - a branch de partida que não existe mais → `atenção: a velha, de onde esta entrega partiu, não existe mais; não dá para saber se esta prova ainda vale`, no detalhe e no `publish`; na lista, `aviso: <execução>: a velha, de onde esta entrega partiu, não existe mais`
+    - na lista do `status`, uma linha por entrega: `aviso: <execução>: a main andou depois da prova desta entrega`, ou `... foi reescrita depois da prova desta entrega`
+    - se o git não consegue conferir a entrega: `atenção: não deu para conferir se esta prova ainda vale: <motivo>`, e a lista não a cita
+    - a linha de `ovenbird reprove` chega com a issue #44, não nesta
     - depois de qualquer uma → `para provar na main de hoje: ovenbird reprove <execução>`
     - na lista → `aviso: <execução>: a main andou depois da prova desta entrega`
     - a branch comparada é a do clone daquela execução, neste computador: o que foi juntado no GitHub conta depois que a pessoa a atualiza, e o README diz isso

@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; e o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts` e `node --test tests/overlap.test.ts`.
+Estão aqui os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; e o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts` e `node --test tests/overlap.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -43,6 +43,23 @@ O tempo, nas medidas da revisão: com 40 entregas, o `check` levou de 3 a 6 s, c
 | 8 | repositório que não existe mais, arquivo ilegível ou cópia alterada avisa e segue; nenhuma pasta temporária sobra | passou | `overlap.test.ts`: `issue 42, critério 8` (três testes); casos `nao-da-para-ler` |
 | 9 | só aviso: a execução começa igual, nada é gravado, e as entregas custam um `for-each-ref` só | passou | `overlap.test.ts`: `issue 42, critério 9` (três testes); casos `run-comeca`, `so-le` |
 
+## Issue 43: a prova que ficou velha
+
+Resultado de 2026-12-29, com git 2.53.0, num Linux de mesa. `tests/outdated-proof.test.ts` passou, com 16 testes, todos com `issue 43, critério N` no nome, ou `issue 43, falhas`. `npm run typecheck` passou, e `tests/overlap.test.ts` também. Os 12 casos do ticket rodaram com `node .ovenbird/caso.mjs <caso>`, e cada resposta bateu com a esperada. A suíte inteira não rodou aqui, e o tempo com dezenas de entregas ainda não foi medido.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | a entrega que se cruza aparece com os arquivos em comum, até 3 e o resto contado; vale no `status` e no `publish` | passou | `outdated-proof.test.ts`: `issue 43, critério 1` (quatro testes); casos `cruzadas`, `muitos-arquivos` |
+| 2 | recusada, branch apagada e já juntada não contam; o mesmo `origin` conta como o mesmo repositório | passou | `outdated-proof.test.ts`: `issue 43, critério 2` (dois testes); casos `fora-da-conta`, `outro-clone` |
+| 3 | com commit além do provado, a linha termina com o comando para apagar a branch | passou | `outdated-proof.test.ts`: `issue 43, critério 3`; caso `com-outros-commits` |
+| 4 | a base que andou diz quantos commits e quais arquivos mexeu; o `publish` mostra a linha antes do envio | passou | `outdated-proof.test.ts`: `issue 43, critério 4` (três testes); casos `andou`, `ao-enviar` |
+| 5 | base reescrita, ou branch de partida que sumiu, diz isso no `status`, no `publish` e na lista | passou | `outdated-proof.test.ts`: `issue 43, critério 5` (dois testes); casos `reescrita`, `branch-de-partida-sumiu` |
+| 6 | a lista sem execução tem uma linha por entrega cuja base andou | passou | `outdated-proof.test.ts`: `issue 43, critério 6`; caso `lista` |
+| 7 | a branch comparada é a deste computador, não a cópia do remoto | passou | `outdated-proof.test.ts`: `issue 43, critério 7`; caso `so-esta-aqui` |
+| 8 | entrega já juntada não mostra nenhuma destas linhas | passou | `outdated-proof.test.ts`: `issue 43, critério 8`; caso `ja-juntada` |
+
+Não há teste ainda para: `from` igual a `refs/remotes/origin/main`, caminho de repositório com espaço, entrega sem `from`, a lista de 3 e 4 arquivos fora de `status`, o `status --json` sem as linhas novas, e o git espião que conta os comandos.
+
 ## O que não deu para testar
 
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
@@ -51,6 +68,8 @@ O tempo, nas medidas da revisão: com 40 entregas, o `check` levou de 3 a 6 s, c
 - O instante exato em que o git falha por dentro: o teste do critério 1 prova que ele não acontece, porque quem apaga espera.
 - Uma espera curta na limpeza, bem menor que 1 s por sobra: o caso `ocupada` só vê que a limpeza inteira cabe em 5 s.
 - Uma execução inteira que começa com outro repositório ocupado: os testes chamam a limpeza como o condutor a chama, e não pelos passos dele.
+- Uma entrega ajustada, juntada com squash e sem a linha `Ovenbird-Run` no commit: pode não ser reconhecida, e o aviso dela segue até a branch ser apagada ou a entrega recusada.
+- O envio de verdade ao GitHub: o teste do `publish` com destino para no login do `gh`.
 
 ## O que se sabe que falta
 

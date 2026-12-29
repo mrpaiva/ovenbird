@@ -1,15 +1,16 @@
-// O aviso de quem mexe nos mesmos arquivos. Lê o git e as execuções; não grava nada nelas nem no repositório da pessoa.
+// O aviso de quem mexe nos mesmos arquivos, e de a prova de uma entrega ter ficado velha. Lê o git e as execuções; não grava nada nelas nem no repositório da pessoa.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { contains, tipOf, tryMerge } from './branch.ts';
-import { oneLine } from './errors.ts';
+import { count, shortName } from './delivery.ts';
+import { oneLine, shellWord } from './errors.ts';
 import { approvalStep } from './flow.ts';
 import type { Request } from './intake.ts';
 import { someNames } from './proof.ts';
 import { originSlug } from './publishing.ts';
-import { type Delivery, type RunState, reviewState } from './state.ts';
-import { listRuns, readFlow, readProject, type RunDir, viewRun } from './store.ts';
+import { type Delivery, type Moved, type RunState, reviewState } from './state.ts';
+import { listRuns, readFlow, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 import { readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
 import { BrokenCopy, findCommonDir, git, gitList, NO_NETWORK, onCopy, type Store, toText, treeOf } from './worktree.ts';
@@ -39,6 +40,11 @@ export function isSamePlace(a: Place, b: Place): boolean {
 export function commonFiles(planned: readonly string[], others: readonly string[]): string[] {
   const theirs = new Set(others);
   return [...new Set(planned)].filter((file) => theirs.has(file));
+}
+
+/** A entrega que ainda pode ser juntada: foi entregue e não foi recusada. Sem ela, nada a comparar. */
+export function unrefused(state: RunState): Delivery | undefined {
+  return state.status === 'delivered' && reviewState(state.review) !== 'refused' ? state.delivery : undefined;
 }
 
 /** O que já foi lido do git nesta conta. Cada leitura acontece uma vez por repositório, para a conta não custar por entrega. */
@@ -101,6 +107,25 @@ class Comparison {
     if (from !== undefined) targets.push({ place, tip: from });
     if (start !== undefined && start.tip !== from) targets.push(start);
     return targets.some((target) => this.runsIn(target.place, target.tip).has(id)) || targets.some((target) => this.#hasChange(target, delivery));
+  }
+
+  /** O commit em que a branch da entrega está agora, ou nada, se ela foi apagada. */
+  branchTip(place: Place, { branch }: Delivery): string | undefined {
+    return this.refsOf(place).get(`refs/heads/${branch}`);
+  }
+
+  /**
+   * O que andou na branch de partida desde a prova. Nada, se ela está onde a prova a viu. `'joined'`, se a entrega já
+   * está nela. `gone`, se não existe mais. Senão, quantos commits andou, ou que foi reescrita.
+   */
+  sinceProof(id: string, delivery: Delivery, place: Place): Moved | 'joined' | undefined {
+    if (delivery.from === undefined) return undefined;
+    const tip = this.refsOf(place).get(delivery.from);
+    if (tip === delivery.base) return undefined;
+    if (this.isJoined(id, delivery, place)) return 'joined';
+    if (tip === undefined) return { how: 'gone' };
+    const [left, right] = git(['rev-list', '--left-right', '--count', `${delivery.base}...${tip}`, '--'], { cwd: place.repository, env: NO_NETWORK }).trim().split(/\s+/).map(Number);
+    return left === 0 ? { how: 'ahead', commits: right } : { how: 'rewritten' };
   }
 
   /** Os objetos da conta, numa pasta temporária só dela: nada é gravado no repositório. */
@@ -250,4 +275,108 @@ function deliveredLine(ctx: Context, run: RunDir, place: Place, state: RunState)
   const common = attempt(() => commonFiles(planned, comparison.changedFiles(place, delivery)));
   if (common === undefined || common.length === 0 || joined() !== false) return undefined;
   return `aviso: a entrega ${oneLine(delivery.branch)}, da execução ${id}, já mexe em ${someNames(common, 3)} e ainda não foi juntada; este trabalho parte sem ela`;
+}
+
+/** A linha da base que andou, para o `status` de uma entrega e o `publish` dela. */
+export function baseLine(moved: Moved, from: string, common: readonly string[]): string {
+  const name = oneLine(shortName(from));
+  if (moved.how === 'gone') return `atenção: a ${name}, de onde esta entrega partiu, não existe mais; não dá para saber se esta prova ainda vale`;
+  if (moved.how === 'rewritten') return `atenção: a ${name} foi reescrita depois desta prova`;
+  const andou = `atenção: a ${name} andou ${count(moved.commits ?? 0, 'commit', 'commits')} depois desta prova, `;
+  return common.length === 0 ? `${andou}em outros arquivos` : `${andou}e mexeu em ${someNames(common, 3)}, que esta entrega também muda`;
+}
+
+/** A linha da base que andou, para a lista de execuções: uma por entrega. */
+export function baseWarning(id: string, moved: Moved, from: string): string {
+  const name = oneLine(shortName(from));
+  if (moved.how === 'gone') return `aviso: ${id}: a ${name}, de onde esta entrega partiu, não existe mais`;
+  if (moved.how === 'rewritten') return `aviso: ${id}: a ${name} foi reescrita depois da prova desta entrega`;
+  return `aviso: ${id}: a ${name} andou depois da prova desta entrega`;
+}
+
+/** Os avisos de uma entrega: a base que andou, e as outras entregas não juntadas que mexem nos mesmos arquivos. */
+export function deliveryWarnings(id: string, repository: string, state: RunState): string[] {
+  const delivery = unrefused(state);
+  if (delivery === undefined) return [];
+  const comparison = new Comparison();
+  try {
+    return onCopy((): string[] => {
+      const here = comparison.placeOf(repository);
+      if (comparison.branchTip(here, delivery) === undefined) return [];
+      const moved = comparison.sinceProof(id, delivery, here);
+      if (moved === 'joined') return [];
+      const files = [...comparison.changedFiles(here, delivery)].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      const tip = delivery.from === undefined ? undefined : comparison.refsOf(here).get(delivery.from);
+      const start = tip === undefined ? undefined : { place: here, tip };
+      const lines: string[] = [];
+      if (moved !== undefined && delivery.from !== undefined) {
+        const common = moved.how === 'ahead' && tip !== undefined ? commonFiles(files, comparison.changedFiles(here, { ...delivery, commit: tip })) : [];
+        lines.push(baseLine(moved, delivery.from, common));
+      }
+      for (const run of (attempt(listRuns) ?? []).filter((run) => run.id !== id).sort(byId)) {
+        const line = crossingLine(comparison, here, start, files, run);
+        if (line !== undefined) lines.push(line);
+      }
+      return lines;
+    });
+  } catch (error) {
+    if (!(error instanceof BrokenCopy)) throw error;
+    return [`atenção: não deu para conferir se esta prova ainda vale: ${oneLine(error.message)}`];
+  } finally {
+    comparison.close();
+  }
+}
+
+/** A linha de uma outra entrega não juntada que mexe nos mesmos arquivos desta. Nada, se não há o que dizer. */
+function crossingLine(comparison: Comparison, here: Place, start: Target | undefined, files: readonly string[], run: RunDir): string | undefined {
+  const { id } = run;
+  const repository = repositoryOf(run);
+  if (repository === undefined || !folderExists(repository)) return undefined;
+  try {
+    return onCopy((): string | undefined => {
+      const place = comparison.placeOf(repository);
+      if (!isSamePlace(place, here)) return undefined;
+      const state = viewRun(run).state;
+      const delivery = state === undefined ? undefined : unrefused(state);
+      if (delivery === undefined) return undefined;
+      const tip = comparison.branchTip(place, delivery);
+      if (tip === undefined) return undefined;
+      const common = commonFiles(files, comparison.changedFiles(place, delivery));
+      if (common.length === 0) return undefined;
+      if (comparison.isJoined(id, delivery, place, start)) return undefined;
+      // A branch tem commit que a prova não alcança: só então o aviso pede para apagá-la depois de juntar.
+      const extra = tip !== delivery.commit && !contains(place.repository, delivery.commit, tip);
+      const drop = extra ? `; se ela já foi juntada, apague a branch: git -C ${shellWord(place.repository)} branch -D ${shellWord(delivery.branch)}` : '';
+      return `atenção: a entrega ${oneLine(delivery.branch)}, da execução ${id}, também muda ${someNames(common, 3)}; depois de juntar uma, a prova da outra não vale mais${drop}`;
+    });
+  } catch (error) {
+    if (!(error instanceof BrokenCopy)) throw error;
+    const state = viewRun(run).state;
+    if (state === undefined || unrefused(state) === undefined) return undefined;
+    return `atenção: não deu para comparar com a entrega da execução ${id}: ${oneLine(error.message)}`;
+  }
+}
+
+/** A linha de base que andou de cada entrega não juntada, para a lista de execuções. Uma só conta para todas. */
+export function outdatedWarnings(views: readonly RunView[]): string[] {
+  const comparison = new Comparison();
+  try {
+    const lines: string[] = [];
+    for (const { run, state } of views) {
+      const delivery = state === undefined ? undefined : unrefused(state);
+      if (delivery === undefined || delivery.from === undefined) continue;
+      const repository = repositoryOf(run);
+      if (repository === undefined || !folderExists(repository)) continue;
+      const moved = attempt(() => {
+        const place = comparison.placeOf(repository);
+        if (comparison.branchTip(place, delivery) === undefined) return undefined;
+        return comparison.sinceProof(run.id, delivery, place);
+      });
+      if (moved === undefined || moved === 'joined') continue;
+      lines.push(baseWarning(run.id, moved, delivery.from));
+    }
+    return lines;
+  } finally {
+    comparison.close();
+  }
 }
