@@ -6,7 +6,7 @@ import { passedItems } from './conferir.ts';
 import { git, type Place } from './entrega.ts';
 import type { Round } from './lista.ts';
 import { judgeRound, placeResult, renderResult } from './nota.ts';
-import { type Answer, ceilingText, fits, type Line, MAX_CEILING, money, pendingOf, pilotProblem, RESERVE, type Slot, slotsOf, spentOf } from './registro.ts';
+import { type Answer, ceilingText, fits, type Line, MAX_CEILING, money, pendingOf, pilotProblem, RESERVE, reviewedOf, type Slot, slotsOf, spentOf, triesOf } from './registro.ts';
 import { Attempt, type Claude, closeHome, exampleFile, LIMIT } from './tentativa.ts';
 
 export type Given = {
@@ -41,12 +41,17 @@ export function reviewerOf(chosen: 'full' | 'short'): { model: string; effort: s
   return chosen === 'short' ? short.reviewer : roles.reviewer;
 }
 
-/** Escreve o resultado no documento quando não há mais o que fazer: a rodada acabou, ou o que falta não cabe no teto. */
+/**
+ * Escreve o resultado no documento quando não há mais o que fazer: a rodada acabou, ou o que falta não cabe no teto.
+ * Um resultado desta mesma lista que já está lá é refeito; o de outra só sai quando há alguma revisão para pôr no lugar.
+ */
 export function publishResult({ round, digest, records }: Pick<Given, 'round' | 'digest' | 'records'>, document: string, ceiling = MAX_CEILING): boolean {
   const lines = readLines(records);
-  if (pendingOf(round, lines, digest).length > 0 && fits(spentOf(lines), ceiling)) return false;
+  const text = fs.readFileSync(document, 'utf8');
+  if (!slotsOf(round).some((slot) => reviewedOf(triesOf(lines, slot, digest)) !== undefined)) return false;
+  if (!text.includes(`\`${digest}\``) && pendingOf(round, lines, digest).length > 0 && fits(spentOf(lines), ceiling)) return false;
   const result = renderResult(round, lines, digest, { full: reviewerOf('full'), short: reviewerOf('short') });
-  fs.writeFileSync(document, placeResult(fs.readFileSync(document, 'utf8'), result));
+  fs.writeFileSync(document, placeResult(text, result));
   return true;
 }
 

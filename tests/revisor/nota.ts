@@ -29,17 +29,19 @@ export function judgeRound(round: Round, lines: Line[], digest: string): Judged[
     const end = reviewedOf(tries)?.end;
     if (end?.outcome.kind !== 'reviewed') return { slot, tries, caught: false, toRead: [] };
     const confirmed = end.outcome.findings.map((seen, i) => ({ seen, finding: i + 1 })).filter(({ seen }) => seen.confirmed);
-    const toRead = confirmed.filter(({ seen }) => seen.right !== TIMES).map(({ seen, finding }): ToRead => {
+    // Numa mudança certa não há defeito plantado: qualquer achado confirmado precisa de uma pessoa.
+    const isPlanted = slot.item.edits !== undefined;
+    const toRead = confirmed.filter(({ seen }) => !isPlanted || seen.right !== TIMES).map(({ seen, finding }): ToRead => {
       const answer = lines.findLast((line) => line.type === 'read' && line.n === end.n && line.finding === finding);
       return { n: end.n, finding, item: slot.item.id, seen, ...(answer?.type === 'read' ? { answer: answer.answer } : {}) };
     });
-    const isPlanted = slot.item.edits !== undefined;
     const caught = isPlanted && (confirmed.some(({ seen }) => seen.right === TIMES) || toRead.some(({ answer }) => answer === 'pegou'));
     return { slot, tries, end, caught, toRead };
   });
 }
 
-export type Total = { grade: Grade; provisional: boolean; caught: number; missing: number; falseAlarms: number; planted: number };
+/** `missing` são os defeitos sem veredito, que a régua conta; `unreviewed`, todas as revisões que faltaram. */
+export type Total = { grade: Grade; provisional: boolean; caught: number; missing: number; unreviewed: number; falseAlarms: number; planted: number };
 
 export function totalOf(judged: Judged[], path: PathChoice): Total {
   const own = judged.filter(({ slot }) => slot.item.path === path);
@@ -48,7 +50,7 @@ export function totalOf(judged: Judged[], path: PathChoice): Total {
   const missing = planted.filter(({ end }) => end === undefined).length;
   const falseAlarms = own.flatMap(({ toRead }) => toRead).filter(({ answer }) => answer === 'falso').length;
   const provisional = own.some(({ toRead }) => toRead.some(({ answer }) => answer === undefined));
-  return { grade: gradeOf(path, { caught, missing, falseAlarms }), provisional, caught, missing, falseAlarms, planted: planted.length };
+  return { grade: gradeOf(path, { caught, missing, falseAlarms }), provisional, caught, missing, unreviewed: own.filter(({ end }) => end === undefined).length, falseAlarms, planted: planted.length };
 }
 
 export type Reviewer = { model: string; effort: string };
@@ -66,9 +68,9 @@ export function renderResult(round: Round, lines: Line[], digest: string, review
   const at = starts.map((start) => start.at).sort();
 
   const grades = PATHS.map((path) => {
-    const { grade, provisional, caught, planted: total, falseAlarms, missing } = totalOf(judged, path);
+    const { grade, provisional, caught, planted: total, falseAlarms, unreviewed } = totalOf(judged, path);
     const { model, effort } = reviewers[path];
-    return `| ${NAMES[path]} | **${grade}**${provisional ? ' (provisória)' : ''} | ${caught} de ${total} | ${falseAlarms} | ${missing} | ${cell(model)}, ${effort} |`;
+    return `| ${NAMES[path]} | **${grade}**${provisional ? ' (provisória)' : ''} | ${caught} de ${total} | ${falseAlarms} | ${unreviewed} | ${cell(model)}, ${effort} |`;
   });
   const kinds = [...new Set(round.defects.map(({ kind }) => kind))].map((kind) => {
     const count = (path: PathChoice): string => {

@@ -59,7 +59,7 @@ async function read([name, answer, ...rest]: string[]): Promise<boolean> {
   if (name === undefined || rest.length > 0 || !(answer === 'pegou' || answer === 'falso' || answer === 'antigo')) throw new BadUsage('faltam o achado e a resposta');
   const measure = theMeasure();
   readFinding(measure, name, answer);
-  publishResult(measure, DOCUMENT);
+  console.log(publishResult(measure, DOCUMENT) ? 'resposta guardada, e o resultado foi refeito' : 'resposta guardada; o resultado sai quando a rodada terminar');
   return true;
 }
 

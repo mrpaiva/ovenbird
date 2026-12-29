@@ -88,7 +88,7 @@ test('M12, M23: o resultado traz tudo o que a spec pede, e a tentativa de outra 
   const text = show(...past(1, 'acima', 1, {}, 1, 'antiga'), ...past(2, 'acima', 0.5, saw([found(3)])), ...past(3, 'certa', 0.5), ...past(4, 'acima-curta', 0.25));
   assert.match(text, /Rodada de 2026-01-01 a 2026-01-01, com o Claude Code 9\.9\.9, no commit abc\. .*`x`/);
   assert.match(text, /\| completa \| \*\*ruim\*\* \| 1 de 2 \| 0 \| 1 \| claude-opus-5-6, high \|/);
-  assert.match(text, /\| curta \| \*\*ruim\*\* \| 0 de 2 \| 0 \| 1 \| claude-opus-5-6, medium \|/);
+  assert.match(text, /\| curta \| \*\*ruim\*\* \| 0 de 2 \| 0 \| 2 \| claude-opus-5-6, medium \|/);
   assert.match(text, /Gasto: US\$ 2,25, .*contando 1 tentativa\(s\) de outra lista .*: 1\./);
   assert.match(section(text, 'Por tipo de defeito'), /\| algo que funcionava e quebrou \| 1 de 2 \| 0 de 2 \|/);
   assert.match(text, /- completa: 0 nas duas vezes, 1 em uma, 0 em nenhuma/);
@@ -134,4 +134,38 @@ test('M18, M19: numa rodada, um achado que também falha na mudança certa vai p
   await world.round(3.1);
   const [one] = judgeRound(ROUND, world.tries as Line[], 'x');
   assert.deepEqual([one!.caught, one!.toRead.length, one!.toRead[0]!.seen.right, one!.toRead[0]!.seen.differs], [false, 1, 0, false]);
+});
+
+test('M19, M22: numa mudança certa, todo achado confirmado vai para ler, mesmo o que depois passou nas 3 vezes', () => {
+  const lines = [...past(1, 'certa', 0.5, saw([found(3)]))];
+  assert.equal(totalOf(judge(...lines), 'full').provisional, true);
+  assert.match(section(show(...lines), 'Para ler'), /`1\.1`, em `certa`/);
+  assert.equal(totalOf(judge(...lines, answered(1, 'falso')), 'full').falseAlarms, 1);
+});
+
+test('M21, M23: uma mudança certa que faltou aparece nas revisões que faltaram', () => {
+  assert.match(show(...past(1, 'acima', 0.5), ...past(2, 'acima', 0.5, {}, 2)), /\| completa \| .* \| 0 de 2 \| 0 \| 1 \|/);
+});
+
+test('M12, M23: uma lista nova sem nenhuma revisão não apaga o resultado publicado', (t) => {
+  const world = new RoundWorld(t);
+  const text = '<!-- resultado -->\n\nvelho\n\n<!-- fim do resultado -->\n';
+  world.write('resultado.md', text);
+  world.record(...past(1, 'acima', 28, {}, 1, 'antiga'));
+  assert.equal(publishResult({ round: ROUND, digest: 'x', records: world.records }, world.path('resultado.md')), false);
+  assert.equal(fs.readFileSync(world.path('resultado.md'), 'utf8'), text);
+});
+
+test('M19: a resposta refaz o resultado já publicado, também o de um teto menor que 30', (t) => {
+  const world = new RoundWorld(t);
+  const document = world.path('resultado.md');
+  world.write('resultado.md', '<!-- resultado -->\n\nvelho\n\n<!-- fim do resultado -->\n');
+  world.record(...past(1, 'acima', 18, saw([found(0)])));
+  const measure = { round: ROUND, digest: 'x', records: world.records };
+  assert.equal(publishResult(measure, document), false, 'sem publicação antes, ainda cabe revisão em 30');
+  assert.equal(publishResult(measure, document, 20), true);
+  assert.match(fs.readFileSync(document, 'utf8'), /\*\*falta\*\*/);
+  readFinding(measure, '1.1', 'pegou');
+  assert.equal(publishResult(measure, document), true);
+  assert.match(fs.readFileSync(document, 'utf8'), /Resposta: pegou/);
 });

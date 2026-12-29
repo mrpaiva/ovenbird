@@ -1,0 +1,62 @@
+verified_sha: 44408e55295ead1e4158143cec22493a5708f1e9
+
+# Revisão da fatia Medir o revisor
+
+Feita em 2026-12-29 por um agente que não escreveu o código. Ele comparou o pedido, a resposta "Aprovar como recomendado", os 25 critérios e cada linha de `Must never` com o que foi construído. Nenhum modelo foi chamado.
+
+**Veredito: aprovada com correções.** A trava do gasto se sustenta na leitura e nos testes: sem a resposta da Q3 a rodada não começa, o teto soma o registro inteiro, só o revisor é de verdade, e nenhuma regra ou defeito leva ao planejador. Quatro defeitos foram confirmados, todos no resultado, e não no gasto. O 1 e o 2 precisam de conserto antes da rodada paga, porque a página diria algo errado sobre o revisor.
+
+## Findings
+
+### 1. Um alarme falso numa mudança certa some do resultado (alta)
+
+- Pedido, item 2: "quantos achados falsos ele fez nas mudanças sem defeito plantado". Critérios 19 e 22.
+- Onde: `judgeRound`, em `tests/revisor/nota.ts`.
+- Causa: só vai para `Para ler` o achado confirmado com `right` diferente de 3. Numa mudança certa, um achado que o condutor confirmou e que depois responde o esperado nas 3 vezes não é pego, não é alarme e não é listado. É o caso de um programa instável, e a spec já diz que a `2kyc8q` depende do relógio.
+- Prova: rodada com o Claude de mentira sobre a mudança certa. O programa do achado responde `0` até um instante, e `1` depois dele; o esperado é `1`. A tela disse `certa, vez 1: 1 achado(s) confirmado(s)`, e o registro ficou com `confirmed: true, right: 3`. A conta deu `falseAlarms: 0, provisional: false`, e o achado não aparece em lugar nenhum do resultado.
+- Esperado: numa mudança certa, todo achado confirmado vai para `Para ler`. Ele teria segurado a entrega.
+
+### 2. Depois de uma mudança no código, `rodar` troca o resultado publicado por um vazio (média)
+
+- Critérios 12, 16 e 23.
+- Onde: `publishResult`, em `tests/revisor/rodada.ts`, chamada por `round`, em `run.ts`, mesmo quando a rodada nem começou.
+- Causa: ela publica quando o que falta não cabe no teto. Com outro resumo do código falta tudo, e o gasto antigo continua contando.
+- Prova: registro com US$ 27,60 e o resultado publicado (`completa: 1 de 2`). Com outro resumo e teto de 30, `runRound` disse `falta conferir com esta lista e este código`, sem gastar. `publishResult`, que `round` chama em seguida, devolveu `true`, e o documento passou a dizer `Rodada de - a -, com o Claude Code nenhum, no commit nenhum` e `completa: 0 de 2`.
+- Alcance: toda rodada que para no teto de 30 fica acima de US$ 27,50. Basta mudar algo em `src/` e chamar `rodar` de novo. O registro não se perde, mas a página pública sim.
+- Esperado: sem nenhuma tentativa deste código, ou com a conferência faltando, não mexer no documento.
+
+### 3. A nota sai `boa`, com "0 revisões que faltaram", sem quase nenhuma mudança certa revisada (média)
+
+- Critérios 21 e 22.
+- Onde: `totalOf`, em `tests/revisor/nota.ts`: `missing` só conta as revisões com defeito plantado.
+- Prova: lista de verdade, com os 14 defeitos pegos nas duas vezes, e 5 das 6 mudanças certas paradas duas vezes por `time_limit`. As linhas saem `completa | boa | 16 de 16 | 0 | 0` e `curta | boa | 12 de 12 | 0 | 0`. Só a seção `Paradas` cita as que faltaram. Na curta, nenhuma mudança certa foi revisada, e a tabela afirma 0 alarmes falsos.
+- Esperado: a coluna contar também as mudanças certas que faltaram. O que isso faz com a nota a spec não diz: é uma pergunta para o dono do projeto.
+
+### 4. `ler` guarda a resposta e não atualiza o resultado se a rodada parou num teto menor que 30 (baixa)
+
+- Critério 19: a nota deixa de ser provisória quando não há item sem resposta.
+- Onde: `read`, em `tests/revisor/run.ts`: publica com o teto máximo, e não com o da rodada, e ignora o `false` que volta.
+- Prova: gasto de US$ 18 e resultado publicado com teto de 20, com `1.1` sem resposta. Depois de `readFinding('1.1', 'pegou')`, `publishResult` devolveu `false`. O documento continuou com `0 de 2`, `(provisória)` e `Resposta: **falta**`. Pelo código, o comando sai com 0 e não diz nada.
+- Contorno: chamar de novo `rodar` com o mesmo teto.
+
+## Notes
+
+Nenhuma destas foi provada, salvo onde está dito.
+
+- Os itens da lista de verdade não foram conferidos nesta revisão, porque cada um roda a suíte inteira. Também não achei nenhum registro de conferência nesta máquina. A spec pede que o dono do projeto veja a lista conferida antes do outro sim.
+- Uma mudança em `src/` ou `roles/` depois da rodada faz `ler` recusar toda resposta pendente (visto: `1.1 não está em para ler; o que está: nada`). Vem da regra do critério 12, mas a nota provisória não fecha mais: convém responder antes de qualquer merge.
+- Num defeito plantado, um achado instável e sem relação com ele conta como pego se responder o esperado nas 3 vezes. É a letra do critério 18.
+- Uma queda de rede ou um login vencido depois do piloto conta US$ 2,50 por tentativa sem gasto conhecido, duas por item, e pode levar ao teto sem ter gasto. Segue o critério 13.
+- Se rodar os achados na mudança certa falhar depois de o revisor responder, o fim não é gravado: conta US$ 2,50, e a revisão já paga é refeita.
+- Os programas dos achados são apagados com a pasta da tentativa. Quem responde a `Para ler` só tem o texto, o lugar, o esperado e o que veio.
+- `ler` escreve no registro sem pegar a trava da rodada.
+- `ler` com a rodada pela metade guarda a resposta e não diz nada na tela.
+- O caminho de pasta pessoal num programa de `defeitos/` só é recusado por um teste do `npm test`, e não pela conferência (critério 6).
+- As suítes já rodadas ficam guardadas pela árvore do git: uma falha da máquina que se repita na segunda vez fica valendo até alguém apagar `suites.json`.
+- O piloto exige o nome exato do modelo, e o Ovenbird aceita também um nome com data. Os 13 registros de revisão trazem o nome exato, então hoje não atrapalha.
+
+## O que rodou
+
+- `npm run typecheck`, e os arquivos `m1-check` (13 testes), `m2-round` (15), `m3-grade` (13) e `deadlines` (4): todos passam.
+- As sondas dos quatro achados, fora do repositório.
+- Não rodaram: a suíte inteira, `npm run sabotage`, `npm run revisor` sobre a lista de verdade e qualquer chamada de modelo.

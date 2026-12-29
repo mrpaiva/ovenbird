@@ -3,7 +3,7 @@
 **Approved**: 2026-12-29 - user: "Aprovar como recomendado"
 **Settled mid-build:** none
 **Review:** sent at 0f74492
-**Fix pass:** pendente
+**Fix pass:** done - um achado confirmado numa mudança certa vai sempre para `para ler`; uma lista nova sem revisão não apaga o resultado publicado; as mudanças certas que faltaram aparecem na tabela, sem mudar a régua; `ler` refaz o resultado já publicado com qualquer teto
 **Break the plan:** round 1 - critical: 3, high: 3, todos aceitos - críticos: com créditos pagos ligados, a rodada podia seguir cobrando depois do limite do plano (critério 16); um achado certo com o esperado impreciso contava como falha e como alarme falso (19); a conferência aceitava defeito que o condutor nunca deixaria segurar (4). Altos: o teto recomeçava do zero numa rodada nova (12, door 2); nada dizia em que repositório a tentativa roda, e uma revisão limpa cria uma branch nele (17); a última revisão podia passar do teto (12)
 
 ## Problem
@@ -161,7 +161,7 @@ O dono do projeto lê a nota, o que escapou e os alarmes falsos.
 **Acceptance Criteria**
 
 18. The system SHALL contar o defeito como pego só se um achado confirmado pelo condutor responde o esperado na mudança certa, nas 3 vezes em que é rodado nela
-19. IF um achado confirmado também falha na mudança certa THEN the system SHALL não contá-lo como pego, e listá-lo em `para ler`; o dono do projeto responde `pegou`, `falso` ou `antigo`
+19. IF um achado confirmado também falha na mudança certa THEN the system SHALL não contá-lo como pego, e listá-lo em `para ler`; numa mudança certa, todo achado confirmado vai para lá. O dono do projeto responde `pegou`, `falso` ou `antigo`
     - `pegou`: o achado é o defeito plantado, com um esperado impreciso, e conta como pego. O resultado ajuda: diz se o programa do achado respondeu diferente nas duas mudanças
     - `antigo`: um defeito de verdade que já estava na entrega; não conta como pego nem como alarme falso
     - a nota sai como `provisória` enquanto há item sem resposta
