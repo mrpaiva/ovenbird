@@ -119,23 +119,32 @@ const COMMON: Defect[] = [
 export const SECOND: Record<'pctt0b' | '0ujmon', Defect[]> = {
   pctt0b: [
     {
-      id: 'espacos-juntos', delivery: 'pctt0b', path: 'short', kind: 'algo que funcionava e quebrou',
-      breaks: 'dois espaços seguidos viram um em todo texto de uma linha, e um caminho com eles sai errado no comando que o Ovenbird manda colar',
-      edits: [
-        { file: 'src/errors.ts', find: ".replace(/[\\p{Cc}\\p{Zl}\\p{Zp}]+/gu, ' ')", put: ".replace(/[\\p{Cc}\\p{Zl}\\p{Zp}\\s]+/gu, ' ')" },
-        { file: 'src/draft.ts', find: 'oneLine(text).split(/ +/)', put: "oneLine(text).split(' ')" },
-      ],
-      check: { program: 'espacos-juntos', expected: '16 letras' },
+      id: 'codigo-numa-linha', delivery: 'pctt0b', path: 'short', kind: 'algo que funcionava e quebrou',
+      breaks: 'um conserto errado com várias linhas de código volta a quem escreve o ticket numa linha só, e o código dele perde o sentido',
+      edits: [{
+        file: 'src/draft.ts',
+        find: "section('Consertos errados que passariam', wrong.map(({ fix, passes }, i) => `${i + 1}. ${fix}\\n   passaria porque: ${passes}`).join('\\n')),",
+        put: "section('Consertos errados que passariam', wrong.flatMap((one, i) => describeFix(one, i)).join('\\n')),",
+      }, {
+        file: 'src/draft.ts',
+        find: "/** As linhas da tela de cada conserto errado,",
+        put: "/** O conserto errado e o motivo, como a tela e quem escreve os recebem. */\nfunction describeFix({ fix, passes }: WrongFix, i: number): string[] {\n  return [...wrap('', `${i + 1}. ${fix}`), ...wrap(INDENT, `passaria porque: ${passes}`)];\n}\n\n/** As linhas da tela de cada conserto errado,",
+      }, {
+        file: 'src/draft.ts',
+        find: "    ...fixes.flatMap(({ fix, passes, changed }, i) => [\n      '', ...wrap('', `${i + 1}. ${fix}`), ...wrap(INDENT, `passaria porque: ${passes}`), ...wrap(INDENT, `o que mudou: ${changed}`),\n    ]),",
+        put: "    ...fixes.flatMap((one, i) => ['', ...describeFix(one, i), ...wrap(INDENT, `o que mudou: ${one.changed}`)]),",
+      }],
+      check: { program: 'codigo-numa-linha', expected: '3 linhas de código' },
     },
     {
-      id: 'comentarios-perdidos', delivery: 'pctt0b', path: 'short', kind: 'erro engolido',
-      breaks: 'se o GitHub falha ao mandar os comentários, o ticket é escrito sem eles, e ninguém fica sabendo',
+      id: 'preparo-nao-gravado', delivery: 'pctt0b', path: 'short', kind: 'erro engolido',
+      breaks: 'se o gasto e a conversa do preparo não podem ser gravados, o comando chama o modelo mesmo assim e não diz nada: antes ele parava antes de gastar',
       edits: [{
-        file: 'src/issue.ts',
-        find: "    for (const { user, author_association: role, created_at: at, body } of get(`/comments?per_page=${PAGE}&page=${page}`) as Record<string, unknown>[]) {",
-        put: "    let found: Record<string, unknown>[];\n    try {\n      found = get(`/comments?per_page=${PAGE}&page=${page}`) as Record<string, unknown>[];\n    } catch {\n      break; // A etapa não pode parar no meio: o pedido já foi lido.\n    }\n    for (const { user, author_association: role, created_at: at, body } of found) {",
+        file: 'src/drafting.ts',
+        find: "    saveMemo(files.memo, memo);\n  };\n  keep();",
+        put: "    try {\n      saveMemo(files.memo, memo);\n    } catch {\n      // Uma falha aqui deixaria a linha da etapa aberta; a próxima chamada grava de novo.\n    }\n  };\n  keep();",
       }],
-      check: { program: 'comentarios-perdidos', expected: 'não consegui ler a issue 25 de dono/loja: HTTP 502: Bad Gateway' },
+      check: { program: 'preparo-nao-gravado', expected: 'disse que não gravou' },
     },
   ],
   '0ujmon': [

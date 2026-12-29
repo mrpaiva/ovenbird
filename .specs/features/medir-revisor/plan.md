@@ -225,6 +225,8 @@ Antes da conferência inteira, 3 candidatos caíram, dois porque um teste já os
 - `asterisco-solto`: um teste do `setup` via o `=` sem aspas. O `=` saiu, e o `*`, que é o defeito, ficou
 - `spec-de-pacote`: o programa de conferência usava um caminho com a palavra `frete`, que conta como dinheiro. O caminho mudou, e o defeito é o mesmo
 
+Na `pctt0b`, a conferência inteira recusou os dois defeitos, `espacos-juntos` e `comentarios-perdidos`. Eles mexiam em arquivos que a entrega não toca, e ela já usa os 3 que cabem no caminho curto: com mais um, a revisão seria a completa. Entraram outros dois, dos mesmos tipos, só nos arquivos que a entrega já muda: `codigo-numa-linha` e `preparo-nao-gravado`. Eles ainda não passaram pela conferência inteira.
+
 **O que a nota vale.** Um revisor que acerta cada defeito ao acaso, metade das vezes:
 
 - chega a 12 de 16 em 3,8% das rodadas, e a 10 de 12 em 1,9%. Com 9 de 12 seriam 7,3%, e por isso a curta pede 10
