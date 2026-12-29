@@ -1,6 +1,6 @@
 # Marca do Ovenbird
 
-O logo, as cores e as letras, conforme a identidade visual 1.0, entregue pelo dono do projeto em 2026-12-29. Nada aqui está aplicado numa tela: a interface ainda não existe.
+O logo, as cores e as letras, conforme a identidade visual 1.0, entregue pelo dono do projeto em 2026-12-29. Nada aqui está aplicado numa tela: a interface ainda não existe. A prancha traz também o nome escrito, o ícone de aplicativo e um conjunto de ícones, mas eles não vieram como arquivos.
 
 ## Logo
 
@@ -36,6 +36,7 @@ A prancha da identidade diz "WCAG AAA compliant", mas isso não vale para todos 
 | Cyber Magenta | 5,5 | 4,1 | 3,2 |
 
 - No modo claro, os dois cianos e o magenta não servem para texto comum.
+- No modo escuro, só o magenta sobre Deep Indigo (4,1) fica abaixo do AA.
 - Num botão magenta, o texto em Obsidian Navy (5,5) passa no AA; em Arctic White (3,2), não.
 
 ## Letras
