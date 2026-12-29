@@ -10,8 +10,6 @@ import { World, until } from './world.ts';
 const SRC = path.join(import.meta.dirname, '..', 'src');
 const REAL_GIT = findOnPath('git')!;
 const UNFINISHED = 'não terminou';
-/** O prazo da limpeza do início, do ticket: até 5 s. */
-const CLEANING = 5000;
 
 /**
  * O processo de uma ação: `criar`, `limpar`, `encerrar` ou `preparar`. Diz `ok`, ou a mensagem do erro. Com `mark`, acrescenta
@@ -49,7 +47,7 @@ if (job.mark !== undefined) fs.appendFileSync(job.order, job.mark + '\n');
 process.stdout.write(said);
 `;
 
-/** O git que espera: no \`worktree add\` avisa com \`criando\`, espera \`pode\` e só então cria, e diz \`criou\` depois. */
+/** O git que espera: no `worktree add` avisa com `criando`, espera `pode` e só então cria, e diz `criou` depois. */
 const SLOW_GIT = `#!/bin/sh
 if [ "$3" = worktree ] && [ "$4" = add ]; then
   : > "$HOME/criando"
@@ -68,8 +66,9 @@ type Scene = (where: Where) => Body[];
 type Job = { action: 'criar' | 'limpar' | 'encerrar' | 'preparar'; dir?: string; base?: string; project?: Body; version?: number; mark?: string };
 
 /** Um mundo com o processo de cada ação, e os repositórios `B` e `C`. */
-function mundo(t: TestContext): World {
+function mundo(t: TestContext, timed = false): World {
   const world = new World(t);
+  if (timed) world.uncached();
   fs.writeFileSync(world.path('worker.mjs'), WORKER);
   return world;
 }
@@ -141,6 +140,15 @@ function forget({ repo }: Where): void {
   const names = fs.readdirSync(records);
   if (names.length !== 1) throw new Error(`esperava um registro, e há ${names.length}`);
   fs.rmSync(path.join(records, names[0]!), { recursive: true });
+}
+
+/** Tira a permissão de escrita do registro de uma cópia, para ele não poder ser apagado. Devolve o que a põe de volta. */
+function lockRecord({ repo }: Where, copy: string): () => void {
+  const records = path.join(repo, '.git', 'worktrees');
+  const record = fs.readdirSync(records).map((name) => path.join(records, name)).find((dir) => fs.readFileSync(path.join(dir, 'gitdir'), 'utf8').trimEnd() === path.join(copy, '.git'));
+  if (record === undefined) throw new Error(`não achei o registro de ${copy}`);
+  fs.chmodSync(record, 0o555);
+  return () => fs.chmodSync(record, 0o755);
 }
 
 /** O `changes` do último evento, ou o tipo dele, se não traz um. */
@@ -254,15 +262,19 @@ async function occupy(world: World, id: string, where: Where): Promise<{ said: P
 }
 
 test('issue 50, critério 1: com a trava de B ocupada, a limpeza deixa as sobras de B, limpa as de C e não espera', async (t) => {
-  const world = mundo(t);
+  const world = mundo(t, true);
   const [b, c] = [repository(world, 'B'), repository(world, 'C')];
   const ids = [...'abcdefgh'].map((letter) => letter.repeat(6));
   for (const id of ids) await make(world, id, b, ended('none'), { half: id === 'hhhhhh' });
   await make(world, 'mmmmmm', c, ended('none'));
   const creating = await occupy(world, 'ocupou', b);
-  const said = await start(world, { action: 'limpar' }, { limit: CLEANING });
+  let said = '';
+  const ms = await world.elapsed(async () => {
+    said = await start(world, { action: 'limpar' }, { limit: 5000 });
+  });
   const seen = [said, folders(world, ...ids), registered(b), folders(world, 'mmmmmm'), registered(c)];
   assert.equal(seen.join(' '), 'ok 8 8 0 0');
+  assert.ok(ms < 5000, `a limpeza levou ${ms} ms, e o prazo é 5000 ms`);
   assert.deepEqual(order(world), [], 'a criação ainda estava presa na trava, e não podia ter acabado');
   for (const id of ids) {
     const kept = fs.existsSync(world.runPath(id, 'worktree-1', 'a.txt')) || fs.existsSync(world.runPath(id, 'worktree-1.apagando', 'a.txt'));
@@ -278,7 +290,7 @@ test('issue 50, critério 2: com a trava liberada, a limpeza do início apaga as
   await make(world, 'aaaaaa', b, ended('none'));
   await make(world, 'bbbbbb', b, ended('none'), { half: true });
   const creating = await occupy(world, 'ocupou', b);
-  await start(world, { action: 'limpar' }, { limit: CLEANING });
+  await start(world, { action: 'limpar' }, { limit: 5000 });
   release(world);
   const made = await creating.said;
   const said = await start(world, { action: 'limpar' });
@@ -349,6 +361,36 @@ test('issue 50, critério 3: encerrar uma execução com versão antiga, com a t
   await start(world, { action: 'limpar' });
   const seen = [said, lastChanges(world, 'aaaaaa'), adds(world, 'aaaaaa', 'changes-1.patch', 'feito'), folders(world, 'aaaaaa'), registered(b)];
   assert.equal(seen.join(' '), 'ok none true 0 0');
+});
+
+test('issue 50, critério 3: encerrar com o registro da cópia sem permissão de escrita também grava none', async (t) => {
+  const world = mundo(t);
+  const b = repository(world, 'B');
+  await make(world, 'aaaaaa', b, approved, { half: true });
+  const allow = lockRecord(b, world.runPath('aaaaaa', 'worktree-1'));
+  const said = await start(world, { action: 'encerrar', dir: world.runPath('aaaaaa') });
+  const before = folders(world, 'aaaaaa');
+  allow();
+  await start(world, { action: 'limpar' });
+  const seen = [said, lastChanges(world, 'aaaaaa'), before, folders(world, 'aaaaaa'), registered(b)];
+  assert.equal(seen.join(' '), 'ok none 1 0 0');
+});
+
+test('issue 50, critério 3: ao encerrar, a cópia que não pode ser apagada não segura as outras', async (t) => {
+  const world = mundo(t);
+  const b = repository(world, 'B');
+  const run = world.runPath('aaaaaa');
+  draft(run, b);
+  for (const version of [1, 2]) {
+    assert.equal(await start(world, { action: 'criar', dir: run, base: b.base, project: b.project, version }), 'ok');
+  }
+  for (const version of [1, 2]) fs.renameSync(path.join(run, `worktree-${version}`), path.join(run, `worktree-${version}.apagando`));
+  writeEvents(run, approved(b));
+  const allow = lockRecord(b, path.join(run, 'worktree-1'));
+  const said = await start(world, { action: 'encerrar', dir: run });
+  const left = fs.readdirSync(run).filter((name) => name.startsWith('worktree-'));
+  allow();
+  assert.deepEqual([said, lastChanges(world, 'aaaaaa'), left], ['ok', 'none', ['worktree-1.apagando']]);
 });
 
 test('issue 50, critério 3: ao preparar um passo, não conseguir apagar uma cópia já salva continua parando a execução', async (t) => {
