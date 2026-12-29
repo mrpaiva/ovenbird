@@ -110,14 +110,18 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     const [, tracking, name = ''] = /^Merge (remote-tracking )?branch '([^']+)'( (?:of|into) .*)?$/.exec(subject) ?? [];
     return names.has(tracking === undefined ? name : name.slice(name.indexOf('/') + 1)) || past.has(other);
   };
+  // Por onde a branch da entrega passou aqui, do mais novo para o mais antigo.
+  const moves = tipOf(repository, copies[0]!) === undefined ? [] : logged({ ref: copies[0]!, tip: '' });
   // Num "rebase and merge", a branch de partida ganha uma cópia de cada commit da entrega, uma logo depois da outra. Os ajustes são
   // os que têm a mesma mudança que um commit de alguma cópia da branch, sem contar as linhas em volta, que a branch de partida pode ter mudado.
   const patch = (one: string): string =>
     git.raw(['diff-tree', '-p', '-U0', '--no-ext-diff', '--no-textconv', '--no-renames', `${one}^1`, one], options).toString('latin1').replace(/^(@@|index ).*\n/gm, '');
   const lastCopied = (start: Start, mark: string): string => {
-    const later = copies.flatMap((ref) => tipOf(repository, ref) ?? []).flatMap((tip) => {
+    const known = copies.flatMap((ref) => tipOf(repository, ref) ?? []);
+    const later = [...new Set([...known, ...moves.map(([one]) => one)])].flatMap((tip) => {
       const own = holds(tip, commit) ? commit : marked(tip)[0];
-      return own === undefined ? [] : lines(['rev-list', '--ancestry-path', '--no-merges', `${own}..${tip}`]);
+      // Uma cópia que parte do próprio commit da branch de partida não tem os commits da entrega, e sim os que vieram depois dela.
+      return own === undefined || own === mark ? [] : lines(['rev-list', '--ancestry-path', '--no-merges', `${own}..${tip}`]);
     });
     if (later.length === 0) return mark;
     const patches = new Set([...new Set(later)].map(patch));
@@ -154,7 +158,12 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   // A branch da entrega como está aqui e como veio de cada remoto. A cópia do remoto só diz algo se está à frente: não vale a que
   // já esteve aqui e foi refeita, nem a que sobrou depois de a entrega entrar na branch de partida.
   const here = tipOf(repository, copies[0]!);
-  const wasHere = new Set(here === undefined ? [] : [here, ...logged({ ref: copies[0]!, tip: here }).map(([one]) => one)]);
+  const wasHere = new Set([here, ...moves.map(([one]) => one)]);
+  // A branch daqui foi refeita sobre a branch de partida que já tinha `mark`, com um rebase, ou posta nela?
+  const isRemade = (mark: string): boolean => moves.some(([, what]) => {
+    const [, onto, moved = ''] = /^(?:.* onto ([0-9a-f]{40,})|(?:reset: moving|branch: Reset) to (.*))$/.exec(what) ?? [];
+    return onto === undefined ? isNamed(moved, starts.map(({ ref }) => ref)) : tipOf(repository, onto) !== undefined && holds(onto, mark);
+  });
   const there = entered.flat().length > 0 && !isUnsure ? [] : copies.slice(1).flatMap((ref) => tipOf(repository, ref) ?? []).filter((tip) => !wasHere.has(tip));
   const known = [...new Set([...(here === undefined ? [] : [here]), ...there])];
   const tips = known.filter((tip) => !known.some((other) => other !== tip && holds(other, tip) && (tip !== here || holds(tip, commit))));
@@ -222,7 +231,7 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     if (tip === undefined) continue;
     // Se a branch já tem o ponto em que a entrega entrou, só o que ela ganhou além da branch de partida de hoje é ajuste.
     // Num avanço sem rastro não se sabe o que entrou junto, e a branch é comparada com a de partida de antes.
-    const received = [...entered.flat(), ...throughs].some((entry) => entry !== undefined && !(entry.guessed && entry.mark === own) && holds(tip, entry.after));
+    const received = [...entered.flat(), ...throughs].some((entry) => entry !== undefined && !(entry.guessed && entry.mark === own && !(own !== commit && isRemade(own))) && holds(tip, entry.after));
     add(received ? grown(tip, starts.map((start) => start.tip)) : beyond(tip, points));
   }
   if (tips.length === 0) {

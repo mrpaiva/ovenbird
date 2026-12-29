@@ -778,6 +778,44 @@ test('ajuste, critério 1: o ajuste que entrou commit a commit aparece, mesmo co
   assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/lista.ts');
 });
 
+for (const adjusted of [false, true]) {
+  test(`ajuste, critério 1: a branch rebaseada sobre a main, depois de um squash ${adjusted ? 'com' : 'sem'} ajuste, não conta o trabalho dos outros`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    loja.commit({ 'src/frete.ts': 'novo\n', ...(adjusted ? { 'src/novo.ts': 'novo\n' } : {}) }, 'fix: frete (#1)\n\nOvenbird-Run: aaaaaa');
+    loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+    loja.git('switch', '-q', branch);
+    loja.git('rebase', '-q', 'main');
+    loja.git('switch', '-q', 'main');
+    assert.equal(loja.compared(), adjusted ? 'comparação: difere do que foi provado: src/novo.ts' : 'comparação: igual ao que foi provado');
+    loja.ajustar(branch, { 'src/depois.ts': 'x\n' });
+    assert.equal(loja.compared(), `comparação: difere do que foi provado: src/depois.ts${adjusted ? ', src/novo.ts' : ''}`);
+  });
+}
+
+test('ajuste, critério 1: a branch rebaseada sobre a main, depois de entrar commit a commit com ajuste, mostra só o ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.commit({ 'src/mais.ts': 'mais\n' }, 'trabalho de antes');
+  loja.git('cherry-pick', `${loja.first}..${branch}`);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('switch', '-q', branch);
+  loja.git('rebase', '-q', 'main');
+  loja.git('switch', '-q', 'main');
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: a branch criada de novo no remoto a partir da main não conta o trabalho dos outros', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.origin();
+  squashEApaga(loja, branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('update-ref', `refs/remotes/origin/${branch}`, 'main');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
 test('ajuste, critério 1: um conflito com a main mostra os arquivos em conflito, e os que o ajuste mudou', (t) => {
   const loja = new Loja(t);
   const branch = loja.entrega('aaaaaa');
