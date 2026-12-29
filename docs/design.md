@@ -578,7 +578,7 @@ A pessoa avalia a entrega com o `review` da fatia [Avaliação](#avaliação).
 | `## Delivery`, no ticket | o título, o que muda para quem usa e como conferir, aprovados junto com os critérios |
 | `Ovenbird-Run: <execução>` | a última linha da mensagem do commit, que é da pessoa e diz de onde ele veio |
 
-**Decidido em 2026-12-26.** A fábrica vai sozinha até a branch. O PR é um comando da pessoa, e o merge é sempre dela, em todos os projetos. Dez aceites seguidos abrem a conversa sobre merge automático naquele projeto.
+**Decidido em 2026-12-26.** A fábrica vai sozinha até a branch. O PR é um comando da pessoa, e o merge é sempre dela, em todos os projetos. Dez aceites seguidos, somando os projetos, abrem a conversa sobre merge automático.
 
 ---
 

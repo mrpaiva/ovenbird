@@ -27,6 +27,16 @@ test('sequência geral, critério 1: uma entrega sem avaliação de site entre d
   assert.deepEqual(overallStreak(facts), { streak: 1, held_by: { run: 'bbbbbb' }, projects: 2 });
 });
 
+test('sequência geral, critério 1: com a lista da mais antiga para a mais nova, a conta começa pela mais nova e para na não avaliada', () => {
+  const facts = [
+    of('site', 'a', 5, [accepted(6)]),
+    of('loja', 'b', 10, [accepted(11)]),
+    of('site', 'cccccc', 20),
+    of('loja', 'd', 30, [accepted(31)]),
+  ];
+  assert.deepEqual(overallStreak(facts), { streak: 1, held_by: { run: 'cccccc' }, projects: 2 });
+});
+
 test('sequência geral, critério 1: o mesmo nome em dois repositórios conta como dois projetos', () => {
   const facts = [of('loja', 'a', 30, [accepted(31)]), of('loja', 'b', 20, [accepted(21)], '/srv/outro')];
   assert.deepEqual(overallStreak(facts), { streak: 2, held_by: null, projects: 2 });
@@ -49,6 +59,15 @@ test('sequência geral, critério 2: com o caso registrado, só conta a entrega 
     of('loja', 'depois', 30, [accepted(31)]),
   ];
   assert.deepEqual(overallStreak(facts), { streak: 1, held_by: null, projects: 2 });
+});
+
+test('sequência geral, critério 2: as aceitas de site que terminaram antes da recusa de loja não contam, mesmo com o caso registrado', () => {
+  const facts = [
+    of('loja', 'a', 10, [refused(40), noCase(5, 41)]),
+    of('site', 'b', 20, [accepted(21)]),
+    of('site', 'c', 30, [accepted(31)]),
+  ];
+  assert.deepEqual(overallStreak(facts), { streak: 0, held_by: null, projects: 2 });
 });
 
 test('sequência geral, critério 3: demo recusada e exemplo-frete sem avaliação não mudam a sequência de loja e site', () => {

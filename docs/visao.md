@@ -134,7 +134,7 @@ Um agente escreveu as perguntas e as opções, e o dono do projeto escolheu. A r
 
 Os pontos e as respostas acima são direção futura e não autorizam nada agora. Hoje a prova alcança comandos e APIs, mas ainda não a tela. A memória só existe no design, e ali guarda lições com prova, não decisões de produto. O único programa de agente aceito é o Claude Code. Todo fluxo com agente começa pela aprovação do ticket, e o merge é sempre da pessoa.
 
-O design já prevê, depois de dez entregas aceitas seguidas, a conversa sobre merge automático em cada projeto. Para esse uso, o número dez ainda é uma proposta. Mesmo com o merge automático, [o merge continua humano](design.md#entrega) quando a mudança toca em dados, atualização automática, login, permissão ou no que roda sozinho.
+O design já prevê, depois de dez entregas aceitas seguidas, somando os projetos, a conversa sobre merge automático. Para esse uso, o número dez ainda é uma proposta. Mesmo com o merge automático, [o merge continua humano](design.md#entrega) quando a mudança toca em dados, atualização automática, login, permissão ou no que roda sozinho.
 
 ## Observação: perguntas em aberto
 
