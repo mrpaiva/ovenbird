@@ -58,7 +58,7 @@ export function writeContinue({ goOn, refused }: Instructions, rejected: string 
 /**
  * O que a caixa dos comandos não permite. Os seis papéis o recebem daqui, também numa execução que guardou instruções antigas.
  */
-export const BOX_LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp de um comando para o outro.';
+export const BOX_LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp nem /out de um comando para o outro: o que um comando grava ali só se lê nele mesmo.';
 
 /**
  * O texto entregue a um papel. Tudo o que ele precisa saber está aqui ou na pasta de trabalho. A instrução vem
@@ -103,10 +103,16 @@ function describeRules(files: readonly string[]): string {
   return `${asData(files.slice(0, MAX_RULES).map((file) => `- ${file}`).join('\n'))}${left <= 0 ? '' : `\n\nHá mais ${left}, com os mesmos nomes ou nas mesmas pastas.`}`;
 }
 
-/** Os `checks` do projeto, com o comando como se escreve num terminal. Sem nenhum, a seção diz isso, sem cerca. */
+/** Mostra quantos testes há e as falhas no mesmo comando que grava o relatório, porque `/out` some depois dele. Sai com o código do item. */
+const SHOW_REPORT = `s=$?; echo "testes: $(grep -o '<testcase' /out/junit.xml | wc -l)"; grep -B 1 -A 8 -E '<(failure|error)[ />]' /out/junit.xml | head -n 100 | cut -c1-500; exit $s`;
+
+/**
+ * Os `checks` do projeto, com o comando como se escreve num terminal. Com `junit`, o comando também mostra o relatório.
+ * Sem nenhum, a seção diz isso, sem cerca.
+ */
 function describeChecks(checks: readonly ProjectCheck[]): string {
   if (checks.length === 0) return 'nenhum configurado';
-  return asData(checks.map(({ name, command }) => `- ${oneLine(name)}: ${command.map(shellWord).join(' ')}`).join('\n'));
+  return asData(checks.map(({ name, command, junit }) => `- ${oneLine(name)}: ${command.map(shellWord).join(' ')}${junit === true ? `; ${SHOW_REPORT}` : ''}`).join('\n'));
 }
 
 /** O resultado de um passo e o que a pessoa respondeu desde então, cada um na sua cerca: um não pode se passar pelo outro. */
