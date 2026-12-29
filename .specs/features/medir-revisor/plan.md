@@ -75,6 +75,13 @@ flowchart TD
 
 **A troca foi testada.** Em 2026-12-28, com programas falsos e sem gasto, as entregas `pctt0b` (curta) e `8s4vjz` (completa) foram refeitas assim. Nas duas, o texto que chegou ao revisor foi idêntico, letra por letra, ao que o revisor de verdade recebeu. O limite dele saiu certo (US$ 2), e nenhum pedido mínimo foi repetido. Num defeito de teste plantado na `reebv1`, a prova e os `checks` passaram, o condutor confirmou o achado, e a execução parou na pergunta sem chamar o planejador. A mudança no fluxo que isso pede, `defect` levar a uma pergunta, não aparece no texto do revisor.
 
+**O código medido.** A medida nasceu sobre a `main` em def20bc. Em 2026-12-29, antes da conferência que vale para a rodada, entrou a `main` em 863570f, porque o texto que o revisor recebe mudou nela (e472ab9):
+
+- o limite da caixa agora diz que `/out` também não passa de um comando para o outro
+- cada teste do projeto com relatório vem com o comando que o mostra na tela
+
+O papel, o modelo e o esforço do revisor são os mesmos. A rodada mede o revisor com o texto novo, e não com o que as entregas guardadas receberam quando foram feitas: a igualdade letra por letra, acima, é da troca pelo programa falso, com o texto de então. O resultado diz o commit medido. Juntar a `main` mudou `src/` e `roles/`, e por isso a conferência dos 20 itens precisa passar de novo.
+
 **Changes underneath**
 
 | Front | What changes |
