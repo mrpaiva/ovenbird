@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-29 - user: "Aprovar como recomendado"
 **Settled mid-build:** none
-**Review:** pendente
+**Review:** sent at 0f74492
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 3, high: 3, todos aceitos - críticos: com créditos pagos ligados, a rodada podia seguir cobrando depois do limite do plano (critério 16); um achado certo com o esperado impreciso contava como falha e como alarme falso (19); a conferência aceitava defeito que o condutor nunca deixaria segurar (4). Altos: o teto recomeçava do zero numa rodada nova (12, door 2); nada dizia em que repositório a tentativa roda, e uma revisão limpa cria uma branch nele (17); a última revisão podia passar do teto (12)
 
@@ -69,7 +69,7 @@ flowchart TD
     C --> D{"4. conferir.ts (new): o defeito serve?"}
     D -->|não| X["recusado, sem gasto"]
     D -->|"sim, e pediram rodar"| E["5. resume: só o revisor é de verdade"]
-    E --> F["6. nota.ts (new): pegou? cabe a próxima?"]
+    E --> F["6. rodada.ts, registro.ts e nota.ts (new): pegou? cabe a próxima?"]
     F --> G["7. resultado"]
 ```
 
