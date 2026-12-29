@@ -64,3 +64,20 @@ Um quarto agente conferiu essa segunda rodada (875b8e5). Nada grave. Um trecho d
 - Um caminho absoluto que passa por um link e aponta para uma pasta que não existe é recusado como de fora do repositório, em vez de `não existe`.
 
 Ficaram sem teste a trava e o caractere de controle no caminho do repositório.
+
+## Depois da fatia: o aceite com ajuste
+
+O código do ticket `A entrega aceita com ajuste fica separada da aceita sem mexer` saiu de uma execução do Ovenbird, que parou com três defeitos confirmados na comparação. Eles foram corrigidos à mão. Depois, um agente que não escreveu nem o código nem as correções revisou a branch seis vezes. Resumo escrito por quem corrigiu, a partir dos relatórios dele.
+
+| Rodada | Commit revisado | O que ele confirmou |
+| --- | --- | --- |
+| 1 | 7837a29 | um `git pull` com merge inventava ajuste; um avanço direto sem o nome da branch escondia ajuste; o squash de outra entrega inventava ajuste; a cópia do remoto não era olhada |
+| 2 | 3096da9 | a palavra `main` no título de um merge escondia ajuste; uma cópia velha do remoto trazia de volta o que foi desfeito; um merge dentro da branch contava como segunda entrega |
+| 3 | 6a96864 | o tempo dobrava a cada `git pull` com merge; depois de um "rebase and merge", a cópia do remoto deixou de mostrar o ajuste |
+| 4 | 1327e76 | nada que impeça o merge; uma cópia velha do remoto inventava ajuste em casos raros |
+| 5 | 62c1d87 | a branch rebaseada depois de a entrega entrar inventava ajuste, contra o critério 1 |
+| 6 | a97276f | nada que impeça o merge |
+
+Os defeitos das rodadas 2 a 4 nasceram das correções da rodada anterior. Cada correção tem teste em `tests/adjusted.test.ts`. Na última rodada, os 54 fluxos de rebase deram certo, e 132 das 144 combinações de merge, squash, "rebase and merge" e `git pull` também. As outras 12 são "rebase and merge" sem nenhuma cópia da branch com o ajuste, um limite do ticket.
+
+Ficaram sem correção, por serem raros, e estão nos limites do README: a branch posta na de partida por um `git reset` que não cita o nome dela, ou criada de novo; um binário trocado no commit seguinte à entrega; um ajuste que ficou de fora e entrou logo depois por outro PR; e uma branch com um commit que depois foi refeito por um rebase.
