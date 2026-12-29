@@ -81,12 +81,12 @@ export class Attempt {
   }
 
   /** Leva a execução até a porta da revisão: a prova e os `checks` rodam de verdade, e nenhum modelo é chamado. */
-  async toReview(login = this.path('.claude'), version?: string): Promise<void> {
+  async toReview(login = this.path('.claude')): Promise<void> {
     for (const dir of ['bin', '.claude', 'flow']) fs.mkdirSync(this.path(dir), { recursive: true });
     fs.writeFileSync(this.path('.claude', '.credentials.json'), '{}');
     // Trinta e tantas execuções não podem encher a tela de avisos.
     fs.writeFileSync(this.path('bin', 'notify-send'), '#!/bin/sh\n', { mode: 0o755 });
-    this.#fake(version);
+    fs.writeFileSync(this.path('bin', 'claude'), this.fakeProgram(), { mode: 0o755 });
     const flow = readJson(exampleFile('flow', 'flow.json'));
     flow.steps.review.next.defect = 'ask_review';
     fs.writeFileSync(this.path('flow', 'flow.json'), JSON.stringify(flow));
@@ -173,11 +173,10 @@ export class Attempt {
   }
 
   /** Testador, planejador e implementador repetem a entrega. O último declara o limite inteiro, e a execução pausa antes da revisão. */
-  #fake(version = '2.1.358'): void {
+  fakeProgram(): string {
     const { proof, cases, plan } = this.delivery;
     const files = changedFiles(this.#bare, this.trees.base, this.trees.used);
     const script = {
-      version,
       tester: [`for (const [name, text] of Object.entries(${JSON.stringify(proof)})) fs.writeFileSync('.ovenbird/' + name, text); answer('proof_ready', { cases: ${JSON.stringify(cases)} });`],
       planner: [`answer('planned', { plan: ${JSON.stringify(plan)} });`],
       implementer: [`for (const { file, text, executable } of ${JSON.stringify(files)}) {
@@ -189,7 +188,7 @@ export class Attempt {
       spend(${LIMIT.usd}); answer('done');`],
     };
     const source = fs.readFileSync(path.join(ROOT, 'tests', 'fake-claude.mjs'), 'utf8');
-    fs.writeFileSync(this.path('bin', 'claude'), source.replace('const SCRIPT = {};', () => `const SCRIPT = ${JSON.stringify(script)};`), { mode: 0o755 });
+    return source.replace('const SCRIPT = {};', () => `const SCRIPT = ${JSON.stringify(script)};`);
   }
 
   async #settled(): Promise<RunState> {

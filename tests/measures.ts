@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { git, type Item, type Place } from './revisor/entrega.ts';
-import type { Defect } from './revisor/lista.ts';
+import type { Defect, Round } from './revisor/lista.ts';
+import { type Given, readLines, runRound } from './revisor/rodada.ts';
 import { CASE_1, CASE_2, FIXED, sees, SOURCE } from './proofs.ts';
 import { small } from './shorts.ts';
 
@@ -70,3 +71,55 @@ export class MeasureWorld {
 export function processesOf(home: string): string {
   return execFileSync('sh', ['-c', `grep -lsz "^HOME=${home}$" /proc/[0-9]*/environ || true`], { encoding: 'utf8' });
 }
+
+/** Uma rodada pequena, com os dois caminhos: 2 do piloto, 2 da primeira vez e 2 da segunda. */
+export const ROUND: Round = {
+  defects: [{ ...ABOVE, path: 'full' }, { ...ABOVE, id: 'acima-curta' }],
+  correct: [{ ...RIGHT, path: 'full' }, { ...RIGHT, id: 'certa-curta' }],
+};
+/** Acha o defeito quando ele está lá, e gasta o que o teste mandar. */
+export const FINDS = (usd: number): string => `spend(${usd}); review(fs.readFileSync('src/total.mjs', 'utf8').includes('=== 100') ? [${JSON.stringify([sees('m.frete(150)', '../../src/total.mjs'), '0'])}] : []);`;
+
+/** Um registro pronto para `rodar`, com tudo conferido e um Claude de mentira no lugar do de verdade. */
+export class RoundWorld extends MeasureWorld {
+  readonly lines: string[] = [];
+
+  constructor(t: TestContext, passed = ['acima', 'acima-curta', 'certa', 'certa-curta']) {
+    super(t);
+    this.write('login/.credentials.json', '{}');
+    this.write('registro/conferencia.json', JSON.stringify({ digest: 'x', items: passed }));
+  }
+
+  /** O que o revisor faz daqui para a frente. */
+  reviewer(body: string): void {
+    const source = fs.readFileSync(path.join(import.meta.dirname, 'fake-claude.mjs'), 'utf8');
+    this.write('claude', source.replace('const SCRIPT = {};', () => `const SCRIPT = ${JSON.stringify({ version: '9.9.9', reviewer: [body] })};`));
+    fs.chmodSync(this.path('claude'), 0o755);
+  }
+
+  /** Um registro já escrito, como o de uma rodada anterior. */
+  record(...lines: object[]): void {
+    this.write('registro/tentativas.jsonl', lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+  }
+
+  given(ceiling = 30, digest = 'x'): Given {
+    return { place: this.place, round: ROUND, digest, ceiling, claude: { program: this.path('claude'), login: this.path('login') }, records: this.records, say: (line) => this.lines.push(line) };
+  }
+
+  /** As linhas ditas nesta chamada. */
+  async round(ceiling?: number, digest?: string): Promise<{ ended: boolean; said: string[] }> {
+    this.lines.length = 0;
+    const ended = await runRound(this.given(ceiling, digest));
+    return { ended, said: [...this.lines] };
+  }
+
+  get tries(): Record<string, any>[] {
+    return readLines(this.records);
+  }
+}
+
+/** Uma revisão pronta no registro. */
+export const past = (n: number, item: string, usd: number | undefined, more: object = {}, time = 1, digest = 'x'): object[] => [
+  { type: 'start', n, item, time, digest, at: '2026-01-01T00:00:00.000Z', home: '/nada', commit: 'abc', version: '9.9.9' },
+  { type: 'end', n, at: '2026-01-01T00:01:00.000Z', outcome: { kind: 'reviewed', findings: [], notes: [] }, ...(usd === undefined ? {} : { usd }), models: ['claude-opus-5-6'], ...more },
+];
