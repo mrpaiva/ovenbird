@@ -160,8 +160,8 @@ async function criarEApagar(world: World, viaLink: boolean): Promise<void> {
   const creating = start(world, { action: 'create', run: a, base, project }, { env: lento(world) });
   await until(() => fs.existsSync(world.path('criando')));
   const dropping = start(world, { action: 'drop', run: b, commonDir });
-  // O apagar fica preso na trava: o processo `flock` espera por ela.
-  await until(() => world.processes('flock 3').length > 0);
+  // O apagar fica preso na trava, com um `flock` à espera. Sem trava ele termina, e quem falha é a ordem, não o prazo.
+  await until(() => world.processes('flock 3').length > 0 || order(world).includes('apagou'));
   fs.writeFileSync(world.path('pode'), '');
   assert.equal(`${await creating.said} ${await dropping.said}`, 'ok ok');
   assert.deepEqual(order(world), ['criou', 'apagou']);
