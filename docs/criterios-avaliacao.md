@@ -22,6 +22,19 @@ Nenhum modelo foi chamado e nada foi gasto: onde há agente, é o Claude de ment
 | 14 | quantas execuções pararam, nas últimas 10 e nas 10 de antes | passou | 5 em `v3-stops.test.ts`, `v4-review.test.ts`, como "cinco entregues sem parar e cinco esperando dão 5 das últimas 10" |
 | 15 | cada parada tem o motivo certo | passou | 9 em `v3-stops.test.ts`, `v4-review.test.ts`, como "tentativas esgotadas levam o nome do passo que tem o limite, e não o do último que rodou" |
 
+## Depois da fatia: a sequência geral
+
+Estes critérios são do ticket `A sequência de 10 soma os projetos`, e os testes estão em `tests/stats-overall.test.ts`.
+
+| # | Critério | Testes |
+| --- | --- | --- |
+| 1 | uma sequência geral, com as entregas de todos os projetos na ordem em que terminaram | `sequência geral, critério 1: aceitas em loja, site e loja dão 3, com a lista passada fora de ordem`; `sequência geral, critério 1: uma entrega sem avaliação de site entre duas aceitas de loja dá 1, e segura essa`; `sequência geral, critério 1: com a lista da mais antiga para a mais nova, a conta começa pela mais nova e para na não avaliada`; `sequência geral, critério 1: o mesmo nome em dois repositórios conta como dois projetos` |
+| 2 | recusa ou defeito em projeto real zera a geral, até o caso ser registrado | `sequência geral, critério 2: recusa em site sem caso dá 0, e segura pelo item 5 dela`; `sequência geral, critério 2: defeito em site depois do aceite dá 0, e segura pelo item 6`; `sequência geral, critério 2: com o caso registrado, só conta a entrega de loja que terminou depois da recusa`; `sequência geral, critério 2: as aceitas de site que terminaram antes da recusa de loja não contam, mesmo com o caso registrado` |
+| 3 | os projetos de exemplo, `demo` e os que começam por `exemplo`, ficam fora | `sequência geral, critério 3: demo recusada e exemplo-frete sem avaliação não mudam a sequência de loja e site`; `sequência geral, critério 3: demonstra e loja-exemplo são projetos reais e contam` |
+| 4 | `stats` abre com a linha geral, com dois ou mais projetos reais | `sequência geral, critério 4: com uma aceita em cada projeto, stats abre com a linha geral, e cada projeto mantém a sua`; `sequência geral, critério 4: com loja e demo, nem stats nem review mostram a linha geral, e o JSON traz null`; `sequência geral, critério 4: sem dois projetos reais não há linha geral, e uma execução sem entrega já conta como projeto` |
+| 5 | `review` mostra a linha geral logo depois da de `sequência` | `sequência geral, critério 5: aceitaria em site, com loja aceita, termina com as duas linhas`; `sequência geral, critério 5: recusaria em site termina com as duas linhas em 0, e a linha geral é a primeira de stats` |
+| 6 | cada projeto mantém a sua sequência | `sequência geral, critério 6: com a de site recusada, a segunda linha de stats loja é a sequência dela` |
+
 ## O que não deu para testar
 
 - **Se as medidas ajudam a decidir.** Os números estão certos para os eventos dos testes. Se dez seguidas é o alvo certo, e se os motivos dizem algo útil, só aparece com entregas de verdade.

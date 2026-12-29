@@ -34,26 +34,28 @@ export type Stats = {
 type Window = { runs: number; stopped: number };
 type Delivery = { id: string; endedAt: string; review: ReviewState };
 
+/** A sequência geral: as entregas de todos os projetos reais, pela mesma regra de um projeto. */
+export type Overall = Pick<Stats, 'streak' | 'held_by'> & { projects: number };
+
 /** Um projeto é o nome mais o repositório: o mesmo nome em outro lugar é outra conta. */
+function projectKey({ repository, state }: Facts): string {
+  return JSON.stringify([state.project, repository]);
+}
+
 export function projectStats(facts: Facts[]): Stats[] {
-  const groups = Map.groupBy(facts, ({ repository, state }) => JSON.stringify([state.project, repository]));
+  const groups = Map.groupBy(facts, projectKey);
   return [...groups.values()].map(measure).sort((a, b) => a.project.localeCompare(b.project) || a.repository.localeCompare(b.repository));
 }
 
 function measure(facts: Facts[]): Stats {
   const { repository, state: { project } } = facts[0]!;
-  const deliveries = facts
-    .filter(({ state }) => state.status === 'delivered')
-    .map(({ id, state }): Delivery => ({ id, endedAt: state.endedAt!, review: reviewState(state.review) }))
-    .sort(byNewest);
+  const deliveries = deliveriesOf(facts);
   const ids = (review: ReviewState): string[] => deliveries.filter((delivery) => delivery.review === review).map(({ id }) => id);
-  // Só uma entrega tem registros.
-  const items = facts.flatMap(({ id, state }) => state.review.items.map((item) => ({ run: id, ...item })));
-  const open = items.filter((item) => item.case === undefined).sort((a, b) => b.at.localeCompare(a.at) || a.run.localeCompare(b.run) || b.seq - a.seq);
-  const lastOpened = items.reduce((last, { at }) => (at > last ? at : last), '');
+  const items = itemsOf(facts);
+  const open = openOf(items);
   return {
     project, repository,
-    ...(open[0] === undefined ? countStreak(deliveries.filter(({ endedAt }) => endedAt > lastOpened)) : { streak: 0, held_by: { run: open[0].run, item: open[0].seq } }),
+    ...sequence(facts),
     target: TARGET,
     deliveries: { accepted: ids('accepted').length, defective: ids('defective').length, refused: ids('refused').length, unreviewed: ids('unreviewed') },
     unproven: countUnproven(facts),
@@ -61,6 +63,49 @@ function measure(facts: Facts[]): Stats {
     open_items: open.map(({ run, seq, kind, text }) => ({ run, item: seq, kind, text })),
     stops: countStops(facts),
   };
+}
+
+/** Só as entregas, da mais nova para a mais antiga. */
+function deliveriesOf(facts: Facts[]): Delivery[] {
+  return facts
+    .filter(({ state }) => state.status === 'delivered')
+    .map(({ id, state }): Delivery => ({ id, endedAt: state.endedAt!, review: reviewState(state.review) }))
+    .sort(byNewest);
+}
+
+function itemsOf(facts: Facts[]) {
+  // Só uma entrega tem registros.
+  return facts.flatMap(({ id, state }) => state.review.items.map((item) => ({ run: id, ...item })));
+}
+
+/** Os itens sem caso, do mais novo para o mais antigo. */
+function openOf(items: ReturnType<typeof itemsOf>) {
+  return items.filter((item) => item.case === undefined).sort((a, b) => b.at.localeCompare(a.at) || a.run.localeCompare(b.run) || b.seq - a.seq);
+}
+
+/** A regra da sequência, para um projeto ou para o conjunto de projetos. */
+function sequence(facts: Facts[]): Pick<Stats, 'streak' | 'held_by'> {
+  const items = itemsOf(facts);
+  const open = openOf(items)[0];
+  if (open !== undefined) return { streak: 0, held_by: { run: open.run, item: open.seq } };
+  const lastOpened = items.reduce((last, { at }) => (at > last ? at : last), '');
+  return countStreak(deliveriesOf(facts).filter(({ endedAt }) => endedAt > lastOpened));
+}
+
+/** Os projetos de exemplo, pelo nome, ficam fora da sequência geral. */
+function isExample(project: string): boolean {
+  return project === 'demo' || project.startsWith('exemplo');
+}
+
+export function overallStreak(facts: Facts[]): Overall {
+  const real = facts.filter(({ state }) => !isExample(state.project));
+  return { ...sequence(real), projects: new Set(real.map(projectKey)).size };
+}
+
+/** Com um projeto real só, a geral repetiria a dele: então ela não existe. */
+export function sharedStreak(facts: Facts[]): Overall | null {
+  const overall = overallStreak(facts);
+  return overall.projects < 2 ? null : overall;
 }
 
 function countUnproven(facts: Facts[]): Stats['unproven'] {

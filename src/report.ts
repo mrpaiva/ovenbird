@@ -13,7 +13,7 @@ import { readHabits } from './repository.ts';
 import { itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
 import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
-import { type Stats, TARGET, type Unreadable } from './stats.ts';
+import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
 import { measureTimes, timeLines, type Times } from './times.ts';
@@ -441,13 +441,18 @@ function endingText(ending: CaseRecord | null): string {
   return 'none' in ending ? `fica sem caso: ${oneLine(ending.none)}` : `caso: ${oneLine(ending.file)}`;
 }
 
-/** As medidas dos projetos escolhidos. `all` serve para saber quando um nome sozinho não diz qual é o projeto. */
-export function printStats(all: Stats[], chosen: Stats[], unreadable: Unreadable[], json: boolean): void {
+/** As medidas dos projetos escolhidos. `all` serve para saber quando um nome sozinho não diz qual é o projeto. `overall` é a sequência geral, quando ela deve aparecer. */
+export function printStats(all: Stats[], chosen: Stats[], overall: Overall | null, unreadable: Unreadable[], json: boolean): void {
   if (json) {
-    console.log(JSON.stringify({ projects: chosen, unreadable }, null, 2));
+    const shown = overall === null ? null : { streak: overall.streak, target: TARGET, held_by: overall.held_by, projects: overall.projects };
+    console.log(JSON.stringify({ overall: shown, projects: chosen, unreadable }, null, 2));
     return;
   }
   if (chosen.length === 0 && unreadable.length === 0) console.log('nenhuma execução');
+  if (overall !== null) {
+    printOverall(overall);
+    console.log('');
+  }
   chosen.forEach((stats, i) => {
     if (i > 0) console.log('');
     const shared = all.filter(({ project }) => project === stats.project).length > 1;
@@ -501,6 +506,10 @@ export function unreadableText({ run, problem }: Unreadable): string {
 
 export function printStreak({ streak, held_by: held }: Stats): void {
   console.log(`sequência: ${streak} de ${TARGET}${heldText(held)}`);
+}
+
+export function printOverall({ streak, held_by: held }: Overall): void {
+  console.log(`sequência geral: ${streak} de ${TARGET}${heldText(held)}`);
 }
 
 function heldText(held: Stats['held_by']): string {

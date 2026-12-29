@@ -134,13 +134,13 @@ Um agente escreveu as perguntas e as opções, e o dono do projeto escolheu. A r
 
 Os pontos e as respostas acima são direção futura e não autorizam nada agora. Hoje a prova alcança comandos e APIs, mas ainda não a tela. A memória só existe no design, e ali guarda lições com prova, não decisões de produto. O único programa de agente aceito é o Claude Code. Todo fluxo com agente começa pela aprovação do ticket, e o merge é sempre da pessoa.
 
-O design já prevê, depois de dez entregas aceitas seguidas, a conversa sobre merge automático em cada projeto. Para esse uso, o número dez ainda é uma proposta. Mesmo com o merge automático, [o merge continua humano](design.md#entrega) quando a mudança toca em dados, atualização automática, login, permissão ou no que roda sozinho.
+O design já prevê, depois de dez entregas aceitas seguidas, somando os projetos, a conversa sobre merge automático. Para esse uso, o número dez ainda é uma proposta. Mesmo com o merge automático, [o merge continua humano](design.md#entrega) quando a mudança toca em dados, atualização automática, login, permissão ou no que roda sozinho.
 
 ## Observação: perguntas em aberto
 
 Esta seção não faz parte da visão. São perguntas que um agente anotou em 2026-12-27 e que o dono do projeto ainda não respondeu. Nenhuma pede mudança agora.
 
-- **Tipo de trabalho:** o que conta como um tipo, para a autonomia cair só nele depois de uma recusa? Hoje a recusa zera a sequência de aceites do projeto inteiro.
+- **Tipo de trabalho:** o que conta como um tipo, para a autonomia cair só nele depois de uma recusa? Hoje a recusa zera a sequência de aceites do projeto e a geral.
 - **Decisão de produto:** como a fábrica reconheceria uma?
 - **Prova incompleta:** o que a fábrica faria sozinha quando não consegue provar tudo? Hoje ela para e pergunta.
 - **Sinais:** como a resposta do usuário e o dado de produção chegariam à fábrica?

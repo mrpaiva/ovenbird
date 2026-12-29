@@ -43,7 +43,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird cancel <execução>` | encerra uma execução que não terminou |
 | `ovenbird review <execução> <avaliação> ...` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
-| `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos |
+| `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
 
 `<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida. Saída 2: argumentos errados.
 
@@ -359,6 +359,8 @@ sem caso:
 
 **A sequência** é quantas entregas você aceitou seguidas. Uma recusa ou um defeito zera, e dali em diante só contam entregas que terminaram depois dele, com o caso já registrado. Uma entrega sem avaliação no meio interrompe a conta; as mais novas, que você ainda não avaliou, só esperam. O número não dispara nada: serve para decidir, um dia, se o merge pode ser automático.
 
+**A sequência geral** é a mesma conta com as entregas de todos os projetos juntas, na ordem em que terminaram; uma recusa ou um defeito em qualquer um a zera, até o caso ser registrado. Ela aparece no começo do `ovenbird stats` sem nome de projeto e no fim do `review`, quando há dois ou mais projetos, como `sequência geral: 4 de 10`. Ficam fora o projeto de nome `demo` e os de nome que começa por `exemplo`; cada projeto mantém a sua.
+
 **Um projeto** é o nome mais a pasta do repositório. Mudar o repositório de lugar, ou chegar a ele por um link, começa outra conta.
 
 ## Onde fica cada coisa
@@ -380,7 +382,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
-| `src/stats.ts` | sequência, entregas e paradas de cada projeto; funções puras |
+| `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
 | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |

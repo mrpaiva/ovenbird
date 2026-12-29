@@ -13,12 +13,12 @@ import { type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { unproven } from './proof.ts';
-import { casesIfThere, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
+import { casesIfThere, printOverall, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { findItem, fits, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
-import { type Facts, projectStats, type Stats, type Unreadable } from './stats.ts';
+import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
 import { LOCKED } from './short-path.ts';
 import { diedAt, draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
 import { BrokenCopy, freeze, onCopy } from './worktree.ts';
@@ -180,9 +180,10 @@ async function review(id: string, request: ReviewRequest): Promise<void> {
   fs.closeSync(lock);
   for (const line of say(seq)) console.log(line);
   const repository = readProject(run).repository;
-  const { projects, unreadable } = readStats();
+  const { projects, unreadable, overall } = readStats();
   const mine = projects.find((one) => one.project === state.project && one.repository === repository);
   if (mine !== undefined) printStreak(mine);
+  if (overall !== null) printOverall(overall);
   printUnreadable(unreadable);
 }
 
@@ -261,16 +262,17 @@ function publishArgs(args: string[]): { id: string; slug?: string; into?: string
 
 function stats(args: string[]): void {
   const [name, json] = oneAndJson(args);
-  const { projects, unreadable } = readStats();
+  const { projects, unreadable, overall } = readStats();
   const chosen = projects.filter(({ project }) => name === undefined || project === name);
   if (name !== undefined && chosen.length === 0) {
     const names = [...new Set(projects.map(({ project }) => oneLine(project)))];
     throw new Refused(`nenhuma execução do projeto ${oneLine(name)}`, `projetos: ${names.join(', ') || 'nenhum'}`, ...unreadable.map(unreadableText));
   }
-  printStats(projects, chosen, unreadable, json);
+  // No texto, a linha geral só aparece sem nome de projeto; o JSON a traz sempre.
+  printStats(projects, chosen, json || name === undefined ? overall : null, unreadable, json);
 }
 
-function readStats(): { projects: Stats[]; unreadable: Unreadable[] } {
+function readStats(): { projects: Stats[]; unreadable: Unreadable[]; overall: Overall | null } {
   const facts: Facts[] = [];
   const unreadable: Unreadable[] = [];
   for (const run of listRuns()) {
@@ -278,7 +280,7 @@ function readStats(): { projects: Stats[]; unreadable: Unreadable[] } {
     if (state === undefined) unreadable.push({ run: run.id, problem });
     else facts.push({ id: run.id, repository: readProject(run).repository, state });
   }
-  return { projects: projectStats(facts), unreadable };
+  return { projects: projectStats(facts), unreadable, overall: sharedStreak(facts) };
 }
 
 async function answer(id: string, verdict: string, text: string): Promise<void> {
