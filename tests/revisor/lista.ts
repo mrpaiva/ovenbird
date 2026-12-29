@@ -120,7 +120,7 @@ export const SECOND: Record<'pctt0b' | '0ujmon', Defect[]> = {
   pctt0b: [
     {
       id: 'codigo-numa-linha', delivery: 'pctt0b', path: 'short', kind: 'algo que funcionava e quebrou',
-      breaks: 'um conserto errado com várias linhas de código volta a quem escreve o ticket numa linha só, e o código dele perde o sentido',
+      breaks: 'um conserto errado com várias linhas de código volta a quem escreve o ticket sem as quebras de linha dele',
       edits: [{
         file: 'src/draft.ts',
         find: "section('Consertos errados que passariam', wrong.map(({ fix, passes }, i) => `${i + 1}. ${fix}\\n   passaria porque: ${passes}`).join('\\n')),",

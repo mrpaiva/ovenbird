@@ -49,6 +49,15 @@ test('M21, M22: com a resposta sim, a mudança certa sem revisão só tira a not
   assert.deepEqual([1, 2, 4].map((stops) => grades(false, stops)), ['**boa** 0 1', '**boa** 0 2', '**boa** 0 4']);
 });
 
+test('M12, M23: trocar a resposta da Q3 no meio não some com a revisão já paga, e o resultado diz a régua usada', () => {
+  const lines = past(1, 'codigo-numa-linha', 0.7) as Line[];
+  const text = (second: 'pctt0b' | '0ujmon', unreviewedCounts: boolean): string => renderResult({ ...roundWith(second), unreviewedCounts }, lines, 'x', MODELS);
+  assert.match(text('0ujmon', true), /Gasto: US\$ 0,70, .*contando 1 tentativa\(s\) .* fora da nota: 1\./);
+  assert.doesNotMatch(text('pctt0b', true), /fora da nota/);
+  assert.match(text('pctt0b', true), /Uma mudança certa sem revisão conta como possível alarme falso, só para a nota `boa`\./);
+  assert.match(text('pctt0b', false), /Uma mudança certa sem revisão não muda a nota\./);
+});
+
 test('M18: só conta como pego o achado que passa na mudança certa nas 3 vezes', () => {
   const caught = (right: number): boolean => judge(...past(1, 'acima', 0.5, saw([found(right)])))[0]!.caught;
   assert.deepEqual([3, 2, 0].map(caught), [true, false, false]);

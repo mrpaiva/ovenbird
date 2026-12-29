@@ -66,7 +66,9 @@ export function renderResult(round: Round, lines: Line[], digest: string, review
   const starts = judged.flatMap(({ tries }) => tries.map(({ start }) => start));
   const unique = (list: string[]): string => [...new Set(list)].join(', ') || 'nenhum';
   const listed = (items: string[]): string[] => (items.length === 0 ? ['Nada.'] : items.map((item) => `- ${item}`));
-  const others = new Set(lines.filter((line) => line.type === 'start').filter((start) => start.digest !== digest).map(({ n }) => n));
+  // Também a de um item que a resposta da Q3 tirou da rodada: ela já foi paga.
+  const used = new Set(starts.map(({ n }) => n));
+  const others = new Set(lines.filter((line) => line.type === 'start').filter((start) => !used.has(start.n)).map(({ n }) => n));
   const at = starts.map((start) => start.at).sort();
 
   const grades = PATHS.map((path) => {
@@ -104,6 +106,7 @@ export function renderResult(round: Round, lines: Line[], digest: string, review
   return hide([
     `Rodada de ${at[0]?.slice(0, 10) ?? '-'} a ${at.at(-1)?.slice(0, 10) ?? '-'}, com o Claude Code ${unique(starts.map(({ version }) => version))}, no commit ${unique(starts.map(({ commit }) => commit))}. Lista e código da medida: \`${digest}\`.`,
     '', '| Revisão | Nota | Pegos | Alarmes falsos | Revisões que faltaram | Modelo e esforço |', '| --- | --- | --- | --- | --- | --- |', ...grades,
+    ...(round.unreviewedCounts === undefined ? [] : ['', `Uma mudança certa sem revisão ${round.unreviewedCounts ? 'conta como possível alarme falso, só para a nota `boa`' : 'não muda a nota'}.`]),
     '', `Gasto: US$ ${money(spentOf(lines))}, estimados a preço de API${others.size === 0 ? '' : `, contando ${others.size} tentativa(s) de outra lista ou de outro código, que ficaram fora da nota: ${[...others].join(', ')}`}.`,
     '', '### Por tipo de defeito', '', '| Tipo | Completa | Curta |', '| --- | --- | --- |', ...kinds,
     '', 'Quantos defeitos diferentes foram pegos:', '', ...repeated,

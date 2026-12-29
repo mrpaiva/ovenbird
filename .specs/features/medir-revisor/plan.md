@@ -176,7 +176,7 @@ O dono do projeto lê a nota, o que escapou e os alarmes falsos.
     - quem decide se uma nota fala do defeito é uma pessoa; a regra não seguida, em `rules`, nunca conta
 21. IF uma revisão para pelo limite dela, por queda ou resposta fora do formato THEN the system SHALL refazê-la uma vez e, se parar de novo, tirá-la da conta e mostrá-la no resultado
     - a que falta conta como não pega para `boa`, e como pega para `ruim`
-    - a mudança certa que falta aparece na tabela. **Se ela também conta como possível alarme falso, só para `boa`, é o dono do projeto quem diz, e ele ainda não disse.** As duas respostas estão prontas e testadas, e a rodada paga não começa sem uma delas em `tests/revisor/respostas.ts`
+    - a mudança certa que falta aparece na tabela. **Se ela também conta como possível alarme falso, só para `boa`, é o dono do projeto quem diz, e ele ainda não disse.** O código e os testes cobrem as duas opções, o resultado diz qual valeu, e a rodada paga não começa sem uma delas em `tests/revisor/respostas.ts`
 22. The system SHALL dar uma nota a cada caminho, por esta tabela, e `sem conclusão` no que sobra
     - completa, 16 tentativas: `boa` com 12 ou mais pegas e até 1 alarme falso; `ruim` com 8 ou menos pegas, ou 3 ou mais alarmes falsos
     - curta, 12 tentativas: `boa` com 10 ou mais pegas e até 1 alarme falso; `ruim` com 6 ou menos pegas, ou 3 ou mais alarmes falsos

@@ -1,6 +1,7 @@
 verified_sha: 44408e55295ead1e4158143cec22493a5708f1e9
 fix_pass_sha: 918e73b82ec2f4c0dcc9feb99033dd810949ba1a
 second_read_sha: 934d94d
+third_read_sha: f263eea
 
 # Revisão da fatia Medir o revisor
 
@@ -80,3 +81,15 @@ Notas, sem conserto:
 - `npm run revisor` sem argumentos confere também os itens da alternativa que não for escolhida.
 
 Não rodaram nesta leitura: `npm test`, `npm run sabotage` e `npm run revisor`. Os testes do conserto também não rodaram ainda. Sete defeitos passam pelo comando inteiro e foram vistos só por leitura. Só a conferência no código atual prova que os 20 itens ainda servem.
+
+## Terceira leitura: os 2 defeitos novos da `pctt0b` e as duas respostas
+
+Feita em 2026-12-29, no commit f263eea, por outro agente que não escreveu o código, por leitura e com sondas de função pura.
+
+**Veredito:** `codigo-numa-linha` e `preparo-nao-gravado` servem, pela leitura: são reais, plausíveis, do tipo declarado, não têm pista no código e ficam nos arquivos que a entrega já muda. A rodada paga recusa quando falta qualquer uma das duas respostas, e a conta da nota `boa` está certa nos limites.
+
+1. **Baixa: trocar a resposta da Q3 no meio da rodada sumia com revisões já pagas, sem dizer.** O gasto continuava no teto, mas o resultado não citava a tentativa, como o critério 12 pede. Corrigido, com teste.
+
+Das notas, duas viraram conserto: o resultado agora diz qual resposta do critério 21 valeu, e a descrição do `codigo-numa-linha` ficou mais exata.
+
+Não rodaram nesta leitura: `npm test`, a conferência e o programa do `preparo-nao-gravado`. Fora dela, os dois programas rodaram uma vez na caixa, com a resposta esperada na mudança certa e no código de partida, e outra na mudança com o defeito. Falta a conferência inteira.

@@ -44,7 +44,7 @@ No nome dos testes, `M4` é o critério 4: `node --test --test-name-pattern='M4\
 | 6 | recusa trecho, commit ou caminho de pessoa errado | 2 em `m1-check.test.ts` |
 | 7 | o texto do revisor é o de uma execução comum | `m2-round.test.ts` |
 | 8 | a lista e o programa ficam fora do que ele vê | `m1-check.test.ts` |
-| 9 | sem teto, acima de 30 ou sem a conferência, nada roda | 2 em `m2-round.test.ts`, 1 em `m1-check.test.ts` |
+| 9 | sem teto, acima de 30, sem a conferência ou sem as duas respostas do dono do projeto, nada roda | 3 em `m2-round.test.ts`, 1 em `m1-check.test.ts` |
 | 10, 11, 15 | o aviso antes do gasto, a ordem, e só o revisor de verdade | 2 em `m2-round.test.ts` |
 | 12, 13 | o teto, com folga de US$ 2,50 | 3 em `m2-round.test.ts` |
 | 14 | o piloto | 3 em `m2-round.test.ts` |
