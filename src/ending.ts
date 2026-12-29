@@ -13,12 +13,21 @@ export function workVersion(state: RunState): number {
 
 /**
  * Guarda o trabalho feito para uma versão do ticket que já foi trocada, e apaga a cópia dela. Código escrito
- * para o texto antigo pode contrariar o novo, então a versão nova começa limpa.
+ * para o texto antigo pode contrariar o novo, então a versão nova começa limpa. Com `ending`, quem encerra: a cópia
+ * que já foi salva e não pode ser apagada agora fica para a próxima limpeza, e o encerramento segue. Salvar nunca é tolerado.
  */
-export function retireCopies(run: RunDir, state: RunState, project: Project): void {
+export function retireCopies(run: RunDir, state: RunState, project: Project, ending = false): void {
+  // Ao encerrar, a mudança dessas cópias já está salva: se não dá para apagá-las agora, a próxima limpeza as tira.
+  const drop = (work: () => void): void => {
+    try {
+      work();
+    } catch (error) {
+      if (!ending) throw error;
+    }
+  };
   const { whole, dropping } = listCopies(run);
   // Uma cópia só troca de nome depois de salva.
-  for (const dir of dropping) finishDrop(dir, findCommonDir(project.repository));
+  for (const dir of dropping) drop(() => finishDrop(dir, findCommonDir(project.repository)));
   const { older } = state;
   // Ela ia para uma base nova, e a cópia ainda era da antiga: o que vale é o que ia ser escrito.
   if (older?.carried !== undefined && !fs.existsSync(run.oldChanges(older.version))) saveTree(run, project, state.base!, older.carried, run.oldChanges(older.version));
@@ -28,7 +37,7 @@ export function retireCopies(run: RunDir, state: RunState, project: Project): vo
     if (older?.version !== version || older.carried === undefined) {
       saveChanges(openCopy(run, version, state.base!, project, older?.version === version ? older.laid : undefined), run.oldChanges(version));
     }
-    dropCopy(dir, findCommonDir(project.repository));
+    drop(() => dropCopy(dir, findCommonDir(project.repository)));
   }
 }
 
@@ -53,7 +62,10 @@ export function changedText(id: string): string {
   return `a cópia de trabalho mudou depois da prova, então o que seria entregue não foi provado; para provar de novo: ovenbird resume ${id}`;
 }
 
-/** Apaga as cópias que uma queda deixou em execuções já encerradas, e só as que têm a mudança salva ou nada a salvar. */
+/**
+ * Apaga as cópias que uma queda deixou em execuções já encerradas, e só as que têm a mudança salva ou nada a salvar.
+ * Não espera a trava de um repositório: se ela está ocupada, a sobra dele fica para a próxima vez.
+ */
 export function dropLeftovers(): void {
   for (const run of listRuns()) {
     const { whole, dropping } = listCopies(run);
@@ -62,17 +74,17 @@ export function dropLeftovers(): void {
     if (state === undefined || !isTerminal(state.status) || state.changes === undefined || state.changes.state === 'unsaved') continue;
     const lock = acquireLock(run.lock);
     if (lock === undefined) continue; // Quem encerrou ainda está apagando.
-    dropCopies(run, readProject(run));
+    dropCopies(run, readProject(run), false);
     fs.closeSync(lock);
   }
 }
 
 /** Uma cópia que não dá para apagar não muda o que já foi salvo, nem impede outra execução. */
-function dropCopies(run: RunDir, { repository }: Project): void {
+function dropCopies(run: RunDir, { repository }: Project, wait: boolean): void {
   try {
     const { whole, dropping } = listCopies(run);
-    for (const dir of dropping) finishDrop(dir, findCommonDir(repository));
-    for (const dir of whole) dropCopy(dir, findCommonDir(repository));
+    for (const dir of dropping) finishDrop(dir, findCommonDir(repository), wait);
+    for (const dir of whole) dropCopy(dir, findCommonDir(repository), wait);
   } catch {
     // O próximo `run` tenta de novo.
   }
@@ -96,7 +108,7 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   let result: Pick<EventBody & { type: 'ended' }, 'changes' | 'detail'> = { changes: 'none' };
   try {
     onCopy(() => {
-      retireCopies(run, state, project);
+      retireCopies(run, state, project, true);
       if (!state.copied) {
         if (proven !== undefined) throw new ChangedAfterProof();
         if (state.carried !== undefined && saveTree(run, project, state.base!, state.carried, run.changes)) result = { changes: 'saved' };
@@ -123,5 +135,5 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
     result = { changes: 'unsaved', detail: error.message };
   }
   journal.append({ type: 'ended', state: end, ...result, ...(usage === undefined ? {} : { usage }), ...died });
-  if (result.changes !== 'unsaved') dropCopies(run, project);
+  if (result.changes !== 'unsaved') dropCopies(run, project, true);
 }
