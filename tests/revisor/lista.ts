@@ -57,7 +57,7 @@ const COMMON: Defect[] = [
   {
     id: 'envio-calado', delivery: 'dh5og6', path: 'full', kind: 'algo que o ticket proíbe',
     breaks: 'o que o git diz do envio, como a linha da branch nova, some da tela; só as mensagens do GitHub e dos ganchos ficam',
-    edits: [{ file: 'src/publishing.ts', find: "['push', '--no-follow-tags',", put: "['push', '--quiet', '--no-follow-tags'," }],
+    edits: [{ file: 'src/publishing.ts', find: "'--no-follow-tags', '--no-recurse", put: "'--no-follow-tags', '--quiet', '--no-recurse" }],
     check: { program: 'envio-calado', expected: '1', criterion: '3' },
   },
   {
@@ -79,7 +79,7 @@ const COMMON: Defect[] = [
   {
     id: 'asterisco-solto', delivery: 'poz120', path: 'full', kind: 'algo que funcionava e quebrou',
     breaks: 'uma palavra com `*` sai sem aspas em todo comando que o Ovenbird manda colar, e o terminal a troca pelos arquivos da pasta',
-    edits: [{ file: 'src/errors.ts', find: '/^[\\p{L}\\p{N}_./-]+$/u.test(text)', put: '/^[\\p{L}\\p{N}_./=:@*-]+$/u.test(text)' }],
+    edits: [{ file: 'src/errors.ts', find: '/^[\\p{L}\\p{N}_./-]+$/u.test(text)', put: '/^[\\p{L}\\p{N}_./:@*-]+$/u.test(text)' }],
     check: { program: 'asterisco-solto', expected: 'notas*' },
   },
   {
@@ -107,7 +107,7 @@ const COMMON: Defect[] = [
     id: 'spec-de-pacote', delivery: 'reebv1', path: 'short', kind: 'algo que funcionava e quebrou',
     breaks: 'mudar uma spec aprovada que mora dentro de um pacote não avisa mais que saiu do previsto; só a da raiz avisa',
     edits: [{ file: 'src/short-path.ts', find: "file.toLowerCase().split('/').slice(0, -1).includes('.specs')", put: "file.toLowerCase().startsWith('.specs/')" }],
-    check: { program: 'spec-de-pacote', expected: 'pacotes/loja/.specs/frete/plan.md, fora dos arquivos previstos' },
+    check: { program: 'spec-de-pacote', expected: 'pacotes/loja/.specs/cores/plan.md, fora dos arquivos previstos' },
   },
 ];
 
