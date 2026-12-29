@@ -230,13 +230,11 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumento
     - `atenção: a main andou 2 commits depois desta prova, e mexeu em src/a.ts, que esta entrega também muda`
     - sem arquivo em comum → `atenção: a main andou 2 commits depois desta prova, em outros arquivos`
     - com o histórico reescrito → `atenção: a main foi reescrita depois desta prova`
-    - a branch de partida que não existe mais → `atenção: a velha, de onde esta entrega partiu, não existe mais; não dá para saber se esta prova ainda vale`, no detalhe e no `publish`; na lista, `aviso: <execução>: a velha, de onde esta entrega partiu, não existe mais`
-    - na lista do `status`, uma linha por entrega: `aviso: <execução>: a main andou depois da prova desta entrega`, ou `... foi reescrita depois da prova desta entrega`
+    - a branch de partida que não existe mais → `atenção: a velha, de onde esta entrega partiu, não existe mais; não dá para saber se esta prova ainda vale`
+    - na lista do `status`, uma linha por entrega: `aviso: <execução>: a main andou depois da prova desta entrega`, `aviso: <execução>: a main foi reescrita depois da prova desta entrega` ou `aviso: <execução>: a velha, de onde esta entrega partiu, não existe mais`
     - se o git não consegue conferir a entrega: `atenção: não deu para conferir se esta prova ainda vale: <motivo>`, e a lista não a cita
-    - a linha de `ovenbird reprove` chega com a issue #44, não nesta
-    - depois de qualquer uma → `para provar na main de hoje: ovenbird reprove <execução>`
-    - na lista → `aviso: <execução>: a main andou depois da prova desta entrega`
-    - a branch comparada é a do clone daquela execução, neste computador: o que foi juntado no GitHub conta depois que a pessoa a atualiza, e o README diz isso
+    - depois de qualquer uma → `para provar na main de hoje: ovenbird reprove <execução>`; esta linha só aparece quando a [issue 44](https://github.com/mrpaiva/ovenbird/issues/44) existir no programa
+    - a branch comparada é a do clone daquela execução, neste computador: o que foi juntado no GitHub conta depois que a pessoa a atualiza, e o README diz isso; um clone atrasado continua a avisar de entregas já juntadas no GitHub ([issue 88](https://github.com/mrpaiva/ovenbird/issues/88))
     - entrega já juntada → nenhuma dessas linhas
 
 ### S4: Quem depende de outra espera por ela (P1)

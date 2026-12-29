@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; e o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts` e `node --test tests/overlap.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; e os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts` e `node --test tests/outdated-proof.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -45,7 +45,9 @@ O tempo, nas medidas da revisão: com 40 entregas, o `check` levou de 3 a 6 s, c
 
 ## Issue 43: a prova que ficou velha
 
-Resultado de 2026-12-29, com git 2.53.0, num Linux de mesa. `tests/outdated-proof.test.ts` passou, com 16 testes, todos com `issue 43, critério N` no nome, ou `issue 43, falhas`. `npm run typecheck` passou, e `tests/overlap.test.ts` também. Os 12 casos do ticket rodaram com `node .ovenbird/caso.mjs <caso>`, e cada resposta bateu com a esperada. A suíte inteira não rodou aqui, e o tempo com dezenas de entregas ainda não foi medido.
+Resultado de 2026-12-29, com git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.382 testes: os 1.366 que já estavam na `main` e 16 desta issue, todos com `issue 43, critério N` no nome, ou `issue 43, falhas`. `npm run typecheck` passou sem erro. Os 12 casos do ticket rodaram com `node .ovenbird/caso.mjs <caso>`, e cada resposta bateu com a esperada.
+
+O tempo, em execuções de verdade, com 22 entregas no computador: o `status` foi de 0,2 para 0,5 s, e o `status <execução>`, de 0,2 para até 1,1 s. Com 40 entregas, em repositórios de teste, o `status` levou de 0,3 a 6 s, e o `status <execução>`, de 3 a 7 s.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
@@ -58,7 +60,7 @@ Resultado de 2026-12-29, com git 2.53.0, num Linux de mesa. `tests/outdated-proo
 | 7 | a branch comparada é a deste computador, não a cópia do remoto | passou | `outdated-proof.test.ts`: `issue 43, critério 7`; caso `so-esta-aqui` |
 | 8 | entrega já juntada não mostra nenhuma destas linhas | passou | `outdated-proof.test.ts`: `issue 43, critério 8`; caso `ja-juntada` |
 
-Não há teste ainda para: `from` igual a `refs/remotes/origin/main`, caminho de repositório com espaço, entrega sem `from`, a lista de 3 e 4 arquivos fora de `status`, o `status --json` sem as linhas novas, e o git espião que conta os comandos.
+Não há teste ainda para: `from` igual a `refs/remotes/origin/main`, caminho de repositório com espaço, entrega sem `from`, a lista de 3 e 4 arquivos fora de `status`, o `status --json` sem as linhas novas, a linha `não deu para comparar com a entrega da execução <id>`, e o git espião que conta os comandos. Está na [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 
 ## O que não deu para testar
 
@@ -73,6 +75,7 @@ Não há teste ainda para: `from` igual a `refs/remotes/origin/main`, caminho de
 
 ## O que se sabe que falta
 
+- Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 - O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
 - Um `git worktree` rodado à mão pela pessoa não passa pela trava, e pode colidir com a limpeza.
 - Um git que sobrevive ao `kill -9` da execução segue rodando sem a trava, e quem vem depois não espera por ele. Se ele registra a cópia no instante em que outra execução apaga a última, essa outra falha com `ENOTEMPTY` e deixa um `worktree-N.apagando`. A tentativa seguinte limpa tudo. Já era assim antes da trava.
