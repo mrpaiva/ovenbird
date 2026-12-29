@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
-import { draftProblems, fitIssue, renderTicket, toDraft } from '../src/draft.ts';
+import { draftProblems, fitIssue, fixLines, renderTicket, toDraft } from '../src/draft.ts';
+import { shellWord } from '../src/errors.ts';
+import { startProgress } from '../src/progress.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { readTicket } from '../src/ticket.ts';
 import { flag, spentOut, split } from './agents.ts';
@@ -14,6 +17,38 @@ import { until } from './world.ts';
 const read = (file: string): string => fs.readFileSync(file, 'utf8');
 const memo = (world: DraftWorld, name = '25.preparo.json'): any => JSON.parse(read(world.ticket(name)));
 const J = JSON.stringify;
+
+/** O que os agentes do único preparo deste mundo deixaram na pasta das conversas. */
+function sessionFiles(world: DraftWorld): string[] {
+  const root = world.path('.local/state/ovenbird/tickets');
+  return fs.existsSync(root) ? fs.readdirSync(root).flatMap((name) => {
+    const dir = path.join(root, name, 'sessions');
+    return fs.existsSync(dir) ? fs.readdirSync(dir).map((file) => path.join(dir, file)) : [];
+  }) : [];
+}
+
+/** Um `ovenbird ticket` num terminal de verdade, com o que a tela recebeu até agora e como o processo terminou. */
+function inTerminal(world: DraftWorld, { detached = false, redirect = '' } = {}) {
+  const file = world.path('terminal.json');
+  const command = [process.execPath, path.join(import.meta.dirname, 'terminal.mjs'), file, detached ? 'solto' : 'preso', world.program, 'ticket', 'loja', '25'];
+  const child = spawn('script', ['-qec', `exec ${command.map(shellWord).join(' ')} ${redirect}`, '/dev/null'], {
+    cwd: world.home, env: { ...world.env, SHELL: '/bin/sh' }, stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let text = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk) => (text += chunk));
+  const closed = new Promise<void>((resolve) => child.on('close', () => resolve()));
+  const state = (): { pid: number; code?: number | null; signal?: string | null } => JSON.parse(read(file));
+  return {
+    text: () => text,
+    closed,
+    state,
+    isOver: () => 'code' in state(),
+    /** Como um `kill`: só o Ovenbird recebe o sinal, e o agente continua até ele o encerrar. */
+    kill: (name: NodeJS.Signals) => process.kill(state().pid, name),
+    /** Fecha a janela: o terminal deixa de existir. */
+    close: () => child.kill('SIGKILL'),
+  };
+}
 
 test('C16, C17, C18: a issue vira um ticket conferido, com o teto antes, o caminho sugerido e o comando que começa', async (t) => {
   const world = new DraftWorld(t);
@@ -307,10 +342,10 @@ test('C20: os consertos errados voltam a quem escreveu, uma vez, e a tela diz ca
   const { code, out, err } = world.cli('ticket', 'loja', '25');
   assert.equal(code, 0, err);
   assert.ok(out.includes([
-    'a segunda leitura achou 3 consertos errados que passariam em todos os casos:',
-    '1. trocar o limite por 99', '   passaria porque: nenhum caso testa 99', '   o que mudou: entrou o case-3, com 99',
-    '2. só o valor 100', '   passaria porque: só há um caso acima', '   o que mudou: quem escreveu não disse',
-    '3. terceiro', '   passaria porque: c', '   o que mudou: quem escreveu não disse',
+    'a segunda leitura achou 3 consertos errados que passariam em todos os casos:', '',
+    '1. trocar o limite por 99', '   passaria porque: nenhum caso testa 99', '   o que mudou: entrou o case-3, com 99', '',
+    '2. só o valor 100', '   passaria porque: só há um caso acima', '   o que mudou: quem escreveu não disse', '',
+    '3. terceiro', '   passaria porque: c', '   o que mudou: quem escreveu não disse', '',
     `ticket gravado em ${world.ticket()}`,
   ].join('\n')), out);
   assert.match(read(world.ticket()), /### case-3/);
@@ -328,6 +363,112 @@ test('C20: se o ticket não mudou, a tela não repete que mudou', (t) => {
   const { out } = world.cli('ticket', 'loja', '25');
   assert.match(out, /a segunda leitura achou um conserto errado que passaria em todos os casos:/);
   assert.match(out, /o que mudou: nada; quem escreveu diz: entrou um caso$/m);
+});
+
+test('issue 33, critério 1: num terminal, cada etapa ganha uma linha, na ordem, com o teto antes de quem escreve', (t) => {
+  const world = new DraftWorld(t, { writer: ['draft();', `draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['entrou o case-3'] });`], reader: [`doubt(${J(WRONG)});`] });
+  // `script` dá um terminal de verdade ao processo: a saída de erro é um TTY.
+  const run = spawnSync('script', ['-qec', [process.execPath, world.program, 'ticket', 'loja', '25'].map(shellWord).join(' '), '/dev/null'], {
+    cwd: world.home, env: { ...world.env, SHELL: '/bin/sh' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  assert.equal(run.status, 0, run.stdout);
+  // Cada linha que a tela reescreveu conta só pelo último trecho, que é o que ficou.
+  const lines = run.stdout.split(/\r?\n/).map((line) => line.split('\x1b[K').at(-1)!)
+    .filter((line) => /^(lendo a issue|teto|escrevendo o ticket|conferindo o ticket|corrigindo o ticket|segunda leitura): /.test(line));
+  assert.deepEqual(lines.map((line) => line.split(': ')[0]), ['lendo a issue', 'teto', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura', 'corrigindo o ticket', 'conferindo o ticket']);
+  for (const line of lines.filter((line) => !line.startsWith('teto: '))) assert.match(line, /: \d+ s$/);
+});
+
+test('issue 33, critério 1: a linha mostra o tempo da etapa, reescrita no lugar, e nada sai depois do fim nem fora de um terminal', () => {
+  let now = 5000;
+  const written: string[] = [];
+  const progress = startProgress({ isTTY: true, write: (text) => written.push(text) }, () => now);
+  const later = (ms: number): void => void ((now += ms), progress.tick());
+  progress.tick();
+  progress.stage('a');
+  later(1000);
+  later(61_000);
+  progress.stage('b');
+  later(2000);
+  progress.end();
+  progress.end();
+  later(1000);
+  assert.deepEqual(written, [
+    '\r\x1b[Ka: 0 s', '\r\x1b[Ka: 1 s', '\r\x1b[Ka: 1 min 2 s', '\r\x1b[Ka: 1 min 2 s\n',
+    '\r\x1b[Kb: 0 s', '\r\x1b[Kb: 2 s', '\r\x1b[Kb: 2 s\n',
+  ]);
+  for (const isTTY of [false, undefined]) {
+    const none = startProgress({ isTTY, write: (text) => written.push(text) }, () => now);
+    none.stage('a');
+    none.tick();
+    none.end();
+  }
+  assert.equal(written.length, 7);
+});
+
+test('issue 33, critério 1: no comando, o tempo da etapa anda na mesma linha, na saída de erro', async (t) => {
+  const world = new DraftWorld(t, { writer: ['await sleep(3500); draft();'] });
+  // A saída normal vai a um arquivo: o que chega ao terminal é só a saída de erro.
+  const terminal = inTerminal(world, { redirect: `> ${shellWord(world.path('saida.txt'))}` });
+  await terminal.closed;
+  assert.equal(terminal.state().code, 0, terminal.text());
+  const times = (stage: string): number[] => [...terminal.text().matchAll(new RegExp(`\\r\\x1b\\[K${stage}: (\\d+) s`, 'g'))].map(([, seconds]) => Number(seconds));
+  const writing = times('escrevendo o ticket');
+  assert.equal(writing[0], 0);
+  assert.ok(new Set(writing).size >= 3, `o tempo não andou: ${writing}`);
+  assert.deepEqual(writing, writing.toSorted((a, b) => a - b));
+  assert.equal(times('segunda leitura')[0], 0, 'cada etapa conta o tempo dela');
+  // Só o fim de uma etapa passa à linha de baixo.
+  assert.equal(terminal.text().split('\n').length - 1, 4, terminal.text());
+  const out = read(world.path('saida.txt'));
+  assert.match(out, /^teto: /);
+  assert.doesNotMatch(out, /\x1b|escrevendo o ticket/);
+});
+
+test('issue 33, critério 17: numa interrupção, a linha da etapa termina antes de o agente parar', async (t) => {
+  const world = new DraftWorld(t, { reader: [`ignore(); fs.writeFileSync(process.env.HOME + '/.claude/projects/surdo', ''); await sleep(60000);`] });
+  const terminal = inTerminal(world);
+  await until(() => sessionFiles(world).some((file) => file.endsWith('/surdo')));
+  terminal.kill('SIGINT');
+  await until(() => /segunda leitura: \d+ s\r\n/.test(terminal.text()));
+  assert.doesNotMatch(terminal.text(), /aviso: /);
+  await terminal.closed;
+  assert.match(terminal.text(), /segunda leitura: \d+ s\r\naviso: a segunda leitura não terminou: /);
+  assert.deepEqual(world.tickets(), ['25.md', '25.preparo.json']);
+});
+
+test('issue 33, critério 17: um terminal que some sem avisar não impede de gravar o ticket', async (t) => {
+  const world = new DraftWorld(t, { reader: [`while (!fs.existsSync(process.env.HOME + '/.claude/projects/segue')) await sleep(20); doubt();`] });
+  const terminal = inTerminal(world, { detached: true });
+  await until(() => world.asked('reader').length === 1);
+  terminal.close();
+  await terminal.closed;
+  // O relógio escreve pelo menos uma vez no terminal que não existe mais.
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  assert.equal(terminal.isOver(), false, 'o Ovenbird caiu com o terminal');
+  fs.writeFileSync(path.join(path.dirname(sessionFiles(world)[0]!), 'segue'), '');
+  await until(terminal.isOver);
+  assert.deepEqual([terminal.state().code, terminal.state().signal], [0, null]);
+  assert.deepEqual(world.tickets(), ['25.md', '25.preparo.json']);
+});
+
+test('issue 33, critério 4: 80 letras cabem numa linha, 81 não, e uma quebra no texto não quebra a tela', () => {
+  const first = (fix: string): string[] => fixLines([{ fix, passes: 'x', changed: 'y' }]).slice(1, -3);
+  assert.deepEqual(first(`${'a'.repeat(75)} b`), [`1. ${'a'.repeat(75)} b`]);
+  assert.deepEqual(first(`${'a'.repeat(76)} b`), [`1. ${'a'.repeat(76)}`, '   b']);
+  assert.deepEqual(first('um\ndois'), ['1. um dois']);
+});
+
+test('issue 33, critério 4: cada conserto quebra em até 80 letras, e um caminho fica inteiro', () => {
+  const path = `/${'a'.repeat(99)}`;
+  const lines = fixLines([{ fix: Array(30).fill('tudo').join(' '), passes: `veja ${path} fim`, changed: Array(14).fill('ação').join(' ') }]);
+  const count = (word: string): number => lines.join('\n').split(word).length - 1;
+  const longest = Math.max(0, ...lines.filter((line) => !line.includes(path)).map((line) => [...line].length));
+  assert.equal(longest, 80);
+  assert.ok(lines.includes(`   ${path}`), 'o caminho não ficou sozinho numa linha');
+  const badIndent = lines.filter((line) => line !== '').slice(1).filter((line) => !/^ {3}(?! )/.test(line));
+  assert.deepEqual(badIndent, []);
+  assert.deepEqual([count('tudo'), count('ação')], [30, 14]);
 });
 
 test('C20: se a segunda leitura não termina, o ticket que valia é gravado com o aviso', (t) => {

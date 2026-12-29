@@ -274,18 +274,26 @@ Depois, para cada issue:
 
 ```
 $ ovenbird ticket loja 25
+lendo a issue: 0 s
 teto: US$ 1,50 e 10 min
+escrevendo o ticket: 1 min 2 s
+conferindo o ticket: 0 s
+segunda leitura: 34 s
+corrigindo o ticket: 21 s
+conferindo o ticket: 0 s
 a segunda leitura achou um conserto errado que passaria em todos os casos:
+
 1. trocar só o valor do exemplo
    passaria porque: nenhum caso testa 99
    o que mudou: entrou o case-3, com 99
+
 ticket gravado em ~/.config/ovenbird/loja/tickets/25.md
 caminho sugerido: curto (1 arquivo previsto, 3 casos, nenhum risco)
-preparo: US$ 0,62 em 6 min 12 s
+preparo: US$ 0,62 em 1 min 57 s
 para começar: ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
 ```
 
-**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`.
+**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`. Num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito.
 
 A issue pode ser um número, do `origin`; `dono/repositório#25`; ou um arquivo. Leia o ticket antes de aprovar: a issue pode ter sido escrita por qualquer um, e é a sua aprovação que vale.
 
@@ -378,7 +386,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
 | `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
 | `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro do teto, e grava |
-| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, e a leitura da issue |
+| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura na tela, e a leitura da issue |
+| `src/progress.ts` | a linha do andamento do `ticket`: a etapa atual e o tempo dela, só num terminal |
 | `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
