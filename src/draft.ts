@@ -98,8 +98,19 @@ export function draftProblems(draft: Draft): string[] {
 export type Comment = { author: string; role: string; at: string; text: string };
 /** De onde sai o pedido: uma issue do GitHub, ou um arquivo da pessoa. */
 export type Issue = { name: string; title: string; text: string; closed: boolean; comments: Comment[]; dropped: number };
-/** Uma pergunta que ficou sem resposta não tem `answer`; a palavra que a pessoa deu sem ninguém perguntar não tem `question`. */
-export type Talk = { question?: string; answer?: string }[];
+/** Por que quem escreve acha que nada deve mudar, com o texto que a pessoa lê. A lista é fechada. */
+export const ADVICE_REASONS = {
+  already_done: 'já está resolvido',
+  configuration: 'resolve-se com configuração',
+  contradicts: 'contradiz uma regra ou o objetivo escrito do projeto',
+} as const;
+/** A recomendação de não mudar nada: o motivo, o porquê, e o que foi visto no projeto, um arquivo por item. */
+export type Advice = { reason: keyof typeof ADVICE_REASONS; why: string; seen: { at: string; text: string }[] };
+/**
+ * Uma pergunta que ficou sem resposta não tem `answer`; a palavra que a pessoa deu sem ninguém perguntar não tem `question`.
+ * Uma recomendação vem com `advice`, e a resposta da pessoa a ela fica no mesmo item, em `answer`.
+ */
+export type Talk = { question?: string; advice?: Advice; answer?: string }[];
 
 /** Quantas letras de uma issue vão a quem escreve. Um pedido maior é recusado; dos comentários, os mais antigos ficam de fora. */
 export const MAX_ISSUE = 100_000;
@@ -123,6 +134,15 @@ function describeIssue({ name, title, text, closed, comments, dropped }: Issue):
 const section = (title: string, text: string): string => (text === '' ? '' : `# ${title}\n\n${asData(text)}`);
 const join = (...parts: string[]): string => `${parts.filter((part) => part !== '').join('\n\n')}\n`;
 
+/** O que a pessoa já respondeu, no mesmo formato para quem escreve e para quem lê. Um item sem resposta fica de fora. */
+function describeTalk(talk: Talk): string {
+  return talk.flatMap(({ question, advice, answer }) => {
+    if (answer === undefined) return [];
+    if (advice !== undefined) return [`- recomendação: ${adviceLines(advice).join('\n  ')}\n  resposta: ${answer}`];
+    return [`${question === undefined ? '' : `- pergunta: ${question}\n  `}${question === undefined ? '- ' : ''}resposta: ${answer}`];
+  }).join('\n');
+}
+
 export type Asked = { issue: Issue; talk: Talk; habits: readonly string[]; protects: readonly string[] };
 
 export function writerPrompt(role: string, { issue, talk, habits, protects }: Asked): string {
@@ -130,14 +150,58 @@ export function writerPrompt(role: string, { issue, talk, habits, protects }: As
     role,
     BOX_LIMITS,
     section('A issue', describeIssue(issue)),
-    section('O que a pessoa já respondeu', talk.flatMap(({ question, answer }) => (answer === undefined ? [] : [`${question === undefined ? '' : `- pergunta: ${question}\n  `}${question === undefined ? '- ' : ''}resposta: ${answer}`])).join('\n')),
+    section('O que a pessoa já respondeu', describeTalk(talk)),
     section('Regras do repositório', habits.join('\n')),
     section('Arquivos que os agentes não podem mudar', protects.map((pattern) => `- ${pattern}`).join('\n')),
   );
 }
 
 export function readerPrompt(role: string, issue: Issue, talk: Talk, ticket: string): string {
-  return join(role, BOX_LIMITS, section('A issue', describeIssue(issue)), section('O que a pessoa já respondeu', talk.flatMap(({ question, answer }) => (answer === undefined ? [] : [`- ${question === undefined ? '' : `${question} `}${answer}`])).join('\n')), section('O ticket', ticket));
+  return join(role, BOX_LIMITS, section('A issue', describeIssue(issue)), section('O que a pessoa já respondeu', describeTalk(talk)), section('O ticket', ticket));
+}
+
+/** Quem escreve disse que nada muda, e não apontou nenhum arquivo do projeto: volta a ele, com o que disse. */
+export function groundPrompt(advice: Advice): string {
+  return join(
+    'A recomendação de não mudar nada não aponta nenhum arquivo do projeto. O que a issue ou um comentário diz não basta: confira no projeto e responda outra vez. Se a recomendação se sustenta, responda `not_recommended` com ao menos um item de `seen` cujo `at` seja o caminho de um arquivo do projeto, a partir da raiz. Senão, responda `drafted` ou `open_question`.',
+    section('Onde você disse que viu', advice.seen.map(({ at }) => `- ${at}`).join('\n')),
+  );
+}
+
+/** Toda resposta de quem escreve, lida pelo que ela diz. Um motivo fora da lista, um porquê vazio ou nenhum item completo não valem. */
+export function toAdvice(value: unknown): Advice | undefined {
+  const { reason, why, seen } = toRecord(value);
+  if (typeof reason !== 'string' || !Object.hasOwn(ADVICE_REASONS, reason)) return undefined;
+  const items = records(seen).map(({ at, text: seenText }) => ({ at: say(at), text: say(seenText) })).filter(({ at, text: seenText }) => at !== '' && seenText !== '');
+  const because = say(why);
+  return because === '' || items.length === 0 ? undefined : { reason: reason as Advice['reason'], why: because, seen: items };
+}
+
+/** Acha ao menos um item que aponta um arquivo do projeto. O número da linha no fim não conta como parte do caminho. */
+export function isGrounded(advice: Advice, isFile: (file: string) => boolean): boolean {
+  return advice.seen.some(({ at }) => isFile(at.trim().replace(/:\d+(?:-\d+)?$/, '')));
+}
+
+/** A tela da recomendação: o motivo, o porquê e cada item visto, uma linha para cada um. */
+export function adviceLines({ reason, why, seen }: Advice): string[] {
+  return [
+    oneLine(`não recomendo esta mudança: ${ADVICE_REASONS[reason]}`),
+    oneLine(`por quê: ${why}`),
+    ...seen.map(({ at, text: seenText }) => oneLine(`visto em ${at}: ${seenText}`)),
+  ];
+}
+
+/** A resposta da pessoa a uma recomendação: `concordo`, ou `escreva`, sozinho ou com o motivo depois de dois pontos. */
+export function readDecision(answer = ''): 'agreed' | 'write' | undefined {
+  const text = answer.trim();
+  if (/^concordo$/i.test(text)) return 'agreed';
+  if (/^escreva(?::\s*\S[\s\S]*)?$/i.test(text)) return 'write';
+  return undefined;
+}
+
+/** A pessoa já mandou escrever? Então nenhuma recomendação volta naquela issue. */
+export function isDecided(talk: Talk): boolean {
+  return talk.some(({ advice, answer }) => advice !== undefined && readDecision(answer) === 'write');
 }
 
 /** O que falta para o ticket ser aceito, de volta a quem o escreveu. As linhas citadas são as do arquivo, que vai junto. */

@@ -1,6 +1,6 @@
-# Os 23 critérios do Caminho curto
+# Os 24 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.121 testes: os 1.026 que já estavam na `main` e 95 desta fatia. Depois do merge, a correção do texto da sugestão trouxe mais um, e a da issue 23, de fora desta fatia, cinco: 1.127. As correções seguintes trouxeram mais quatro, e a issue 33, sete: 1.138. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.121 testes: os 1.026 que já estavam na `main` e 95 desta fatia. Depois do merge, a correção do texto da sugestão trouxe mais um, e a da issue 23, de fora desta fatia, cinco: 1.127. As correções seguintes trouxeram mais quatro, e a issue 33, sete: 1.138. A issue 55 acrescentou 10 testes em `c5-ticket.test.ts`, contados no arquivo: 4 de funções puras (`C24, função`) e 6 do comando (`C24:`). No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
 Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: o Claude e o `gh` dos testes são de mentira. O que rodou com o Claude de verdade está em [O primeiro ticket real](#o-primeiro-ticket-real) e em [A primeira execução pelo caminho curto](#a-primeira-execução-pelo-caminho-curto). **A meta de 20 minutos foi medida uma vez, com ressalva.**
 
@@ -29,6 +29,7 @@ Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: 
 | 21 | uma dúvida para e guarda a conversa | passou | `c5-ticket.test.ts`, como "uma dúvida para sem ticket, com o comando da resposta, e a chamada seguinte leva todas as perguntas e respostas" |
 | 22 | o preparo é a primeira linha do tempo | passou | `c5-ticket.test.ts`, "o status mostra o preparo como a primeira linha, com todas as chamadas somadas" |
 | 23 | um item de `checks` que já falha inteiro para a execução uma vez, antes do primeiro modelo | passou | `c6-failing.test.ts`, como "itens que falham inteiros param a execução antes de qualquer modelo, uma linha para cada um, com o que fazer" |
+| 24 | quem escreve pode recomendar que nada mude, e a pessoa decide: `concordo` não grava e `escreva` grava | passou nas funções puras; o comando falta rodar fora da caixa | `c5-ticket.test.ts`, "C24, função" para as respostas, o porquê e a tela, e "C24:" para o comando: a tela inteira, `concordo` e a repetição, `escreva` com e sem motivo, as voltas sem arquivo, e a recomendação depois de `escreva` ou da segunda leitura |
 
 ## O que nunca pode acontecer
 
@@ -112,6 +113,7 @@ Nenhum foi apagado nem afrouxado.
 ## O que não deu para testar
 
 - **O curto em mudanças variadas.** Ele só rodou com o Claude de verdade uma vez, numa mudança de uma função. Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta de uma prova ou de um plano mais difícil, isso não mostra.
+- **A recomendação de não mudar nada (24).** Só o uso com issues de verdade mostra se o modelo recomenda bem, e se ele recomenda demais. A conta de quantas recomendações viraram `escreva` fica para o `stats`, em outra issue.
 - **O tempo e o gasto em geral.** Os 20 minutos e os modelos de `short` continuam palpites, com uma medida só. O teto de US$ 1,50 do `ticket` foi visto em dois pedidos.
 - **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que o README já recomendava, e não rodou aqui.
 - **A linha do andamento num terminal de verdade (17, 20).** Os testes usam o `script`, que abre um terminal de verdade, mas não mostra a tela a ninguém. Em 2026-12-28 a linha foi vista no `screen`, com o Claude de mentira: ela se reescreve no lugar, e um Ctrl+C na segunda leitura a encerra antes do aviso. Falta ver com o Claude de verdade, num terminal muito estreito, no `tmux` e por `ssh`.
