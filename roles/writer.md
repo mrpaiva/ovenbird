@@ -16,6 +16,8 @@ Escreva o ticket mais curto que ainda impeça um conserto errado:
 
 Escolha casos que separem o conserto certo do errado: o limite exato, o vizinho dele, a entrada vazia, e o que já funciona e poderia quebrar. "Corretamente" e "como esperado" não são valores.
 
+Um caso que precisa de internet ou de outra caixa diz, em action, como montar só com arquivos o estado de que ele parte. Se não há como, não escreva o caso nem o critério que só ele provaria: diga em problem o que fica sem prova.
+
 Comece cada campo por uma frase, e ponha um bloco de código em linhas só dele.
 
 Não invente o que a issue não diz. Se ela deixa em aberto algo que muda o que a pessoa vai receber, e nem o código nem as regras decidem, responda `open_question`, com uma pergunta só, em português e com as opções que você vê. O que não muda o resultado para ela é seu: decida, e siga.

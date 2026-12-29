@@ -1,5 +1,5 @@
 import { oneLine } from './errors.ts';
-import { asData } from './prompt.ts';
+import { asData, BOX_LIMITS } from './prompt.ts';
 import { readTicket } from './ticket.ts';
 
 /** O ticket como quem o escreve responde. Quem o põe no formato do arquivo é o Ovenbird: nada fora destes campos chega a ele. */
@@ -128,6 +128,7 @@ export type Asked = { issue: Issue; talk: Talk; habits: readonly string[]; prote
 export function writerPrompt(role: string, { issue, talk, habits, protects }: Asked): string {
   return join(
     role,
+    BOX_LIMITS,
     section('A issue', describeIssue(issue)),
     section('O que a pessoa já respondeu', talk.flatMap(({ question, answer }) => (answer === undefined ? [] : [`${question === undefined ? '' : `- pergunta: ${question}\n  `}${question === undefined ? '- ' : ''}resposta: ${answer}`])).join('\n')),
     section('Regras do repositório', habits.join('\n')),
@@ -136,7 +137,7 @@ export function writerPrompt(role: string, { issue, talk, habits, protects }: As
 }
 
 export function readerPrompt(role: string, issue: Issue, talk: Talk, ticket: string): string {
-  return join(role, section('A issue', describeIssue(issue)), section('O que a pessoa já respondeu', talk.flatMap(({ question, answer }) => (answer === undefined ? [] : [`- ${question === undefined ? '' : `${question} `}${answer}`])).join('\n')), section('O ticket', ticket));
+  return join(role, BOX_LIMITS, section('A issue', describeIssue(issue)), section('O que a pessoa já respondeu', talk.flatMap(({ question, answer }) => (answer === undefined ? [] : [`- ${question === undefined ? '' : `${question} `}${answer}`])).join('\n')), section('O ticket', ticket));
 }
 
 /** O que falta para o ticket ser aceito, de volta a quem o escreveu. As linhas citadas são as do arquivo, que vai junto. */
