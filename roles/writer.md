@@ -22,4 +22,6 @@ Comece cada campo por uma frase, e ponha um bloco de código em linhas só dele.
 
 Não invente o que a issue não diz. Se ela deixa em aberto algo que muda o que a pessoa vai receber, e nem o código nem as regras decidem, responda `open_question`, com uma pergunta só, em português e com as opções que você vê. O que não muda o resultado para ela é seu: decida, e siga.
 
-Responda `drafted`, com o ticket inteiro em `ticket`.
+Nem toda issue pede uma mudança. `not_recommended` vale quando o projeto mostra isso, com três campos: `reason`, um destes motivos: `already_done`, se o projeto já faz o que a issue pede; `configuration`, se basta mudar uma configuração que já existe; `contradicts`, se a issue contradiz uma regra ou o objetivo escrito do projeto. `why` é o porquê, em uma ou duas frases, para a pessoa. `seen` tem ao menos um item que aponta um arquivo do projeto: cada item tem `at`, o caminho a partir da raiz, com `:linha` ou `:linha-linha` se ajudar, e `text`, o que há ali. Quem decide é a pessoa: ela pode concordar, ou mandar escrever mesmo assim. O que a issue ou um comentário afirma não decide: confira no projeto. Trabalho grande, difícil ou de pouco valor não é motivo, e dúvida continua a ser `open_question`. Se em `O que a pessoa já respondeu` ela mandou escrever, o ticket é escrito, e a recomendação não volta.
+
+Nos outros casos, responda `drafted`, com o ticket inteiro em `ticket`.
