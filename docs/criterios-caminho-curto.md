@@ -1,6 +1,6 @@
 # Os 23 critérios do Caminho curto
 
-Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.121 testes: os 1.026 que já estavam na `main` e 95 desta fatia. Depois do merge, a correção do texto da sugestão trouxe mais um, e a da issue 23, de fora desta fatia, cinco: 1.127. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
+Resultado de 2026-12-28, com Node 24.24.0, no Linux em uma máquina na nuvem. A suíte tem 1.121 testes: os 1.026 que já estavam na `main` e 95 desta fatia. Depois do merge, a correção do texto da sugestão trouxe mais um, e a da issue 23, de fora desta fatia, cinco: 1.127. As correções seguintes trouxeram mais quatro, e a issue 33, sete: 1.138. No nome dos testes, `C8` é o critério 8 desta spec: `node --test --test-name-pattern='C8\b' 'tests/*.test.ts'`.
 
 Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: o Claude e o `gh` dos testes são de mentira. O que rodou com o Claude de verdade está em [O primeiro ticket real](#o-primeiro-ticket-real) e em [A primeira execução pelo caminho curto](#a-primeira-execução-pelo-caminho-curto). **A meta de 20 minutos foi medida uma vez, com ressalva.**
 
@@ -22,7 +22,7 @@ Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub: 
 | 14 | ele diz o que deduziu, não roda nada e não troca uma configuração | passou | `c4-setup.test.ts`, como "setup não roda comando do repositório nem gancho dele" |
 | 15 | `check`, `run` e `ticket` aceitam o nome do projeto | passou | `c4-setup.test.ts`, como "um nome que não existe sai com 1 e lista os que existem" |
 | 16 | a issue e os comentários são lidos, sem escrever nada; um PR é recusado | passou | `c5-ticket.test.ts`, como "a issue e todos os comentários são lidos, só com GET, e um PR é recusado antes de gastar" |
-| 17 | o teto aparece antes do gasto, e o comando para nele | passou | `c5-ticket.test.ts`, como "cada chamada recebe só o que resta do teto", e "issue 33, critério 1" para as etapas na saída de erro |
+| 17 | o teto aparece antes do gasto, e o comando para nele | passou | `c5-ticket.test.ts`, como "cada chamada recebe só o que resta do teto", e os da issue 33 para as etapas e o tempo na saída de erro, e para uma interrupção na segunda leitura |
 | 18 | o ticket passa pela conferência do `check` e nunca apaga um arquivo | passou | `c5-ticket.test.ts`, como "um arquivo que nasce no meio não é tocado, e o ticket vai para 25-2.md, com o preparo dele" |
 | 19 | quem escreve só lê, e a aprovação mostra o que ele escreveu | passou | `c5-ticket.test.ts`, como "um campo do ticket gerado não consegue abrir outra seção, e uma em ## Problem é recusada" |
 | 20 | a segunda leitura traz até 3 consertos errados, uma vez | passou | `c5-ticket.test.ts`, como "se a segunda leitura não termina, o ticket que valia é gravado com o aviso", "os consertos errados voltam a quem escreveu" e "issue 33, critério 4" para as 80 letras |
@@ -106,6 +106,7 @@ Nenhum foi apagado nem afrouxado.
 - `P22` (dois), `P23` e `D13`: num projeto com um item de `checks` que já falha inteiro, a execução agora para uma vez, e o teste responde `resume`. O que eles conferem depois é o mesmo. A mudança é da spec da Prova, critério 23 e decisão Q3.
 - `c1-times`, desta fatia: um teste de queda matava o script antes do condutor, e com a máquina cheia o condutor às vezes gravava uma falha do passo. Agora ele mata o condutor primeiro, como os outros testes de queda.
 - `d6`: o fluxo do exemplo é o da Prova com as diferenças de antes, mais `approved_short`.
+- `C20`, os consertos errados na tela: a issue 33 pôs uma linha em branco antes de cada um e depois do último. O resto do texto é o mesmo.
 - `deadlines`: a lista de exceções ganhou `c1-times.test.ts`, que lê a hora dos eventos, e não mede um prazo.
 
 ## O que não deu para testar
@@ -113,10 +114,12 @@ Nenhum foi apagado nem afrouxado.
 - **O curto em mudanças variadas.** Ele só rodou com o Claude de verdade uma vez, numa mudança de uma função. Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta de uma prova ou de um plano mais difícil, isso não mostra.
 - **O tempo e o gasto em geral.** Os 20 minutos e os modelos de `short` continuam palpites, com uma medida só. O teto de US$ 1,50 do `ticket` foi visto em dois pedidos.
 - **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que o README já recomendava, e não rodou aqui.
-- **A linha do andamento num terminal de verdade (17, 20).** Os testes usam o `script` e um terminal de mentira. Ninguém viu a linha se reescrever, nem o Ctrl+C, nem o terminal fechado no meio de uma etapa.
+- **A linha do andamento num terminal de verdade (17, 20).** Os testes usam o `script`, que abre um terminal de verdade, mas não mostra a tela a ninguém. Em 2026-12-28 a linha foi vista no `screen`, com o Claude de mentira: ela se reescreve no lugar, e um Ctrl+C na segunda leitura a encerra antes do aviso. Falta ver com o Claude de verdade, num terminal muito estreito, no `tmux` e por `ssh`.
 
 ## O que se sabe que falta
 
+- No `ticket`, Ctrl+C durante `lendo a issue` encerra o comando na hora e sem gastar, mas a linha da etapa fica sem quebra, e o terminal continua nela. A leitura prende o processo, e por isso o tempo dessa etapa também só aparece no fim.
+- No `ticket`, Ctrl+S congela o terminal e também o processo, que fica preso ao escrever a linha do andamento. Até o Ctrl+Q, o teto de tempo não é aplicado. O teto em dólar continua com o Claude Code.
 - Com `junit`, um item em que só parte dos testes falha por causa da caixa não para a execução. O que já falhava só aparece depois da prova do código novo.
 - Uma instrução para agente guardada em `docs/` passa por documentação.
 - Uma regra de dinheiro ou de acesso num arquivo sem nenhuma das palavras, e que ninguém declarou em `risk`, passa pelo curto.

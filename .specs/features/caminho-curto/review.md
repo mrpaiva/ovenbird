@@ -372,3 +372,36 @@ Outro agente, que não escreveu o código. **Veredito:** o código cumpre os tr�
 O que se sustentou nas sondas dele: 20 listas de arquivos no código antigo e no novo, em que só mudaram as linhas que diziam `0 arquivos previstos`; os três textos no `ovenbird check`, com o Claude falso; o teste novo falha no código antigo pelo comportamento; e três alterações feitas à mão em `sizeText` foram pegas.
 
 Não conferiu: a suíte inteira, o `npm run sabotage` e os registros da `reebv1`, cujos números vêm da máquina em que ela rodou.
+
+## Revisão do andamento e da segunda leitura na tela (critérios 17 e 20), issue 33, execução `pctt0b`
+
+Outro agente, que não escreveu o código. **Veredito:** pode virar PR com ressalvas. Os quatro critérios do ticket estão cumpridos, sem defeito grave.
+
+1. **Média: a suíte não protegia o tempo nem o destino do andamento.** Os testes só conferiam o nome das etapas e o formato do tempo. Sem o relógio, com o tempo sempre em zero, com o tempo total, sem o `\r`, na saída normal ou com 81 letras, eles passavam. Corrigido, com testes.
+2. **Baixa: com Ctrl+S, o teto de tempo deixa de valer.** Com teto de 3 s e a escrita presa por 60 s, o agente não foi encerrado em 40 s. Fica como limitação, em [O que se sabe que falta](../../../docs/criterios-caminho-curto.md#o-que-se-sabe-que-falta).
+3. **Baixa: Ctrl+C durante `lendo a issue` não encerra a linha.** Fica como limitação, no mesmo lugar. O ajuste foi tentado e retirado, como conta a seção seguinte.
+4. **Baixa: faltavam textos:** a contagem de testes, o `C20` em "Testes que mudaram", e o módulo e a aprovação na spec. Corrigido.
+5. **Baixa: no exemplo do README, o preparo não era a soma das etapas.** Corrigido.
+
+O que se sustentou nas sondas dele: todas as saídas do comando num terminal; Ctrl+C e o terminal fechado nas etapas que gastam; os testes novos falham no código antigo pelo comportamento; nenhum teste foi afrouxado.
+
+Das sabotagens que passavam, duas ainda passam. Cortar a primeira palavra em 80 letras não muda nada, porque ela é sempre `1.`, `passaria` ou `o`. Abrir uma etapa depois da interrupção só apareceria se o agente terminasse sozinho logo depois do sinal, antes de o Ovenbird o encerrar, e um teste disso falharia às vezes.
+
+Não conferiu: o `npm run sabotage` inteiro, o Claude e o `gh` de verdade, um terminal muito estreito, `tmux` e `ssh`.
+
+## O ajuste do Ctrl+C na leitura da issue, tentado e retirado (issue 33)
+
+Para encerrar a linha de `lendo a issue` num Ctrl+C, a leitura deixou de prender o processo, e o comando passou a tratar o sinal. Dois leitores, que não escreveram o código, acharam um defeito cada um, os dois confirmados por execução:
+
+1. **Um sinal que chegava enquanto a issue era montada se perdia,** e o comando seguia e chamava o modelo. A correção trouxe um teste.
+2. **Um sinal que chegava enquanto a última linha da etapa era escrita também se perdia.** Com o terminal congelado por Ctrl+S, bastava apertar Ctrl+C.
+
+Sem o ajuste, o sistema mata o processo na hora, e nada é gasto. O ajuste só mudava a aparência de uma linha e punha em risco o que importa, que é parar antes do gasto. Por isso ele saiu. Os testes do andamento, feitos junto com ele, ficaram.
+
+## Conferência dos testes e dos textos da issue 33
+
+Outro leitor, que não escreveu os testes. **Veredito:** aprovado, com um achado baixo: dois testes não traziam o número do critério no nome. Corrigido.
+
+O que se sustentou nas sondas dele: Ctrl+C durante `lendo a issue` mata o comando na hora, sem chamar o modelo; com Ctrl+S, o teto de tempo só age depois do Ctrl+Q; a contagem de testes; e 13 sabotagens dele foram pegas.
+
+Não conferiu: a suíte inteira, o `npm run sabotage`, o Claude e o `gh` de verdade, um terminal muito estreito, `tmux` e `ssh`.

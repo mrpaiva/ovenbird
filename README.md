@@ -274,7 +274,7 @@ Depois, para cada issue:
 
 ```
 $ ovenbird ticket loja 25
-lendo a issue: 1 s
+lendo a issue: 0 s
 teto: US$ 1,50 e 10 min
 escrevendo o ticket: 1 min 2 s
 conferindo o ticket: 0 s
@@ -289,7 +289,7 @@ a segunda leitura achou um conserto errado que passaria em todos os casos:
 
 ticket gravado em ~/.config/ovenbird/loja/tickets/25.md
 caminho sugerido: curto (1 arquivo previsto, 3 casos, nenhum risco)
-preparo: US$ 0,62 em 6 min 12 s
+preparo: US$ 0,62 em 1 min 57 s
 para começar: ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
 ```
 
