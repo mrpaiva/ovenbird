@@ -7,6 +7,7 @@ import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isA
 import { suggest } from './intake.ts';
 import type { CaseRecord, Compared, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
+import { type Candidate, pendingItems, type PendingItem, type PendingKind } from './pending.ts';
 import { shorten } from './proof.ts';
 import { checkRuntime, grantedLimits, roleRuntime, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
@@ -376,6 +377,51 @@ export function printRuns(views: RunView[], json: boolean): void {
   if (warnings.length > 0) console.log(['', ...warnings].join('\n'));
 }
 
+const PENDING_NAMES: Record<PendingKind, string> = { question: 'pergunta', approval: 'aprovação', pause: 'limite', failure: 'falha', case: 'caso', review: 'avaliação' };
+
+/** O que espera a pessoa, de todos os projetos. Só lê: uma execução que não pode ser lida vai para `unreadable`, e não esconde as outras. */
+export function printPending(views: RunView[], json: boolean): void {
+  const unreadable: Unreadable[] = [];
+  const candidates: Candidate[] = [];
+  for (const view of views) {
+    const { run, state, flow, problem } = view;
+    if (state === undefined || flow === undefined) {
+      unreadable.push({ run: run.id, problem: problem ?? '' });
+      continue;
+    }
+    try {
+      const row: Details = state.status === 'waiting' ? toDetails(view) : toRow(view);
+      const limits = runtimeIfThere(run)?.limits;
+      candidates.push({
+        id: run.id, repository: readProject(run).repository, state, title: view.title, flow, step: row.step,
+        ...(row.options === undefined ? {} : { options: row.options }),
+        ...(limits === undefined ? {} : { limits }),
+      });
+    } catch (error) {
+      unreadable.push({ run: run.id, problem: (error as Error).message });
+    }
+  }
+  const { items, examples } = pendingItems(candidates, Date.now());
+  if (json) {
+    console.log(JSON.stringify({ items, examples_unreviewed: examples, unreadable, boxed: false }, null, items.length ? 2 : 0));
+    return;
+  }
+  console.log(items.length === 0 ? 'nada espera você' : items.length === 1 ? '1 item espera você' : `${items.length} itens esperam você`);
+  for (const item of items) printPendingItem(item);
+  if (examples > 0 || unreadable.length > 0) console.log('');
+  if (examples > 0) console.log(examples === 1 ? '1 entrega de exemplo sem avaliação' : `${examples} entregas de exemplo sem avaliação`);
+  for (const { run, problem } of unreadable) console.log(`aviso: não consegui ler ${run}: ${shorten(problem, 300)}; ela pode estar esperando você`);
+}
+
+function printPendingItem({ run, project, title, kind, text, options, releases, waiting_seconds: seconds }: PendingItem): void {
+  console.log('');
+  console.log(`${run}  ${PENDING_NAMES[kind]}  ${idleText({ idle_seconds: seconds })}  ${shorten(project, 300)}: ${shorten(title, 300)}`);
+  console.log(`  ${shorten(text, 300)}`);
+  if (options !== undefined && options.length > 0) console.log(`  respostas: ${options.map((option) => shorten(option, 300)).join(', ')}`);
+  if (releases !== undefined) console.log('usd' in releases ? `  retomar libera mais US$ ${money(releases.usd)}` : `  retomar libera mais ${releases.minutes} min`);
+  console.log(`  veja: ovenbird status ${run}`);
+}
+
 export function printRun(view: RunView, json: boolean): void {
   const row = toDetails(view);
   if (json) {
@@ -649,7 +695,7 @@ function stateText(row: Row): string {
   return row.reason === undefined ? row.state : `${row.state} (${row.reason})`;
 }
 
-function idleText({ idle_seconds: seconds }: Row): string {
+function idleText({ idle_seconds: seconds }: Pick<Row, 'idle_seconds'>): string {
   if (seconds === null) return '-';
   if (seconds < 60) return `há ${seconds} s`;
   if (seconds < 3600) return `há ${Math.floor(seconds / 60)} min`;

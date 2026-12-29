@@ -14,7 +14,7 @@ import { type Compared, type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { unproven } from './proof.ts';
-import { casesIfThere, comparedText, printOverall, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
+import { casesIfThere, comparedText, printOverall, printPending, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
@@ -32,6 +32,7 @@ const USAGE = `uso:
   ovenbird check <projeto> <ticket.md>
   ovenbird run <projeto> <ticket.md>
   ovenbird status [execução] [--json]
+  ovenbird pending [--json]
   ovenbird answer <execução> <resposta> [texto]
   ovenbird resume <execução>
   ovenbird cancel <execução>
@@ -70,6 +71,8 @@ async function main(args: string[]): Promise<void> {
     }
     case 'status':
       return status(rest);
+    case 'pending':
+      return pending(rest);
     case 'answer': {
       if (rest.length > 3) throw new BadUsage('texto com espaços precisa vir entre aspas');
       if (rest.length < 2) throw new BadUsage('faltam a execução e a resposta');
@@ -158,6 +161,13 @@ function status(args: string[]): void {
     return;
   }
   printRun(viewRun(existing(id)), json);
+}
+
+/** Só lê: o que espera a pessoa, de todos os projetos. */
+function pending(args: string[]): void {
+  const [one, json] = oneAndJson(args);
+  if (one !== undefined) throw new BadUsage(`argumento inesperado: ${one}`);
+  printPending(listRuns().map(viewRun), json);
 }
 
 /** Um argumento opcional e a opção `--json`, em qualquer ordem. */
