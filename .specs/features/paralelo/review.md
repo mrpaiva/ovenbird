@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, e a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50) e a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -136,3 +136,80 @@ O código foi escrito pelo Ovenbird, na execução `zysv47`, cujo próprio revis
 - Os casos do ticket, que a execução `zysv47` rodou na caixa dela: o revisor não os recebeu.
 
 Os ajustes dos achados 1 a 3 passaram por uma conferência curta do mesmo revisor, sem ressalva que mude o código ou os testes.
+
+## Issue 42: o aviso de quem mexe nos mesmos arquivos (critério 14)
+
+O código foi escrito pelo Ovenbird, na execução `irrmzn`, cujo próprio revisor não confirmou defeito. Esta revisão é outra: um agente que não escreveu o código conferiu o commit a7b517c contra o ticket. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com ressalvas.** Nenhum achado bloqueia a entrega.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | avisa de cada execução não encerrada que prevê um arquivo deste ticket | cumprido |
+| 2 | avisa de uma entrega não juntada que mudou um arquivo previsto | cumprido |
+| 3 | lista até 3 arquivos em comum, na ordem do ticket, e conta o resto | cumprido |
+| 4 | sem `## Scope` num dos dois, diz que não dá para saber | cumprido |
+| 5 | não avisa de uma entrega que já foi juntada | cumprido, fora os casos raros dos achados 2 e 4 |
+| 6 | deixa de fora a recusada, a de branch apagada e a de fluxo que não cria branch | cumprido |
+| 7 | reconhece o mesmo repositório pela pasta do git ou pelo `origin` no GitHub | cumprido |
+| 8 | avisa do que não pode ser lido e segue com as outras | cumprido, fora os casos raros dos achados 1 e 3 |
+| 9 | é só um aviso: nada mais muda, e nada é gravado | cumprido |
+
+### Findings
+
+#### 1. Um registro alterado à mão derruba o `check`
+
+- **Severidade:** média.
+- **Onde:** `runLine`, em `src/overlap.ts`, que só segura `BrokenCopy`.
+- **Sonda:** o `events.jsonl` de outra execução com `data.delivery` nulo, ou sem o `source` do ticket e sem `## Scope`. Só acontece com o JSON alterado à mão.
+- **Devolveu:** o `check` saiu com 1. Com `data.delivery` nulo, a mensagem foi `Cannot read properties of null (reading 'branch')`. No `run`, não foi reproduzido.
+- **Destino:** [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
+
+#### 2. Um clone raso pode gerar um aviso a mais
+
+- **Severidade:** baixa.
+- **Onde:** `isJoined`, em `src/overlap.ts`, que descarta o projeto quando as duas pontas são iguais.
+- **Sonda:** uma entrega num clone raso, com a `main` na mesma ponta da do projeto, e o squash marcado no histórico.
+- **Devolveu:** `ainda não foi juntada`, de uma entrega que já foi.
+- **Destino:** [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
+
+#### 3. Uma entrega que não pode ser comparada some sem aviso
+
+- **Severidade:** baixa.
+- **Onde:** `deliveredLine` e `#store`, em `src/overlap.ts`.
+- **Sonda:** uma entrega com objetos do git ilegíveis, e um `TMPDIR` que não existe.
+- **Devolveu:** nenhum aviso da entrega, nos dois casos.
+- **Destino:** [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
+
+#### 4. A mesma mudança com outro recuo conta como juntada
+
+- **Severidade:** baixa.
+- **Onde:** `#hasChange`, em `src/overlap.ts`: o `git cherry` ignora espaços.
+- **Sonda:** a `main` ganhou a linha da entrega com outro recuo.
+- **Devolveu:** nenhum aviso.
+- **Destino:** [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
+
+#### 5. Dois testes não protegem o que dizem, e falta um
+
+- **Severidade:** baixa. Só nos testes.
+- **Onde:** `tests/overlap.test.ts`.
+- **Sonda:** pela leitura, o teste do `--attr-source` passaria sem o git falso, porque a linha da execução resolve antes, e o da entrega já no commit de partida não protege essa forma sozinha. A entrega que renomeia um arquivo previsto não tem teste.
+- **Devolveu:** a renomeação, conferida à mão, está certa: o nome antigo gera o aviso.
+- **Destino:** [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
+
+#### 6. O `check` fica mais lento com muitas entregas
+
+- **Severidade:** nota.
+- **Onde:** `src/overlap.ts`.
+- **Sonda:** 40 entregas.
+- **Devolveu:** de 3 a 6 s no `check`, contra 0,2 a 0,3 s sem o aviso. O tempo do `status` não mudou.
+- **Destino:** [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
+
+### O que não foi conferido
+
+- Um git anterior ao 2.41.
+- Arquivos sem permissão de leitura.
+- Um repositório SHA-256, e submódulos.
+- Vários `run` ao mesmo tempo.

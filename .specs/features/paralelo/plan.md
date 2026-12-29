@@ -213,7 +213,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumento
     - não encerrada é a que não foi entregue nem cancelada; vale a versão mais nova do ticket dela, aprovada ou não
     - a entrega também conta como juntada se a branch de partida, ou o commit de que este trabalho parte, tem um commit com a linha `Ovenbird-Run: <id>` sozinha
     - ficam de fora a recusada, a de branch apagada e a de fluxo que não cria branch
-    - arquivos que não podem ser lidos geram `aviso: não deu para comparar com a execução <id>: <motivo>`
+    - arquivos de uma execução não encerrada que não podem ser lidos geram `aviso: não deu para comparar com a execução <id>: <motivo>`; uma entrega cujos objetos do git não podem ser lidos fica sem aviso, por ora ([issue 86](https://github.com/mrpaiva/ovenbird/issues/86))
     - de uma entrega valem os arquivos que ela mudou; das outras, os de `## Scope`
     - um dos dois sem `## Scope` → `aviso: não dá para saber se este ticket e a execução <id> mexem nos mesmos arquivos: falta ## Scope em <ticket>`
     - a que o ticket já põe em `after` não gera este aviso; mexer nos mesmos arquivos não é depender, e não faz esperar

@@ -1,8 +1,6 @@
 # Os critérios da fatia Paralelo
 
-O aviso de quem mexe nos mesmos arquivos (issue 42) roda com `node --test tests/overlap.test.ts`.
-
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), e a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera. Para rodar: `node --test tests/copies-at-once.test.ts` e `node --test tests/busy-leftovers.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; e o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts` e `node --test tests/overlap.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -27,9 +25,11 @@ Resultado de 2026-12-29, com a mesma máquina. A suíte inteira passou, com 1.18
 
 ## Issue 42: o aviso de quem mexe nos mesmos arquivos
 
-Resultado de 2026-12-29, com git 2.53.0, num Linux de mesa. `node --test tests/overlap.test.ts` passou com 21 testes, todos com `issue 42, critério N` no nome. `npm run typecheck` passou sem erro. Os 76 testes da lista que roda na caixa passaram, como antes da mudança. A suíte inteira não rodou aqui: ela abre outra caixa, e roda fora dela, antes do PR.
+Resultado de 2026-12-29, com git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.366 testes: os 1.345 que já estavam na `main` e 21 desta issue, todos com `issue 42, critério N` no nome. `npm run typecheck` passou sem erro.
 
 Os 12 casos do ticket também rodaram com `node .ovenbird/casos.mjs <caso>`, e cada resposta bateu com a esperada, byte a byte.
+
+O tempo, nas medidas da revisão: com 40 entregas, o `check` levou de 3 a 6 s, contra 0,2 a 0,3 s sem o aviso. O do `status` não mudou.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
@@ -45,9 +45,7 @@ Os 12 casos do ticket também rodaram com `node .ovenbird/casos.mjs <caso>`, e c
 
 ## O que não deu para testar
 
-- `check` e `run` num fluxo com agente, que abrem outra caixa para conferir a máquina: rodar fora dela, antes do PR.
-- O tempo com dezenas de execuções: medir fora da caixa, antes do PR.
-- A suíte inteira (`npm run typecheck && npm test`): roda fora da caixa, antes do PR.
+- O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
 - Um git anterior ao 2.41 não junta sem gravar: ali uma entrega só é reconhecida pelo commit, pela linha da execução ou pela mesma mudança.
 - Duas execuções inteiras, com agentes, no mesmo repositório: os testes usam só a criação e a retirada das cópias, em processos separados.
 - O instante exato em que o git falha por dentro: o teste do critério 1 prova que ele não acontece, porque quem apaga espera.
@@ -56,6 +54,7 @@ Os 12 casos do ticket também rodaram com `node .ovenbird/casos.mjs <caso>`, e c
 
 ## O que se sabe que falta
 
+- O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
 - Um `git worktree` rodado à mão pela pessoa não passa pela trava, e pode colidir com a limpeza.
 - Um git que sobrevive ao `kill -9` da execução segue rodando sem a trava, e quem vem depois não espera por ele. Se ele registra a cópia no instante em que outra execução apaga a última, essa outra falha com `ENOTEMPTY` e deixa um `worktree-N.apagando`. A tentativa seguinte limpa tudo. Já era assim antes da trava.
 - `ovenbird cancel` não é atendido enquanto se espera a trava de um repositório.
