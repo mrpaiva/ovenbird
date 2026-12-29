@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50) e a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42) e a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -213,3 +213,95 @@ O código foi escrito pelo Ovenbird, na execução `irrmzn`, cujo próprio revis
 - Arquivos sem permissão de leitura.
 - Um repositório SHA-256, e submódulos.
 - Vários `run` ao mesmo tempo.
+
+## Issue 43: a prova que ficou velha (critérios 15 e 16)
+
+O código foi escrito pelo Ovenbird, na execução `9llkur`, cujo próprio revisor não confirmou defeito. Esta revisão é outra: um agente que não escreveu o código conferiu o commit 8991b94 contra o ticket. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com ressalvas.** Nenhum achado bloqueia a entrega.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | mostra as outras entregas não juntadas que mudaram os mesmos arquivos, até 3 e o resto contado | cumprido |
+| 2 | deixa de fora a recusada, a de branch apagada e a já juntada, e reconhece o mesmo repositório pelo `origin` | cumprido |
+| 3 | com commit além do provado, a linha termina com o comando para apagar a branch | cumprido |
+| 4 | diz quantos commits a base andou e em que arquivos desta entrega mexeu, também no `publish`, antes do envio | cumprido |
+| 5 | diz que a base foi reescrita, ou que a branch de partida não existe mais | cumprido |
+| 6 | a lista tem uma linha por entrega cuja base andou | cumprido |
+| 7 | compara com a branch deste computador, não com a cópia do remoto | cumprido |
+| 8 | uma entrega já juntada não mostra nenhuma dessas linhas | cumprido, fora os casos dos achados 1 e 3 |
+
+### Findings
+
+#### 1. Num clone atrasado, entregas já juntadas continuam a avisar
+
+- **Severidade:** média. Segue a spec, que compara com a branch deste computador.
+- **Onde:** `sinceProof` e `isJoined`, em `src/overlap.ts`.
+- **Sonda:** 18 entregas de verdade, com branch, em clones atrasados e em clones em dia.
+- **Devolveu:** 28 linhas novas, 1 na lista e 27 no `status` de cada entrega, todas em entregas já juntadas no GitHub. Num clone em dia, nenhuma.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+#### 2. Um registro alterado à mão derruba mais comandos
+
+- **Severidade:** média. É a [issue 86](https://github.com/mrpaiva/ovenbird/issues/86), que chegou a mais comandos.
+- **Onde:** `deliveryWarnings` e `outdatedWarnings`, em `src/overlap.ts`.
+- **Sonda:** o `events.jsonl` de uma execução com `data.delivery` ou `delivery.from` nulo. Só acontece com o JSON alterado à mão.
+- **Devolveu:** `status`, `status <execução>` e `publish` saíram com 1. Antes saíam com 0.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+#### 3. Uma entrega sem `from`, já juntada, ainda mostra as outras
+
+- **Severidade:** baixa.
+- **Onde:** `sinceProof`, em `src/overlap.ts`, que sem `from` não confere se ela já foi juntada.
+- **Sonda:** uma entrega sem `from`, já juntada, e outra que muda o mesmo arquivo.
+- **Devolveu:** o aviso da outra entrega, que não devia aparecer.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+#### 4. `em outros arquivos` sem arquivo mudado
+
+- **Severidade:** baixa.
+- **Onde:** `baseLine`, em `src/overlap.ts`.
+- **Sonda:** a base andou com um commit vazio, ou com uma mudança depois desfeita.
+- **Devolveu:** `em outros arquivos`, quando nenhum arquivo mudou.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+#### 5. Uma pasta que deixou de ser git avisa, mesmo de outro projeto
+
+- **Severidade:** baixa.
+- **Onde:** `crossingLine`, em `src/overlap.ts`.
+- **Sonda:** outra entrega cuja pasta existe, mas deixou de ser um repositório do git.
+- **Devolveu:** `não deu para comparar com a entrega da execução <id>`, mesmo quando ela é de outro projeto.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+#### 6. Um clone raso diz que a base foi reescrita
+
+- **Severidade:** baixa.
+- **Onde:** `sinceProof`, em `src/overlap.ts`.
+- **Sonda:** um clone raso, depois de outro `git fetch --depth 1`.
+- **Devolveu:** `foi reescrita depois desta prova`, sem que a base tenha sido reescrita.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+#### 7. Faltam testes, e um não monta o que diz
+
+- **Severidade:** baixa. Só nos testes.
+- **Onde:** `tests/outdated-proof.test.ts`.
+- **Sonda:** pela leitura. Não há teste para a partida de `refs/remotes/origin/main`, o repositório com espaço no caminho, a entrega sem `from`, o `status --json` sem as linhas novas e a linha `não deu para comparar com a entrega da execução <id>`. O primeiro teste do critério 2 diz cobrir a entrega já juntada, e não monta nenhuma.
+- **Devolveu:** os cinco casos, conferidos à mão, funcionam. O `AGENTS.md` pede um teste para todo caso de borda da spec: a regra não foi cumprida por inteiro.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+#### 8. O `status` fica mais lento com muitas entregas
+
+- **Severidade:** nota.
+- **Onde:** `src/overlap.ts`.
+- **Sonda:** 22 entregas de verdade num computador, e 40 em repositórios de teste.
+- **Devolveu:** com 22, o `status` foi de 0,2 para 0,5 s, e o `status <execução>`, de 0,2 para até 1,1 s. Com 40, o `status` levou de 0,3 a 6 s, e o `status <execução>`, de 3 a 7 s.
+- **Destino:** [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
+
+### O que não foi conferido
+
+- O envio de verdade ao GitHub.
+- Versões do git além da 2.43 e da 2.53.
+- Um repositório SHA-256, e submódulos.
+- Execuções que mudam durante a leitura.

@@ -248,6 +248,8 @@ Com um passo `deliver` no fim do fluxo, a mudança provada vira uma branch nova 
 
 **Se a base andou** enquanto a execução trabalhava, a mudança vai para a base nova e tudo é provado de novo ali: os casos, os testes do projeto e a revisão, que gasta mais uma chamada do modelo dela. Isso acontece até duas vezes. Na terceira, ou se há conflito, a execução pergunta. Para só receber um aviso, tire `base_changed`, `conflict` e o passo `ask_base`. A base é a branch como está no seu repositório: o Ovenbird não busca nada na rede.
 
+**Se a base andou depois da entrega,** o `status` e o `publish` dizem quantos commits ela andou, se mexeu nos mesmos arquivos desta entrega, e se outras entregas não juntadas mudam os mesmos arquivos. É só aviso. A branch comparada é a deste computador: o que foi juntado no GitHub conta depois de atualizá-la com `git pull`. Apagar a branch de uma entrega tira os avisos dela.
+
 **O PR** só existe se você pedir. Primeiro sem destino, para ver o que iria:
 
 ```
@@ -424,7 +426,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
 | `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
-| `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
+| `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
@@ -499,7 +501,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - O relatório JUnit do Node não diz que um gancho `after` de um grupo falhou. Se o projeto já tinha um teste vermelho, essa piora não aparece.
 - Testes com o mesmo nome no mesmo arquivo só são distinguidos pela posição. Se algum já falha, ou se mais algum é pulado, uma mudança neles pode parar a execução para perguntar, e um teste vermelho do Node que tem outros dentro para sempre. E se um é apagado e outro entra ou volta a rodar no lugar dele, a troca não aparece. Nomes diferentes resolvem.
 - O código do agente roda no mesmo processo do programa que o observa, e poderia gravar em `/out/observed` no lugar dele. O que a prova garante é que ele não muda o esperado, nem quem compara.
-- Um `## Scope` é uma previsão. O aviso de outra execução lê a branch que está neste computador: depois de juntar no GitHub, é preciso atualizá-la com `git pull`. Uma entrega ajustada e juntada com squash, sem a linha `Ovenbird-Run`, continua a avisar até a branch ser apagada ou a entrega recusada. De outro clone cujos objetos não estão aqui, só essa linha diz que a entrega já entrou neste. Com um git anterior ao 2.41, não se vê se juntar de novo mudaria algo.
+- Um `## Scope` é uma previsão. O aviso de outra execução lê a branch que está neste computador: depois de juntar no GitHub, é preciso atualizá-la com `git pull`. Uma entrega ajustada e juntada com squash, sem a linha `Ovenbird-Run`, continua a avisar até a branch ser apagada ou a entrega recusada. De outro clone cujos objetos não estão aqui, só essa linha diz que a entrega já entrou neste. Com um git anterior ao 2.41, não se vê se juntar de novo mudaria algo. Os avisos do `status` e do `publish` sobre a base e as outras entregas têm os mesmos limites: num clone que não foi atualizado, eles continuam nas entregas já juntadas no GitHub, até o `git pull` ou até a branch ser apagada.
 - Uma versão antiga do Ovenbird não lê uma execução já avaliada, nem uma que entregou numa branch ou que traz regras do repositório.
 
 ## Créditos

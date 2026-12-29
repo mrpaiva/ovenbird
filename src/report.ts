@@ -1,5 +1,6 @@
 import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-report.ts';
 import { oneLine, shellWord } from './errors.ts';
+import { deliveryWarnings, outdatedWarnings } from './overlap.ts';
 import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
 import { type PlanRule, planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
 import { workVersion } from './ending.ts';
@@ -374,7 +375,9 @@ export function printRuns(views: RunView[], json: boolean): void {
   const widths = table[0]!.map((_, column) => Math.max(...table.map((line) => line[column]!.length)));
   for (const line of table) console.log(line.map((cell, i) => cell.padEnd(widths[i]!)).join('  ').trimEnd());
   const warnings = rows.flatMap((row) => (row.ticket?.source_state === 'changed' ? [`aviso: ${row.id}: ${sourceWarning(row.ticket)}`] : []));
-  if (warnings.length > 0) console.log(['', ...warnings].join('\n'));
+  const byRun = new Map(views.map((view) => [view.run.id, view]));
+  const outdated = outdatedWarnings(rows.flatMap((row) => byRun.get(row.id) ?? []));
+  if (warnings.length + outdated.length > 0) console.log(['', ...warnings, ...outdated].join('\n'));
 }
 
 const PENDING_NAMES: Record<PendingKind, string> = { question: 'pergunta', approval: 'aprovação', pause: 'limite', failure: 'falha', case: 'caso', review: 'avaliação' };
@@ -432,7 +435,10 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`ticket: ${row.title}`);
   console.log(`estado: ${stateText(row)}`);
   if (row.detail) for (const [i, line] of (row.reason === CHECKS_FAILING ? row.detail.split('\n') : [row.detail]).entries()) console.log(`${i === 0 ? 'detalhe: ' : '  '}${oneLine(line)}`);
-  if (row.delivery) for (const line of deliveryLines(row.id, readProject(view.run), view.state!, row.delivery)) console.log(line);
+  if (row.delivery) {
+    for (const line of deliveryLines(row.id, readProject(view.run), view.state!, row.delivery)) console.log(line);
+    for (const line of deliveryWarnings(row.id, readProject(view.run).repository, view.state!)) console.log(line);
+  }
   console.log(`passo: ${oneLine(row.step ?? '-')}`);
   if (row.path) console.log(`caminho: ${pathText(view.state!)}`);
   console.log(`último evento: ${idleText(row)}`);
