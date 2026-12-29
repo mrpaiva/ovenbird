@@ -17,7 +17,7 @@ As duas respostas do dono do projeto estão em `tests/revisor/respostas.ts`, dad
 
 **O resultado vale para o commit medido, 697cfc3.** A `main` entrou na branch depois da rodada, e a medida não foi refeita. O que entrou mudou quem escreve o ticket. A instrução, a chamada e o texto do revisor ficaram iguais, comparados sem chamar modelo. Uma mudança futura em qualquer um deles pede outra medida.
 
-A rodada aprovada já foi usada. Outra gasta de novo e precisa de outro sim do dono do projeto. O gasto desta continua contando no teto de US$ 30, e o resultado novo entraria no lugar deste.
+A rodada aprovada já foi usada. Outra gasta de novo e precisa de outro sim do dono do projeto. O gasto desta continua contando no teto de US$ 30, e o que sobra não paga uma rodada inteira: com os mesmos custos, a segunda pararia no meio, e o resultado incompleto dela entraria no lugar deste.
 
 ## Resultado
 
@@ -70,9 +70,12 @@ Nada.
 
 ## O que a medida não mostra
 
+- Que as mudanças certas não têm defeito. `Viu, mas não segurou` só trata do defeito plantado que escapou, e zero alarmes falsos só diz que o revisor não segurou nenhuma delas. Nas notas, que não seguram a entrega, ele apontou dois problemas reais no código das entregas certas, e os dois continuam no código de hoje:
+  - `poz120`: um item de `checks` com quebra de linha num argumento aparece para o agente como outro comando, porque `shellWord` troca a quebra por um espaço.
+  - `pctt0b`: a tela da segunda leitura junta espaços seguidos, e `"a  b"` aparece como `"a b"`. O revisor só anotou isso ao olhar as versões com defeito plantado.
 - Onde fica o limite do revisor, nem qual dos dois caminhos revisa melhor: os dois pegaram tudo.
 - Que nada escapa. Um defeito real já passou por uma revisão completa: a espera da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), que ficou fora da medida.
-- Como ele vai quando a documentação também está errada. Nas entregas medidas ela continuou certa, e vários achados a citam.
+- Como ele vai quando a documentação também está errada. Nas entregas medidas, a que descreve o comportamento quebrado continuou certa, e vários achados a citam.
 - Se os defeitos reais são tão fáceis ou tão difíceis quanto os plantados.
 - Como o revisor vai em outros projetos: todas as entregas são do Ovenbird, em TypeScript.
 - Outro modelo, outro esforço, ou o mesmo modelo depois de uma atualização.

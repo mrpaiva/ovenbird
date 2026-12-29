@@ -2,6 +2,7 @@ verified_sha: 44408e55295ead1e4158143cec22493a5708f1e9
 fix_pass_sha: 918e73b82ec2f4c0dcc9feb99033dd810949ba1a
 second_read_sha: 934d94d
 third_read_sha: f263eea
+fourth_read_sha: 63d2f8e
 
 # Revisão da fatia Medir o revisor
 
@@ -100,4 +101,30 @@ Escrito por quem construiu, em 2026-12-29. Não é uma revisão.
 
 - A conferência inteira passou em 4d7cda1: os 23 itens servem.
 - A rodada paga foi feita em 697cfc3 e está publicada. Quem construiu leu todos os achados: cada um fala do defeito plantado na entrega dele.
-- O conserto da terceira leitura, em 4d7cda1, o resultado e a junção da `main` para o PR não passaram por outra leitura independente.
+- As entregas guardadas em `tests/revisor/entregas` foram relidas inteiras: nenhum nome de pessoa, caminho de máquina, sessão, e-mail de verdade ou dado de outro projeto.
+
+## Quarta leitura: o conserto 4d7cda1, o resultado e a junção da `main`
+
+Feita em 2026-12-29, em 63d2f8e, por outro agente que não escreveu o código. Nenhum modelo foi chamado.
+
+**Veredito: aprovado, com dois ajustes de texto.** Nenhum muda a nota.
+
+1. **Baixa.** A página não dizia que o revisor viu dois defeitos reais nas entregas certas e só os anotou, e `Viu, mas não segurou: Nada` podia parecer que não viu mais nada. Os dois foram reproduzidos no código de hoje. **Corrigido no texto:** estão em `O que a medida não mostra`. O conserto deles é em `src/`, fora desta fatia.
+2. **Baixa.** "Nas entregas medidas ela continuou certa" não valia para toda a documentação: na `reebv1`, uma linha da spec do caminho curto ainda dizia `0 arquivos previstos`. **Corrigido:** a frase fala só da documentação do comportamento quebrado.
+
+O que ela conferiu:
+
+- **O conserto 4d7cda1:** cumpre os critérios 12 e 21 a 23. O teste dele falha no código anterior, na frase esperada, e não por import.
+- **O resultado:** a conta refeita do registro, sem `nota.ts`, dá os mesmos números, e o bloco publicado é igual ao que o programa gera. Os 30 achados confirmados falam do defeito plantado.
+- **A junção:** refeita com o git, dá a mesma árvore. Os argumentos da chamada do revisor são iguais antes e depois.
+
+Notas:
+
+- Uma segunda rodada não cabe no que sobra do teto. A página agora diz isso.
+- O outro sim do dono do projeto é só regra escrita: com as respostas preenchidas e uma conferência nova, `rodar --teto 30` começaria a gastar.
+- O nome `ovenbird-medida-` aparece em `/proc/self/mountinfo`, dentro da caixa. Não diz que há defeito, e nada indica que o revisor olhou. Mudar agora trocaria o código medido.
+- `asterisco-solto` e `spec-de-pacote` chamam atenção por ficarem longe do que o ticket pede.
+- As conversas do revisor não foram guardadas, e o registro confirma o modelo, mas não o esforço.
+- Não rodou: a suíte inteira, a sabotagem, a conferência dos defeitos e os programas dos achados, que foram apagados com as tentativas.
+
+Os ajustes de texto desta leitura não passaram por outra.
