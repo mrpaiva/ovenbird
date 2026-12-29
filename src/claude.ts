@@ -3,7 +3,7 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { oneLine } from './errors.ts';
 import { CHECK_EVERY_MS } from './runner.ts';
-import { type Draft, MAX_WRONG, toDraft, type WrongFix } from './draft.ts';
+import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, type WrongFix } from './draft.ts';
 import { RISK_NAMES } from './ticket.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
@@ -13,9 +13,14 @@ import type { GivenFinding, Guard } from './findings.ts';
 import type { Halt, Plan } from './state.ts';
 
 /** Quem escreve e quem lê um ticket antes de haver uma execução, ao lado dos papéis do fluxo. */
-const WORKER_VERDICTS = { ...AGENT_VERDICTS, writer: ['drafted', 'open_question'], reader: ['read'] } as const satisfies Record<string, readonly string[]>;
+const WORKER_VERDICTS = { ...AGENT_VERDICTS, writer: ['drafted', 'not_recommended', 'open_question'], reader: ['read'] } as const satisfies Record<string, readonly string[]>;
 /** Papéis que chamam o Claude Code. */
 export type Worker = keyof typeof WORKER_VERDICTS;
+
+/** Os vereditos que um papel pode dar agora. Depois de `escreva`, quem escreve não pode mais recomendar que nada mude. */
+export function offered(worker: Worker, decided: boolean): readonly string[] {
+  return WORKER_VERDICTS[worker].filter((verdict) => !(decided && verdict === 'not_recommended'));
+}
 
 const COMMAND_TOOL = 'mcp__ovenbird__run';
 const EDIT_TOOLS = ['Edit', 'Write'];
@@ -45,8 +50,8 @@ const rulesOf = (more: Record<string, object>): object => ({ type: 'array', item
  * O que o programa obriga o modelo a responder: cada veredito com o que ele precisa trazer. As formas ficam dentro de
  * `answer` porque a API não aceita alternativas no primeiro nível do formato de uma ferramenta.
  */
-const SCHEMAS: Record<Worker, object> = {
-  planner: schema([
+const SCHEMAS: Record<Worker, Form[]> = {
+  planner: [
     form('planned', {
       plan: {
         type: 'object',
@@ -59,15 +64,15 @@ const SCHEMAS: Record<Worker, object> = {
       },
     }),
     form('product_question', { stop: stopForm(true) }),
-  ]),
-  tester: schema([
+  ],
+  tester: [
     form('proof_ready', { cases: { type: 'array', items: { anyOf: [
       { type: 'object', properties: { case: filled, command: some, expected: filled }, required: ['case', 'command', 'expected'] },
       { type: 'object', properties: { case: filled, cannot: filled }, required: ['case', 'cannot'] },
     ] } } }),
     form('product_question', { stop: stopForm(true) }),
-  ]),
-  reviewer: schema([
+  ],
+  reviewer: [
     form('reviewed', {
       findings: { type: 'array', items: {
         type: 'object', properties: { text: filled, at: text, criterion: text, command: some, expected: filled }, required: ['text', 'at', 'command', 'expected'],
@@ -76,8 +81,8 @@ const SCHEMAS: Record<Worker, object> = {
       guards: { type: 'array', items: { type: 'object', properties: { never: filled, code: text, test: text }, required: ['never', 'code', 'test'] } },
       rules: rulesOf({ where: text, why: filled }),
     }),
-  ]),
-  writer: schema([
+  ],
+  writer: [
     form('drafted', {
       ticket: object({
         title: filled, kind: { type: 'string', enum: ['feature', 'defect'] }, problem: filled,
@@ -90,10 +95,14 @@ const SCHEMAS: Record<Worker, object> = {
         scope: object({ files: some, risk: { type: 'array', items: { type: 'string', enum: Object.keys(RISK_NAMES) } } }),
       }),
     }, { changed: texts }),
+    form('not_recommended', {
+      reason: { type: 'string', enum: Object.keys(ADVICE_REASONS) }, why: filled,
+      seen: { type: 'array', items: object({ at: filled, text: filled }), minItems: 1 },
+    }),
     form('open_question', { question: filled }),
-  ]),
-  reader: schema([form('read', { wrong_fixes: { type: 'array', items: object({ fix: filled, passes: filled }) } })]),
-  implementer: schema([form('done'), form('contradiction', { stop: stopForm(true) }), form('blocked', { stop: stopForm(false) }, { failure: text })]),
+  ],
+  reader: [form('read', { wrong_fixes: { type: 'array', items: object({ fix: filled, passes: filled }) } })],
+  implementer: [form('done'), form('contradiction', { stop: stopForm(true) }), form('blocked', { stop: stopForm(false) }, { failure: text })],
 };
 
 /** Um objeto em que todos os campos são obrigatórios. */
@@ -101,16 +110,25 @@ function object(properties: Record<string, object>): object {
   return { type: 'object', properties, required: Object.keys(properties) };
 }
 
-function schema(forms: object[]): object {
+/** Uma forma da resposta: o veredito que ela traz, e o que mais ela pede. */
+type Form = { type: 'object'; properties: { verdict: { type: 'string'; enum: string[] } } & Record<string, object>; required: string[] };
+
+function schema(forms: Form[]): object {
   return { type: 'object', properties: { answer: { anyOf: forms } }, required: ['answer'] };
 }
 
-function form(verdict: string, required: Record<string, object> = {}, optional: Record<string, object> = {}): object {
+function form(verdict: string, required: Record<string, object> = {}, optional: Record<string, object> = {}): Form {
   return {
     type: 'object',
-    properties: { verdict: { type: 'string', enum: [verdict] }, summary: text, decisions: texts, ...required, ...optional },
+    properties: { verdict: { type: 'string', enum: [verdict] }, summary: text, decisions: texts, ...required, ...optional } as Form['properties'],
     required: ['verdict', 'summary', ...Object.keys(required)],
   };
+}
+
+/** Só as formas que o papel pode dar agora, no formato que vai ao Claude Code. */
+function formsOffered(worker: Worker, decided: boolean): object {
+  const verdicts = offered(worker, decided);
+  return schema(SCHEMAS[worker].filter(({ properties }) => verdicts.includes(properties.verdict.enum[0]!)));
 }
 
 function stopForm(asks: boolean): object {
@@ -129,9 +147,10 @@ function closedArgs(model: string, usd: number): string[] {
   ];
 }
 
-export type Call = { worker: Worker; model: string; effort: string; usd: number; session: string; resume: boolean };
+/** `decided`: a pessoa já mandou escrever, e então quem escreve não pode mais recomendar que nada mude. */
+export type Call = { worker: Worker; model: string; effort: string; usd: number; session: string; resume: boolean; decided?: boolean };
 
-export function agentArgs({ worker, model, effort, usd, session, resume }: Call): string[] {
+export function agentArgs({ worker, model, effort, usd, session, resume, decided = false }: Call): string[] {
   const [command, ...args] = RELAY_COMMAND;
   const servers = writes(worker) ? { ovenbird: { type: 'stdio', command, args } } : {};
   return [
@@ -140,7 +159,7 @@ export function agentArgs({ worker, model, effort, usd, session, resume }: Call)
     '--tools', TOOLS[worker].join(','),
     '--mcp-config', JSON.stringify({ mcpServers: servers }),
     ...(writes(worker) ? ['--allowedTools', [COMMAND_TOOL, ...EDIT_TOOLS].join(',')] : []),
-    '--json-schema', JSON.stringify(SCHEMAS[worker]),
+    '--json-schema', JSON.stringify(formsOffered(worker, decided)),
     resume ? '--resume' : '--session-id', session,
   ];
 }
@@ -350,7 +369,7 @@ function lastLine(file: string): string {
 export type Reviewed = { findings: GivenFinding[]; notes: string[]; guards: Guard[]; rules: ReviewedRule[] };
 
 export type AgentOutcome =
-  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed; draft?: Draft; changed?: string[]; question?: string; wrong?: WrongFix[] }
+  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed; draft?: Draft; changed?: string[]; question?: string; advice?: Advice; wrong?: WrongFix[] }
   | { kind: 'cancelled' }
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
@@ -359,7 +378,7 @@ export type AgentOutcome =
  * Decide o que a conversa quer dizer. Limite nunca é veredito, e o que não é um veredito do papel nunca é aprovação.
  * Sem `worker`, é o pedido mínimo, em que basta ter respondido.
  */
-export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker): AgentOutcome {
+export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker, decided = false): AgentOutcome {
   const { result } = stream;
   if (stop === 'cancelled') return { kind: 'cancelled' };
   if (stream.overage) return { kind: 'paused', reason: 'paid_credits', detail: 'o limite do plano acabou, e o programa passou a usar créditos pagos' };
@@ -367,7 +386,7 @@ export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker
   const wrong = stream.init === undefined && result?.subtype === 'success' ? 'o programa respondeu sem dizer com que ferramentas abriu' : findMismatch(stream, worker);
   if (wrong !== undefined) return { kind: 'failed', reason: 'agent_broken', detail: wrong };
   if (result?.subtype === 'success' && !result.is_error) {
-    return worker === undefined ? { kind: 'verdict', verdict: 'available', summary: '' } : readAnswer(result, worker);
+    return worker === undefined ? { kind: 'verdict', verdict: 'available', summary: '' } : readAnswer(result, worker, decided);
   }
   if (stream.rejected !== undefined) {
     const { resetsAt } = stream.rejected;
@@ -387,12 +406,12 @@ function describeError({ result, errors, subtype }: Result): string {
   return oneLine(result || errors?.join('; ') || subtype).slice(0, 1000);
 }
 
-function readAnswer({ structured_output: given, result }: Result, worker: Worker): AgentOutcome {
+function readAnswer({ structured_output: given, result }: Result, worker: Worker, decided: boolean): AgentOutcome {
   const value = (given as { answer?: unknown } | null | undefined)?.answer;
   const invalid = (detail: string): AgentOutcome => ({ kind: 'failed', reason: 'invalid_verdict', detail });
   if (typeof value !== 'object' || value === null) return invalid(`a resposta não traz um veredito: ${oneLine(result ?? '').slice(0, 500) || 'vazia'}`);
   const { verdict, summary, failure, plan, stop, decisions = [] } = value as Record<string, unknown>;
-  const allowed: readonly string[] = WORKER_VERDICTS[worker];
+  const allowed: readonly string[] = offered(worker, decided);
   if (typeof verdict !== 'string' || !allowed.includes(verdict)) {
     return invalid(`veredito ${JSON.stringify(verdict) ?? 'ausente'}; o papel ${worker} responde ${allowed.join(', ')}`);
   }
@@ -426,6 +445,12 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
   if (verdict === 'open_question') {
     const { question } = value as Record<string, unknown>;
     return isFilled(question) ? { ...outcome, question } : invalid('a pergunta (question) está vazia');
+  }
+  if (verdict === 'not_recommended') {
+    const advice = toAdvice(value);
+    return advice === undefined
+      ? invalid(`not_recommended precisa de um motivo da lista (reason): ${Object.keys(ADVICE_REASONS).join(', ')}; do porquê (why); e de ao menos um item visto (seen), com at e text`)
+      : { ...outcome, advice };
   }
   if (verdict === 'read') {
     const { wrong_fixes: wrong } = value as Record<string, unknown>;

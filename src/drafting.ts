@@ -5,7 +5,10 @@ import path from 'node:path';
 import { measure } from './agent.ts';
 import { type AgentOutcome, agentArgs, readOutcome, runClaude, type Worker } from './claude.ts';
 import { findProject } from './configured.ts';
-import { draftProblems, errorsPrompt, fixLines, type Issue, readerPrompt, renderTicket, type Talk, writerPrompt, wrongPrompt } from './draft.ts';
+import {
+  adviceLines, type Advice, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk, toAdvice,
+  writerPrompt, wrongPrompt,
+} from './draft.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, type Flow, isRecord, offersShort, type Project } from './flow.ts';
 import { habitsLines, toHabitsInfo } from './habits-report.ts';
@@ -24,7 +27,7 @@ import { suggestionLine } from './short-path.ts';
 import { runDir, type RunDir } from './store.ts';
 import { duration } from './times.ts';
 import { sha256 } from './versions.ts';
-import { discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
+import { blobAt, discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
 
 /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */
 const MAX_RETURNS = 2;
@@ -62,11 +65,16 @@ function findSaved(dir: string, key: string): { file: string; isDraft: boolean }
 function readMemo(file: string): Memo {
   if (!fs.existsSync(file)) return { prepared: { seconds: 0, usd: 0 }, talk: [] };
   try {
-    const { prepared, talk } = JSON.parse(fs.readFileSync(file, 'utf8')) as Memo;
+    const { prepared, talk } = JSON.parse(fs.readFileSync(file, 'utf8')) as { prepared: Memo['prepared']; talk: Record<string, unknown>[] };
     const isAmount = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0;
     const isText = (value: unknown): boolean => value === undefined || typeof value === 'string';
-    if (!isAmount(prepared.seconds) || !isAmount(prepared.usd) || !talk.every((turn) => isRecord(turn) && isText(turn.question) && isText(turn.answer))) throw new Error('formato');
-    return { prepared: { seconds: prepared.seconds, usd: prepared.usd }, talk };
+    const isTurn = (turn: unknown): boolean => isRecord(turn) && isText(turn.question) && isText(turn.answer) && (turn.advice === undefined || toAdvice(turn.advice) !== undefined);
+    if (!isAmount(prepared.seconds) || !isAmount(prepared.usd) || !talk.every(isTurn)) throw new Error('formato');
+    // Uma recomendação guardada vale só o que `toAdvice` lê dela, como a que acabou de chegar.
+    return {
+      prepared: { seconds: prepared.seconds, usd: prepared.usd },
+      talk: talk.map((turn) => (turn.advice === undefined ? turn : { ...turn, advice: toAdvice(turn.advice)! }) as Memo['talk'][number]),
+    };
   } catch {
     throw new Refused(`não entendi o que o preparo do ticket guardou em ${file}; tire esse arquivo do lugar para seguir sem ele`);
   }
@@ -97,6 +105,8 @@ class Desk {
   #calls = 0;
   #isCancelled = false;
   readonly #progress: Progress;
+  /** A pessoa já mandou escrever: quem escreve não recomenda mais que nada mude. */
+  readonly #decided: boolean;
   readonly #stop = (): void => {
     if (this.#isCancelled) return;
     this.#isCancelled = true;
@@ -107,11 +117,12 @@ class Desk {
     this.#progress.end();
   };
 
-  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string, progress: Progress) {
+  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string, progress: Progress, decided: boolean) {
     this.run = run;
     this.#plan = plan;
     this.#login = login;
     this.#progress = progress;
+    this.#decided = decided;
     for (const dir of [run.logs, run.sessions]) fs.mkdirSync(dir, { recursive: true });
     writeBoxFiles(run.box);
     onCopy(() => exportTree(openStore(run, project), treeOf(project.repository, base), run.desk));
@@ -142,7 +153,7 @@ class Desk {
     const seq = ++this.#calls;
     const finished = await runClaude({
       box: programBox({ boxDir: run.box, program, login: this.#login, sessions: run.sessions, work: { dir: run.desk, locked: [] } }),
-      args: agentArgs({ worker: worker satisfies Worker, model, effort, usd: left.usd, session, resume }), prompt, worker,
+      args: agentArgs({ worker: worker satisfies Worker, model, effort, usd: left.usd, session, resume, decided: this.#decided }), prompt, worker,
       streamPath: run.stream(seq, worker), logPath: run.log(seq, worker), lockPath: run.lock, cwd: run.dir, seconds: left.seconds, isCancelled: () => this.#isCancelled,
     });
     const usage = measure(finished, this.#counted.get(session) ?? 0);
@@ -152,13 +163,13 @@ class Desk {
       this.spent.usd += usage.usd;
     }
     this.onSpent();
-    return readOutcome(finished, worker);
+    return readOutcome(finished, worker, this.#decided);
   }
 }
 
 /** Por que a conversa parou sem um ticket. */
 type Halt = { problem: string };
-type Written = { text: string; changed: string[] } | { text: string; errors: string[] } | { question: string } | Halt;
+type Written = { text: string; changed: string[] } | { text: string; errors: string[] } | { question: string } | { advice: Advice } | Halt;
 
 const explain = (outcome: AgentOutcome): string => (outcome.kind === 'cancelled' ? 'você interrompeu' : outcome.kind === 'verdict' ? '' : oneLine(outcome.detail));
 
@@ -169,23 +180,34 @@ type Check = (text: string) => Promise<{ errors: string[]; isFinal: boolean }>;
 class Writer {
   readonly #desk: Desk;
   readonly #check: Check;
+  readonly #isFile: (file: string) => boolean;
   readonly #session = randomUUID();
   #returns = 0;
   #isOpen = false;
 
-  constructor(desk: Desk, check: Check) {
+  constructor(desk: Desk, check: Check, isFile: (file: string) => boolean) {
     this.#desk = desk;
     this.#check = check;
+    this.#isFile = isFile;
   }
 
   async write(prompt: string): Promise<Written> {
     let last: { text: string; errors: string[] } | undefined;
+    // Parar com o que já há: um ticket com erros ganha a linha de por que a conversa parou.
+    const halt = (why: string): Written => (last === undefined ? { problem: why } : { ...last, errors: [...last.errors, `parou antes de corrigir: ${why}`] });
     for (let next = prompt; ;) {
       this.#desk.stage(this.#isOpen ? 'corrigindo o ticket' : 'escrevendo o ticket');
       const outcome = await this.#desk.ask('writer', next, this.#session, this.#isOpen);
       this.#isOpen = true;
-      if (outcome.kind !== 'verdict') return last === undefined ? { problem: explain(outcome) } : { ...last, errors: [...last.errors, `parou antes de corrigir: ${explain(outcome)}`] };
+      if (outcome.kind !== 'verdict') return halt(explain(outcome));
       if (outcome.question !== undefined) return { question: outcome.question };
+      if (outcome.advice !== undefined) {
+        if (isGrounded(outcome.advice, this.#isFile)) return { advice: outcome.advice };
+        // Sem nenhum arquivo do projeto, a recomendação volta a quem escreveu, dentro das mesmas voltas dos tickets.
+        if (this.#returns++ >= MAX_RETURNS) return halt('a recomendação de não mudar nada não aponta nenhum arquivo do projeto');
+        next = groundPrompt(outcome.advice);
+        continue;
+      }
       const text = renderTicket(outcome.draft!);
       this.#desk.stage('conferindo o ticket');
       const { errors: found, isFinal } = await this.#check(text);
@@ -210,6 +232,12 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   const dir = path.join(path.dirname(path.resolve(projectPath)), 'tickets');
   const files = filesOf(dir, ref.key);
   const command = (word: string): string => `ovenbird ticket ${shellWord(given)} ${shellWord(issueGiven)} ${word}`;
+  /** O resto da tela de uma recomendação. Quem já concordou só vê como mandar escrever. */
+  const adviceRest = (advice: Advice, agreed: boolean): string[] => [
+    ...adviceLines(advice), 'nenhum ticket foi gravado',
+    ...(agreed ? [] : [`para concordar: ${command('concordo')}`]),
+    `para escrever mesmo assim: ${command('escreva')}, ou ${command('"escreva: <motivo>"')}`,
+  ];
   // Dois ao mesmo tempo gastariam os dois, e um gravaria a conversa por cima do outro. A trava cai quando este processo termina.
   const locks = path.join(os.homedir(), '.local', 'state', 'ovenbird', 'locks');
   fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
@@ -220,10 +248,27 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
       ? new Refused(`já há um rascunho desta issue: ${saved.file}`, 'corrija e use esse arquivo, ou tire-o do lugar para escrever outro')
       : new Refused(`já há um ticket desta issue: ${saved.file}`, `para começar por ele: ovenbird run ${shellWord(given)} ${shellWord(saved.file)}`, 'para escrever outro, tire esse arquivo do lugar');
   }
-  const prefixes = readPrefixes(project.repository, base);
-  checkUnwritten(project.repository, flow, prefixes);
   const memo = readMemo(files.memo);
   const pending = memo.talk.at(-1);
+  // Uma recomendação que não foi decidida: a resposta a ela vem antes de qualquer outra coisa.
+  if (pending?.advice !== undefined && readDecision(pending.answer) !== 'write') {
+    const decision = readDecision(text);
+    const agreed = readDecision(pending.answer) === 'agreed';
+    if (decision === undefined) {
+      const first = agreed ? 'você concordou em não fazer esta mudança:' : text === undefined ? 'falta decidir:' : `não entendi a resposta: ${oneLine(text)}`.trimEnd();
+      throw new Refused(first, ...adviceRest(pending.advice, agreed));
+    }
+    pending.answer = text!;
+    if (decision === 'agreed') {
+      saveMemo(files.memo, memo);
+      say('anotado: a mudança não será feita, e a issue continua como está');
+      return;
+    }
+    // Escreva: a resposta já está guardada, e o resto segue como se ela não tivesse vindo como texto.
+    text = undefined;
+  }
+  const prefixes = readPrefixes(project.repository, base);
+  checkUnwritten(project.repository, flow, prefixes);
   const isPending = pending?.question !== undefined && pending.answer === undefined;
   if (text !== undefined && text.trim() === '') throw new Refused('a resposta está vazia');
   if (isPending && text === undefined) throw new Refused(`falta responder: ${oneLine(pending.question!)}`, `para responder: ${command('"<resposta>"')}`);
@@ -249,7 +294,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   fs.mkdirSync(dir, { recursive: true });
   const run = runDir(fs.mkdtempSync(path.join(root, `${ref.key}-`)));
-  const desk = new Desk(run, project, base, plan, login!, progress);
+  const desk = new Desk(run, project, base, plan, login!, progress, isDecided(memo.talk));
   const before = memo.prepared;
   // Antes da primeira chamada e depois de cada uma: uma queda não perde a resposta da pessoa nem o que já foi pago.
   const keep = (): void => {
@@ -274,6 +319,11 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
     say(cost);
     throw new Refused(`dúvida: ${oneLine(result.question)}`, 'nenhum ticket foi gravado', `para responder: ${command('"<resposta>"')}`);
   }
+  if ('advice' in result) {
+    saveMemo(files.memo, { ...memo, talk: [...memo.talk, { advice: result.advice }] });
+    say(cost);
+    throw new Refused(...adviceRest(result.advice, false));
+  }
   if ('problem' in result) {
     say(cost);
     throw new Refused(`nenhum ticket foi gravado: ${result.problem}`, `a conversa está em ${run.dir}`);
@@ -292,7 +342,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   say(`para começar: ovenbird run ${shellWord(given)} ${shellWord(file)}`);
 }
 
-type Result = { text: string; notes: string[] } | { text: string; errors: string[] } | { question: string } | Halt;
+type Result = { text: string; notes: string[] } | { text: string; errors: string[] } | { question: string } | { advice: Advice } | Halt;
 type Subject = { project: Project; flow: Flow; base: string; prefixes: Prefixes | undefined; issue: Issue; talk: Talk };
 
 async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk }: Subject): Promise<Result> {
@@ -306,7 +356,15 @@ async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk
       return { errors: error.message.split('\n'), isFinal: error instanceof Blocked };
     }
   };
-  const writer = new Writer(desk, check);
+  // Um caminho que sai do projeto, ou que o git não aceita, vale como um arquivo que não existe.
+  const isFile = (file: string): boolean => {
+    try {
+      return blobAt(repository, base, file) !== undefined;
+    } catch {
+      return false;
+    }
+  };
+  const writer = new Writer(desk, check, isFile);
   const habits = habitsLines(toHabitsInfo(readHabits(repository, base), undefined), repository);
   const first = await writer.write(writerPrompt(readRole('writer'), { issue, talk, habits, protects: project.protected ?? [] }));
   if (!('changed' in first)) return first;
@@ -319,7 +377,8 @@ async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk
   const wrong = read.wrong!;
   if (wrong.length === 0) return { text: first.text, notes: ['a segunda leitura não achou um conserto errado que passe em todos os casos'] };
   const second = await writer.write(wrongPrompt(wrong));
-  if ('question' in second) return second;
+  // Uma dúvida ou uma recomendação que nasce na segunda leitura não grava ticket, como a de antes dela.
+  if ('question' in second || 'advice' in second) return second;
   const isKept = !('changed' in second);
   const changes = isKept ? [] : second.changed;
   const isSame = !isKept && second.text === first.text;

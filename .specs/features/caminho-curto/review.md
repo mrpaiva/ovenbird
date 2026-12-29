@@ -405,3 +405,20 @@ Outro leitor, que não escreveu os testes. **Veredito:** aprovado, com um achado
 O que se sustentou nas sondas dele: Ctrl+C durante `lendo a issue` mata o comando na hora, sem chamar o modelo; com Ctrl+S, o teto de tempo só age depois do Ctrl+Q; a contagem de testes; e 13 sabotagens dele foram pegas.
 
 Não conferiu: a suíte inteira, o `npm run sabotage`, o Claude e o `gh` de verdade, um terminal muito estreito, `tmux` e `ssh`.
+
+## Revisão da recomendação de não mudar nada (critério 24), issue 55, execução `q2v1qj`
+
+Outro agente, que não escreveu o código, mas escreveu o ticket. **Veredito:** pode virar PR, sem defeito que impeça.
+
+1. **Baixa: depois de `escreva`, se o ticket não sai, um `concordo` chama o modelo e gasta.** Confirmado por execução, com o Claude de mentira. Fica para a [issue 74](https://github.com/mrpaiva/ovenbird/issues/74).
+2. **Baixa: se o `gh` falha logo depois de `escreva`, a resposta se perde.** Confirmado por execução. Com as dúvidas já era assim. Fica para a mesma issue.
+3. **Baixa: a spec dizia que um só item sem arquivo devolve a recomendação,** e não trazia o texto da tela quando as voltas acabam. O código segue o ticket. Corrigido na spec.
+4. **Baixa: a tabela de critérios ainda dizia que o comando faltava rodar fora da caixa.** Corrigido.
+
+Antes disso, a primeira revisão do próprio Ovenbird achou um teste novo que falhava sempre, e a segunda volta o corrigiu. A segunda não confirmou nenhum defeito.
+
+O que se sustentou nas sondas: os 8 casos do ticket; uma dúvida depois de `escreva`, respondida com `concordo`; um ticket com erros seguido de uma recomendação sem arquivo, que vira rascunho; e sete jeitos de escrever um caminho que não é o de um arquivo do projeto, todos devolvidos sem derrubar o comando. Entre eles estão `./src/total.mjs` e `src/total.mjs#L4`, que uma pessoa entenderia: eles custam uma volta.
+
+Fora da caixa passaram `npm run typecheck` e os 1.271 testes. Das 121 sabotagens, 120 foram pegas: a `fluxo-t1` escapa também na base.
+
+Não conferiu: o Claude e o `gh` de verdade, e se o modelo recomenda bem.

@@ -3,7 +3,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { draftProblems, fitIssue, fixLines, renderTicket, toDraft } from '../src/draft.ts';
+import { agentArgs } from '../src/claude.ts';
+import { adviceLines, draftProblems, fitIssue, fixLines, isGrounded, readDecision, renderTicket, toDraft } from '../src/draft.ts';
 import { shellWord } from '../src/errors.ts';
 import { startProgress } from '../src/progress.ts';
 import { checkRuntime } from '../src/runtime.ts';
@@ -532,7 +533,7 @@ test('C22: o status mostra o preparo como a primeira linha, com todas as chamada
 test('C22: um preparo que não dá para entender é recusado, e um ticket à mão não tem preparo', async (t) => {
   const world = new DraftWorld(t);
   assert.equal(world.cli('ticket', 'loja', '25').code, 0);
-  for (const text of ['{', '{"prepared":{"seconds":-1,"usd":0},"talk":[]}', '{"prepared":{"seconds":1,"usd":0},"talk":[3]}']) {
+  for (const text of ['{', '{"prepared":{"seconds":-1,"usd":0},"talk":[]}', '{"prepared":{"seconds":1,"usd":0},"talk":[3]}', '{"prepared":{"seconds":1,"usd":0},"talk":[{"advice":{"reason":"toString"}}]}']) {
     fs.writeFileSync(world.ticket('25.preparo.json'), text);
     const { code, err } = world.cli('run', 'loja', world.ticket());
     assert.equal(code, 1);
@@ -577,4 +578,133 @@ test('issue 32, critérios 3 e 4: quem escreve e quem relê o ticket sabem o que
   const readerOutside = split(reader!.prompt).outside;
   assert.deepEqual([count(writerOutside, LIMITS), count(writerOutside, WRITER_CASE), count(writerOutside, READER_CASE)], [1, 1, 0]);
   assert.deepEqual([count(readerOutside, LIMITS), count(readerOutside, READER_CASE), count(readerOutside, WRITER_CASE)], [1, 1, 0]);
+});
+
+// Issue 55: quem escreve pode recomendar que nada mude, e a pessoa decide.
+const NOT_RECOMMENDED = { reason: 'already_done', why: 'a função já devolve 0 a partir de 100', seen: [{ at: 'src/color.ts:1', text: 'a comparação usa >=' }] };
+const recommend = (extra: object = {}): string => `answer('not_recommended', ${J({ ...NOT_RECOMMENDED, ...extra })});`;
+const decisionLines = [
+  'não recomendo esta mudança: já está resolvido', 'por quê: a função já devolve 0 a partir de 100', 'visto em src/color.ts:1: a comparação usa >=',
+  'nenhum ticket foi gravado',
+];
+// O Claude de mentira recomeça o roteiro a cada comando: o da chamada seguinte entra antes dela, como no C21.
+const scriptDraft = (world: DraftWorld): void => world.claude({ ticket: DRAFT, writer: ['draft();'], reader: ['doubt();'] } as object);
+
+test('C24, função: concordo, escreva e escreva com motivo são reconhecidos, sem distinguir maiúsculas nem espaços nas pontas', () => {
+  const answers = ['concordo', ' Concordo ', 'escreva', 'ESCREVA', 'escreva: vale para 99', 'escreva:', 'concordo, mas escreva', 'não escreva', 'escrevam', 'não', ''];
+  assert.equal(answers.map((answer) => readDecision(answer) ?? 'nada').join(' '), 'agreed agreed write write write nada nada nada nada nada nada');
+});
+
+test('C24, função: um item só vale se o caminho, sem a linha do fim, é um arquivo do projeto', () => {
+  const isFile = (file: string): boolean => ['src/total.mjs', 'docs/a:b.md'].includes(file);
+  const seen = (...ats: string[]) => ({ reason: 'already_done' as const, why: 'x', seen: ats.map((at) => ({ at, text: 'y' })) });
+  const cases = [['a issue'], ['src/total.mjs'], ['src/total.mjs:4'], ['src/total.mjs:4-9'], ['src/outro.mjs:4'], ['docs/a:b.md:2'], ['a issue', 'src/total.mjs:4']];
+  assert.deepEqual(cases.map((ats) => isGrounded(seen(...ats), isFile)), [false, true, true, true, false, true, true]);
+});
+
+test('C24, função: a tela tem uma linha por item, e uma quebra no porquê não quebra a tela', () => {
+  assert.deepEqual(adviceLines({ reason: 'configuration', why: 'ja\nfaz', seen: [{ at: 'a.mjs:4', text: 'usa >=' }] }), [
+    'não recomendo esta mudança: resolve-se com configuração', 'por quê: ja faz', 'visto em a.mjs:4: usa >=',
+  ]);
+});
+
+test('C24, função: quem escreve só vê a recomendação como resposta enquanto a pessoa não mandou escrever', () => {
+  const verdicts = (decided?: boolean): string[] => {
+    const args = agentArgs({ worker: 'writer', model: 'm', effort: 'low', usd: 1, session: 's', resume: false, ...(decided === undefined ? {} : { decided }) });
+    const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]!);
+    return schema.properties.answer.anyOf.map((form: any) => form.properties.verdict.enum[0]);
+  };
+  assert.deepEqual(verdicts(), ['drafted', 'not_recommended', 'open_question']);
+  assert.deepEqual(verdicts(false), ['drafted', 'not_recommended', 'open_question']);
+  assert.deepEqual(verdicts(true), ['drafted', 'open_question']);
+});
+
+test('C24: a recomendação sai na tela do ticket, na saída de erro, e não grava ticket nem toca na issue', (t) => {
+  const world = new DraftWorld(t, { writer: [`spend(0.21); ${recommend()}`] });
+  const { code, out, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 1);
+  assert.match(out, /^teto: US\$ 1,50 e 10 min\npreparo: US\$ 0,21 em \d+ s\n$/);
+  assert.equal(err, [
+    ...decisionLines, 'para concordar: ovenbird ticket loja 25 concordo',
+    'para escrever mesmo assim: ovenbird ticket loja 25 escreva, ou ovenbird ticket loja 25 "escreva: <motivo>"', '',
+  ].join('\n'));
+  assert.deepEqual(world.tickets(), ['25.preparo.json']);
+  assert.deepEqual(memo(world).talk.map(({ advice }: any) => advice?.reason), ['already_done']);
+});
+
+test('C24: concordo não gasta; uma resposta que não se entende e rodar sem resposta repetem a recomendação, sem chamar quem escreve', (t) => {
+  const world = new DraftWorld(t, { writer: [`spend(0.21); ${recommend()}`] });
+  assert.equal(world.cli('ticket', 'loja', '25').code, 1);
+  const [calls, issues] = [world.asked('writer').length, world.gh.calls.length];
+  const agreed = world.cli('ticket', 'loja', '25', 'concordo');
+  assert.equal(agreed.code, 0, agreed.err);
+  assert.ok(agreed.out.endsWith('anotado: a mudança não será feita, e a issue continua como está\n'), agreed.out);
+  const after = [world.cli('ticket', 'loja', '25', 'talvez'), world.cli('ticket', 'loja', '25')];
+  for (const { code, err } of after) {
+    assert.equal(code, 1);
+    assert.ok(err.startsWith('você concordou em não fazer esta mudança:\n'), err);
+    assert.ok(err.endsWith('para escrever mesmo assim: ovenbird ticket loja 25 escreva, ou ovenbird ticket loja 25 "escreva: <motivo>"\n'), err);
+    assert.doesNotMatch(err, /para concordar/);
+  }
+  assert.deepEqual([world.asked('writer').length, world.gh.calls.length], [calls, issues]);
+  // Antes de concordar, uma resposta que não se entende vira a primeira linha com o texto, e sem texto, falta decidir.
+  const fresh = new DraftWorld(t, { writer: [`spend(0.21); ${recommend()}`] });
+  assert.equal(fresh.cli('ticket', 'loja', '25').code, 1);
+  assert.ok(fresh.cli('ticket', 'loja', '25', 'quem sabe').err.startsWith('não entendi a resposta: quem sabe\n'));
+  assert.ok(fresh.cli('ticket', 'loja', '25').err.startsWith('falta decidir:\n'));
+});
+
+test('C24: escreva com motivo grava o ticket, e a recomendação e a resposta vão aos dois papéis; depois de concordo, escreva também', (t) => {
+  const world = new DraftWorld(t, { writer: [recommend()] });
+  assert.equal(world.cli('ticket', 'loja', '25').code, 1);
+  scriptDraft(world);
+  const direct = world.cli('ticket', 'loja', '25', 'escreva: vale para 99');
+  assert.equal(direct.code, 0, direct.err);
+  assert.deepEqual(world.tickets(), ['25.md', '25.preparo.json']);
+  const [first, drafted] = world.asked('writer');
+  assert.ok(first!.args.join(' ').includes('not_recommended'));
+  assert.ok(drafted!.prompt.includes('não recomendo esta mudança: já está resolvido'), drafted!.prompt);
+  assert.ok(drafted!.prompt.includes('resposta: escreva: vale para 99'), drafted!.prompt);
+  assert.ok(world.asked('reader').at(-1)!.prompt.includes('resposta: escreva: vale para 99'));
+  assert.ok(!drafted!.args.join(' ').includes('not_recommended'));
+  // A mesma coisa depois de concordo: o `escreva` troca a resposta da recomendação, e não abre outra.
+  const again = new DraftWorld(t, { writer: [recommend()] });
+  assert.equal(again.cli('ticket', 'loja', '25').code, 1);
+  assert.equal(again.cli('ticket', 'loja', '25', 'concordo').code, 0);
+  scriptDraft(again);
+  const written = again.cli('ticket', 'loja', '25', 'escreva');
+  assert.equal(written.code, 0, written.err);
+  assert.deepEqual(again.tickets(), ['25.md', '25.preparo.json']);
+  assert.deepEqual(memo(again).talk.map(({ answer }: any) => answer), ['escreva']);
+});
+
+test('C24: uma recomendação sem arquivo do projeto volta a quem escreveu, e no fim das voltas para sem ticket', (t) => {
+  const world = new DraftWorld(t, { writer: [recommend({ seen: [{ at: 'a issue', text: 'diz que sim' }] }), recommend({ seen: [{ at: '../x', text: 'fora' }] }), recommend({ seen: [{ at: 'a issue', text: 'de novo' }] })] });
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 1);
+  assert.equal(world.asked('writer').length, 3);
+  assert.match(err, /^nenhum ticket foi gravado: a recomendação de não mudar nada não aponta nenhum arquivo do projeto\n/);
+  assert.deepEqual(world.tickets(), ['25.preparo.json']);
+  assert.deepEqual(memo(world).talk, []);
+  const found = new DraftWorld(t, { writer: [recommend({ seen: [{ at: 'a issue', text: 'diz que sim' }] }), recommend()] });
+  const shown = found.cli('ticket', 'loja', '25');
+  assert.equal(found.asked('writer').length, 2);
+  assert.ok(shown.err.includes('visto em src/color.ts:1: a comparação usa >='), shown.err);
+});
+
+test('C24: a recomendação que volta depois de escreva falha, e não vira recomendação nova', (t) => {
+  const world = new DraftWorld(t, { writer: [recommend()] });
+  assert.equal(world.cli('ticket', 'loja', '25').code, 1);
+  const { code, err } = world.cli('ticket', 'loja', '25', 'escreva');
+  assert.equal(code, 1);
+  assert.match(err, /^nenhum ticket foi gravado: veredito "not_recommended"/);
+  assert.equal(memo(world).talk.filter(({ advice }: any) => advice !== undefined).length, 1);
+});
+
+test('C24: uma recomendação que nasce depois da segunda leitura não grava ticket', (t) => {
+  const world = new DraftWorld(t, { writer: ['draft();', recommend()], reader: [`doubt(${J(WRONG)});`] });
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 1);
+  assert.ok(err.includes('não recomendo esta mudança: já está resolvido'), err);
+  assert.deepEqual(world.tickets(), ['25.preparo.json']);
 });

@@ -35,6 +35,47 @@ test('1: run também cabe em 2 s com uma pasta de 3 mil arquivos', async (t) => 
   assert.equal(fs.readdirSync(world.runPath(id, 'flow', 'd2')).length, 1000);
 });
 
+test('1: run não espera o disco depois de começar a copiar a pasta do fluxo, e não usa a cópia lenta', (t) => {
+  const world = new World(t).write({ flow: single(), scripts: { a: `reply({ verdict: 'done' });` } });
+  fs.mkdirSync(world.path('flow/docs'));
+  for (const name of ['um', 'dois']) fs.writeFileSync(world.path('flow/docs', `${name}.txt`), name);
+  // Anota, na ordem, o que o `run` pede ao disco. A ordem não depende da velocidade dele.
+  fs.writeFileSync(world.path('disk.mjs'), `
+    import fs from 'node:fs';
+    // Só o run: o condutor que ele abre não carrega este módulo.
+    delete process.env.NODE_OPTIONS;
+    const home = process.env.HOME;
+    const { writeFileSync, copyFileSync, fsyncSync } = fs;
+    const calls = [];
+    const inFlow = (file) => String(file).slice(home.length).split('/flow/')[1];
+    fs.writeFileSync = (file, data, options) => {
+      if (inFlow(file) !== undefined) calls.push('copy ' + inFlow(file));
+      if (options?.flush) calls.push('fsync ' + file);
+      return writeFileSync(file, data, options);
+    };
+    fs.copyFileSync = (from, to, ...rest) => {
+      calls.push('copyFileSync ' + to);
+      return copyFileSync(from, to, ...rest);
+    };
+    fs.fsyncSync = (fd) => {
+      calls.push('fsync ' + fs.readlinkSync('/proc/self/fd/' + fd).split('/').at(-1));
+      return fsyncSync(fd);
+    };
+    process.on('exit', () => writeFileSync(home + '/disk.json', JSON.stringify(calls)));
+  `);
+  world.env.NODE_OPTIONS = `--import ${world.path('disk.mjs')}`;
+  const id = world.run();
+  const calls: string[] = JSON.parse(fs.readFileSync(world.path('disk.json'), 'utf8'));
+  assert.deepEqual(calls.filter((call) => call.startsWith('copyFileSync ')), [], 'copyFileSync é a cópia lenta');
+  const files = ['docs/dois.txt', 'docs/um.txt', 'flow.json', 'steps/a.mjs'];
+  const copies = calls.filter((call) => call.startsWith('copy '));
+  assert.deepEqual([...new Set(copies)].sort(), files.map((file) => `copy ${file}`));
+  for (const file of files) assert.equal(fs.readFileSync(world.runPath(id, 'flow', file), 'utf8'), fs.readFileSync(world.path('flow', file), 'utf8'));
+  assert.ok(calls.includes('fsync events.jsonl'), 'o registro precisa ir ao disco');
+  const afterFirst = calls.slice(calls.indexOf(copies[0]!));
+  assert.deepEqual(afterFirst.filter((call) => call.startsWith('fsync ')), [], 'depois da primeira cópia, esperar o disco espera também pelos arquivos copiados');
+});
+
 test('1: a execução continua depois que o terminal fecha', async (t) => {
   const world = new World(t).write({ flow: single(), scripts: { a: `while (!fs.existsSync(home + '/go')) await sleep(20); reply({ verdict: 'done' });` } });
   // `script` abre um terminal de verdade; ao sair, o terminal deixa de existir e o kernel manda SIGHUP.
@@ -210,6 +251,50 @@ test('6: processo do passo preso gravando em disco demora a morrer, e o passo se
   await until(() => world.seen('b').length === 1);
   assert.deepEqual(world.processes('preso-no-disco'), []);
   assert.equal((await world.settled(id)).state, 'delivered');
+});
+
+test('6: o passo seguinte só começa quando o processo 1 do anterior morreu, por mais que ele demore', async (t) => {
+  const world = new World(t).write({
+    flow: flow('a', { a: script('a', { done: 'b' }), b: script('b', { done: 'delivered' }) }),
+    scripts: { a: `reply({ verdict: 'done' });`, b: `reply({ verdict: 'done' });` },
+  });
+  // Um `bwrap` que sai junto com o programa e deixa vivo o processo 1, que só termina quando o teste deixa.
+  // Ele também espera a liberação do programa: se morresse antes de o condutor o identificar, o passo não começaria.
+  fs.writeFileSync(world.path('bin/bwrap'), `#!/bin/sh
+while [ "$1" != -- ]; do shift; done
+shift
+(exec 1>&- 2>&- 4>&- 5>&- 6>&- 7>&-; while [ ! -e "$HOME/deixa" ] || [ ! -e "$HOME/liberado.$$" ]; do sleep 0.02; done) &
+printf '{"child-pid": %s}' "$!" >&4
+read -r _ <&5
+: > "$HOME/liberado.$$"
+exec "$@"
+`, { mode: 0o755 });
+  // O kernel pode demorar a encerrar um processo: aqui, o SIGKILL do condutor não chega. As voltas são do condutor,
+  // e não do relógio do teste, para uma máquina lenta também lhe dar tempo de seguir adiante, se ele não esperasse.
+  fs.writeFileSync(world.path('slow-death.mjs'), `
+    import fs from 'node:fs';
+    if (process.argv[1]?.endsWith('conductor.ts')) {
+      const kill = process.kill.bind(process);
+      process.kill = (pid, signal) => {
+        if (signal !== 'SIGKILL') return kill(pid, signal);
+        let turns = 0;
+        const timer = setInterval(() => {
+          if (++turns < 100) return;
+          clearInterval(timer);
+          fs.writeFileSync(process.env.HOME + '/segurado', '');
+        }, 10);
+        return true;
+      };
+    }
+  `);
+  world.env.NODE_OPTIONS = `--import ${world.path('slow-death.mjs')}`;
+  const id = world.run();
+  await until(() => fs.existsSync(world.path('segurado')));
+  assert.deepEqual(world.story(id), ['run_created', 'step_started a']);
+  assert.deepEqual(world.seen('b'), []);
+  fs.writeFileSync(world.path('deixa'), '');
+  assert.equal((await world.settled(id)).state, 'delivered');
+  assert.equal(world.seen('b').length, 1);
 });
 
 test('7: step_finished está em disco antes de o passo seguinte começar', async (t) => {

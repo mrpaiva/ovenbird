@@ -35,7 +35,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | Comando | O que faz |
 | --- | --- |
 | `ovenbird setup <repositório>` | grava a configuração do projeto, uma vez, e diz o que conferir nela |
-| `ovenbird ticket <projeto> <issue> [texto]` | transforma uma issue em ticket conferido; gasta, até o teto que mostra antes |
+| `ovenbird ticket <projeto> <issue> [texto]` | transforma uma issue em ticket conferido, ou recomenda que nada mude; gasta, até o teto que mostra antes |
 | `ovenbird check <fluxo.json>` | imprime `válido`, ou um erro por linha |
 | `ovenbird check <projeto> <ticket.md>` | o mesmo, para projeto, fluxo e ticket, sem começar nada |
 | `ovenbird run <projeto> <ticket.md>` | começa e imprime o identificador da execução |
@@ -47,7 +47,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
 | `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
 
-`<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida. Saída 2: argumentos errados.
+`<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida ou uma recomendação de não mudar nada. Saída 2: argumentos errados.
 
 ## Um exemplo pequeno
 
@@ -297,6 +297,22 @@ para começar: ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
 
 **É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`. Num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito.
 
+Quando o projeto já faz o que a issue pede, ou a issue se resolve com uma configuração, ou contradiz uma regra ou o objetivo escrito do projeto, quem escreve pode recomendar que nada mude. Essa recomendação traz o motivo, o porquê e cada arquivo que mostrou isso. Ela não grava ticket e não toca na issue:
+
+```
+$ ovenbird ticket loja 25
+teto: US$ 1,50 e 10 min
+preparo: US$ 0,21 em 48 s
+não recomendo esta mudança: já está resolvido
+por quê: a função já devolve 0 a partir de 100
+visto em src/total.mjs:4: a comparação usa >=
+nenhum ticket foi gravado
+para concordar: ovenbird ticket loja 25 concordo
+para escrever mesmo assim: ovenbird ticket loja 25 escreva, ou ovenbird ticket loja 25 "escreva: <motivo>"
+```
+
+`concordo` não gasta nada, e você pode mudar de ideia: rodar sem resposta repete a recomendação. `escreva`, sozinho ou com um motivo depois de dois pontos, escreve o ticket, e naquela issue a recomendação não volta.
+
 A issue pode ser um número, do `origin`; `dono/repositório#25`; ou um arquivo. Leia o ticket antes de aprovar: a issue pode ter sido escrita por qualquer um, e é a sua aprovação que vale.
 
 ### Escolher o caminho
@@ -386,7 +402,7 @@ Se não dá para comparar, o aceite conta do mesmo jeito, e o `stats` lista a en
 
 ## Onde fica cada coisa
 
-A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<projeto>/`; ao lado de cada ticket, `25.preparo.json` guarda quanto ele custou e o que você respondeu. As conversas do `ticket` ficam em `~/.local/state/ovenbird/tickets/`.
+A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<projeto>/`; ao lado de cada ticket, `25.preparo.json` guarda quanto ele custou, o que você respondeu e a recomendação, se houve uma. As conversas do `ticket` ficam em `~/.local/state/ovenbird/tickets/`.
 
 O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`.
 
@@ -399,7 +415,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
 | `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
 | `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro do teto, e grava |
-| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura na tela, e a leitura da issue |
+| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura e da recomendação de não mudar nada na tela, e a leitura da issue |
 | `src/progress.ts` | a linha do andamento do `ticket`: a etapa atual e o tempo dela, só num terminal |
 | `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |

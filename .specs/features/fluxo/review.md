@@ -21,7 +21,7 @@ Outros três testes falhavam só por causa da carga ou da forma como liam arquiv
 
 ## Testes que não protegiam
 
-O revisor alterou o código de propósito e a suíte continuou verde em alguns casos. Ganharam teste: a espera pela morte do processo 1, o prazo padrão aplicado de verdade pelo condutor, várias respostas em `answers`, `status` nunca pegar a trava, a segunda leitura do `status`, `cancel` numa execução que termina enquanto ele espera e nenhum aviso em `cancelled`. Repeti 12 alterações desse tipo depois da correção: 11 são pegas sempre, e a da espera pela morte do processo 1 é pega em cerca de metade das vezes, porque depende do disco.
+O revisor alterou o código de propósito e a suíte continuou verde em alguns casos. Ganharam teste: a espera pela morte do processo 1, o prazo padrão aplicado de verdade pelo condutor, várias respostas em `answers`, `status` nunca pegar a trava, a segunda leitura do `status`, `cancel` numa execução que termina enquanto ele espera e nenhum aviso em `cancelled`. Repeti 12 alterações desse tipo depois da correção: 11 são pegas sempre, e a da espera pela morte do processo 1 é pega em cerca de metade das vezes, porque depende do disco. Depois, ela ganhou um teste que não depende do disco, e agora é pega sempre: `6: o passo seguinte só começa quando o processo 1 do anterior morreu, por mais que ele demore`.
 
 ## O que ficou como está
 
