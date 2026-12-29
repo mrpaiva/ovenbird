@@ -181,8 +181,10 @@ test('R7, R9: as instruções dizem o que nunca vira pergunta', () => {
   assert.match(everyone, /- `rule_conflict`: uma regra do repositório contradiz o que o ticket pede/);
 });
 
-const LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp de um comando para o outro.';
+const LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp nem /out de um comando para o outro: o que um comando grava ali só se lê nele mesmo.';
 const SUITE = 'Se uma regra do repositório pede a suíte inteira ou outro teste que não está nessa lista nem foi escrito por você, não rode: escreva em decisions o comando que falta rodar fora da caixa.';
+const NO_REPEAT = 'O código de saída de cada item já diz se ele passou. Rode um item de novo só depois de mudar um arquivo, e tire do mesmo comando o que quiser ver do resultado.';
+const SHOW_REPORT = "s=$?; echo \"testes: $(grep -o '<testcase' /out/junit.xml | wc -l)\"; grep -B 1 -A 8 -E '<(failure|error)[ />]' /out/junit.xml | head -n 100 | cut -c1-500; exit $s";
 const times = (text: string, phrase: string): number => text.split(phrase).length - 1;
 /** As sete partes de `comum.md` de antes desta mudança, com o mesmo título. */
 const OLD_PARTS = ['Para todos', 'Ao continuar', 'Depois de uma resposta recusada', 'Quando a conversa se perdeu', 'Ao revisar o plano', 'Quando não há plano', 'Quando a mudança é grande demais'];
@@ -199,6 +201,21 @@ test('issues 29 e 32, critérios 1, 2 e 3: os checks do project.json e os limite
     assert.equal(part(prompt, 'Testes do projeto que rodam na caixa'), "```dado\n- tipos: node tipos.mjs\n- testes: node 'confere a.mjs'\n```", role);
     assert.equal(times(split(prompt).outside, LIMITS), 1, role);
     assert.equal(times(prompt, SUITE), role === 'implementer' ? 1 : 0, role);
+  }
+});
+
+test('issue 49, critérios 2, 3 e 4: um item com junit chega aos quatro papéis com o comando que mostra o relatório, e só o implementador lê quando não repetir', async (t) => {
+  const world = new HabitWorld(t, {
+    script: { reviewer: [review()] },
+    files: { 'testes.mjs': "import fs from 'node:fs';\nfs.writeFileSync('/out/junit.xml', '<testsuites><testcase name=\"a\"/></testsuites>');\n", 'tipos.mjs': '' },
+    project: { review: true, checks: [{ name: 'testes', command: ['node', 'testes.mjs'], junit: true }, { name: 'tipos', command: ['node', 'tipos.mjs'], junit: false }] },
+  });
+  const { id, status } = await world.through();
+  assertState(status, 'delivered');
+  for (const role of ['tester', 'planner', 'implementer', 'reviewer'] as const) {
+    const { prompt } = world.calls(id, role)[0]!;
+    assert.equal(part(prompt, 'Testes do projeto que rodam na caixa'), `\`\`\`dado\n- testes: node testes.mjs; ${SHOW_REPORT}\n- tipos: node tipos.mjs\n\`\`\``, role);
+    assert.equal(times(prompt, NO_REPEAT), role === 'implementer' ? 1 : 0, role);
   }
 });
 
