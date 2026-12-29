@@ -419,6 +419,152 @@ test('ajuste, critério 1: a entrega refeita sem a linha da execução, com ajus
   assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
 });
 
+/**
+ * Como a main do remoto fica depois que a entrega entra lá por um PR e um colega muda `src/outro.ts`. A main daqui tem um
+ * commit que não foi enviado, e recebe a do remoto com um merge, como num `git pull`.
+ */
+function pullComMerge(loja: Loja, branch: string, how: 'merge' | 'squash'): void {
+  loja.origin();
+  loja.git('switch', '-q', '-c', 'remota');
+  if (how === 'merge') loja.git('merge', '-q', '--no-ff', '-m', `Merge pull request #1 from dono/${branch}`, branch);
+  else {
+    loja.git('merge', '-q', '--squash', branch);
+    loja.git('commit', '-q', '-m', 'fix: frete (#1)\n\nOvenbird-Run: aaaaaa');
+  }
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'trabalho do colega');
+  loja.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  loja.git('switch', '-q', 'main');
+  loja.git('branch', '-q', '-D', 'remota');
+  loja.commit({ 'src/local.ts': 'local\n' }, 'trabalho local');
+  loja.git('merge', '-q', '--no-edit', 'refs/remotes/origin/main');
+}
+
+for (const how of ['merge', 'squash'] as const) {
+  for (const sent of [false, true]) {
+    test(`ajuste, critério 1: um pull com merge, depois de a entrega entrar por ${how}${sent ? ', já enviado,' : ''} não vira ajuste`, (t) => {
+      const loja = new Loja(t);
+      const branch = loja.entrega('aaaaaa');
+      pullComMerge(loja, branch, how);
+      if (sent) loja.git('update-ref', 'refs/remotes/origin/main', 'main');
+      loja.git('branch', '-q', '-D', branch);
+      assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+    });
+  }
+
+  test(`ajuste, critério 1: um pull com merge não esconde o ajuste que entrou por ${how}`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+    pullComMerge(loja, branch, how);
+    loja.git('update-ref', 'refs/remotes/origin/main', 'main');
+    loja.git('branch', '-q', '-D', branch);
+    assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+  });
+}
+
+test('ajuste, critério 1: a branch que recebeu a main depois de um pull com merge não conta o trabalho dos outros', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  pullComMerge(loja, branch, 'merge');
+  loja.receive(branch, 'main', '--no-ff');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+for (const [how, go] of [
+  ['git merge -', (loja, branch) => { loja.git('switch', '-q', branch); loja.git('switch', '-q', 'main'); loja.git('merge', '-q', '-'); }],
+  ['git merge <commit>', (loja, branch) => { loja.git('merge', '-q', loja.git('rev-parse', branch)); }],
+  ['git reset --hard <branch>', (loja, branch) => { loja.git('reset', '-q', '--hard', branch); }],
+] as [string, (loja: Loja, branch: string) => void][]) {
+  test(`ajuste, critério 1: o ajuste que entrou por ${how} aparece com a branch apagada`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+    go(loja, branch);
+    loja.git('branch', '-q', '-D', branch);
+    assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+  });
+
+  test(`ajuste, critério 1: depois de ${how} sem ajuste, a branch que recebe a main não conta o outro trabalho`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    go(loja, branch);
+    loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+    loja.receive(branch, 'main');
+    assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+  });
+}
+
+test('ajuste, critério 1: outro commit posto na main com git reset, depois da entrega, não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  loja.git('merge', '-q', '--no-ff', '--no-edit', loja.entrega('aaaaaa'));
+  const other = loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('reset', '-q', '--hard', 'HEAD~1');
+  loja.git('reset', '-q', '--hard', other);
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 4: um avanço direto feito no remoto, com a branch apagada e mais commits, não dá para comparar', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.origin();
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.git('update-ref', '-m', 'fetch: fast-forward', 'refs/remotes/origin/main', branch);
+  loja.git('branch', '-q', '-D', branch);
+  assert.equal(loja.compared(), 'comparação: não deu para comparar: a main avançou direto até a entrega, a branch fix/frete-aaaaaa não existe mais, e não dá para saber o que veio dela depois');
+});
+
+test('ajuste, critério 1: um avanço direto feito no remoto só até a entrega, com a branch apagada, é igual', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.origin();
+  loja.git('update-ref', '-m', 'fetch: fast-forward', 'refs/remotes/origin/main', branch);
+  loja.git('branch', '-q', '-D', branch);
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: o squash de outra entrega, que cita também a linha desta, não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  loja.git('branch', '-q', '-D', loja.entrega('aaaaaa'));
+  loja.commit({ 'src/frete.ts': 'novo\n' }, 'fix: frete (#1)\n\nOvenbird-Run: aaaaaa');
+  loja.commit({ 'src/b.ts': 'b\n' }, 'feat: b (#2)\n\n* fix: frete\n\nOvenbird-Run: aaaaaa\n\n* feat: b\n\nOvenbird-Run: bbbbbb');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: um segundo squash desta entrega, com ajuste, mostra o ajuste', (t) => {
+  const loja = new Loja(t);
+  loja.git('branch', '-q', '-D', loja.entrega('aaaaaa'));
+  loja.commit({ 'src/frete.ts': 'novo\n' }, 'fix: frete (#1)\n\nOvenbird-Run: aaaaaa');
+  loja.commit({ 'src/novo.ts': 'novo\n' }, 'fix: frete (#2)\n\nOvenbird-Run: aaaaaa');
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+for (const local of ['parada', 'apagada']) {
+  test(`ajuste, critério 1: o ajuste que só está na cópia do remoto aparece, com a branch daqui ${local}`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    const proved = loja.git('rev-parse', branch);
+    loja.origin();
+    loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+    loja.git('update-ref', `refs/remotes/origin/${branch}`, branch);
+    if (local === 'parada') loja.git('branch', '-q', '-f', branch, proved);
+    else loja.git('branch', '-q', '-D', branch);
+    assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+  });
+}
+
+test('ajuste, critério 1: a cópia do remoto atrasada não esconde o ajuste nem traz de volta o que foi desfeito', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.origin();
+  loja.ajustar(branch, { 'src/desfeito.ts': 'x\n' });
+  loja.git('update-ref', `refs/remotes/origin/${branch}`, branch);
+  loja.git('switch', '-q', branch);
+  loja.git('rm', '-q', 'src/desfeito.ts');
+  loja.commit({ 'src/novo.ts': 'novo\n' }, 'troca o ajuste');
+  loja.git('switch', '-q', 'main');
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
 test('ajuste, critério 1: um conflito com a main mostra os arquivos em conflito, e os que o ajuste mudou', (t) => {
   const loja = new Loja(t);
   const branch = loja.entrega('aaaaaa');

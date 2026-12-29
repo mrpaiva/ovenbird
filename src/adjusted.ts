@@ -12,9 +12,10 @@ import { BrokenCopy, git, gitList, NO_NETWORK, onCopy, openStore, toText } from 
 type Start = { ref: string; tip: string };
 /**
  * Um lugar em que a entrega entrou numa branch de partida: `before` era a branch antes, e `after` é depois.
+ * `sides` são as outras cópias da branch de partida que receberam a entrega por um merge entre as duas, antes dele.
  * `guessed` é um avanço direto sem rastro no reflog, em que não se sabe até onde a branch de partida andou.
  */
-type Entry = { mark: string; before: string; after: string; guessed: boolean };
+type Entry = { mark: string; before: string; after: string; sides: string[]; guessed: boolean };
 
 /**
  * O que a entrega é hoje, comparado com o que foi provado: os arquivos que diferem, ou o motivo de não dar para comparar.
@@ -39,7 +40,12 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   const lines = (args: string[], ok = [0]): string[] => ask(args, ok).split('\n').filter((line) => line !== '');
   const holds = (tip: string, one: string): boolean => contains(repository, tip, one, store);
   const differ = (a: string, b: string): string[] => gitList(['diff-tree', '-r', '-z', '--name-only', '--no-renames', a, b], options).map(toText);
-  const marked = (tip: string): string[] => lines(['rev-list', '--reverse', '-E', `--grep=^[[:space:]]*Ovenbird-Run: ${run.id}[[:space:]]*$`, `${base}..${tip}`]);
+// Os commits com a linha da execução. O squash de outra entrega, feita sobre esta, cita as duas: depois do primeiro, ele é da outra.
+  const marked = (tip: string): string[] => {
+    const found = lines(['rev-list', '--reverse', '--topo-order', '-E', `--grep=^[[:space:]]*Ovenbird-Run: ${run.id}[[:space:]]*$`, `${base}..${tip}`]);
+    const isOurs = (one: string): boolean => [...ask(['show', '-s', '--no-show-signature', '--format=%B', one]).matchAll(/^\s*Ovenbird-Run: (\S+)\s*$/gm)].every(([, id]) => id === run.id);
+    return found.filter((one, i) => i === 0 || isOurs(one));
+  };
 
   for (const [sha, what] of [[commit, 'da entrega'], [base, 'de partida']] as const) {
     if (ask(['rev-parse', '--verify', '--quiet', '--end-of-options', `${sha}^{commit}`], [0, 1]) === '') {
@@ -66,67 +72,89 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   /** O mesmo, quando a mudança provada já está nos pontos. */
   const grown = (end: string, points: string[]): string[] => inAll(forksOf(end, points).map((fork) => differ(fork, end)));
 
-  // Os nomes por que o git chama a branch da entrega, a daqui e a de cada remoto. Um nome que só contém o dela é de outro trabalho.
-  const remotes = remotesOf(repository);
-  const called = new Set([branch, `heads/${branch}`, `refs/heads/${branch}`, ...remotes.flatMap((remote) => ['', 'remotes/', 'refs/remotes/'].map((prefix) => `${prefix}${remote}/${branch}`))]);
-  const isNamed = (text: string): boolean => text.split(/[\s'"]+/).some((word) => called.has(word));
+  const starts = startsOf(repository, delivery);
+  const copies = [`refs/heads/${branch}`, ...remotesOf(repository).map((remote) => `refs/remotes/${remote}/${branch}`)];
+  // Um nome só vale inteiro: `fix/a-2` e `outra/fix/a` são de outro trabalho.
+  const isNamed = (text: string, refs: string[]): boolean => {
+    const names = new Set(refs.flatMap((ref) => [ref, ref.slice('refs/'.length), ref.replace(/^refs\/(heads|remotes)\//, '')]));
+    return text.split(/[\s'"]+/).some((word) => names.has(word));
+  };
   // Num merge, o que vem depois de `into` é quem recebeu. O GitHub põe o dono do repositório antes da branch.
-  const brings = (subject: string): boolean =>
-    /^Merge pull request #\d+ from [^/\s]+\/(\S+)$/.exec(subject)?.[1] === branch || isNamed(subject.replace(/ into .*$/, ''));
+  const merged = (subject: string): string => subject.replace(/ into .*$/, '');
+  const brings = (subject: string): boolean => /^Merge pull request #\d+ from [^/\s]+\/(\S+)$/.exec(subject)?.[1] === branch || isNamed(merged(subject), copies);
 
   // O reflog de uma referência, do mais novo para o mais antigo. Sem reflog, nada.
   const logged = ({ ref }: Start): [string, string][] =>
     lines(['log', '-g', '--no-show-signature', '--format=%H%x00%gs', ref, '--'], [0, 128]).map((line) => line.split('\0') as [string, string]);
   // Um avanço direto não deixa commit de merge: o reflog diz de onde e até onde a branch de partida andou com a da entrega.
-  const forwards = (start: Start): { was: string; now: string }[] => {
+  // `unnamed` diz que o reflog não traz o nome da branch, como em `git merge -`.
+  const forwards = (start: Start): { was: string; now: string; unnamed: boolean }[] => {
     const log = logged(start);
     return log.flatMap(([now, what], i) => {
       const was = log[i + 1]?.[0];
-      const [, from] = /^(?:merge|pull) (.*): Fast-forward$/.exec(what) ?? [];
-      return was !== undefined && from !== undefined && isNamed(from) && holds(start.tip, now) ? [{ was, now }] : [];
+      const [, joined, moved] = /^(?:(?:merge|pull) (.*): Fast-forward|(?:reset: moving|branch: Reset) to (.*))$/.exec(what) ?? [];
+      const unnamed = joined !== undefined && /^(-|@\{-\d+\}|[0-9a-f]{7,})$/.test(joined);
+      return was !== undefined && (unnamed || isNamed(joined ?? moved ?? '', copies)) && holds(start.tip, now) ? [{ was, now, unnamed }] : [];
     });
   };
 
-  const entryOf = (start: Start, mark: string): Entry => {
+  // Um merge que só pôs em dia duas cópias da branch de partida, como o do `git pull`: a entrega entrou antes, na outra cópia.
+  const isSync = (merge: string, other: string): boolean => {
+    const subject = ask(['show', '-s', '--no-show-signature', '--format=%s', merge]);
+    if (brings(subject)) return false;
+    return isNamed(merged(subject), starts.map(({ ref }) => ref))
+      || starts.some((start) => logged(start).some(([one]) => one === other) || lines(['rev-list', '--first-parent', `${base}..${start.tip}`]).includes(other));
+  };
+  const entryOf = (start: Start, mark: string, sides: string[] = []): Entry => {
     const below = new Set(lines(['rev-list', '--ancestry-path', `${mark}..${start.tip}`]));
     const first = lines(['rev-list', '--first-parent', `${mark}..${start.tip}`]).findLast((one) => below.has(one));
     if (first !== undefined) {
-      const before = ask(['rev-parse', `${first}^1`]);
+      const [before = '', ...others] = ask(['rev-parse', `${first}^@`]).split('\n');
       // Um merge que trouxe a entrega: o commit dele não é o da entrega, e o pai de antes é a branch de partida de antes.
-      if (before !== mark) return { mark, before, after: first, guessed: false };
+      if (before !== mark) {
+        const other = others.find((one) => holds(one, mark));
+        if (other !== undefined && isSync(first, other)) return entryOf({ ref: start.ref, tip: other }, mark, [...sides, before]);
+        return { mark, before, after: first, sides, guessed: false };
+      }
     }
     const forward = forwards(start).findLast(({ was, now }) => holds(now, mark) && !holds(was, mark));
-    if (forward !== undefined) return { mark, before: forward.was, after: forward.now, guessed: false };
+    if (forward !== undefined) return { mark, before: forward.was, after: forward.now, sides, guessed: false };
     // O primeiro commit de um repositório não tem pai.
-    return { mark, before: ask(['rev-parse', '--verify', '--quiet', `${mark}^1`], [0, 1]) || base, after: mark, guessed: true };
+    return { mark, before: ask(['rev-parse', '--verify', '--quiet', `${mark}^1`], [0, 1]) || base, after: mark, sides, guessed: true };
   };
 
-  const starts = startsOf(repository, delivery);
-  const tip = tipOf(repository, `refs/heads/${branch}`);
-  // O commit que leva a entrega na branch dela de hoje.
-  const known = tip === undefined || holds(tip, commit) ? commit : marked(tip)[0];
-  const own = known ?? tip!;
+  // A branch da entrega como está aqui e como veio de cada remoto. Uma cópia que só está atrasada de outra não diz nada.
+  const known = copies.flatMap((ref) => tipOf(repository, ref) ?? []);
+  const tips = [...new Set(known)].filter((tip) => !known.some((other) => other !== tip && holds(other, tip) && (tip !== known[0] || holds(tip, commit))));
   // O que entrou em cada branch de partida, e o lugar em que cada uma recebeu a da entrega.
   const entered = starts.map((start) => (holds(start.tip, commit) ? [commit] : marked(start.tip)).map((mark) => entryOf(start, mark)));
-  const throughs = starts.map((start, i) => {
-    const entry = entered[i]!.find(({ mark }) => mark === own) ?? (holds(start.tip, own) ? entryOf(start, own) : undefined);
-    // Sem o commit provado, nem a linha da execução, nem rastro de merge, a branch só foi posta num commit da própria branch de partida.
-    return known === undefined && entry?.guessed ? undefined : entry;
+  // O commit que leva a entrega em cada cópia da branch dela, e onde ele entrou em cada branch de partida.
+  const heads = (tips.length === 0 ? [undefined] : tips).map((tip) => {
+    const proved = tip === undefined || holds(tip, commit) ? commit : marked(tip)[0];
+    const own = proved ?? tip!;
+    const throughs = starts.map((start, i) => {
+      const entry = entered[i]!.find(({ mark }) => mark === own) ?? (holds(start.tip, own) ? entryOf(start, own) : undefined);
+      // Sem o commit provado, nem a linha da execução, nem rastro de merge, a branch só foi posta num commit da própria branch de partida.
+      return proved === undefined && entry?.guessed ? undefined : entry;
+    });
+    return { tip, own, throughs };
   });
+  const throughs = heads.flatMap((head) => head.throughs);
   // Cada branch de partida como era antes da entrega. O reflog alcança o que só chegou aqui por um fetch.
-  const points = starts.flatMap((start, i) => {
-    const entry = throughs[i] ?? entered[i]![0];
+  const points = [...new Set(heads.flatMap((head) => starts.flatMap((start, i) => {
+    const entry = head.throughs[i] ?? entered[i]![0];
     if (entry === undefined) return [start.tip];
     const past = logged(start).find(([one]) => !holds(one, entry.mark));
-    return [entry.before, ...(past === undefined ? [] : [past[0]])];
-  });
+    return [entry.before, ...entry.sides, ...(past === undefined ? [] : [past[0]])];
+  })))];
   // O que a mesma branch levou de novo, depois da primeira vez: merges com o nome dela e avanços diretos.
-  const again = (start: Start, { after }: Entry): string[] => {
-    const merges = lines(['log', '--first-parent', '--merges', '--no-show-signature', '--format=%H%x00%s', `${after}..${start.tip}`])
-      .map((line) => line.split('\0') as [string, string])
-      .filter(([, subject]) => brings(subject))
-      .map(([now]) => ({ was: `${now}^1`, now }));
-    const later = forwards(start).filter(({ now }) => now !== after && holds(now, after));
+  const again = (start: Start, { mark, after }: Entry): string[] => {
+    const merges = lines(['log', '--merges', '--no-show-signature', '--format=%H%x00%P%x00%s', `${after}..${start.tip}`])
+      .map((line) => line.split('\0') as [string, string, string])
+      .filter(([, , subject]) => brings(subject))
+      .map(([now, parents]) => ({ was: parents.split(' ')[0]!, now }))
+      .filter(({ was }) => holds(was, mark));
+    const later = forwards(start).filter(({ now, unnamed }) => !unnamed && now !== after && holds(now, after));
     return [...merges, ...later].flatMap(({ was, now }) => grown(now, [was, ...points]));
   };
 
@@ -143,17 +171,22 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     if (first !== undefined) add(again(start, first));
   });
 
-  if (tip === undefined) {
-    if (seen.size === 0) {
-      throw new BrokenCopy(from === undefined
-        ? `a branch ${branch} não existe mais, e a execução não partiu de uma branch`
-        : `a branch ${branch} não existe mais, e a entrega não foi achada na ${shortName(from)}`);
-    }
-  } else {
+  for (const { tip, own, throughs } of heads) {
+    if (tip === undefined) continue;
     // Se a branch já tem o ponto em que a entrega entrou, só o que ela ganhou além da branch de partida de hoje é ajuste.
     // Num avanço sem rastro não se sabe o que entrou junto, e a branch é comparada com a de partida de antes.
     const received = [...entered.flat(), ...throughs].some((entry) => entry !== undefined && !(entry.guessed && entry.mark === own) && holds(tip, entry.after));
     add(received ? grown(tip, starts.map((start) => start.tip)) : beyond(tip, points));
+  }
+  if (tips.length === 0) {
+    const gone = `a branch ${branch} não existe mais`;
+    if (from === undefined) throw new BrokenCopy(`${gone}, e a execução não partiu de uma branch`);
+    if (seen.size === 0) throw new BrokenCopy(`${gone}, e a entrega não foi achada na ${shortName(from)}`);
+    // O commit provado entrou por um avanço sem rastro, e há outros depois dele: podem ser ajustes ou trabalho dos outros.
+    const straight = entered.flatMap((list, i) => list.filter(({ mark }) => mark === commit).map((entry) => ({ ...entry, tip: starts[i]!.tip })));
+    if (files.size === 0 && straight.some(({ tip }) => tip !== commit) && straight.every(({ guessed }) => guessed)) {
+      throw new BrokenCopy(`a ${shortName(from)} avançou direto até a entrega, ${gone}, e não dá para saber o que veio dela depois`);
+    }
   }
   return { files: [...files].sort() };
 }
