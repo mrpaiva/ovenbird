@@ -107,7 +107,7 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   ]));
   const isSync = (subject: string, other: string): boolean => {
     if (brings(subject)) return false;
-    const [, tracking, name = ''] = /^Merge (remote-tracking )?branch '([^']+)'( of \S+)?( into .*)?$/.exec(subject) ?? [];
+    const [, tracking, name = ''] = /^Merge (remote-tracking )?branch '([^']+)'( (?:of|into) .*)?$/.exec(subject) ?? [];
     return names.has(tracking === undefined ? name : name.slice(name.indexOf('/') + 1)) || past.has(other);
   };
   const entryOf = (start: Start, mark: string, sides: string[] = []): Entry => {
@@ -133,11 +133,18 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   // O commit provado entrou por um avanço sem rastro, e há outros depois dele: podem ser ajustes ou trabalho dos outros.
   const straight = entered.flatMap((list, i) => list.filter(({ mark }) => mark === commit).map(({ guessed }) => ({ guessed, tip: starts[i]!.tip })));
   const isUnsure = straight.some(({ tip }) => tip !== commit) && straight.every(({ guessed }) => guessed);
+  // Num "rebase and merge", a branch de partida tem uma cópia de cada commit: o mais novo que entrou, além do que leva a entrega.
+  const copied = (tip: string): string | undefined => {
+    const own = holds(tip, commit) ? commit : marked(tip)[0];
+    return starts.flatMap((start) => lines(['rev-list', '--topo-order', '--no-merges', '--right-only', '--cherry-mark', `${start.tip}...${tip}`]))
+      .find((line) => line.startsWith('=') && line.slice(1) !== own)?.slice(1);
+  };
   // A branch da entrega como está aqui e como veio de cada remoto. A cópia do remoto só diz algo se está à frente: não vale a que
-  // já esteve aqui e foi refeita, nem a que sobrou depois de a entrega entrar na branch de partida.
+  // já esteve aqui e foi refeita. Depois de a entrega entrar na branch de partida, só vale até o último commit que entrou.
   const here = tipOf(repository, copies[0]!);
   const wasHere = new Set(here === undefined ? [] : [here, ...logged({ ref: copies[0]!, tip: here }).map(([one]) => one)]);
-  const there = entered.flat().length > 0 && !isUnsure ? [] : copies.slice(1).flatMap((ref) => tipOf(repository, ref) ?? []).filter((tip) => !wasHere.has(tip));
+  const isIn = entered.flat().length > 0 && !isUnsure;
+  const there = copies.slice(1).flatMap((ref) => tipOf(repository, ref) ?? []).filter((tip) => !wasHere.has(tip)).flatMap((tip) => (isIn ? copied(tip) : tip) ?? []);
   const known = [...new Set([...(here === undefined ? [] : [here]), ...there])];
   const tips = known.filter((tip) => !known.some((other) => other !== tip && holds(other, tip) && (tip !== here || holds(tip, commit))));
   // O commit que leva a entrega em cada cópia da branch dela, e onde ele entrou em cada branch de partida.
@@ -160,12 +167,26 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     return [entry.before, ...entry.sides, ...(old === undefined ? [] : [old[0]])];
   })))];
   // Os merges da própria branch de partida, sem os que ela recebeu prontos de outra branch: entra só na outra cópia dela.
-  const mergesOf = (tip: string, after: string): { now: string; was: string; subject: string }[] =>
-    lines(['log', '--first-parent', '--merges', '--no-show-signature', '--format=%H%x00%P%x00%s', `${after}..${tip}`]).flatMap((line) => {
+  // O histórico é lido uma vez, e cada commit é visitado uma vez: dois pulls seguidos chegam aos mesmos commits por caminhos diferentes.
+  const mergesOf = (tip: string, after: string): { now: string; was: string; subject: string }[] => {
+    const commits = new Map(lines(['log', '--no-show-signature', '--format=%H%x00%P%x00%s', `${after}..${tip}`]).map((line) => {
       const [now = '', parents = '', subject = ''] = line.split('\0');
-      const [was = '', other = ''] = parents.split(' ');
-      return [{ now, was, subject }, ...(isSync(subject, other) ? mergesOf(other, after) : [])];
-    });
+      return [now, { parents: parents.split(' '), subject }];
+    }));
+    const found = [];
+    const pending = [tip];
+    for (let now = pending.pop(); now !== undefined; now = pending.pop()) {
+      const one = commits.get(now);
+      if (one === undefined) continue;
+      commits.delete(now);
+      const [was = '', other] = one.parents;
+      pending.push(was);
+      if (other === undefined) continue;
+      found.push({ now, was, subject: one.subject });
+      if (isSync(one.subject, other)) pending.push(other);
+    }
+    return found;
+  };
   // O que a mesma branch levou de novo, depois da primeira vez: merges com o nome dela e avanços diretos.
   const again = (start: Start, { mark, after }: Entry): string[] => {
     const merges = mergesOf(start.tip, after).filter(({ was, subject }) => brings(subject) && holds(was, mark));

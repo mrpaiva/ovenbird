@@ -661,6 +661,65 @@ test('ajuste, critério 1: a cópia do remoto atrasada não esconde o ajuste nem
   assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
 });
 
+/** A entrega entra na main do remoto por um PR, e a daqui a recebe com `pulls` merges seguidos, cada um já enviado. `from` é a pasta do remoto. */
+function variosPulls(loja: Loja, branch: string, pulls: number, from = 'example.com:dono/loja'): void {
+  loja.origin();
+  loja.git('switch', '-q', '-c', 'remota');
+  loja.git('merge', '-q', '--no-ff', '-m', `Merge pull request #1 from dono/${branch}`, branch);
+  for (let i = 1; i <= pulls; i++) {
+    loja.commit({ [`src/dela${i}.ts`]: 'x\n' }, `trabalho do colega ${i}`);
+    loja.git('switch', '-q', 'main');
+    loja.commit({ [`src/daqui${i}.ts`]: 'x\n' }, `trabalho local ${i}`);
+    loja.git('merge', '-q', '--no-ff', '-m', `Merge branch 'main' of ${from}`, 'remota');
+    loja.git('switch', '-q', 'remota');
+    loja.git('merge', '-q', '--ff-only', 'main');
+  }
+  loja.git('switch', '-q', 'main');
+  loja.git('branch', '-q', '-D', 'remota');
+  loja.git('update-ref', 'refs/remotes/origin/main', 'main');
+}
+
+test('ajuste, critério 1: o dobro de pulls com merge não chega a dobrar o trabalho da comparação', (t) => {
+  // Cada chamada do git abre um processo: contar as chamadas não depende da pressa da máquina.
+  const calls = [4, 8].map((pulls) => {
+    const loja = new Loja(t);
+    variosPulls(loja, loja.entrega('aaaaaa'), pulls);
+    const bin = path.join(loja.home, 'conta');
+    const count = path.join(loja.home, 'chamadas');
+    const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\necho >> ${count}\nexec ${real} "$@"\n`, { mode: 0o755 });
+    loja.env.PATH = `${bin}:${loja.env.PATH}`;
+    assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+    return fs.readFileSync(count, 'utf8').length;
+  });
+  assert.ok(calls[0]! > 0);
+  assert.ok(calls[1]! < 2 * calls[0]!, `com 4 pulls, ${calls[0]} chamadas do git; com 8, ${calls[1]}`);
+});
+
+test('ajuste, critério 1: um pull com merge de uma pasta com espaço no nome não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  variosPulls(loja, loja.entrega('aaaaaa'), 1, '/srv/meus projetos/loja');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+for (const local of ['parada', 'apagada']) {
+  test(`ajuste, critério 1: o ajuste que entrou commit a commit aparece pela cópia do remoto, com a branch daqui ${local}`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    ajusteNoRemoto(loja, branch, { 'src/novo.ts': 'novo\n' });
+    const copy = `refs/remotes/origin/${branch}`;
+    loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+    loja.git('cherry-pick', `${loja.first}..${copy}`);
+    // Um commit que ficou na cópia e não entrou não conta.
+    loja.git('switch', '-q', '-c', 'remota', copy);
+    loja.git('update-ref', copy, loja.commit({ 'src/fora.ts': 'x\n' }, 'não entrou'));
+    loja.git('switch', '-q', 'main');
+    if (local === 'apagada') loja.git('branch', '-q', '-D', branch);
+    assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+  });
+}
+
 test('ajuste, critério 1: um conflito com a main mostra os arquivos em conflito, e os que o ajuste mudou', (t) => {
   const loja = new Loja(t);
   const branch = loja.entrega('aaaaaa');
