@@ -1,0 +1,167 @@
+{
+  "base": "ab745b7027966448e0a455804e828a17ae9b4561",
+  "path": "short",
+  "cases": [
+    {
+      "case": "so-documentacao",
+      "command": [
+        "node",
+        ".ovenbird/so-documentacao.mjs"
+      ],
+      "expected": "caminho sugerido: curto (só documentação, 2 casos, nenhum risco)\ncaminho sugerido: curto (só documentação, 2 casos, nenhum risco)"
+    },
+    {
+      "case": "so-testes",
+      "command": [
+        "node",
+        ".ovenbird/so-testes.mjs"
+      ],
+      "expected": "caminho sugerido: curto (só testes, 2 casos, nenhum risco)"
+    },
+    {
+      "case": "testes-e-documentacao",
+      "command": [
+        "node",
+        ".ovenbird/testes-e-documentacao.mjs"
+      ],
+      "expected": "caminho sugerido: curto (só testes e documentação, 2 casos, nenhum risco)\ncaminho sugerido: curto (só testes e documentação, 2 casos, nenhum risco)\ncaminho sugerido: curto (só testes e documentação, 2 casos, nenhum risco)"
+    },
+    {
+      "case": "o-que-nao-muda",
+      "command": [
+        "node",
+        ".ovenbird/o-que-nao-muda.mjs"
+      ],
+      "expected": "caminho sugerido: curto (1 arquivo previsto, 2 casos, nenhum risco)\ncaminho sugerido: completo, porque são 6 casos, e o curto é para até 5"
+    },
+    {
+      "case": "spec-e-limitacao",
+      "command": [
+        "node",
+        ".ovenbird/spec-e-limitacao.mjs"
+      ],
+      "expected": "3\n0"
+    }
+  ],
+  "plan": {
+    "reason": "",
+    "files": [
+      "src/short-path.ts",
+      "tests/c2-suggest.test.ts",
+      ".specs/features/caminho-curto/plan.md",
+      "docs/criterios-caminho-curto.md"
+    ],
+    "steps": [
+      "Em `.specs/features/caminho-curto/plan.md`, no critério 4, acrescente um subitem (três espaços e `- `) antes da linha `5. IF`, sem mexer nos subitens que já existem: \"nenhum arquivo previsto conta no tamanho → no lugar do número, `caminho sugerido: curto (só documentação, 2 casos, nenhum risco)`, `caminho sugerido: curto (só testes, 2 casos, nenhum risco)` ou, com ao menos um de cada e em qualquer ordem, `caminho sugerido: curto (só testes e documentação, 2 casos, nenhum risco)`; um arquivo de documentação numa pasta de testes, como `tests/README.md`, vale como documentação\". Cada um dos três textos precisa aparecer exatamente assim, entre `curto (` e a vírgula.",
+      "Em `tests/c2-suggest.test.ts`, acrescente um teste cujo nome comece por `C4:`, por exemplo `C4: sem nenhum arquivo que conte, o curto diz se são só testes, só documentação ou os dois`. Use o helper `line(...)` que já existe, com `{ cases: 2 }`, e `assert.equal` com a linha inteira. Listas e textos esperados: `README.md, CHANGELOG.md, docs/uso.md, docs/guia.md` e `tests/README.md` → `só documentação`; `tests/a.test.ts, src/b.spec.ts` → `só testes`; `README.md, tests/a.test.ts`, `tests/a.test.ts, README.md` e `tests/a.test.ts, tests/README.md` → `só testes e documentação`. No mesmo teste, confira que `README.md, tests/a.test.ts, src/a.ts` dá `curto (1 arquivo previsto, 2 casos, nenhum risco)`.",
+      "Em `src/short-path.ts`, logo depois de `const some = ...`, crie a função pura `sizeText(files: readonly string[]): string`. Ela calcula `const count = files.filter(isCounted).length`. Se `count > 0`, devolve `some(count, 'arquivo previsto', 'arquivos previstos')`. Senão, se nenhum arquivo passa em `!isDocs(file)`, devolve `'só documentação'`. Senão, se algum passa em `isDocs`, devolve `'só testes e documentação'`. Senão, devolve `'só testes'`. Testar `isDocs` primeiro faz `tests/README.md` valer como documentação. Ponha um comentário curto em português dizendo isso.",
+      "Em `suggestPath`, no `return` final do curto, troque só `some(count, 'arquivo previsto', 'arquivos previstos')` por `sizeText(scope.files)`. A variável `count` continua sendo usada na regra de tamanho (`big`).",
+      "Em `docs/criterios-caminho-curto.md`, apague a linha da seção `O que se sabe que falta` que começa por `- Num ticket só de documentação ou de testes` (a que contém `0 arquivos previstos`). Na linha 4 da tabela de critérios, em `Onde olhar`, acrescente ao fim o nome do teste novo entre aspas, no formato das outras linhas, mantendo o que já está lá."
+    ],
+    "avoid": [
+      "`isTest`, `isDocs`, `isCounted`, `MAX_FILES`, `MAX_CASES`, `judgeChange` e `suggestionLine`: o ticket só muda o texto do primeiro item",
+      "Os testes que já existem em `tests/c2-suggest.test.ts`: o texto de hoje continua valendo quando algum arquivo conta",
+      "O cabeçalho do `plan.md` (`Fix pass`, que cita `0 arquivos previstos`) e `review.md`: são o registro do que aconteceu",
+      "A contagem de testes no começo de `docs/criterios-caminho-curto.md`: é o resultado datado daquela entrega",
+      "`README.md`: o uso não mudou, e ele não cita o caso do zero",
+      "As linhas de `src/short-path.ts` que `tests/sabotage/list.ts` procura ao pé da letra (`if (risky.length > 0) ...`, `risksIn([title, ...criteria, changes].join('\\n'))`, `(isCounted(file) || isSpec(file))`)",
+      "`package.json` e os outros arquivos protegidos"
+    ],
+    "reuse": {
+      "project": "`isDocs`, `isTest`, `isCounted` e `some` em `src/short-path.ts`; o helper `line` em `tests/c2-suggest.test.ts`. Procurei `arquivos previstos` no projeto e não há outra função que monte esse texto. `check`, a aprovação e `ticket` usam `suggestionLine`, então a mudança vale para todos.",
+      "platform": "Bastam `Array.prototype.some` e `filter`; não é preciso mais nada do Node.",
+      "dependencies": "Nada a usar: o projeto não tem dependência em execução, segundo o `AGENTS.md`, e o caso é uma escolha entre três textos."
+    },
+    "rules": [
+      {
+        "text": "Se a construção precisar sair da spec, corrija a spec no mesmo commit.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "O texto que a pessoa lê na tela é fixado na spec, antes do teste.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem. Diga no PR o que achou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Decisão fica em função pura (`flow.ts`, `state.ts`, `ticket.ts`).",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Corrija a classe, não o caso: ao achar um defeito, procure o mesmo erro nos lugares parecidos e corrija todos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Ficam em `tests/` e usam o `node:test`. O nome traz o número do critério que provam. Todo critério e todo caso de borda da spec tem o seu.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Atualize a tabela de critérios da fatia e, se o uso mudou, o README.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Documentação em português, curta e direta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Um commit por etapa da spec, com mensagem em inglês: `feat(ticket): approve the ticket once (S1, criteria 1-6)`. A spec aprovada entra antes do código, em commit próprio.",
+        "at": "AGENTS.md",
+        "broken": "A entrega sai com a mensagem de commit já definida, com o corpo em português e um só commit para a spec e o código."
+      }
+    ]
+  },
+  "protected": [
+    ".github/workflows",
+    "examples/agente/repo/package.json",
+    "examples/entrega/repo/package.json",
+    "examples/prova/repo/package.json",
+    "package-lock.json",
+    "package.json"
+  ],
+  "checks": [
+    {
+      "name": "testes",
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=junit",
+        "--test-reporter-destination=/out/junit.xml",
+        "tests/a3-claude.test.ts",
+        "tests/c2-suggest.test.ts",
+        "tests/flow.test.ts",
+        "tests/junit.test.ts",
+        "tests/proof.test.ts",
+        "tests/state.test.ts"
+      ],
+      "junit": true
+    },
+    {
+      "name": "tipos",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "base": "406ea66672acdb3b1e8b2b1df4e41a0783992e43",
+  "path": "full",
+  "cases": [
+    {
+      "case": "case-1",
+      "command": [
+        "node",
+        ".ovenbird/case-1.mjs"
+      ],
+      "expected": "3"
+    },
+    {
+      "case": "case-1b",
+      "command": [
+        "node",
+        ".ovenbird/case-1b.mjs"
+      ],
+      "expected": "1 bbbbbb"
+    },
+    {
+      "case": "case-2",
+      "command": [
+        "node",
+        ".ovenbird/case-2.mjs"
+      ],
+      "expected": "0 bbbbbb"
+    },
+    {
+      "case": "case-3",
+      "command": [
+        "node",
+        ".ovenbird/case-3.mjs"
+      ],
+      "expected": "2"
+    },
+    {
+      "case": "case-4",
+      "command": [
+        "node",
+        ".ovenbird/case-4.mjs"
+      ],
+      "expected": "sequência geral: 2 de 10/0"
+    },
+    {
+      "case": "case-4b",
+      "command": [
+        "node",
+        ".ovenbird/case-4b.mjs"
+      ],
+      "expected": "0"
+    },
+    {
+      "case": "case-5",
+      "command": [
+        "node",
+        ".ovenbird/case-5.mjs"
+      ],
+      "expected": "sequência: 1 de 10/sequência geral: 2 de 10"
+    },
+    {
+      "case": "case-6",
+      "command": [
+        "node",
+        ".ovenbird/case-6.mjs"
+      ],
+      "expected": "sequência: 1 de 10"
+    }
+  ],
+  "plan": {
+    "reason": "",
+    "files": [
+      "src/stats.ts",
+      "src/report.ts",
+      "src/cli.ts",
+      "tests/stats-overall.test.ts",
+      "docs/design.md",
+      "docs/criterios-avaliacao.md",
+      "README.md"
+    ],
+    "steps": [
+      "`src/stats.ts`, extração sem mudar comportamento: tire de `measure` quatro partes, como funções privadas do módulo. (a) `deliveriesOf(facts: Facts[]): Delivery[]`, com o filter, map e sort por `byNewest` de hoje. (b) `itemsOf(facts: Facts[])`, com o `flatMap` de hoje e o comentário `// Só uma entrega tem registros.`. (c) `openOf(items: ReturnType<typeof itemsOf>)`, com o filter `case === undefined` e o sort de hoje. (d) `sequence(facts: Facts[]): Pick<Stats, 'streak' | 'held_by'>`: se `openOf(itemsOf(facts))[0]` existe, devolve `{ streak: 0, held_by: { run: open.run, item: open.seq } }`; senão calcula `lastOpened` com o `reduce` de hoje e devolve `countStreak(deliveriesOf(facts).filter(({ endedAt }) => endedAt > lastOpened))`. `measure` passa a usar as quatro, com `...sequence(facts)` no lugar do ternário, e os campos na mesma ordem. `countStreak`, `countUnproven`, `countStops` e `byNewest` ficam iguais.",
+      "`src/stats.ts`, chave do projeto: crie `projectKey({ repository, state }: Facts): string`, que devolve `JSON.stringify([state.project, repository])`, e use-a no `Map.groupBy` de `projectStats`. O comentário `Um projeto é o nome mais o repositório: o mesmo nome em outro lugar é outra conta.` vai para ela.",
+      "`src/stats.ts`, sequência geral: exporte `type Overall = Pick<Stats, 'streak' | 'held_by'> & { projects: number }`, com um comentário curto em português. Crie a função privada `isExample(project: string): boolean`, igual a `project === 'demo' || project.startsWith('exemplo')`. Exporte `overallStreak(facts: Facts[]): Overall`: `const real = facts.filter(({ state }) => !isExample(state.project)); return { ...sequence(real), projects: new Set(real.map(projectKey)).size };`. Exporte também `sharedStreak(facts: Facts[]): Overall | null`, que chama `overallStreak` e devolve `null` se `projects < 2`; o comentário diz que, com um projeto real só, a geral repetiria a dele. `projects` conta projetos com qualquer execução legível, e não só com entrega.",
+      "`src/report.ts`, linhas: importe `type Overall` de `./stats.ts`. Mantenha `printStreak(stats: Stats)` com a mesma saída e crie, ao lado, `export function printOverall({ streak, held_by: held }: Overall): void`, que imprime `sequência geral: ${streak} de ${TARGET}${heldText(held)}`. `heldText` não muda.",
+      "`src/report.ts`, `printStats`: a assinatura passa a ser `printStats(all: Stats[], chosen: Stats[], overall: Overall | null, unreadable: Unreadable[], json: boolean)`. No JSON, imprima `{ overall: overall === null ? null : { streak: overall.streak, target: TARGET, held_by: overall.held_by, projects: overall.projects }, projects: chosen, unreadable }`. No texto, antes do `chosen.forEach`, se `overall !== null`, chame `printOverall(overall)` e depois `console.log('')`. O resto da função não muda.",
+      "`src/cli.ts`: importe `printOverall` de `./report.ts`, e `type Overall` e `sharedStreak` de `./stats.ts`. `readStats()` passa a devolver também `overall: Overall | null`, com `sharedStreak(facts)`. Em `stats`, chame `printStats(projects, chosen, json || name === undefined ? overall : null, unreadable, json)`, com um comentário curto: no texto, a linha geral só aparece sem nome de projeto; o JSON a traz sempre. Em `review`, logo depois de `if (mine !== undefined) printStreak(mine);` e antes de `printUnreadable(unreadable)`, ponha `if (overall !== null) printOverall(overall);`. O texto de `USAGE` não muda.",
+      "`tests/stats-overall.test.ts`, funções puras: use `node:test`, `node:assert/strict` e o que `tests/reviews.ts` já exporta (`accepted`, `defect`, `noCase`, `refused`, `run`, `single`, `Deliveries`). Crie no arquivo um ajudante `of(project, id, ended, ...after)` que chama `run(id, single, ended - 3, [step_started, step_finished, ended delivered, ...after], project, '/srv/' + project)`, com os mesmos três eventos de `delivery`, em `tests/reviews.ts`. Nomes no formato `sequência geral, critério N: ...`. Critério 1: três aceitas em loja, site e loja dão `streak` 3, `held_by` null e `projects` 2, com a lista passada fora de ordem; uma sem avaliação de `site` entre duas aceitas de `loja` dá 1 e `{ run: 'bbbbbb' }`; o mesmo nome em dois repositórios conta como dois projetos. Critério 2: recusa em `site` sem caso dá 0 e `{ run, item: 5 }`; defeito em `site` depois do aceite dá 0 e `{ run, item: 6 }`; com `noCase` registrado, a entrega de `loja` que terminou depois da recusa conta 1, e a de antes não conta. Critério 3: `demo` recusada e `exemplo-frete` sem avaliação não mudam o `streak` 2 de loja e site, e `projects` é 2; `demonstra` e `loja-exemplo` são projetos reais e contam.",
+      "`tests/stats-overall.test.ts`, comandos: use `new Deliveries(t, { name: 'loja' })`. Para trocar de projeto, crie a pasta com `fs.mkdirSync(world.path('site'))` e chame `world.write({ project: { name: 'site', repository: 'site' } })`, como o teste V6 de `tests/v1-review.test.ts`. Critério 4: com uma aceita em cada projeto, as quatro primeiras linhas de `stats` são `sequência geral: 2 de 10`, vazia, `projeto: loja` e `sequência: 1 de 10`; `stats loja` começa por `projeto: loja` e não tem `sequência geral`; `stats --json` traz `overall` igual a `{ streak: 2, target: 10, held_by: null, projects: 2 }`, e `stats loja --json` traz o mesmo `overall`. Com `loja` e `demo`, nem `stats` nem `review` mostram `sequência geral`, e `overall` é `null` no JSON. Critério 5: `aceitaria` na entrega de `site`, com a de `loja` já aceita, termina em `sequência: 1 de 10` e `sequência geral: 2 de 10`; `recusaria` na de `site` termina com as duas linhas em 0, ambas com `, até registrar o caso de <id> #5`, e a primeira linha de `stats` é essa mesma linha geral. Critério 6: com a de `site` recusada, a segunda linha de `stats loja` é `sequência: 1 de 10`. Escreva o 10 no teste, sem importar `TARGET`, e não leia o relógio: `tests/deadlines.test.ts` recusa.",
+      "`docs/design.md`: em `Como saberemos que funcionou`, na linha `Entregas que a pessoa aceitaria sem mexer`, o alvo vira `10 seguidas, somando os projetos, antes de discutir merge automático`, e `Como medir` vira `resposta dela registrada em cada entrega; a sequência geral junta todos os projetos, menos os de exemplo`. Na fatia Avaliação: a linha `Entrega` diz que o comando mostra a sequência de aceites por projeto e uma geral; a linha da recusa ou do defeito diz que zera a sequência do projeto e a geral; a linha `Item em aberto` diz que as duas ficam em 0; o contrato do `stats` começa por `sequência geral, com dois ou mais projetos`. Acrescente, antes de `O número só informa a conversa sobre merge automático`, um parágrafo: a sequência geral segue a mesma regra, com as entregas de todos os projetos na ordem em que terminaram; ficam fora os projetos de exemplo, o de nome `demo` e os de nome que começa por `exemplo`.",
+      "`README.md`: na tabela de comandos, a linha do `ovenbird stats` passa a dizer que mostra as medidas de um projeto, ou de todos, com a sequência geral. Em `Avaliar uma entrega`, depois do parágrafo `**A sequência**`, acrescente um parágrafo `**A sequência geral**`: é a mesma conta com as entregas de todos os projetos juntas, na ordem em que terminaram; uma recusa ou um defeito em qualquer um a zera, até o caso ser registrado; aparece no começo do `ovenbird stats` sem nome de projeto e no fim do `review`, quando há dois ou mais projetos, como `sequência geral: 4 de 10`; ficam fora o projeto de nome `demo` e os de nome que começa por `exemplo`; cada projeto mantém a sua. Na tabela de arquivos, a linha de `src/stats.ts` vira `sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras`. O bloco de exemplo do `stats` não muda: ele mostra um projeto só.",
+      "`docs/criterios-avaliacao.md`: antes de `## O que não deu para testar`, acrescente a seção `## Depois da fatia: a sequência geral`, com uma frase dizendo que estes critérios são do ticket `A sequência de 10 soma os projetos` e uma tabela `| # | Critério | Testes |` com os critérios 1 a 6, cada um com um teste de `stats-overall.test.ts` pelo nome. Não escreva `passou` nem um total de testes que não rodou. O título, o parágrafo do resultado de 2026-12-26 e as 15 linhas ficam como estão.",
+      "Se puder rodar comandos, rode `npm run typecheck && npm test`, e diga o que rodou e o que não rodou."
+    ],
+    "avoid": [
+      "`package.json`, `package-lock.json`, `.github/workflows` e os `package.json` de `examples/`: são protegidos, e nada aqui depende deles.",
+      "`.ovenbird/`: é a prova, escrita por outra sessão.",
+      "`tests/reviews.ts` e os testes `v1` a `v4`: a conta por projeto não muda, e eles precisam passar como estão. O V6 de `v1-review.test.ts` tem só um projeto real, `site`, e por isso não ganha a linha nova.",
+      "`.specs/features/avaliacao/plan.md` e `review.md`: registram o que o dono aprovou e o que foi revisado naquela fatia. O contrato novo está no ticket aprovado.",
+      "O texto do aviso de execução ilegível, em `unreadableText`: os testes o fixam, e o ticket não pede outro.",
+      "Juntar as contas de um repositório que mudou de pasta: o ticket deixa fora do escopo. Nome mais repositório continua sendo um projeto."
+    ],
+    "reuse": {
+      "project": "A regra da sequência já existe em `src/stats.ts` (`measure`, `countStreak`, `byNewest`), e só é extraída para servir às duas contas. `heldText`, em `src/report.ts`, já escreve o que segura a conta. `readStats`, em `src/cli.ts`, já lê todas as execuções. `tests/reviews.ts` já tem `run`, `single`, `accepted`, `refused`, `defect`, `noCase` e `Deliveries`.",
+      "platform": "`Map.groupBy`, que o projeto já usa, `Set` para contar projetos distintos e `String.prototype.startsWith` para os nomes de exemplo. Os testes usam `node:test` e `node:assert/strict`.",
+      "dependencies": "Nada a usar: `package.json` não tem dependência de execução, e as de desenvolvimento são só `typescript` e `@types/node`."
+    },
+    "rules": [
+      {
+        "text": "TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Decisão fica em função pura (`flow.ts`, `state.ts`, `ticket.ts`). Processo, disco e relógio ficam em volta, na camada mais fina possível.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "O estado de uma execução é sempre calculado de `events.jsonl`. Não grave o que dá para calcular.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Ficam em `tests/` e usam o `node:test`. O nome traz o número do critério que provam. Todo critério e todo caso de borda da spec tem o seu.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Função pura: entrada e saída. O resto: processo de verdade, numa pasta temporária só do teste (`World`, em `tests/world.ts`).",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Limite que a spec fixa é conferido pelo número escrito no teste, não pela constante do código.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Não apague nem afrouxe um teste para a suíte passar.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Atualize a tabela de critérios da fatia e, se o uso mudou, o README.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Diga o que rodou e o que não rodou. Teste que não foi executado não conta como passou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Documentação em português, curta e direta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      }
+    ]
+  },
+  "protected": [
+    ".github/workflows",
+    "examples/agente/repo/package.json",
+    "examples/entrega/repo/package.json",
+    "examples/prova/repo/package.json",
+    "package-lock.json",
+    "package.json"
+  ],
+  "checks": [
+    {
+      "name": "testes",
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=junit",
+        "--test-reporter-destination=/out/junit.xml",
+        "tests/c2-suggest.test.ts",
+        "tests/called-at.test.ts",
+        "tests/compile-cache.test.ts",
+        "tests/deadlines.test.ts",
+        "tests/flow.test.ts",
+        "tests/journal.test.ts",
+        "tests/junit.test.ts",
+        "tests/proof.test.ts",
+        "tests/state.test.ts"
+      ],
+      "junit": true
+    },
+    {
+      "name": "tipos",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ]
+    },
+    {
+      "name": "sabotagens em dia",
+      "command": [
+        "node",
+        "-e",
+        "const fs = require(\"node:fs\"); import(process.cwd() + \"/tests/sabotage/list.ts\").then(({ SABOTAGES }) => { for (const { id, edits } of SABOTAGES) for (const { file, find } of edits) if (fs.readFileSync(file, \"utf8\").split(find).length !== 2) { console.error(\"sabotagem desatualizada: \" + id); process.exitCode = 1; } })"
+      ]
+    }
+  ]
+}

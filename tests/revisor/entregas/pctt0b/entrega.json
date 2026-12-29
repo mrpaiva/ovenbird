@@ -1,0 +1,204 @@
+{
+  "base": "ab483af7c250cf9c864beafe6fb4d7111d2c3cb8",
+  "path": "short",
+  "cases": [
+    {
+      "case": "etapas",
+      "command": [
+        "node",
+        ".ovenbird/etapas.mjs"
+      ],
+      "expected": "^escrevendo o ticket: 0 s^escrevendo o ticket: 1 s^escrevendo o ticket: 1 min 10 s|^segunda leitura: 0 s^segunda leitura: 5 s|"
+    },
+    {
+      "case": "depois-do-fim",
+      "command": [
+        "node",
+        ".ovenbird/depois-do-fim.mjs"
+      ],
+      "expected": "^lendo a issue: 0 s^lendo a issue: 0 s|"
+    },
+    {
+      "case": "fora-do-terminal",
+      "command": [
+        "node",
+        ".ovenbird/fora-do-terminal.mjs"
+      ],
+      "expected": "0"
+    },
+    {
+      "case": "consertos-separados",
+      "command": [
+        "node",
+        ".ovenbird/consertos-separados.mjs"
+      ],
+      "expected": "|1. trocar o limite por 99| passaria porque: nenhum caso testa 99| o que mudou: entrou o case-3||2. só o valor 100| passaria porque: só há um caso| o que mudou: nada|"
+    },
+    {
+      "case": "linhas-de-80",
+      "command": [
+        "node",
+        ".ovenbird/linhas-de-80.mjs"
+      ],
+      "expected": "80 1 0 30 14"
+    }
+  ],
+  "plan": {
+    "reason": "",
+    "files": [
+      "src/progress.ts",
+      "src/draft.ts",
+      "src/drafting.ts",
+      "tests/c5-ticket.test.ts",
+      "README.md",
+      ".specs/features/caminho-curto/plan.md",
+      "docs/criterios-caminho-curto.md"
+    ],
+    "steps": [
+      "Criar `src/progress.ts`, importando só `duration` de `./times.ts`. Exportar `type Progress = ReturnType<typeof startProgress>` e `startProgress(out: { isTTY?: boolean; write: (text: string) => unknown }, now: () => number)`. O estado é `open: { name: string; since: number } | undefined`. Uma função interna `show(end = '')` não faz nada sem `open`; com ele, faz um único `out.write(`\\r\\x1b[K${open.name}: ${duration((now() - open.since) / 1000)}${end}`)`. `end()` faz `show('\\n')` e zera `open`. `tick()` faz `show()`. `stage(name)` retorna sem fazer nada se `out.isTTY !== true`; senão chama `end()`, define `open = { name, since: now() }` e chama `show()`. Devolver `{ stage, tick, end }`.",
+      "Em `src/draft.ts`, criar as constantes `WIDTH = 80` e `INDENT = '   '` e uma função interna `wrap(indent: string, text: string): string[]`. Ela percorre `oneLine(text).split(/ +/)` (`oneLine` já é importado). A primeira palavra vira `indent + palavra`. Cada palavra seguinte entra na linha se `[...`${line} ${word}`].length <= WIDTH`; senão a linha é guardada e começa outra com `INDENT + word`. Assim uma palavra que não cabe, como um caminho, fica inteira e sozinha na linha dela. Devolve todas as linhas, inclusive a última.",
+      "Em `src/draft.ts`, exportar `fixLines(fixes: readonly (WrongFix & { changed: string })[]): string[]`, com um comentário de uma linha. Ela devolve, para cada conserto de índice `i`: `''`, `...wrap('', `${i + 1}. ${fix}`)`, `...wrap(INDENT, `passaria porque: ${passes}`)` e `...wrap(INDENT, `o que mudou: ${changed}`)`. Depois do último conserto vem mais um `''`.",
+      "Em `src/drafting.ts`, `converse`: trocar o `...wrong.flatMap(...)` de `notes` por `...fixLines(wrong.map(({ fix, passes }, i) => ({ fix, passes, changed: <a mesma expressão de hoje, sem o prefixo `   o que mudou: `> })))`. Não mudar a frase de abertura nem os avisos. Importar `fixLines` de `./draft.ts`.",
+      "Em `src/drafting.ts`, classe `Desk`: o construtor recebe um sexto parâmetro, `progress: Progress`, guardado num campo privado `#progress` (atribuição no corpo, sem parameter property). Criar o método `stage(name: string): void { if (!this.#isCancelled) this.#progress.stage(name); }`. Em `#stop`, depois das duas linhas `.on('error', ...)`, chamar `this.#progress.end()`, para a linha ser encerrada na interrupção.",
+      "Ainda em `src/drafting.ts`, abrir as etapas. Em `Writer.write`, antes de `this.#desk.ask('writer', ...)`: `this.#desk.stage(this.#isOpen ? 'corrigindo o ticket' : 'escrevendo o ticket')`. Antes de `await this.#check(text)`: `this.#desk.stage('conferindo o ticket')`. Em `converse`, antes de `desk.ask('reader', ...)`: `desk.stage('segunda leitura')`.",
+      "Em `draftTicket`, logo antes de `const issue = readIssue(...)`: se `process.stderr.isTTY`, fazer `process.stderr.on('error', () => {})`, com o comentário de que um terminal que fecha não pode derrubar o processo antes de gravar. Criar `const progress = startProgress(process.stderr, () => performance.now());` e `setInterval(() => progress.tick(), 1000).unref();`, com o número numa constante no topo, `TICK_MS = 1000`. Trocar a leitura por `progress.stage('lendo a issue'); let issue: Issue; try { issue = readIssue(ref, project.repository); } finally { progress.end(); }` (o tipo `Issue` já é importado). Os avisos e o `say(`teto: ...`)` ficam como estão, depois disso.",
+      "Em `draftTicket`, passar `progress` a `new Desk(...)` e chamar `progress.end()` como primeira linha do `finally` que envolve `converse`, antes do `discard` e do `keep()`. Assim `say(cost)`, as notas e as recusas saem depois da linha encerrada.",
+      "Em `tests/c5-ticket.test.ts`, no teste `C20: os consertos errados voltam a quem escreveu...`, acrescentar `''` na lista esperada antes de `1.`, antes de `2.`, antes de `3.` e depois do último `o que mudou`, antes de `ticket gravado em`. Não mudar mais nada nele.",
+      "Em `tests/c5-ticket.test.ts`, acrescentar o teste `issue 33, critério 1: num terminal, cada etapa ganha uma linha, na ordem, com o teto antes de quem escreve`. O mundo é `new DraftWorld(t, { writer: ['draft();', `draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['entrou o case-3'] });`], reader: [`doubt(${J(WRONG)});`] })`. Rodar `spawnSync('script', ['-qec', [process.execPath, world.program, 'ticket', 'loja', '25'].map(shellWord).join(' '), '/dev/null'], { cwd: world.home, env: { ...world.env, SHELL: '/bin/sh' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })`, importando `spawnSync` e `shellWord` (de `../src/errors.ts`). Conferir `status === 0`. Depois fazer `stdout.split(/\\r?\\n/).map((line) => line.split('\\x1b[K').at(-1)!)` e filtrar por `/^(lendo a issue|teto|escrevendo o ticket|conferindo o ticket|corrigindo o ticket|segunda leitura): /`. Os nomes antes de `: ` têm de ser, nesta ordem: `lendo a issue`, `teto`, `escrevendo o ticket`, `conferindo o ticket`, `segunda leitura`, `corrigindo o ticket`, `conferindo o ticket`. Cada linha que não é `teto` tem de casar com `/: \\d+ s$/`.",
+      "No mesmo arquivo, acrescentar o teste `issue 33, critério 4: cada conserto quebra em até 80 letras, e um caminho fica inteiro`. Ele chama `fixLines` com um conserto: `fix` com 30 vezes `tudo`, `passes` igual a `veja /` + 99 letras `a` + ` fim`, `changed` com 14 vezes `ação`. Conferir com o número 80 escrito no teste: a maior linha sem o caminho tem 80 letras; existe a linha `'   ' + caminho`; as linhas não vazias depois da primeira começam por exatamente 3 espaços; `tudo` aparece 30 vezes e `ação` 14. O critério 2 já é coberto pelo teste `C16, C17, C18`, que exige a saída de erro vazia.",
+      "No `README.md`, na seção `Ir da issue à entrega`, trocar o começo do bloco de exemplo, até `ticket gravado em`, por: `lendo a issue: 1 s`, `teto: US$ 1,50 e 10 min`, `escrevendo o ticket: 1 min 2 s`, `conferindo o ticket: 0 s`, `segunda leitura: 34 s`, `corrigindo o ticket: 21 s`, `conferindo o ticket: 0 s`, a frase da segunda leitura, linha em branco, `1. trocar só o valor do exemplo`, `   passaria porque: nenhum caso testa 99`, `   o que mudou: entrou o case-3, com 99`, linha em branco. As linhas seguintes do bloco ficam. No parágrafo abaixo, acrescentar uma frase: num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito. Na tabela de arquivos, acrescentar a linha `src/progress.ts` (a linha do andamento do `ticket`) e, na linha de `src/draft.ts`, citar também as linhas da segunda leitura.",
+      "Em `.specs/features/caminho-curto/plan.md`, acrescentar sob o critério 17 o item: num terminal, a saída de erro mostra cada etapa (`lendo a issue`, `escrevendo o ticket`, `conferindo o ticket`, `corrigindo o ticket`, `segunda leitura`) numa linha `<etapa>: <tempo>`, reescrita no lugar; fora de um terminal, nada. Sob o critério 20, acrescentar o formato novo: cada conserto com o número, `passaria porque:` e `o que mudou:`, linha em branco antes de cada um e depois do último, linhas de até 80 letras quebradas entre palavras, continuação com 3 espaços, e uma palavra que não cabe fica inteira numa linha dela. Mostrar um exemplo curto igual ao do README.",
+      "Em `docs/criterios-caminho-curto.md`, nas linhas 17 e 20 da tabela, citar em `Onde olhar` também os testes novos (`issue 33, critério 1` na 17; `issue 33, critério 4` e o `C20` dos consertos na 20). Em `O que não deu para testar`, acrescentar um item: a linha do andamento num terminal de verdade, vista por uma pessoa, inclusive com Ctrl+C e com o terminal fechado. Não escrever resultado nem contagem de testes que não rodaram."
+    ],
+    "avoid": [
+      "Em `src/drafting.ts`, não reindentar nem reescrever `say(`teto: `, `limits.usd - this.spent.usd`, `{ flag: 'wx' }` e `if (saved !== undefined) {`: as sabotagens de `tests/sabotage/list.ts` procuram esses trechos exatos.",
+      "Não escrever o andamento por `say` nem na saída normal, e não mudar `src/cli.ts`: a saída normal continua igual.",
+      "Não mexer em `src/times.ts`: `duration` serve como está.",
+      "Não mexer em `package.json` nem em `package-lock.json` (protegidos), e não acrescentar dependência.",
+      "Não mexer nos arquivos de `.ovenbird/`: são a prova.",
+      "Sem cores, barra de progresso ou andamento no `ovenbird run`: o ticket deixa de fora."
+    ],
+    "reuse": {
+      "project": "`duration` em `src/times.ts` para o tempo; `oneLine` em `src/errors.ts` para limpar o texto antes de quebrar; `shellWord` em `src/errors.ts` no teste; `DraftWorld`, `DRAFT`, `LAST_CASE` e `WRONG` em `tests/drafts.ts`. Procurei em `src/` por quebra de linha, `isTTY` e andamento e não achei nada pronto.",
+      "platform": "`process.stderr.isTTY`, `setInterval(...).unref()`, `performance.now()` e a sequência ANSI `\\r\\x1b[K`; no teste, o `script` do util-linux. A biblioteca do Node não tem quebra de texto por largura (`util` e `readline` não fazem isso), então `wrap` é escrito à mão.",
+      "dependencies": "Nada: o projeto não tem dependência em execução (AGENTS.md), e nenhuma é necessária."
+    },
+    "rules": [
+      {
+        "text": "TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem. Diga no PR o que achou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Nenhuma dependência em execução. Antes de propor uma de desenvolvimento, confira se o Node ou o repositório já resolvem.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Decisão fica em função pura (`flow.ts`, `state.ts`, `ticket.ts`). Processo, disco e relógio ficam em volta, na camada mais fina possível.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Ficam em `tests/` e usam o `node:test`. O nome traz o número do critério que provam. Todo critério e todo caso de borda da spec tem o seu.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Um teste precisa poder falhar. Parta de um estado diferente do esperado e, para \"mais de N\", teste exatamente N.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Limite que a spec fixa é conferido pelo número escrito no teste, não pela constante do código.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Não apague nem afrouxe um teste para a suíte passar.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Se a construção precisar sair da spec, corrija a spec no mesmo commit.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Atualize a tabela de critérios da fatia e, se o uso mudou, o README.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "O que só uma pessoa consegue ver, como um aviso na tela, vai para \"O que não deu para testar\" na tabela de critérios da fatia, em `docs/`, até alguém ver.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Documentação em português, curta e direta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Um commit por etapa da spec, com mensagem em inglês: `feat(ticket): approve the ticket once (S1, criteria 1-6)`. A spec aprovada entra antes do código, em commit próprio.",
+        "at": "AGENTS.md",
+        "broken": "A mensagem de commit e o commit único são os de como a entrega vai sair, com o corpo em português."
+      },
+      {
+        "text": "Quem revisa não é quem construiu: outra pessoa ou outro agente confere cada critério, e o resultado fica em `review.md`, na pasta da fatia.",
+        "at": "AGENTS.md",
+        "broken": "Quem executa este plano não pode revisar o que construiu, e `review.md` está fora dos arquivos do ticket."
+      }
+    ]
+  },
+  "protected": [
+    ".github/workflows",
+    "examples/agente/repo/package.json",
+    "examples/entrega/repo/package.json",
+    "examples/prova/repo/package.json",
+    "package-lock.json",
+    "package.json"
+  ],
+  "checks": [
+    {
+      "name": "testes",
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=junit",
+        "--test-reporter-destination=/out/junit.xml",
+        "tests/c2-suggest.test.ts",
+        "tests/called-at.test.ts",
+        "tests/compile-cache.test.ts",
+        "tests/deadlines.test.ts",
+        "tests/flow.test.ts",
+        "tests/journal.test.ts",
+        "tests/junit.test.ts",
+        "tests/proof.test.ts",
+        "tests/state.test.ts"
+      ],
+      "junit": true
+    },
+    {
+      "name": "tipos",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ]
+    },
+    {
+      "name": "sabotagens em dia",
+      "command": [
+        "node",
+        "-e",
+        "const fs = require(\"node:fs\"); import(process.cwd() + \"/tests/sabotage/list.ts\").then(({ SABOTAGES }) => { for (const { id, edits } of SABOTAGES) for (const { file, find } of edits) if (fs.readFileSync(file, \"utf8\").split(find).length !== 2) { console.error(\"sabotagem desatualizada: \" + id); process.exitCode = 1; } })"
+      ]
+    }
+  ]
+}

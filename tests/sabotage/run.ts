@@ -124,7 +124,7 @@ async function runTest(dir: string, { file, name }: Sabotage['test'], seconds: n
 }
 
 /** Encerra todo processo que recebeu uma pasta temporária dentro de `dir`, mesmo o que se soltou do teste. */
-function killAllFrom(dir: string): void {
+export function killAllFrom(dir: string): void {
   for (const pid of fs.readdirSync('/proc').map(Number).filter((pid) => pid > 0 && pid !== process.pid)) {
     try {
       const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');

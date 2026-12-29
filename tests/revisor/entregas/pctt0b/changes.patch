@@ -1,0 +1,376 @@
+diff --git a/.specs/features/caminho-curto/plan.md b/.specs/features/caminho-curto/plan.md
+index 5e7f678fa8c7ef16ca6c6d9f4c35cd953b96d0fd..2f98f98f7d8ca8f00edccdb86e6f3f3cb861ac04 100644
+--- a/.specs/features/caminho-curto/plan.md
++++ b/.specs/features/caminho-curto/plan.md
+@@ -165,6 +165,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
+ 
+ 16. WHEN a pessoa roda `ticket loja 25` THEN the system SHALL ler a issue e os comentários com o `gh` dela, no repositório do remoto `origin`, sem escrever nada no GitHub, e recusar um PR
+ 17. The system SHALL mostrar o teto antes de gastar, `teto: US$ 1,50 e 10 min`, e parar nele
++    - num terminal, a saída de erro mostra cada etapa (`lendo a issue`, `escrevendo o ticket`, `conferindo o ticket`, `corrigindo o ticket`, `segunda leitura`) numa linha `<etapa>: <tempo>`, reescrita no lugar; fora de um terminal, nada disso é escrito
+ 18. WHEN o ticket passa pela mesma conferência do `check`, com `## Scope` e `## Delivery`, THEN the system SHALL gravá-lo no lugar da door 1 e mostrar o caminho sugerido e o comando `ovenbird run loja <arquivo>`
+     - já há ticket ou rascunho dessa issue → recusa antes de gastar, com o caminho dele
+     - o arquivo nasceu enquanto o comando trabalhava → grava como `25-2.md`, e diz
+@@ -173,6 +174,17 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
+     - um ticket escrito à mão com outra seção → a aprovação diz `também vai aos agentes, e está só no arquivo: ## Fora do escopo`
+ 20. WHEN o ticket passa na conferência THEN the system SHALL pedir a outra conversa, uma vez, até 3 consertos errados que passariam em todos os casos, devolver o que ela achar a quem escreveu, uma vez, e mostrar na tela cada um e o que mudou
+     - o teto acaba nesse meio → o ticket válido é gravado, com `aviso: a segunda leitura não terminou`
++    - cada conserto sai com o número, `passaria porque:` e `o que mudou:`, uma linha em branco antes de cada um e depois do último; as linhas têm até 80 letras, quebradas entre palavras, com a continuação recuada em 3 espaços; uma palavra que não cabe, como um caminho, fica inteira numa linha dela
++
++    ```
++    a segunda leitura achou um conserto errado que passaria em todos os casos:
++
++    1. trocar só o valor do exemplo
++       passaria porque: nenhum caso testa 99
++       o que mudou: entrou o case-3, com 99
++
++    ticket gravado em ...
++    ```
+ 21. IF a issue deixa em aberto algo que muda o que a pessoa vai receber THEN the system SHALL mostrar a pergunta, sem gravar o ticket, e o comando para responder: `ovenbird ticket loja 25 "<resposta>"`; a chamada seguinte recebe todas as perguntas e respostas de antes
+ 22. WHEN a pessoa roda o ticket gravado THEN the system SHALL mostrar o preparo como a primeira linha de `tempo por etapa`, com todas as chamadas somadas
+ 
+diff --git a/README.md b/README.md
+index d18038ca23955b003607a9fab7e6a6d90f9efc70..bb35021b5cebd51d4e9341db923a4af635d07c4f 100644
+--- a/README.md
++++ b/README.md
+@@ -274,18 +274,26 @@ Depois, para cada issue:
+ 
+ ```
+ $ ovenbird ticket loja 25
++lendo a issue: 1 s
+ teto: US$ 1,50 e 10 min
++escrevendo o ticket: 1 min 2 s
++conferindo o ticket: 0 s
++segunda leitura: 34 s
++corrigindo o ticket: 21 s
++conferindo o ticket: 0 s
+ a segunda leitura achou um conserto errado que passaria em todos os casos:
++
+ 1. trocar só o valor do exemplo
+    passaria porque: nenhum caso testa 99
+    o que mudou: entrou o case-3, com 99
++
+ ticket gravado em ~/.config/ovenbird/loja/tickets/25.md
+ caminho sugerido: curto (1 arquivo previsto, 3 casos, nenhum risco)
+ preparo: US$ 0,62 em 6 min 12 s
+ para começar: ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
+ ```
+ 
+-**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`.
++**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`. Num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito.
+ 
+ A issue pode ser um número, do `origin`; `dono/repositório#25`; ou um arquivo. Leia o ticket antes de aprovar: a issue pode ter sido escrita por qualquer um, e é a sua aprovação que vale.
+ 
+@@ -376,7 +384,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
+ | `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
+ | `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
+ | `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro do teto, e grava |
+-| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, e a leitura da issue |
++| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura na tela, e a leitura da issue |
++| `src/progress.ts` | a linha do andamento do `ticket`: a etapa atual e o tempo dela, só num terminal |
+ | `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
+ | `src/names.ts` | procura no repositório os nomes que o ticket cita |
+ | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
+diff --git a/docs/criterios-caminho-curto.md b/docs/criterios-caminho-curto.md
+index bb3f2d4c7ccf4cc8b641f5dd72bf47bc94718b9e..323392bb5505960103c1db6f6644e51b9b23cd6a 100644
+--- a/docs/criterios-caminho-curto.md
++++ b/docs/criterios-caminho-curto.md
+@@ -22,10 +22,10 @@ Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub:
+ | 14 | ele diz o que deduziu, não roda nada e não troca uma configuração | passou | `c4-setup.test.ts`, como "setup não roda comando do repositório nem gancho dele" |
+ | 15 | `check`, `run` e `ticket` aceitam o nome do projeto | passou | `c4-setup.test.ts`, como "um nome que não existe sai com 1 e lista os que existem" |
+ | 16 | a issue e os comentários são lidos, sem escrever nada; um PR é recusado | passou | `c5-ticket.test.ts`, como "a issue e todos os comentários são lidos, só com GET, e um PR é recusado antes de gastar" |
+-| 17 | o teto aparece antes do gasto, e o comando para nele | passou | `c5-ticket.test.ts`, como "cada chamada recebe só o que resta do teto" |
++| 17 | o teto aparece antes do gasto, e o comando para nele | passou | `c5-ticket.test.ts`, como "cada chamada recebe só o que resta do teto", e "issue 33, critério 1" para as etapas na saída de erro |
+ | 18 | o ticket passa pela conferência do `check` e nunca apaga um arquivo | passou | `c5-ticket.test.ts`, como "um arquivo que nasce no meio não é tocado, e o ticket vai para 25-2.md, com o preparo dele" |
+ | 19 | quem escreve só lê, e a aprovação mostra o que ele escreveu | passou | `c5-ticket.test.ts`, como "um campo do ticket gerado não consegue abrir outra seção, e uma em ## Problem é recusada" |
+-| 20 | a segunda leitura traz até 3 consertos errados, uma vez | passou | `c5-ticket.test.ts`, como "se a segunda leitura não termina, o ticket que valia é gravado com o aviso" |
++| 20 | a segunda leitura traz até 3 consertos errados, uma vez | passou | `c5-ticket.test.ts`, como "se a segunda leitura não termina, o ticket que valia é gravado com o aviso", "os consertos errados voltam a quem escreveu" e "issue 33, critério 4" para as 80 letras |
+ | 21 | uma dúvida para e guarda a conversa | passou | `c5-ticket.test.ts`, como "uma dúvida para sem ticket, com o comando da resposta, e a chamada seguinte leva todas as perguntas e respostas" |
+ | 22 | o preparo é a primeira linha do tempo | passou | `c5-ticket.test.ts`, "o status mostra o preparo como a primeira linha, com todas as chamadas somadas" |
+ | 23 | um item de `checks` que já falha inteiro para a execução uma vez, antes do primeiro modelo | passou | `c6-failing.test.ts`, como "itens que falham inteiros param a execução antes de qualquer modelo, uma linha para cada um, com o que fazer" |
+@@ -113,6 +113,7 @@ Nenhum foi apagado nem afrouxado.
+ - **O curto em mudanças variadas.** Ele só rodou com o Claude de verdade uma vez, numa mudança de uma função. Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta de uma prova ou de um plano mais difícil, isso não mostra.
+ - **O tempo e o gasto em geral.** Os 20 minutos e os modelos de `short` continuam palpites, com uma medida só. O teto de US$ 1,50 do `ticket` foi visto em dois pedidos.
+ - **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que o README já recomendava, e não rodou aqui.
++- **A linha do andamento num terminal de verdade (17, 20).** Os testes usam o `script` e um terminal de mentira. Ninguém viu a linha se reescrever, nem o Ctrl+C, nem o terminal fechado no meio de uma etapa.
+ 
+ ## O que se sabe que falta
+ 
+diff --git a/src/draft.ts b/src/draft.ts
+index b486a5fc0cd7640a3d1a0499eebfda31a83a96ae..413c7027ab1d51f0bacb73d375125b2a78a3e6b4 100644
+--- a/src/draft.ts
++++ b/src/draft.ts
+@@ -151,3 +151,29 @@ export function wrongPrompt(wrong: readonly WrongFix[]): string {
+     section('Consertos errados que passariam', wrong.map(({ fix, passes }, i) => `${i + 1}. ${fix}\n   passaria porque: ${passes}`).join('\n')),
+   );
+ }
++
++/** Largura da tela para a segunda leitura, e o recuo das linhas que continuam um item. */
++const WIDTH = 80;
++const INDENT = '   ';
++
++/** O texto numa ou mais linhas de até `WIDTH` letras, quebradas entre palavras. Uma palavra que não cabe fica inteira na sua. */
++function wrap(indent: string, text: string): string[] {
++  const [first = '', ...words] = oneLine(text).split(/ +/);
++  const lines = [indent + first];
++  for (const word of words) {
++    const last = lines.at(-1)!;
++    if ([...`${last} ${word}`].length <= WIDTH) lines[lines.length - 1] = `${last} ${word}`;
++    else lines.push(INDENT + word);
++  }
++  return lines;
++}
++
++/** As linhas da tela de cada conserto errado, na ordem, com uma linha em branco antes de cada um e depois do último. */
++export function fixLines(fixes: readonly (WrongFix & { changed: string })[]): string[] {
++  return [
++    ...fixes.flatMap(({ fix, passes, changed }, i) => [
++      '', ...wrap('', `${i + 1}. ${fix}`), ...wrap(INDENT, `passaria porque: ${passes}`), ...wrap(INDENT, `o que mudou: ${changed}`),
++    ]),
++    '',
++  ];
++}
+diff --git a/src/drafting.ts b/src/drafting.ts
+index 707e360c73f1aa92bf6aba8bca4dc44cf5100298..b2736246b59663b6a498472d848ceaec04d21fe0 100644
+--- a/src/drafting.ts
++++ b/src/drafting.ts
+@@ -5,7 +5,7 @@ import path from 'node:path';
+ import { measure } from './agent.ts';
+ import { type AgentOutcome, agentArgs, readOutcome, runClaude, type Worker } from './claude.ts';
+ import { findProject } from './configured.ts';
+-import { draftProblems, errorsPrompt, type Issue, readerPrompt, renderTicket, type Talk, writerPrompt, wrongPrompt } from './draft.ts';
++import { draftProblems, errorsPrompt, fixLines, type Issue, readerPrompt, renderTicket, type Talk, writerPrompt, wrongPrompt } from './draft.ts';
+ import { oneLine, Refused, shellWord } from './errors.ts';
+ import { approvalStep, type Flow, isRecord, offersShort, type Project } from './flow.ts';
+ import { habitsLines, toHabitsInfo } from './habits-report.ts';
+@@ -15,6 +15,7 @@ import type { Prefixes } from './habits.ts';
+ import type { Prepared } from './journal.ts';
+ import { acquireLock } from './lock.ts';
+ import { findProgram } from './preflight.ts';
++import { type Progress, startProgress } from './progress.ts';
+ import { readHabits, readPrefixes } from './repository.ts';
+ import { readRole } from './roles.ts';
+ import type { RuntimePlan } from './runtime.ts';
+@@ -27,6 +28,8 @@ import { discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
+ 
+ /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */
+ const MAX_RETURNS = 2;
++/** De quantos em quantos milissegundos a linha da etapa atual é reescrita com o tempo dela. */
++const TICK_MS = 1000;
+ 
+ type TicketPlan = NonNullable<RuntimePlan['ticket']>;
+ /** O que uma pessoa faz para parar: Ctrl+C, fechar o terminal ou encerrar o processo. */
+@@ -93,18 +96,22 @@ class Desk {
+   readonly #counted = new Map<string, number>();
+   #calls = 0;
+   #isCancelled = false;
++  readonly #progress: Progress;
+   readonly #stop = (): void => {
+     if (this.#isCancelled) return;
+     this.#isCancelled = true;
+     // O terminal pode ter fechado, e o que falta dizer não pode impedir de gravar.
+     process.stdout.on('error', () => {});
+     process.stderr.on('error', () => {});
++    // A linha da etapa termina antes de qualquer coisa que a interrupção diga.
++    this.#progress.end();
+   };
+ 
+-  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string) {
++  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string, progress: Progress) {
+     this.run = run;
+     this.#plan = plan;
+     this.#login = login;
++    this.#progress = progress;
+     for (const dir of [run.logs, run.sessions]) fs.mkdirSync(dir, { recursive: true });
+     writeBoxFiles(run.box);
+     onCopy(() => exportTree(openStore(run, project), treeOf(project.repository, base), run.desk));
+@@ -119,6 +126,11 @@ class Desk {
+     return (performance.now() - this.#started) / 1000;
+   }
+ 
++  /** Abre a etapa no andamento, se a pessoa não interrompeu; depois de uma interrupção, nenhuma etapa nova aparece. */
++  stage(name: string): void {
++    if (!this.#isCancelled) this.#progress.stage(name);
++  }
++
+   async ask(worker: 'writer' | 'reader', prompt: string, session: string, resume: boolean): Promise<AgentOutcome> {
+     const { limits, [worker]: { model, effort } } = this.#plan;
+     const left = { usd: Number((limits.usd - this.spent.usd).toFixed(4)), seconds: limits.minutes * 60 - this.seconds() };
+@@ -169,11 +181,13 @@ class Writer {
+   async write(prompt: string): Promise<Written> {
+     let last: { text: string; errors: string[] } | undefined;
+     for (let next = prompt; ;) {
++      this.#desk.stage(this.#isOpen ? 'corrigindo o ticket' : 'escrevendo o ticket');
+       const outcome = await this.#desk.ask('writer', next, this.#session, this.#isOpen);
+       this.#isOpen = true;
+       if (outcome.kind !== 'verdict') return last === undefined ? { problem: explain(outcome) } : { ...last, errors: [...last.errors, `parou antes de corrigir: ${explain(outcome)}`] };
+       if (outcome.question !== undefined) return { question: outcome.question };
+       const text = renderTicket(outcome.draft!);
++      this.#desk.stage('conferindo o ticket');
+       const { errors: found, isFinal } = await this.#check(text);
+       const errors = [...found, ...draftProblems(outcome.draft!).map((problem) => `ticket: ${problem}`)];
+       if (errors.length === 0) return { text, changed: outcome.changed! };
+@@ -216,7 +230,17 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
+   if (isPending) pending.answer = text!;
+   else if (text !== undefined) memo.talk.push({ answer: text });
+ 
+-  const issue = readIssue(ref, project.repository);
++  // Num terminal, a etapa atual aparece na saída de erro; fora dele, nada do andamento é escrito.
++  if (process.stderr.isTTY) process.stderr.on('error', () => {}); // Um terminal que fecha não pode derrubar o processo antes de gravar.
++  const progress = startProgress(process.stderr, () => performance.now());
++  setInterval(() => progress.tick(), TICK_MS).unref();
++  let issue: Issue;
++  progress.stage('lendo a issue');
++  try {
++    issue = readIssue(ref, project.repository);
++  } finally {
++    progress.end();
++  }
+   if (issue.closed) say(`aviso: a ${issue.name} está fechada`);
+   if (issue.dropped > 0) say(`aviso: a ${issue.name} é grande demais, e os ${issue.dropped} comentários mais antigos ficaram de fora`);
+   say(`teto: US$ ${money(plan.limits.usd)} e ${plan.limits.minutes} min`);
+@@ -225,7 +249,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
+   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+   fs.mkdirSync(dir, { recursive: true });
+   const run = runDir(fs.mkdtempSync(path.join(root, `${ref.key}-`)));
+-  const desk = new Desk(run, project, base, plan, login!);
++  const desk = new Desk(run, project, base, plan, login!, progress);
+   const before = memo.prepared;
+   // Antes da primeira chamada e depois de cada uma: uma queda não perde a resposta da pessoa nem o que já foi pago.
+   const keep = (): void => {
+@@ -238,6 +262,8 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
+   try {
+     result = await converse(desk, { project, flow, base, prefixes, issue, talk: memo.talk });
+   } finally {
++    // A linha da etapa termina antes de qualquer aviso, recusa ou ticket que sai depois.
++    progress.end();
+     // As conversas ficam, como as de uma execução. A cópia do projeto não.
+     for (const extra of [run.desk, run.objects, run.box]) discard(extra);
+     keep();
+@@ -287,6 +313,7 @@ async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk
+ 
+   // Daqui em diante há um ticket que vale, e nada do que falhe o perde.
+   const unfinished = (why: string): Result => ({ text: first.text, notes: [`aviso: a segunda leitura não terminou: ${why}`] });
++  desk.stage('segunda leitura');
+   const read = await desk.ask('reader', readerPrompt(readRole('reader'), issue, talk, first.text), randomUUID(), false);
+   if (read.kind !== 'verdict') return unfinished(explain(read));
+   const wrong = read.wrong!;
+@@ -298,10 +325,9 @@ async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk
+   const isSame = !isKept && second.text === first.text;
+   const notes = [
+     `a segunda leitura achou ${wrong.length === 1 ? 'um conserto errado que passaria' : `${wrong.length} consertos errados que passariam`} em todos os casos:`,
+-    ...wrong.flatMap(({ fix, passes }, i) => [
+-      `${i + 1}. ${oneLine(fix)}`, `   passaria porque: ${oneLine(passes)}`,
+-      `   o que mudou: ${isKept || isSame ? 'nada' : oneLine(changes[i] ?? '') || 'quem escreveu não disse'}${isSame && (changes[i] ?? '') !== '' ? `; quem escreveu diz: ${oneLine(changes[i]!)}` : ''}`,
+-    ]),
++    ...fixLines(wrong.map(({ fix, passes }, i) => ({
++      fix, passes, changed: `${isKept || isSame ? 'nada' : oneLine(changes[i] ?? '') || 'quem escreveu não disse'}${isSame && (changes[i] ?? '') !== '' ? `; quem escreveu diz: ${oneLine(changes[i]!)}` : ''}`,
++    }))),
+   ];
+   if (!isKept) return { text: second.text, notes };
+   const why = 'problem' in second ? second.problem : `o ticket corrigido não passou na conferência (${second.errors.map(oneLine).join('; ')})`;
+diff --git a/src/progress.ts b/src/progress.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e6dfe7568cb7950b56b8a1ac2b7b91a5979feb56
+--- /dev/null
++++ b/src/progress.ts
+@@ -0,0 +1,36 @@
++import { duration } from './times.ts';
++
++/**
++ * O andamento do `ovenbird ticket`: a etapa aberta e o tempo dela, numa linha que se reescreve. Só num terminal; fora dele, nada é
++ * escrito. Quem chama decide quando a etapa começa e quando termina.
++ */
++export function startProgress(out: { isTTY?: boolean; write: (text: string) => unknown }, now: () => number) {
++  let open: { name: string; since: number } | undefined;
++
++  const show = (end = ''): void => {
++    if (open === undefined) return;
++    out.write(`\r\x1b[K${open.name}: ${duration((now() - open.since) / 1000)}${end}`);
++  };
++  const end = (): void => {
++    show('\n');
++    open = undefined;
++  };
++
++  return {
++    /** Encerra a etapa aberta, se há uma, e abre esta. */
++    stage(name: string): void {
++      if (out.isTTY !== true) return;
++      end();
++      open = { name, since: now() };
++      show();
++    },
++    /** Reescreve a linha com o tempo de agora. */
++    tick(): void {
++      show();
++    },
++    /** Encerra a etapa aberta, deixando a linha com o tempo final. */
++    end,
++  };
++}
++
++export type Progress = ReturnType<typeof startProgress>;
+diff --git a/tests/c5-ticket.test.ts b/tests/c5-ticket.test.ts
+index 6cf8499bac047d2fea257110bc4fe1c4046fd298..b3e6af8396a0c4a8300876f9f802cd897ecbaef3 100644
+--- a/tests/c5-ticket.test.ts
++++ b/tests/c5-ticket.test.ts
+@@ -1,8 +1,9 @@
+ import assert from 'node:assert/strict';
+-import { spawn } from 'node:child_process';
++import { spawn, spawnSync } from 'node:child_process';
+ import fs from 'node:fs';
+ import { test } from 'node:test';
+-import { draftProblems, fitIssue, renderTicket, toDraft } from '../src/draft.ts';
++import { draftProblems, fitIssue, fixLines, renderTicket, toDraft } from '../src/draft.ts';
++import { shellWord } from '../src/errors.ts';
+ import { checkRuntime } from '../src/runtime.ts';
+ import { readTicket } from '../src/ticket.ts';
+ import { flag, spentOut, split } from './agents.ts';
+@@ -307,10 +308,10 @@ test('C20: os consertos errados voltam a quem escreveu, uma vez, e a tela diz ca
+   const { code, out, err } = world.cli('ticket', 'loja', '25');
+   assert.equal(code, 0, err);
+   assert.ok(out.includes([
+-    'a segunda leitura achou 3 consertos errados que passariam em todos os casos:',
+-    '1. trocar o limite por 99', '   passaria porque: nenhum caso testa 99', '   o que mudou: entrou o case-3, com 99',
+-    '2. só o valor 100', '   passaria porque: só há um caso acima', '   o que mudou: quem escreveu não disse',
+-    '3. terceiro', '   passaria porque: c', '   o que mudou: quem escreveu não disse',
++    'a segunda leitura achou 3 consertos errados que passariam em todos os casos:', '',
++    '1. trocar o limite por 99', '   passaria porque: nenhum caso testa 99', '   o que mudou: entrou o case-3, com 99', '',
++    '2. só o valor 100', '   passaria porque: só há um caso acima', '   o que mudou: quem escreveu não disse', '',
++    '3. terceiro', '   passaria porque: c', '   o que mudou: quem escreveu não disse', '',
+     `ticket gravado em ${world.ticket()}`,
+   ].join('\n')), out);
+   assert.match(read(world.ticket()), /### case-3/);
+@@ -330,6 +331,32 @@ test('C20: se o ticket não mudou, a tela não repete que mudou', (t) => {
+   assert.match(out, /o que mudou: nada; quem escreveu diz: entrou um caso$/m);
+ });
+ 
++test('issue 33, critério 1: num terminal, cada etapa ganha uma linha, na ordem, com o teto antes de quem escreve', (t) => {
++  const world = new DraftWorld(t, { writer: ['draft();', `draft({ cases: ${J([...DRAFT.cases, LAST_CASE])} }, { changed: ['entrou o case-3'] });`], reader: [`doubt(${J(WRONG)});`] });
++  // `script` dá um terminal de verdade ao processo: a saída de erro é um TTY.
++  const run = spawnSync('script', ['-qec', [process.execPath, world.program, 'ticket', 'loja', '25'].map(shellWord).join(' '), '/dev/null'], {
++    cwd: world.home, env: { ...world.env, SHELL: '/bin/sh' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
++  });
++  assert.equal(run.status, 0, run.stdout);
++  // Cada linha que a tela reescreveu conta só pelo último trecho, que é o que ficou.
++  const lines = run.stdout.split(/\r?\n/).map((line) => line.split('\x1b[K').at(-1)!)
++    .filter((line) => /^(lendo a issue|teto|escrevendo o ticket|conferindo o ticket|corrigindo o ticket|segunda leitura): /.test(line));
++  assert.deepEqual(lines.map((line) => line.split(': ')[0]), ['lendo a issue', 'teto', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura', 'corrigindo o ticket', 'conferindo o ticket']);
++  for (const line of lines.filter((line) => !line.startsWith('teto: '))) assert.match(line, /: \d+ s$/);
++});
++
++test('issue 33, critério 4: cada conserto quebra em até 80 letras, e um caminho fica inteiro', () => {
++  const path = `/${'a'.repeat(99)}`;
++  const lines = fixLines([{ fix: Array(30).fill('tudo').join(' '), passes: `veja ${path} fim`, changed: Array(14).fill('ação').join(' ') }]);
++  const count = (word: string): number => lines.join('\n').split(word).length - 1;
++  const longest = Math.max(0, ...lines.filter((line) => !line.includes(path)).map((line) => [...line].length));
++  assert.equal(longest, 80);
++  assert.ok(lines.includes(`   ${path}`), 'o caminho não ficou sozinho numa linha');
++  const badIndent = lines.filter((line) => line !== '').slice(1).filter((line) => !/^ {3}(?! )/.test(line));
++  assert.deepEqual(badIndent, []);
++  assert.deepEqual([count('tudo'), count('ação')], [30, 14]);
++});
++
+ test('C20: se a segunda leitura não termina, o ticket que valia é gravado com o aviso', (t) => {
+   const broken = `draft({ kind: 'outro' });`;
+   const cases: [string[], string[], RegExp][] = [
