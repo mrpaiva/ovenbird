@@ -192,6 +192,8 @@ O teto de US$ 30 é o total pelo máximo mais uma folga. Só as revisões somam 
 
 - completa: `2kyc8q`, `dh5og6`, `poz120` e `0ujmon`, já aceitas. As quatro servem de mudança certa. Os defeitos vão nas três últimas, porque a `2kyc8q` muda uma linha que depende do relógio, e a conferência não seria estável
 - curta: `reebv1`, já aceita, e `pctt0b`, ainda sem avaliação (Q3)
+  - **escolha provisória, de 2026-12-29, que o dono do projeto ainda não confirmou:** a lista usa a `0ujmon` pelo caminho curto no lugar da `pctt0b`. O que ele aprovou na Q3 foi a `pctt0b`, se aceita, e a `0ujmon` só se ela fosse recusada; ela segue sem avaliação. O motivo da troca: a mudança gravada da `pctt0b` tem um defeito real, corrigido depois à mão no commit ea9141a. Um Ctrl+C durante a leitura da issue deixa a linha do andamento aberta, e o código de partida não escrevia linha nenhuma. A revisão dela não falou disso. É o mesmo motivo que deixou a `8s4vjz` de fora
+  - a alternativa `pctt0b` continua guardada, com os dois defeitos dela, e volta trocando `SECOND_SHORT` em `tests/revisor/lista.ts`. Os itens dela não passaram pela conferência inteira
 - a mudança certa é a entrega como o Ovenbird a gravou. O que foi corrigido depois à mão, na `poz120`, na `0ujmon` e na `reebv1`, foi texto e teste, sem mudar `src/`. Um achado sobre isso vai para `para ler`, como `antigo`
 
 **Tipos de defeito**, tirados do que `roles/reviewer.md` manda procurar:

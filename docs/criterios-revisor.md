@@ -11,6 +11,8 @@ npm run revisor -- ler 5.1 falso      # responde a um item de `Para ler`: pegou,
 
 A conferência precisa do histórico inteiro do git e de uma máquina quieta. Os defeitos estão em `tests/revisor/lista.ts`, e quem vai corrigir a instrução do revisor não deve usá-los como exemplo: a medida seguinte ficaria sem valor.
 
+A segunda entrega da curta é a `0ujmon`, por uma escolha provisória que o dono do projeto ainda não confirmou. A `pctt0b`, a alternativa, tem um defeito real conhecido. O motivo inteiro está na spec, em `Entregas usadas`.
+
 ## Resultado
 
 <!-- resultado -->
