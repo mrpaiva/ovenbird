@@ -110,7 +110,7 @@ function sequence(facts: Facts[]): Pick<Stats, 'streak' | 'held_by'> {
 }
 
 /** Os projetos de exemplo, pelo nome, ficam fora da sequência geral. */
-function isExample(project: string): boolean {
+export function isExample(project: string): boolean {
   return project === 'demo' || project.startsWith('exemplo');
 }
 

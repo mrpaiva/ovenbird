@@ -23,6 +23,7 @@ const EXCEPTIONS = [
   'p10-review.test.ts: const start = performance.now();',
   'p10-review.test.ts: assert.ok(performance.now() - start < 5000);',
   // Datas, e não duração.
+  'pending.test.ts: const NOW = Date.now();',
   'a3-claude.test.ts: const RESET = Math.ceil(Date.now() / 1000) + 3600;',
   'a7-tickets.test.ts: bench.credentials({ accessToken: \'acesso-velho\', refreshToken: \'renovar-velho\', expiresAt: Date.now() - 60_000 });',
   'd3-text.test.ts: const today = new Date().toLocaleDateString(\'pt-BR\');',
