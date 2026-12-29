@@ -44,6 +44,22 @@ test('6, 26: condutor morto enquanto o bwrap começa não deixa processo nem tra
   assert.deepEqual(world.processes(), []);
 });
 
+test('limpeza: o fim de um teste encerra também o processo que nasce depois que ela olhou', async (t) => {
+  let clean = async (): Promise<void> => {};
+  const world = new World({ after: (hook: typeof clean) => (clean = hook) } as unknown as TestContext);
+  const born = [spawn('sleep', ['9876'], { env: world.env, stdio: 'ignore' })];
+  t.after(() => born.forEach((child) => child.kill('SIGKILL')));
+  const look = world.processes.bind(world);
+  world.processes = (match) => {
+    const seen = look(match);
+    if (born.length === 1) born.push(spawn('sleep', ['9877'], { env: world.env, stdio: 'ignore' }));
+    return seen;
+  };
+  await clean();
+  assert.equal(born.length, 2);
+  assert.deepEqual(look(), []);
+});
+
 /** Um `bwrap` parado na preparação: segura a trava e a saída, e não diz qual é o processo 1. */
 const STUCK = `(exec 5<&-; read _ < "$HOME/fifo") &\n`;
 const single = () => flow('a', { a: script('a', { done: 'delivered' }, { timeout_seconds: 1 }) });
