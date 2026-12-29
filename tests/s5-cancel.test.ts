@@ -137,6 +137,21 @@ test('29: com o aviso travado depois de uma queda, cancel ainda deixa zero proce
   assert.ok(time < 5000, `${time} ms`);
 });
 
+test('29: um aviso travado é encerrado em 2 s, e não nos 5 de antes', async (t) => {
+  const world = new World(t).uncached().write({ flow: flow('ask', { ask: person({ ok: 'delivered' }) }) });
+  fs.writeFileSync(world.path('bin/notify-send'), `#!/bin/sh
+echo $$ > "$HOME/avisando.novo"
+mv "$HOME/avisando.novo" "$HOME/avisando"
+exec sleep 600
+`, { mode: 0o755 });
+  world.run();
+  await until(() => fs.existsSync(world.path('avisando')));
+  const pid = fs.readFileSync(world.path('avisando'), 'utf8').trim();
+  const time = await world.elapsed(() => until(() => !fs.existsSync(`/proc/${pid}`)));
+  // O prazo é de 2 s e o antigo era de 5: o limite fica no meio, longe dos dois.
+  assert.ok(time < 3500, `${time} ms`);
+});
+
 test('29: condutor que não atende em 5 s faz cancel sair com 1 e dizer isso', async (t) => {
   const [world, id] = await inStepB(t);
   const conductor = world.conductor();
