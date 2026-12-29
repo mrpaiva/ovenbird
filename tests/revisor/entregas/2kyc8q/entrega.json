@@ -1,0 +1,227 @@
+{
+  "base": "55cd0916b52de30458f692b947936ef6751493d9",
+  "path": "full",
+  "cases": [
+    {
+      "case": "case-1",
+      "command": [
+        "node",
+        ".ovenbird/case-1.mjs"
+      ],
+      "expected": "0"
+    },
+    {
+      "case": "case-1a",
+      "command": [
+        "node",
+        ".ovenbird/case-1a.mjs"
+      ],
+      "expected": "0"
+    },
+    {
+      "case": "case-2",
+      "command": [
+        "node",
+        ".ovenbird/case-2.mjs",
+        "answer"
+      ],
+      "expected": "recusadas=10 eventos=0"
+    },
+    {
+      "case": "case-2a",
+      "command": [
+        "node",
+        ".ovenbird/case-2.mjs",
+        "review"
+      ],
+      "expected": "recusadas=10 eventos=0"
+    },
+    {
+      "case": "case-3",
+      "command": [
+        "node",
+        ".ovenbird/case-3.mjs"
+      ],
+      "expected": "0"
+    }
+  ],
+  "plan": {
+    "reason": "",
+    "files": [
+      "src/process.ts",
+      "tests/called-at.test.ts",
+      "tests/deadlines.test.ts"
+    ],
+    "steps": [
+      "Em src/process.ts, logo antes do comentário de `calledAt()`, crie `const ROUNDING_MS = 20;`, com um comentário curto em português: o nascimento do processo vem cortado para baixo em até 10 ms e `Date.now()` em até 1 ms; o resto é folga, e o valor precisa ficar bem abaixo de 40, porque a hora de `/proc/uptime`, também cortada, já pode adiantar a conta em 10 ms, e um comando chamado 50 ms antes do evento tem de ser recusado.",
+      "Em `calledAt()`, some a constante ao que ela já devolve: `return Date.now() - (uptime - Number(readStat(process.pid)!.born) / 100) * 1000 + ROUNDING_MS;`. Mantenha a ordem de hoje: `/proc/uptime` é lido antes de `Date.now()`, porque a ordem contrária adiantaria a chamada e traria o defeito de volta. Troque o comentário da função para dizer que ela devolve a hora mais tarde em que o programa pode ter sido chamado, mesmo que a máquina ocupada o tenha feito demorar a começar: nunca antes da hora real, e até uns 30 ms depois dela.",
+      "Crie tests/called-at.test.ts com `node:assert/strict`, `node:fs`, `test` e `import type { TestContext }` de `node:test`, e `flow`, `person` e `World` de `./world.ts`. Não importe nada de `src/`: no código antigo, a falha tem de vir da recusa, e não de um import. Não escreva `uptime`, `performance.` nem outro nome de relógio em comentário ou texto do arquivo, porque a busca de tests/deadlines.test.ts o acharia.",
+      "No teste novo, crie `async function waiting(t: TestContext): Promise<[World, string]>`: `new World(t).write({ flow: flow('ask', { ask: person({ again: 'ask', ok: 'delivered' }) }) })`, depois `world.run()` e `assert.equal((await world.settled(id)).state, 'waiting')`. Crie também `delivered(t)`, que parte de `waiting(t)`, chama `world.cli('answer', id, 'ok')`, exige código 0 e espera `settled` em `delivered`.",
+      "Crie `function setLastEvent(world: World, id: string, ahead = 0): void`. Ela lê `const events = world.events(id);`, só depois calcula `const at = new Date(Date.now() + ahead).toISOString();`, faz `events.at(-1)!.at = at;` e regrava `world.runPath(id, 'events.jsonl')` com um JSON por linha, cada um terminado em `\\n`. Essa é a única linha do arquivo que lê a hora.",
+      "Teste `issue 18, critério 1: resposta chamada logo depois do último evento nunca é recusada pela hora`: com `waiting(t)`, repita 40 vezes: `setLastEvent(world, id)`, `world.cli('answer', id, 'again')` sem nada entre os dois, guardar `err` numa lista se `code !== 0`, e `await world.settled(id)`. No fim, `assert.deepEqual(refused, [])`, para a falha mostrar a mensagem da recusa. Exija também que o número de eventos `answered` seja 40.",
+      "Teste `issue 18, critério 1a: avaliação chamada logo depois do último evento nunca é recusada pela hora`: o mesmo com `delivered(t)` e `world.cli('review', id, 'recusaria', `motivo ${i}`)`, com i de 1 a 40, porque um motivo repetido responderia `nada mudou`. No fim, lista vazia e 40 eventos `reviewed`.",
+      "Testes `issue 18, critério 2: resposta chamada 50 ms antes do último evento continua recusada` e `issue 18, critério 2a: avaliação chamada 50 ms antes do último evento continua recusada`, com uma função comum que recebe o mundo, o id e os argumentos do comando. Ela grava `late.mjs` em `world.path('late.mjs')` com `await new Promise((r) => setTimeout(r, 300));`. Depois, 10 vezes: guardar `world.events(id).length`; pôr `world.env.NODE_OPTIONS = `--import ${world.path('late.mjs')}``; chamar `const late = world.cliAsync(...)`; `delete world.env.NODE_OPTIONS`; `setLastEvent(world, id, 50)`; `const { code, err } = await late`; exigir código 1, `/mudou agora há pouco/` no `err` e o mesmo número de eventos. Use o número 50 escrito no teste. Os comandos são `answer <id> again` e `review <id> recusaria tarde`.",
+      "Teste `issue 18, critério 3: último evento no futuro, por relógio atrasado, não impede a resposta`: com `waiting(t)`, `setLastEvent(world, id, 3_600_000)`, uma chamada de `answer <id> again`, código 0 (com `err` como mensagem do assert), e `await world.settled(id)` no fim.",
+      "Em tests/deadlines.test.ts, acrescente a `EXCEPTIONS`, no grupo `// Datas, e não duração.`, a linha `'called-at.test.ts: const at = new Date(Date.now() + ahead).toISOString();',`. O texto depois de `called-at.test.ts: ` tem de ser igual, letra por letra, à linha do teste novo sem o recuo. Não mude mais nada nesse arquivo.",
+      "Rode `npm run typecheck` e `node --test tests/called-at.test.ts tests/deadlines.test.ts`. Na resposta, diga o que rodou e o que não rodou: `npm test` inteiro e `npm run sabotage -- fluxo-7` usam passos de script, que não funcionam dentro da caixa. Diga também o que achou pronto, como está em `reuse`."
+    ],
+    "avoid": [
+      "src/cli.ts: a linha da conferência em `takeOver()` já serve a `answer`, `review`, `resume` e `publish`. Mudá-la obrigaria a mudar as cópias em tests/sabotage/list.ts e em tests/deadlines.test.ts.",
+      "tests/sabotage/list.ts: a sabotagem `fluxo-7` procura a linha de src/cli.ts, que continua igual.",
+      "O texto da recusa, os outros motivos de recusa e a trava da execução: estão fora do escopo do ticket.",
+      "Repetir o comando, pôr espera entre comandos ou tirar a conferência da hora: o ticket proíbe.",
+      "tests/world.ts, tests/s4-person.test.ts, package.json, AGENTS.md e os demais arquivos protegidos: a mudança não precisa deles.",
+      ".specs/, docs/ e README.md: o ticket dispensa spec, review.md e tabela de critérios, e o uso do programa não muda.",
+      ".ovenbird/: é a prova, e não faz parte da entrega."
+    ],
+    "reuse": {
+      "project": "`calledAt()` e `readStat()`, em src/process.ts, já fazem a conta, e só falta cobrir o arredondamento. `calledAt()` só é usada em `takeOver()`, em src/cli.ts, por onde passam `answer`, `review`, `resume` e `publish`. Procurei o mesmo erro em src/: o nascimento do processo só aparece em outros lugares comparado por igualdade, em `isAlive()`, que o arredondamento não afeta. Para o teste, `World`, `flow`, `person`, `settled`, `events`, `cli` e `cliAsync`, de tests/world.ts, e o atraso por `NODE_OPTIONS --import`, de tests/s4-person.test.ts.",
+      "platform": "Pelo que sei do Node, nada nele dá a hora da chamada com mais precisão: `performance.timeOrigin` marca o início do Node, e não o do processo, e erraria com um programa que demora a começar; `os.uptime()` lê o mesmo `/proc/uptime`. O `/proc/<pid>/stat` também só dá centésimos. Por isso a margem.",
+      "dependencies": "Nada a usar: em package.json só há `typescript` e `@types/node`, de desenvolvimento, e o ticket não aceita dependência nova."
+    },
+    "rules": [
+      {
+        "text": "Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem. Diga no PR o que achou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Corrija a classe, não o caso: ao achar um defeito, procure o mesmo erro nos lugares parecidos e corrija todos. Se ele puder voltar, crie um teste ou uma trava que o impeça: regra que depende de memória não basta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Ficam em `tests/` e usam o `node:test`. O nome traz o número do critério que provam. Todo critério e todo caso de borda da spec tem o seu.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "O resto: processo de verdade, numa pasta temporária só do teste (`World`, em `tests/world.ts`).",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Sem biblioteca de mock.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Limite que a spec fixa é conferido pelo número escrito no teste, não pela constante do código.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "`tests/deadlines.test.ts` falha se um teste ler a hora de outro jeito; exceção entra na lista dele, com o motivo.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Não apague nem afrouxe um teste para a suíte passar.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Diga o que rodou e o que não rodou. Teste que não foi executado não conta como passou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "npm run typecheck && npm test",
+        "at": "AGENTS.md",
+        "broken": "A suíte inteira não roda dentro da caixa, em que o bwrap não abre outro bwrap. O ticket pede só o typecheck, o teste novo e tests/deadlines.test.ts; o `npm test` fica para quem confere o PR."
+      },
+      {
+        "text": "Cada fatia é planejada e construída com a skill `tlc-spec-lean`, e as regras dela valem aqui.",
+        "at": "AGENTS.md",
+        "broken": "O dono do projeto a deixou de lado no ticket: isto é uma correção, e não uma fatia, e o ticket aprovado é a spec."
+      },
+      {
+        "text": "Atualize a tabela de critérios da fatia e, se o uso mudou, o README.",
+        "at": "AGENTS.md",
+        "broken": "O ticket diz que não há tabela de critérios a atualizar nesta correção, e o uso do programa não muda."
+      }
+    ]
+  },
+  "protected": [
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    ".github",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "LICENSE",
+    "examples",
+    "roles",
+    "tests/world.ts",
+    "tests/??-*.test.ts",
+    "tests/???-*.test.ts",
+    "tests/flow.test.ts",
+    "tests/state.test.ts",
+    "tests/journal.test.ts",
+    "tests/junit.test.ts",
+    "tests/proof.test.ts",
+    "tests/compile-cache.test.ts",
+    "tests/sabotage.test.ts",
+    "tests/sabotage/run.ts",
+    "tests/sabotage/reporter.ts",
+    "tests/crash-window.test.ts",
+    "tests/status-during-start.test.ts",
+    "tests/fixtures",
+    "tests/fake-*.mjs",
+    "tests/agents.ts",
+    "tests/deliveries.ts",
+    "tests/proofs.ts",
+    "tests/real-claude.ts",
+    "tests/repositories.ts",
+    "tests/reviews.ts",
+    "tests/tickets.ts"
+  ],
+  "checks": [
+    {
+      "name": "tipos",
+      "command": [
+        "npm",
+        "run",
+        "-s",
+        "typecheck"
+      ]
+    },
+    {
+      "name": "sabotagens em dia",
+      "command": [
+        "node",
+        "-e",
+        "const fs = require(\"node:fs\"); import(process.cwd() + \"/tests/sabotage/list.ts\").then(({ SABOTAGES }) => { for (const { id, edits } of SABOTAGES) for (const { file, find } of edits) if (fs.readFileSync(file, \"utf8\").split(find).length !== 2) { console.error(\"sabotagem desatualizada: \" + id); process.exitCode = 1; } })"
+      ]
+    },
+    {
+      "name": "testes",
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=junit",
+        "--test-reporter-destination=/out/junit.xml",
+        "tests/called-at*.test.ts",
+        "tests/deadlines.test.ts",
+        "tests/flow.test.ts",
+        "tests/state.test.ts",
+        "tests/journal.test.ts",
+        "tests/junit.test.ts",
+        "tests/proof.test.ts",
+        "tests/a3-claude.test.ts",
+        "tests/compile-cache.test.ts"
+      ],
+      "junit": true
+    }
+  ]
+}

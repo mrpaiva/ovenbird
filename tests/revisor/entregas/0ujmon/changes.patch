@@ -1,0 +1,438 @@
+diff --git a/README.md b/README.md
+index 936beb06882163f8ce46faf72ff50142f3e40715..cdfa3a2e7ee528369939e21ec266ab45f600429b 100644
+--- a/README.md
++++ b/README.md
+@@ -43,7 +43,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
+ | `ovenbird cancel <execução>` | encerra uma execução que não terminou |
+ | `ovenbird review <execução> <avaliação> ...` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
+ | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
+-| `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos |
++| `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
+ 
+ `<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida. Saída 2: argumentos errados.
+ 
+@@ -359,6 +359,8 @@ sem caso:
+ 
+ **A sequência** é quantas entregas você aceitou seguidas. Uma recusa ou um defeito zera, e dali em diante só contam entregas que terminaram depois dele, com o caso já registrado. Uma entrega sem avaliação no meio interrompe a conta; as mais novas, que você ainda não avaliou, só esperam. O número não dispara nada: serve para decidir, um dia, se o merge pode ser automático.
+ 
++**A sequência geral** é a mesma conta com as entregas de todos os projetos juntas, na ordem em que terminaram; uma recusa ou um defeito em qualquer um a zera, até o caso ser registrado. Ela aparece no começo do `ovenbird stats` sem nome de projeto e no fim do `review`, quando há dois ou mais projetos, como `sequência geral: 4 de 10`. Ficam fora o projeto de nome `demo` e os de nome que começa por `exemplo`; cada projeto mantém a sua.
++
+ **Um projeto** é o nome mais a pasta do repositório. Mudar o repositório de lugar, ou chegar a ele por um link, começa outra conta.
+ 
+ ## Onde fica cada coisa
+@@ -380,7 +382,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
+ | `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
+ | `src/names.ts` | procura no repositório os nomes que o ticket cita |
+ | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
+-| `src/stats.ts` | sequência, entregas e paradas de cada projeto; funções puras |
++| `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
+ | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
+ | `src/versions.ts` | grava e confere as versões do ticket |
+ | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
+diff --git a/docs/criterios-avaliacao.md b/docs/criterios-avaliacao.md
+index 5b48a2337bcfebe79361e611bd6471c9224e33b1..a3f4d2b93f9e663d2176755e44788a76bb337c53 100644
+--- a/docs/criterios-avaliacao.md
++++ b/docs/criterios-avaliacao.md
+@@ -22,6 +22,19 @@ Nenhum modelo foi chamado e nada foi gasto: onde há agente, é o Claude de ment
+ | 14 | quantas execuções pararam, nas últimas 10 e nas 10 de antes | passou | 5 em `v3-stops.test.ts`, `v4-review.test.ts`, como "cinco entregues sem parar e cinco esperando dão 5 das últimas 10" |
+ | 15 | cada parada tem o motivo certo | passou | 9 em `v3-stops.test.ts`, `v4-review.test.ts`, como "tentativas esgotadas levam o nome do passo que tem o limite, e não o do último que rodou" |
+ 
++## Depois da fatia: a sequência geral
++
++Estes critérios são do ticket `A sequência de 10 soma os projetos`, e os testes estão em `tests/stats-overall.test.ts`.
++
++| # | Critério | Testes |
++| --- | --- | --- |
++| 1 | uma sequência geral, com as entregas de todos os projetos na ordem em que terminaram | `sequência geral, critério 1: aceitas em loja, site e loja dão 3, com a lista passada fora de ordem`; `sequência geral, critério 1: uma entrega sem avaliação de site entre duas aceitas de loja dá 1, e segura essa`; `sequência geral, critério 1: o mesmo nome em dois repositórios conta como dois projetos` |
++| 2 | recusa ou defeito em projeto real zera a geral, até o caso ser registrado | `sequência geral, critério 2: recusa em site sem caso dá 0, e segura pelo item 5 dela`; `sequência geral, critério 2: defeito em site depois do aceite dá 0, e segura pelo item 6`; `sequência geral, critério 2: com o caso registrado, só conta a entrega de loja que terminou depois da recusa` |
++| 3 | os projetos de exemplo, `demo` e os que começam por `exemplo`, ficam fora | `sequência geral, critério 3: demo recusada e exemplo-frete sem avaliação não mudam a sequência de loja e site`; `sequência geral, critério 3: demonstra e loja-exemplo são projetos reais e contam` |
++| 4 | `stats` abre com a linha geral, com dois ou mais projetos reais | `sequência geral, critério 4: com uma aceita em cada projeto, stats abre com a linha geral, e cada projeto mantém a sua`; `sequência geral, critério 4: com loja e demo, nem stats nem review mostram a linha geral, e o JSON traz null`; `sequência geral, critério 4: sem dois projetos reais não há linha geral, e uma execução sem entrega já conta como projeto` |
++| 5 | `review` mostra a linha geral logo depois da de `sequência` | `sequência geral, critério 5: aceitaria em site, com loja aceita, termina com as duas linhas`; `sequência geral, critério 5: recusaria em site termina com as duas linhas em 0, e a linha geral é a primeira de stats` |
++| 6 | cada projeto mantém a sua sequência | `sequência geral, critério 6: com a de site recusada, a segunda linha de stats loja é a sequência dela` |
++
+ ## O que não deu para testar
+ 
+ - **Se as medidas ajudam a decidir.** Os números estão certos para os eventos dos testes. Se dez seguidas é o alvo certo, e se os motivos dizem algo útil, só aparece com entregas de verdade.
+diff --git a/docs/design.md b/docs/design.md
+index 426bcdc844ae02696404a5933d24357cbb818d66..f39c52cf302082d56463d670a02ef03c03326ac8 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -43,7 +43,7 @@ Hoje uma pessoa acompanha cada sessão de agente e decide sozinha se o resultado
+ |---|---|---|
+ | Issues já resolvidas do projeto de referência que a fábrica refaz sem ajuda no código | 2 de 2 (A e B) na primeira rodada do banco de prova | testes escritos na correção real, mais o roteiro da issue |
+ | Entrega dada como pronta que o gabarito reprova | zero | comparação entre o resultado da `Run` e o gabarito |
+-| Entregas que a pessoa aceitaria sem mexer | 10 seguidas antes de discutir merge automático | resposta dela registrada em cada entrega |
++| Entregas que a pessoa aceitaria sem mexer | 10 seguidas, somando os projetos, antes de discutir merge automático | resposta dela registrada em cada entrega; a sequência geral junta todos os projetos, menos os de exemplo |
+ | Custo por ticket | até US$ 5 | estimativa do Claude Code a preço de API; na assinatura não é uma cobrança |
+ 
+ **Sinais de que está indo mal:**
+@@ -484,7 +484,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
+ 
+ ### Avaliação
+ 
+-> **Entrega:** a pessoa registra se aceitaria cada entrega sem mexer, e um comando mostra, por projeto, a sequência de aceites e o quanto a fábrica para.
++> **Entrega:** a pessoa registra se aceitaria cada entrega sem mexer, e um comando mostra a sequência de aceites por projeto e uma geral, e o quanto a fábrica para.
+ > **Status:** clara · **Aplica:** D2 (Código escolhe o próximo passo), D7 (Cada Run é independente e retomável) · **Depende de:** Agente
+ 
+ **Comportamento**
+@@ -492,14 +492,14 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
+ | Situação | O que acontece | Resposta |
+ |---|---|---|
+ | Ninguém avaliou a entrega | aparece como não avaliada, nunca conta como aceita e interrompe a sequência se houver uma aceita mais nova | não avaliada |
+-| Pessoa recusa a entrega, ou acha um defeito depois do aceite | o motivo fica registrado e a sequência zera | item em aberto |
+-| Item em aberto | a sequência fica em 0 até ele ter um caso novo no projeto, ou o motivo de não haver um | item fechado |
++| Pessoa recusa a entrega, ou acha um defeito depois do aceite | o motivo fica registrado e a sequência do projeto e a geral zeram | item em aberto |
++| Item em aberto | as duas sequências ficam em 0 até ele ter um caso novo no projeto, ou o motivo de não haver um | item fechado |
+ | Avaliação errada | é retirada com um motivo, e continua no registro | avaliação anterior volta a valer |
+ 
+ **Contrato**
+ 
+ `ovenbird review <run> <aceitaria | recusaria | defeito | caso | sem-caso | engano> ...` → registra a avaliação, o caso que saiu dela ou um engano
+-`ovenbird stats [projeto]` → sequência, entregas, defeitos, paradas e o que está em aberto
++`ovenbird stats [projeto]` → sequência geral, com dois ou mais projetos; depois, por projeto, sequência, entregas, defeitos, paradas e o que está em aberto
+ 
+ **Dados**
+ 
+@@ -507,6 +507,8 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
+ |---|---|
+ | avaliação da `Run` | calculada dos eventos, como todo o estado; nenhum número fica gravado à parte |
+ 
++A sequência geral segue a mesma regra, com as entregas de todos os projetos na ordem em que terminaram; ficam fora os projetos de exemplo, o de nome `demo` e os de nome que começa por `exemplo`.
++
+ O número só informa a conversa sobre merge automático. Nada na fábrica age por causa dele.
+ 
+ ---
+diff --git a/src/cli.ts b/src/cli.ts
+index ccac7270d92541f6be11eff6198162a7e6c4e263..338d993dff2bf873c02f090bd12c51dfbcd72b78 100755
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -13,12 +13,12 @@ import { type EventBody, Journal } from './journal.ts';
+ import { launchConductor } from './launch.ts';
+ import { acquireIdle, acquireLock } from './lock.ts';
+ import { unproven } from './proof.ts';
+-import { casesIfThere, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
++import { casesIfThere, printOverall, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
+ import { findItem, fits, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
+ import { saveRoles } from './roles.ts';
+ import { computeState, type RunState } from './state.ts';
+ import { calledAt } from './process.ts';
+-import { type Facts, projectStats, type Stats, type Unreadable } from './stats.ts';
++import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
+ import { LOCKED } from './short-path.ts';
+ import { diedAt, draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
+ import { BrokenCopy, freeze, onCopy } from './worktree.ts';
+@@ -180,9 +180,10 @@ async function review(id: string, request: ReviewRequest): Promise<void> {
+   fs.closeSync(lock);
+   for (const line of say(seq)) console.log(line);
+   const repository = readProject(run).repository;
+-  const { projects, unreadable } = readStats();
++  const { projects, unreadable, overall } = readStats();
+   const mine = projects.find((one) => one.project === state.project && one.repository === repository);
+   if (mine !== undefined) printStreak(mine);
++  if (overall !== null) printOverall(overall);
+   printUnreadable(unreadable);
+ }
+ 
+@@ -261,16 +262,17 @@ function publishArgs(args: string[]): { id: string; slug?: string; into?: string
+ 
+ function stats(args: string[]): void {
+   const [name, json] = oneAndJson(args);
+-  const { projects, unreadable } = readStats();
++  const { projects, unreadable, overall } = readStats();
+   const chosen = projects.filter(({ project }) => name === undefined || project === name);
+   if (name !== undefined && chosen.length === 0) {
+     const names = [...new Set(projects.map(({ project }) => oneLine(project)))];
+     throw new Refused(`nenhuma execução do projeto ${oneLine(name)}`, `projetos: ${names.join(', ') || 'nenhum'}`, ...unreadable.map(unreadableText));
+   }
+-  printStats(projects, chosen, unreadable, json);
++  // No texto, a linha geral só aparece sem nome de projeto; o JSON a traz sempre.
++  printStats(projects, chosen, json || name === undefined ? overall : null, unreadable, json);
+ }
+ 
+-function readStats(): { projects: Stats[]; unreadable: Unreadable[] } {
++function readStats(): { projects: Stats[]; unreadable: Unreadable[]; overall: Overall | null } {
+   const facts: Facts[] = [];
+   const unreadable: Unreadable[] = [];
+   for (const run of listRuns()) {
+@@ -278,7 +280,7 @@ function readStats(): { projects: Stats[]; unreadable: Unreadable[] } {
+     if (state === undefined) unreadable.push({ run: run.id, problem });
+     else facts.push({ id: run.id, repository: readProject(run).repository, state });
+   }
+-  return { projects: projectStats(facts), unreadable };
++  return { projects: projectStats(facts), unreadable, overall: sharedStreak(facts) };
+ }
+ 
+ async function answer(id: string, verdict: string, text: string): Promise<void> {
+diff --git a/src/report.ts b/src/report.ts
+index b7df348c430e5b5fac05b60205e95a5aa77a7b66..70c22963a0418be6fa33b840cffc0d4967b0fa35 100644
+--- a/src/report.ts
++++ b/src/report.ts
+@@ -13,7 +13,7 @@ import { readHabits } from './repository.ts';
+ import { itemText, missingCase, newest } from './review.ts';
+ import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
+ import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+-import { type Stats, TARGET, type Unreadable } from './stats.ts';
++import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
+ import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
+ import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
+ import { measureTimes, timeLines, type Times } from './times.ts';
+@@ -441,13 +441,18 @@ function endingText(ending: CaseRecord | null): string {
+   return 'none' in ending ? `fica sem caso: ${oneLine(ending.none)}` : `caso: ${oneLine(ending.file)}`;
+ }
+ 
+-/** As medidas dos projetos escolhidos. `all` serve para saber quando um nome sozinho não diz qual é o projeto. */
+-export function printStats(all: Stats[], chosen: Stats[], unreadable: Unreadable[], json: boolean): void {
++/** As medidas dos projetos escolhidos. `all` serve para saber quando um nome sozinho não diz qual é o projeto. `overall` é a sequência geral, quando ela deve aparecer. */
++export function printStats(all: Stats[], chosen: Stats[], overall: Overall | null, unreadable: Unreadable[], json: boolean): void {
+   if (json) {
+-    console.log(JSON.stringify({ projects: chosen, unreadable }, null, 2));
++    const shown = overall === null ? null : { streak: overall.streak, target: TARGET, held_by: overall.held_by, projects: overall.projects };
++    console.log(JSON.stringify({ overall: shown, projects: chosen, unreadable }, null, 2));
+     return;
+   }
+   if (chosen.length === 0 && unreadable.length === 0) console.log('nenhuma execução');
++  if (overall !== null) {
++    printOverall(overall);
++    console.log('');
++  }
+   chosen.forEach((stats, i) => {
+     if (i > 0) console.log('');
+     const shared = all.filter(({ project }) => project === stats.project).length > 1;
+@@ -503,6 +508,10 @@ export function printStreak({ streak, held_by: held }: Stats): void {
+   console.log(`sequência: ${streak} de ${TARGET}${heldText(held)}`);
+ }
+ 
++export function printOverall({ streak, held_by: held }: Overall): void {
++  console.log(`sequência geral: ${streak} de ${TARGET}${heldText(held)}`);
++}
++
+ function heldText(held: Stats['held_by']): string {
+   if (held === null) return '';
+   return held.item === undefined ? `, até avaliar ${held.run}` : `, até registrar o caso de ${held.run} #${held.item}`;
+diff --git a/src/stats.ts b/src/stats.ts
+index 6482624d707c7f71a32bab4d0b9e0ee121509962..7a8f05f63db7fc038b1060964ffcc30275888bf7 100644
+--- a/src/stats.ts
++++ b/src/stats.ts
+@@ -34,26 +34,28 @@ export type Stats = {
+ type Window = { runs: number; stopped: number };
+ type Delivery = { id: string; endedAt: string; review: ReviewState };
+ 
++/** A sequência geral: as entregas de todos os projetos reais, pela mesma regra de um projeto. */
++export type Overall = Pick<Stats, 'streak' | 'held_by'> & { projects: number };
++
+ /** Um projeto é o nome mais o repositório: o mesmo nome em outro lugar é outra conta. */
++function projectKey({ repository, state }: Facts): string {
++  return JSON.stringify([state.project, repository]);
++}
++
+ export function projectStats(facts: Facts[]): Stats[] {
+-  const groups = Map.groupBy(facts, ({ repository, state }) => JSON.stringify([state.project, repository]));
++  const groups = Map.groupBy(facts, projectKey);
+   return [...groups.values()].map(measure).sort((a, b) => a.project.localeCompare(b.project) || a.repository.localeCompare(b.repository));
+ }
+ 
+ function measure(facts: Facts[]): Stats {
+   const { repository, state: { project } } = facts[0]!;
+-  const deliveries = facts
+-    .filter(({ state }) => state.status === 'delivered')
+-    .map(({ id, state }): Delivery => ({ id, endedAt: state.endedAt!, review: reviewState(state.review) }))
+-    .sort(byNewest);
++  const deliveries = deliveriesOf(facts);
+   const ids = (review: ReviewState): string[] => deliveries.filter((delivery) => delivery.review === review).map(({ id }) => id);
+-  // Só uma entrega tem registros.
+-  const items = facts.flatMap(({ id, state }) => state.review.items.map((item) => ({ run: id, ...item })));
+-  const open = items.filter((item) => item.case === undefined).sort((a, b) => b.at.localeCompare(a.at) || a.run.localeCompare(b.run) || b.seq - a.seq);
+-  const lastOpened = items.reduce((last, { at }) => (at > last ? at : last), '');
++  const items = itemsOf(facts);
++  const open = openOf(items);
+   return {
+     project, repository,
+-    ...(open[0] === undefined ? countStreak(deliveries.filter(({ endedAt }) => endedAt > lastOpened)) : { streak: 0, held_by: { run: open[0].run, item: open[0].seq } }),
++    ...sequence(facts),
+     target: TARGET,
+     deliveries: { accepted: ids('accepted').length, defective: ids('defective').length, refused: ids('refused').length, unreviewed: ids('unreviewed') },
+     unproven: countUnproven(facts),
+@@ -63,6 +65,49 @@ function measure(facts: Facts[]): Stats {
+   };
+ }
+ 
++/** Só as entregas, da mais nova para a mais antiga. */
++function deliveriesOf(facts: Facts[]): Delivery[] {
++  return facts
++    .filter(({ state }) => state.status === 'delivered')
++    .map(({ id, state }): Delivery => ({ id, endedAt: state.endedAt!, review: reviewState(state.review) }))
++    .sort(byNewest);
++}
++
++function itemsOf(facts: Facts[]) {
++  // Só uma entrega tem registros.
++  return facts.flatMap(({ id, state }) => state.review.items.map((item) => ({ run: id, ...item })));
++}
++
++/** Os itens sem caso, do mais novo para o mais antigo. */
++function openOf(items: ReturnType<typeof itemsOf>) {
++  return items.filter((item) => item.case === undefined).sort((a, b) => b.at.localeCompare(a.at) || a.run.localeCompare(b.run) || b.seq - a.seq);
++}
++
++/** A regra da sequência, para um projeto ou para o conjunto de projetos. */
++function sequence(facts: Facts[]): Pick<Stats, 'streak' | 'held_by'> {
++  const items = itemsOf(facts);
++  const open = openOf(items)[0];
++  if (open !== undefined) return { streak: 0, held_by: { run: open.run, item: open.seq } };
++  const lastOpened = items.reduce((last, { at }) => (at > last ? at : last), '');
++  return countStreak(deliveriesOf(facts).filter(({ endedAt }) => endedAt > lastOpened));
++}
++
++/** Os projetos de exemplo, pelo nome, ficam fora da sequência geral. */
++function isExample(project: string): boolean {
++  return project === 'demo' || project.startsWith('exemplo');
++}
++
++export function overallStreak(facts: Facts[]): Overall {
++  const real = facts.filter(({ state }) => !isExample(state.project));
++  return { ...sequence(real), projects: new Set(real.map(projectKey)).size };
++}
++
++/** Com um projeto real só, a geral repetiria a dele: então ela não existe. */
++export function sharedStreak(facts: Facts[]): Overall | null {
++  const overall = overallStreak(facts);
++  return overall.projects < 2 ? null : overall;
++}
++
+ function countUnproven(facts: Facts[]): Stats['unproven'] {
+   const accepted = facts.filter(({ state }) => state.status === 'delivered').flatMap(({ state }) => state.proof?.accepted ?? []);
+   return {
+diff --git a/tests/stats-overall.test.ts b/tests/stats-overall.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6cff6c1354991a838fbead4bb2f03959bf43ecab
+--- /dev/null
++++ b/tests/stats-overall.test.ts
+@@ -0,0 +1,128 @@
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import { test } from 'node:test';
++import type { EventBody } from '../src/journal.ts';
++import { type Facts, overallStreak, sharedStreak } from '../src/stats.ts';
++import { accepted, defect, Deliveries, noCase, refused, run, single } from './reviews.ts';
++
++type Later = EventBody & { minute?: number };
++
++/** Uma entrega que terminou no minuto `ended`, do projeto e do repositório dados, e o que a pessoa registrou depois. */
++function of(project: string, id: string, ended: number, after: Later[] = [], repository = `/srv/${project}`): Facts {
++  return run(id, single, ended - 3, [
++    { type: 'step_started', step: 'build', visit: 1, interrupted: false },
++    { type: 'step_finished', step: 'build', verdict: 'done' },
++    { type: 'ended', state: 'delivered' },
++    ...after,
++  ], project, repository);
++}
++
++test('sequência geral, critério 1: aceitas em loja, site e loja dão 3, com a lista passada fora de ordem', () => {
++  const facts = [of('site', 'b', 20, [accepted(21)]), of('loja', 'a', 30, [accepted(31)]), of('loja', 'c', 10, [accepted(11)])];
++  assert.deepEqual(overallStreak(facts), { streak: 3, held_by: null, projects: 2 });
++});
++
++test('sequência geral, critério 1: uma entrega sem avaliação de site entre duas aceitas de loja dá 1, e segura essa', () => {
++  const facts = [of('loja', 'a', 30, [accepted(31)]), of('site', 'bbbbbb', 20), of('loja', 'c', 10, [accepted(11)])];
++  assert.deepEqual(overallStreak(facts), { streak: 1, held_by: { run: 'bbbbbb' }, projects: 2 });
++});
++
++test('sequência geral, critério 1: o mesmo nome em dois repositórios conta como dois projetos', () => {
++  const facts = [of('loja', 'a', 30, [accepted(31)]), of('loja', 'b', 20, [accepted(21)], '/srv/outro')];
++  assert.deepEqual(overallStreak(facts), { streak: 2, held_by: null, projects: 2 });
++});
++
++test('sequência geral, critério 2: recusa em site sem caso dá 0, e segura pelo item 5 dela', () => {
++  const facts = [of('loja', 'a', 10, [accepted(11)]), of('site', 'bbbbbb', 20, [refused(21)])];
++  assert.deepEqual(overallStreak(facts), { streak: 0, held_by: { run: 'bbbbbb', item: 5 }, projects: 2 });
++});
++
++test('sequência geral, critério 2: defeito em site depois do aceite dá 0, e segura pelo item 6', () => {
++  const facts = [of('loja', 'a', 10, [accepted(11)]), of('site', 'bbbbbb', 20, [accepted(21), defect(22)])];
++  assert.deepEqual(overallStreak(facts), { streak: 0, held_by: { run: 'bbbbbb', item: 6 }, projects: 2 });
++});
++
++test('sequência geral, critério 2: com o caso registrado, só conta a entrega de loja que terminou depois da recusa', () => {
++  const facts = [
++    of('loja', 'antes', 10, [accepted(11)]),
++    of('site', 'bbbbbb', 20, [refused(21), noCase(5, 22)]),
++    of('loja', 'depois', 30, [accepted(31)]),
++  ];
++  assert.deepEqual(overallStreak(facts), { streak: 1, held_by: null, projects: 2 });
++});
++
++test('sequência geral, critério 3: demo recusada e exemplo-frete sem avaliação não mudam a sequência de loja e site', () => {
++  const facts = [
++    of('loja', 'a', 10, [accepted(11)]),
++    of('demo', 'd', 20, [refused(21)]),
++    of('exemplo-frete', 'e', 30),
++    of('site', 'b', 40, [accepted(41)]),
++  ];
++  assert.deepEqual(overallStreak(facts), { streak: 2, held_by: null, projects: 2 });
++});
++
++test('sequência geral, critério 3: demonstra e loja-exemplo são projetos reais e contam', () => {
++  const facts = [of('demonstra', 'x', 10, [accepted(11)]), of('loja-exemplo', 'y', 20, [accepted(21)])];
++  assert.deepEqual(overallStreak(facts), { streak: 2, held_by: null, projects: 2 });
++});
++
++test('sequência geral, critério 4: sem dois projetos reais não há linha geral, e uma execução sem entrega já conta como projeto', () => {
++  assert.equal(sharedStreak([of('loja', 'a', 10, [accepted(11)]), of('demo', 'd', 20, [accepted(21)])]), null);
++  const running = run('r', single, 1, [{ type: 'step_started', step: 'build', visit: 1, interrupted: false }], 'site', '/srv/site');
++  assert.deepEqual(sharedStreak([of('loja', 'a', 10, [accepted(11)]), running]), { streak: 1, held_by: null, projects: 2 });
++});
++
++test('sequência geral, critério 4: com uma aceita em cada projeto, stats abre com a linha geral, e cada projeto mantém a sua', async (t) => {
++  const world = new Deliveries(t, { name: 'loja' });
++  world.review(await world.deliver(), 'aceitaria');
++  fs.mkdirSync(world.path('site'));
++  world.write({ project: { name: 'site', repository: 'site' } });
++  world.review(await world.deliver(), 'aceitaria');
++  assert.deepEqual(world.lines('stats').slice(0, 4), ['sequência geral: 2 de 10', '', 'projeto: loja', 'sequência: 1 de 10']);
++  const overall = { streak: 2, target: 10, held_by: null, projects: 2 };
++  assert.deepEqual(JSON.parse(world.cli('stats', '--json').out).overall, overall);
++  const named = world.lines('stats', 'loja');
++  assert.equal(named[0], 'projeto: loja');
++  assert.ok(!named.some((line) => line.startsWith('sequência geral')));
++  assert.deepEqual(JSON.parse(world.cli('stats', 'loja', '--json').out).overall, overall);
++});
++
++test('sequência geral, critério 4: com loja e demo, nem stats nem review mostram a linha geral, e o JSON traz null', async (t) => {
++  const world = new Deliveries(t, { name: 'loja' });
++  world.review(await world.deliver(), 'aceitaria');
++  fs.mkdirSync(world.path('demo'));
++  world.write({ project: { name: 'demo', repository: 'demo' } });
++  const demo = await world.deliver();
++  assert.ok(!world.review(demo, 'aceitaria').some((line) => line.startsWith('sequência geral')));
++  assert.ok(!world.lines('stats').some((line) => line.startsWith('sequência geral')));
++  assert.equal(JSON.parse(world.cli('stats', '--json').out).overall, null);
++});
++
++test('sequência geral, critério 5: aceitaria em site, com loja aceita, termina com as duas linhas', async (t) => {
++  const world = new Deliveries(t, { name: 'loja' });
++  world.review(await world.deliver(), 'aceitaria');
++  fs.mkdirSync(world.path('site'));
++  world.write({ project: { name: 'site', repository: 'site' } });
++  const site = await world.deliver();
++  assert.deepEqual(world.review(site, 'aceitaria').slice(-2), ['sequência: 1 de 10', 'sequência geral: 2 de 10']);
++});
++
++test('sequência geral, critério 5: recusaria em site termina com as duas linhas em 0, e a linha geral é a primeira de stats', async (t) => {
++  const world = new Deliveries(t, { name: 'loja' });
++  world.review(await world.deliver(), 'aceitaria');
++  fs.mkdirSync(world.path('site'));
++  world.write({ project: { name: 'site', repository: 'site' } });
++  const site = await world.deliver();
++  const held = `, até registrar o caso de ${site} #5`;
++  assert.deepEqual(world.review(site, 'recusaria', 'a cor voltou').slice(-2), [`sequência: 0 de 10${held}`, `sequência geral: 0 de 10${held}`]);
++  assert.equal(world.lines('stats')[0], `sequência geral: 0 de 10${held}`);
++});
++
++test('sequência geral, critério 6: com a de site recusada, a segunda linha de stats loja é a sequência dela', async (t) => {
++  const world = new Deliveries(t, { name: 'loja' });
++  world.review(await world.deliver(), 'aceitaria');
++  fs.mkdirSync(world.path('site'));
++  world.write({ project: { name: 'site', repository: 'site' } });
++  world.review(await world.deliver(), 'recusaria', 'a cor voltou');
++  assert.equal(world.lines('stats', 'loja')[1], 'sequência: 1 de 10');
++});

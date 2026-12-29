@@ -1,0 +1,83 @@
+diff --git a/.specs/features/caminho-curto/plan.md b/.specs/features/caminho-curto/plan.md
+index 892360f12a27ed999254868dad9f393638078f97..ffe41ea5078653bf92efa229a0c0414d2bdd8439 100644
+--- a/.specs/features/caminho-curto/plan.md
++++ b/.specs/features/caminho-curto/plan.md
+@@ -119,6 +119,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, també
+    - 3 arquivos de código, o README e `docs/uso.md` → curto; `prompts/revisor.md` conta como código, e uma instrução para agente guardada em `docs/` passa por documentação
+    - o risco continua procurado na documentação, no nome do arquivo e nas linhas novas que apagam dados, e o revisor continua a ler toda ela
+    - 4 arquivos de código e o README → `são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3`
++   - nenhum arquivo previsto conta no tamanho → no lugar do número, `caminho sugerido: curto (só documentação, 2 casos, nenhum risco)`, `caminho sugerido: curto (só testes, 2 casos, nenhum risco)` ou, com ao menos um de cada e em qualquer ordem, `caminho sugerido: curto (só testes e documentação, 2 casos, nenhum risco)`; um arquivo de documentação numa pasta de testes, como `tests/README.md`, vale como documentação
+ 5. IF o ticket mostra um risco ou não tem `## Scope` THEN the system SHALL sugerir o completo com o motivo e dizer `o curto não vale para este ticket`. O risco é qualquer um destes:
+    - `risk` diferente de `none`
+    - um arquivo previsto que `Leia com atenção` marcaria, lendo também o que há nele, ou um arquivo de dependências, como `package.json` e `*.csproj`
+diff --git a/docs/criterios-caminho-curto.md b/docs/criterios-caminho-curto.md
+index be9375be7dc65b21f4e48d01c6ed344d39681deb..fcb362359f4d051a63532bfad27f7d09cdfe07c2 100644
+--- a/docs/criterios-caminho-curto.md
++++ b/docs/criterios-caminho-curto.md
+@@ -9,7 +9,7 @@ Na suíte, nenhum modelo é chamado, nada é gasto e nada é escrito no GitHub:
+ | 1 | o `status` mostra o tempo de cada etapa e o total | passou | `c1-times.test.ts`, como "uma linha por passo, na ordem em que começaram, com as visitas somadas, os testes do projeto e o total" |
+ | 2 | a espera pela pessoa e o tempo parado depois de uma queda não contam | passou | `c1-times.test.ts`, como "um condutor morto deixa o tempo parado, e resume e cancel guardam quando ele parou" |
+ | 3 | o mesmo em `--json`, em segundos | passou | `c1-times.test.ts`, "--json traz o mesmo em times, em segundos, e o status diz o mesmo em linhas" |
+-| 4 | o curto é sugerido até 3 arquivos, fora testes e documentação, 5 casos e nenhum risco | passou | `c2-suggest.test.ts`, `c3-short.test.ts`, como "um a mais leva ao completo, e a pessoa ainda pode escolher o curto; os testes não contam" |
++| 4 | o curto é sugerido até 3 arquivos, fora testes e documentação, 5 casos e nenhum risco | passou | `c2-suggest.test.ts`, `c3-short.test.ts`, como "um a mais leva ao completo, e a pessoa ainda pode escolher o curto; os testes não contam", e "C4: sem nenhum arquivo que conte no tamanho, o curto diz se são só testes, só documentação ou os dois" |
+ | 5 | um risco, ou a falta de `## Scope`, proíbe o curto e diz por quê | passou | `c2-suggest.test.ts`, como "dinheiro, permissão, login e dados no caminho de um arquivo travam o curto, mesmo com risk: none" |
+ | 6 | `approved_short` é recusado nesse caso, sem gravar nada | passou | `c3-short.test.ts`, "num ticket com risco o curto não é opção, e approved_short é recusado sem gravar nada" |
+ | 7 | um fluxo sem `approved_short` funciona como antes | passou | `c3-short.test.ts`, "um fluxo sem approved_short não fala de caminho, e ## Scope nele é texto livre", e os testes que já existiam |
+@@ -95,7 +95,6 @@ Nenhum foi apagado nem afrouxado.
+ ## O que se sabe que falta
+ 
+ - Com `junit`, um item em que só parte dos testes falha por causa da caixa não para a execução. O que já falhava só aparece depois da prova do código novo.
+-- Num ticket só de documentação ou de testes, a sugestão diz `curto (0 arquivos previstos, …)`: o que não conta não aparece no número.
+ - Uma instrução para agente guardada em `docs/` passa por documentação.
+ - Uma regra de dinheiro ou de acesso num arquivo sem nenhuma das palavras, e que ninguém declarou em `risk`, passa pelo curto.
+ - `node_modules` de pastas de dentro, num repositório com vários pacotes, não entram em `readonly`.
+diff --git a/src/short-path.ts b/src/short-path.ts
+index a20c72fe48a9730687b810f78ec1f1245db1206c..dcd3cef0fe1990788d90fd9ed9de6c5cf5ebc623 100644
+--- a/src/short-path.ts
++++ b/src/short-path.ts
+@@ -89,6 +89,15 @@ export type Asked = { scope: Scope | undefined; cases: number; title: string; cr
+ 
+ const some = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+ 
++/** O que vai no lugar do número quando nenhum arquivo previsto conta. `isDocs` é testado antes, para que `tests/README.md` valha como documentação. */
++function sizeText(files: readonly string[]): string {
++  const count = files.filter(isCounted).length;
++  if (count > 0) return some(count, 'arquivo previsto', 'arquivos previstos');
++  if (files.every(isDocs)) return 'só documentação';
++  if (files.some(isDocs)) return 'só testes e documentação';
++  return 'só testes';
++}
++
+ /** Que caminho o ticket pede. `files` são os arquivos previstos, com o que há neles no commit de partida. */
+ export function suggestPath({ scope, cases, title, criteria, changes }: Asked, files: readonly Changed[]): Suggestion {
+   if (scope === undefined) return { path: 'full', locked: true, reasons: ['o ticket não tem a seção ## Scope, com os arquivos previstos'] };
+@@ -105,7 +114,7 @@ export function suggestPath({ scope, cases, title, criteria, changes }: Asked, f
+     ...(cases > MAX_CASES ? [`são ${cases} casos, e o curto é para até ${MAX_CASES}`] : []),
+   ];
+   if (big.length > 0) return { path: 'full', locked: false, reasons: big };
+-  return { path: 'short', locked: false, reasons: [some(count, 'arquivo previsto', 'arquivos previstos'), some(cases, 'caso', 'casos'), 'nenhum risco'] };
++  return { path: 'short', locked: false, reasons: [sizeText(scope.files), some(cases, 'caso', 'casos'), 'nenhum risco'] };
+ }
+ 
+ export const LOCKED = 'o curto não vale para este ticket';
+diff --git a/tests/c2-suggest.test.ts b/tests/c2-suggest.test.ts
+index 10e958b0f1d4a0105afa877733eae7f2016998c6..9e35c01273f7cc28f48529dbc32fbd6fbfcaa3b6 100644
+--- a/tests/c2-suggest.test.ts
++++ b/tests/c2-suggest.test.ts
+@@ -41,6 +41,16 @@ test('C4: a documentação não conta, mas um .md de outro lugar, uma regra e um
+   assert.match(line(['docs/estilo.md'], {}, { rule: true }), /muda uma regra do repositório; o curto não vale/);
+ });
+ 
++test('C4: sem nenhum arquivo que conte no tamanho, o curto diz se são só testes, só documentação ou os dois', () => {
++  const short = (names: string[]): string => line(names, { cases: 2 });
++  const shortLine = (what: string): string => `caminho sugerido: curto (${what}, 2 casos, nenhum risco)`;
++  assert.equal(short(['README.md', 'CHANGELOG.md', 'docs/uso.md', 'docs/guia.md']), shortLine('só documentação'));
++  assert.equal(short(['tests/README.md']), shortLine('só documentação'));
++  assert.equal(short(['tests/a.test.ts', 'src/b.spec.ts']), shortLine('só testes'));
++  for (const names of [['README.md', 'tests/a.test.ts'], ['tests/a.test.ts', 'README.md'], ['tests/a.test.ts', 'tests/README.md']]) assert.equal(short(names), shortLine('só testes e documentação'), names.join(', '));
++  assert.equal(line(['README.md', 'tests/a.test.ts', 'src/a.ts'], { cases: 2 }), 'caminho sugerido: curto (1 arquivo previsto, 2 casos, nenhum risco)');
++});
++
+ test('C5: sem ## Scope ou com um risco declarado, o curto não vale', () => {
+   assert.equal(line([], { scope: undefined }), 'caminho sugerido: completo, porque o ticket não tem a seção ## Scope, com os arquivos previstos; o curto não vale para este ticket');
+   for (const [risk, name] of [['login', 'login'], ['permission', 'permissão'], ['money', 'dinheiro'], ['data', 'dados'], ['dependency', 'dependência nova']] as const) {

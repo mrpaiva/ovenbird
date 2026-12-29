@@ -1,0 +1,222 @@
+{
+  "base": "163e0766bc1b031cdc417faf6c2c9d3d4d3851a0",
+  "path": "full",
+  "cases": [
+    {
+      "case": "case-1",
+      "command": [
+        "node",
+        ".ovenbird/case-1.mjs"
+      ],
+      "expected": "o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro\nPR: https://github.com/dono/loja/pull/7"
+    },
+    {
+      "case": "case-2",
+      "command": [
+        "node",
+        ".ovenbird/case-2.mjs"
+      ],
+      "expected": "o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro\nPR: https://github.com/dono/loja/pull/7"
+    },
+    {
+      "case": "case-3",
+      "command": [
+        "node",
+        ".ovenbird/case-3.mjs"
+      ],
+      "expected": "gancho: testes passaram\nremote: Create a pull request for 'fix/frete-gratis-abc123' on GitHub by visiting:\nremote: https://github.com/Dono/Loja/pull/new/fix/frete-gratis-abc123\nremote: GitHub found 2 vulnerabilities"
+    },
+    {
+      "case": "case-4",
+      "command": [
+        "node",
+        ".ovenbird/case-4.mjs"
+      ],
+      "expected": "0\npara tentar de novo: ovenbird publish abc123 dono/loja"
+    },
+    {
+      "case": "case-5",
+      "command": [
+        "node",
+        ".ovenbird/case-5.mjs"
+      ],
+      "expected": "0\nPR: https://github.com/dono/loja/pull/3"
+    },
+    {
+      "case": "case-6",
+      "command": [
+        "node",
+        ".ovenbird/case-6.mjs"
+      ],
+      "expected": "saída 1\n0\nremote: error: GH013: Repository rule violations found\no git não enviou a branch a dono/loja; o motivo está acima, e nenhum PR foi aberto"
+    },
+    {
+      "case": "case-7",
+      "command": [
+        "node",
+        ".ovenbird/case-7.mjs"
+      ],
+      "expected": "0\nPR: https://github.com/dono/loja/pull/7"
+    }
+  ],
+  "plan": {
+    "reason": "",
+    "files": [
+      "src/publishing.ts",
+      "src/cli.ts",
+      "tests/publish-invitation.test.ts"
+    ],
+    "steps": [
+      "Criar primeiro `tests/publish-invitation.test.ts`. Imports: `assert` de `node:assert/strict`, `spawnSync`, `fs`, `path`, `test` e `type TestContext` de `node:test`, `BRANCH` e `DeliveryWorld` de `./deliveries.ts`, `FIXED` de `./proofs.ts` e `flow` de `./world.ts`. Constantes: `ID = 'abc123'`, `NOTICE = 'o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro'`, `LINK = 'PR: https://github.com/dono/loja/pull/7'` e `INVITATION`, a lista dos dois textos do convite: `Create a pull request for '${BRANCH(ID)}' on GitHub by visiting:` e `     https://github.com/dono/loja/pull/new/${BRANCH(ID)}`. O arquivo não pode usar `Date.now`, `new Date()` nem outro relógio, senão `tests/deadlines.test.ts` falha.",
+      "No mesmo arquivo, criar `class Delivered extends DeliveryWorld`, com `constructor(t: TestContext)` que chama `super(t)` e, nesta ordem: (a) copia `tests/fake-gh.mjs` para `this.path('bin/gh')` com modo 0o755; (b) grava `gh.json` na pasta pessoal com `{ login: true, broken: false, repos: { 'dono/loja': 'PRIVATE' }, pulls: [], calls: [] }`, por um método `gh(changes: object = {})` que junta `changes` a esse padrão e grava; (c) grava `.gitconfig` com `[url \"<this.path('github')>/\"]` e `insteadOf = https://github.com/`; (d) cria `github/dono` e faz `this.git('clone', '-q', '--bare', this.path('repo'), this.path('github/dono/loja.git'))`; (e) `this.git('remote', 'add', 'origin', 'https://github.com/dono/loja.git')`; (f) guarda `base = this.git('rev-parse', 'main').trim()`, faz `switch -q -c BRANCH(ID)`, `commit = this.advance({ 'src/total.mjs': FIXED })` e `switch -q main`; (g) escreve a execução, como no passo seguinte; (h) instala o convite com `this.hook('github/dono/loja.git/hooks/post-receive', ...says(INVITATION))`.",
+      "Escrever a execução em `this.runPath(ID)`: `flow/flow.json` com `flow('deliver', { deliver: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } } })`; `project.json` com `{ version: 1, name: 'loja', repository: this.path('repo'), flow: 'flow.json' }`; `ticket.md` com `# Frete\\n`; `entrega.md` com um texto curto; e `events.jsonl`, uma linha JSON por evento, cada um com `v: 1`, `seq` a partir de 1 e `at: '2026-01-01T00:00:00.000Z'` fixo. Os eventos são: `run_created` (`project: 'loja'`, `flow: 'teste'`, `base`, `from: 'refs/heads/main'`, sem `ticket`); `step_started` (`step: 'deliver'`, `visit: 1`, `interrupted: false`); `step_finished` (`step: 'deliver'`, `verdict: 'done'`, `data: { delivery: { branch: BRANCH(ID), commit, base, from: 'refs/heads/main', attention: [] } }`); e `ended` (`state: 'delivered'`, `changes: 'saved'`). Sem `pull_text`, o corpo do PR é o `entrega.md`.",
+      "Ainda na classe, dois métodos. `hook(file: string, ...commands: string[])` cria a pasta e grava em `this.path(file)` um `#!/bin/sh` com um comando por linha, modo 0o755. `publish(): { code: number | null; lines: string[] }` apaga `this.path('saida.txt')` se existir, abre o arquivo com `'a'`, roda `spawnSync(process.execPath, [this.program, 'publish', ID, 'dono/loja'], { cwd: this.home, env: this.env, stdio: ['ignore', fd, fd] })`, fecha o descritor e devolve o código e as linhas do arquivo, com `trimEnd()` no texto inteiro e em cada linha (o git completa com espaços o fim das linhas `remote:`). Fora da classe, `says(lines: string[]): string[]` transforma cada texto em `echo \"<texto>\"`, e `notices(lines)` conta as linhas que têm `já foi aberto` ou `ignore o convite`.",
+      "Teste `issue 23, critério 1: quando o publish abre o PR, a saída termina com o aviso e o link`: publicar com o convite; conferir código 0, `lines.slice(-2)` igual a `[NOTICE, LINK]` e `notices(lines)` igual a 1.",
+      "Teste `issue 23, critério 1: o aviso vale também quando a branch já tinha sido enviada, e só faltava o PR`: `world.gh({ broken: true })`, publicar e conferir código 1; depois `world.gh()`, publicar de novo e conferir código 0, `lines.slice(-2)` igual a `[NOTICE, LINK]` e nenhuma linha começando com `remote:` nesta segunda chamada.",
+      "Teste `issue 23, critério 2: sem um PR aberto nesta chamada, o aviso não aparece`, com um mundo novo para cada situação, e `notices(lines)` igual a 0 em todas: (a) envio recusado por um gancho `github/dono/loja.git/hooks/pre-receive` com `echo \"não pode\"` e `exit 1`: código 1 e última linha `o git não enviou a branch a dono/loja; o motivo está acima, e nenhum PR foi aberto`; (b) `gh({ broken: true })`: código 1 e última linha `para tentar de novo: ovenbird publish abc123 dono/loja`; (c) publicar duas vezes: na segunda, código 0 e última linha igual a `LINK`; (d) o PR 3 aparece durante o envio e o `gh pr create` falha: gravar `gh-depois.json` na pasta pessoal com `login: true`, `broken: true`, `repos: { 'dono/loja': 'PRIVATE' }`, `calls: []` e `pulls: [{ repo: 'dono/loja', head: BRANCH(ID), baseRefName: 'main', title: 'x', body: '', url: 'https://github.com/dono/loja/pull/3', isCrossRepository: false }]`, trocar o `post-receive` por `cp \"$HOME/gh-depois.json\" \"$HOME/gh.json\"`, publicar e conferir código 0 e última linha `PR: https://github.com/dono/loja/pull/3`.",
+      "Teste `issue 23, critério 3: o que o gancho da pessoa e o GitHub dizem continua na tela, com o convite inteiro`: gancho `repo/.git/hooks/pre-push` com `echo \"gancho: testes passaram\"`, e `post-receive` com `says([...INVITATION, 'GitHub found 2 vulnerabilities'])`. Publicar e comparar com `deepEqual` as linhas que começam com `gancho:` ou `remote:` com a lista `gancho: testes passaram`, `remote: ` + cada linha de `INVITATION` e `remote: GitHub found 2 vulnerabilities`, nessa ordem.",
+      "Teste `issue 23, critério 4: o aviso vai na saída de erro, e a saída normal é a de antes`: usar `world.cli('publish', ID, 'dono/loja')`, que separa as duas saídas. Conferir código 0; `out.trimEnd().split('\\n')` igual a `[`branch: ${BRANCH(ID)}`, `texto da entrega: ${world.runPath(ID, 'entrega.md')}`, 'sem prova: veja o texto da entrega; a cópia do ticket mudou, e não dá para contar', LINK]`; e a última linha de `err.trimEnd()` igual a `NOTICE`.",
+      "Rodar `node --test tests/publish-invitation.test.ts` com o `src/` ainda antigo e ver os dois testes do critério 1 e o do critério 4 falharem pela falta do aviso, e não por erro de import ou de montagem. Os dos critérios 2 e 3 já passam no código antigo: são o que não pode mudar.",
+      "Em `src/publishing.ts`, mudar o retorno de `publish` para `{ event: Published; opened: boolean }`. Na linha 115, manter o começo exato `  if (open !== undefined) return {` e devolver `{ event: { type: 'published', repository: slug, into: open.into, url: open.url }, opened: false }`. Na linha 138, devolver `{ event: { type: 'published', repository: slug, into: target, url: address }, opened: made.status === 0 }`. Completar o comentário de documentação de `publish` com uma frase: `opened` diz que o PR nasceu nesta chamada; um que já existia pode estar fechado.",
+      "Em `src/cli.ts`, em `publishDelivery`, trocar `const made = publish(...)` por `const { event, opened } = publish(shipment, slug, into, console.log);` e usar `event` onde hoje está `made`: no `state.published.some`, no `journal.append` e no `PR: ${event.url}`. Entre `fs.closeSync(lock);` e o `console.log` do link, acrescentar `if (opened) console.error('o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro');`, com um comentário curto de uma linha: o convite do GitHub apareceu neste envio ou no de uma chamada anterior.",
+      "Rodar `npm run typecheck` e `node --test tests/publish-invitation.test.ts tests/deadlines.test.ts`, e tudo precisa passar. Depois tentar `npm run typecheck && npm test`. Os testes que abrem uma caixa, como os de `tests/d7-publish.test.ts`, podem não rodar no ambiente do implementador: nesse caso, dizer no resumo quais não rodaram, sem contá-los como aprovados."
+    ],
+    "avoid": [
+      "`send`, em `src/publishing.ts`: o ticket manda a saída do git ir direto à tela, sem ler, guardar nem filtrar. O `['inherit', 2, 2]` fica como está.",
+      "`destinations`, o `publish` sem destino, o `status` e o `pr.md`: estão fora do ticket.",
+      "O formato do evento `published`, em `src/journal.ts` e `src/state.ts`: `opened` só serve para a tela desta chamada e não é gravado.",
+      "Os trechos de `src/publishing.ts` que `tests/sabotage/list.ts` procura letra por letra: `  if (open !== undefined) return {`, `if (sent === undefined) send(`, `if (sent !== undefined && sent !== delivery.commit) {`, `['push', '--no-follow-tags', ` e `'--no-recurse-submodules', url,`. Se um deles mudar ou se repetir, a sabotagem fica desatualizada.",
+      "`tests/d7-publish.test.ts`, `tests/fake-gh.mjs`, `tests/world.ts`, `tests/deliveries.ts` e `tests/proofs.ts`: são protegidos. Só importar os auxiliares ou copiar o `fake-gh.mjs` para o mundo do teste; não importar nada de `d7-publish.test.ts`, porque isso rodaria os testes dele.",
+      "README e `docs/criterios-entrega.md`: o ticket diz que não há tabela de critérios nem README a mudar."
+    ],
+    "reuse": {
+      "project": "`publish` já guarda em `made.status` o resultado do `gh pr create`, e `findPull` já acha o PR que existia. O CLI já usa `console.error` para avisos (`warn`). Nos testes: `DeliveryWorld`, com `git`, `advance`, `cli` e `runPath`; `BRANCH`, `FIXED`, `flow` e `tests/fake-gh.mjs`. O GitHub numa pasta, com `insteadOf`, segue `tests/d7-publish.test.ts`.",
+      "platform": "`console.error` para a saída de erro; `spawnSync` com o mesmo descritor nas duas saídas, para conferir a ordem; `node:test` e `node:assert`; no git, `insteadOf` e os ganchos `pre-push`, `pre-receive` e `post-receive`.",
+      "dependencies": "Nada a usar: o `package.json` só tem `typescript` e `@types/node`, de desenvolvimento, e a mudança não precisa de outra."
+    },
+    "rules": [
+      {
+        "text": "TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem. Diga no PR o que achou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Nenhuma dependência em execução.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "O estado de uma execução é sempre calculado de `events.jsonl`. Não grave o que dá para calcular.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Ficam em `tests/` e usam o `node:test`. O nome traz o número do critério que provam. Todo critério e todo caso de borda da spec tem o seu.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "O resto: processo de verdade, numa pasta temporária só do teste (`World`, em `tests/world.ts`).",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Sem biblioteca de mock. O que é externo, como o `notify-send`, vira um programa falso escrito à mão.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Não apague nem afrouxe um teste para a suíte passar.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Diga o que rodou e o que não rodou. Teste que não foi executado não conta como passou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      }
+    ]
+  },
+  "protected": [
+    "package.json",
+    "package-lock.json",
+    "tsconfig.json",
+    ".github",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "LICENSE",
+    "examples",
+    "roles",
+    "tests/world.ts",
+    "tests/??-*.test.ts",
+    "tests/???-*.test.ts",
+    "tests/flow.test.ts",
+    "tests/state.test.ts",
+    "tests/journal.test.ts",
+    "tests/junit.test.ts",
+    "tests/proof.test.ts",
+    "tests/compile-cache.test.ts",
+    "tests/sabotage.test.ts",
+    "tests/sabotage/run.ts",
+    "tests/sabotage/reporter.ts",
+    "tests/crash-window.test.ts",
+    "tests/status-during-start.test.ts",
+    "tests/fixtures",
+    "tests/fake-*.mjs",
+    "tests/agents.ts",
+    "tests/deliveries.ts",
+    "tests/proofs.ts",
+    "tests/real-claude.ts",
+    "tests/repositories.ts",
+    "tests/reviews.ts",
+    "tests/tickets.ts"
+  ],
+  "checks": [
+    {
+      "name": "tipos",
+      "command": [
+        "npm",
+        "run",
+        "-s",
+        "typecheck"
+      ]
+    },
+    {
+      "name": "sabotagens em dia",
+      "command": [
+        "node",
+        "-e",
+        "const fs = require(\"node:fs\"); import(process.cwd() + \"/tests/sabotage/list.ts\").then(({ SABOTAGES }) => { for (const { id, edits } of SABOTAGES) for (const { file, find } of edits) if (fs.readFileSync(file, \"utf8\").split(find).length !== 2) { console.error(\"sabotagem desatualizada: \" + id); process.exitCode = 1; } })"
+      ]
+    },
+    {
+      "name": "testes",
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=junit",
+        "--test-reporter-destination=/out/junit.xml",
+        "tests/called-at*.test.ts",
+        "tests/deadlines.test.ts",
+        "tests/flow.test.ts",
+        "tests/state.test.ts",
+        "tests/journal.test.ts",
+        "tests/junit.test.ts",
+        "tests/proof.test.ts",
+        "tests/a3-claude.test.ts",
+        "tests/compile-cache.test.ts"
+      ],
+      "junit": true
+    }
+  ]
+}
