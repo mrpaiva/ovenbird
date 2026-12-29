@@ -1,0 +1,429 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { overallStreak } from '../src/stats.ts';
+import { accepted, run, single } from './reviews.ts';
+
+const CLI = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
+/** Datas fixas, uma hora depois da outra: a ordem não depende da máquina. */
+const stamp = (hour: number): string => new Date(Date.UTC(2026, 0, 1, hour)).toISOString();
+
+type Event = Record<string, unknown>;
+
+/** O mundo de teste do ajuste: um repositório `loja` com a branch da entrega, e a pasta da execução escrita à mão. */
+class Loja {
+  readonly home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-ajuste-')));
+  readonly repo = path.join(this.home, 'loja');
+  readonly env: NodeJS.ProcessEnv;
+  readonly first: string;
+  #hour = 0;
+
+  constructor(t: TestContext) {
+    t.after(() => fs.rmSync(this.home, { recursive: true, force: true }));
+    const clean = Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_') && !name.startsWith('XDG_'));
+    this.env = { ...Object.fromEntries(clean), HOME: this.home, GIT_CONFIG_NOSYSTEM: '1' };
+    fs.writeFileSync(path.join(this.home, '.gitconfig'), '[user]\n\tname = Pessoa\n\temail = pessoa@example.com\n');
+    fs.mkdirSync(this.repo);
+    this.git('init', '-q', '-b', 'main');
+    this.first = this.commit({ 'src/frete.ts': 'velho\n', 'src/outro.ts': 'um\n', 'README.md': '# loja\n' }, 'primeiro');
+  }
+
+  git(...args: string[]): string {
+    this.#hour++;
+    const date = stamp(this.#hour);
+    const result = spawnSync('git', args, {
+      cwd: this.repo, encoding: 'utf8', timeout: 60_000, env: { ...this.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+    });
+    assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  }
+
+  /** Grava os arquivos na branch aberta e faz um commit só com eles. */
+  commit(files: Record<string, string>, message: string): string {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(this.repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(this.repo, file), text);
+    }
+    this.git('add', '-A');
+    this.git('commit', '-q', '-m', message);
+    return this.git('rev-parse', 'HEAD');
+  }
+
+  /** Uma entrega de `id`, como a execução a deixaria: a branch com um commit, e os eventos. `extra` vem depois do fim. */
+  entrega(id: string, extra: Event[] = []): string {
+    const branch = `fix/frete-${id}`;
+    this.git('switch', '-q', '-c', branch, this.first);
+    const commit = this.commit({ 'src/frete.ts': 'novo\n' }, `fix: frete\n\nTroca o frete.\n\nOvenbird-Run: ${id}`);
+    this.git('switch', '-q', 'main');
+    const dir = path.join(this.home, '.local/state/ovenbird/runs', id);
+    fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
+    const json = (file: string, value: unknown): void => fs.writeFileSync(path.join(dir, file), JSON.stringify(value, null, 2) + '\n');
+    fs.writeFileSync(path.join(dir, 'ticket.md'), '# Frete\n');
+    fs.writeFileSync(path.join(dir, 'lock'), '');
+    json('project.json', { version: 1, name: 'loja', repository: this.repo, flow: 'flow/flow.json' });
+    json('flow/flow.json', { version: 1, flow: 'entrega', start: 'deliver', steps: { deliver: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } } } });
+    const from = 'refs/heads/main';
+    const events: Event[] = [
+      { type: 'run_created', project: 'loja', flow: 'entrega', base: this.first, from },
+      { type: 'step_started', step: 'deliver', visit: 1, interrupted: false },
+      { type: 'step_finished', step: 'deliver', verdict: 'done', data: { delivery: { branch, commit, base: this.first, from, attention: [] } } },
+      { type: 'ended', state: 'delivered' },
+      ...extra,
+    ];
+    fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((event, i) => JSON.stringify({ v: 1, seq: i + 1, at: stamp(this.#hour + i + 1), ...event }) + '\n').join(''));
+    this.#hour += events.length;
+    return branch;
+  }
+
+  /** Acrescenta um commit à branch da entrega. */
+  ajustar(branch: string, files: Record<string, string>): void {
+    this.git('switch', '-q', branch);
+    this.commit(files, 'ajuste');
+    this.git('switch', '-q', 'main');
+  }
+
+  /** Aponta o remoto `origin` para o próprio repositório, para o `git remote` listá-lo. */
+  origin(): void {
+    this.git('config', 'remote.origin.url', this.repo);
+  }
+
+  /** Um colega publica `files` na origin/main; a main local fica como estava. */
+  remote(files: Record<string, string>): void {
+    this.origin();
+    this.git('switch', '-q', '-c', 'colega');
+    const commit = this.commit(files, 'trabalho do colega');
+    this.git('switch', '-q', 'main');
+    this.git('update-ref', 'refs/remotes/origin/main', commit);
+    this.git('branch', '-q', '-D', 'colega');
+  }
+
+  /** Junta `from` na branch, como quem traz a main para a entrega. */
+  receive(branch: string, from: string, ...options: string[]): void {
+    this.git('switch', '-q', branch);
+    this.git('merge', '-q', '--no-edit', ...options, from);
+    this.git('switch', '-q', 'main');
+  }
+
+  /** A linha da comparação que o `review ... aceitaria` imprimiu. */
+  compared(id = 'aaaaaa'): string {
+    return this.ovenbird('review', id, 'aceitaria')[1]!;
+  }
+
+  /** As linhas que o `ovenbird` imprimiu, com a saída de erro se ele não terminou bem. */
+  ovenbird(...args: string[]): string[] {
+    const result = spawnSync(process.execPath, [CLI, ...args], { cwd: this.home, encoding: 'utf8', timeout: 60_000, env: this.env });
+    assert.equal(result.status, 0, `ovenbird ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trimEnd().split('\n');
+  }
+
+  events(id: string): Event[] {
+    const file = path.join(this.home, '.local/state/ovenbird/runs', id, 'events.jsonl');
+    return fs.readFileSync(file, 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line) as Event);
+  }
+}
+
+test('ajuste, critério 1: um commit a mais na branch da entrega aparece como diferença, e a linha mostra os arquivos', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa'), { 'src/frete.ts': 'outro\n', 'tests/frete.test.ts': 'teste\n' });
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(review[1], 'comparação: difere do que foi provado: src/frete.ts, tests/frete.test.ts');
+});
+
+test('ajuste, critério 1: a branch que recebeu a main não conta o que veio dela como ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('switch', '-q', 'main');
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('switch', '-q', branch);
+  loja.git('merge', '-q', '--no-edit', 'main');
+  loja.git('switch', '-q', 'main');
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(review[1], 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: um squash com a linha da execução conta como a entrega, e o ajuste dentro dele aparece', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('branch', '-q', '-D', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.commit({ 'src/frete.ts': 'outro\n' }, 'fix: frete\n\nOvenbird-Run: aaaaaa');
+  loja.commit({ 'src/outro.ts': 'tres\n' }, 'mais um');
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(review[1], 'comparação: difere do que foi provado: src/frete.ts');
+});
+
+test('ajuste, critério 1: um merge com ajuste mostra o arquivo que só o ajuste criou', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  loja.commit({ 'src/outro.ts': 'tres\n' }, 'mais um');
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(review[1], 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 3: só a documentação mudada sai sem ajuste, com a linha que diz isso', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa'), { 'README.md': '# loja nova\n' });
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.deepEqual(review.slice(0, 2), ['avaliação gravada: aceitaria (#5)', 'comparação: só a documentação difere do que foi provado: README.md']);
+});
+
+test('ajuste, critério 1: com 11 arquivos a linha mostra 10 e diz quantos ficaram de fora', (t) => {
+  const loja = new Loja(t);
+  const files = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`src/a${String(i + 1).padStart(2, '0')}.ts`, 'x\n']));
+  loja.ajustar(loja.entrega('aaaaaa'), files);
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  const shown = Object.keys(files).sort().slice(0, 10).join(', ');
+  assert.equal(review[1], `comparação: difere do que foi provado: ${shown} e mais 1`);
+});
+
+test('ajuste, critério 1: com 10 arquivos a linha mostra todos, sem "e mais"', (t) => {
+  const loja = new Loja(t);
+  const files = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`src/a${String(i + 1).padStart(2, '0')}.ts`, 'x\n']));
+  loja.ajustar(loja.entrega('aaaaaa'), files);
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(review[1], `comparação: difere do que foi provado: ${Object.keys(files).sort().join(', ')}`);
+});
+
+test('ajuste, critério 2: um ajuste fora da documentação grava o aceite como com ajuste, no aceite e no status', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa'), { 'src/frete.ts': 'outro\n' });
+  assert.equal(loja.ovenbird('review', 'aaaaaa', 'aceitaria')[0], 'avaliação gravada: aceitaria, com ajuste (#5)');
+  assert.equal(loja.ovenbird('status', 'aaaaaa').find((line) => line.startsWith('avaliação:')), 'avaliação: aceita com ajuste (#5)');
+});
+
+test('ajuste, critério 4: sem como comparar, o aceite conta e aparece em "aceitas sem comparação"', (t) => {
+  const loja = new Loja(t);
+  loja.git('branch', '-q', '-D', loja.entrega('aaaaaa'));
+  const review = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(review[1], 'comparação: não deu para comparar: a branch fix/frete-aaaaaa não existe mais, e a entrega não foi achada na main');
+  const stats = loja.ovenbird('stats', 'loja');
+  assert.equal(stats.find((line) => line.startsWith('sequência')), 'sequência: 1 de 10');
+  assert.equal(stats.find((line) => line.startsWith('aceitas sem comparação')), 'aceitas sem comparação: aaaaaa');
+});
+
+test('ajuste, critério 5: a sequência para na aceita com ajuste mais nova, e as contas separam as duas', (t) => {
+  const loja = new Loja(t);
+  const [, second] = ['aaaaaa', 'bbbbbb', 'cccccc'].map((id) => loja.entrega(id));
+  loja.ajustar(second!, { 'src/frete.ts': 'outro\n' });
+  for (const id of ['aaaaaa', 'bbbbbb', 'cccccc']) loja.ovenbird('review', id, 'aceitaria');
+  const stats = loja.ovenbird('stats', 'loja');
+  assert.equal(stats.find((line) => line.startsWith('sequência')), 'sequência: 1 de 10, desde bbbbbb, aceita com ajuste');
+  assert.equal(stats.find((line) => line.startsWith('entregas')), 'entregas: 3 (2 aceitas, 1 aceita com ajuste)');
+});
+
+test('ajuste, critério 6: um aceite de antes da comparação conta como antes, e repetir o aceite o compara', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa', [{ type: 'reviewed', result: 'accepted', text: '' }]), { 'src/frete.ts': 'outro\n' });
+  assert.equal(loja.ovenbird('stats', 'loja')[1], 'sequência: 1 de 10');
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(loja.ovenbird('stats', 'loja')[1], 'sequência: 0 de 10, desde aaaaaa, aceita com ajuste');
+  assert.equal(loja.ovenbird('review', 'aaaaaa', 'aceitaria')[0], 'nada mudou');
+});
+
+test('ajuste, critério 6: repetir sem texto mantém o texto, e o registro anterior fica em events.jsonl', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa'), { 'src/frete.ts': 'outro\n' });
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria', 'bom');
+  assert.equal(loja.ovenbird('review', 'aaaaaa', 'aceitaria')[0], 'nada mudou');
+  loja.ajustar('fix/frete-aaaaaa', { 'README.md': '# nova\n' });
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  const accepted = loja.events('aaaaaa').filter((event) => event.type === 'reviewed');
+  assert.equal(accepted.length, 2);
+  assert.deepEqual(accepted.map((event) => event.text), ['bom', 'bom']);
+  assert.equal(loja.ovenbird('status', 'aaaaaa').find((line) => line.startsWith('avaliação:')), 'avaliação: aceita com ajuste (#6)');
+});
+
+test('ajuste, critério 1: a branch que recebeu a main do remoto não conta o que veio dela como ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.remote({ 'src/outro.ts': 'dois\n' });
+  loja.receive(branch, 'refs/remotes/origin/main', '--no-ff');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: com a main local atrasada, a entrega que já entrou pelo remoto não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('switch', '-q', '-c', 'colega');
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'trabalho do colega');
+  loja.git('update-ref', 'refs/remotes/origin/main', loja.git('rev-parse', 'HEAD'));
+  loja.git('switch', '-q', 'main');
+  loja.git('branch', '-q', '-D', 'colega');
+  loja.origin();
+  loja.receive(branch, 'refs/remotes/origin/main', '--no-ff');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: depois de a main local avançar até a entrega, a comparação continua igual', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.remote({ 'src/outro.ts': 'dois\n' });
+  loja.receive(branch, 'refs/remotes/origin/main', '--no-ff');
+  loja.git('merge', '-q', branch);
+  loja.git('update-ref', 'refs/remotes/origin/main', 'main');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: com a main local e a do remoto divergentes, o que cada uma trouxe não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.remote({ 'src/outro.ts': 'dois\n' });
+  loja.commit({ 'src/local.ts': 'local\n' }, 'trabalho local');
+  loja.receive(branch, 'main', '--no-ff');
+  loja.receive(branch, 'refs/remotes/origin/main', '--no-ff');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: com a main local e a do remoto divergentes, o ajuste aparece mesmo assim', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.remote({ 'src/outro.ts': 'dois\n' });
+  loja.commit({ 'src/local.ts': 'local\n' }, 'trabalho local');
+  loja.receive(branch, 'main', '--no-ff');
+  loja.receive(branch, 'refs/remotes/origin/main', '--no-ff');
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: a main que recebeu a entrega por avanço direto, e depois outro trabalho, não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('merge', '-q', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.receive(branch, 'main');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: dois avanços diretos da entrega, com ajuste entre eles, mostram o ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('merge', '-q', branch);
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.git('merge', '-q', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.receive(branch, 'main');
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: dois merges com ajuste no meio, e a branch apagada, mostram o ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('branch', '-q', '-D', branch);
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: ajuste depois de a branch receber a main, e um avanço direto, mostram o ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.receive(branch, 'main', '--no-ff');
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.git('merge', '-q', branch);
+  loja.git('branch', '-q', '-D', branch);
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: um merge sem ajuste na main, com a entrega dentro, não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.receive(branch, 'main');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: um conflito com a main mostra os arquivos em conflito, e os que o ajuste mudou', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.commit({ 'src/frete.ts': 'dela\n' }, 'frete da main');
+  loja.receive(branch, 'main', '-X', 'ours');
+  loja.ajustar(branch, { 'src/frete.ts': 'outro\n', 'src/novo.ts': 'novo\n' });
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/frete.ts, src/novo.ts');
+});
+
+test('ajuste, critério 1: a comparação não escreve nada no repositório da pessoa', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.remote({ 'src/outro.ts': 'dois\n' });
+  loja.receive(branch, 'refs/remotes/origin/main', '--no-ff');
+  const snapshot = (): string[] => [loja.git('for-each-ref'), loja.git('status', '--porcelain'), loja.git('count-objects', '-v')];
+  const before = snapshot();
+  assert.notEqual(before[0], '');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+  assert.deepEqual(snapshot(), before);
+});
+
+test('ajuste, critério 4: um git que não aceita --attr-source diz que não deu para comparar, e o aceite conta', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.receive(branch, 'main', '--no-ff');
+  // Um git de antes do 2.41 recusa a opção que diz de onde ler os atributos.
+  const old = path.join(loja.home, 'velho');
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.mkdirSync(old);
+  fs.writeFileSync(path.join(old, 'git'), `#!/bin/sh\nfor arg; do case "$arg" in --attr-source=*) echo "unknown option: $arg" >&2; exit 129;; esac; done\nexec ${real} "$@"\n`, { mode: 0o755 });
+  loja.env.PATH = `${old}:${loja.env.PATH}`;
+  assert.equal(loja.compared(), 'comparação: não deu para comparar: o git não conseguiu juntar a entrega com a base de hoje dela, e isso pede o git 2.41 ou mais novo');
+  assert.equal(loja.ovenbird('stats', 'loja').find((line) => line.startsWith('aceitas sem comparação')), 'aceitas sem comparação: aaaaaa');
+});
+
+test('ajuste, critério 2: com ajuste e defeito depois, o status diz as duas coisas, e o stats conta o defeito', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa'), { 'src/frete.ts': 'outro\n' });
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  loja.ovenbird('review', 'aaaaaa', 'defeito', 'o total sai errado');
+  const status = loja.ovenbird('status', 'aaaaaa');
+  const at = status.findIndex((line) => line.startsWith('avaliação:'));
+  assert.equal(status[at], 'avaliação: aceita com ajuste (#5), com defeito depois');
+  assert.equal(status[at + 1], 'comparação: difere do que foi provado: src/frete.ts');
+  assert.equal(loja.ovenbird('stats', 'loja').find((line) => line.startsWith('entregas')), 'entregas: 1 (1 com defeito)');
+});
+
+test('ajuste, critério 5: o stats --json separa a aceita com ajuste, e o status --json traz o que foi comparado', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa'), { 'src/frete.ts': 'outro\n' });
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  const project = JSON.parse(loja.ovenbird('stats', '--json').join('\n')).projects[0];
+  assert.deepEqual(project.held_by, { run: 'aaaaaa', adjusted: true });
+  assert.equal(project.deliveries.adjusted, 1);
+  assert.equal(project.deliveries.accepted, 0);
+  assert.deepEqual(project.deliveries.uncompared, []);
+  assert.deepEqual(JSON.parse(loja.ovenbird('status', 'aaaaaa', '--json').join('\n')).review.compared, { files: ['src/frete.ts'] });
+});
+
+test('ajuste, critério 5: na sequência geral, a aceita com ajuste de loja para a conta, e a de site conta', () => {
+  const ran = (id: string, project: string, ended: number, review: ReturnType<typeof accepted>) => run(id, single, ended - 3, [
+    { type: 'step_started', step: 'build', visit: 1, interrupted: false },
+    { type: 'step_finished', step: 'build', verdict: 'done' },
+    { type: 'ended', state: 'delivered' },
+    review,
+  ], project, `/srv/${project}`);
+  const reviewed = (minute: number, files: string[]): ReturnType<typeof accepted> => ({
+    type: 'reviewed', result: 'accepted', text: '', minute, compared: { files },
+  });
+  const facts = [
+    ran('aaaaaa', 'loja', 20, reviewed(21, ['src/frete.ts'])),
+    ran('bbbbbb', 'site', 30, reviewed(31, [])),
+  ];
+  assert.deepEqual(overallStreak(facts), { streak: 1, held_by: { run: 'aaaaaa', adjusted: true }, projects: 2 });
+});
+
+test('ajuste, critério 6: retirar o aceite com ajuste deixa a entrega não avaliada', (t) => {
+  const loja = new Loja(t);
+  loja.ajustar(loja.entrega('aaaaaa'), { 'src/frete.ts': 'outro\n' });
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  loja.ovenbird('review', 'aaaaaa', 'engano', '5', 'era outra');
+  assert.equal(loja.ovenbird('status', 'aaaaaa').find((line) => line.startsWith('avaliação:')), 'avaliação: não avaliada');
+});

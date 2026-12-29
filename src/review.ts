@@ -1,5 +1,13 @@
+import { isDeepStrictEqual } from 'node:util';
 import { BadUsage, oneLine, Refused } from './errors.ts';
+import type { Compared } from './journal.ts';
 import { type Item, type Review, reviewState } from './state.ts';
+import { isDocs } from './short-path.ts';
+
+/** Há algum arquivo que não é documentação entre os que diferem do que foi provado? Um teste também conta. */
+export function isAdjusted(compared: Compared | undefined): boolean {
+  return compared !== undefined && 'files' in compared && compared.files.some((file) => !isDocs(file));
+}
 
 /** O que a pessoa pediu ao `review`, com os argumentos já conferidos. */
 export type ReviewRequest =
@@ -40,14 +48,17 @@ function itemNumber([number]: string[]): number {
   return Number(number);
 }
 
-/** Confere se o pedido cabe na avaliação de agora. Devolve `false` quando ele não mudaria nada. */
-export function fits(id: string, review: Review, request: ReviewRequest): boolean {
+/**
+ * Confere se o pedido cabe na avaliação de agora. Devolve `false` quando ele não mudaria nada. Um aceite repetido só vale
+ * de novo se a comparação com o que foi provado deu outra coisa, ou se nunca foi feita.
+ */
+export function fits(id: string, review: Review, request: ReviewRequest, compared?: Compared): boolean {
   const { accepted, items } = review;
   const state = reviewState(review);
   const standing = (kind: Item['kind'], text: string): boolean => items.some((item) => item.kind === kind && item.text === text);
   switch (request.verb) {
     case 'aceitaria':
-      if (items.length === 0) return accepted === undefined;
+      if (items.length === 0) return accepted === undefined || !isDeepStrictEqual(accepted.compared, compared);
       throw new Refused(
         `a entrega ${id} já tem ${items.length === 1 ? 'um registro' : 'registros'} contra ela; se foi engano, retire antes:`,
         ...newest(items).map((item) => `${itemText(item)}: ovenbird review ${id} engano ${item.seq} <motivo>`),
