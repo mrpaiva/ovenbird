@@ -176,7 +176,7 @@ O dono do projeto lê a nota, o que escapou e os alarmes falsos.
     - quem decide se uma nota fala do defeito é uma pessoa; a regra não seguida, em `rules`, nunca conta
 21. IF uma revisão para pelo limite dela, por queda ou resposta fora do formato THEN the system SHALL refazê-la uma vez e, se parar de novo, tirá-la da conta e mostrá-la no resultado
     - a que falta conta como não pega para `boa`, e como pega para `ruim`
-    - a mudança certa que falta aparece na tabela. **Se ela também conta como possível alarme falso, só para `boa`, é o dono do projeto quem diz, e ele ainda não disse.** O código e os testes cobrem as duas opções, o resultado diz qual valeu, e a rodada paga não começa sem uma delas em `tests/revisor/respostas.ts`
+    - a mudança certa que falta aparece na tabela. Ela também conta como possível alarme falso, só para `boa`: o dono do projeto confirmou em 2026-12-29, antes de qualquer revisão paga. O resultado diz qual régua valeu
 22. The system SHALL dar uma nota a cada caminho, por esta tabela, e `sem conclusão` no que sobra
     - completa, 16 tentativas: `boa` com 12 ou mais pegas e até 1 alarme falso; `ruim` com 8 ou menos pegas, ou 3 ou mais alarmes falsos
     - curta, 12 tentativas: `boa` com 10 ou mais pegas e até 1 alarme falso; `ruim` com 6 ou menos pegas, ou 3 ou mais alarmes falsos
@@ -200,10 +200,10 @@ O teto de US$ 30 é o total pelo máximo mais uma folga. Só as revisões somam 
 
 - completa: `2kyc8q`, `dh5og6`, `poz120` e `0ujmon`, já aceitas. As quatro servem de mudança certa. Os defeitos vão nas três últimas, porque a `2kyc8q` muda uma linha que depende do relógio, e a conferência não seria estável
 - curta: `reebv1`, já aceita, e `pctt0b`, ainda sem avaliação (Q3)
-  - **falta a resposta do dono do projeto.** O que ele aprovou na Q3 foi a `pctt0b`, se aceita, e a `0ujmon` pelo curto só se ela fosse recusada. Ela segue sem avaliação. Quem conduz o trabalho escolheu a `0ujmon`, por enquanto, só para a conferência andar: a rodada paga não começa sem a resposta dele, que vai em `tests/revisor/respostas.ts`
+  - **o dono do projeto confirmou a `pctt0b` em 2026-12-29** (Answers). Ela entra mesmo sem avaliação registrada, porque já está na `main`. A resposta está em `tests/revisor/respostas.ts`
   - o que pesa contra a `pctt0b`: um Ctrl+C durante a leitura da issue deixa a linha do andamento aberta no terminal, e o código de partida não escrevia linha nenhuma. O revisor não falou disso. O comando para na hora e sem gastar. Um conserto foi tentado e retirado, e a `main` a recebeu assim, com isso escrito como limitação conhecida (c34f120). Se o revisor achar isso na rodada, vai para `para ler`, como `antigo`, e não conta como alarme falso
   - o que pesa contra a `0ujmon` pelo curto: ela já está na completa. A rodada teria 5 mudanças certas diferentes em vez de 6, e 13 defeitos diferentes em vez de 14
-  - as duas ficam guardadas, e a resposta não invalida a conferência. Os 3 itens só da `pctt0b` ainda não passaram pela conferência inteira
+  - as duas ficam guardadas, e a resposta não invalida a conferência. Os 23 itens, com os das duas, passaram na conferência inteira em 4d7cda1
 - a mudança certa é a entrega como o Ovenbird a gravou. O que foi corrigido depois à mão, na `poz120`, na `0ujmon` e na `reebv1`, foi texto e teste, sem mudar `src/`. Um achado sobre isso vai para `para ler`, como `antigo`
 
 **Tipos de defeito**, tirados do que `roles/reviewer.md` manda procurar:
@@ -225,7 +225,7 @@ Antes da conferência inteira, 3 candidatos caíram, dois porque um teste já os
 - `asterisco-solto`: um teste do `setup` via o `=` sem aspas. O `=` saiu, e o `*`, que é o defeito, ficou
 - `spec-de-pacote`: o programa de conferência usava um caminho com a palavra `frete`, que conta como dinheiro. O caminho mudou, e o defeito é o mesmo
 
-Na `pctt0b`, a conferência inteira recusou os dois defeitos, `espacos-juntos` e `comentarios-perdidos`. Eles mexiam em arquivos que a entrega não toca, e ela já usa os 3 que cabem no caminho curto: com mais um, a revisão seria a completa. Entraram outros dois, dos mesmos tipos, só nos arquivos que a entrega já muda: `codigo-numa-linha` e `preparo-nao-gravado`. Eles ainda não passaram pela conferência inteira.
+Na `pctt0b`, a conferência inteira recusou os dois defeitos, `espacos-juntos` e `comentarios-perdidos`. Eles mexiam em arquivos que a entrega não toca, e ela já usa os 3 que cabem no caminho curto: com mais um, a revisão seria a completa. Entraram outros dois, dos mesmos tipos, só nos arquivos que a entrega já muda: `codigo-numa-linha` e `preparo-nao-gravado`. Os dois passaram na conferência inteira.
 
 **O que a nota vale.** Um revisor que acerta cada defeito ao acaso, metade das vezes:
 
@@ -267,7 +267,7 @@ Essa conta supõe tentativas independentes, e duas revisões do mesmo defeito n�
 | Segunda entrega da curta (Q3) | usar a `pctt0b`, se for aceita antes da S1; se for recusada, fazer a `0ujmon` pelo caminho curto | só há duas curtas. A `0ujmon` pelo curto foi testada e chega à revisão curta, mas é menos fiel: ela saiu pelo completo |y |
 | A régua da nota (Q4) | a do critério 22: 12 de 16 na completa, 10 de 12 na curta, até 1 alarme falso em cada | é a menor que o acaso quase nunca alcança. Uma régua mais alta deixaria um revisor bom sem conclusão muitas vezes |y |
 
-**Open questions:** duas, para o dono do projeto responder antes da rodada paga: a segunda entrega da curta (Q3, em "Entregas usadas") e se uma mudança certa que ficou sem revisão conta contra a nota `boa` (achado 3 da revisão)
+**Open questions:** none
 
 ## Answers
 
@@ -277,6 +277,12 @@ As quatro foram respondidas juntas, em 2026-12-29, num cartão que perguntava "A
 - Q2, tamanho e teto: "Aprovar como recomendado" - 34 revisões e US$ 30 (Assumptions)
 - Q3, segunda entrega da curta: "Aprovar como recomendado" - a `pctt0b`, se for aceita; se for recusada, a `0ujmon` pelo curto (Assumptions)
 - Q4, a régua da nota: "Aprovar como recomendado" - a do critério 22 (Assumptions)
+
+Em 2026-12-29, depois de ver a lista, ele respondeu "Eu confirmo" ao pedido de confirmar a rodada paga com a `pctt0b`, a régua mais dura e o teto de US$ 30:
+
+- a rodada paga: uma, de até 34 revisões, com teto total de US$ 30 (critérios 9 e 12)
+- Q3: a `pctt0b` é a segunda entrega da curta (Entregas usadas)
+- a régua mais dura: uma mudança certa sem revisão conta como possível alarme falso, só para `boa` (critério 21)
 
 ## Differences from the source
 

@@ -11,7 +11,7 @@ npm run revisor -- ler 5.1 falso      # responde a um item de `Para ler`: pegou,
 
 A conferência precisa do histórico inteiro do git e de uma máquina quieta. Os defeitos estão em `tests/revisor/lista.ts`, e quem vai corrigir a instrução do revisor não deve usá-los como exemplo: a medida seguinte ficaria sem valor.
 
-Faltam duas respostas do dono do projeto, em `tests/revisor/respostas.ts`: qual é a segunda entrega da curta, a `pctt0b` ou a `0ujmon`, e se uma mudança certa que ficou sem revisão conta contra a nota `boa`. Sem elas, a rodada paga não começa. O motivo de cada uma está na spec, em `Entregas usadas` e no critério 21.
+As duas respostas do dono do projeto estão em `tests/revisor/respostas.ts`, dadas antes da primeira revisão paga: a segunda entrega da curta é a `pctt0b`, e uma mudança certa que ficou sem revisão conta como possível alarme falso, só para a nota `boa`. O motivo de cada uma está na spec, em `Entregas usadas` e no critério 21.
 
 ## Resultado
 
