@@ -32,6 +32,23 @@ test('M21: a revisão que falta conta contra: não pega para boa, e pega para ru
   assert.equal(gradeOf('full', { caught: 7, missing: 2, falseAlarms: 0 }), 'sem conclusão');
 });
 
+test('M21, M22: com a resposta sim, a mudança certa sem revisão só tira a nota boa; com não, só aparece na tabela', () => {
+  const round = roundWith('pctt0b');
+  const grades = (unreviewedCounts: boolean, stops: number, alarms = 0): string => {
+    let n = 0;
+    const lines = round.defects.flatMap(({ id }) => [1, 2].flatMap((time) => past(++n, id, 0.5, saw([found(3)]), time)));
+    round.correct.filter(({ path }) => path === 'full').forEach(({ id }, i) => {
+      if (i < stops) lines.push(...past(++n, id, 0.5, stopped), ...past(++n, id, 0.5, stopped));
+      else lines.push(...past(++n, id, 0.5, saw(i < stops + alarms ? [found(0)] : [])), ...(i < stops + alarms ? [answered(n, 'falso')] : []));
+    });
+    return /\| completa \| (.*?) \| 16 de 16 \| (.*?) \| (.*?) \|/.exec(renderResult({ ...round, unreviewedCounts }, lines as Line[], 'x', MODELS))!.slice(1).join(' ');
+  };
+  // Uma cabe na folga de um alarme falso; duas não, nem uma com um alarme de verdade.
+  assert.deepEqual([1, 2, 4].map((stops) => grades(true, stops)), ['**boa** 0 1', '**sem conclusão** 0 2', '**sem conclusão** 0 4']);
+  assert.equal(grades(true, 1, 1), '**sem conclusão** 1 1');
+  assert.deepEqual([1, 2, 4].map((stops) => grades(false, stops)), ['**boa** 0 1', '**boa** 0 2', '**boa** 0 4']);
+});
+
 test('M18: só conta como pego o achado que passa na mudança certa nas 3 vezes', () => {
   const caught = (right: number): boolean => judge(...past(1, 'acima', 0.5, saw([found(right)])))[0]!.caught;
   assert.deepEqual([3, 2, 0].map(caught), [true, false, false]);

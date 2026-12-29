@@ -147,6 +147,6 @@ test('M9: o resumo da medida muda com a lista e com o código do Ovenbird', (t) 
   assert.equal(new Set(digests).size, digests.length);
   world.write('m/docs/a', 'y');
   assert.equal(digestOf(world.path('m')), digests.at(-1), 'o resultado publicado não muda a medida');
-  world.write('m/tests/revisor/segunda.ts', 'x');
-  assert.equal(digestOf(world.path('m')), digests.at(-1), 'responder à Q3 não invalida a conferência');
+  world.write('m/tests/revisor/respostas.ts', 'x');
+  assert.equal(digestOf(world.path('m')), digests.at(-1), 'a resposta do dono do projeto não invalida a conferência');
 });

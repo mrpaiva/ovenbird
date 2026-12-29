@@ -31,9 +31,12 @@ test('M9: sem a conferência inteira desta lista e deste código, nada roda', as
   assert.deepEqual(world.tries, []);
 });
 
-test('M9: sem a resposta do dono do projeto à Q3, a rodada não começa; com ela, usa a entrega escolhida', () => {
-  assert.throws(() => theMeasure(undefined), /^Error: falta a resposta da Q3 da spec/);
-  for (const second of ['pctt0b', '0ujmon'] as const) assert.equal(theMeasure(second).round.correct.at(-1)!.id, `certa-${second}-curta`);
+test('M9: sem as duas respostas do dono do projeto, a rodada não começa; com elas, usa o que foi escolhido', () => {
+  assert.throws(() => theMeasure(undefined, true), /respostas\.ts: qual é a segunda entrega da curta \(Q3 da spec\), em SECOND_SHORT$/);
+  assert.throws(() => theMeasure('pctt0b', undefined), /respostas\.ts: se uma mudança certa sem revisão conta contra a nota boa \(critério 21\), em UNREVIEWED_COUNTS$/);
+  assert.throws(() => theMeasure(undefined, undefined), /SECOND_SHORT; .*UNREVIEWED_COUNTS$/);
+  for (const second of ['pctt0b', '0ujmon'] as const) assert.equal(theMeasure(second, true).round.correct.at(-1)!.id, `certa-${second}-curta`);
+  for (const counts of [true, false]) assert.equal(theMeasure('pctt0b', counts).round.unreviewedCounts, counts);
 });
 
 test('M10, M11, M14, M15: diz o que falta antes de gastar, começa pelo piloto e só chama o revisor de verdade', async (t) => {

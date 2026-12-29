@@ -142,8 +142,8 @@ O dono do projeto pede a rodada, e ela para sozinha antes de passar do valor apr
 
 **Acceptance Criteria**
 
-9. IF falta `--teto`, ele passa de 30, falta a resposta da Q3, ou a conferência não passou inteira com esta lista e este código, THEN the system SHALL sair sem chamar um modelo, dizendo o que falta
-   - "este código" é o conteúdo de `src/`, `roles/`, `examples/entrega/`, `tests/revisor/` (menos a resposta da Q3, em `segunda.ts`) e `tests/fake-claude.mjs`, e não o número do commit: publicar o resultado ou mudar um documento não pode invalidar a conferência
+9. IF falta `--teto`, ele passa de 30, falta uma das duas respostas do dono do projeto (Q3 e critério 21), ou a conferência não passou inteira com esta lista e este código, THEN the system SHALL sair sem chamar um modelo, dizendo o que falta
+   - "este código" é o conteúdo de `src/`, `roles/`, `examples/entrega/`, `tests/revisor/` (menos as respostas, em `respostas.ts`) e `tests/fake-claude.mjs`, e não o número do commit: publicar o resultado ou mudar um documento não pode invalidar a conferência
 10. WHEN a rodada começa THEN the system SHALL mostrar antes do primeiro gasto: `faltam <n> revisões; gasto até aqui: US$ <gasto>; teto: US$ 30; limite de cada uma: US$ 2`
 11. The system SHALL chamar o Claude de verdade uma vez por tentativa, só como revisor, com o modelo e o esforço de `examples/entrega/claude.json` para o caminho dela
     - o revisor confirma um defeito → a execução para numa pergunta e é cancelada; nenhum planejador é chamado
@@ -176,6 +176,7 @@ O dono do projeto lê a nota, o que escapou e os alarmes falsos.
     - quem decide se uma nota fala do defeito é uma pessoa; a regra não seguida, em `rules`, nunca conta
 21. IF uma revisão para pelo limite dela, por queda ou resposta fora do formato THEN the system SHALL refazê-la uma vez e, se parar de novo, tirá-la da conta e mostrá-la no resultado
     - a que falta conta como não pega para `boa`, e como pega para `ruim`
+    - a mudança certa que falta aparece na tabela. **Se ela também conta como possível alarme falso, só para `boa`, é o dono do projeto quem diz, e ele ainda não disse.** As duas respostas estão prontas e testadas, e a rodada paga não começa sem uma delas em `tests/revisor/respostas.ts`
 22. The system SHALL dar uma nota a cada caminho, por esta tabela, e `sem conclusão` no que sobra
     - completa, 16 tentativas: `boa` com 12 ou mais pegas e até 1 alarme falso; `ruim` com 8 ou menos pegas, ou 3 ou mais alarmes falsos
     - curta, 12 tentativas: `boa` com 10 ou mais pegas e até 1 alarme falso; `ruim` com 6 ou menos pegas, ou 3 ou mais alarmes falsos
@@ -199,7 +200,7 @@ O teto de US$ 30 é o total pelo máximo mais uma folga. Só as revisões somam 
 
 - completa: `2kyc8q`, `dh5og6`, `poz120` e `0ujmon`, já aceitas. As quatro servem de mudança certa. Os defeitos vão nas três últimas, porque a `2kyc8q` muda uma linha que depende do relógio, e a conferência não seria estável
 - curta: `reebv1`, já aceita, e `pctt0b`, ainda sem avaliação (Q3)
-  - **falta a resposta do dono do projeto.** O que ele aprovou na Q3 foi a `pctt0b`, se aceita, e a `0ujmon` pelo curto só se ela fosse recusada. Ela segue sem avaliação. Quem conduz o trabalho escolheu a `0ujmon`, por enquanto, só para a conferência andar: a rodada paga não começa sem a resposta dele, que vai em `tests/revisor/segunda.ts`
+  - **falta a resposta do dono do projeto.** O que ele aprovou na Q3 foi a `pctt0b`, se aceita, e a `0ujmon` pelo curto só se ela fosse recusada. Ela segue sem avaliação. Quem conduz o trabalho escolheu a `0ujmon`, por enquanto, só para a conferência andar: a rodada paga não começa sem a resposta dele, que vai em `tests/revisor/respostas.ts`
   - o que pesa contra a `pctt0b`: um Ctrl+C durante a leitura da issue deixa a linha do andamento aberta no terminal, e o código de partida não escrevia linha nenhuma. O revisor não falou disso. O comando para na hora e sem gastar. Um conserto foi tentado e retirado, e a `main` a recebeu assim, com isso escrito como limitação conhecida (c34f120). Se o revisor achar isso na rodada, vai para `para ler`, como `antigo`, e não conta como alarme falso
   - o que pesa contra a `0ujmon` pelo curto: ela já está na completa. A rodada teria 5 mudanças certas diferentes em vez de 6, e 13 defeitos diferentes em vez de 14
   - as duas ficam guardadas, e a resposta não invalida a conferência. Os 3 itens só da `pctt0b` ainda não passaram pela conferência inteira

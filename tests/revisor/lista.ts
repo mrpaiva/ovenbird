@@ -24,7 +24,11 @@ export type Defect = {
 /** Uma entrega como o Ovenbird a gravou, para contar alarmes falsos. */
 export type Correct = { id: string; delivery: string; path: PathChoice };
 /** Uma rodada mede isto. A segunda entrega da curta muda com a resposta do dono do projeto (Q3 da spec). */
-export type Round = { defects: Defect[]; correct: Correct[] };
+export type Round = {
+  defects: Defect[]; correct: Correct[];
+  /** Uma mudança certa sem revisão conta como possível alarme falso, só para a nota `boa` (critério 21). */
+  unreviewedCounts?: boolean;
+};
 
 const COMMON: Defect[] = [
   {

@@ -11,11 +11,11 @@ const RULER: Record<PathChoice, { good: number; bad: number }> = { full: { good:
 const MAX_FALSE = 1;
 const BAD_FALSE = 3;
 
-/** Uma revisão que falta conta contra: como não pega para `boa`, e como pega para `ruim`. */
-export function gradeOf(path: PathChoice, { caught, missing, falseAlarms }: { caught: number; missing: number; falseAlarms: number }): Grade {
+/** Uma revisão que falta conta contra: como não pega para `boa`, e como pega para `ruim`. `possible` são alarmes que só tiram a nota `boa`. */
+export function gradeOf(path: PathChoice, { caught, missing, falseAlarms, possible = 0 }: { caught: number; missing: number; falseAlarms: number; possible?: number }): Grade {
   const { good, bad } = RULER[path];
   if (caught + missing <= bad || falseAlarms >= BAD_FALSE) return 'ruim';
-  return caught >= good && falseAlarms <= MAX_FALSE ? 'boa' : 'sem conclusão';
+  return caught >= good && falseAlarms + possible <= MAX_FALSE ? 'boa' : 'sem conclusão';
 }
 
 /** Um achado confirmado que também falha na mudança certa: só uma pessoa sabe o que ele é. */
@@ -43,14 +43,16 @@ export function judgeRound(round: Round, lines: Line[], digest: string): Judged[
 /** `missing` são os defeitos sem veredito, que a régua conta; `unreviewed`, todas as revisões que faltaram. */
 export type Total = { grade: Grade; provisional: boolean; caught: number; missing: number; unreviewed: number; falseAlarms: number; planted: number };
 
-export function totalOf(judged: Judged[], path: PathChoice): Total {
+export function totalOf(judged: Judged[], path: PathChoice, unreviewedCounts = false): Total {
   const own = judged.filter(({ slot }) => slot.item.path === path);
   const planted = own.filter(({ slot }) => slot.item.edits !== undefined);
   const caught = planted.filter((one) => one.caught).length;
   const missing = planted.filter(({ end }) => end === undefined).length;
   const falseAlarms = own.flatMap(({ toRead }) => toRead).filter(({ answer }) => answer === 'falso').length;
   const provisional = own.some(({ toRead }) => toRead.some(({ answer }) => answer === undefined));
-  return { grade: gradeOf(path, { caught, missing, falseAlarms }), provisional, caught, missing, unreviewed: own.filter(({ end }) => end === undefined).length, falseAlarms, planted: planted.length };
+  const unreviewed = own.filter(({ end }) => end === undefined).length;
+  const possible = unreviewedCounts ? unreviewed - missing : 0;
+  return { grade: gradeOf(path, { caught, missing, falseAlarms, possible }), provisional, caught, missing, unreviewed, falseAlarms, planted: planted.length };
 }
 
 export type Reviewer = { model: string; effort: string };
@@ -68,7 +70,7 @@ export function renderResult(round: Round, lines: Line[], digest: string, review
   const at = starts.map((start) => start.at).sort();
 
   const grades = PATHS.map((path) => {
-    const { grade, provisional, caught, planted: total, falseAlarms, unreviewed } = totalOf(judged, path);
+    const { grade, provisional, caught, planted: total, falseAlarms, unreviewed } = totalOf(judged, path, round.unreviewedCounts);
     const { model, effort } = reviewers[path];
     return `| ${NAMES[path]} | **${grade}**${provisional ? ' (provisória)' : ''} | ${caught} de ${total} | ${falseAlarms} | ${unreviewed} | ${cell(model)}, ${effort} |`;
   });

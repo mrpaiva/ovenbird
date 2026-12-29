@@ -6,7 +6,7 @@ import type { Item, Place } from './entrega.ts';
 import { type Round, roundWith } from './lista.ts';
 import { MAX_CEILING } from './registro.ts';
 import { publishResult, readFinding, runRound } from './rodada.ts';
-import { SECOND_SHORT } from './segunda.ts';
+import { SECOND_SHORT, UNREVIEWED_COUNTS } from './respostas.ts';
 import { closeHome, openHomes } from './tentativa.ts';
 
 export const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -41,7 +41,7 @@ function check(wanted: string[]): Promise<boolean> {
 async function round(args: string[]): Promise<boolean> {
   const ceiling = args.length === 2 && args[0] === '--teto' && /^\d+([.,]\d+)?$/.test(args[1]!) ? Number(args[1]!.replace(',', '.')) : undefined;
   if (ceiling === undefined || ceiling > MAX_CEILING) throw new BadUsage('falta um teto que valha');
-  const measure = theMeasure(SECOND_SHORT);
+  const measure = theMeasure(SECOND_SHORT, UNREVIEWED_COUNTS);
   const program = findProgram();
   if (program === undefined) throw new Error('falta o claude no PATH');
   const login = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
@@ -50,15 +50,19 @@ async function round(args: string[]): Promise<boolean> {
   return ended;
 }
 
-/** A rodada que a spec aprovou, com a resposta da Q3. */
-export function theMeasure(second: typeof SECOND_SHORT): { round: Round; digest: string; records: string } {
-  if (second === undefined) throw new Error('falta a resposta da Q3 da spec: qual é a segunda entrega da curta; ela vai em SECOND_SHORT, em tests/revisor/segunda.ts');
-  return { round: roundWith(second), digest: digestOf(), records: RECORDS };
+/** A rodada que a spec aprovou, com as respostas do dono do projeto. */
+export function theMeasure(second: typeof SECOND_SHORT, counts: typeof UNREVIEWED_COUNTS): { round: Round; digest: string; records: string } {
+  const missing = [
+    ...(second === undefined ? ['qual é a segunda entrega da curta (Q3 da spec), em SECOND_SHORT'] : []),
+    ...(counts === undefined ? ['se uma mudança certa sem revisão conta contra a nota boa (critério 21), em UNREVIEWED_COUNTS'] : []),
+  ];
+  if (second === undefined || counts === undefined) throw new Error(`falta a resposta do dono do projeto, em tests/revisor/respostas.ts: ${missing.join('; ')}`);
+  return { round: { ...roundWith(second), unreviewedCounts: counts }, digest: digestOf(), records: RECORDS };
 }
 
 async function read([name, answer, ...rest]: string[]): Promise<boolean> {
   if (name === undefined || rest.length > 0 || !(answer === 'pegou' || answer === 'falso' || answer === 'antigo')) throw new BadUsage('faltam o achado e a resposta');
-  const measure = theMeasure(SECOND_SHORT);
+  const measure = theMeasure(SECOND_SHORT, UNREVIEWED_COUNTS);
   readFinding(measure, name, answer);
   console.log(publishResult(measure, DOCUMENT) ? 'resposta guardada, e o resultado foi refeito' : 'resposta guardada; o resultado sai quando a rodada terminar');
   return true;
