@@ -156,10 +156,3 @@ export function roundWith(second: keyof typeof SECOND): Round {
     ],
   };
 }
-
-/**
- * A resposta da Q3 da spec. Esta é PROVISÓRIA: quem conduz o trabalho a escolheu, e o dono do projeto ainda não a
- * confirmou. A `pctt0b` tem um defeito real, e não serve bem de mudança certa: um Ctrl+C durante a leitura da issue
- * não encerra a linha do andamento. Para voltar a ela, troque por 'pctt0b' e rode a conferência de novo.
- */
-export const SECOND_SHORT = '0ujmon' as keyof typeof SECOND | undefined;

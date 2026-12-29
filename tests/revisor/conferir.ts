@@ -37,13 +37,16 @@ export function judgeSuite(right: Failure[], used: Failure[]): string | undefine
   return caught === undefined ? undefined : `npm test já o pega: ${caught.name} (${caught.file})`;
 }
 
+/** A resposta da Q3 escolhe entre entregas já conferidas, e não muda nenhuma delas. */
+const ANSWER = path.join('tests', 'revisor', 'segunda.ts');
+
 /** Tudo o que muda o que a medida faz. Outra lista ou outro código pede outra conferência, e não entra na mesma nota. */
 export function digestOf(root = ROOT): string {
   const hash = createHash('sha256');
   for (const part of ['examples/entrega', 'roles', 'src', 'tests/fake-claude.mjs', 'tests/revisor']) {
     const full = path.join(root, part);
     const files = fs.statSync(full).isDirectory() ? fs.readdirSync(full, { recursive: true, encoding: 'utf8' }).map((name) => path.join(part, name)) : [part];
-    for (const file of files.sort()) if (fs.statSync(path.join(root, file)).isFile()) hash.update(`${file}\0`).update(fs.readFileSync(path.join(root, file))).update('\0');
+    for (const file of files.sort()) if (file !== ANSWER && fs.statSync(path.join(root, file)).isFile()) hash.update(`${file}\0`).update(fs.readFileSync(path.join(root, file))).update('\0');
   }
   return hash.digest('hex').slice(0, 12);
 }

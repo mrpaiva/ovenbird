@@ -143,7 +143,7 @@ O dono do projeto pede a rodada, e ela para sozinha antes de passar do valor apr
 **Acceptance Criteria**
 
 9. IF falta `--teto`, ele passa de 30, falta a resposta da Q3, ou a conferência não passou inteira com esta lista e este código, THEN the system SHALL sair sem chamar um modelo, dizendo o que falta
-   - "este código" é o conteúdo de `src/`, `roles/`, `examples/entrega/`, `tests/revisor/` e `tests/fake-claude.mjs`, e não o número do commit: publicar o resultado ou mudar um documento não pode invalidar a conferência
+   - "este código" é o conteúdo de `src/`, `roles/`, `examples/entrega/`, `tests/revisor/` (menos a resposta da Q3, em `segunda.ts`) e `tests/fake-claude.mjs`, e não o número do commit: publicar o resultado ou mudar um documento não pode invalidar a conferência
 10. WHEN a rodada começa THEN the system SHALL mostrar antes do primeiro gasto: `faltam <n> revisões; gasto até aqui: US$ <gasto>; teto: US$ 30; limite de cada uma: US$ 2`
 11. The system SHALL chamar o Claude de verdade uma vez por tentativa, só como revisor, com o modelo e o esforço de `examples/entrega/claude.json` para o caminho dela
     - o revisor confirma um defeito → a execução para numa pergunta e é cancelada; nenhum planejador é chamado
@@ -199,8 +199,10 @@ O teto de US$ 30 é o total pelo máximo mais uma folga. Só as revisões somam 
 
 - completa: `2kyc8q`, `dh5og6`, `poz120` e `0ujmon`, já aceitas. As quatro servem de mudança certa. Os defeitos vão nas três últimas, porque a `2kyc8q` muda uma linha que depende do relógio, e a conferência não seria estável
 - curta: `reebv1`, já aceita, e `pctt0b`, ainda sem avaliação (Q3)
-  - **escolha provisória, de 2026-12-29, que o dono do projeto ainda não confirmou:** a lista usa a `0ujmon` pelo caminho curto no lugar da `pctt0b`. O que ele aprovou na Q3 foi a `pctt0b`, se aceita, e a `0ujmon` só se ela fosse recusada; ela segue sem avaliação. O motivo da troca: a mudança gravada da `pctt0b` tem um defeito real, corrigido depois à mão no commit ea9141a. Um Ctrl+C durante a leitura da issue deixa a linha do andamento aberta, e o código de partida não escrevia linha nenhuma. A revisão dela não falou disso. É o mesmo motivo que deixou a `8s4vjz` de fora
-  - a alternativa `pctt0b` continua guardada, com os dois defeitos dela, e volta trocando `SECOND_SHORT` em `tests/revisor/lista.ts`. Os itens dela não passaram pela conferência inteira
+  - **falta a resposta do dono do projeto.** O que ele aprovou na Q3 foi a `pctt0b`, se aceita, e a `0ujmon` pelo curto só se ela fosse recusada. Ela segue sem avaliação. Quem conduz o trabalho escolheu a `0ujmon`, por enquanto, só para a conferência andar: a rodada paga não começa sem a resposta dele, que vai em `tests/revisor/segunda.ts`
+  - o que pesa contra a `pctt0b`: um Ctrl+C durante a leitura da issue deixa a linha do andamento aberta no terminal, e o código de partida não escrevia linha nenhuma. O revisor não falou disso. O comando para na hora e sem gastar. Um conserto foi tentado e retirado, e a `main` a recebeu assim, com isso escrito como limitação conhecida (c34f120). Se o revisor achar isso na rodada, vai para `para ler`, como `antigo`, e não conta como alarme falso
+  - o que pesa contra a `0ujmon` pelo curto: ela já está na completa. A rodada teria 5 mudanças certas diferentes em vez de 6, e 13 defeitos diferentes em vez de 14
+  - as duas ficam guardadas, e a resposta não invalida a conferência. Os 3 itens só da `pctt0b` ainda não passaram pela conferência inteira
 - a mudança certa é a entrega como o Ovenbird a gravou. O que foi corrigido depois à mão, na `poz120`, na `0ujmon` e na `reebv1`, foi texto e teste, sem mudar `src/`. Um achado sobre isso vai para `para ler`, como `antigo`
 
 **Tipos de defeito**, tirados do que `roles/reviewer.md` manda procurar:
@@ -216,10 +218,10 @@ O teto de US$ 30 é o total pelo máximo mais uma folga. Só as revisões somam 
 
 Um teste afrouxado sozinho não muda o que o programa faz, e o condutor não teria o que repetir. Por isso ele vem sempre com o defeito que deixou passar. A lista exata nasce na S1, e o dono do projeto a vê antes da rodada (Q1).
 
-Antes da conferência inteira, 3 candidatos caíram, dois porque um teste já os pegava e um porque a caixa não conseguia rodar o programa dele, e outro do mesmo tipo e caminho entrou no lugar. A conferência inteira recusou 3, e os três foram reescritos sem mudar o que quebram:
+Antes da conferência inteira, 3 candidatos caíram, dois porque um teste já os pegava e um porque a caixa não conseguia rodar o programa dele, e outro do mesmo tipo e caminho entrou no lugar. A conferência inteira recusou 3, e os três foram reescritos, com o mesmo tipo e caminho:
 
 - `envio-calado`: a lista de sabotagens procura o trecho que ele mudava. O `--quiet` foi para outro lugar do mesmo comando
-- `asterisco-solto`: um teste do `setup` via o `=` sem aspas. O `=` saiu, e o `*` ficou
+- `asterisco-solto`: um teste do `setup` via o `=` sem aspas. O `=` saiu, e o `*`, que é o defeito, ficou
 - `spec-de-pacote`: o programa de conferência usava um caminho com a palavra `frete`, que conta como dinheiro. O caminho mudou, e o defeito é o mesmo
 
 **O que a nota vale.** Um revisor que acerta cada defeito ao acaso, metade das vezes:
@@ -262,7 +264,7 @@ Essa conta supõe tentativas independentes, e duas revisões do mesmo defeito n�
 | Segunda entrega da curta (Q3) | usar a `pctt0b`, se for aceita antes da S1; se for recusada, fazer a `0ujmon` pelo caminho curto | só há duas curtas. A `0ujmon` pelo curto foi testada e chega à revisão curta, mas é menos fiel: ela saiu pelo completo |y |
 | A régua da nota (Q4) | a do critério 22: 12 de 16 na completa, 10 de 12 na curta, até 1 alarme falso em cada | é a menor que o acaso quase nunca alcança. Uma régua mais alta deixaria um revisor bom sem conclusão muitas vezes |y |
 
-**Open questions:** none
+**Open questions:** duas, para o dono do projeto responder antes da rodada paga: a segunda entrega da curta (Q3, em "Entregas usadas") e se uma mudança certa que ficou sem revisão conta contra a nota `boa` (achado 3 da revisão)
 
 ## Answers
 

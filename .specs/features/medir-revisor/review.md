@@ -1,5 +1,6 @@
 verified_sha: 44408e55295ead1e4158143cec22493a5708f1e9
 fix_pass_sha: 918e73b82ec2f4c0dcc9feb99033dd810949ba1a
+second_read_sha: 934d94d
 
 # Revisão da fatia Medir o revisor
 
@@ -61,3 +62,21 @@ Nenhuma destas foi provada, salvo onde está dito.
 - `npm run typecheck`, e os arquivos `m1-check` (13 testes), `m2-round` (15), `m3-grade` (13) e `deadlines` (4): todos passam.
 - As sondas dos quatro achados, fora do repositório.
 - Não rodaram: a suíte inteira, `npm run sabotage`, `npm run revisor` sobre a lista de verdade e qualquer chamada de modelo.
+
+## Segunda leitura: os defeitos e o que mudou depois da revisão
+
+Feita em 2026-12-29, no commit 934d94d, por outro agente que não escreveu o código. Por leitura e com sondas de função pura; nenhum teste rodou, porque outra execução usava a máquina.
+
+**Veredito:** não liberar a rodada paga antes de corrigir os dois achados abaixo. Os 14 defeitos usados servem. Os achados 1, 2 e 4 da revisão estão resolvidos, e o 3 em parte, como está escrito. O merge da `main` não estragou a medida: ela ainda mede só o revisor, com o modelo e o esforço de `examples/entrega/claude.json`.
+
+1. **Média: a trava da Q3 deixou de existir em fe6cf66.** A escolha provisória entrou no lugar da resposta, e `rodar` só recusava quando não havia nenhuma. Com a conferência inteira, a rodada paga começaria sem a resposta que o critério 9 pede. Nenhum teste cobria isso. Corrigido: a escolha provisória saiu do código, a resposta tem um arquivo só dela, fora do resumo da medida, e há um teste.
+2. **Média: o motivo escrito contra a `pctt0b` estava errado.** A spec dizia que o defeito foi corrigido à mão em ea9141a. Esse conserto foi tentado e retirado, e a linha aberta é uma limitação conhecida, escrita na `main`. Corrigido na spec e no documento.
+
+Os defeitos reescritos, `envio-calado`, `asterisco-solto` e `spec-de-pacote`, servem: tipo, caminho e descrição batem com a edição, e não há pista no código. Dos outros 11, todos servem, com duas ressalvas: em `pr-de-outro` o teste é novo na entrega, e o revisor vê um teste fraco, e não um que foi afrouxado; `aviso-de-ilegivel-curto` é o mesmo defeito de `aviso-de-ilegivel`, visto pela revisão curta.
+
+Notas, sem conserto:
+
+- Depois de uma rodada completa, chamar `rodar` com outro código pode trocar o resultado publicado por um com poucas revisões. Segue o critério 12: convém não chamar `rodar` de novo depois de um merge.
+- `npm run revisor` sem argumentos confere também os itens da alternativa que não for escolhida.
+
+Não rodaram nesta leitura: `npm test`, `npm run sabotage` e `npm run revisor`. Os testes do conserto também não rodaram ainda. Sete defeitos passam pelo comando inteiro e foram vistos só por leitura. Só a conferência no código atual prova que os 20 itens ainda servem.

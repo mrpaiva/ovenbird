@@ -8,6 +8,7 @@ import { ABOVE, FINDS, past, processesOf, ROUND, RoundWorld } from './measures.t
 import { roundWith } from './revisor/lista.ts';
 import { fits, pendingOf, pilotProblem, slotsOf, spentOf } from './revisor/registro.ts';
 import { append, readLines } from './revisor/rodada.ts';
+import { theMeasure } from './revisor/run.ts';
 import { Attempt } from './revisor/tentativa.ts';
 import { CLI, until } from './world.ts';
 
@@ -28,6 +29,11 @@ test('M9: sem a conferência inteira desta lista e deste código, nada roda', as
   assert.deepEqual(await world.round(), { ended: false, said: ['falta conferir com esta lista e este código: acima-curta; rode npm run revisor'] });
   assert.match((await world.round(30, 'outra')).said[0]!, /acima, certa, acima-curta, certa-curta/);
   assert.deepEqual(world.tries, []);
+});
+
+test('M9: sem a resposta do dono do projeto à Q3, a rodada não começa; com ela, usa a entrega escolhida', () => {
+  assert.throws(() => theMeasure(undefined), /^Error: falta a resposta da Q3 da spec/);
+  for (const second of ['pctt0b', '0ujmon'] as const) assert.equal(theMeasure(second).round.correct.at(-1)!.id, `certa-${second}-curta`);
 });
 
 test('M10, M11, M14, M15: diz o que falta antes de gastar, começa pelo piloto e só chama o revisor de verdade', async (t) => {
