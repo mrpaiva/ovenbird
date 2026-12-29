@@ -93,3 +93,11 @@ Feita em 2026-12-29, no commit f263eea, por outro agente que não escreveu o có
 Das notas, duas viraram conserto: o resultado agora diz qual resposta do critério 21 valeu, e a descrição do `codigo-numa-linha` ficou mais exata.
 
 Não rodaram nesta leitura: `npm test`, a conferência e o programa do `preparo-nao-gravado`. Fora dela, os dois programas rodaram uma vez na caixa, com a resposta esperada na mudança certa e no código de partida, e outra na mudança com o defeito. Falta a conferência inteira.
+
+## Depois das leituras
+
+Escrito por quem construiu, em 2026-12-29. Não é uma revisão.
+
+- A conferência inteira passou em 4d7cda1: os 23 itens servem.
+- A rodada paga foi feita em 697cfc3 e está publicada. Quem construiu leu todos os achados: cada um fala do defeito plantado na entrega dele.
+- O conserto da terceira leitura, em 4d7cda1, o resultado e a junção da `main` para o PR não passaram por outra leitura independente.

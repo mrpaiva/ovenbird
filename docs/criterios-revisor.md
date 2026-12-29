@@ -5,13 +5,19 @@ A medida planta defeitos conhecidos em entregas que o Ovenbird já fez, deixa o 
 ```bash
 npm run revisor                       # confere cada defeito, sem gasto; demora horas na primeira vez
 npm run revisor -- documento-no-meio  # confere um só
-npm run revisor -- rodar --teto 30    # as revisões pagas; repetido, continua de onde parou
+npm run revisor -- rodar --teto 30    # as revisões pagas; repetido na mesma versão, continua de onde parou
 npm run revisor -- ler 5.1 falso      # responde a um item de `Para ler`: pegou, falso ou antigo
 ```
 
 A conferência precisa do histórico inteiro do git e de uma máquina quieta. Os defeitos estão em `tests/revisor/lista.ts`, e quem vai corrigir a instrução do revisor não deve usá-los como exemplo: a medida seguinte ficaria sem valor.
 
 As duas respostas do dono do projeto estão em `tests/revisor/respostas.ts`, dadas antes da primeira revisão paga: a segunda entrega da curta é a `pctt0b`, e uma mudança certa que ficou sem revisão conta como possível alarme falso, só para a nota `boa`. O motivo de cada uma está na spec, em `Entregas usadas` e no critério 21.
+
+## O que o resultado vale
+
+**O resultado vale para o commit medido, 697cfc3.** A `main` entrou na branch depois da rodada, e a medida não foi refeita. O que entrou mudou quem escreve o ticket. A instrução, a chamada e o texto do revisor ficaram iguais, comparados sem chamar modelo. Uma mudança futura em qualquer um deles pede outra medida.
+
+A rodada aprovada já foi usada. Outra gasta de novo e precisa de outro sim do dono do projeto. O gasto desta continua contando no teto de US$ 30, e o resultado novo entraria no lugar deste.
 
 ## Resultado
 
@@ -64,6 +70,9 @@ Nada.
 
 ## O que a medida não mostra
 
+- Onde fica o limite do revisor, nem qual dos dois caminhos revisa melhor: os dois pegaram tudo.
+- Que nada escapa. Um defeito real já passou por uma revisão completa: a espera da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), que ficou fora da medida.
+- Como ele vai quando a documentação também está errada. Nas entregas medidas ela continuou certa, e vários achados a citam.
 - Se os defeitos reais são tão fáceis ou tão difíceis quanto os plantados.
 - Como o revisor vai em outros projetos: todas as entregas são do Ovenbird, em TypeScript.
 - Outro modelo, outro esforço, ou o mesmo modelo depois de uma atualização.
@@ -97,6 +106,6 @@ No nome dos testes, `M4` é o critério 4: `node --test --test-name-pattern='M4\
 
 ## O que não deu para testar
 
-- **O Claude de verdade (11, 14).** O login do plano, o gasto e o nome do modelo só aparecem com ele. O piloto existe para isso: são as duas primeiras revisões, e a rodada para se algo não fechar.
+- **O Claude de verdade (11, 14).** O login do plano, o gasto e o nome do modelo só aparecem com ele. Os testes não o chamam. Foi visto na rodada paga: as 34 revisões terminaram com veredito, gasto e o modelo pedido, e o piloto fechou.
 - **O limite do plano de verdade (16).** O formato é o da fatia Agente, conferido com o Claude de mentira.
 - **Um gasto acima da folga (12).** Uma resposta em andamento que passe do limite dela em mais de US$ 0,50 pode levar o total um pouco além do teto.

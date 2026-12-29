@@ -1,7 +1,7 @@
 # Medir se o revisor pega defeitos
 
 **Approved**: 2026-12-29 - user: "Aprovar como recomendado"
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-29 - user: "Eu confirmo" e "Aprovo a rodada paga da issue 53, com a pctt0b, a régua mais dura e teto de US$ 30." - o que cada parte decide está em Answers
 **Review:** sent at 0f74492
 **Fix pass:** done - um achado confirmado numa mudança certa vai sempre para `para ler`; uma lista nova sem revisão não apaga o resultado publicado; as mudanças certas que faltaram aparecem na tabela, sem mudar a régua; `ler` refaz o resultado já publicado com qualquer teto
 **Break the plan:** round 1 - critical: 3, high: 3, todos aceitos - críticos: com créditos pagos ligados, a rodada podia seguir cobrando depois do limite do plano (critério 16); um achado certo com o esperado impreciso contava como falha e como alarme falso (19); a conferência aceitava defeito que o condutor nunca deixaria segurar (4). Altos: o teto recomeçava do zero numa rodada nova (12, door 2); nada dizia em que repositório a tentativa roda, e uma revisão limpa cria uma branch nele (17); a última revisão podia passar do teto (12)
@@ -80,7 +80,9 @@ flowchart TD
 - o limite da caixa agora diz que `/out` também não passa de um comando para o outro
 - cada teste do projeto com relatório vem com o comando que o mostra na tela
 
-O papel, o modelo e o esforço do revisor são os mesmos. A rodada mede o revisor com o texto novo, e não com o que as entregas guardadas receberam quando foram feitas: a igualdade letra por letra, acima, é da troca pelo programa falso, com o texto de então. O resultado diz o commit medido. Juntar a `main` mudou `src/` e `roles/`, e por isso a conferência dos 20 itens precisa passar de novo.
+O papel, o modelo e o esforço do revisor são os mesmos. A rodada mede o revisor com o texto novo, e não com o que as entregas guardadas receberam quando foram feitas: a igualdade letra por letra, acima, é da troca pelo programa falso, com o texto de então. O resultado diz o commit medido. Juntar a `main` mudou `src/` e `roles/`, e por isso a conferência inteira passou de novo, com os 23 itens de agora, em 4d7cda1.
+
+**A rodada.** Foi feita uma vez, em 2026-12-29, no commit 697cfc3: 34 revisões, US$ 15,22, em 1h04. O resultado está em [criterios-revisor.md](../../../docs/criterios-revisor.md). Depois dela a `main` entrou de novo, em e9b9f97, para o PR. Ela mudou `src/` e `roles/writer.md`, e por isso a conferência não vale mais para o código de agora. Ela não foi refeita: só uma rodada nova precisaria dela. O que o revisor recebe não mudou.
 
 **Changes underneath**
 
