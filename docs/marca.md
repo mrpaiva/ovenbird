@@ -37,7 +37,6 @@ A prancha da identidade diz "WCAG AAA compliant", mas isso não vale para todos 
 
 - No modo claro, os dois cianos e o magenta não servem para texto comum.
 - No modo escuro, só o magenta sobre Deep Indigo (4,1) fica abaixo do AA.
-- Num botão magenta, o texto em Obsidian Navy (5,5) passa no AA; em Arctic White (3,2), não.
 
 ## Letras
 
@@ -46,4 +45,11 @@ A prancha da identidade diz "WCAG AAA compliant", mas isso não vale para todos 
 | Títulos e marca | Syne / Space Grotesk | título 48 px, subtítulo 20 px |
 | Interface e documentação | Inter / Plus Jakarta Sans | texto 14 px, legenda 11 px |
 
-A identidade dá duas famílias para cada uso e não diz qual vale. A escolha fica para a spec da interface.
+## Na interface
+
+Ao ver os primeiros desenhos das telas, em 2026-12-29, o dono do projeto escolheu o que muda em relação à identidade:
+
+- **Botão de ação:** violeta do ninho, `#6D4AD5`, com texto claro, no lugar do Cyber Magenta. O contraste com Arctic White é 5,3. O magenta fica só no que espera a pessoa.
+- **Letras:** Inter, em 13 e 12 px. Space Grotesk só no nome "ovenbird".
+
+O resto da interface se decide na spec dela.
