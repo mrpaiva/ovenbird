@@ -280,9 +280,9 @@ As quatro foram respondidas juntas, em 2026-12-29, num cartão que perguntava "A
 
 Em 2026-12-29, depois de ver a lista, ele respondeu "Eu confirmo" ao pedido de confirmar a rodada paga com a `pctt0b`, a régua mais dura e o teto de US$ 30:
 
-- a rodada paga: uma, de até 34 revisões, com teto total de US$ 30 (critérios 9 e 12)
-- Q3: a `pctt0b` é a segunda entrega da curta (Entregas usadas)
-- a régua mais dura: uma mudança certa sem revisão conta como possível alarme falso, só para `boa` (critério 21)
+- Rodada paga: "Eu confirmo" - uma, de até 34 revisões, com teto total de US$ 30 (critérios 9 e 12)
+- Q3, de novo: "Eu confirmo" - a `pctt0b` é a segunda entrega da curta (Entregas usadas)
+- Régua mais dura: "Eu confirmo" - uma mudança certa sem revisão conta como possível alarme falso, só para `boa` (critério 21)
 
 ## Differences from the source
 
