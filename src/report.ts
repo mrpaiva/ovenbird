@@ -5,12 +5,12 @@ import { type PlanRule, planRuleLines, type RuleReport, ruleReportLines } from '
 import { workVersion } from './ending.ts';
 import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
 import { suggest } from './intake.ts';
-import type { CaseRecord, Pause } from './journal.ts';
+import type { CaseRecord, Compared, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { shorten } from './proof.ts';
 import { checkRuntime, grantedLimits, roleRuntime, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
-import { itemText, missingCase, newest } from './review.ts';
+import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
 import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
@@ -78,6 +78,8 @@ type Tried = { step: string; verdict: string | null; failure?: string; summary: 
 /** O que a pessoa achou da entrega. `number` é o do registro que vale. */
 type ReviewInfo = {
   state: ReviewState; number: number | null; text: string;
+  /** Como o aceite se comparou com o que foi provado. Ausente num aceite de antes da comparação. */
+  compared?: Compared;
   /** O que foi registrado contra ela, do mais novo para o mais antigo. */
   items: { item: number; kind: Item['kind']; text: string; case: CaseRecord | null }[];
 };
@@ -192,6 +194,7 @@ function toReview({ review }: RunState): ReviewInfo {
   const valid = items.find(({ kind }) => kind === 'refusal') ?? review.accepted;
   return {
     state: reviewState(review), number: valid?.seq ?? null, text: valid?.text ?? '',
+    ...(review.accepted?.compared === undefined ? {} : { compared: review.accepted.compared }),
     items: items.map((item) => ({ item: item.seq, kind: item.kind, text: item.text, case: item.case ?? null })),
   };
 }
@@ -425,11 +428,21 @@ export function printRun(view: RunView, json: boolean): void {
   }
 }
 
-function printReview(id: string, { state, number, text, items }: ReviewInfo): void {
+/** O que a comparação com o que foi provado diz, numa linha. */
+export function comparedText(compared: Compared): string {
+  if ('problem' in compared) return `comparação: não deu para comparar: ${oneLine(compared.problem)}`;
+  if (compared.files.length === 0) return 'comparação: igual ao que foi provado';
+  const names = upTo(compared.files.map((file) => oneLine(file)), 10);
+  return isAdjusted(compared) ? `comparação: difere do que foi provado: ${names}` : `comparação: só a documentação difere do que foi provado: ${names}`;
+}
+
+function printReview(id: string, { state, number, text, items, compared }: ReviewInfo): void {
+  const adjusted = isAdjusted(compared) ? ' com ajuste' : '';
   const now = {
-    unreviewed: 'não avaliada', accepted: `aceita (#${number})`, defective: `aceita (#${number}), com defeito depois`, refused: `recusada (#${number}): ${oneLine(text)}`,
+    unreviewed: 'não avaliada', accepted: `aceita${adjusted} (#${number})`, defective: `aceita${adjusted} (#${number}), com defeito depois`, refused: `recusada (#${number}): ${oneLine(text)}`,
   };
   console.log(`avaliação: ${now[state]}`);
+  if (compared !== undefined) console.log(comparedText(compared));
   if (state === 'unreviewed') console.log(`para avaliar: ovenbird review ${id} aceitaria, ou recusaria <motivo>`);
   if (items.length > 0) console.log('itens:');
   for (const { item, kind, text, case: ending } of items) console.log(`  ${itemText({ seq: item, kind, text })}; ${endingText(ending)}`);
@@ -461,10 +474,11 @@ export function printStats(all: Stats[], chosen: Stats[], overall: Overall | nul
     console.log(`entregas: ${deliveriesText(stats)}`);
     const { unreviewed } = stats.deliveries;
     const { cases, checks, deliveries } = stats.unproven;
-    const total = stats.deliveries.accepted + stats.deliveries.defective + stats.deliveries.refused + unreviewed.length;
+    const total = stats.deliveries.accepted + stats.deliveries.adjusted + stats.deliveries.defective + stats.deliveries.refused + unreviewed.length;
     if (cases + checks > 0) console.log(`aceitos sem prova: ${cases + checks} em ${deliveries} das ${total} entregas`);
     if (stats.defects > 0) console.log(`defeitos depois do aceite: ${stats.defects}`);
     printStops(stats.stops);
+    if (stats.deliveries.uncompared.length > 0) console.log(`aceitas sem comparação: ${upTo(stats.deliveries.uncompared, 10)}`);
     if (unreviewed.length > 0) console.log(`sem avaliação: ${upTo(unreviewed, 10)}`);
     if (stats.open_items.length > 0) console.log('sem caso:');
     for (const { run, item, kind, text } of stats.open_items) console.log(`  ${run} ${itemText({ seq: item, kind, text })}`);
@@ -514,12 +528,14 @@ export function printOverall({ streak, held_by: held }: Overall): void {
 
 function heldText(held: Stats['held_by']): string {
   if (held === null) return '';
+  if (held.adjusted === true) return `, desde ${held.run}, aceita com ajuste`;
   return held.item === undefined ? `, até avaliar ${held.run}` : `, até registrar o caso de ${held.run} #${held.item}`;
 }
 
-function deliveriesText({ deliveries: { accepted, defective, refused, unreviewed } }: Stats): string {
+function deliveriesText({ deliveries: { accepted, adjusted, defective, refused, unreviewed } }: Stats): string {
   const parts = [
     [accepted, 'aceita', 'aceitas'],
+    [adjusted, 'aceita com ajuste', 'aceitas com ajuste'],
     [defective, 'com defeito', 'com defeito'],
     [refused, 'recusada', 'recusadas'],
     [unreviewed.length, 'não avaliada', 'não avaliadas'],

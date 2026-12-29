@@ -1,7 +1,7 @@
 import type { Kept, ReviewResult } from './findings.ts';
 import { APPROVED_SHORT, AS_IS, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import type { Prefixes } from './habits.ts';
-import { AFTER_END, type CaseRecord, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
+import { AFTER_END, type CaseRecord, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { Pending } from './pull-text.ts';
 import type { PlanRule } from './rules.ts';
@@ -104,7 +104,8 @@ export type Item = { seq: number; kind: 'refusal' | 'defect'; text: string; at: 
 
 /** O que a pessoa registrou da entrega, sem o que ela retirou. O número de cada registro é o `seq` do evento. */
 export type Review = {
-  accepted?: { seq: number; text: string };
+  /** `compared` é ausente num aceite de antes da comparação. */
+  accepted?: { seq: number; text: string; compared?: Compared };
   items: Item[];
 };
 export type ReviewState = 'unreviewed' | 'accepted' | 'defective' | 'refused';
@@ -431,7 +432,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       return;
     case 'reviewed': {
       const { seq, text, at } = event;
-      if (event.result === 'accepted') state.review.accepted = { seq, text };
+      if (event.result === 'accepted') state.review.accepted = { seq, text, ...(event.compared === undefined ? {} : { compared: event.compared }) };
       else {
         const kind = event.result === 'refused' ? 'refusal' : 'defect';
         state.review.items.push({ seq, kind, text, at, ...(event.commit === undefined ? {} : { commit: event.commit }) });

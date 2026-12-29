@@ -157,7 +157,7 @@ function findPull(gh: (args: string[]) => ReturnType<typeof personal>, slug: str
 }
 
 /** A branch de mesmo nome da de partida: `upstream/main` vira `main`. */
-function targetOf(repository: string, { from }: Delivery): string | undefined {
+export function targetOf(repository: string, { from }: Delivery): string | undefined {
   if (from === undefined) return undefined;
   if (from.startsWith('refs/heads/')) return shortName(from);
   const name = shortName(from);

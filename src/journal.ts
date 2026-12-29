@@ -35,7 +35,7 @@ export type EventBody =
   | { type: 'resumed'; step: string; reason: string; died_at?: string }
   | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage; died_at?: string }
   /** O que a pessoa achou da entrega. Vem depois de `ended`, e não muda nada da execução. */
-  | { type: 'reviewed'; result: 'accepted'; text: string }
+  | { type: 'reviewed'; result: 'accepted'; text: string; compared?: Compared }
   /** Uma recusa, ou um defeito achado depois do aceite: abre um item. `commit` é o do repositório nessa hora. */
   | { type: 'reviewed'; result: 'refused' | 'defect'; text: string; commit?: string }
   | ({ type: 'case_recorded'; item: number } & CaseRecord)
@@ -44,6 +44,9 @@ export type EventBody =
   /** O registro com este número foi um engano. */
   | { type: 'review_withdrawn'; review: number; text: string };
 export type RunEvent = Base & EventBody;
+
+/** O que se viu ao comparar a entrega com o que foi provado, e não a conclusão. */
+export type Compared = { files: string[] } | { problem: string };
 
 const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */

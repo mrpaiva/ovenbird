@@ -369,6 +369,17 @@ sem caso:
 
 **A sequência geral** é a mesma conta com as entregas de todos os projetos juntas, na ordem em que terminaram; uma recusa ou um defeito em qualquer um a zera, até o caso ser registrado. Ela aparece no começo do `ovenbird stats` sem nome de projeto e no fim do `review`, quando há dois ou mais projetos, como `sequência geral: 4 de 10`. Ficam fora o projeto de nome `demo` e os de nome que começa por `exemplo`; cada projeto mantém a sua.
 
+**O aceite e o que mudou depois da prova.** Ao aceitar, o Ovenbird compara a entrega com o que foi provado: junta a branch da entrega com a base de hoje e vê os arquivos que diferem, sem tocar no seu repositório e sem rede. Se algum deles não é documentação (README, CHANGELOG, e os textos `.md`, `.rst` e `.adoc` de `docs/` ou `.specs/`; um teste conta como código), o aceite fica como `com ajuste`, e a sequência para nele sem pedir caso: a próxima entrega aceita sem mexer conta 1.
+
+```
+$ ovenbird review poz120 aceitaria
+avaliação gravada: aceitaria, com ajuste (#31)
+comparação: difere do que foi provado: README.md, roles/writer.md, tests/c5-ticket.test.ts, tests/r5-rules.test.ts
+sequência: 0 de 10, desde poz120, aceita com ajuste
+```
+
+Se não dá para comparar, o aceite conta do mesmo jeito, e o `stats` lista a entrega em `aceitas sem comparação:`. Um aceite de antes dessa comparação conta como antes, até alguém repetir `aceitaria` nele.
+
 **Um projeto** é o nome mais a pasta do repositório. Mudar o repositório de lugar, ou chegar a ele por um link, começa outra conta.
 
 ## Onde fica cada coisa
@@ -391,6 +402,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
+| `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
@@ -451,6 +463,10 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - O tempo por etapa mede o relógio: a máquina suspensa no meio de um passo conta como trabalho dele.
 - Dois projetos em pastas de mesmo nome não cabem no `setup`: o segundo é recusado. Renomeie a pasta da configuração do primeiro.
 - Os eventos são a única fonte das medidas. Apagar a pasta de uma execução recusada apaga a recusa junto, e a sequência pode subir.
+- A comparação do aceite pede o `git` 2.41 ou mais novo, e há casos que ela não alcança.
+  - **O ajuste pode não aparecer:** a branch de partida sem `git fetch` desde que a entrega entrou; um "rebase and merge" do GitHub, uma `main` rebaseada, ou um avanço direto feito fora daqui com a branch rebaseada, quando nenhuma cópia dela aqui tem o ajuste igual ao que entrou (só o commit com a linha `Ovenbird-Run` é comparado); um squash com a mensagem trocada à mão, sem essa linha, quando a branch depois recebe a `main`; um segundo merge ou avanço direto da mesma branch, já apagada, quando a mensagem dele ou o reflog não trazem o nome inteiro dela; e um ajuste que está só na cópia do remoto e não entrou junto com a entrega.
+  - **O trabalho dos outros pode aparecer como ajuste:** uma branch de partida sem `git fetch` recente, ou que não existe mais, quando a branch da entrega recebeu o que veio dela; um avanço direto da branch de partida que não ficou no reflog daqui, também quando a branch da entrega recebe a de partida depois; a branch de outra pessoa, feita sobre a da entrega, quando é ela que leva a entrega; uma branch da entrega que ainda tem um commit da de partida, ou de um colega, que depois foi refeito com um rebase; e uma posta na de partida, depois de a entrega entrar, por um `git reset` que não cita o nome dela, ou apagada e criada de novo. Um ajuste que ficou de fora aparece se outro PR o trouxer logo depois da entrega, e num arquivo binário basta que o commit seguinte mude o mesmo arquivo.
+  - **Não dá para comparar:** um squash sem a linha e sem a branch; e um avanço direto feito fora daqui até o commit provado, com mais commits depois dele e a branch já apagada.
 - `caso` confere que o arquivo mudou, e não que ele prova o defeito.
 - A língua sai de palavras comuns, e só há duas: português e inglês. Num repositório em outra língua, o texto fixo do PR sai na do ticket ou, sem ela, em português.
 - O encaixe no modelo de PR é por título igual a um da lista do Ovenbird. O que não tem lugar vai no fim, fora do modelo. Num modelo que o Ovenbird não consegue ler até o fim, o texto vai inteiro antes dele. Se o próprio modelo já esconde o fim dele na página, com um HTML mal fechado, ele pode esconder também o nosso texto: vale abrir o `pr.md` antes do `publish`.

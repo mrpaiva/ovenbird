@@ -1,3 +1,4 @@
+import { isAdjusted } from './review.ts';
 import { type Item, type ReviewState, reviewState, type RunState, type Stop } from './state.ts';
 
 /** Quantas entregas aceitas seguidas abrem a conversa sobre merge automático. */
@@ -20,9 +21,10 @@ export type Stats = {
   repository: string;
   streak: number;
   target: number;
-  /** O item sem caso que segura a sequência em 0, ou a entrega sem avaliação que a interrompe. */
-  held_by: { run: string; item?: number } | null;
-  deliveries: { accepted: number; defective: number; refused: number; unreviewed: string[] };
+  /** O item sem caso que segura a sequência em 0, a entrega sem avaliação ou a aceita com ajuste que a interrompe. */
+  held_by: { run: string; item?: number; adjusted?: true } | null;
+  /** `adjusted` são as aceitas com ajuste, que ficam fora de `accepted`; `uncompared`, as aceitas que não foram comparadas. */
+  deliveries: { accepted: number; adjusted: number; defective: number; refused: number; unreviewed: string[]; uncompared: string[] };
   /** O que a pessoa aceitou sem prova nas entregas: casos do ticket, testes do projeto e em quantas entregas. */
   unproven: { cases: number; checks: number; deliveries: number };
   defects: number;
@@ -32,7 +34,7 @@ export type Stats = {
 };
 
 type Window = { runs: number; stopped: number };
-type Delivery = { id: string; endedAt: string; review: ReviewState };
+type Delivery = { id: string; endedAt: string; review: ReviewState; adjusted: boolean; uncompared: boolean };
 
 /** A sequência geral: as entregas de todos os projetos reais, pela mesma regra de um projeto. */
 export type Overall = Pick<Stats, 'streak' | 'held_by'> & { projects: number };
@@ -53,11 +55,17 @@ function measure(facts: Facts[]): Stats {
   const ids = (review: ReviewState): string[] => deliveries.filter((delivery) => delivery.review === review).map(({ id }) => id);
   const items = itemsOf(facts);
   const open = openOf(items);
+  const adjusted = deliveries.filter((delivery) => delivery.adjusted).length;
   return {
     project, repository,
     ...sequence(facts),
     target: TARGET,
-    deliveries: { accepted: ids('accepted').length, defective: ids('defective').length, refused: ids('refused').length, unreviewed: ids('unreviewed') },
+    deliveries: {
+      accepted: deliveries.filter((delivery) => delivery.review === 'accepted' && !delivery.adjusted).length,
+      adjusted,
+      defective: ids('defective').length, refused: ids('refused').length, unreviewed: ids('unreviewed'),
+      uncompared: deliveries.filter((delivery) => delivery.uncompared).map(({ id }) => id),
+    },
     unproven: countUnproven(facts),
     defects: items.filter(({ kind }) => kind === 'defect').length,
     open_items: open.map(({ run, seq, kind, text }) => ({ run, item: seq, kind, text })),
@@ -69,7 +77,16 @@ function measure(facts: Facts[]): Stats {
 function deliveriesOf(facts: Facts[]): Delivery[] {
   return facts
     .filter(({ state }) => state.status === 'delivered')
-    .map(({ id, state }): Delivery => ({ id, endedAt: state.endedAt!, review: reviewState(state.review) }))
+    .map(({ id, state }): Delivery => {
+      const review = reviewState(state.review);
+      const compared = state.review.accepted?.compared;
+      // Um defeito depois do aceite conta como defeito, com ou sem ajuste.
+      return {
+        id, endedAt: state.endedAt!, review,
+        adjusted: review === 'accepted' && isAdjusted(compared),
+        uncompared: review === 'accepted' && (compared === undefined || 'problem' in compared),
+      };
+    })
     .sort(byNewest);
 }
 
@@ -122,11 +139,12 @@ function countStreak(deliveries: Delivery[]): Pick<Stats, 'streak' | 'held_by'> 
   const newest = deliveries.findIndex(({ review }) => review !== 'unreviewed');
   if (newest === -1) return { streak: 0, held_by: null };
   const reviewed = deliveries.slice(newest);
-  const stop = reviewed.findIndex(({ review }) => review !== 'accepted');
+  const stop = reviewed.findIndex(({ review, adjusted }) => review !== 'accepted' || adjusted);
   if (stop === -1) return { streak: reviewed.length, held_by: null };
-  const { id, review } = reviewed[stop]!;
+  const { id, review, adjusted } = reviewed[stop]!;
   // Uma recusa só chega aqui se o relógio voltou: ela interrompe, e não há o que avaliar nela.
-  return { streak: stop, held_by: review === 'unreviewed' ? { run: id } : null };
+  if (review === 'unreviewed') return { streak: stop, held_by: { run: id } };
+  return { streak: stop, held_by: adjusted ? { run: id, adjusted: true } : null };
 }
 
 /** Entra a execução que já trabalhou e terminou, ou que já parou: a que ainda anda sem parar não diz nada. */
