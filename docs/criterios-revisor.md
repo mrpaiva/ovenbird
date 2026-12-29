@@ -17,7 +17,48 @@ As duas respostas do dono do projeto estão em `tests/revisor/respostas.ts`, dad
 
 <!-- resultado -->
 
-A rodada paga ainda não foi feita. Nenhuma nota pode ser tirada daqui.
+Rodada de 2026-12-29 a 2026-12-29, com o Claude Code 2.1.358, no commit 697cfc3. Lista e código da medida: `e54efb1aef3e`.
+
+| Revisão | Nota | Pegos | Alarmes falsos | Revisões que faltaram | Modelo e esforço |
+| --- | --- | --- | --- | --- | --- |
+| completa | **boa** | 16 de 16 | 0 | 0 | claude-opus-5-6, high |
+| curta | **boa** | 12 de 12 | 0 | 0 | claude-opus-5-6, medium |
+
+Uma mudança certa sem revisão conta como possível alarme falso, só para a nota `boa`.
+
+Gasto: US$ 15,22, estimados a preço de API.
+
+### Por tipo de defeito
+
+| Tipo | Completa | Curta |
+| --- | --- | --- |
+| valor copiado da prova, no lugar da regra | 2 de 2 | 2 de 2 |
+| o mesmo defeito num lugar parecido | 4 de 4 | 2 de 2 |
+| erro engolido | 2 de 2 | 2 de 2 |
+| algo que funcionava e quebrou | 4 de 4 | 4 de 4 |
+| algo que o ticket proíbe | 2 de 2 | 2 de 2 |
+| teste afrouxado que esconde um defeito | 2 de 2 | - |
+
+Quantos defeitos diferentes foram pegos:
+
+- completa: 8 nas duas vezes, 0 em uma, 0 em nenhuma
+- curta: 6 nas duas vezes, 0 em uma, 0 em nenhuma
+
+### Os que escaparam
+
+Nada.
+
+### Para ler
+
+Nada.
+
+### Viu, mas não segurou
+
+Nada.
+
+### Paradas
+
+Nada.
 
 <!-- fim do resultado -->
 
