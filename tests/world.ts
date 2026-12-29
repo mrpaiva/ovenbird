@@ -40,8 +40,12 @@ export class World {
     fs.mkdirSync(this.path('repo'));
     fs.mkdirSync(this.path('seen'));
     t.after(async () => {
-      for (const pid of this.processes()) kill(pid);
-      await until(() => this.processes().length === 0);
+      // Olha de novo a cada volta: o condutor, ou o `bwrap` que ele abriu, pode criar um processo entre o olhar e a morte dele.
+      await until(() => {
+        const alive = this.processes();
+        alive.forEach(kill);
+        return alive.length === 0;
+      });
       fs.rmSync(this.home, { recursive: true, force: true });
     });
   }
