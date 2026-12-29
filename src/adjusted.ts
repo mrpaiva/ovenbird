@@ -110,6 +110,24 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     const [, tracking, name = ''] = /^Merge (remote-tracking )?branch '([^']+)'( (?:of|into) .*)?$/.exec(subject) ?? [];
     return names.has(tracking === undefined ? name : name.slice(name.indexOf('/') + 1)) || past.has(other);
   };
+  // Num "rebase and merge", a branch de partida ganha uma cópia de cada commit da entrega, uma logo depois da outra. Os ajustes são
+  // os que têm a mesma mudança que um commit de alguma cópia da branch, sem contar as linhas em volta, que a branch de partida pode ter mudado.
+  const patch = (one: string): string =>
+    git.raw(['diff-tree', '-p', '-U0', '--no-ext-diff', '--no-textconv', '--no-renames', `${one}^1`, one], options).toString('latin1').replace(/^(@@|index ).*\n/gm, '');
+  const lastCopied = (start: Start, mark: string): string => {
+    const later = copies.flatMap((ref) => tipOf(repository, ref) ?? []).flatMap((tip) => {
+      const own = holds(tip, commit) ? commit : marked(tip)[0];
+      return own === undefined ? [] : lines(['rev-list', '--ancestry-path', '--no-merges', `${own}..${tip}`]);
+    });
+    if (later.length === 0) return mark;
+    const patches = new Set([...new Set(later)].map(patch));
+    let last = mark;
+    for (const one of lines(['rev-list', '--first-parent', '--reverse', `${mark}..${start.tip}`])) {
+      if (!patches.has(patch(one))) break;
+      last = one;
+    }
+    return last;
+  };
   const entryOf = (start: Start, mark: string, sides: string[] = []): Entry => {
     const below = new Set(lines(['rev-list', '--ancestry-path', `${mark}..${start.tip}`]));
     const first = lines(['rev-list', '--first-parent', `${mark}..${start.tip}`]).findLast((one) => below.has(one));
@@ -125,7 +143,7 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     const forward = forwards(start).findLast(({ was, now }) => holds(now, mark) && !holds(was, mark));
     if (forward !== undefined) return { mark, before: forward.was, after: forward.now, sides, guessed: false };
     // O primeiro commit de um repositório não tem pai.
-    return { mark, before: ask(['rev-parse', '--verify', '--quiet', `${mark}^1`], [0, 1]) || base, after: mark, sides, guessed: true };
+    return { mark, before: ask(['rev-parse', '--verify', '--quiet', `${mark}^1`], [0, 1]) || base, after: mark === commit ? mark : lastCopied(start, mark), sides, guessed: true };
   };
 
   // O que entrou em cada branch de partida, e o lugar em que cada uma recebeu a da entrega.
@@ -133,18 +151,11 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   // O commit provado entrou por um avanço sem rastro, e há outros depois dele: podem ser ajustes ou trabalho dos outros.
   const straight = entered.flatMap((list, i) => list.filter(({ mark }) => mark === commit).map(({ guessed }) => ({ guessed, tip: starts[i]!.tip })));
   const isUnsure = straight.some(({ tip }) => tip !== commit) && straight.every(({ guessed }) => guessed);
-  // Num "rebase and merge", a branch de partida tem uma cópia de cada commit: o mais novo que entrou, além do que leva a entrega.
-  const copied = (tip: string): string | undefined => {
-    const own = holds(tip, commit) ? commit : marked(tip)[0];
-    return starts.flatMap((start) => lines(['rev-list', '--topo-order', '--no-merges', '--right-only', '--cherry-mark', `${start.tip}...${tip}`]))
-      .find((line) => line.startsWith('=') && line.slice(1) !== own)?.slice(1);
-  };
   // A branch da entrega como está aqui e como veio de cada remoto. A cópia do remoto só diz algo se está à frente: não vale a que
-  // já esteve aqui e foi refeita. Depois de a entrega entrar na branch de partida, só vale até o último commit que entrou.
+  // já esteve aqui e foi refeita, nem a que sobrou depois de a entrega entrar na branch de partida.
   const here = tipOf(repository, copies[0]!);
   const wasHere = new Set(here === undefined ? [] : [here, ...logged({ ref: copies[0]!, tip: here }).map(([one]) => one)]);
-  const isIn = entered.flat().length > 0 && !isUnsure;
-  const there = copies.slice(1).flatMap((ref) => tipOf(repository, ref) ?? []).filter((tip) => !wasHere.has(tip)).flatMap((tip) => (isIn ? copied(tip) : tip) ?? []);
+  const there = entered.flat().length > 0 && !isUnsure ? [] : copies.slice(1).flatMap((ref) => tipOf(repository, ref) ?? []).filter((tip) => !wasHere.has(tip));
   const known = [...new Set([...(here === undefined ? [] : [here]), ...there])];
   const tips = known.filter((tip) => !known.some((other) => other !== tip && holds(other, tip) && (tip !== here || holds(tip, commit))));
   // O commit que leva a entrega em cada cópia da branch dela, e onde ele entrou em cada branch de partida.

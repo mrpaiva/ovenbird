@@ -52,10 +52,11 @@ class Loja {
     return this.git('rev-parse', 'HEAD');
   }
 
-  /** Uma entrega de `id`, como a execução a deixaria: a branch com um commit, e os eventos. `extra` vem depois do fim. */
-  entrega(id: string, extra: Event[] = []): string {
+  /** Uma entrega de `id`, como a execução a deixaria: a branch com um commit, e os eventos. `extra` vem depois do fim, e `start` é de onde ela parte. */
+  entrega(id: string, extra: Event[] = [], start = this.first): string {
+    const base = this.git('rev-parse', start);
     const branch = `fix/frete-${id}`;
-    this.git('switch', '-q', '-c', branch, this.first);
+    this.git('switch', '-q', '-c', branch, base);
     const commit = this.commit({ 'src/frete.ts': 'novo\n' }, `fix: frete\n\nTroca o frete.\n\nOvenbird-Run: ${id}`);
     this.git('switch', '-q', 'main');
     const dir = path.join(this.home, '.local/state/ovenbird/runs', id);
@@ -67,9 +68,9 @@ class Loja {
     json('flow/flow.json', { version: 1, flow: 'entrega', start: 'deliver', steps: { deliver: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } } } });
     const from = 'refs/heads/main';
     const events: Event[] = [
-      { type: 'run_created', project: 'loja', flow: 'entrega', base: this.first, from },
+      { type: 'run_created', project: 'loja', flow: 'entrega', base, from },
       { type: 'step_started', step: 'deliver', visit: 1, interrupted: false },
-      { type: 'step_finished', step: 'deliver', verdict: 'done', data: { delivery: { branch, commit, base: this.first, from, attention: [] } } },
+      { type: 'step_finished', step: 'deliver', verdict: 'done', data: { delivery: { branch, commit, base, from, attention: [] } } },
       { type: 'ended', state: 'delivered' },
       ...extra,
     ];
@@ -719,6 +720,63 @@ for (const local of ['parada', 'apagada']) {
     assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
   });
 }
+
+/** A entrega entra por squash, sem ajuste, e a branch daqui é apagada. Só sobra a cópia do remoto. */
+function squashEApaga(loja: Loja, branch: string): void {
+  loja.commit({ 'src/frete.ts': 'novo\n' }, 'fix: frete (#1)\n\nOvenbird-Run: aaaaaa');
+  loja.git('branch', '-q', '-D', branch);
+}
+
+test('ajuste, critério 1: o commit da main refeito por um pull com rebase, e que a cópia do remoto tem, não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.origin();
+  const local = loja.commit({ 'src/local.ts': 'local\n' }, 'trabalho local');
+  loja.receive(branch, 'main', '--no-ff');
+  loja.git('update-ref', `refs/remotes/origin/${branch}`, branch);
+  loja.git('reset', '-q', '--hard', loja.first);
+  squashEApaga(loja, branch);
+  loja.git('cherry-pick', local);
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: o que ficou de fora do squash, e entrou depois por outro PR, não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  ajusteNoRemoto(loja, branch, { 'src/novo.ts': 'novo\n' });
+  squashEApaga(loja, branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('cherry-pick', `refs/remotes/origin/${branch}`);
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: um commit vazio na cópia do remoto e na main não traz o ajuste que ficou de fora', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  ajusteNoRemoto(loja, branch, { 'src/novo.ts': 'novo\n' });
+  const copy = `refs/remotes/origin/${branch}`;
+  loja.git('switch', '-q', '-c', 'remota', copy);
+  loja.git('commit', '-q', '--allow-empty', '-m', 'acorda o CI');
+  loja.git('update-ref', copy, 'remota');
+  loja.git('switch', '-q', 'main');
+  squashEApaga(loja, branch);
+  loja.git('commit', '-q', '--allow-empty', '-m', 'acorda o CI');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: o ajuste que entrou commit a commit aparece, mesmo com a main mudada em linhas vizinhas', (t) => {
+  const loja = new Loja(t);
+  const lista = (...changed: [number, string][]): string => Array.from({ length: 9 }, (_, i) => `${changed.find(([line]) => line === i)?.[1] ?? i}\n`).join('');
+  // A lista já existia antes da entrega.
+  loja.commit({ 'src/lista.ts': lista() }, 'lista');
+  const branch = loja.entrega('aaaaaa', [], 'main');
+  const base = loja.git('rev-parse', 'main');
+  ajusteNoRemoto(loja, branch, { 'src/lista.ts': lista([6, 'ajuste']) });
+  loja.git('branch', '-q', '-D', branch);
+  loja.commit({ 'src/lista.ts': lista([3, 'colega']) }, 'outro trabalho');
+  loja.git('cherry-pick', `${base}..refs/remotes/origin/${branch}`);
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/lista.ts');
+});
 
 test('ajuste, critério 1: um conflito com a main mostra os arquivos em conflito, e os que o ajuste mudou', (t) => {
   const loja = new Loja(t);
