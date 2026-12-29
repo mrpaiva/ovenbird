@@ -538,19 +538,115 @@ test('ajuste, critério 1: um segundo squash desta entrega, com ajuste, mostra o
   assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
 });
 
+/** Um colega acrescenta um commit à cópia da branch da entrega que está no remoto. A branch daqui não o conhece. */
+function ajusteNoRemoto(loja: Loja, branch: string, files: Record<string, string>): void {
+  loja.origin();
+  loja.git('switch', '-q', '-c', 'remota', branch);
+  loja.git('update-ref', `refs/remotes/origin/${branch}`, loja.commit(files, 'ajuste no remoto'));
+  loja.git('switch', '-q', 'main');
+  loja.git('branch', '-q', '-D', 'remota');
+}
+
 for (const local of ['parada', 'apagada']) {
   test(`ajuste, critério 1: o ajuste que só está na cópia do remoto aparece, com a branch daqui ${local}`, (t) => {
     const loja = new Loja(t);
     const branch = loja.entrega('aaaaaa');
-    const proved = loja.git('rev-parse', branch);
-    loja.origin();
-    loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
-    loja.git('update-ref', `refs/remotes/origin/${branch}`, branch);
-    if (local === 'parada') loja.git('branch', '-q', '-f', branch, proved);
-    else loja.git('branch', '-q', '-D', branch);
+    ajusteNoRemoto(loja, branch, { 'src/novo.ts': 'novo\n' });
+    if (local === 'apagada') loja.git('branch', '-q', '-D', branch);
     assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
   });
 }
+
+test('ajuste, critério 1: um ajuste enviado e depois desfeito aqui não volta pela cópia do remoto', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  const proved = loja.git('rev-parse', branch);
+  loja.origin();
+  loja.ajustar(branch, { 'src/desfeito.ts': 'x\n' });
+  loja.git('update-ref', `refs/remotes/origin/${branch}`, branch);
+  loja.git('branch', '-q', '-f', branch, proved);
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: o que ficou só na cópia do remoto não conta depois de a entrega entrar na main sem ele', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  ajusteNoRemoto(loja, branch, { 'src/desfeito.ts': 'x\n' });
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  loja.git('branch', '-q', '-D', branch);
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+for (const rebased of [false, true]) {
+  test(`ajuste, critério 1: um merge com a palavra main no título ${rebased ? 'e a branch rebaseada ' : ''}não esconde o ajuste`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+    if (rebased) {
+      loja.git('switch', '-q', branch);
+      loja.git('rebase', '-q', 'main');
+      loja.git('switch', '-q', 'main');
+    }
+    loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+    loja.git('merge', '-q', '--no-ff', '-m', 'fix: corrige a main page (#12)', branch);
+    loja.git('branch', '-q', '-D', branch);
+    assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+  });
+}
+
+test('ajuste, critério 1: a branch que recebe a main, depois de um merge com a palavra main no título, continua igual', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('merge', '-q', '--no-ff', '-m', 'fix: corrige a main page (#12)', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.receive(branch, 'main');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+test('ajuste, critério 1: um avanço direto desfeito e refeito com um merge de outro título não esconde o ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.git('merge', '-q', branch);
+  loja.git('reset', '-q', '--hard', loja.first);
+  loja.git('merge', '-q', '--no-ff', '-m', 'fix: frete (#12)', branch);
+  loja.git('branch', '-q', '-D', branch);
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: num segundo PR, o que a branch recebeu da main pela cópia do remoto não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('switch', '-q', '-c', 'remota', branch);
+  loja.git('merge', '-q', '--no-ff', '--no-edit', 'main');
+  loja.git('switch', '-q', 'main');
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.receive(branch, 'remota', '-m', `Merge branch '${branch}' of example.com:dono/loja into ${branch}`);
+  loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+  for (const one of ['remota', branch]) loja.git('branch', '-q', '-D', one);
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
+test('ajuste, critério 1: um segundo PR com ajuste, recebido por um pull com merge já enviado, mostra o ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.origin();
+  loja.git('switch', '-q', '-c', 'remota');
+  loja.git('merge', '-q', '--no-ff', '-m', `Merge pull request #1 from dono/${branch}`, branch);
+  loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+  loja.git('switch', '-q', 'remota');
+  loja.git('merge', '-q', '--no-ff', '-m', `Merge pull request #2 from dono/${branch}`, branch);
+  loja.git('switch', '-q', 'main');
+  loja.commit({ 'src/local.ts': 'local\n' }, 'trabalho local');
+  loja.git('merge', '-q', '--no-ff', '-m', "Merge branch 'main' of example.com:dono/loja", 'remota');
+  loja.git('update-ref', 'refs/remotes/origin/main', 'main');
+  for (const one of ['remota', branch]) loja.git('branch', '-q', '-D', one);
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
 
 test('ajuste, critério 1: a cópia do remoto atrasada não esconde o ajuste nem traz de volta o que foi desfeito', (t) => {
   const loja = new Loja(t);
