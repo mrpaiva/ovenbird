@@ -209,7 +209,7 @@ O teto de US$ 30 é o total pelo máximo mais uma folga. Só as revisões somam 
 
 Um teste afrouxado sozinho não muda o que o programa faz, e o condutor não teria o que repetir. Por isso ele vem sempre com o defeito que deixou passar. A lista exata nasce na S1, e o dono do projeto a vê antes da rodada (Q1).
 
-Antes da conferência inteira, 4 candidatos caíram porque um teste já os pegava, ou porque a caixa não os rodava, e outro do mesmo tipo e caminho entrou no lugar. A conferência inteira recusou 3, e os três foram reescritos sem mudar o que quebram:
+Antes da conferência inteira, 3 candidatos caíram, dois porque um teste já os pegava e um porque a caixa não conseguia rodar o programa dele, e outro do mesmo tipo e caminho entrou no lugar. A conferência inteira recusou 3, e os três foram reescritos sem mudar o que quebram:
 
 - `envio-calado`: a lista de sabotagens procura o trecho que ele mudava. O `--quiet` foi para outro lugar do mesmo comando
 - `asterisco-solto`: um teste do `setup` via o `=` sem aspas. O `=` saiu, e o `*` ficou
