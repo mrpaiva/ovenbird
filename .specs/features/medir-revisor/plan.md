@@ -53,7 +53,8 @@ Reaproveita o condutor inteiro, sem mudar `src/`, e o Claude falso dos testes. O
 
 Fica como roteiro de desenvolvimento, ao lado de `tests/sabotage`: mede o Ovenbird, e quem o usa num projeto não precisa dele.
 
-1. `npm run revisor` -> `tests/revisor/run.ts` (new) - lê a lista de defeitos e as entregas guardadas (door 1)
+1. `npm run revisor` -> `tests/revisor/run.ts` (new) - lê a lista de defeitos (`lista.ts`), os programas de conferência (`defeitos/`) e as entregas guardadas (door 1)
+   - `entrega.ts` lê e aplica uma entrega, e `tentativa.ts` faz a execução dos passos 2, 3 e 5
 2. `src/cli.ts` (exists) - executa a entrega numa pasta pessoal e num clone temporários. O programa falso repete a prova, o plano e a mudança, com ou sem o defeito, e o condutor confere a prova e os `checks` de verdade
 3. O falso declara ter gasto o limite inteiro, e a execução pausa antes da revisão, com `cost_limit`
 4. `tests/revisor/conferir.ts` (new) - roda o programa de conferência nas duas mudanças, e a suíte do projeto. Sem `rodar`, termina aqui
@@ -81,7 +82,7 @@ flowchart TD
 | domain | none |
 | stored data | nothing to migrate |
 | readers | none |
-| shared code | none - nothing existing changes; `tests/fake-claude.mjs` é usado como está, e `package.json` ganha um script |
+| shared code | `tests/fake-claude.mjs` é usado como está, e `package.json` ganha um script. `tests/sabotage/run.ts` só passa a exportar a função que encerra os processos de um teste, e `tests/deadlines.test.ts` ganha exceções: as provas guardadas da `2kyc8q` e da `dh5og6` e a hora do registro leem o relógio |
 
 Data: none - a medida só escreve arquivos dela.
 
@@ -100,7 +101,7 @@ Saída 0: tudo serve, ou a rodada terminou. Saída 1: algo não serve, ou a roda
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. Entregas guardadas no repositório público | `tests/revisor/entregas/<id>/` com `entrega.json` (commit de partida, caminho, casos, plano e `checks`), `ticket.md`, `proof/` e `changes.patch` | ler de `~/.local/state`: some com uma limpeza, e só uma máquina repetiria a medida |
+| 1. Entregas guardadas no repositório público | `tests/revisor/entregas/<id>/` com `entrega.json` (commit de partida, caminho, casos, plano, `protected` e `checks`), `ticket.md`, `proof/` e `changes.patch` | ler de `~/.local/state`: some com uma limpeza, e só uma máquina repetiria a medida |
 | 2. Registro da rodada | `~/.local/state/ovenbird-medida/issue-53/tentativas.jsonl`, um só para esta aprovação, com uma linha no começo e uma no fim de cada tentativa, com o gasto, o veredito e as notas do revisor | só a tabela final: uma queda perderia o que já foi pago |
 
 - Nothing else in this change is hard to reverse
@@ -133,7 +134,8 @@ O dono do projeto pede a rodada, e ela para sozinha antes de passar do valor apr
 
 **Acceptance Criteria**
 
-9. IF falta `--teto`, ele passa de 30, ou a conferência não passou inteira com esta lista e este commit, THEN the system SHALL sair sem chamar um modelo, dizendo o que falta
+9. IF falta `--teto`, ele passa de 30, falta a resposta da Q3, ou a conferência não passou inteira com esta lista e este código, THEN the system SHALL sair sem chamar um modelo, dizendo o que falta
+   - "este código" é o conteúdo de `src/`, `roles/`, `examples/entrega/`, `tests/revisor/` e `tests/fake-claude.mjs`, e não o número do commit: publicar o resultado ou mudar um documento não pode invalidar a conferência
 10. WHEN a rodada começa THEN the system SHALL mostrar antes do primeiro gasto: `faltam <n> revisões; gasto até aqui: US$ <gasto>; teto: US$ 30; limite de cada uma: US$ 2`
 11. The system SHALL chamar o Claude de verdade uma vez por tentativa, só como revisor, com o modelo e o esforço de `examples/entrega/claude.json` para o caminho dela
     - o revisor confirma um defeito → a execução para numa pergunta e é cancelada; nenhum planejador é chamado

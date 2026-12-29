@@ -1,0 +1,206 @@
+{
+  "base": "817daa4b34f408fe2ecd2265d61cc2a782f2ef0a",
+  "path": "full",
+  "cases": [
+    {
+      "case": "lista-de-testes",
+      "command": [
+        "node",
+        ".ovenbird/lista-de-testes.mjs"
+      ],
+      "expected": "- testes: node --test 'tests/a b.test.ts' | - tipos: npm run typecheck"
+    },
+    {
+      "case": "sem-testes",
+      "command": [
+        "node",
+        ".ovenbird/sem-testes.mjs"
+      ],
+      "expected": "4"
+    },
+    {
+      "case": "suite-inteira",
+      "command": [
+        "node",
+        ".ovenbird/suite-inteira.mjs"
+      ],
+      "expected": "1"
+    },
+    {
+      "case": "limites-da-caixa",
+      "command": [
+        "node",
+        ".ovenbird/limites-da-caixa.mjs"
+      ],
+      "expected": "1 1 1 1 1 1"
+    },
+    {
+      "case": "caso-que-nao-cabe",
+      "command": [
+        "node",
+        ".ovenbird/caso-que-nao-cabe.mjs"
+      ],
+      "expected": "1 1"
+    },
+    {
+      "case": "execucao-antiga",
+      "command": [
+        "node",
+        ".ovenbird/execucao-antiga.mjs"
+      ],
+      "expected": "aceitou"
+    }
+  ],
+  "plan": {
+    "reason": "",
+    "files": [
+      "src/prompt.ts",
+      "src/agent.ts",
+      "src/draft.ts",
+      "roles/implementer.md",
+      "roles/writer.md",
+      "roles/reader.md",
+      "tests/r5-rules.test.ts",
+      "tests/c5-ticket.test.ts",
+      "README.md"
+    ],
+    "steps": [
+      "Em `src/prompt.ts`, mude os imports: `import { oneLine, shellWord } from './errors.ts';` e `import { isApproving, type ProjectCheck } from './flow.ts';`. Em `Briefing`, logo depois de `rules: string[];`, acrescente o campo obrigatório `checks: ProjectCheck[];`, com o comentário `/** Os testes do projeto que rodam na caixa. Vazia se não há nenhum. */`.",
+      "Em `src/prompt.ts`, antes de `writePrompt`, exporte a constante, com um comentário curto dizendo que os seis papéis a recebem daqui, também numa execução que guardou instruções antigas: `export const BOX_LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp de um comando para o outro.';`. O texto é exato: sem crases e sem quebra de linha.",
+      "Em `writePrompt`, tire `checks` de `briefing` junto com os outros campos. Na lista de partes, ponha `BOX_LIMITS,` entre `instructions.role,` e `instructions.everyone,`. Logo depois da linha de `Arquivos protegidos`, ponha `section('Testes do projeto que rodam na caixa', describeChecks(checks)),`, sem condição de papel. Não mude o texto das outras linhas.",
+      "Ao lado de `describeRules`, crie `function describeChecks(checks: readonly ProjectCheck[]): string`. Com a lista vazia, devolve `nenhum configurado`, sem cerca. Senão, devolve `asData(...)` com uma linha por item, na ordem recebida: `- ${oneLine(name)}: ${command.map(shellWord).join(' ')}`.",
+      "Em `src/agent.ts`, na chamada de `writePrompt` dentro de `runAgent`, acrescente `checks: work.project.checks ?? [],` ao objeto, ao lado de `ticket: work.ticket, answers: state.answers,`. Não o ponha em `brief`, que devolve um `Partial`.",
+      "Em `src/draft.ts`, mude o import para `import { asData, BOX_LIMITS } from './prompt.ts';`. Em `writerPrompt` e em `readerPrompt`, passe `BOX_LIMITS` a `join` logo depois de `role`. Os argumentos das duas funções não mudam.",
+      "Em `roles/implementer.md`, troque a linha 2 por `Você pode ler, procurar, editar e rodar comandos do projeto. Só a pasta de trabalho continua de um comando para o outro.`. Depois dela, com uma linha em branco antes e outra depois, ponha este parágrafo, numa linha só: `Os testes do projeto que você pode rodar estão na seção `Testes do projeto que rodam na caixa`. Se uma regra do repositório pede a suíte inteira ou outro teste que não está nessa lista nem foi escrito por você, não rode: escreva em decisions o comando que falta rodar fora da caixa.`. Nele, só o nome da seção leva crases; `decisions` fica sem.",
+      "Em `roles/writer.md`, depois do parágrafo que começa por `Escolha casos que separem o conserto certo do errado`, acrescente um parágrafo numa linha só, sem crases: `Um caso que precisa de internet ou de outra caixa diz, em action, como montar só com arquivos o estado de que ele parte. Se não há como, não escreva o caso: diga em problem o que fica sem prova.`.",
+      "Em `roles/reader.md`, depois do parágrafo que começa por `Quem vai fazer a mudança só é cobrado`, acrescente um parágrafo numa linha só: `Um caso que precisa do que a caixa não dá não pega conserto nenhum: leia o ticket como se ele não existisse.`.",
+      "No fim de `tests/r5-rules.test.ts`, crie as constantes `LIMITS` (a frase do critério 3) e `SUITE` (a do critério 2), escritas por extenso e não importadas de `src/`, e `const times = (text: string, phrase: string): number => text.split(phrase).length - 1;`. Importe `fs` de `node:fs`, que o arquivo ainda não importa.",
+      "No mesmo arquivo, crie o teste `issues 29 e 32, critérios 1, 2 e 3: os checks do project.json e os limites da caixa chegam aos quatro papéis`. Use `new HabitWorld(t, { script: { reviewer: [review()] }, files: { 'confere a.mjs': '', 'tipos.mjs': '' }, project: { review: true, checks: [{ name: 'testes', command: ['node', 'confere a.mjs'] }, { name: 'tipos', command: ['node', 'tipos.mjs'] }] } })`, chame `through()` e confira `delivered`. Para `tester`, `planner`, `implementer` e `reviewer`, no primeiro pedido: `part(prompt, 'Testes do projeto que rodam na caixa')` é igual a `'```dado\\n- testes: node \\'confere a.mjs\\'\\n- tipos: node tipos.mjs\\n```'`; `times(split(prompt).outside, LIMITS)` é 1; e `times(prompt, SUITE)` é 1 no `implementer` e 0 nos outros.",
+      "No mesmo arquivo, crie o teste `issue 29, critério 1: sem checks, a seção diz nenhum configurado`, em dois mundos. No `HabitWorld` com `script: { reviewer: [review()] }` e `project: { review: true }`, em que `checks` é `[]`, confira os quatro papéis. No `AgentWorld` com `steps: agentSteps()`, em que o projeto não tem o campo, confira `planner` e `implementer` com `approved()` e `settled()`. Em todos, a parte é igual a `nenhum configurado`.",
+      "No mesmo arquivo, crie o teste `issue 29, critério 5: uma execução com as instruções de antes continua até o fim`. Num `AgentWorld` com `steps: agentSteps()`, chame `run()` e `settled(id)`. Antes de aprovar, regrave `world.runPath(id, 'roles/comum.md')` só com as sete partes de hoje (`Para todos`, `Ao continuar`, `Depois de uma resposta recusada`, `Quando a conversa se perdeu`, `Ao revisar o plano`, `Quando não há plano`, `Quando a mudança é grande demais`), cada uma com o texto `x`, e `roles/implementer.md` com `antigo`. Depois de `approve(id)` e `settled(id)`, confira que o estado é `delivered`, que o primeiro pedido do implementador começa por `antigo` e que tem `LIMITS` uma vez.",
+      "Em `tests/c5-ticket.test.ts`, crie o teste `issue 32, critérios 3 e 4: quem escreve e quem relê o ticket sabem o que a caixa não permite e o que fazer com um caso que não cabe`. Com `new DraftWorld(t)`, rode `world.cli('ticket', 'loja', '25')` e confira saída 0. No `outside` de `split` do primeiro pedido de `writer` e do de `reader`, a frase do critério 3 aparece uma vez em cada um; a primeira frase do critério 4, uma vez no de `writer` e nenhuma no de `reader`; a segunda, uma vez no de `reader` e nenhuma no de `writer`. Escreva as frases por extenso no teste.",
+      "No `README.md`, no parágrafo `**O que ele recebe.**`, depois da frase que termina em `usa até o fim a cópia que fez delas.`, acrescente: `Todos sabem o que a caixa dos comandos não permite, e recebem a lista de `checks`: o implementador não roda a suíte inteira se ela não está ali, e anota nas decisões o que falta rodar fora.`. Na frase seguinte, inclua `os `checks`` entre o que vai marcado como dado.",
+      "Rode `npm run typecheck` e cada caso da prova num comando só, como `node .ovenbird/lista-de-testes.mjs; cat /out/observed`, e compare com o esperado. Repita para `sem-testes`, `suite-inteira`, `limites-da-caixa`, `caso-que-nao-cabe` e `execucao-antiga`. Não rode `npm test` nem os testes novos de `r5-rules` e `c5-ticket`: eles abrem outra caixa. Escreva em `decisions` que falta rodar fora da caixa `npm test`, que inclui esses testes, e não diga que passaram."
+    ],
+    "avoid": [
+      "`roles/comum.md` e a lista `PARTS` de `src/roles.ts`: uma parte nova obrigatória faria uma execução antiga parar com `roles_broken` (critério 5).",
+      "A linha de `src/roles.ts` que junta a instrução do papel com `reviewer-curto.md`, a linha `ruleDiff !== undefined && section(` de `src/prompt.ts` e a função `section` de `src/draft.ts`: `tests/sabotage/list.ts` procura esses trechos letra por letra.",
+      "Os argumentos de `writePrompt`, `writerPrompt`, `readerPrompt`, `readInstructions` e `readRole`: a prova os chama como são hoje.",
+      "`roles/tester.md`, `roles/planner.md` e `roles/reviewer.md`: a frase dos limites chega a eles pelo código, e repeti-la ali a faria aparecer duas vezes.",
+      "`src/setup.ts`, o prazo por comando, o `status` e o `entrega.md`: o ticket os deixa de fora.",
+      "`package.json`, `package-lock.json`, `.github/workflows` e os `package.json` dos exemplos, que são protegidos, e a prova em `.ovenbird/`."
+    ],
+    "reuse": {
+      "project": "`shellWord` e `oneLine`, em `src/errors.ts`: `src/setup.ts:148` já escreve os `checks` com `command.map(shellWord).join(' ')`. `asData` e `section`, em `src/prompt.ts`; `ProjectCheck` e `Project.checks`, em `src/flow.ts`. Nos testes, `HabitWorld`, `AgentWorld`, `DraftWorld`, `split` e `part`.",
+      "platform": "Só `map`, `join` e `split` do JavaScript. Não conheço no Node uma função que ponha aspas de shell num argumento, e `shellWord` já faz isso.",
+      "dependencies": "Nada a usar: o projeto não tem dependência em execução, por regra do `AGENTS.md`, e a mudança não precisa de uma."
+    },
+    "rules": [
+      {
+        "text": "TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Nenhuma dependência em execução.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Corrija a classe, não o caso: ao achar um defeito, procure o mesmo erro nos lugares parecidos e corrija todos.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Ficam em `tests/` e usam o `node:test`. O nome traz o número do critério que provam.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Sem biblioteca de mock.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Não apague nem afrouxe um teste para a suíte passar.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "npm run typecheck && npm test",
+        "at": "AGENTS.md",
+        "broken": "O `npm run typecheck` roda. O `npm test` não cabe na caixa dos comandos, porque os testes abrem outra caixa: ele precisa rodar fora dela, antes do PR."
+      },
+      {
+        "text": "Atualize a tabela de critérios da fatia e, se o uso mudou, o README.",
+        "at": "AGENTS.md",
+        "broken": "O README é atualizado. A tabela de critérios não: ela é de uma fatia, e esta mudança é a correção de duas issues, com critérios próprios no ticket."
+      },
+      {
+        "text": "Diga o que rodou e o que não rodou. Teste que não foi executado não conta como passou.",
+        "at": "AGENTS.md",
+        "broken": ""
+      },
+      {
+        "text": "Documentação em português, curta e direta.",
+        "at": "AGENTS.md",
+        "broken": ""
+      }
+    ]
+  },
+  "protected": [
+    ".github/workflows",
+    "examples/agente/repo/package.json",
+    "examples/entrega/repo/package.json",
+    "examples/prova/repo/package.json",
+    "package-lock.json",
+    "package.json"
+  ],
+  "checks": [
+    {
+      "name": "testes",
+      "command": [
+        "node",
+        "--test",
+        "--test-reporter=junit",
+        "--test-reporter-destination=/out/junit.xml",
+        "tests/c2-suggest.test.ts",
+        "tests/called-at.test.ts",
+        "tests/compile-cache.test.ts",
+        "tests/deadlines.test.ts",
+        "tests/flow.test.ts",
+        "tests/journal.test.ts",
+        "tests/junit.test.ts",
+        "tests/proof.test.ts",
+        "tests/state.test.ts"
+      ],
+      "junit": true
+    },
+    {
+      "name": "tipos",
+      "command": [
+        "npm",
+        "run",
+        "typecheck"
+      ]
+    },
+    {
+      "name": "sabotagens em dia",
+      "command": [
+        "node",
+        "-e",
+        "const fs = require(\"node:fs\"); import(process.cwd() + \"/tests/sabotage/list.ts\").then(({ SABOTAGES }) => { for (const { id, edits } of SABOTAGES) for (const { file, find } of edits) if (fs.readFileSync(file, \"utf8\").split(find).length !== 2) { console.error(\"sabotagem desatualizada: \" + id); process.exitCode = 1; } })"
+      ]
+    }
+  ]
+}
