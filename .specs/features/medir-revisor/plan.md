@@ -278,11 +278,11 @@ As quatro foram respondidas juntas, em 2026-12-29, num cartão que perguntava "A
 - Q3, segunda entrega da curta: "Aprovar como recomendado" - a `pctt0b`, se for aceita; se for recusada, a `0ujmon` pelo curto (Assumptions)
 - Q4, a régua da nota: "Aprovar como recomendado" - a do critério 22 (Assumptions)
 
-Em 2026-12-29, depois de ver a lista, ele respondeu "Eu confirmo" ao pedido de confirmar a rodada paga com a `pctt0b`, a régua mais dura e o teto de US$ 30:
+Em 2026-12-29, depois de ver a lista, ele escreveu "Eu confirmo" e, em seguida, "Aprovo a rodada paga da issue 53, com a pctt0b, a régua mais dura e teto de US$ 30.":
 
-- Rodada paga: "Eu confirmo" - uma, de até 34 revisões, com teto total de US$ 30 (critérios 9 e 12)
-- Q3, de novo: "Eu confirmo" - a `pctt0b` é a segunda entrega da curta (Entregas usadas)
-- Régua mais dura: "Eu confirmo" - uma mudança certa sem revisão conta como possível alarme falso, só para `boa` (critério 21)
+- Rodada paga: "Aprovo a rodada paga da issue 53" - uma, de até 34 revisões, com teto total de US$ 30 (criteria 9, 12)
+- Q3, de novo: "com a pctt0b" - a `pctt0b` é a segunda entrega da curta (Assumptions, e "Entregas usadas")
+- Régua do critério 21: "a régua mais dura" - uma mudança certa sem revisão conta como possível alarme falso, só para `boa` (criteria 21)
 
 ## Differences from the source
 
