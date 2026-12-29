@@ -43,6 +43,16 @@ const EXCEPTIONS = [
   // Espera um processo parar de mudar, no teste do script de sabotagem.
   'sabotage.test.ts: if (pid !== stuck.pid) stuck = { pid, since: Date.now() };',
   'sabotage.test.ts: return pid !== \'\' && Date.now() - stuck.since > 1500;',
+  // A hora de cada linha do registro da medida do revisor.
+  'revisor/rodada.ts: const now = (): string => new Date().toISOString();',
+  // Programas de uma entrega guardada, que este repositório não roda como teste.
+  'revisor/entregas/2kyc8q/proof/case-1.mjs: setLastEvent(Date.now());',
+  'revisor/entregas/2kyc8q/proof/case-1a.mjs: setLastEvent(Date.now());',
+  'revisor/entregas/2kyc8q/proof/case-2.mjs: setLastEvent(Date.now() + 50);',
+  'revisor/entregas/2kyc8q/proof/case-3.mjs: lastEventOf(id)(Date.now() + 3_600_000);',
+  'revisor/entregas/2kyc8q/proof/common.mjs: const end = performance.now() + STATE_MS;',
+  'revisor/entregas/2kyc8q/proof/common.mjs: if (performance.now() > end) throw new Error(`a execução ficou em ${now}, e não chegou a ${state} em ${STATE_MS / 1000} s`);',
+  'revisor/entregas/dh5og6/proof/publicar.mjs: const start = Date.now() - 3_600_000;',
 ];
 
 test('prazo: nenhum teste mede tempo fora de world.elapsed()', () => {

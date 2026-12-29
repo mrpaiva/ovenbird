@@ -1,0 +1,219 @@
+diff --git a/src/cli.ts b/src/cli.ts
+index d800d2ee20ae79129ea610ac6150b396ee89ba37..fb7d88b7437631a799ee92208e6d0cbe526e6c18 100755
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -212,10 +212,12 @@ async function publishDelivery(args: string[]): Promise<void> {
+   }
+   const { lock, journal } = await takeOver(run, state);
+   describeShipment(run, flow, project, state);
+-  const made = publish(shipment, slug, into, console.log);
+-  if (!state.published.some(({ url }) => url === made.url)) journal.append(made);
++  const { event, opened } = publish(shipment, slug, into, console.log);
++  if (!state.published.some(({ url }) => url === event.url)) journal.append(event);
+   fs.closeSync(lock);
+-  console.log(`PR: ${made.url}`);
++  // O convite do GitHub apareceu neste envio ou no de uma chamada anterior, e este aviso fica colado ao link.
++  if (opened) console.error('o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro');
++  console.log(`PR: ${event.url}`);
+ }
+ 
+ function describeShipment(run: RunDir, flow: Flow, project: Project, state: RunState): void {
+diff --git a/src/publishing.ts b/src/publishing.ts
+index c00e282cecea3cc9d34edf033d208c663be17ad3..7b99d5fbb583673c2bfedea5e3997e1314631f61 100644
+--- a/src/publishing.ts
++++ b/src/publishing.ts
+@@ -96,8 +96,11 @@ export function destinations(shipment: Shipment, into: string | undefined): stri
+   return remotes.flatMap(({ slug }) => [`para abrir o PR em ${slug}: ovenbird publish ${run.id} ${slug}${target}`, ...(isPublic(slug, repository) ? ['aviso: o repositório é público'] : [])]);
+ }
+ 
+-/** Envia só a branch, só para um repositório, e abre o PR. Repetido, continua de onde parou. Quem chama tem a trava. */
+-export function publish(shipment: Shipment, wanted: string, into: string | undefined, say: (line: string) => void): Published {
++/**
++ * Envia só a branch, só para um repositório, e abre o PR. Repetido, continua de onde parou. Quem chama tem a trava.
++ * `opened` diz que o PR nasceu nesta chamada; um que já existia pode estar fechado.
++ */
++export function publish(shipment: Shipment, wanted: string, into: string | undefined, say: (line: string) => void): { event: Published; opened: boolean } {
+   const { run, project: { repository }, delivery } = shipment;
+   const remotes = listRemotes(repository);
+   const remote = remotes.find(({ slug }) => slug.toLowerCase() === wanted.toLowerCase());
+@@ -112,7 +115,7 @@ export function publish(shipment: Shipment, wanted: string, into: string | undef
+ 
+   // Antes de tudo: com o PR aberto, o que aconteceu depois com a branch daqui não importa.
+   const open = findPull(gh, slug, delivery.branch);
+-  if (open !== undefined) return { type: 'published', repository: slug, into: open.into, url: open.url };
++  if (open !== undefined) return { event: { type: 'published', repository: slug, into: open.into, url: open.url }, opened: false };
+   checkIntact(shipment);
+   const target = into ?? targetOf(repository, delivery);
+   if (target === undefined) throw new Refused(`a execução não partiu de uma branch; diga para onde vai o PR com --into <branch>`);
+@@ -135,7 +138,7 @@ export function publish(shipment: Shipment, wanted: string, into: string | undef
+   if (address === undefined) {
+     throw new Refused(`a branch foi enviada a ${slug}, mas o PR não abriu: ${oneLine(made.err) || `o gh saiu com ${made.status}`}`, `para tentar de novo: ovenbird publish ${run.id} ${slug}${into === undefined ? '' : ` --into ${shellWord(into)}`}`);
+   }
+-  return { type: 'published', repository: slug, into: target, url: address };
++  return { event: { type: 'published', repository: slug, into: target, url: address }, opened: made.status === 0 };
+ }
+ 
+ /** O PR mais novo desta branch naquele repositório, aberto ou fechado. O de uma cópia de outra pessoa, com o mesmo nome, não conta. */
+diff --git a/tests/publish-invitation.test.ts b/tests/publish-invitation.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8222b75722e2772f5180b80af01fd00c42ad209
+--- /dev/null
++++ b/tests/publish-invitation.test.ts
+@@ -0,0 +1,157 @@
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import path from 'node:path';
++import { spawnSync } from 'node:child_process';
++import { test, type TestContext } from 'node:test';
++import { BRANCH, DeliveryWorld } from './deliveries.ts';
++import { FIXED } from './proofs.ts';
++import { flow } from './world.ts';
++
++const ID = 'abc123';
++const NOTICE = 'o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro';
++const LINK = 'PR: https://github.com/dono/loja/pull/7';
++const INVITATION = [`Create a pull request for '${BRANCH(ID)}' on GitHub by visiting:`, `     https://github.com/dono/loja/pull/new/${BRANCH(ID)}`];
++const FAILED = 'o git não enviou a branch a dono/loja; o motivo está acima, e nenhum PR foi aberto';
++
++/** Uma linha de `echo` para um gancho, com o texto entre aspas. */
++const says = (lines: string[]): string[] => lines.map((line) => `echo "${line}"`);
++/** Quantas linhas da saída são o aviso. */
++const notices = (lines: string[]): number => lines.filter((line) => line.includes('já foi aberto') || line.includes('ignore o convite')).length;
++
++/**
++ * Um projeto com a execução já entregue, escrita à mão: a caixa não abre outra caixa, então não há passo real.
++ * O GitHub é um repositório vazio numa pasta, alcançado por `insteadOf`, e os ganchos dele escrevem o que o GitHub diria.
++ */
++class Delivered extends DeliveryWorld {
++  constructor(t: TestContext) {
++    super(t);
++    fs.copyFileSync(path.join(import.meta.dirname, 'fake-gh.mjs'), this.path('bin/gh'));
++    fs.chmodSync(this.path('bin/gh'), 0o755);
++    this.ghState({});
++    fs.writeFileSync(this.path('.gitconfig'), `[url "${this.path('github')}/"]\n\tinsteadOf = https://github.com/\n`);
++    fs.mkdirSync(this.path('github/dono'), { recursive: true });
++    this.git('clone', '-q', '--bare', this.path('repo'), this.path('github/dono/loja.git'));
++    this.git('remote', 'add', 'origin', 'https://github.com/dono/loja.git');
++    const base = this.git('rev-parse', 'main').trim();
++    this.git('switch', '-q', '-c', BRANCH(ID));
++    const commit = this.advance({ 'src/total.mjs': FIXED });
++    this.git('switch', '-q', 'main');
++    this.writeRun(base, commit);
++    this.hook('github/dono/loja.git/hooks/post-receive', ...says(INVITATION));
++  }
++
++  /** Grava `gh.json` com o padrão, mais as mudanças. */
++  ghState(changes: object = {}): void {
++    fs.writeFileSync(this.path('gh.json'), JSON.stringify({ login: true, broken: false, repos: { 'dono/loja': 'PRIVATE' }, pulls: [], calls: [], ...changes }));
++  }
++
++  /** A execução entregue, com quatro eventos, na pasta que o `publish` lê. */
++  writeRun(base: string, commit: string): void {
++    const dir = this.runPath(ID);
++    fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
++    fs.writeFileSync(path.join(dir, 'flow/flow.json'), JSON.stringify(flow('deliver', { deliver: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } } }), null, 2));
++    fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name: 'loja', repository: this.path('repo'), flow: 'flow.json' }, null, 2));
++    fs.writeFileSync(path.join(dir, 'ticket.md'), '# Frete\n');
++    fs.writeFileSync(path.join(dir, 'entrega.md'), 'Frete grátis a partir de R$ 100.\n');
++    const at = '2026-01-01T00:00:00.000Z';
++    const bodies = [
++      { type: 'run_created', project: 'loja', flow: 'teste', base, from: 'refs/heads/main' },
++      { type: 'step_started', step: 'deliver', visit: 1, interrupted: false },
++      { type: 'step_finished', step: 'deliver', verdict: 'done', data: { delivery: { branch: BRANCH(ID), commit, base, from: 'refs/heads/main', attention: [] } } },
++      { type: 'ended', state: 'delivered', changes: 'saved' },
++    ];
++    fs.writeFileSync(path.join(dir, 'events.jsonl'), bodies.map((body, index) => JSON.stringify({ v: 1, seq: index + 1, at, ...body }) + '\n').join(''));
++    fs.writeFileSync(path.join(dir, 'lock'), '');
++  }
++
++  /** Um gancho que roda no repositório da pessoa ou no GitHub de mentira: uma linha de shell por comando. */
++  hook(file: string, ...commands: string[]): void {
++    fs.mkdirSync(path.dirname(this.path(file)), { recursive: true });
++    fs.writeFileSync(this.path(file), `#!/bin/sh\n${commands.join('\n')}\n`, { mode: 0o755 });
++  }
++
++  /** Roda `ovenbird publish` com as duas saídas no mesmo arquivo, na ordem em que saem. */
++  publish(): { code: number | null; lines: string[] } {
++    const file = this.path('saida.txt');
++    fs.rmSync(file, { force: true });
++    const fd = fs.openSync(file, 'a');
++    const result = spawnSync(process.execPath, [this.program, 'publish', ID, 'dono/loja'], { cwd: this.home, env: this.env, stdio: ['ignore', fd, fd] });
++    fs.closeSync(fd);
++    const lines = fs.readFileSync(file, 'utf8').trimEnd().split('\n').map((line) => line.trimEnd());
++    return { code: result.status, lines };
++  }
++}
++
++test('issue 23, critério 1: quando o publish abre o PR, a saída termina com o aviso e o link', (t) => {
++  const world = new Delivered(t);
++  const { code, lines } = world.publish();
++  assert.equal(code, 0, lines.join('\n'));
++  assert.deepEqual(lines.slice(-2), [NOTICE, LINK]);
++  assert.equal(notices(lines), 1);
++});
++
++test('issue 23, critério 1: o aviso vale também quando a branch já tinha sido enviada, e só faltava o PR', (t) => {
++  const world = new Delivered(t);
++  world.ghState({ broken: true });
++  const first = world.publish();
++  assert.equal(first.code, 1, first.lines.join('\n'));
++  world.ghState({});
++  const again = world.publish();
++  assert.equal(again.code, 0, again.lines.join('\n'));
++  assert.deepEqual(again.lines.slice(-2), [NOTICE, LINK]);
++  assert.equal(again.lines.filter((line) => line.startsWith('remote:')).length, 0);
++});
++
++test('issue 23, critério 2: sem um PR aberto nesta chamada, o aviso não aparece', (t) => {
++  // (a) o envio é recusado pelo GitHub de mentira.
++  const refused = new Delivered(t);
++  refused.hook('github/dono/loja.git/hooks/pre-receive', 'echo "não pode"', 'exit 1');
++  const rejected = refused.publish();
++  assert.equal(rejected.code, 1);
++  assert.equal(rejected.lines.at(-1), FAILED);
++  assert.equal(notices(rejected.lines), 0);
++
++  // (b) o gh falha ao criar o PR.
++  const broken = new Delivered(t);
++  broken.ghState({ broken: true });
++  const ghFailed = broken.publish();
++  assert.equal(ghFailed.code, 1);
++  assert.equal(ghFailed.lines.at(-1), 'para tentar de novo: ovenbird publish abc123 dono/loja');
++  assert.equal(notices(ghFailed.lines), 0);
++
++  // (c) publicar de novo, com o PR já aberto: só o link.
++  const twice = new Delivered(t);
++  assert.equal(twice.publish().code, 0);
++  const second = twice.publish();
++  assert.equal(second.code, 0);
++  assert.equal(second.lines.at(-1), LINK);
++  assert.equal(notices(second.lines), 0);
++
++  // (d) o PR 3 aparece durante o envio, e o gh falha: o PR que já existia não leva o aviso.
++  const existing = new Delivered(t);
++  const pull = { repo: 'dono/loja', head: BRANCH(ID), baseRefName: 'main', title: 'x', body: '', url: 'https://github.com/dono/loja/pull/3', isCrossRepository: false };
++  fs.writeFileSync(existing.path('gh-depois.json'), JSON.stringify({ login: true, broken: true, repos: { 'dono/loja': 'PRIVATE' }, pulls: [pull], calls: [] }));
++  existing.hook('github/dono/loja.git/hooks/post-receive', 'cp "$HOME/gh-depois.json" "$HOME/gh.json"');
++  const found = existing.publish();
++  assert.equal(found.code, 0, found.lines.join('\n'));
++  assert.equal(found.lines.at(-1), 'PR: https://github.com/dono/loja/pull/3');
++  assert.equal(notices(found.lines), 0);
++});
++
++test('issue 23, critério 3: o que o gancho da pessoa e o GitHub dizem continua na tela, com o convite inteiro', (t) => {
++  const world = new Delivered(t);
++  world.hook('repo/.git/hooks/pre-push', 'echo "gancho: testes passaram"');
++  world.hook('github/dono/loja.git/hooks/post-receive', ...says([...INVITATION, 'GitHub found 2 vulnerabilities']));
++  const { code, lines } = world.publish();
++  assert.equal(code, 0, lines.join('\n'));
++  const shown = lines.filter((line) => line.startsWith('gancho:') || line.startsWith('remote:'));
++  assert.deepEqual(shown, ['gancho: testes passaram', `remote: ${INVITATION[0]}`, `remote: ${INVITATION[1]}`, 'remote: GitHub found 2 vulnerabilities']);
++});
++
++test('issue 23, critério 4: o aviso vai na saída de erro, e a saída normal é a de antes', (t) => {
++  const world = new Delivered(t);
++  const { code, out, err } = world.cli('publish', ID, 'dono/loja');
++  assert.equal(code, 0, err);
++  assert.deepEqual(out.trimEnd().split('\n'), [`branch: ${BRANCH(ID)}`, `texto da entrega: ${world.runPath(ID, 'entrega.md')}`, 'sem prova: veja o texto da entrega; a cópia do ticket mudou, e não dá para contar', LINK]);
++  assert.equal(err.trimEnd().split('\n').at(-1), NOTICE);
++});
