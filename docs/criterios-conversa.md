@@ -2,7 +2,7 @@
 
 Este arquivo cobre só a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6). O resto da fatia não está construído.
 
-Resultado de 2026-12-29, com Node 24.18.0, num Linux de mesa. No commit da entrega, a suíte inteira passou, com 1.294 testes, 20 deles novos. Depois da revisão entraram mais dois. Os 22 estão em `tests/pending.test.ts`, com o número do critério no nome.
+Resultado de 2026-12-29, com Node 24.18.0, num Linux de mesa. A suíte inteira passou, com 1.344 testes: os 1.322 que já estavam na `main` e 22 desta parte, dois deles escritos depois da revisão. Os 22 estão em `tests/pending.test.ts`, com o número do critério no nome.
 
 Os 9 casos do ticket também passaram na execução que entregou esta mudança: falhavam no código antigo, onde o comando não existia. Os programas desses casos ficam na pasta da execução, e não no repositório.
 
