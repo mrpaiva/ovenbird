@@ -186,7 +186,22 @@ test('conversa, critério 5: a tela é a do ticket, com as três execuções do 
     '  você aceitaria esta entrega?',
     '  veja: ovenbird status a1b2c3',
   ].join('\n'));
-  assert.equal(result.out.some((line) => line.includes('\x1b')), false, 'nenhuma sequência ESC na tela');
+});
+
+test('conversa, critério 5: com um item só, a primeira linha é "1 item espera você"', async (t) => {
+  const w = new World(t);
+  question(w, 'aaaaaa', 60);
+  assert.equal(pendingLines(w).out[0], '1 item espera você');
+});
+
+test('conversa, critério 5: um texto de fora com ESC e quebra de linha sai sem ESC e numa linha só', async (t) => {
+  const w = new World(t);
+  question(w, 'aaaaaa', 60, { title: 'Trocar \x1b[31ma cor', text: 'Tento\nde novo \x1b[31magora?' });
+  const { out } = pendingLines(w);
+  assert.equal(out.some((line) => line.includes('\x1b')), false, 'nenhuma sequência ESC na tela');
+  assert.equal(out[2], 'aaaaaa  pergunta  há 1 min  loja: Trocar  [31ma cor');
+  assert.equal(out[3], '  Tento de novo  [31magora?');
+  assert.equal(out[4], '  respostas: continue, cancel');
 });
 
 test('conversa, critério 4: uma execução ilegível sai no fim, com saída 0, e não conta na primeira linha', async (t) => {
