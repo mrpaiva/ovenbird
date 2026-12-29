@@ -9,6 +9,7 @@ import type { Project } from './flow.ts';
 import { PROOF_DIR } from './proof.ts';
 import { findOnPath } from './sandbox.ts';
 import type { RunDir } from './store.ts';
+import { sha256 } from './versions.ts';
 
 /** A cópia de trabalho não pôde ser usada. Nunca é culpa do agente nem do ticket. */
 export class BrokenCopy extends Error {}
@@ -243,7 +244,7 @@ export function createCopy(run: RunDir, version: number, base: string, project: 
   dropCopy(copy.dir, copy.commonDir);
   fs.mkdirSync(run.objects, { recursive: true });
   dropIndexes(run);
-  git(['worktree', 'add', '--quiet', '--detach', '--no-checkout', copy.dir, base], { cwd: project.repository });
+  oneAtATime(copy.commonDir, () => git(['worktree', 'add', '--quiet', '--detach', '--no-checkout', copy.dir, base], { cwd: project.repository }));
   const created = { ...copy, gitDir: findGitDir(copy.commonDir, copy.dir)! };
   // Os arquivos saem com a mesma configuração com que serão comparados: um filtro que só valesse aqui pareceria mudança do agente.
   git(['read-tree', base], { copy: created });
@@ -280,23 +281,67 @@ const DROPPING = '.apagando';
  * Apaga a cópia e a linha dela em `git worktree list`. Não usa o git, que recusaria uma cópia estragada.
  * Ela troca de nome antes: uma queda no meio não deixa uma cópia incompleta com cara de inteira.
  */
-export function dropCopy(dir: string, commonDir: string): void {
+export function dropCopy(dir: string, commonDir: string, wait = true): void {
   if (fs.existsSync(dir)) {
     removeTree(dir + DROPPING);
     fs.renameSync(dir, dir + DROPPING);
   }
-  finishDrop(dir, commonDir);
+  finishDrop(dir, commonDir, wait);
 }
 
-/** Termina de apagar uma cópia que já trocou de nome. Se há uma inteira no lugar dela, essa fica como está. */
-export function finishDrop(dir: string, commonDir: string): void {
-  const gitDir = fs.existsSync(dir) ? undefined : findGitDir(commonDir, dir);
-  if (gitDir !== undefined) {
-    fs.rmSync(gitDir, { recursive: true, force: true });
-    const root = path.dirname(gitDir);
-    if (fs.readdirSync(root).length === 0) fs.rmdirSync(root);
+/**
+ * Termina de apagar uma cópia que já trocou de nome. Se há uma inteira no lugar dela, essa fica como está. Sem `wait`, uma
+ * trava ocupada é um erro, e a cópia fica para depois, com a pasta e o registro: a pasta é o que a próxima limpeza acha.
+ */
+export function finishDrop(dir: string, commonDir: string, wait = true): void {
+  if (!fs.existsSync(dir)) {
+    oneAtATime(commonDir, () => {
+      const gitDir = findGitDir(commonDir, dir);
+      if (gitDir === undefined) return;
+      fs.rmSync(gitDir, { recursive: true, force: true });
+      const root = path.dirname(gitDir);
+      if (fs.readdirSync(root).length === 0) fs.rmdirSync(root);
+    }, wait);
   }
   removeTree(dir + DROPPING);
+}
+
+/**
+ * Uma vez de cada vez por repositório: criar e apagar uma cópia mexem no registro do git, e um não pode tirar o que o outro
+ * acabou de pôr. Os arquivos do projeto ficam de fora, para um repositório grande não fazer os outros esperarem.
+ */
+function oneAtATime<T>(commonDir: string, work: () => T, wait = true): T {
+  const lock = waitTurn(commonDir, wait);
+  try {
+    return work();
+  } finally {
+    fs.closeSync(lock);
+  }
+}
+
+/**
+ * Espera a vez e devolve o descritor da trava. A trava é do kernel: cai com o processo, até num `kill -9`. O Node abre o
+ * arquivo sem deixá-lo passar aos filhos, então um git que sobreviva à queda não a segura. O `realpathSync` faz dois
+ * caminhos do mesmo repositório darem a mesma trava. O arquivo nunca é apagado, porque apagá-lo deixaria dois processos
+ * com travas diferentes. Quem está com a trava não pode pedi-la de novo, porque esperaria por si mesmo.
+ */
+function waitTurn(commonDir: string, wait: boolean): number {
+  let fd: number | undefined;
+  try {
+    const locks = path.join(os.homedir(), '.local', 'state', 'ovenbird', 'locks');
+    fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
+    fd = fs.openSync(path.join(locks, `copies-${sha256(fs.realpathSync(commonDir)).slice(0, 16)}`), 'a');
+    // Sem `wait` (só a limpeza do início usa), a trava ocupada e a que não pode ser usada dão o mesmo erro.
+    const { status, error, stderr } = spawnSync(findOnPath('flock') ?? 'flock', wait ? ['3'] : ['-n', '3'], {
+      cwd: '/', env: personEnv(), stdio: ['ignore', 'ignore', 'pipe', fd], encoding: 'utf8',
+    });
+    if (error) throw error;
+    if (status !== 0) throw new Error(oneLine(stderr) || `o flock saiu com ${status}`);
+    return fd;
+  } catch (error) {
+    if (fd !== undefined) fs.closeSync(fd);
+    throw new BrokenCopy(`não consegui usar a trava das cópias: ${(error as Error).message}`, { cause: error });
+  }
 }
 
 function removeTree(dir: string): void {

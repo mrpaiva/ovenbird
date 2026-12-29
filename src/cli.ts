@@ -9,12 +9,13 @@ import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApprov
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
-import { type EventBody, Journal } from './journal.ts';
+import { compareDelivery } from './adjusted.ts';
+import { type Compared, type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { unproven } from './proof.ts';
-import { casesIfThere, printOverall, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
-import { findItem, fits, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
+import { casesIfThere, comparedText, printOverall, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
+import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
@@ -169,11 +170,13 @@ function oneAndJson(args: string[]): [string | undefined, boolean] {
 async function review(id: string, request: ReviewRequest): Promise<void> {
   const { run, state } = readable(id);
   if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
-  if (!fits(id, state.review, request)) {
+  // Só um aceite novo é comparado: com um registro contra a entrega, o aceite nem entra.
+  const compared = request.verb === 'aceitaria' && state.review.items.length === 0 ? compareDelivery(run, readProject(run), state) : undefined;
+  if (!fits(id, state.review, request, compared)) {
     console.log('nada mudou');
     return;
   }
-  const { body, say } = toRecord(run, state, request);
+  const { body, say } = toRecord(run, state, request, compared);
   const { lock, journal } = await takeOver(run, state);
   const { seq } = journal.append(body);
   // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
@@ -188,11 +191,18 @@ async function review(id: string, request: ReviewRequest): Promise<void> {
 }
 
 /** O evento a gravar, e o que dizer depois, com o número que ele ganhou. */
-function toRecord(run: RunDir, { review, base }: RunState, request: ReviewRequest): { body: EventBody; say: (seq: number) => string[] } {
+function toRecord(run: RunDir, { review, base }: RunState, request: ReviewRequest, compared?: Compared): { body: EventBody; say: (seq: number) => string[] } {
   const saved = (seq: number): string => `avaliação gravada: ${request.verb} (#${seq})`;
   switch (request.verb) {
     case 'aceitaria':
-      return { body: { type: 'reviewed', result: 'accepted', text: request.text }, say: (seq) => [saved(seq)] };
+      // Repetir sem texto mantém o texto do aceite anterior.
+      return {
+        body: { type: 'reviewed', result: 'accepted', text: request.text || (review.accepted?.text ?? ''), ...(compared === undefined ? {} : { compared }) },
+        say: (seq) => [
+          isAdjusted(compared) ? `avaliação gravada: aceitaria, com ajuste (#${seq})` : saved(seq),
+          ...(compared === undefined ? [] : [comparedText(compared)]),
+        ],
+      };
     case 'recusaria':
     case 'defeito': {
       const commit = currentCommit(readProject(run));

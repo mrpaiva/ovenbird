@@ -495,11 +495,12 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 | Pessoa recusa a entrega, ou acha um defeito depois do aceite | o motivo fica registrado e a sequência do projeto e a geral zeram | item em aberto |
 | Item em aberto | as duas sequências ficam em 0 até ele ter um caso novo no projeto, ou o motivo de não haver um | item fechado |
 | Avaliação errada | é retirada com um motivo, e continua no registro | avaliação anterior volta a valer |
+| Entrega mexida antes do aceite | o `aceitaria` compara a entrega com o que foi provado e grava `com ajuste` se algo fora da documentação difere; a sequência para nela, sem pedir caso | aceita com ajuste, separada no `stats` |
 
 **Contrato**
 
-`ovenbird review <run> <aceitaria | recusaria | defeito | caso | sem-caso | engano> ...` → registra a avaliação, o caso que saiu dela ou um engano
-`ovenbird stats [projeto]` → sequência geral, com dois ou mais projetos; depois, por projeto, sequência, entregas, defeitos, paradas e o que está em aberto
+`ovenbird review <run> <aceitaria | recusaria | defeito | caso | sem-caso | engano> ...` → registra a avaliação, o caso que saiu dela ou um engano; o `aceitaria` grava também `compared`, o que a comparação viu (`files` ou `problem`)
+`ovenbird stats [projeto]` → sequência geral, com dois ou mais projetos; depois, por projeto, sequência, entregas (com `adjusted` e `uncompared` no JSON), defeitos, paradas e o que está em aberto
 
 **Dados**
 
