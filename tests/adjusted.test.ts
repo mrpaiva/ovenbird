@@ -343,6 +343,82 @@ test('ajuste, critério 1: um merge sem ajuste na main, com a entrega dentro, n�
   assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
 });
 
+/** Junta na main, com `git merge`, uma branch de outro trabalho, que muda só `src/outro.ts`. */
+function outroTrabalho(loja: Loja, branch: string, ...options: string[]): void {
+  loja.git('switch', '-q', '-c', branch);
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('switch', '-q', 'main');
+  loja.git('merge', '-q', ...options, branch);
+}
+
+for (const other of ['fix/frete-aaaaaa-2', 'colega/fix/frete-aaaaaa']) {
+  test(`ajuste, critério 1: o merge de ${other}, que só contém o nome da branch, não vira ajuste`, (t) => {
+    const loja = new Loja(t);
+    loja.git('merge', '-q', '--no-ff', '--no-edit', loja.entrega('aaaaaa'));
+    outroTrabalho(loja, other, '--no-ff', '--no-edit');
+    assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+  });
+}
+
+test('ajuste, critério 1: o avanço direto de uma branch que só termina com o nome da entrega não vira ajuste', (t) => {
+  const loja = new Loja(t);
+  loja.git('merge', '-q', '--no-ff', '--no-edit', loja.entrega('aaaaaa'));
+  outroTrabalho(loja, 'colega/fix/frete-aaaaaa');
+  assert.equal(loja.compared(), 'comparação: igual ao que foi provado');
+});
+
+for (const [how, subject] of [
+  ['do GitHub', 'Merge pull request #7 from dono/fix/frete-aaaaaa'],
+  ['da cópia do remoto', "Merge remote-tracking branch 'origin/fix/frete-aaaaaa'"],
+  ['do GitLab', "Merge branch 'fix/frete-aaaaaa' into 'main'"],
+] as const) {
+  test(`ajuste, critério 1: um segundo merge ${how}, com ajuste, continua a aparecer com a branch apagada`, (t) => {
+    const loja = new Loja(t);
+    const branch = loja.entrega('aaaaaa');
+    loja.origin();
+    loja.git('merge', '-q', '--no-ff', '--no-edit', branch);
+    loja.ajustar(branch, { 'src/novo.ts': 'novo\n' });
+    loja.git('merge', '-q', '--no-ff', '-m', subject, branch);
+    loja.git('branch', '-q', '-D', branch);
+    assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+  });
+}
+
+test('ajuste, critério 1: a branch posta de volta no primeiro commit do repositório mostra a mudança que sumiu', (t) => {
+  const loja = new Loja(t);
+  loja.git('branch', '-q', '-f', loja.entrega('aaaaaa'), 'main');
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/frete.ts');
+});
+
+test('ajuste, critério 1: a branch posta na main de hoje mostra só a mudança que sumiu, e não o outro trabalho', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('branch', '-q', '-f', branch, 'main');
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/frete.ts');
+});
+
+test('ajuste, critério 1: a branch posta numa main que depois andou mostra só a mudança que sumiu', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.commit({ 'src/outro.ts': 'dois\n' }, 'outro trabalho');
+  loja.git('branch', '-q', '-f', branch, 'main');
+  loja.commit({ 'src/mais.ts': 'mais\n' }, 'mais um');
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/frete.ts');
+});
+
+test('ajuste, critério 1: a entrega refeita sem a linha da execução, com ajuste, e juntada por avanço direto mostra o ajuste', (t) => {
+  const loja = new Loja(t);
+  const branch = loja.entrega('aaaaaa');
+  loja.git('switch', '-q', branch);
+  fs.writeFileSync(path.join(loja.repo, 'src/novo.ts'), 'novo\n');
+  loja.git('add', '-A');
+  loja.git('commit', '-q', '--amend', '-m', 'fix: frete refeito');
+  loja.git('switch', '-q', 'main');
+  loja.git('merge', '-q', branch);
+  assert.equal(loja.compared(), 'comparação: difere do que foi provado: src/novo.ts');
+});
+
 test('ajuste, critério 1: um conflito com a main mostra os arquivos em conflito, e os que o ajuste mudou', (t) => {
   const loja = new Loja(t);
   const branch = loja.entrega('aaaaaa');
@@ -424,6 +500,7 @@ test('ajuste, critério 6: retirar o aceite com ajuste deixa a entrega não aval
   const loja = new Loja(t);
   loja.ajustar(loja.entrega('aaaaaa'), { 'src/frete.ts': 'outro\n' });
   loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(loja.ovenbird('status', 'aaaaaa').find((line) => line.startsWith('avaliação:')), 'avaliação: aceita com ajuste (#5)');
   loja.ovenbird('review', 'aaaaaa', 'engano', '5', 'era outra');
   assert.equal(loja.ovenbird('status', 'aaaaaa').find((line) => line.startsWith('avaliação:')), 'avaliação: não avaliada');
 });

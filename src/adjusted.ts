@@ -66,6 +66,14 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   /** O mesmo, quando a mudança provada já está nos pontos. */
   const grown = (end: string, points: string[]): string[] => inAll(forksOf(end, points).map((fork) => differ(fork, end)));
 
+  // Os nomes por que o git chama a branch da entrega, a daqui e a de cada remoto. Um nome que só contém o dela é de outro trabalho.
+  const remotes = remotesOf(repository);
+  const called = new Set([branch, `heads/${branch}`, `refs/heads/${branch}`, ...remotes.flatMap((remote) => ['', 'remotes/', 'refs/remotes/'].map((prefix) => `${prefix}${remote}/${branch}`))]);
+  const isNamed = (text: string): boolean => text.split(/[\s'"]+/).some((word) => called.has(word));
+  // Num merge, o que vem depois de `into` é quem recebeu. O GitHub põe o dono do repositório antes da branch.
+  const brings = (subject: string): boolean =>
+    /^Merge pull request #\d+ from [^/\s]+\/(\S+)$/.exec(subject)?.[1] === branch || isNamed(subject.replace(/ into .*$/, ''));
+
   // O reflog de uma referência, do mais novo para o mais antigo. Sem reflog, nada.
   const logged = ({ ref }: Start): [string, string][] =>
     lines(['log', '-g', '--no-show-signature', '--format=%H%x00%gs', ref, '--'], [0, 128]).map((line) => line.split('\0') as [string, string]);
@@ -74,7 +82,8 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     const log = logged(start);
     return log.flatMap(([now, what], i) => {
       const was = log[i + 1]?.[0];
-      return was !== undefined && /^(merge|pull) /.test(what) && what.endsWith(`${branch}: Fast-forward`) && holds(start.tip, now) ? [{ was, now }] : [];
+      const [, from] = /^(?:merge|pull) (.*): Fast-forward$/.exec(what) ?? [];
+      return was !== undefined && from !== undefined && isNamed(from) && holds(start.tip, now) ? [{ was, now }] : [];
     });
   };
 
@@ -86,18 +95,24 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
       // Um merge que trouxe a entrega: o commit dele não é o da entrega, e o pai de antes é a branch de partida de antes.
       if (before !== mark) return { mark, before, after: first, guessed: false };
     }
-    const forward = forwards(start).findLast(({ now }) => holds(now, mark));
+    const forward = forwards(start).findLast(({ was, now }) => holds(now, mark) && !holds(was, mark));
     if (forward !== undefined) return { mark, before: forward.was, after: forward.now, guessed: false };
-    return { mark, before: ask(['rev-parse', `${mark}^1`]), after: mark, guessed: true };
+    // O primeiro commit de um repositório não tem pai.
+    return { mark, before: ask(['rev-parse', '--verify', '--quiet', `${mark}^1`], [0, 1]) || base, after: mark, guessed: true };
   };
 
   const starts = startsOf(repository, delivery);
   const tip = tipOf(repository, `refs/heads/${branch}`);
   // O commit que leva a entrega na branch dela de hoje.
-  const own = tip === undefined || holds(tip, commit) ? commit : (marked(tip)[0] ?? tip);
+  const known = tip === undefined || holds(tip, commit) ? commit : marked(tip)[0];
+  const own = known ?? tip!;
   // O que entrou em cada branch de partida, e o lugar em que cada uma recebeu a da entrega.
   const entered = starts.map((start) => (holds(start.tip, commit) ? [commit] : marked(start.tip)).map((mark) => entryOf(start, mark)));
-  const throughs = starts.map((start, i) => entered[i]!.find(({ mark }) => mark === own) ?? (holds(start.tip, own) ? entryOf(start, own) : undefined));
+  const throughs = starts.map((start, i) => {
+    const entry = entered[i]!.find(({ mark }) => mark === own) ?? (holds(start.tip, own) ? entryOf(start, own) : undefined);
+    // Sem o commit provado, nem a linha da execução, nem rastro de merge, a branch só foi posta num commit da própria branch de partida.
+    return known === undefined && entry?.guessed ? undefined : entry;
+  });
   // Cada branch de partida como era antes da entrega. O reflog alcança o que só chegou aqui por um fetch.
   const points = starts.flatMap((start, i) => {
     const entry = throughs[i] ?? entered[i]![0];
@@ -109,8 +124,7 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   const again = (start: Start, { after }: Entry): string[] => {
     const merges = lines(['log', '--first-parent', '--merges', '--no-show-signature', '--format=%H%x00%s', `${after}..${start.tip}`])
       .map((line) => line.split('\0') as [string, string])
-      // `Merge branch 'main' into <branch>` é o contrário: a branch da entrega recebendo a de partida.
-      .filter(([, subject]) => subject.includes(branch) && !subject.endsWith(`into ${branch}`))
+      .filter(([, subject]) => brings(subject))
       .map(([now]) => ({ was: `${now}^1`, now }));
     const later = forwards(start).filter(({ now }) => now !== after && holds(now, after));
     return [...merges, ...later].flatMap(({ was, now }) => grown(now, [was, ...points]));
@@ -119,9 +133,10 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   const files = new Set<string>();
   const add = (found: string[]): void => found.forEach((file) => files.add(file));
   const seen = new Set<string>();
-  for (const { before, after } of entered.flat()) {
-    if (!seen.has(after)) add(beyond(after, [before, ...points]));
-    seen.add(after);
+  for (const entry of [...entered.flat(), ...throughs]) {
+    if (entry === undefined || seen.has(entry.after)) continue;
+    add(beyond(entry.after, [entry.before, ...points]));
+    seen.add(entry.after);
   }
   starts.forEach((start, i) => {
     const first = entered[i]?.[0];
@@ -147,10 +162,11 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
 function startsOf(repository: string, delivery: Delivery): Start[] {
   const target = targetOf(repository, delivery);
   if (delivery.from === undefined || target === undefined) return [];
-  const remotes = git(['remote'], { cwd: repository }).split('\n').filter((line) => line !== '');
-  const refs = new Set([delivery.from, `refs/heads/${target}`, ...remotes.map((remote) => `refs/remotes/${remote}/${target}`)]);
+  const refs = new Set([delivery.from, `refs/heads/${target}`, ...remotesOf(repository).map((remote) => `refs/remotes/${remote}/${target}`)]);
   return [...refs].flatMap((ref): Start[] => {
     const tip = tipOf(repository, ref);
     return tip === undefined ? [] : [{ ref, tip }];
   });
 }
+
+const remotesOf = (repository: string): string[] => git(['remote'], { cwd: repository }).split('\n').filter((line) => line !== '');
