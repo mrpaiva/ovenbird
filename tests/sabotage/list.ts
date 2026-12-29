@@ -17,12 +17,10 @@ export type Sabotage = {
  * As alterações descritas no `review.md` da Fluxo e no da Ticket. Uma correção é sabotada desfazendo o que ela fez.
  * As da Prova têm o número da linha de `Must never` da spec, na ordem: `prova-3` tira a proteção da terceira. As que têm `r` desfazem uma correção da revisão dela.
  * As da Entrega, as da Regras e as do Caminho curto (`curto-`) seguem a mesma ordem, cada uma na spec dela.
- * Duas ficaram de fora, porque nenhum teste cai com elas:
- * - o defeito 3 da Fluxo, a cópia lenta: mesmo com a correção desfeita, os 3 mil arquivos do teste cabem em meio segundo;
- * - o `-I` do `git grep`: a revisão da Ticket já diz que tirá-lo não muda o resultado do teste.
+ * Uma ficou de fora, porque nenhum teste cai com ela: o `-I` do `git grep`. A revisão da Ticket já diz que tirá-lo não
+ * muda o resultado do teste.
  *
- * E uma é mais forte que o defeito: o 5 da Fluxo era um prazo de 5 s para o aviso, e não a falta dele. Com 5 s, o
- * teste quase sempre passa.
+ * O defeito 5 da Fluxo era um prazo de 5 s para o aviso: `fluxo-5b` o traz de volta, e `fluxo-5`, mais forte, tira o prazo.
  */
 export const SABOTAGES: Sabotage[] = [
   {
@@ -56,6 +54,21 @@ export const SABOTAGES: Sabotage[] = [
     test: { file: 'tests/crash-window.test.ts', name: '24, 26, 29: vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e cancel funciona' },
   },
   {
+    id: 'fluxo-3a',
+    breaks: 'o run grava o registro em disco depois de copiar a pasta do fluxo',
+    edits: [
+      { file: 'src/cli.ts', find: '    copyFlow(request, draft.flowDir);\n', put: '' },
+      { file: 'src/cli.ts', find: '    // Antes das cópias: gravar em disco', put: '    copyFlow(request, draft.flowDir);\n    // Antes das cópias: gravar em disco' },
+    ],
+    test: { file: 'tests/s1-run.test.ts', name: '1: run não espera o disco depois de começar a copiar a pasta do fluxo, e não usa a cópia lenta' },
+  },
+  {
+    id: 'fluxo-3b',
+    breaks: 'o run copia a pasta do fluxo com a cópia lenta',
+    edits: [{ file: 'src/intake.ts', find: 'fs.writeFileSync(path.join(target, name), fs.readFileSync(path.join(source, name)), { mode });', put: 'fs.copyFileSync(path.join(source, name), path.join(target, name));' }],
+    test: { file: 'tests/s1-run.test.ts', name: '1: run não espera o disco depois de começar a copiar a pasta do fluxo, e não usa a cópia lenta' },
+  },
+  {
     id: 'fluxo-4',
     breaks: 'toda morte do condutor avisa que a execução foi interrompida',
     edits: [{ file: 'src/after-crash.ts', find: 'view.flow && view.state && reasonToNotify(view.flow, view.state);', put: "view.flow && view.state && reasonToNotify(view.flow, { ...view.state, status: 'failed', reason: 'interrupted' });" }],
@@ -66,6 +79,12 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'um aviso travado não tem prazo para terminar',
     edits: [{ file: 'src/notify.ts', find: 'timeout: 2000, ', put: '' }],
     test: { file: 'tests/s5-cancel.test.ts', name: '29: com o aviso travado depois de uma queda, cancel ainda deixa zero processos em 5 s' },
+  },
+  {
+    id: 'fluxo-5b',
+    breaks: 'um aviso travado volta a ter 5 s para terminar',
+    edits: [{ file: 'src/notify.ts', find: 'timeout: 2000', put: 'timeout: 5000' }],
+    test: { file: 'tests/s5-cancel.test.ts', name: '29: um aviso travado é encerrado em 2 s, e não nos 5 de antes' },
   },
   {
     id: 'fluxo-6',
@@ -83,8 +102,7 @@ export const SABOTAGES: Sabotage[] = [
     id: 'fluxo-t1',
     breaks: 'o passo seguinte começa sem esperar a morte do processo 1',
     edits: [{ file: 'src/sandbox.ts', find: '      if (box.init !== undefined) await waitUntilDead(box.init);\n', put: '' }],
-    test: { file: 'tests/s1-run.test.ts', name: '6: processo do passo preso gravando em disco demora a morrer, e o passo seguinte espera' },
-    times: 12,
+    test: { file: 'tests/s1-run.test.ts', name: '6: o passo seguinte só começa quando o processo 1 do anterior morreu, por mais que ele demore' },
   },
   {
     id: 'fluxo-t2',
