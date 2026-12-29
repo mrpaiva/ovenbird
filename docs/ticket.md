@@ -116,7 +116,7 @@ O que as regras mandam rodar antes do PR, como um lint, não vai no ticket: vai 
 
 A seção vai para o PR como você a escreveu: um `@nome` avisa a pessoa, e um `Closes #12` fecha a issue. Por isso um caminho da sua máquina é recusado, e um comentário aberto com `<!--` e não fechado também, porque ele esconderia o resto do texto.
 
-**`## Scope`** só é conferida num fluxo que oferece o [caminho curto](../README.md#escolher-o-caminho). Sem ela, a execução vai pelo completo.
+**`## Scope`** só é conferida num fluxo que oferece o [caminho curto](../README.md#escolher-o-caminho). Sem ela, a execução vai pelo completo. Em qualquer fluxo que aprova o ticket, `files` também serve para o `check` e o `run` avisarem de outra execução ou entrega que mexe nos mesmos arquivos. Sem a seção, ou com ela errada, o aviso diz que não dá para saber.
 
 | Campo | Valor |
 | --- | --- |

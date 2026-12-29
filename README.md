@@ -350,6 +350,8 @@ Isto confere tudo sem começar nada e sem gastar:
 ovenbird check project.json ticket.md
 ```
 
+`check` e `run` avisam quando outra execução, ou uma entrega ainda não juntada, mexe num arquivo previsto no `## Scope` do ticket. Clones do mesmo repositório do GitHub contam como um só. É só um aviso: a execução começa do mesmo jeito. Uma execução parada ou falhada avisa até ser cancelada com `ovenbird cancel <execução>`.
+
 Comece por um ticket pequeno e leia o código da branch. Com o Claude de verdade, o caminho até `delivered` foi visto em 2026-12-26 no exemplo da Prova e no da Entrega, que chegou até a branch, por US$ 0,31 cada um; e em 2026-12-28 em tickets do próprio Ovenbird, como a execução do [caminho curto](docs/criterios-caminho-curto.md#a-primeira-execução-pelo-caminho-curto). Os dois exemplos e a execução do caminho curto não mostraram plano refeito, prova recusada nem limite estourado. O PR e a base que anda no meio da execução só foram testados com programas de mentira.
 
 ## Avaliar uma entrega
@@ -419,6 +421,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/names.ts` | procura no repositório os nomes que o ticket cita |
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
 | `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
+| `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
@@ -492,6 +495,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - O relatório JUnit do Node não diz que um gancho `after` de um grupo falhou. Se o projeto já tinha um teste vermelho, essa piora não aparece.
 - Testes com o mesmo nome no mesmo arquivo só são distinguidos pela posição. Se algum já falha, ou se mais algum é pulado, uma mudança neles pode parar a execução para perguntar, e um teste vermelho do Node que tem outros dentro para sempre. E se um é apagado e outro entra ou volta a rodar no lugar dele, a troca não aparece. Nomes diferentes resolvem.
 - O código do agente roda no mesmo processo do programa que o observa, e poderia gravar em `/out/observed` no lugar dele. O que a prova garante é que ele não muda o esperado, nem quem compara.
+- Um `## Scope` é uma previsão. O aviso de outra execução lê a branch que está neste computador: depois de juntar no GitHub, é preciso atualizá-la com `git pull`. Uma entrega ajustada e juntada com squash, sem a linha `Ovenbird-Run`, continua a avisar até a branch ser apagada ou a entrega recusada. De outro clone cujos objetos não estão aqui, só essa linha diz que a entrega já entrou neste. Com um git anterior ao 2.41, não se vê se juntar de novo mudaria algo.
 - Uma versão antiga do Ovenbird não lê uma execução já avaliada, nem uma que entregou numa branch ou que traz regras do repositório.
 
 ## Créditos

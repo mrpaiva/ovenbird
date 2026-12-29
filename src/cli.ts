@@ -10,6 +10,7 @@ import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
+import { overlapWarnings } from './overlap.ts';
 import { type Compared, type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
@@ -112,6 +113,7 @@ function check(flowPath: string): void {
 async function checkRequest(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(findProject(projectPath), ticketPath);
   warn(request);
+  warn({ warnings: overlapWarnings(request, ticketPath) });
   for (const line of request.habits ?? []) console.log(line);
   console.log('válido');
 }
@@ -120,6 +122,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(findProject(projectPath), ticketPath);
   const prepared = readPrepared(ticketPath);
   warn(request);
+  warn({ warnings: overlapWarnings(request, ticketPath) });
   const draft = draftRun();
   let started: RunDir;
   let lock: number;

@@ -210,6 +210,10 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumento
     - `aviso: a execução <id> também mexe em src/a.ts, e ainda não terminou; a que for entregue depois pode dar conflito ou precisar de outra prova`
     - `aviso: a entrega <branch>, da execução <id>, já mexe em src/a.ts e ainda não foi juntada; este trabalho parte sem ela`
     - mais de 3 arquivos → `src/a.ts, src/b.ts, src/c.ts e mais 2`
+    - não encerrada é a que não foi entregue nem cancelada; vale a versão mais nova do ticket dela, aprovada ou não
+    - a entrega também conta como juntada se a branch de partida, ou o commit de que este trabalho parte, tem um commit com a linha `Ovenbird-Run: <id>` sozinha
+    - ficam de fora a recusada, a de branch apagada e a de fluxo que não cria branch
+    - arquivos que não podem ser lidos geram `aviso: não deu para comparar com a execução <id>: <motivo>`
     - de uma entrega valem os arquivos que ela mudou; das outras, os de `## Scope`
     - um dos dois sem `## Scope` → `aviso: não dá para saber se este ticket e a execução <id> mexem nos mesmos arquivos: falta ## Scope em <ticket>`
     - a que o ticket já põe em `after` não gera este aviso; mexer nos mesmos arquivos não é depender, e não faz esperar
