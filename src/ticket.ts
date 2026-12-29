@@ -18,7 +18,7 @@ export type Ticket = { kind: string; criteria: Criterion[]; cases: Case[]; names
 /** Os riscos que levam sempre ao caminho completo, como o ticket os escreve e como a tela os diz. */
 export const RISK_NAMES = { login: 'login', permission: 'permissão', money: 'dinheiro', data: 'dados', dependency: 'dependência nova' } as const;
 export type Risk = keyof typeof RISK_NAMES;
-/** Os arquivos que a mudança deve tocar, e o que há de risco nela. Só é lido num fluxo que oferece o caminho curto. */
+/** Os arquivos que a mudança deve tocar, e o que há de risco nela. Só é conferido num fluxo que oferece o caminho curto; os arquivos servem também para avisar de outra execução que mexe neles. */
 export type Scope = { files: string[]; risk: Risk[] };
 
 /** O que a pessoa promete a quem vai ler a entrega. Só é lido num fluxo que entrega numa branch. */
