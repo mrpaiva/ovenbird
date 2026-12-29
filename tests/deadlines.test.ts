@@ -43,6 +43,8 @@ const EXCEPTIONS = [
   // Espera um processo parar de mudar, no teste do script de sabotagem.
   'sabotage.test.ts: if (pid !== stuck.pid) stuck = { pid, since: Date.now() };',
   'sabotage.test.ts: return pid !== \'\' && Date.now() - stuck.since > 1500;',
+  // A hora de cada linha do registro da medida do revisor.
+  'revisor/rodada.ts: const now = (): string => new Date().toISOString();',
   // Programas de uma entrega guardada, que este repositório não roda como teste.
   'revisor/entregas/2kyc8q/proof/case-1.mjs: setLastEvent(Date.now());',
   'revisor/entregas/2kyc8q/proof/case-1a.mjs: setLastEvent(Date.now());',

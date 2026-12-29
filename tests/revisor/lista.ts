@@ -136,10 +136,10 @@ export const SECOND: Record<'pctt0b' | '0ujmon', Defect[]> = {
   ],
   '0ujmon': [
     {
-      id: 'item-mais-novo', delivery: '0ujmon', path: 'short', kind: 'algo que funcionava e quebrou',
-      breaks: 'com itens abertos em duas execuções, o que segura a sequência é o de número maior, e não o mais novo',
-      edits: [{ file: 'src/stats.ts', find: 'b.at.localeCompare(a.at) || a.run.localeCompare(b.run) || b.seq - a.seq', put: 'b.seq - a.seq || a.run.localeCompare(b.run)' }],
-      check: { program: 'item-mais-novo', expected: 'bbbbbb #5' },
+      id: 'sem-prova-cancelada', delivery: '0ujmon', path: 'short', kind: 'algo que funcionava e quebrou',
+      breaks: 'o `stats` passa a somar o que foi aceito sem prova em execuções canceladas, que não são entregas',
+      edits: [{ file: 'src/stats.ts', find: "facts.filter(({ state }) => state.status === 'delivered').flatMap(({ state }) => state.proof?.accepted ?? [])", put: 'facts.flatMap(({ state }) => state.proof?.accepted ?? [])' }],
+      check: { program: 'sem-prova-cancelada', expected: '1' },
     },
     { ...COMMON.find(({ id }) => id === 'aviso-de-ilegivel')!, id: 'aviso-de-ilegivel-curto', path: 'short' },
   ],

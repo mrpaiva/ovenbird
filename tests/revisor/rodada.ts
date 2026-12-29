@@ -5,7 +5,8 @@ import { acquireLock } from '../../src/lock.ts';
 import { passedItems } from './conferir.ts';
 import { git, type Place } from './entrega.ts';
 import type { Round } from './lista.ts';
-import { ceilingText, fits, type Line, money, pendingOf, pilotProblem, RESERVE, type Slot, slotsOf, spentOf } from './registro.ts';
+import { judgeRound, placeResult, renderResult } from './nota.ts';
+import { type Answer, ceilingText, fits, type Line, MAX_CEILING, money, pendingOf, pilotProblem, RESERVE, type Slot, slotsOf, spentOf } from './registro.ts';
 import { Attempt, type Claude, closeHome, exampleFile, LIMIT } from './tentativa.ts';
 
 export type Given = {
@@ -15,6 +16,7 @@ export type Given = {
   say: (line: string) => void;
 };
 
+const now = (): string => new Date().toISOString();
 const recordFile = (dir: string): string => path.join(dir, 'tentativas.jsonl');
 
 /** Uma linha cortada por uma queda só pode ser a última, e é ignorada: o começo sem fim já conta a reserva. */
@@ -37,6 +39,24 @@ export function append(dir: string, line: Line): void {
 export function reviewerOf(chosen: 'full' | 'short'): { model: string; effort: string } {
   const { roles, short } = JSON.parse(fs.readFileSync(exampleFile('claude.json'), 'utf8'));
   return chosen === 'short' ? short.reviewer : roles.reviewer;
+}
+
+/** Escreve o resultado no documento quando não há mais o que fazer: a rodada acabou, ou o que falta não cabe no teto. */
+export function publishResult({ round, digest, records }: Pick<Given, 'round' | 'digest' | 'records'>, document: string, ceiling = MAX_CEILING): boolean {
+  const lines = readLines(records);
+  if (pendingOf(round, lines, digest).length > 0 && fits(spentOf(lines), ceiling)) return false;
+  const result = renderResult(round, lines, digest, { full: reviewerOf('full'), short: reviewerOf('short') });
+  fs.writeFileSync(document, placeResult(fs.readFileSync(document, 'utf8'), result));
+  return true;
+}
+
+/** Guarda o que o dono do projeto disse de um achado de `para ler`. Lança o motivo de não guardar. */
+export function readFinding({ round, digest, records }: Pick<Given, 'round' | 'digest' | 'records'>, name: string, answer: Answer): void {
+  const all = judgeRound(round, readLines(records), digest).flatMap(({ toRead }) => toRead);
+  const found = all.find(({ n, finding }) => `${n}.${finding}` === name);
+  if (found === undefined) throw new Error(`${name} não está em para ler; o que está: ${all.map(({ n, finding }) => `${n}.${finding}`).join(', ') || 'nada'}`);
+  if (answer === 'pegou' && !round.defects.some(({ id }) => id === found.item)) throw new Error(`${name} é de uma mudança certa, que não tem defeito plantado para pegar: responda falso ou antigo`);
+  append(records, { type: 'read', n: found.n, finding: found.finding, answer });
 }
 
 /** O que falta para a rodada começar. Nada aqui chama um modelo. */
@@ -99,9 +119,9 @@ async function reviewOnce({ place, digest, claude, records, say }: Given, { item
     // Até aqui o programa é o falso. A linha do começo só entra quando o próximo passo pode gastar.
     await attempt.toReview(claude.login);
     const n = readLines(records).filter((line) => line.type === 'start').length + 1;
-    append(records, { type: 'start', n, item: item.id, time, digest, at: new Date().toISOString(), home: attempt.home, commit: commitOf(), version });
+    append(records, { type: 'start', n, item: item.id, time, digest, at: now(), home: attempt.home, commit: commitOf(), version });
     const reviewed = await attempt.review(claude.program);
-    append(records, { type: 'end', n, at: new Date().toISOString(), ...reviewed });
+    append(records, { type: 'end', n, at: now(), ...reviewed });
     const { outcome, usd } = reviewed;
     const found = outcome.kind === 'reviewed' ? `${outcome.findings.filter(({ confirmed }) => confirmed).length} achado(s) confirmado(s)` : `parou: ${outcome.reason}`;
     say(`${n}. ${item.id}, vez ${time}: ${found}; US$ ${usd === undefined ? `${money(RESERVE)}, porque ela não disse quanto gastou` : money(usd)}`);

@@ -5,7 +5,7 @@ import { checkAll, digestOf } from './conferir.ts';
 import type { Item, Place } from './entrega.ts';
 import { type Round, roundWith, SECOND_SHORT } from './lista.ts';
 import { MAX_CEILING } from './registro.ts';
-import { runRound } from './rodada.ts';
+import { publishResult, readFinding, runRound } from './rodada.ts';
 import { closeHome, openHomes } from './tentativa.ts';
 
 export const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -16,13 +16,16 @@ export const RECORDS = path.join(os.homedir(), '.local', 'state', 'ovenbird-medi
 export const itemsOf = ({ correct, defects }: Round): Item[] => [...correct, ...defects];
 
 const USAGE = `uso: npm run revisor [-- <item>...]         confere, sem gasto
-     npm run revisor -- rodar --teto <valor>, até ${MAX_CEILING}   faz as revisões pagas que faltam`;
+     npm run revisor -- rodar --teto <valor>, até ${MAX_CEILING}   faz as revisões pagas que faltam
+     npm run revisor -- ler <achado> <pegou|falso|antigo>   responde a um item de para ler, sem gasto`;
+const DOCUMENT = path.join(ROOT, 'docs', 'criterios-revisor.md');
 
 /** Argumentos que não dizem o que fazer. */
 class BadUsage extends Error {}
 
 async function main([first, ...rest]: string[]): Promise<boolean> {
   if (first === 'rodar') return round(rest);
+  if (first === 'ler') return read(rest);
   return check(first === undefined ? [] : [first, ...rest]);
 }
 
@@ -37,11 +40,27 @@ function check(wanted: string[]): Promise<boolean> {
 async function round(args: string[]): Promise<boolean> {
   const ceiling = args.length === 2 && args[0] === '--teto' && /^\d+([.,]\d+)?$/.test(args[1]!) ? Number(args[1]!.replace(',', '.')) : undefined;
   if (ceiling === undefined || ceiling > MAX_CEILING) throw new BadUsage('falta um teto que valha');
-  if (SECOND_SHORT === undefined) throw new Error('falta a resposta da Q3 da spec: qual é a segunda entrega da curta; ela vai em SECOND_SHORT, em tests/revisor/lista.ts');
+  const measure = theMeasure();
   const program = findProgram();
   if (program === undefined) throw new Error('falta o claude no PATH');
   const login = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
-  return runRound({ place: PLACE, round: roundWith(SECOND_SHORT), digest: digestOf(), ceiling, claude: { program, login }, records: RECORDS, say: console.log });
+  const ended = await runRound({ ...measure, place: PLACE, ceiling, claude: { program, login }, say: console.log });
+  if (publishResult(measure, DOCUMENT, ceiling)) console.log(`o resultado está em ${path.relative(process.cwd(), DOCUMENT)}`);
+  return ended;
+}
+
+/** A rodada que a spec aprovou, com a resposta da Q3. */
+function theMeasure(): { round: Round; digest: string; records: string } {
+  if (SECOND_SHORT === undefined) throw new Error('falta a resposta da Q3 da spec: qual é a segunda entrega da curta; ela vai em SECOND_SHORT, em tests/revisor/lista.ts');
+  return { round: roundWith(SECOND_SHORT), digest: digestOf(), records: RECORDS };
+}
+
+async function read([name, answer, ...rest]: string[]): Promise<boolean> {
+  if (name === undefined || rest.length > 0 || !(answer === 'pegou' || answer === 'falso' || answer === 'antigo')) throw new BadUsage('faltam o achado e a resposta');
+  const measure = theMeasure();
+  readFinding(measure, name, answer);
+  publishResult(measure, DOCUMENT);
+  return true;
 }
 
 if (import.meta.main) {

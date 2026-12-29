@@ -59,7 +59,7 @@ Fica como roteiro de desenvolvimento, ao lado de `tests/sabotage`: mede o Ovenbi
 3. O falso declara ter gasto o limite inteiro, e a execução pausa antes da revisão, com `cost_limit`
 4. `tests/revisor/conferir.ts` (new) - roda o programa de conferência nas duas mudanças, e a suíte do projeto. Sem `rodar`, termina aqui
 5. Com `rodar`, o falso dá lugar ao Claude de verdade, e `ovenbird resume` libera mais um limite, que é o da revisão
-6. `tests/revisor/nota.ts` (new) - decide se pegou, soma o gasto e dá a nota
+6. `tests/revisor/rodada.ts` (new) conduz a rodada, `registro.ts` (new) soma o gasto e diz qual é a próxima revisão, e `nota.ts` (new) decide se pegou e dá a nota
 7. out: a tabela em `docs/criterios-revisor.md`, e o registro da rodada (door 2)
 
 ```mermaid
@@ -94,6 +94,7 @@ None - nothing consumed outside. Comandos de desenvolvimento:
 
 - `npm run revisor`: a conferência, sem gasto. `npm run revisor -- <id>` confere um só
 - `npm run revisor -- rodar --teto 30`: a rodada paga. Repetido, continua de onde parou
+- `npm run revisor -- ler <achado> <pegou|falso|antigo>`: a resposta do dono do projeto a um item de `para ler` (critério 19), como `ler 5.1 falso`. Sem gasto
 
 Saída 0: tudo serve, ou a rodada terminou. Saída 1: algo não serve, ou a rodada parou antes do fim. Saída 2: argumentos errados.
 
