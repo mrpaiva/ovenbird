@@ -792,3 +792,143 @@ test('quadro, critério 25: ate-aprovar: a prova que volta, a revisão que volta
     ['check', null],
   ]);
 });
+
+// Critério 26: o pé do cartão. Cada evento leva a hora que o caso diz, em segundos a partir de 12h de 1 de janeiro de 2026.
+const at26 = (seconds: number): string => new Date(Date.UTC(2026, 0, 1, 12, 0, seconds)).toISOString();
+const when = (seconds: number, body: object): object => ({ ...body, at: at26(seconds) });
+const GASTO = { usd: 0.22, seconds: 60, models: ['m'], cycles: 1 };
+const PLANO: Flow = { version: 1, flow: 'x', start: 'plan', steps: { plan: { kind: 'agent', role: 'planner', next: { planned: 'delivered' } } } };
+
+/** Uma execução de `plan` que termina na hora `seconds`, com o gasto dado, e acaba entregue. */
+const planned = (seconds: number, usage?: object): object[] => [
+  when(0, BASE),
+  when(0, { ...started('plan'), session: 's' }),
+  when(seconds, { ...finished('plan', 'planned'), usage }),
+  when(seconds, { type: 'ended', state: 'delivered' }),
+];
+
+test('quadro, critério 26: tempo e custo de quatro execuções terminadas, com o texto exato de cada cartão', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), created: { at: at26(0) }, events: planned(59, GASTO) });
+  await execution(world, 'aaaaa2', { flow: from('plan'), created: { at: at26(0) }, events: planned(119, GASTO) });
+  await execution(world, 'aaaaa3', { flow: from('plan'), created: { at: at26(0) }, events: planned(3720, { ...GASTO, usd: 1.5 }) });
+  await execution(world, 'aaaaa4', { flow: from('plan'), created: { at: at26(0) }, events: planned(360, { ...GASTO, incomplete: true }) });
+  assert.deepEqual(byRun(feed(world)).map(({ foot }) => foot), [
+    'menos de 1 min · US$ 0,22',
+    '1 min · US$ 0,22',
+    '1 h 2 min · US$ 1,50',
+    '6 min · ao menos US$ 0,22',
+  ]);
+});
+
+test('quadro, critério 26: sem agente, o tempo sai sozinho, e sem gasto gravado o pé não traz custo', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('prove_old'),
+    created: { at: at26(0) },
+    events: [when(0, BASE), when(0, started('prove_old')), when(120, finished('prove_old', 'ready')), when(120, { type: 'ended', state: 'delivered' })],
+  });
+  assert.equal(byRun(feed(world))[0]!.foot, '2 min');
+});
+
+test('quadro, critério 26: quem espera outra execução não tem pé, e a prova e a pergunta seguem o caso sem-pe', async (t) => {
+  const world = new World(t);
+  const base = repository(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan'), { type: 'asked', step: 'ask_work', question: 'q', options: [] }], live: false });
+  await execution(world, 'aaaaa2', {
+    flow: from('write_proof'),
+    created: { base, from: 'refs/heads/main' },
+    events: [{ type: 'waiting_on', step: 'write_proof', by: 'ticket', reason: 'after: aaaaa3', on: [{ run: 'aaaaa3' }] }],
+  });
+  await execution(world, 'aaaaa3', { flow: from('prove_old'), events: [BASE, started('prove_old')] });
+  const cards = byRun(feed(world)).map(({ run, column, foot }) => [run, column, foot !== undefined]);
+  assert.deepEqual(cards, [
+    ['aaaaa1', 'you', false],
+    ['aaaaa2', 'queue', false],
+    ['aaaaa3', 'proof', true],
+  ]);
+});
+
+test('quadro, critério 26: uma queda deixa o tempo ao menos, e o gasto segue o registro', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('plan'),
+    created: { at: at26(0) },
+    events: [
+      when(0, BASE),
+      when(0, started('plan')),
+      when(36000, { type: 'resumed', step: 'plan', reason: 'interrupted', died_at: at26(120) }),
+      when(36000, { ...started('plan'), interrupted: true }),
+      when(36240, { ...finished('plan', 'planned'), usage: GASTO }),
+      when(36240, { type: 'ended', state: 'delivered' }),
+    ],
+  });
+  assert.equal(byRun(feed(world))[0]!.foot, 'ao menos 6 min · US$ 0,22');
+});
+
+test('quadro, critério 26: a mesma queda, com a sessão nos dois passos, dá o gasto como ao menos; sem gasto gravado, só o tempo', async (t) => {
+  const world = new World(t);
+  const queda = (usage?: object): object[] => [
+    when(0, BASE),
+    when(0, { ...started('plan'), session: 's' }),
+    when(36000, { type: 'resumed', step: 'plan', reason: 'interrupted', died_at: at26(120) }),
+    when(36000, { ...started('plan'), session: 's', interrupted: true }),
+    when(36240, { ...finished('plan', 'planned'), usage }),
+    when(36240, { type: 'ended', state: 'delivered' }),
+  ];
+  await execution(world, 'aaaaa1', { flow: from('plan'), created: { at: at26(0) }, events: queda(GASTO) });
+  await execution(world, 'aaaaa2', { flow: from('plan'), created: { at: at26(0) }, events: queda() });
+  assert.deepEqual(byRun(feed(world)).map(({ foot }) => foot), ['ao menos 6 min · ao menos US$ 0,22', 'ao menos 6 min']);
+});
+
+test('quadro, critério 26: o primeiro agente vivo, com sessão e sem gasto gravado, mostra só o tempo', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, { ...started('plan'), session: 's' }] });
+  assert.match(byRun(feed(world))[0]!.foot!, /^\d+ min$/);
+});
+
+test('quadro, critério 26: um gasto aberto numa fila mostra ao menos no custo', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('plan'),
+    created: { at: at26(0) },
+    events: [
+      when(0, BASE),
+      when(0, { ...started('plan'), session: 's' }),
+      when(60, { ...finished('plan', 'planned'), usage: GASTO }),
+      when(60, { ...started('implement'), session: 's' }),
+      when(120, { type: 'resumed', step: 'implement', reason: 'interrupted', died_at: at26(120) }),
+      when(120, { type: 'queued', step: 'implement', slot: 'agent' }),
+    ],
+  });
+  const [card] = byRun(feed(world));
+  assert.equal(card!.column, 'queue');
+  assert.match(card!.foot!, / · ao menos US\$ 0,22$/);
+});
+
+test('quadro, critério 26: uma execução com dado fora da forma não tem pé, e a boa mantém o seu', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), created: { prepared: null }, events: [BASE, started('plan')] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, { ...started('plan'), at: 'x' }] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), events: [BASE, started('plan'), finished('plan', 'planned'), { type: 'ended', state: 'delivered' }].map((e, i) => (i === 2 ? { ...e, usage: { seconds: 60, models: ['m'], cycles: 1 } } : e)) });
+  await execution(world, 'aaaaa4', { flow: from('plan'), events: [BASE, started('plan')] });
+  const cards = byRun(feed(world));
+  assert.deepEqual(cards.map(({ run, column }) => [run, column]).slice(0, 2), [['aaaaa1', 'code'], ['aaaaa2', 'code']]);
+  assert.equal('foot' in cards[0]!, false);
+  assert.equal('foot' in cards[1]!, false);
+  assert.equal('foot' in cards[2]!, false, 'um gasto sem usd não tem pé');
+  assert.match(cards[3]!.foot!, /^\d+ min$/);
+});
+
+test('quadro, critério 26: o pé confere com o `status`: 1 h 2 min e US$ 1,50, nos dois', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: PLANO, created: { at: at26(0) }, events: planned(3720, { ...GASTO, usd: 1.5 }) });
+  const cli = world.program;
+  const card = byRun(feed(world))[0]!;
+  assert.equal(card.foot, '1 h 2 min · US$ 1,50');
+  world.program = cli;
+  const status = world.cli('status', 'aaaaa1');
+  assert.equal(status.code, 0, status.err);
+  assert.match(status.out, /^ {2}total: 1 h 2 min$/m);
+  assert.match(status.out, /gasto dos agentes: US\$ 1,50,/);
+});

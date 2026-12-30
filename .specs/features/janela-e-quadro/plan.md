@@ -263,8 +263,10 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
     - aprovar outra versão do ticket apaga as duas
     - com uma volta da prova depois de uma da revisão, vale a da prova; a da revisão volta a valer quando a prova aprova
 26. The system SHALL mostrar no fim do cartão o tempo de trabalho e o gasto que `ovenbird status <execução>` mostra: "6 min · US$ 0,22"
-    - minutos para baixo: 59 s → "menos de 1 min"; 119 s → "1 min"; 3.720 s → "1 h 2 min"
-    - gasto incompleto → "6 min · ao menos US$ 0,22"; nenhum agente rodou → só o tempo
+    - minutos para baixo: 59 s → "menos de 1 min"; 119 s → "1 min"; 3.720 s → "1 h 2 min"; 7.200 s → "2 h"
+    - gasto incompleto → "6 min · ao menos US$ 0,22"; nenhum gasto gravado ainda → só o tempo
+    - uma queda deixou o tempo de uma etapa incompleto → "ao menos 6 min · US$ 0,22"; com menos de 1 min, só "menos de 1 min"
+    - antes da primeira etapa o cartão não tem pé
 27. IF um texto não cabe THEN the system SHALL cortá-lo com reticências, título e motivo em 3 linhas e pergunta em 6, e mostrar o texto inteiro ao parar o ponteiro nele
 
 ### S3: "Sua vez" diz o que falta de mim (P1)

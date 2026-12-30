@@ -1,11 +1,12 @@
 // O quadro, uma vez: lê as execuções do disco, escreve uma linha JSON na saída padrão e sai com 0. Só lê.
-import { board, type Seen } from './board.ts';
+import { board, hasFoot, type Seen } from './board.ts';
 import { awaitedNow } from './dependency.ts';
 import { isConducted } from './lock.ts';
+import { money, toTimes, toUsage } from './report.ts';
 import { readBaseline } from './prover.ts';
 import { queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
-import { listRuns, readProject, type RunDir, type RunView, viewRun } from './store.ts';
+import { listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
 const NO_COPY = '(ticket sem cópia)';
@@ -70,6 +71,26 @@ function conductedOf(run: RunDir): boolean {
   }
 }
 
+/**
+ * O tempo e o gasto de uma execução, como o `status` os mostra. Um erro ao ler os eventos tira só o pé do cartão: o quadro segue.
+ * O gasto só vale se um evento gravou `usage`: `state.usage` já existe, com 0, quando o primeiro agente começa.
+ */
+function workOf(view: RunView): Pick<Seen, 'times' | 'spent'> {
+  const { run, flow, state } = view;
+  if (flow === undefined || state === undefined) return {};
+  try {
+    const times = toTimes(run, flow, state);
+    if (!Number.isFinite(times.total)) return {};
+    const { usage, usage_incomplete: incomplete } = toUsage(view);
+    const isRecorded = readEvents(run).some((event) => 'usage' in event && event.usage !== undefined);
+    if (usage === undefined || !isRecorded) return { times };
+    if (!Number.isFinite(usage.usd)) return {};
+    return { times, spent: { usd: money(usage.usd), incomplete: incomplete === true } };
+  } catch {
+    return {};
+  }
+}
+
 /** Uma execução como o quadro a vê. Uma que não pode ser lida sai sem fluxo nem estado, e com o condutor vivo, se há. */
 function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
   const { run } = view;
@@ -99,4 +120,8 @@ function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
 const views = listRuns().map((run) => viewRun(run));
 // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
 const hasBadMachine = 'problem' in readMachine();
-process.stdout.write(`${JSON.stringify(board(views.map((view) => look(view, views, hasBadMachine)), new Date().toISOString()))}\n`);
+const seen = views.map((view) => look(view, views, hasBadMachine));
+const at = new Date().toISOString();
+// Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
+const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
+process.stdout.write(`${JSON.stringify(board(ready, at))}\n`);

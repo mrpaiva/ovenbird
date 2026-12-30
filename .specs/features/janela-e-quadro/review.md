@@ -221,3 +221,25 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 ### O que não foi conferido
 
 - Uma volta pela prova numa execução de verdade.
+
+## Issue #96, quarta parte: o tempo e o gasto
+
+2026-12-30, sobre `3a3e67c`, entrega da execução `fvfghw`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 26, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 208 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `c1-times` e `t5-status`. No computador, com a entrega, rodaram 368 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e o tempo e o gasto de 40 cartões de verdade bateram com o `ovenbird status`. Dez sabotagens, uma por vez: nove derrubaram os testes, e a outra é o achado 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Uma queda com menos de um minuto de trabalho escrevia "ao menos menos de 1 min", a soma ao pé da letra de duas regras da spec. Agora escreve "menos de 1 min", e a spec diz isso.
+2. **Severidade baixa, aceito.** Ler o tempo de todas as execuções, e não só das que têm pé, não derruba nenhum teste: o quadro sai igual, e só o trabalho aumenta.
+3. **Severidade baixa, aceito.** O leitor lê os eventos de cada cartão três vezes. O resultado está certo, e a issue #99 trata das leituras repetidas.
+
+### O que não foi conferido
+
+- "ao menos" com uma execução de verdade.
