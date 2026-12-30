@@ -27,8 +27,15 @@ app.on('browser-window-created', (_, window) => {
     const inPage = (code) => window.webContents.executeJavaScript(code);
     /** @type {() => Promise<string[]>} */
     const names = () => inPage(`[...document.querySelectorAll('header button')].map((b) => b.getAttribute('aria-label'))`);
+    /**
+     * Espera a página ter o tamanho da janela. Ela só muda de tamanho depois que o processo que desenha responde, e no CI isso já
+     * levou mais de 1 s: o clique caía fora do botão, e a medida era a da janela maximizada. Se ela nunca chega lá, o teste falha
+     * na medida ou no clique.
+     */
+    const settle = () => until(async () => String(await inPage('[innerWidth, innerHeight]')) === String(window.getContentSize()));
     /** @param {string} name */
     const click = async (name) => {
+      await settle();
       const { x, y } = await inPage(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelector('button[aria-label="${name}"]').getBoundingClientRect())`);
       const place = window.getContentBounds();
       await mouse('mousemove', Math.round(place.x + x), Math.round(place.y + y), 'click', 1);
@@ -59,7 +66,11 @@ app.on('browser-window-created', (_, window) => {
     const before = window.getPosition();
     const place = window.getContentBounds();
     await mouse('mousemove', place.x + 300, place.y + 20, 'mousedown', 1);
-    for (const step of [20, 60, 100]) await mouse('mousemove', '--sync', place.x + 300 + step, place.y + 20 + step / 2);
+    // O arrasto só vale a partir do ponto em que o gerenciador de janelas o pega. Sem a pausa, ele às vezes o pegava no segundo passo.
+    for (const step of [20, 60, 100]) {
+      await mouse('mousemove', '--sync', place.x + 300 + step, place.y + 20 + step / 2);
+      await sleep(150);
+    }
     await mouse('mouseup', 1);
     await sleep(300);
     seen.moved = window.getPosition().map((now, i) => now - /** @type {number} */ (before[i]));
@@ -80,6 +91,7 @@ app.on('browser-window-created', (_, window) => {
     await mouse('windowsize', window.getNativeWindowHandle().readUInt32LE(0), 300, 200);
     await sleep(500);
     seen.smallest = window.getSize();
+    await settle();
     seen.narrow = await layout();
 
     await click('Minimizar');
