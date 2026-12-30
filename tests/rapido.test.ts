@@ -12,18 +12,25 @@ const out = (slow: number, skipped: number): string => `ficaram de fora: até ${
 const untimed = (count: number): string => `rodaram sem tempo guardado: ${count}. Para medir: npm run test:tempos`;
 
 type Times = Record<string, Record<string, unknown>>;
-type Options = { args?: string[]; env?: NodeJS.ProcessEnv; cpus?: string; raw?: string | null };
+type Options = { args?: string[]; env?: NodeJS.ProcessEnv; cpus?: string; raw?: string | null; clock?: boolean };
 type Output = { code: number | null; out: string; err: string; ran: string[]; world: World };
 
 /**
  * Roda o rápido numa cópia, com testes de brinquedo no lugar dos de verdade. Cada um pode chamar `ran(texto)`, para dizer que rodou.
  * O mundo já vem sem NODE_TEST_CONTEXT; a página do CI é trocada por um arquivo dele (critério 8).
  */
-function quick(t: TestContext, files: Record<string, string>, times: Times, { args = [], env = {}, cpus, raw = JSON.stringify({ runs: [3, 2, 1], measured: '2026-12-30', tests: times }) }: Options = {}): Output {
+function quick(t: TestContext, files: Record<string, string>, times: Times, { args = [], env = {}, cpus, clock = false, raw = JSON.stringify({ runs: [3, 2, 1], measured: '2026-12-30', tests: times }) }: Options = {}): Output {
   const world = new World(t);
   const dir = world.path('tests', 'tempos');
   fs.mkdirSync(dir, { recursive: true });
   for (const name of ['rapido.ts', 'reporter.ts', 'tempos.ts']) fs.copyFileSync(path.join(TEMPOS, name), path.join(dir, name));
+  if (clock) {
+    // Um programa em volta do verdadeiro troca o tempo que o Node mediu pelo que está no nome do teste.
+    fs.renameSync(path.join(dir, 'reporter.ts'), path.join(dir, 'verdadeiro.ts'));
+    fs.writeFileSync(path.join(dir, 'reporter.ts'), `import * as real from './verdadeiro.ts';
+export const timed = (event: any) => real.timed({ ...event, data: { ...event.data, details: { ...event.data.details, duration_ms: Number(event.data.name) } } });
+`);
+  }
   if (raw !== null) fs.writeFileSync(path.join(dir, 'tempos.json'), raw);
   for (const [name, body] of Object.entries(files)) {
     fs.writeFileSync(world.path('tests', name), `import { describe, test } from 'node:test';\nimport fs from 'node:fs';\nconst ran = (text: string): void => fs.appendFileSync(process.env.HOME + '/ran', text + '\\n');\n${body}`);
@@ -103,6 +110,12 @@ test('teste rápido, critério 19: o fim conta os pulados, os de fora, os sem te
     'a.test.ts': `${says('um')}test('desligado', { skip: 'motivo' }, () => {});\ntest('demora', () => new Promise((resolve) => setTimeout(resolve, 2050)));\n${says('lento')}`,
   }, { 'a.test.ts': { um: 1, desligado: 1, lento: 301 } });
   assert.deepEqual([code, text], [0, `rápido: 2 testes passaram\npulados ao rodar: 1\n${out(1, 0)}\n${untimed(1)}\npassaram de 2 s nesta máquina: 1\n${LAST}\n`]);
+});
+
+test('teste rápido, critério 19: 2.000 ms não passam de 2 s, e 2.000,1 ms passam', (t) => {
+  const ends = (name: string): string => quick(t, { 'a.test.ts': says(name) }, { 'a.test.ts': { [name]: 1 } }, { clock: true }).out;
+  assert.equal(ends('2000'), `rápido: 1 testes passaram\n${out(0, 0)}\n${LAST}\n`);
+  assert.equal(ends('2000.1'), `rápido: 1 testes passaram\n${out(0, 0)}\npassaram de 2 s nesta máquina: 1\n${LAST}\n`);
 });
 
 test('teste rápido, critério 20: uma falha aparece com arquivo, nome e erro, e os outros rodam até o fim', (t) => {

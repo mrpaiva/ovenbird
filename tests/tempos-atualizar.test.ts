@@ -14,21 +14,24 @@ const took = (name: string, ms: number | null, file = 'a.test.ts'): Timed => ({ 
 /** O registro de uma rodada, como o `gh run view --log` o mostra: job, passo e hora antes de cada linha. */
 function log(tests: readonly Timed[], total: number | null = tests.length): string {
   const lines = tests.map((item, index) => `parte ${(index % 4) + 1}\tRodar os testes desta parte\t2026-12-30T14:59:51.1282166Z tempo ${JSON.stringify(item)}`);
-  // Um job que não é uma parte também pode ter uma linha parecida.
-  const other = 'sabotagens 1\tUNKNOWN STEP\t2026-12-30T14:59:51.1282166Z tempo {"file":"x","name":"y","ms":1}';
-  return [...lines, other, ...(total === null ? [] : [`test\tConferir\t2026-12-30T15:00:00.8437684Z total: 93 de 93 arquivos, ${total} testes, 8 pulados`]), ''].join('\n');
+  // Outro job também pode ter linhas parecidas.
+  const others = ['tempo {"file":"x","name":"y","ms":1}', 'total: 93 de 93 arquivos, 999 testes, 8 pulados'].map((text) => `sabotagens 1\tUNKNOWN STEP\t2026-12-30T14:59:51.1282166Z ${text}`);
+  return [...lines, ...others, ...(total === null ? [] : [`test\tConferir\t2026-12-30T15:00:00.8437684Z total: 93 de 93 arquivos, ${total} testes, 8 pulados`]), ''].join('\n');
 }
 
 type Fake = { id: number; at?: string; conclusion?: string; workflow?: string; log?: string };
-type Options = { reasons?: string; program?: 'none' | 'broken' };
+type Options = { reasons?: string; program?: 'none' | 'broken'; stuck?: boolean };
 
 /** Roda o comando numa cópia, com um `gh` falso que só sabe as rodadas dadas, da mais recente para a mais antiga. */
-function update(t: TestContext, fakes: readonly Fake[], args: string[] = [], { reasons = '{}', program }: Options = {}): { code: number | null; out: string; err: string; file: string; calls: string[][]; left: string[] } {
+function update(t: TestContext, fakes: readonly Fake[], args: string[] = [], { reasons = '{}', program, stuck = false }: Options = {}): { code: number | null; out: string; err: string; file: string; calls: string[][]; left: string[] } {
   const world = new World(t);
   const dir = world.path('tests', 'tempos');
   fs.mkdirSync(dir, { recursive: true });
   for (const name of ['atualizar.ts', 'reporter.ts', 'tempos.ts']) fs.copyFileSync(path.join(TEMPOS, name), path.join(dir, name));
-  fs.writeFileSync(path.join(dir, 'tempos.json'), OLD);
+  const saved = path.join(dir, 'tempos.json');
+  // Uma pasta no lugar do arquivo não deixa trocá-lo.
+  if (stuck) fs.mkdirSync(saved);
+  else fs.writeFileSync(saved, OLD);
   fs.writeFileSync(path.join(dir, 'motivos.json'), reasons);
   const runs = fakes.map(({ id, at = `2026-12-${String(id).padStart(2, '0')}T10:00:00Z`, conclusion = 'success', workflow = 'CI', log: text = '' }) => ({ databaseId: id, createdAt: at, conclusion, workflowName: workflow, text }));
   fs.writeFileSync(world.path('runs.json'), JSON.stringify(runs));
@@ -48,7 +51,7 @@ else fs.writeSync(1, args.includes('--log') ? run.text : JSON.stringify(fields(r
   if (program === 'none') world.onlyPrograms('node');
   const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(dir, 'atualizar.ts'), ...args], { cwd: world.path(), env: world.env, encoding: 'utf8' });
   return {
-    code: status, out: stdout, err: stderr, file: fs.readFileSync(path.join(dir, 'tempos.json'), 'utf8'),
+    code: status, out: stdout, err: stderr, file: stuck ? '' : fs.readFileSync(saved, 'utf8'),
     calls: fs.readFileSync(world.path('calls'), 'utf8').split('\n').slice(0, -1).map((line) => JSON.parse(line)),
     left: fs.readdirSync(dir).sort(),
   };
@@ -123,7 +126,7 @@ test('teste rápido, critério 10: 3 rodadas bastam, 2 não, e a mesma duas veze
 test('teste rápido, critério 11: ficam os testes da rodada mais recente, cada um com o menor tempo entre todas', () => {
   const times = merge([
     run(1, [took('todas', 30), took('saiu', 5), took('pulado às vezes', 50), took('sempre pulado', null), took('agora pulado', 9)]),
-    run(3, [took('todas', 20), took('novo', 80), took('pulado às vezes', 70), took('sempre pulado', null), took('agora pulado', null), { ...took('de dentro', 1), inside: true }]),
+    run(3, [took('todas', 20), took('novo', 80), took('pulado às vezes', 70), took('sempre pulado', null), took('agora pulado', null), { ...took('de dentro', 1), inside: true }, { ...took('novo', 2), inside: true }]),
     run(2, [took('todas', 10), took('saiu', 5), took('pulado às vezes', null), took('sempre pulado', null), took('todas', 1, 'b.test.ts')]),
   ]);
   assert.deepEqual(times, {
@@ -146,6 +149,13 @@ test('teste rápido, critério 12: grava o arquivo e diz quantos testes há em c
   const { code, out, err, file, left } = update(t, [7, 6, 5].map((id) => ({ id, log: log(tests) })));
   assert.deepEqual([code, out, err], [0, 'tempos de 5 testes, de 3 rodadas: 1 até 0,3 s, 1 acima de 5 s, 1 pulados\n', '']);
   assert.deepEqual(JSON.parse(file).tests, { 'a.test.ts': { a: 300, b: 301, c: 5000, d: 5001, e: null } });
+  assert.deepEqual(left, ['atualizar.ts', 'motivos.json', 'reporter.ts', 'tempos.json', 'tempos.ts']);
+});
+
+test('teste rápido, critério 12: se não dá para trocar o arquivo, recusa e não deixa sobra', (t) => {
+  const { code, out, err, left } = update(t, [good(7), good(6), good(5)], [], { stuck: true });
+  assert.deepEqual([code, out], [1, '']);
+  assert.match(err, /^não gravei tests\/tempos\/tempos\.json: /);
   assert.deepEqual(left, ['atualizar.ts', 'motivos.json', 'reporter.ts', 'tempos.json', 'tempos.ts']);
 });
 
