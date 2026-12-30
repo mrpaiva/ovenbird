@@ -204,6 +204,12 @@ export function lastWrite(run: RunDir): number {
   return Math.max(...[run.events, ...files].map((file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0));
 }
 
+/** Quem só espera não escreve nada: sem esta marca, uma queda faria a espera inteira parecer posterior a ela. */
+export function markAlive(run: RunDir): void {
+  const now = new Date();
+  fs.utimesSync(run.events, now, now);
+}
+
 /** Só numa execução que o condutor largou no meio: a hora que o evento de quem a retoma ou cancela guarda. */
 export function diedAt(run: RunDir, { reason }: RunState): { died_at?: string } {
   return reason === 'interrupted' ? { died_at: new Date(lastWrite(run)).toISOString() } : {};

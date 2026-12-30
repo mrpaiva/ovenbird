@@ -441,6 +441,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         Object.assign(state.ticket, event.ticket, { approved: false });
         delete state.ticket.errors;
         delete state.kept;
+        if (event.base !== undefined && state.base !== undefined) state.base = event.base;
       }
       if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, offersShort(flow) ? (event.verdict === APPROVED_SHORT ? 'short' : 'full') : undefined);
       state.answers.push({ step, verdict, text, at });

@@ -752,6 +752,38 @@ test('issue 46, critério 2: consertado o repositório que impedia o ticket, cha
   await until(() => world.history('bbbbbb').includes('step_started:implement'));
 });
 
+test('issue 46, critério 2: um commit que conserta o repositório depois da espera destrava o mesmo texto, na base de hoje', async (t) => {
+  const world = new WaitWorld(t);
+  await refusedTicket(world);
+  const waited = find(world, 'bbbbbb', 'wait_over')!.base;
+  commit(world, { 'src/f.ts': 'export function somar() {}\n' });
+  assert.notEqual(world.main(), waited);
+  const fixed = world.cli('answer', 'bbbbbb', 'change_ticket');
+  assert.equal(fixed.code, 0, fixed.err);
+  const answered = find(world, 'bbbbbb', 'answered')!;
+  assert.equal(answered.base, world.main());
+  assert.equal(answered.ticket.found.somar, 'src/f.ts:1');
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('step_started:implement'));
+  assert.equal(world.history('bbbbbb')[0], 'step_started:implement');
+});
+
+test('issue 46, critério 3: depois de uma queda, o tempo esperado antes dela continua sendo da espera por outra', async (t) => {
+  const world = new WaitWorld(t);
+  world.failed('aaaaaa');
+  world.dependent();
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  await sleep(4000);
+  await world.crash();
+  const dead = world.status('bbbbbb').times;
+  assert.ok(dead?.waiting_dependency >= 3, JSON.stringify(dead));
+  assert.equal(world.cli('cancel', 'bbbbbb').code, 0);
+  const ended = world.status('bbbbbb').times;
+  assert.ok(ended.waiting_dependency >= 3, JSON.stringify(ended));
+});
+
 test('issue 46, critério 5: queda na espera mostra `failed (interrupted)`, e resume volta à espera', async (t) => {
   const world = new WaitWorld(t);
   world.delivered('aaaaaa', 'novo.txt');

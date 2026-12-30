@@ -41,8 +41,11 @@ export type EventBody =
   /** Acabou a espera: `ready` quando as dependências já estão na branch, `released` quando a pessoa mandou seguir. `base` é a ponta da partida. */
   | { type: 'wait_over'; step: string; how: 'ready' | 'released'; on: WaitsOn[]; base?: string; found: Record<string, string>; errors?: string[] }
   | { type: 'asked'; step: string; question: string; options: string[] }
-  /** `unproven` e `unproven_checks` são o que a pessoa aceitou sem prova: casos e testes do projeto. */
-  | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; unproven?: string[]; unproven_checks?: string[] }
+  /**
+   * `unproven` e `unproven_checks` são o que a pessoa aceitou sem prova: casos e testes do projeto. `base` só vem com um
+   * ticket novo no lugar de um que não passou depois da espera: é o commit de hoje, com que o novo foi conferido.
+   */
+  | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; base?: string; unproven?: string[]; unproven_checks?: string[] }
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
   /** `model` é o modelo que ia ser chamado, só com `usage_limit` ou `paid_credits`; `from_run`, a execução que bateu no limite, só numa pausa por causa de outra. */
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; model?: string; from_run?: string; usage?: Usage }

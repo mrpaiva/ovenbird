@@ -166,13 +166,13 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 
 ## Issue 46: a execução espera a dependência
 
-Resultado de 2026-12-30. `tests/dependency.test.ts` tem 48 testes, e os 48 passaram num Linux de mesa. Dentro da caixa da execução, 2 deles não rodam, porque abrem outra caixa. `tests/deadlines.test.ts` passou (saída 0), com a exceção `dependency.test.ts: const now = Date.now();`. `npm run typecheck` passou; os 9 arquivos de testes do projeto que rodam na caixa passaram, com 76 casos; a conferência das sabotagens achou todos os trechos. Os 13 casos de `.ovenbird/` deram o que o ticket espera. Não rodaram: os testes de `after`, `c1-times`, `pending`, `s4-person`, `s5-resume`, `s5-cancel`, `t4-change`, `t5-status`, `slots`, `a3-claude`, `a7-tickets` e `a9-review`; a suíte inteira também não rodou.
+Resultado de 2026-12-30, num Linux de mesa. `tests/dependency.test.ts` tem 50 testes, e os 50 passaram. Passaram também os 959 testes ligados à mudança, em 48 arquivos, os 17 dos três arquivos fixos, e as 25 sabotagens dos arquivos mudados. `npm run typecheck` passou sem erro. Os 13 casos de `.ovenbird/` deram o que o ticket espera antes dos últimos ajustes à mão, e não rodaram de novo depois deles. A suíte inteira roda no CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 1 | aprovada com dependência que não está na base, a execução espera antes da vaga; se já está, segue sem evento | passou | casos `espera`, `nada-a-esperar`, `juntada-antes`; `issue 46, critério 1` em `dependency.test.ts` (seis testes, com a espera sem aprovação) |
-| 2 | juntada a dependência, continua sozinha da base nova em até 10 s; se o ticket não passa mais, volta à aprovação | passou | casos `continua`, `as-duas`, `nao-serve-mais`; `issue 46, critério 2` em `dependency.test.ts`, inclusive o de espera aberta que só acaba com `wait_over`, mesmo com a dependência já na base, e o de `change_ticket` com o mesmo texto depois de consertar o repositório. O de entrega, com `DeliveryWorld`, só roda fora da caixa |
-| 3 | `waiting (dependency)` sem vaga e sem tempo de pessoa; `waits_for` no `--json`; `times.waiting_dependency` | passou | casos `o-que-se-ve`, `na-lista`; `issue 46, critério 3`, inclusive a que passa a faltar durante a espera |
+| 2 | juntada a dependência, continua sozinha da base nova em até 10 s; se o ticket não passa mais, volta à aprovação | passou | casos `continua`, `as-duas`, `nao-serve-mais`; `issue 46, critério 2` em `dependency.test.ts`, inclusive o de espera aberta que só acaba com `wait_over`, mesmo com a dependência já na base, e os dois de `change_ticket` com o mesmo texto depois de consertar o repositório, por uma branch ou por um commit. O de entrega, com `DeliveryWorld`, só roda fora da caixa |
+| 3 | `waiting (dependency)` sem vaga e sem tempo de pessoa; `waits_for` no `--json`; `times.waiting_dependency` | passou | casos `o-que-se-ve`, `na-lista`; `issue 46, critério 3`, inclusive a que passa a faltar durante a espera, e o tempo esperado antes de uma queda |
 | 4 | `resume --now` segue em até 5 s, sem esperar de novo; sem espera, `resume` e `answer` são recusados | passou | casos `sem-esperar`, `recusas`; `issue 46, critério 4` em `dependency.test.ts`, inclusive a recusa de `resume --now` depois que a espera acabou e o passo falhou. O de `change_ticket` só roda fora da caixa |
 | 5 | o condutor que cai aparece como `failed (interrupted)`; `resume` volta à espera; `cancel` encerra em até 5 s | passou | casos `queda`, `now-depois-da-queda`, `cancelar`; `issue 46, critério 5` em `dependency.test.ts`; o `resumed` por motivo que não é queda também tem teste, e falha sem o conserto; `--now` depois da queda solta só as que faltam agora, inclusive a que passou a faltar durante a espera |
 
@@ -180,7 +180,7 @@ Os casos de `.ovenbird/` abrem processos de verdade numa pasta temporária; o `s
 
 ## O que não deu para testar
 
-- Issue 46: os testes existentes que tocam `after`, o `status`, o tempo, a fila e as vagas não rodaram na caixa. Para rodar fora dela: `node --test tests/dependency.test.ts tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts tests/a9-review.test.ts tests/after.test.ts tests/c1-times.test.ts tests/pending.test.ts tests/s4-person.test.ts tests/s5-resume.test.ts tests/s5-cancel.test.ts tests/t4-change.test.ts tests/t5-status.test.ts tests/slots.test.ts`.
+- Issue 46: a máquina que reinicia no meio da espera, e a espera com o Claude de verdade. Os testes matam o condutor, e usam o Claude de mentira.
 - O aviso de limite do plano de verdade nunca foi visto.
 - O Claude de verdade esperando uma vaga: os testes usam o Claude de mentira.
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.

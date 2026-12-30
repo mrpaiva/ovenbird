@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { tipOf } from './branch.ts';
 import { currentCommit, findCase } from './cases.ts';
 import { findProject, setup } from './configured.ts';
 import { draftTicket, readPrepared } from './drafting.ts';
@@ -347,7 +348,7 @@ async function answer(id: string, verdict: string, text: string): Promise<void> 
   // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
   if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
   journal.append({
-    type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version }), ...accepted,
+    type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version, ...(next.base === undefined ? {} : { base: next.base }) }), ...accepted,
   });
   relaunch(run, lock);
   console.log(`resposta gravada; a execução ${id} continua`);
@@ -408,12 +409,15 @@ function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonS
   return { unproven: cases, ...(checks.length === 0 ? {} : { unproven_checks: checks }) };
 }
 
-async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes, from }: RunState, text: string): ReturnType<typeof loadNextVersion> {
+async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes, from }: RunState, text: string): Promise<Awaited<ReturnType<typeof loadNextVersion>> & { base?: string }> {
   if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a mudar`);
   if (text.trim() !== '') {
     throw new Refused(`esta resposta não aceita texto, porque ele não passaria pela aprovação; escreva no ticket: ${ticket.source}`);
   }
-  return loadNextVersion(run, flow, ticket, base, prefixes, from);
+  // A espera acabou numa base em que o ticket não passa: o conserto pode ser um commit de depois dela.
+  const today = ticket.errors === undefined || from === undefined ? undefined : tipOf(readProject(run).repository, from);
+  const next = await loadNextVersion(run, flow, ticket, today ?? base, prefixes, from);
+  return today === undefined ? next : { ...next, base: today };
 }
 
 /** Só se aprova a versão que está guardada, do jeito que foi conferida, e se ela é a que está no arquivo da pessoa. */

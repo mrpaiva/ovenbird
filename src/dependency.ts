@@ -9,7 +9,7 @@ import type { Flow, Project } from './flow.ts';
 import type { Journal, WaitsOn } from './journal.ts';
 import { checkTicket } from './intake.ts';
 import type { RunState } from './state.ts';
-import type { RunDir } from './store.ts';
+import { markAlive, type RunDir } from './store.ts';
 import { readTicket } from './ticket.ts';
 import { readCopy } from './versions.ts';
 import { onCopy } from './worktree.ts';
@@ -110,6 +110,7 @@ export async function waitForOthers(
     // Dorme em passos curtos: um cancelamento ou um pedido para seguir não espera a conferência acabar.
     while (performance.now() - started < CHECK_MS && !fs.existsSync(run.cancel) && !fs.existsSync(run.now)) {
       await sleep(POLL_MS);
+      markAlive(run);
     }
   }
 }
