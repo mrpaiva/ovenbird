@@ -8,7 +8,7 @@ const here = (...parts: string[]): string => path.join(import.meta.dirname, ...p
 fs.rmSync(here('dist'), { recursive: true, force: true });
 
 await build({
-  entryPoints: [here('src/main.ts')], outfile: here('dist/main.cjs'),
+  entryPoints: { main: here('src/main.ts'), preload: here('src/preload.ts') }, outdir: here('dist'), outExtension: { '.js': '.cjs' },
   bundle: true, platform: 'node', format: 'cjs', target: 'node24', external: ['electron'], logLevel: 'warning',
 });
 await build({

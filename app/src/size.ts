@@ -1,3 +1,6 @@
+/** Abaixo disso, a pessoa não consegue diminuir. */
+export const MINIMUM = { minWidth: 960, minHeight: 600 };
+
 type Size = { width: number; height: number };
 
 /** 1440 × 900, ou o tamanho da tela se ela for menor. */

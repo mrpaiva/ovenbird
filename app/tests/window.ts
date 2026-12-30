@@ -14,6 +14,7 @@ import { ELECTRON } from '../src/start.ts';
 const APP = path.join(import.meta.dirname, '..');
 const OPEN = path.join(APP, 'tests/open.ts');
 const PROBE = path.join(APP, 'tests/probe.cjs');
+const CONTROLS = path.join(APP, 'tests/probe-controls.cjs');
 /** Sem a variável, é o de /opt, com o perfil. No CI ela não existe, e nada é pulado. */
 const OTHER = process.env.OVENBIRD_APP_ELECTRON;
 const USED = OTHER === undefined ? ELECTRON : path.resolve(OTHER);
@@ -125,6 +126,49 @@ test('critérios 12, 15, 16 e 20: a janela abre isolada, sem Node, e recusa tudo
 test('critério 12: numa tela menor, a janela tem o tamanho dela', { timeout: 60_000 }, async (t) => {
   // No X11, o Chromium tira 1 pixel de uma janela do tamanho exato da tela, para o sistema não a tomar por tela cheia.
   assert.deepEqual((await probe(t, '1280x720')).report.size, [1279, 719]);
+});
+
+test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda abertura, com o mouse', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  const file = path.join(home, 'relato.json');
+  // Sem um gerenciador de janelas, nada maximiza, minimiza nem se arrasta.
+  const command = ['bash', '-c', 'openbox > /dev/null 2>&1 & exec "$@"', 'bash', process.execPath, OPEN, USED, CONTROLS];
+  const { code, out, err } = await finish(onScreen('1920x1080', command, person(home, { PROBE_OUT: file, PROBE_NODE: process.execPath })));
+  assert.ok(fs.existsSync(file), err);
+  const seen = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+
+  await t.test('critério 11: a barra tem 40 px e os três botões, nos lugares das telas aprovadas', () => {
+    assert.deepEqual(seen.names, ['Minimizar', 'Maximizar', 'Fechar']);
+    assert.deepEqual(seen.bar, { full: true, height: 40, centers: [115, 69, 23] });
+  });
+  await t.test('critério 11: maximizada, o botão vira Restaurar, e volta', () => {
+    assert.deepEqual([seen.maximized, seen.restored], [true, true]);
+  });
+  await t.test('critério 11: arrastar a barra move a janela', () => {
+    const [x, y] = seen.moved as [number, number];
+    // O gerenciador de janelas só começa a mover depois dos primeiros pixels.
+    assert.ok(x > 50 && x <= 100 && y > 20 && y <= 50, `moveu ${x} × ${y}`);
+  });
+  await t.test('critério 11: Minimizar minimiza, e Fechar fecha e termina o aplicativo', () => {
+    assert.equal(seen.minimized, true);
+    assert.equal(code, 0, err);
+  });
+  await t.test('critério 16: a página só ganha os botões, e outra página não manda na janela', () => {
+    assert.deepEqual(seen.exposed, { api: ['close', 'minimize', 'onMaximized', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
+    assert.deepEqual(seen.stranger, [false, false, false]);
+  });
+  await t.test('critério 12: a janela não fica menor que 960 × 600', () => {
+    assert.deepEqual(seen.smallest, [960, 600]);
+  });
+  await t.test('critério 12: o quadro para em 1160 px e rola, com a barra e o menu parados', () => {
+    // Em 1440 px sobra lugar, e ele tem a largura das telas aprovadas.
+    assert.deepEqual(seen.wide, { board: 1162, scrolled: 0, header: [0, 0], nav: [0, 40], page: 0 });
+    assert.deepEqual(seen.narrow, { board: 1160, scrolled: 150, header: [0, 0], nav: [0, 40], page: 0 });
+  });
+  await t.test('critério 13: a segunda abertura avisa, sai com 0 e traz a janela de volta, sem abrir outra', () => {
+    assert.deepEqual(seen.second, { code: 0, stdout: 'O Ovenbird já está aberto.\n', back: true, windows: 1 });
+    assert.equal(out, '', 'a primeira abertura não diz nada');
+  });
 });
 
 type Process = { pid: number; parent: number; command: string[] };

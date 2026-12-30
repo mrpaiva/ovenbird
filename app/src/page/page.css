@@ -9,6 +9,8 @@
   --panel: #f9fbff;
   --edge: #dadfef;
   --text: #0d0b1e;
+  --icon: #32324e;
+  --hover: #d9dff6;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -17,6 +19,8 @@
     --panel: #0d0b1e;
     --edge: #1c1a2f;
     --text: #f0f4ff;
+    --icon: #dbdfed;
+    --hover: #201c3d;
   }
 }
 
@@ -26,13 +30,40 @@
 
 body {
   display: grid;
-  grid-template-columns: 244px 1fr;
+  grid-template: 40px minmax(0, 1fr) / 244px minmax(0, 1fr);
   height: 100vh;
   margin: 0;
   overflow: hidden;
   background: var(--outside);
   color: var(--text);
   font: 13px/1.4 'Inter Variable', sans-serif;
+}
+
+header {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  -webkit-app-region: drag;
+}
+
+header button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--icon);
+  -webkit-app-region: no-drag;
+}
+
+header button:hover {
+  background: var(--hover);
+}
+
+header button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
 }
 
 nav {
@@ -57,4 +88,17 @@ main {
   border: 1px solid var(--edge);
   border-radius: 10px;
   background: var(--panel);
+  overflow: hidden;
+}
+
+/* O quadro não encolhe além de 1160 px: rola aqui dentro, e a barra e o menu ficam parados. */
+.scroll {
+  height: 100%;
+  padding: 0 12px;
+  overflow-x: auto;
+}
+
+.board {
+  min-width: 1160px;
+  height: 100%;
 }
