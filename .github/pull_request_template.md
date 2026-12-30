@@ -4,14 +4,15 @@
 
 ## Como foi verificado
 
-<!-- Total de testes antes e depois, o que foi visto à mão e o que não deu para testar -->
+<!-- Arquivos de teste rodados no computador, o que foi visto à mão e o que não deu para testar -->
 
-- [ ] `npm run typecheck && npm test` passou
+- [ ] `npm run typecheck` e os testes ligados à mudança passaram no computador
 - [ ] Todo critério da spec tem teste, ou está em "O que não deu para testar"
 - [ ] A revisão foi feita por quem não construiu e está em `review.md`
 
 ## Antes de pedir o merge
 
+- [ ] O CI passou inteiro no último commit, e o total é o da `main` mais os testes novos: <!-- antes e depois -->
 - [ ] Reli o diff inteiro
 - [ ] Nenhuma senha, chave, nome de cliente ou caminho de máquina
 - [ ] README e tabela de critérios atualizados, se o uso mudou

@@ -11,7 +11,7 @@ Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
 - Leia a spec e os módulos que ela toca. O papel de cada arquivo está na tabela do README.
 - A spec deixou algo em aberto que muda o resultado? Pergunte. O texto que a pessoa lê na tela é fixado na spec, antes do teste.
 - Se a construção precisar sair da spec, corrija a spec no mesmo commit.
-- Antes da primeira etapa, anote quantos testes passam. No fim, o total é esse número mais os novos.
+- Antes da primeira etapa, anote o total de testes do último CI da `main` (`ℹ tests`, no fim do `npm test`). No CI do PR, o total é esse número mais os novos.
 - Quem revisa não é quem construiu: outra pessoa ou outro agente confere cada critério, e o resultado fica em `review.md`, na pasta da fatia.
 
 ## Quando parar e perguntar
@@ -55,11 +55,21 @@ O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não d
 ## Antes de entregar
 
 ```bash
-npm run typecheck && npm test
+# Acrescente ao fim da linha os testes ligados à mudança.
+npm run typecheck && node --test tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts
 ```
 
+- **No computador, antes do PR, rode só os testes ligados à mudança.** A suíte inteira roda no CI. O que motivou: de 24 a 29/12/2026 ela foi de 127 para 1.438 testes, e cada feature esperava por ela no computador e de novo no CI. São ligados:
+  - os arquivos de teste que a branch criou ou mudou;
+  - os que importam um arquivo de `src/` que mudou: `git grep -l "/<arquivo>.ts'" -- 'tests/*.test.ts'`;
+  - os que leem um arquivo de outro tipo que mudou, como `roles/*.md` ou `docs/ticket.md`: `git grep -l "<pasta>/<arquivo>" -- 'tests/*.test.ts'`;
+  - os que provam o comando ou o critério que a mudança toca, pelas tabelas em `docs/criterios*.md`. Busca vazia não quer dizer que nenhum teste é ligado: procure pelo comportamento.
+- Mudou um ajudante que muitos testes usam, como `tests/world.ts`? Rode os testes que motivaram a mudança e deixe os outros para o CI. Mudou só documento? Bastam os três do comando e os que leem o documento.
+- Os três arquivos do comando rodam sempre. O primeiro é a trava dos prazos. Os outros dois têm os 8 testes que usam o Claude Code instalado, e o CI os pula porque não o tem. Se o resultado não disser `skipped 0`, eles não rodaram em lugar nenhum: diga isso no PR.
+- **Merge só com o CI inteiro verde no último commit do PR.** Os ligados não garantem o resto: quase todo teste abre o programa inteiro, e em 74 das 124 sabotagens o teste que a pega não importa o arquivo sabotado.
+- O CI falhou? Rode no computador o arquivo que falhou e corrija a causa. Não repita o CI até passar.
 - Atualize a tabela de critérios da fatia e, se o uso mudou, o README.
-- Diga o que rodou e o que não rodou. Teste que não foi executado não conta como passou.
+- Diga no PR quais arquivos de teste rodou e o que não rodou. Teste que não foi executado não conta como passou. O total da suíte vem do CI.
 
 ## Branches, commits e PRs
 
