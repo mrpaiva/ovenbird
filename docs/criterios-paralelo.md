@@ -14,17 +14,19 @@ Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério
 
 Critérios 1 a 7 do ticket, que são os critérios 10 a 13 de `.specs/features/paralelo/plan.md`. A tabela usa os números do ticket.
 
-`tests/plan-limit.test.ts` tem 24 testes, todos com `issue 41, critério N` no nome. 17 rodaram na caixa em que a mudança foi feita, e passaram. Os 7 com `com o Claude de mentira` no nome estão escritos e não rodaram, porque abrem outra caixa: falta `node --test tests/plan-limit.test.ts` fora dela. A suíte inteira também não rodou: falta `npm test` fora da caixa, antes do merge, e contar o total. Os 11 casos do ticket não são testes do projeto: quem os roda é a prova do Ovenbird, antes da entrega, e o resultado sai no PR.
+Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. `tests/plan-limit.test.ts` tem 26 testes, todos com `issue 41, critério N` no nome, e todos passaram; 8 deles usam o Claude de mentira. `npm run typecheck` passou sem erro. Os três arquivos fixos do `AGENTS.md` passaram, com 17 testes e `skipped 0`, e os testes ligados à mudança também: 638, em 31 arquivos. Das 124 sabotagens, rodaram as 11 que mexem num arquivo de `src/` mudado, e as 11 foram pegas; nenhuma é do código novo. A suíte inteira não rodou no computador: ela roda no CI do PR.
+
+O código foi escrito pelo Ovenbird, na execução `0jhyk4`, cujo revisor achou um defeito, corrigido por ela mesma. Dois testes foram acrescentados à mão depois da entrega: o da espera por uma vaga e o do cancelamento. Os 11 casos do ticket passam na prova do Ovenbird, mas não ficam no repositório.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 1 | a primeira que bate no limite pausa as outras da mesma família e do mesmo login, sem gastar; `paid_credits` pausa toda família do login; o `status` mostra a execução e a data | passou nas funções puras (4 testes); a sequência e o revisor, com o Claude de mentira, escritos, falta rodar fora da caixa | `plan-limit.test.ts`: `issue 41, critério 1` (6 testes); casos `pausa-igual`, `status-mostra`, `depois-da-fila`, `credito-pago`, `quem-nao-para` |
-| 2 | o pedido mínimo deixa de fora os modelos de uma família que se sabe parada | com o Claude de mentira, escrito, falta rodar fora da caixa | `plan-limit.test.ts`: `issue 41, critério 2` (1 teste); caso `pedido-minimo` |
-| 3 | `paused` grava `model` e, numa pausa por outra execução, `from_run` | com o Claude de mentira, escrito, falta rodar fora da caixa | `plan-limit.test.ts`: `issue 41, critério 3` (1 teste); casos `pausa-igual` e `credito-pago` |
-| 4 | o limite volta com `resets_at` passado, ou com uma resposta da mesma família depois da parada | passou nas funções puras (10 testes) | `plan-limit.test.ts`: `issue 41, critério 4` (10 testes); casos `nao-voltou`, `voltou` |
-| 5 | `resume` tenta uma vez, mesmo com o limite parado | passou só na função `isRetry`; a conversa retomada, com o Claude de mentira, escrita, falta rodar fora da caixa | `plan-limit.test.ts`: `issue 41, critério 5` (2 testes: `isRetry` e a conversa retomada); caso `retomar` |
-| 6 | uma execução ilegível não para as outras | passou | `plan-limit.test.ts`: `issue 41, critério 6` (1 teste); caso `execucao-estragada` |
-| 7 | o aviso do `ovenbird ticket`, antes de tentar | passou em `limitWarnings`; os dois testes do `ovenbird ticket`, com o Claude de mentira, escritos, falta rodar fora da caixa | `plan-limit.test.ts`: `issue 41, critério 7` (3 testes: `limitWarnings` e dois do comando); caso `avisa-no-ticket` |
+| 1 | a primeira que bate no limite pausa as outras da mesma família e do mesmo login, sem gastar; `paid_credits` pausa toda família do login; o `status` mostra a execução e a data | passou; a tela do `status`, sem teste no projeto | `plan-limit.test.ts`: `issue 41, critério 1` (7 testes, 3 com o Claude de mentira, entre eles o de quem espera uma vaga); casos `pausa-igual`, `status-mostra`, `depois-da-fila`, `credito-pago`, `quem-nao-para` |
+| 2 | o pedido mínimo deixa de fora os modelos de uma família que se sabe parada | passou | `plan-limit.test.ts`: `issue 41, critério 2`; caso `pedido-minimo` |
+| 3 | `paused` grava `model` e, numa pausa por outra execução, `from_run` | passou | `plan-limit.test.ts`: `issue 41, critério 3`, e a sequência do critério 1; casos `pausa-igual` e `credito-pago` |
+| 4 | o limite volta com `resets_at` passado, ou com uma resposta da mesma família depois da parada; cancelar quem bateu no limite não muda nada | passou | `plan-limit.test.ts`: `issue 41, critério 4` (11 testes); casos `nao-voltou`, `voltou` |
+| 5 | `resume` tenta uma vez, mesmo com o limite parado | passou | `plan-limit.test.ts`: `issue 41, critério 5` (2 testes); caso `retomar` |
+| 6 | uma execução ilegível não para as outras | passou | `plan-limit.test.ts`: `issue 41, critério 6`; caso `execucao-estragada` |
+| 7 | o aviso do `ovenbird ticket`, antes de tentar | passou | `plan-limit.test.ts`: `issue 41, critério 7` (3 testes); caso `avisa-no-ticket` |
 
 ## Issue 40: uma vaga de cada vez, e o ticket na fila
 
