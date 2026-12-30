@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { board, type Card, type Column, columnOf, type Seen } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import type { Compared, EventBody } from '../src/journal.ts';
-import type { RunState } from '../src/state.ts';
+import type { Result, RunState } from '../src/state.ts';
 import { accepted, defect, noCase, refused, run } from './reviews.ts';
 
 // Datas fixas: a função do quadro recebe a hora por parâmetro, e este arquivo não lê relógio.
@@ -860,4 +860,215 @@ test('quadro, critério 24: um data de prova fora da forma não derruba o quadro
 
 test('quadro, critério 24: um prove_old com cases que não são lista não faz Hoje', () => {
   assert.equal('rows' in board([seenOf('aaaaa1', from('write_proof'), today('x' as unknown as unknown[]))], AT).cards[0]!, false);
+});
+
+// Critério 25: o motivo da volta, no cartão. Datas fixas; a hora não é lida aqui.
+const FALHOU = { case: 'C2', outcome: 'failed', why: 'different', expected: '4,5', observed: '4,1' };
+const PASSOU = { case: 'C1', outcome: 'passed' };
+const ACHADO = { id: 'R1', text: 't', at: 'a.ts:1', command: ['x'], expected: '10', observed: '9', confirmed: true };
+/** O início de uma tentativa, com a prova ainda sem resultado. */
+const PRIMEIRA = [BASE, started('implement'), finished('implement', 'done'), started('prove')];
+/** Uma prova que passou, e a revisão começada. */
+const PROVADA = [...PRIMEIRA, proved([PASSOU], 'passed'), started('review')];
+/** Uma revisão terminada, com o veredito e os achados dados. */
+const revisado = (findings: unknown[], verdict = 'defect', summary = 'um resumo'): EventBody =>
+  ev({ type: 'step_finished', step: 'review', verdict, summary, data: { review: { findings, notes: [], guards: [] } } });
+/** A frase de volta do primeiro cartão. */
+const voltaDe = (bodies: EventBody[], flow: Flow = from('write_proof'), ticket?: typeof TICKET): string | undefined =>
+  board([seenOf('aaaaa1', flow, bodies, {}, ticket)], AT).cards[0]!.back;
+
+test('quadro, critério 25: prova com caso que falhou diz o primeiro, como caseLine', () => {
+  const bodies = [...PRIMEIRA, proved([PASSOU, FALHOU, { case: 'C3', outcome: 'failed', why: 'different', expected: '7', observed: '8' }], 'failed'), started('plan')];
+  assert.equal(voltaDe(bodies), 'Voltou: C2: esperado 4,5, veio 4,1');
+});
+
+test('quadro, critério 25: caso que não respondeu, e caso que passou do prazo, dizem como caseLine', () => {
+  assert.equal(voltaDe([...PRIMEIRA, proved([{ case: 'C2', outcome: 'failed', why: 'silent', expected: '4,5' }], 'failed'), started('plan')]), 'Voltou: C2: esperado 4,5, não respondeu');
+  const timeout = { case: 'C2', outcome: 'failed', why: 'timeout', expected: '4,5', detail: '600' };
+  assert.equal(voltaDe([...PRIMEIRA, proved([timeout], 'failed'), started('plan')]), 'Voltou: C2: passou de 600 segundos');
+});
+
+test('quadro, critério 25: sem caso que falhou, a primeira linha do primeiro item de checks que falhou, como checkLines', () => {
+  const check = (name: string, outcome: string, worse: string[]) => ({ check: name, outcome, exit: outcome === 'passed' ? 0 : 1, worse, missing: [], unclear: [] });
+  const checks = [check('lint', 'passed', []), check('npm test', 'failed', ['a', 'b']), check('build', 'failed', ['c'])];
+  assert.equal(voltaDe([...PRIMEIRA, proved([PASSOU], 'failed', { checks }), started('plan')]), 'Voltou: npm test: pioraram 2: a, b');
+});
+
+test('quadro, critério 25: prova que não mudou nada diz que nada mudou em relação ao código antigo', () => {
+  assert.equal(voltaDe([...PRIMEIRA, proved([], 'failed', { why: 'unchanged' }), started('plan')]), 'Voltou: nada mudou em relação ao código antigo');
+});
+
+test('quadro, critério 25: revisão diz o primeiro achado confirmado, com o esperado e o que se viu', () => {
+  const findings = [{ ...ACHADO, id: 'R0', observed: '8', confirmed: false }, ACHADO, { ...ACHADO, id: 'R2', expected: '11' }];
+  assert.equal(voltaDe([...PROVADA, revisado(findings), started('plan')]), 'Voltou: esperado 10, veio 9');
+});
+
+test('quadro, critério 25: achado confirmado sem resposta diz não respondeu, e sem disco diz que a máquina não rodou de novo', () => {
+  assert.equal(voltaDe([...PROVADA, revisado([{ ...ACHADO, observed: undefined, why: 'silent' }]), started('plan')]), 'Voltou: esperado 10, não respondeu');
+  const notStarted = { ...ACHADO, observed: undefined, why: 'not_started', detail: 'sem disco' };
+  assert.equal(voltaDe([...PROVADA, revisado([notStarted]), started('plan')]), 'Voltou: esperado 10, a máquina não conseguiu rodar de novo: sem disco');
+});
+
+test('quadro, critério 25: revisão sem achado confirmado diz a primeira linha não vazia do resumo', () => {
+  assert.equal(voltaDe([...PROVADA, revisado([], 'defect', '\n  \nprimeira\nsegunda'), started('plan')]), 'Voltou: primeira');
+  assert.equal(voltaDe([...PROVADA, revisado([{ ...ACHADO, confirmed: false }], 'defect', '\n  \nprimeira\nsegunda'), started('plan')]), 'Voltou: primeira');
+});
+
+test('quadro, critério 25: sem motivo gravado e com resumo vazio, o campo é só Voltou', () => {
+  assert.equal(voltaDe([...PRIMEIRA, proved([], 'failed'), started('plan')]), 'Voltou');
+  assert.equal(voltaDe([...PROVADA, revisado([], 'defect', ''), started('plan')]), 'Voltou');
+});
+
+test('quadro, critério 25: o valor visto com quebra de linha e com um controle de texto sai numa linha só, com o controle escrito', () => {
+  const back = voltaDe([...PROVADA, revisado([{ ...ACHADO, observed: 'a\nb\u202ec' }]), started('plan')]);
+  assert.equal(back, 'Voltou: esperado 10, veio a b<U+202E>c');
+  assert.equal(back!.includes('\n'), false);
+});
+
+test('quadro, critério 25: data fora da forma não derruba o quadro, e vale a primeira linha do resumo', () => {
+  // Os casos trazem checks, para a conta chegar à forma do caso; em vários, falta um campo só.
+  const fora: unknown[] = [
+    'x',
+    [],
+    {},
+    { cases: 'x' },
+    { cases: [{ outcome: 'failed' }], checks: [] },
+    { cases: [{ case: 'C1', outcome: 'failed' }], checks: [] },
+    { cases: [{ case: 'C1', outcome: 'failed', why: 'different', expected: 1, observed: '4' }], checks: [] },
+    { cases: [{ outcome: 'failed', why: 'different', expected: '4,5', observed: '4,1' }], checks: [] },
+    { cases: [{ case: 'C1', outcome: 'failed', why: 'different', observed: '4,1' }], checks: [] },
+    { cases: [{ case: 'C1', outcome: 'failed', why: 'different', expected: '4,5' }], checks: [] },
+    { cases: [{ case: 'C1', outcome: 'failed', why: 'timeout', expected: '4,5' }], checks: [] },
+    { cases: [{ case: 'C1', outcome: 'failed' }], checks: [{ check: 'npm test', outcome: 'failed', exit: 1, worse: ['a'], missing: [], unclear: [] }] },
+    { cases: [], checks: [{ check: 'a', outcome: 'failed' }] },
+  ];
+  for (const data of fora) {
+    const bodies = [...PRIMEIRA, ev({ type: 'step_finished', step: 'prove', verdict: 'failed', summary: 'um resumo', data }), started('plan')];
+    assert.equal(voltaDe(bodies), 'Voltou: um resumo', JSON.stringify(data));
+  }
+});
+
+test('quadro, critério 25: revisão com data fora da forma diz o resumo, e a revisão vizinha mantém a dela', () => {
+  const sem = [...PROVADA, ev({ type: 'step_finished', step: 'review', verdict: 'defect', summary: 'um resumo', data: { review: {} } }), started('plan')];
+  assert.equal(voltaDe(sem), 'Voltou: um resumo');
+  const achadoSem = { ...ACHADO, expected: undefined };
+  assert.equal(voltaDe([...PROVADA, revisado([achadoSem]), started('plan')]), 'Voltou: um resumo');
+  assert.equal(voltaDe([...PROVADA, revisado([{ ...ACHADO, observed: undefined }]), started('plan')]), 'Voltou: um resumo');
+  assert.equal(voltaDe([...PROVADA, revisado('x' as unknown as unknown[]), started('plan')]), 'Voltou: um resumo');
+  const dataX = patch(seenOf('aaaaa1', from('write_proof'), PROVADA), { results: new Map<string, Result>([['prove', { step: 'prove', verdict: 'passed', summary: '', data: {} }], ['review', { step: 'review', verdict: 'defect', summary: 'um resumo', data: 'x' }]]) });
+  assert.equal(volta(dataX), 'Voltou: um resumo');
+  const quadro = board([seenOf('aaaaa1', from('write_proof'), sem), seenOf('aaaaa2', from('write_proof'), [...PRIMEIRA, proved([FALHOU], 'failed'), started('plan')])], AT);
+  assert.deepEqual(quadro.cards.map(({ run, back }) => [run, back]), [['aaaaa1', 'Voltou: um resumo'], ['aaaaa2', 'Voltou: C2: esperado 4,5, veio 4,1']]);
+});
+
+function volta(seen: Seen): string | undefined {
+  return board([seen], AT).cards[0]!.back;
+}
+
+test('quadro, critério 25: linha 2 — depois de failed, uma tentativa seguinte que passa, é inconclusiva ou não roda tira o motivo', () => {
+  const primeira = [...PRIMEIRA, proved([FALHOU], 'failed'), started('plan')];
+  assert.equal(voltaDe(primeira), 'Voltou: C2: esperado 4,5, veio 4,1', 'antes, a volta aparece');
+  const segunda = (verdict: string, cases: unknown[]): EventBody[] => [finished('plan', 'planned'), visita('implement', 2), finished('implement', 'done'), visita('prove', 2, { tree: 't2' }), proved(cases, verdict)];
+  assert.equal(voltaDe([...primeira, ...segunda('passed', [PASSOU])]), undefined);
+  assert.equal(voltaDe([...primeira, ...segunda('inconclusive', [{ case: 'C1', outcome: 'inconclusive' }])]), undefined);
+  assert.equal(voltaDe([...primeira, ...segunda('environment', [{ case: 'C1', outcome: 'environment', detail: 'x' }])]), undefined);
+});
+
+const REVISAO_VOLTA: Flow = { ...EXEMPLO, steps: { ...EXEMPLO.steps, review: { kind: 'agent', role: 'reviewer', max_same_failure: 2, next: { clean: 'plan', skipped: 'plan', defect: 'plan', repeated: 'ask_review' } } } };
+
+for (const verdict of ['clean', 'skipped']) {
+  test(`quadro, critério 25: linha 2 — depois de defect, uma revisão seguinte com ${verdict} tira o motivo, e a coluna é code`, () => {
+    const after = [...PROVADA, revisado([ACHADO]), started('plan'), finished('plan', 'planned'), visita('implement', 2), finished('implement', 'done'), visita('prove', 2, { tree: 't2' }), proved([PASSOU], 'passed'), visita('review', 2), revisado([], verdict, '')];
+    const card = board([seenOf('aaaaa1', REVISAO_VOLTA, after, WITH_EVIDENCE)], AT).cards[0]!;
+    assert.equal(card.column, 'code');
+    assert.equal('back' in card, false);
+    assert.equal(voltaDe([...PROVADA, revisado([ACHADO]), started('plan')], REVISAO_VOLTA), 'Voltou: esperado 10, veio 9', 'antes, a volta aparece');
+  });
+}
+
+test('quadro, critério 25: linha 2 — implementador que para e devolve ao plano não escreve back, e depois de uma volta da prova mantém o da prova', () => {
+  assert.equal(voltaDe([BASE, started('plan'), finished('plan', 'planned'), visita('implement', 1), finished('implement', 'blocked')]), undefined);
+  const depois = [...PRIMEIRA, proved([FALHOU], 'failed'), started('plan'), finished('plan', 'planned'), visita('implement', 2), finished('implement', 'blocked'), visita('plan', 3)];
+  assert.equal(voltaDe(depois), 'Voltou: C2: esperado 4,5, veio 4,1');
+});
+
+test('quadro, critério 25: linha 2 — volta da revisão, depois da prova, depois da revisão: o motivo segue a etapa que voltou por último, e muda com cada uma', () => {
+  const p1 = [...PROVADA, revisado([ACHADO]), started('plan')];
+  const p2 = [...p1, finished('plan', 'planned'), visita('implement', 2), finished('implement', 'done'), visita('prove', 2, { tree: 't2' })];
+  const p3 = [...p2, proved([FALHOU], 'failed'), started('plan')];
+  const p4 = [...p3, finished('plan', 'planned'), visita('implement', 3), finished('implement', 'done'), visita('prove', 3, { tree: 't3' })];
+  const p5 = [...p4, proved([PASSOU], 'passed'), visita('review', 2)];
+  const p6 = [...p5, revisado([{ ...ACHADO, id: 'R2', expected: '11' }])];
+  const motivos = [p1, p2, p3, p4, p5, p6].map((bodies) => voltaDe(bodies));
+  assert.deepEqual(motivos, [
+    'Voltou: esperado 10, veio 9',
+    'Voltou: esperado 10, veio 9',
+    'Voltou: C2: esperado 4,5, veio 4,1',
+    'Voltou: C2: esperado 4,5, veio 4,1',
+    'Voltou: esperado 10, veio 9',
+    'Voltou: esperado 11, veio 9',
+  ]);
+});
+
+test('quadro, critério 25: linha 2 — aprovar outra versão do ticket apaga o motivo da prova e o da revisão', () => {
+  const APROVADO = ev({ type: 'answered', step: 'approve', verdict: 'approved', text: '' });
+  const MUDADO = ev({ type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'y', found: {} } });
+  const prova = [APROVADO, started('write_proof'), PROOF_READY, started('prove_old'), provedOld([PASSOU]), started('plan'), ...attempt(1, [FALHOU], 'failed')];
+  assert.equal(voltaDe(prova, from('approve'), TICKET), 'Voltou: C2: esperado 4,5, veio 4,1', 'antes, a volta da prova aparece');
+  assert.equal(voltaDe([...prova, MUDADO, APROVADO, started('write_proof')], from('approve'), TICKET), undefined);
+  const revisao = [APROVADO, started('write_proof'), PROOF_READY, started('prove_old'), provedOld([PASSOU]), started('plan'), ...attempt(1, [PASSOU], 'passed'), started('review'), revisado([ACHADO]), started('plan')];
+  assert.equal(voltaDe(revisao, from('approve'), TICKET), 'Voltou: esperado 10, veio 9', 'antes, a volta da revisão aparece');
+  assert.equal(voltaDe([...revisao, MUDADO, APROVADO, started('write_proof')], from('approve'), TICKET), undefined);
+});
+
+test('quadro, critério 25: linha 2 — com prove e review renomeados no fluxo, os dois motivos continuam aparecendo', () => {
+  const RENAME: Record<string, string> = { prove: 'checar', review: 'revisar' };
+  const nome = (name: string): string => RENAME[name] ?? name;
+  const RENOMEADO: Flow = {
+    ...EXEMPLO,
+    steps: Object.fromEntries(Object.entries(EXEMPLO.steps).map(([name, step]) => [nome(name), { ...step, next: Object.fromEntries(Object.entries(step.next).map(([verdict, to]) => [verdict, nome(to)])) }])) as Flow['steps'],
+  };
+  const provaRenomeada = (verdict: string, cases: unknown[]): EventBody => ev({ type: 'step_finished', step: 'checar', verdict, data: { side: 'new', proof: 1, cases, checks: [] } });
+  const revisaoRenomeada = ev({ type: 'step_finished', step: 'revisar', verdict: 'defect', summary: 'um resumo', data: { review: { findings: [ACHADO], notes: [], guards: [] } } });
+  const falhou = [BASE, started('implement'), finished('implement', 'done'), started('checar'), provaRenomeada('failed', [FALHOU]), started('plan')];
+  assert.equal(voltaDe(falhou, { ...RENOMEADO, start: 'implement' }), 'Voltou: C2: esperado 4,5, veio 4,1');
+  const revisou = [BASE, started('implement'), finished('implement', 'done'), started('checar'), provaRenomeada('passed', [PASSOU]), started('revisar'), revisaoRenomeada, started('plan')];
+  assert.equal(voltaDe(revisou, { ...RENOMEADO, start: 'implement' }), 'Voltou: esperado 10, veio 9');
+});
+
+test('quadro, critério 25: linha 3 — pergunta do plano seguida de asked em ask_work tira o motivo, e antes ele existia', () => {
+  const parada = [...PRIMEIRA, proved([FALHOU], 'failed'), started('plan')];
+  assert.equal(voltaDe(parada), 'Voltou: C2: esperado 4,5, veio 4,1', 'antes, a execução tinha o motivo');
+  const asked = ev({ type: 'asked', step: 'ask_work', question: 'q', options: [] });
+  const card = board([seenOf('aaaaa1', from('write_proof'), [...parada, finished('plan', 'product_question'), asked])], AT).cards[0]!;
+  assert.equal(card.column, 'you');
+  assert.equal('back' in card, false);
+});
+
+test('quadro, critério 25: linha 3 — entregue tira o motivo, e antes ele existia', () => {
+  const parada = [...PRIMEIRA, proved([FALHOU], 'failed'), started('plan')];
+  assert.equal(voltaDe(parada), 'Voltou: C2: esperado 4,5, veio 4,1', 'antes, a execução tinha o motivo');
+  const card = board([seenOf('aaaaa1', from('write_proof'), [...parada, ev({ type: 'ended', state: 'delivered' })])], AT).cards[0]!;
+  assert.equal(card.column, 'delivered');
+  assert.equal('back' in card, false);
+});
+
+test('quadro, critério 25: linha 3 — no passo de entrega o motivo some, e antes de ele começar, começado e com conflito também', () => {
+  const revisada = [...PROVADA, revisado([ACHADO]), ev({ type: 'asked', step: 'ask_review', question: 'q', options: [] }), ev({ type: 'answered', step: 'ask_review', verdict: 'deliver', text: '' })];
+  assert.equal(voltaDe([...PROVADA, revisado([ACHADO])]), 'Voltou: esperado 10, veio 9', 'antes, a execução tinha o motivo');
+  const pendente = board([seenOf('aaaaa1', from('write_proof'), revisada)], AT).cards[0]!;
+  assert.equal(pendente.column, 'check');
+  assert.equal('back' in pendente, false);
+  const comecada = board([seenOf('aaaaa1', from('write_proof'), [...revisada, started('deliver')])], AT).cards[0]!;
+  assert.equal(comecada.column, 'check');
+  assert.equal('back' in comecada, false);
+  const conflito = board([seenOf('aaaaa1', from('write_proof'), [...revisada, started('deliver'), finished('deliver', 'conflict')])], AT).cards[0]!;
+  assert.equal(conflito.column, 'check', 'o último trabalho é a entrega');
+  assert.equal('back' in conflito, false);
+});
+
+test('quadro, critério 25: linha 3 — uma fila de vaga de agente depois da volta segue com o motivo, na coluna queue', () => {
+  const card = board([seenOf('aaaaa1', from('write_proof'), [...PROVADA, revisado([ACHADO]), QUEUED_AGENT])], AT).cards[0]!;
+  assert.equal(card.column, 'queue');
+  assert.equal(card.back, 'Voltou: esperado 10, veio 9');
 });

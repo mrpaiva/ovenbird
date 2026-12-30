@@ -91,18 +91,22 @@ A primeira de cinco partes da issue #96, só no leitor: cada cartão traz a fras
 
 A segunda parte da #96 traz o critério 24, também só no leitor: o cartão traz os casos do código de hoje e de cada tentativa provada. A janela ainda não mostra os casos.
 
+A terceira parte da #96 traz o critério 25, também só no leitor: o cartão traz o motivo da última volta, da prova ou da revisão. A janela ainda não mostra o motivo.
+
 Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts`, só os testes com "critério 23" no nome (17, todos passaram); `tests/board-feed.test.ts`, só os com "critério 23" no nome (8, todos passaram); e os sete casos da prova do Ovenbird, que deram exatamente o esperado. Não rodaram: os demais testes de `tests/board.test.ts` e `tests/board-feed.test.ts`, `tests/deadlines.test.ts`, `tests/app-boundary.test.ts`, `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts` e `npm --prefix app run check`. A caixa não tem `app/node_modules` e não tem internet. Esses rodam no computador de quem entrega, e a suíte inteira roda no CI.
 
 Resultado da segunda parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` (89 testes, todos passaram); `tests/board-feed.test.ts` (43, todos passaram); `tests/deadlines.test.ts` (4) e `tests/app-boundary.test.ts` (3). Destes, 19 são do critério 24, e passaram: os de `board.test.ts` e os de `board-feed.test.ts` com "critério 24" no nome. Também rodaram os cinco casos da prova do Ovenbird, que deram exatamente o esperado, e a checagem de sabotagens em dia. Não rodaram: `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts` e `npm --prefix app run check`. A caixa não tem `app/node_modules` nem internet, e os dois primeiros usam o Claude Code instalado. A conferência com `ovenbird status` numa execução de verdade também não foi feita aqui. A suíte inteira roda no CI.
+
+Resultado da terceira parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` (111 testes, todos passaram) e `tests/board-feed.test.ts` (51, todos passaram); e os itens `testes` e `sabotagens` da caixa, com `tests/deadlines.test.ts` entre os arquivos de `testes`: 76 casos, sem falha, e as 124 sabotagens conferidas. Os quatro casos do ticket (`pela-prova`, `pela-revisao`, `ate-aprovar` e `parada-nao-mostra`) deram exatamente o esperado. Não rodaram: `tests/app-boundary.test.ts`, `tests/p8-review.test.ts` e `tests/p10-review.test.ts`, que não estão na lista da caixa (`findings.ts` só ganhou `export` em `seenText`); `npm --prefix app run check`, porque a caixa não tem `app/node_modules` nem internet; `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado; a suíte inteira; e a conferência com `ovenbird status`, porque a caixa não tem execuções reais.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos" |
 | 24 | o cartão traz os casos do código de hoje ou de cada tentativa provada, uma linha por tentativa; sem linha, a chave `rows` não existe, e uma prova que não rodou nenhum caso não faz linha | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 24: antes da primeira tentativa provada há uma linha só, Hoje, na ordem gravada e com os quatro resultados", e `board-feed.test.ts`, "quadro, critério 24: duas tentativas provadas saem como 1ª e 2ª, com a marca de cada caso" |
+| 25 | o cartão traz "Voltou: <motivo>" até a mesma etapa dar outro resultado; some em `you`, em `delivered` e no passo de entrega; a prova e a revisão dão o primeiro caso ou achado, e sem motivo gravado, só "Voltou" | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 25: prova com caso que falhou diz o primeiro, como caseLine", e `board-feed.test.ts`, "quadro, critério 25: ate-aprovar: a prova que volta, a revisão que volta, e a revisão limpa que tira o motivo" |
 
 ### O que falta no cartão
 
 - O desenho dos casos (24): a linha de quadradinhos por prova.
-- O motivo da volta (25).
 - O tempo e o custo (26).
-- O desenho na tela (22 e 27): a janela ainda não mostra a frase nem os casos.
+- O desenho na tela (22 e 27): a janela ainda não mostra a frase, os casos nem o motivo da volta.

@@ -255,10 +255,13 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
     - uma prova que não rodou nenhum caso não faz linha: a tentativa seguinte mantém o número dela, e "Hoje" continua até a primeira tentativa que tiver linha
     - 12 casos quebram em mais de uma linha, sem cortar; para leitor de tela: "1ª: 2 de 3 casos certos"
     - aprovar outra versão do ticket recomeça as linhas
-25. WHEN uma tentativa volta THEN the system SHALL mostrar "Voltou: <motivo>", até a mesma etapa aprovar outra tentativa, ou a execução parar ou terminar
-    - pela prova: o primeiro caso que falhou, como no `status`: "Voltou: C2: esperado 4,5, veio 4,1"; sem caso, o primeiro teste do projeto que piorou
-    - pela revisão: o primeiro defeito confirmado, com esperado e observado: "Voltou: esperado 4,5, veio 4,1"; sem defeito, a primeira linha do resumo
-    - duas voltas → só a última
+25. WHEN uma tentativa volta THEN the system SHALL mostrar "Voltou: <motivo>", até a mesma etapa dar outro resultado; não aparece com a execução parada, terminada ou no passo de entrega, em que a pessoa já aceitou o que há
+    - pela prova: o primeiro caso que falhou, como no `status`: "Voltou: C2: esperado 4,5, veio 4,1"; sem caso, a primeira linha do primeiro teste do projeto que falhou, como no `status`; se nada mudou no código, "Voltou: nada mudou em relação ao código antigo"
+    - pela revisão: o primeiro defeito confirmado, com esperado e observado: "Voltou: esperado 4,5, veio 4,1"; sem defeito, a primeira linha não vazia do resumo
+    - sem motivo gravado, o texto é só "Voltou"
+    - só `failed`, na prova do código novo, e `defect`, na revisão, são uma volta; qualquer outro resultado da mesma etapa tira o motivo dela; um implementador que devolve o trabalho ao planejador não conta como volta
+    - aprovar outra versão do ticket apaga as duas
+    - com uma volta da prova depois de uma da revisão, vale a da prova; a da revisão volta a valer quando a prova aprova
 26. The system SHALL mostrar no fim do cartão o tempo de trabalho e o gasto que `ovenbird status <execução>` mostra: "6 min · US$ 0,22"
     - minutos para baixo: 59 s → "menos de 1 min"; 119 s → "1 min"; 3.720 s → "1 h 2 min"
     - gasto incompleto → "6 min · ao menos US$ 0,22"; nenhum agente rodou → só o tempo

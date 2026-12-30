@@ -1,9 +1,10 @@
 import { oneLine } from './errors.ts';
-import { type Flow, hasProof, isDeliver, isProve, isRecord, isTerminal, own } from './flow.ts';
+import { type Finding, seenText } from './findings.ts';
+import { deliverStep, type Fields, type Flow, hasProof, isDeliver, isProve, isRecord, isTerminal, own, proveStep } from './flow.ts';
 import type { Slot } from './journal.ts';
-import { failsWhole, type Outcome } from './proof.ts';
+import { caseLine, type CaseResult, checkLines, type CheckResult, failsWhole, type Outcome, shorten, UNCHANGED } from './proof.ts';
 import { isAdjusted } from './review.ts';
-import { isAwaiting, reviewState, type RunState } from './state.ts';
+import { isAwaiting, type Result, reviewState, type RunState } from './state.ts';
 import { isExample } from './stats.ts';
 
 /** Em que coluna do quadro uma execução está. */
@@ -36,6 +37,8 @@ export type Card = {
   counted?: false;
   /** Os casos no código de hoje ou em cada tentativa provada. Falta em `you` e quando não há linha nenhuma. */
   rows?: Row[];
+  /** Por que a última tentativa voltou, da prova ou da revisão. Falta em `you`, em `delivered`, no passo de entrega e quando nada voltou. */
+  back?: string;
 };
 export type Board = {
   v: 1;
@@ -81,6 +84,79 @@ function rowsOf({ flow, state }: Seen): Row[] {
 }
 
 /**
+ * Por que a tentativa provada voltou: o primeiro caso que falhou, como a prova o escreve; sem caso, o primeiro item de `checks`
+ * que falhou. Um caso que falhou sem a forma esperada não cai para outro item: a frase fica sem motivo.
+ */
+function provedReason(data: Fields): string | undefined {
+  if (data.why === 'unchanged') return UNCHANGED;
+  if (!Array.isArray(data.cases) || !Array.isArray(data.checks)) return undefined;
+  const failedCase = (data.cases as unknown[]).find((item): item is Fields => isRecord(item) && item.outcome === 'failed');
+  if (failedCase !== undefined) return isFailedCase(failedCase) ? caseLine(failedCase as unknown as CaseResult) : undefined;
+  const failedCheck = (data.checks as unknown[]).find((item): item is Fields => isRecord(item) && item.outcome === 'failed');
+  return failedCheck === undefined ? undefined : checkLines(failedCheck as unknown as CheckResult)[0];
+}
+
+/** Um caso que falhou tem o que `caseLine` precisa: o nome, o esperado, e o que se viu, conforme o motivo. */
+function isFailedCase(item: Fields): boolean {
+  if (typeof item.case !== 'string' || typeof item.expected !== 'string') return false;
+  if (item.why === 'silent') return true;
+  if (item.why === 'timeout') return typeof item.detail === 'string';
+  return typeof item.observed === 'string';
+}
+
+/** Por que a revisão voltou: o primeiro achado confirmado, com o esperado e o que se viu. */
+function reviewedReason(data: Fields): string | undefined {
+  if (!isRecord(data.review) || !Array.isArray(data.review.findings)) return undefined;
+  const finding = (data.review.findings as unknown[]).find((item): item is Fields => isRecord(item) && item.confirmed === true);
+  if (finding === undefined || typeof finding.expected !== 'string') return undefined;
+  if (finding.why !== 'silent' && finding.why !== 'not_started' && typeof finding.observed !== 'string') return undefined;
+  return `esperado ${shorten(finding.expected)}, ${seenText(finding as Finding)}`;
+}
+
+/**
+ * O motivo de um resultado, pelo `read` dele; sem ele, a primeira linha não vazia do resumo. Um `data` fora da forma não derruba
+ * o quadro: qualquer erro de `read` conta como sem motivo.
+ */
+function reasonOf({ summary, data }: Result, read: (data: Fields) => string | undefined): string {
+  let reason: string | undefined;
+  if (isRecord(data)) {
+    try {
+      reason = read(data);
+    } catch {
+      reason = undefined;
+    }
+  }
+  if (reason !== undefined) return reason;
+  if (typeof summary !== 'string') return '';
+  return summary
+    .split(/[\r\n\u2028\u2029]+/)
+    .map((line) => shorten(line))
+    .find((line) => line !== '') ?? '';
+}
+
+/**
+ * A frase de volta de uma execução, ou `undefined` quando nada voltou. A prova vem antes: a revisão só roda depois de a prova
+ * passar, então uma prova que falha agora é a volta mais nova. Aprovar outra versão do ticket limpa `results`, e com ele as duas.
+ */
+function backOf({ flow, state }: Seen): string | undefined {
+  if (flow === undefined || state === undefined) return undefined;
+  // No passo de entrega a pessoa já aceitou o que há: a volta some.
+  const deliver = deliverStep(flow);
+  if (deliver !== undefined && shownStep(flow, state) === deliver) return undefined;
+  const prove = proveStep(flow, 'new');
+  const proved = prove === undefined ? undefined : state.results.get(prove);
+  let reason: string;
+  if (proved?.verdict === 'failed') {
+    reason = reasonOf(proved, provedReason);
+  } else {
+    const reviewer = Object.entries(flow.steps).find(([name, step]) => step.kind === 'agent' && step.role === 'reviewer' && state.results.get(name)?.verdict === 'defect');
+    if (reviewer === undefined) return undefined;
+    reason = reasonOf(state.results.get(reviewer[0])!, reviewedReason);
+  }
+  return reason === '' ? 'Voltou' : oneLine(`Voltou: ${reason}`);
+}
+
+/**
  * Uma execução como o disco a mostra. `project` falta quando o `project.json` não pôde ser lido; `flow` e `state` faltam
  * quando a execução não pôde ser lida; `hasEvidence` diz se a evidência dos testes do projeto está inteira.
  */
@@ -119,7 +195,15 @@ export function board(seen: readonly Seen[], at: string): Board {
     else if (place === 'cancelled') counts.cancelled += 1;
     else {
       const rows = place.column === 'you' ? [] : rowsOf(one);
-      const card: Card = { run: one.run, project: project.key, title: one.title === '' ? one.run : one.title, ...place, ...(rows.length === 0 ? {} : { rows }) };
+      const back = place.column === 'you' || place.column === 'delivered' ? undefined : backOf(one);
+      const card: Card = {
+        run: one.run,
+        project: project.key,
+        title: one.title === '' ? one.run : one.title,
+        ...place,
+        ...(rows.length === 0 ? {} : { rows }),
+        ...(back === undefined ? {} : { back }),
+      };
       shown.push({ card, when: whenOf(place.column, one.state) });
     }
   }
@@ -251,16 +335,22 @@ function runningShows(flow: Flow, state: RunState, one: Seen): Shows {
   if (state.queued !== undefined) {
     return isQueued(state) && one.hasBadMachine !== true ? { column: 'queue', line: queueLine(state.queued, one.position) } : { column: 'you' };
   }
-  // Com o próximo passo de pessoa, ou com o fim, vale a coluna e a frase do último trabalho feito.
-  if (isTerminal(state.current) || own(flow.steps, state.current)?.kind === 'person') {
-    const last = state.lastWork?.result.step;
-    return last === undefined ? { column: 'queue', line: 'Começando.' } : stepShows(flow, state, last);
-  }
+  const name = shownStep(flow, state);
+  if (name === undefined) return { column: 'queue', line: 'Começando.' };
   if (runsChecks(flow, state, one.hasEvidence)) {
     const line = state.before === undefined ? 'Rodando os testes do projeto antes de começar.' : 'Rodando os testes do projeto na base nova.';
     return { column: 'proof', line };
   }
-  return stepShows(flow, state, state.current);
+  return stepShows(flow, state, name);
+}
+
+/**
+ * O passo que o cartão mostra: o atual; antes de um passo de pessoa, ou do fim, o último trabalho feito, para a coluna e a frase
+ * dele valerem enquanto a pessoa decide. `undefined` quando não há trabalho feito ainda.
+ */
+function shownStep(flow: Flow, state: RunState): string | undefined {
+  if (isTerminal(state.current) || own(flow.steps, state.current)?.kind === 'person') return state.lastWork?.result.step;
+  return state.current;
 }
 
 /**
