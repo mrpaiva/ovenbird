@@ -57,10 +57,19 @@ export function waitingFor(text: string, released: readonly WaitsOn[]): string[]
   return names;
 }
 
-/** Quem uma execução espera agora, como a espera dela conta: uma já juntada no começo volta a contar se outra execução da mesma issue começa. Sem uma cópia boa do ticket, só quem o `waiting_on` citou. */
-function awaitedBy(run: RunDir, state: RunState): WaitsOn[] {
+/** O nome de uma dependência como o ticket o escreve: a issue como `#25`, ou o nome da execução. */
+export const nameOf = (one: WaitsOn): string => ('issue' in one ? one.issue : one.run);
+
+/**
+ * Quem uma execução espera agora, pelo nome como o ticket o escreve. Esta é a única regra disso: a espera de um agente sai
+ * do `on` do evento; a do ticket, do `after`, em que uma já juntada no começo volta a contar se outra execução da mesma issue
+ * começa. Sem uma cópia boa do ticket, só quem o `waiting_on` citou.
+ */
+export function awaitedNames(run: RunDir, state: RunState): string[] {
+  const cited = (state.awaits?.on ?? []).map(nameOf);
+  if (state.awaits !== undefined && state.awaits.by !== 'ticket') return cited;
   const copy = state.ticket === undefined ? undefined : readCopy(run, state.ticket);
-  return copy?.state === 'ok' ? waitingFor(copy.text, state.released).map(waitsOn) : (state.awaits?.on ?? []);
+  return copy?.state === 'ok' ? waitingFor(copy.text, state.released) : cited;
 }
 
 /** As linhas `depende de <item>: <em que pé está>`, uma por item. */
@@ -270,7 +279,7 @@ function circleOf(first: RunView, me: string, ctx: Ctx): string[] | undefined {
   for (const cycle of queue) {
     const end = cycle.at(-1)!;
     if (end.state === undefined || !isAwaiting(end.state)) continue;
-    for (const on of awaitedBy(end.run, end.state)) {
+    for (const on of awaitedNames(end.run, end.state).map(waitsOn)) {
       const next = 'run' in on ? ctx.views.find(({ run }) => run.id === on.run) : latestOf(ctx, on.issue.slice(1), end.run.id);
       if (next === undefined) continue;
       if (next.run.id === me) return [me, ...cycle.map(({ run }) => run.id)];
