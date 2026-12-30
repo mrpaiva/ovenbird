@@ -1,6 +1,6 @@
 import logo from '../../../docs/marca/logo.png';
 import nest from '../../../docs/marca/ninho.png';
-import type { Board, Card, Column } from '../../../src/board.ts';
+import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
 
 /** Sem nenhum dos dois, o leitor ainda não respondeu. */
 type Props = { board?: Board; error?: string };
@@ -20,6 +20,9 @@ const SLICES: Partial<Record<Column, string>> = {
   code: 'M7 3a4 4 0 0 1 0 8z',
   check: 'M7 7V3a4 4 0 1 1-4 4z',
 };
+
+/** Os desenhos de cada resultado de caso: certo, xis e traço, em 24 × 24, só com traço. */
+const MARKS: Record<Mark, string> = { passed: 'M20 6 9 17l-5-5', failed: 'M18 6 6 18M6 6l12 12', unknown: 'M5 12h14' };
 
 /** A regra de `oneLine`, em `src/errors.ts`. O aplicativo só importa tipos do motor, por isso ela é repetida aqui. */
 const clean = (text: string): string =>
@@ -54,6 +57,47 @@ function Drawing({ column }: { column: Column }) {
   );
 }
 
+/** Uma linha de casos: o rótulo, e um desenho por caso, na ordem recebida. Quem lê a tela lê o total de certos pelo `aria-label`. */
+function Cases({ label, cases }: Row) {
+  const name = clean(label);
+  const right = cases.filter(({ mark }) => mark === 'passed').length;
+  const what = cases.length === 1 ? 'caso certo' : 'casos certos';
+  return (
+    <div className="row" role="img" aria-label={`${name}: ${right} de ${cases.length} ${what}`}>
+      <span>{name}</span>
+      {cases.length > 0 && (
+        <span className="marks">
+          {/* A chave é o índice: nada garante que os `id` não se repitam. */}
+          {cases.map(({ mark }, index) => (
+            <svg key={index} className={mark} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={MARKS[mark]} />
+            </svg>
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** O que o cartão conta além do projeto e do título, na ordem: a frase, os casos, o motivo da volta e o tempo com o custo. Só vem o que existe. */
+function Details({ line, rows = [], back, foot }: Card) {
+  const phrase = clean(line ?? '');
+  const reason = clean(back ?? '');
+  const time = clean(foot ?? '');
+  return (
+    <>
+      {phrase !== '' && <p className="line">{phrase}</p>}
+      {rows.length > 0 && (
+        <div>
+          {rows.map((row, index) => <Cases key={index} {...row} />)}
+        </div>
+      )}
+      {reason !== '' && <p className="back" title={reason}>{reason}</p>}
+      {time !== '' && <p>{time}</p>}
+    </>
+  );
+}
+
 function Lane({ column, name, cards, projects }: { column: Column; name: string; cards: Card[]; projects: Board['projects'] }) {
   const counted = cards.filter((card) => card.counted !== false).length;
   return (
@@ -74,7 +118,8 @@ function Lane({ column, name, cards, projects }: { column: Column; name: string;
           {cards.map((card) => (
             <article key={card.run}>
               <p>{clean(projects.find((project) => project.key === card.project)?.name ?? 'projeto desconhecido')}</p>
-              <h3>{clean(card.title)}</h3>
+              <h3 title={clean(card.title)}>{clean(card.title)}</h3>
+              {column !== 'you' && <Details {...card} />}
             </article>
           ))}
         </div>

@@ -103,3 +103,33 @@ test('critério 16: a entrada do leitor já vem fechada, e quem o abriu pode enc
   });
   assert.deepEqual(reading, { error: 'o leitor terminou com SIGTERM, sem dizer por quê' });
 });
+
+test('critério 1: a frase, os casos, o motivo e o pé são aceitos sozinhos, juntos, vazios e fora de Sua vez', () => {
+  const rows = [{ label: '1ª', cases: [{ id: 'C1', mark: 'passed' }] }];
+  const fields = [
+    { line: 'Rodando.' }, { back: 'Voltou: x' }, { foot: '5 min' }, { rows }, { rows: [] }, { line: '', back: '', foot: '' },
+    { line: 'a', back: 'b', foot: 'c', rows: [{ label: 'Hoje', cases: [{ id: 'C1', mark: 'failed' }, { id: 'C2', mark: 'unknown' }] }] },
+    { rows: [{ label: '1ª', cases: [{ id: 'C1', mark: 'passed' }, { id: 'C2', mark: 'failed' }, { id: 'C3', mark: 'unknown' }] }] },
+    {},
+  ];
+  for (const extra of fields) {
+    const board = { ...BOARD, cards: [{ ...CARD, column: 'check', ...extra }] };
+    assert.deepEqual(understand(line(board)), board, JSON.stringify(extra));
+  }
+});
+
+test('critério 1: um campo novo com outro tipo recusa o quadro inteiro, mesmo com um cartão bom ao lado', () => {
+  const good = { ...CARD, column: 'check', line: 'ok', rows: [{ label: '1ª', cases: [{ id: 'C1', mark: 'passed' }] }] };
+  const bad: object[] = [
+    { line: 1 }, { back: null }, { foot: {} }, { rows: 'x' }, { rows: {} }, { rows: null }, { rows: [null] },
+    { rows: [{ label: '1ª' }] }, { rows: [{ label: '1ª', cases: {} }] }, { rows: [{ label: '1ª', cases: [null] }] },
+    { rows: [{ label: 1, cases: [] }] }, { rows: [{ label: '1ª', cases: [{ id: 1, mark: 'passed' }] }] },
+    { rows: [{ label: '1ª', cases: [{ id: 'C1' }] }] }, { rows: [{ label: '1ª', cases: [{ id: 'C1', mark: 'outra' }] }] },
+    { rows: [{ label: '1ª', cases: [{ id: 'C1', mark: 'toString' }] }] },
+    { rows: [{ label: '1ª', cases: [] }, { label: '2ª', cases: [{ id: 'C1', mark: 'passed' }, { id: 'C2', mark: 'outra' }] }] },
+  ];
+  for (const change of bad) {
+    const board = line({ ...BOARD, cards: [good, { ...CARD, column: 'check', ...change }] });
+    assert.equal(understand(board), undefined, JSON.stringify(change));
+  }
+});

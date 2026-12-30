@@ -72,7 +72,7 @@ A página também foi desenhada no Chromium com um quadro de exemplo, no claro e
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 2 | seis colunas, nesta ordem, com desenho, nome e contagem; `counted` falso aparece e não conta; cartão como `article`, sem ar de clicável | passou | `board-page.test.ts`, "critério 2": "as seis colunas na ordem, com os oito cartões do caso seis-colunas" e "o article não tem botão, link, role, tabindex nem title" |
+| 2 | seis colunas, nesta ordem, com desenho, nome e contagem; `counted` falso aparece e não conta; cartão como `article`, sem ar de clicável | passou | `board-page.test.ts`, "critério 2": "as seis colunas na ordem, com os oito cartões do caso seis-colunas" e "o article não tem botão, link, role fora de img, tabindex nem cursor; só o h3 e o motivo têm title" |
 | 8 | sem quadro, "Lendo as execuções…" e nenhuma coluna; sem projeto, "Nenhum projeto ainda" embaixo do logo | passou | `board-page.test.ts`, "critério 8" |
 | 9 | desenhos, medidas, barra e menu, e o magenta só em "Sua vez" (cores e medidas, não o visual) | passou no que o HTML e o CSS dizem | `board-page.test.ts`, "critério 9": os desenhos, as medidas e o magenta |
 | 10 | as cores da tabela, no claro e no escuro | passou no CSS | `board-page.test.ts`, "critério 10": cada linha da tabela |
@@ -113,7 +113,7 @@ Para saber se os testes protegem o resto, dez mudanças foram feitas numa cópia
 
 ## O cartão
 
-A primeira de seis partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela ainda não mostra a frase. Esta parte cobre o critério 23 da spec, no que toca o leitor.
+A primeira de seis partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela mostra a frase desde a quinta parte. Esta parte cobre o critério 23 da spec, no que toca o leitor.
 
 Resultado de 2026-12-30. A entrega é da execução `rqj8xm`, e os sete casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram o typecheck, 133 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56): nenhum pulado. A suíte inteira roda no CI.
 
@@ -123,23 +123,31 @@ A terceira parte, também só no leitor, traz o critério 25: o motivo da últim
 
 A quarta parte, a última só no leitor, traz o critério 26: o tempo de trabalho e o gasto. A entrega é da execução `fvfghw`, e os três casos do ticket passaram na prova dela. No computador, o tempo e o gasto de 40 cartões de verdade bateram com o `ovenbird status`. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
+A quinta parte é a primeira na tela: traz o desenho dos critérios 22 a 26, e o 27 no título e no motivo. Cada cartão fora de `Sua vez` mostra a frase, os casos, o motivo da volta, o tempo e o custo; `Sua vez` continua só com o projeto e o título. A entrega é da execução `wyiuur`, e os cinco casos do ticket passaram na prova dela. No computador, com o Electron de verdade, um motivo de 583 caracteres ocupou 3 linhas, com reticências, e doze casos quebraram em duas linhas, a segunda embaixo do primeiro desenho. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos" |
-| 24 | o cartão traz os casos do código de hoje ou de cada tentativa provada, uma linha por tentativa; sem linha, a chave `rows` não existe, e uma prova que não rodou nenhum caso não faz linha | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 24: antes da primeira tentativa provada há uma linha só, Hoje, na ordem gravada e com os quatro resultados", e `board-feed.test.ts`, "quadro, critério 24: duas tentativas provadas saem como 1ª e 2ª, com a marca de cada caso" |
-| 25 | o cartão traz "Voltou: <motivo>" até a mesma etapa dar outro resultado; some em `you`, em `delivered` e no passo de entrega; a prova e a revisão dão o primeiro caso ou achado, e sem motivo gravado, só "Voltou" | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 25: prova com caso que falhou diz o primeiro, como caseLine", e `board-feed.test.ts`, "quadro, critério 25: ate-aprovar: a prova que volta, a revisão que volta, e a revisão limpa que tira o motivo" |
-| 26 | o cartão traz o tempo de trabalho e o gasto, como o `ovenbird status`; sem etapa, ou em `you`, não tem pé; uma queda deixa o tempo ao menos | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 26: tempo e gasto viram o pé do cartão, com o tempo em minutos", e `board-feed.test.ts`, "quadro, critério 26: uma queda deixa o tempo ao menos, e o gasto segue o registro" |
+| 22 | fora de `Sua vez`, o cartão mostra nesta ordem o projeto, o título, a frase, os casos, o motivo e o tempo com o custo; o que não vem não ocupa lugar nem deixa elemento vazio; `Sua vez` mostra só o projeto e o título | passou, no desenho | `board-page.test.ts`, "critério 22": "o cartão mostra o projeto, o título, a frase, os casos, o motivo e o pé, nesta ordem, fora de Sua vez", "cada campo sozinho só põe os elementos dele, e campo vazio ou sem caso não deixa elemento", e "um cartão em Sua vez mostra só o projeto e o título, mesmo com todos os campos" |
+| 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou no leitor; no desenho, passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos"; no desenho, `board-page.test.ts`, "critério 23: a frase tem 12 px, linha de 17 px, na cor de apoio nos dois temas, e não é cortada" |
+| 24 | o cartão traz os casos do código de hoje ou de cada tentativa provada, uma linha por tentativa; sem linha, a chave `rows` não existe, e uma prova que não rodou nenhum caso não faz linha | passou no leitor; no desenho, passou | `board.test.ts`, "quadro, critério 24: antes da primeira tentativa provada há uma linha só, Hoje, na ordem gravada e com os quatro resultados", e `board-feed.test.ts`, "quadro, critério 24: duas tentativas provadas saem como 1ª e 2ª, com a marca de cada caso"; no desenho, `board-page.test.ts`, "critério 24: cada linha de casos é um img com o total de certos, e o singular segue o total", "critério 24: doze casos ficam num só .marks, separado do rótulo, e quebram sem cortar", e "critério 24: a linha tem rótulo de 30 px, 16 px no mínimo, 12 px, cor de apoio, 3 px e sem margem; os desenhos quebram com 3 px" |
+| 25 | o cartão traz "Voltou: <motivo>" até a mesma etapa dar outro resultado; some em `you`, em `delivered` e no passo de entrega; a prova e a revisão dão o primeiro caso ou achado, e sem motivo gravado, só "Voltou" | passou no leitor; no desenho, passou | `board.test.ts`, "quadro, critério 25: prova com caso que falhou diz o primeiro, como caseLine", e `board-feed.test.ts`, "quadro, critério 25: ate-aprovar: a prova que volta, a revisão que volta, e a revisão limpa que tira o motivo"; no desenho, `board-page.test.ts`, "critério 25: o motivo tem 12 px, linha de 16 px e a cor de erro, no claro e no escuro" |
+| 26 | o cartão traz o tempo de trabalho e o gasto, como o `ovenbird status`; sem etapa, ou em `you`, não tem pé; uma queda deixa o tempo ao menos | passou no leitor; no desenho, passou | `board.test.ts`, "quadro, critério 26: tempo e gasto viram o pé do cartão, com o tempo em minutos", e `board-feed.test.ts`, "quadro, critério 26: uma queda deixa o tempo ao menos, e o gasto segue o registro"; no desenho, `board-page.test.ts`, "critério 26: o pé é um p sem classe, com as medidas de article p, sem corte e sem white-space" |
+| 27 | o título e o motivo cortam em 3 linhas com reticências, e o `title` tem o texto inteiro; só no título e no motivo (a pergunta do critério é da issue #97) | passou, no desenho | `board-page.test.ts`, "critério 27: o h3 e o motivo levam o texto inteiro no title, curto, longo e com os do caso texto-inteiro", e "critério 27: o h3 e o motivo cortam em 3 linhas com reticências, pelo -webkit-line-clamp" |
 
 ### O que falta no cartão
 
-- O desenho dos casos (24): a linha de quadradinhos por prova.
-- O desenho na tela (22 e 27): a janela ainda não mostra a frase, os casos, o motivo da volta, o tempo nem o gasto.
+- O texto da avaliação e o pé da coluna `Entregue`: são da parte seguinte, e 22 a 27 não os cobrem.
+- A pergunta do critério 27, que é da issue #97.
 
 ### O que não deu para testar
 
 - As frases de fila e de espera com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
 - Uma volta pela prova com uma execução de verdade: a da revisão foi vista numa cópia dos eventos da `sb5qsi`, e a da prova só está nos testes e nos casos da prova.
 - "ao menos", no tempo ou no gasto, com uma execução de verdade: nenhuma estava nessa situação.
+- O cartão lado a lado com `.specs/features/janela-e-quadro/captures/quadro-claro.png` e `quadro-escuro.png`: só uma pessoa compara.
+- O texto inteiro ao parar o ponteiro sobre o título ou o motivo.
+- O tempo e o custo quebrando numa linha de cartão estreito.
+- Um leitor de tela lendo a linha de casos.
 
 ## Sua vez
 
