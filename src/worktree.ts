@@ -601,7 +601,7 @@ function newLines(copy: Copy, before: string, now: string): string[] {
 }
 
 /** Os arquivos que diferem entre duas árvores. */
-function changedFiles(copy: Copy, from: string, to: string): string[] {
+function changedFiles(copy: Store & Pick<Copy, 'dir'>, from: string, to: string): string[] {
   return gitList(['diff-tree', '-r', '-z', '--name-only', '--no-renames', from, to], { copy });
 }
 
@@ -694,6 +694,15 @@ const DIFF = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--submodu
 /** Os nomes dos arquivos que a mudança cria, altera ou apaga. */
 export function changedNames(copy: Copy, tree: string): string[] {
   return changedFiles(copy, copy.base, tree).map(toText);
+}
+
+/**
+ * Os arquivos que mudam entre cada árvore da lista e a seguinte, sem repetir, em ordem alfabética. Um arquivo que mudou e
+ * voltou ao que era continua na lista. A primeira árvore é comparada com ela mesma: não acrescenta nome nenhum, e faz com
+ * que uma lista de uma árvore só que não pode ser lida também dê `BrokenCopy`. Um erro do git não é pego aqui.
+ */
+export function changedAlong(copy: Store & Pick<Copy, 'dir'>, trees: readonly string[]): string[] {
+  return [...new Set(trees.flatMap((tree, i) => changedFiles(copy, trees[i - 1] ?? tree, tree)).map(toText))].sort();
 }
 
 /** A mudança em texto, para um agente ler, ou `undefined` se ela passa de `limit` bytes. Com `files`, só a deles, e aí sempre em texto: um `.gitattributes` pode mandar o git só dizer que o arquivo mudou. */

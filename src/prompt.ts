@@ -66,42 +66,77 @@ export function writeContinue({ goOn, refused }: Instructions, rejected: string 
 export const BOX_LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp nem /out de um comando para o outro: o que um comando grava ali só se lê nele mesmo.';
 
 /**
+ * O início da mensagem de quem volta a planejar. Fica aqui, e não em `roles/comum.md`: uma cópia guardada numa execução
+ * antiga seria recusada por não ter esta parte.
+ */
+const RETURNING = 'Você volta a planejar, na mesma conversa. O ticket, os limites e as regras que recebeu continuam valendo.\n\nOs arquivos abaixo mudaram desde que esta conversa começou. O que você leu deles pode estar velho: leia de novo o que for usar, e não planeje de memória. Arquivos que o git ignora não aparecem na lista: leia de novo também esses.';
+
+/**
  * O texto entregue a um papel. Tudo o que ele precisa saber está aqui ou na pasta de trabalho. A instrução vem
  * primeiro, e o que outra pessoa ou outro programa escreveu vem marcado como dado.
  */
 export function writePrompt(instructions: Instructions, briefing: Briefing): string {
+  return joinParts(listParts(instructions, briefing, false));
+}
+
+/**
+ * A mensagem de quem volta a planejar na mesma conversa (issue 30). Traz só o que pode ter mudado desde o começo dela,
+ * e a lista dos arquivos que mudaram. Ainda não é chamada por ninguém: o terceiro ticket liga isso às execuções.
+ */
+export function writeReturn(instructions: Instructions, briefing: Briefing, changed: readonly string[]): string {
+  return joinParts([
+    RETURNING,
+    section('Arquivos que mudaram desde o começo desta conversa', changed.length === 0 ? 'nenhum' : asData(changed.map((file) => `- ${oneLine(file)}`).join('\n'))),
+    ...listParts(instructions, briefing, true),
+  ]);
+}
+
+/**
+ * As partes de `writePrompt`, na ordem em que ela as junta. Com `again`, ficam de fora as que o planejador que volta já
+ * recebeu na conversa e que não mudam dentro dela: o texto fixo, as regras, o ticket e o que é do plano.
+ */
+function listParts(instructions: Instructions, briefing: Briefing, again: boolean): (string | false)[] {
   const { worker, lost, rejected, ticket, rules, checks, planRules = [], ruleDiff, language, delivery = '', found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '', programs = '', others = [], released = [] } = briefing;
   return [
-    instructions.role,
-    BOX_LIMITS,
-    instructions.everyone,
-    lost && instructions.lost,
-    lost && rejected !== undefined && `${instructions.refused}\n\n${asData(rejected)}`,
-    section('Arquivos protegidos', protects.map((pattern) => `- \`${pattern}\``).join('\n')),
-    section('Regras do repositório', describeRules(rules)),
-    section('Testes do projeto que rodam na caixa', describeChecks(checks)),
+    ...(again ? [] : [
+      instructions.role,
+      BOX_LIMITS,
+      instructions.everyone,
+      lost && instructions.lost,
+      lost && rejected !== undefined && `${instructions.refused}\n\n${asData(rejected)}`,
+      section('Arquivos protegidos', protects.map((pattern) => `- \`${pattern}\``).join('\n')),
+      section('Regras do repositório', describeRules(rules)),
+      section('Testes do projeto que rodam na caixa', describeChecks(checks)),
+    ]),
     ruleDiff !== undefined && section('Regras que a mudança altera', `A mudança altera estas regras. Vale o texto de antes, que está nas linhas com -${ruleDiff.cut ? '. A diferença é grande demais, e aqui vão só os nomes' : ''}\n\n${asData(ruleDiff.text)}`),
-    data('Regras do plano', describePlanRules(planRules)),
-    data('Ticket aprovado', ticket),
-    data('Como a entrega vai sair', delivery),
-    language !== undefined && section('Língua do PR', `Escreva em ${LANGUAGE_NAMES[language]} o que vai para o PR: o motivo de uma regra não seguida, o texto de um defeito e o porquê de um caso que não pode ser testado. O resto da resposta, como uma pergunta à pessoa, é em português.`),
-    data('Onde estão os nomes citados nos casos', Object.entries(found).map(([name, where]) => `- \`${name}\`: ${where}`).join('\n')),
+    ...(again ? [] : [
+      data('Regras do plano', describePlanRules(planRules)),
+      data('Ticket aprovado', ticket),
+      data('Como a entrega vai sair', delivery),
+      language !== undefined && section('Língua do PR', `Escreva em ${LANGUAGE_NAMES[language]} o que vai para o PR: o motivo de uma regra não seguida, o texto de um defeito e o porquê de um caso que não pode ser testado. O resto da resposta, como uma pergunta à pessoa, é em português.`),
+      data('Onde estão os nomes citados nos casos', Object.entries(found).map(([name, where]) => `- \`${name}\`: ${where}`).join('\n')),
+    ]),
     others.length > 0 && section('Outras execuções do repositório', `${OTHERS_RULE}\n\n${asData(others.map(describeOther).join('\n'))}`),
     released.length > 0 && section('Execuções que a pessoa mandou não esperar', `${RELEASED_RULE}\n\n${asData(released.map((name) => `- ${oneLine(name)}`).join('\n'))}`),
     data('Respostas da pessoa, da mais antiga para a mais nova', answers.filter(({ verdict, text }) => !isApproving(verdict) || text !== '').map(describeAnswer).join('\n')),
     data('Decisões que os agentes já tomaram', decisions.map(({ step, text }) => `- em ${step}: ${text}`).join('\n')),
-    worker === 'implementer' && (plan === undefined ? section('Plano', instructions.noPlan) : data('Plano', describePlan(plan))),
-    worker === 'planner' && plan !== undefined && `${data('Plano anterior, a revisar', describePlan(plan))}\n\n${instructions.revise}`,
+    !again && worker === 'implementer' && (plan === undefined ? section('Plano', instructions.noPlan) : data('Plano', describePlan(plan))),
+    worker === 'planner' && plan !== undefined && (again ? instructions.revise : `${data('Plano anterior, a revisar', describePlan(plan))}\n\n${instructions.revise}`),
     lastWork !== undefined && lastWork.result.verdict !== 'planned' && section('O que aconteceu por último', describeWork(lastWork)),
-    data('Prova anterior, e o que ela mostrou no código de partida', oldProof),
+    !again && data('Prova anterior, e o que ela mostrou no código de partida', oldProof),
     data('O fim do que cada item que falhou imprimiu', outputs),
     data('Os programas que mostram os defeitos da revisão, que não estão na sua pasta', programs),
     data('A prova, em `.ovenbird/`: o comando de cada caso e o que ele precisa mostrar', proof),
-    data('O que a prova mostrou no código de partida e no novo', results),
+    !again && data('O que a prova mostrou no código de partida e no novo', results),
     diff !== undefined && (diff.cut
       ? section('O que já mudou na pasta de trabalho', `${instructions.bigDiff}\n\n${asData(diff.text)}`)
       : data('O que já mudou na pasta de trabalho', diff.text)),
-  ].filter((part) => part !== '' && part !== false).join('\n\n') + '\n';
+  ];
+}
+
+/** Junta as partes com uma linha em branco entre cada uma, e termina com quebra de linha. */
+function joinParts(parts: readonly (string | false)[]): string {
+  return parts.filter((part) => part !== '' && part !== false).join('\n\n') + '\n';
 }
 
 /**
