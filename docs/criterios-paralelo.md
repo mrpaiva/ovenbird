@@ -1,5 +1,7 @@
 # Os critérios da fatia Paralelo
 
+Estão aqui também os critérios 1 a 5 da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46), na seção `Issue 46`, no que toca o ticket: uma execução que depende de outra espera por ela. A prova são os casos de `.ovenbird/`, e os testes com `node --test tests/dependency.test.ts`.
+
 Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve; os critérios 10 a 13, pela [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), o limite do plano que para as outras execuções; e os critérios 3 e 16 a 20, pela [issue 44](https://github.com/mrpaiva/ovenbird/issues/44), provar de novo uma entrega. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts`, `node --test tests/one-slot.test.ts`, `node --test tests/plan-limit.test.ts` e `node --test tests/reprove.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
@@ -162,8 +164,24 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 | 3 | o papel de quem escreve diz quando `after` leva uma issue | passou | `c5-ticket.test.ts`: `issue 45, critério 3, função`; caso `quem-escreve-sabe` |
 | 4 | `after` que não vale, ou a issue do próprio ticket, volta a quem escreveu com o erro; quando as voltas acabam, o rascunho fica | passou | `c5-ticket.test.ts`: `issue 45, critério 4` (4 testes); caso `passa-pela-conferencia` |
 
+## Issue 46: a execução espera a dependência
+
+Resultado de 2026-12-30, na caixa de testes. `tests/dependency.test.ts` tem 42 testes: 40 passaram, e 2 falharam por `bwrap` antes de o Ovenbird começar, porque abrem outra caixa (ver `O que não deu para testar`). `tests/deadlines.test.ts` passou (saída 0), com a exceção `dependency.test.ts: const now = Date.now();`. `npm run typecheck` passou; os 9 arquivos de testes do projeto que rodam na caixa passaram, com 76 casos; a conferência das sabotagens achou todos os trechos. Os 13 casos de `.ovenbird/` deram o que o ticket espera. Não rodaram: os testes de `after`, `c1-times`, `pending`, `s4-person`, `s5-resume`, `s5-cancel`, `t4-change`, `t5-status`, `slots`, `a3-claude`, `a7-tickets` e `a9-review`; a suíte inteira também não rodou.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | aprovada com dependência que não está na base, a execução espera antes da vaga; se já está, segue sem evento | passou | casos `espera`, `nada-a-esperar`, `juntada-antes`; `issue 46, critério 1` em `dependency.test.ts` (seis testes, com a espera sem aprovação) |
+| 2 | juntada a dependência, continua sozinha da base nova em até 10 s; se o ticket não passa mais, volta à aprovação | passou, exceto o teste de entrega, que não rodou na caixa | casos `continua`, `as-duas`, `nao-serve-mais`; `issue 46, critério 2` em `dependency.test.ts`, inclusive o de espera aberta que só acaba com `wait_over`, mesmo com a dependência já na base. O de entrega, com `DeliveryWorld`, não rodou na caixa (`bwrap`) |
+| 3 | `waiting (dependency)` sem vaga e sem tempo de pessoa; `waits_for` no `--json`; `times.waiting_dependency` | passou | casos `o-que-se-ve`, `na-lista`; `issue 46, critério 3` |
+| 4 | `resume --now` segue em até 5 s, sem esperar de novo; sem espera, `resume` e `answer` são recusados | passou, exceto o teste de `change_ticket` com código já feito, que não rodou na caixa | casos `sem-esperar`, `recusas`; `issue 46, critério 4` em `dependency.test.ts`, inclusive a recusa de `resume --now` depois que a espera acabou e o passo falhou. O de `change_ticket` não rodou na caixa (`bwrap`) |
+| 5 | o condutor que cai aparece como `failed (interrupted)`; `resume` volta à espera; `cancel` encerra em até 5 s | passou | casos `queda`, `now-depois-da-queda`, `cancelar`; `issue 46, critério 5` em `dependency.test.ts`; o `resumed` por motivo que não é queda também tem teste, e falha sem o conserto; `--now` depois da queda solta só as dependências que a espera citava, e não as da base nova, também tem teste (`issue 46, critério 5`) |
+
+Os casos de `.ovenbird/` abrem processos de verdade numa pasta temporária; o `status` de uma execução que espera usa a espera escrita à mão, porque a caixa não mostra a trava de um condutor vivo.
+
 ## O que não deu para testar
 
+- Issue 46: dois testes de `tests/dependency.test.ts` existem e só rodam fora da caixa: o do caminho até a entrega depois da espera (`issue 46, critério 2: a execução que espera entrega...`), com `DeliveryWorld`, e o da mudança de ticket com código já feito (`issue 46, critério 4: change_ticket com código já feito...`), com `AgentWorld`. Na caixa, os dois falharam com `bwrap: No permissions to create a new namespace`, antes de o Ovenbird começar. A parte do `change_ticket` que a caixa alcança, sem agente, está no caso `espera` e nos testes de `resume --now`.
+- Issue 46: os testes existentes que tocam `after`, o `status`, o tempo, a fila e as vagas não rodaram na caixa. Para rodar fora dela: `node --test tests/dependency.test.ts tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts tests/a9-review.test.ts tests/after.test.ts tests/c1-times.test.ts tests/pending.test.ts tests/s4-person.test.ts tests/s5-resume.test.ts tests/s5-cancel.test.ts tests/t4-change.test.ts tests/t5-status.test.ts tests/slots.test.ts`.
 - O aviso de limite do plano de verdade nunca foi visto.
 - O Claude de verdade esperando uma vaga: os testes usam o Claude de mentira.
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
@@ -192,5 +210,5 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 - `ovenbird cancel` não é atendido enquanto se espera a trava de um repositório.
 - A limpeza não tira o que já foi gravado como `unsaved`.
 - Uma entrega feita em outro clone e juntada aqui sem a linha `Ovenbird-Run` no commit aparece como ainda não juntada. Ler os objetos do outro clone é da issue #46.
-- A execução ainda não espera pela dependência, e a tela não diz que espera: a issue #46.
+- A segunda parte da issue #46: a espera que só acaba com a pessoa, e um nome de execução que ainda não existe no ticket. Um agente apontar a dependência é a issue #47.
 - Se `.git/worktrees` não aceita escrita quando uma cópia é apagada, um registro vazio pode ficar nela, e a limpeza não o acha mais. Nada da pessoa se perde. Já era assim antes da issue 50.

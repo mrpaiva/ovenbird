@@ -1,7 +1,7 @@
 import type { Kept, ReviewResult } from './findings.ts';
-import { APPROVED_SHORT, AS_IS, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
+import { APPROVED_SHORT, AS_IS, approvalStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import type { Prefixes } from './habits.ts';
-import { AFTER_END, type CaseRecord, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
+import { AFTER_END, type CaseRecord, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage, type WaitsOn } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { Pending } from './pull-text.ts';
 import type { PlanRule } from './rules.ts';
@@ -24,6 +24,8 @@ export type TicketState = TicketVersion & {
   approved: boolean;
   /** Última versão aprovada, que pode ser uma anterior à atual. */
   lastApproved?: number;
+  /** O que o ticket deixou de passar na conferência com a base nova, depois de uma espera. Some quando ele muda. */
+  errors?: string[];
 };
 
 /** Como fazer, escrito pelo planejador. Uma revisão nova substitui a anterior, que fica nos eventos. */
@@ -128,6 +130,12 @@ export type RunState = {
   detail?: string;
   /** A vaga que a execução espera agora, se está na fila. */
   queued?: Slot;
+  /** De quem a execução espera, enquanto a espera dura: o ticket cita essas dependências em `after`. */
+  awaits?: { by: 'ticket'; reason: string; on: WaitsOn[] };
+  /** As dependências que a pessoa mandou seguir sem esperar. Nada as tira: nem uma aprovação nova. */
+  released: WaitsOn[];
+  /** Esta versão do ticket já passou da espera: algo começou depois dela, ou ela não era preciso. */
+  pastWait?: true;
   visits: Map<string, number>;
   /** Execuções extras que as respostas de pessoas deram a cada passo, além de `max_visits`. */
   extra: Map<string, number>;
@@ -264,6 +272,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     answers: [],
     decisions: [],
     attempts: [],
+    released: [],
     proofs: 0,
     reviews: 0,
     touched: false,
@@ -295,19 +304,60 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
   return state;
 }
 
+/** A execução espera outra, que o ticket cita. Só o condutor dela mantém isso; sem ele, a execução está interrompida. */
+export function isAwaiting(state: Pick<RunState, 'status' | 'reason'>): boolean {
+  return state.status === 'waiting' && state.reason === 'dependency';
+}
+
+/** Falta esperar as dependências desta versão do ticket antes do primeiro passo. */
+export function owesWait(state: Pick<RunState, 'pastWait' | 'ticket'>): boolean {
+  return state.pastWait !== true && (state.ticket === undefined || state.ticket.approved);
+}
+
 function apply(flow: Flow, state: RunState, event: RunEvent): void {
   // Qualquer evento depois da fila encerra a espera.
   if (state.queued !== undefined) {
     delete state.queued;
     delete state.reason;
   }
+  // Qualquer evento depois da espera a encerra: o que vem depois não herda o motivo dela.
+  if (isAwaiting(state)) {
+    state.status = 'running';
+    delete state.reason;
+  }
   switch (event.type) {
     case 'queued':
+      state.pastWait = true;
       state.queued = event.slot;
       state.reason = `${event.slot}_slot`;
       return;
     case 'slot_granted':
       return;
+    case 'waiting_on':
+      state.status = 'waiting';
+      state.reason = 'dependency';
+      state.awaits = { by: event.by, reason: event.reason, on: event.on };
+      return;
+    case 'wait_over': {
+      delete state.awaits;
+      state.pastWait = true;
+      if (event.how === 'released') {
+        const known = new Set(state.released.map((on) => JSON.stringify(on)));
+        state.released = [...state.released, ...event.on.filter((on) => !known.has(JSON.stringify(on)))];
+      }
+      if (event.base !== undefined && state.base !== undefined) state.base = event.base;
+      // As cópias de antes já foram salvas contra a base antiga.
+      delete state.older;
+      if (state.ticket !== undefined) {
+        state.ticket.found = event.found;
+        if (event.errors !== undefined) {
+          state.ticket.approved = false;
+          state.ticket.errors = event.errors;
+          state.current = approvalStep(flow)!;
+        }
+      }
+      return;
+    }
     case 'run_created':
       state.project = event.project;
       state.createdAt = event.at;
@@ -317,14 +367,17 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.branches !== undefined) state.prefixes = event.branches;
       return;
     case 'baseline':
+      state.pastWait = true;
       state.baseline = { checks: event.checks, seq: event.seq };
       delete state.before;
       return;
     case 'probing':
+      state.pastWait = true;
       state.spender = 'probe';
       openUsage(state);
       return;
     case 'step_started':
+      state.pastWait = true;
       state.worked = true;
       if (!state.started) {
         state.visits.set(event.step, visitsOf(state, event.step) + 1);
@@ -375,7 +428,10 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       return;
     }
     case 'asked':
-      if (!isApproval(flow.steps[event.step]!)) state.stops.push(whyAsked(state, event.step));
+      if (!isApproval(flow.steps[event.step]!)) {
+        state.stops.push(whyAsked(state, event.step));
+        state.pastWait = true;
+      }
       state.status = 'waiting';
       return;
     case 'answered': {
@@ -383,6 +439,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.status = 'running';
       if (event.ticket !== undefined && state.ticket !== undefined) {
         Object.assign(state.ticket, event.ticket, { approved: false });
+        delete state.ticket.errors;
         delete state.kept;
       }
       if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, offersShort(flow) ? (event.verdict === APPROVED_SHORT ? 'short' : 'full') : undefined);
@@ -732,6 +789,9 @@ function addUsage(state: RunState, usage: Usage | undefined): void {
 function approve(state: RunState, path: PathChoice | undefined): void {
   if (state.ticket === undefined) throw new UnreadableJournal('aprovação de um ticket sem versão gravada');
   state.ticket.approved = true;
+  // Uma versão aprovada espera as dependências dela de novo; as já mandadas seguir continuam mandadas.
+  delete state.pastWait;
+  delete state.awaits;
   const { carried, laid } = state;
   if (state.copied || carried !== undefined) state.older = { version: state.ticket.lastApproved ?? 1, ...(carried === undefined ? {} : { carried }), ...(laid === undefined ? {} : { laid }) };
   state.ticket.lastApproved = state.ticket.version;

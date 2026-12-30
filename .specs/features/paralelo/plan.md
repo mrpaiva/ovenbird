@@ -56,7 +56,7 @@ Reaproveita a trava de `lock`, a troca de base que a entrega já faz e a pausa `
 
 1. `ovenbird run` -> `cli` (exists) - chama `overlap` (new), que compara `## Scope` com as outras execuções e entregas do mesmo repositório, e avisa
 2. `conductor` (exists) - antes de cada passo, pede a vaga dele a `slots` (new, door 1), com os totais de `machine.json` (door 2). Se não há, grava `queued` e espera (door 3)
-3. `dependency` (new) - antes da vaga, vê se a execução espera outra, pelo ticket (door 6) ou porque um agente apontou. Se espera, o condutor grava `waiting_on` (door 7), fica vivo e confere de novo a cada 10 s; ninguém mais precisa acordá-lo
+3. `dependency` (new) - antes da vaga, vê se a execução espera outra, pelo ticket (door 6) ou porque um agente apontou. Se espera, o condutor grava `waiting_on` (door 7), fica vivo e confere de novo a cada 5 s; ninguém mais precisa acordá-lo
 4. `plan-limit` (new) - antes de cada agente, lê os eventos das outras execuções. Se o limite do plano acabou, a execução pausa sem chamar modelo
 5. `agent` (exists) - conta a cada papel que outras execuções há; devolve a vaga de agente quando o modelo termina, e só então pede a de prova para conferir os defeitos do revisor
 6. `worktree` (exists) - cria e apaga cópias com uma trava por repositório
@@ -140,7 +140,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumento
 | 4. Reabrir | `{"type":"reopened","step":"deliver","base":"<commit>","tree":"<árvore>"}`, depois de `ended` com `delivered` | uma execução nova: pagaria de novo a prova, o plano e a implementação |
 | 5. Entregas anteriores | `<execução>/deliveries/1/` com `entrega.md`, `pr.md` e `changes.patch`, gravados antes do evento da door 4 | deixar só a branch: o texto que a pessoa editou e o patch entregue sumiriam |
 | 6. Dependência no ticket | em `## Scope`, `- after: #25`, opcional; aceita `dono/repo#25`, o nome de uma execução, ou uma lista com vírgulas | em `## Delivery`: vai para a branch e o PR, e a espera só interessa aqui |
-| 7. Espera nos eventos | `{"type":"waiting_on","step":"plan","by":"planner","reason":"<texto>","on":[{"run":"<execução>"}],"usage":{...}}`, com `{"issue":"#25"}` quando veio de uma issue, e `usage` com o gasto da visita que apontou; e `{"type":"wait_over","step":"plan","how":"ready","base":"<commit>","found":{...}}`, com os nomes do ticket achados na base nova, ou `"how":"released"` com `--now` | um arquivo na execução esperada: ela teria de saber de quem a espera, e uma queda dela perderia o aviso |
+| 7. Espera nos eventos | `{"type":"waiting_on","step":"plan","by":"planner","reason":"<texto>","on":[{"run":"<execução>"}],"usage":{...}}`, com `{"issue":"#25"}` quando veio de uma issue, e `usage` com o gasto da visita que apontou; e `{"type":"wait_over","step":"plan","how":"ready","on":[...],"base":"<commit>","found":{...}}`, com os nomes do ticket achados na base nova, `on` com as dependências que faltavam, `errors` só quando o ticket já não passa na base nova, e `"how":"released"` com `--now` | um arquivo na execução esperada: ela teria de saber de quem a espera, e uma queda dela perderia o aviso |
 | 8. Quem bateu no limite | `paused` ganha `"model":"<modelo>"` e, numa pausa por causa de outra execução, `"from_run":"<execução>"` | deduzir pelo passo: o pedido mínimo do começo chama os modelos de todos os papéis |
 
 - Um Ovenbird antigo não lê uma execução com os eventos das doors 3, 4 e 7

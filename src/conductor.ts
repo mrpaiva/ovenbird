@@ -9,7 +9,8 @@ import { notify, reasonToNotify } from './notify.ts';
 import { needsBaseline, prepareBaseline, runProof } from './proving.ts';
 import { type Outcome, runScript } from './runner.ts';
 import { commandBox, WORK, writeBoxFiles } from './sandbox.ts';
-import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
+import { computeState, nextAction, owesWait, type RunState, type TicketState } from './state.ts';
+import { type WaitOutcome, waitForOthers } from './dependency.ts';
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { takeStepSlot } from './slots.ts';
 import { type Ticket, readTicket } from './ticket.ts';
@@ -19,7 +20,7 @@ import { BrokenCopy, type Copy, discard, exportDeliverable, lockedPaths, onCopy 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);
   const { current, ticket } = computeState(flow, journal.events);
-  const given = readGiven(run, ticket);
+  let given = readGiven(run, ticket);
   // Cancelar não usa o ticket, e é a saída de quem não consegue restaurar a cópia.
   if (given.problem !== undefined && current !== 'cancelled') {
     journal.append({ type: 'failed', step: current, reason: 'ticket_altered', detail: given.problem });
@@ -40,6 +41,30 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     if (action.do === 'end') {
       endRun(run, flow, journal, action.state);
       return;
+    }
+    // Antes da vaga, dos testes do projeto e de qualquer passo desta versão: o ticket pode depender de outra execução.
+    if (owesWait(state) && given.problem === undefined) {
+      let outcome: WaitOutcome;
+      try {
+        outcome = await waitForOthers({ run, flow, journal, project, state, text: given.input.ticket });
+      } catch (error) {
+        if (!(error instanceof BrokenCopy)) throw error;
+        journal.append({ type: 'failed', step: state.current, reason: 'copy_broken', detail: error.message });
+        continue;
+      }
+      if (outcome === 'cancelled') {
+        endRun(run, flow, journal, 'cancelled', spent);
+        return;
+      }
+      if (outcome === 'over') {
+        // A base mudou: a cópia do ticket é lida de novo, com o que `found` diz agora.
+        given = readGiven(run, computeState(flow, journal.events).ticket);
+        if (given.problem !== undefined) {
+          journal.append({ type: 'failed', step: state.current, reason: 'ticket_altered', detail: given.problem });
+          return;
+        }
+        continue;
+      }
     }
     const step = own(flow.steps, action.step)!;
     if (step.kind === 'person') {

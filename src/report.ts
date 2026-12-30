@@ -4,7 +4,8 @@ import { deliveryWarnings, outdatedWarnings } from './overlap.ts';
 import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
 import { type PlanRule, planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
 import { workVersion } from './ending.ts';
-import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
+import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
+import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';
 import { suggest } from './intake.ts';
 import type { CaseRecord, Compared, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
@@ -14,7 +15,7 @@ import { checkRuntime, grantedLimits, roleRuntime, type Role, type RuntimePlan, 
 import { readHabits } from './repository.ts';
 import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
-import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, isAwaiting, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
 import { type Queue, queueOf, queueText } from './slots.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
@@ -38,6 +39,8 @@ type TicketInfo = {
   found?: Record<string, string>;
   /** O que a entrega vai dizer a quem a ler. Só num fluxo que entrega numa branch. */
   delivery?: Promised;
+  /** O que o ticket deixou de passar na conferência com a base nova. Só enquanto a execução não terminou. */
+  errors?: string[];
   /** O texto de `## Problem`. */
   problem_text?: string;
   /** Os arquivos previstos e o risco que o ticket declara. */
@@ -123,9 +126,12 @@ type Details = Row & {
   ticket_changes?: string[];
   /** Quem espera numa vaga, com a posição. Só no detalhe, e só com a execução rodando. */
   queue?: Queue;
+  /** De quem a execução espera, e ainda não tem. Só numa espera por outra execução. */
+  waits_for?: WaitFor[];
 };
 
-function toDetails(view: RunView): Details {
+/** `awaited` é o que a espera por outra execução mostra; quem chama o calcula uma vez, para o texto e para o `--json`. */
+function toDetails(view: RunView, awaited?: Awaited): Details {
   const { run, flow, state } = view;
   const base = toRow(view);
   if (flow === undefined || state === undefined) return base;
@@ -141,7 +147,8 @@ function toDetails(view: RunView): Details {
   const row = {
     ...base,
     ...(state.path === undefined || state.ticket?.approved !== true ? {} : { path: { now: state.path, ...(state.widened === undefined ? {} : { left_short: state.widened }) } }),
-    ...(times.stages.length === 0 ? {} : { times }),
+    ...(times.stages.length === 0 && times.waiting_dependency === undefined ? {} : { times }),
+    ...(awaited === undefined ? {} : { waits_for: awaited.waits_for }),
     ...(delivery === undefined ? {} : { delivery }),
     ...(proof === undefined ? {} : { proof }),
     ...((state.plan?.rules ?? []).length === 0 ? {} : { rules: state.plan!.rules! }),
@@ -153,17 +160,19 @@ function toDetails(view: RunView): Details {
     ...(queue === undefined ? {} : { queue }),
   };
   const step = own(flow.steps, state.current);
-  if (state.status === 'waiting' && step?.kind === 'person') {
+  if (state.status === 'waiting' && step?.kind === 'person' && !isAwaiting(state)) {
     const changes = ticketChanges(flow, step);
     const contents: Partial<Details> = row.ticket === undefined || !isApproval(step) ? {} : withContents(run, flow, state, row.ticket);
     const screen = isApproval(step) && hasProof(flow) ? ticketCases(run, state).filter(({ level }) => level === 'screen').map(({ id }) => id) : [];
+    // Com o ticket que não passa mais na base, aprovar não é uma opção.
+    const refused = row.ticket?.errors !== undefined;
     return {
       ...row,
       ...(screen.length === 0 ? {} : { screen_cases: screen }),
       ...contents,
       question: step.question,
       // O que não vale não é uma opção.
-      options: declaredVerdicts(step).filter((verdict) => verdict !== APPROVED_SHORT || contents.suggested_path?.locked !== true),
+      options: declaredVerdicts(step).filter((verdict) => (verdict !== APPROVED_SHORT || contents.suggested_path?.locked !== true) && !(refused && isApproving(verdict))),
       previous: state.previous,
       ...(changes.length === 0 ? {} : { ticket_changes: changes }),
     };
@@ -244,13 +253,14 @@ function undoneText({ failure, summary }: Result): string | undefined {
 
 function toTicketInfo({ run, state }: RunView): TicketInfo | undefined {
   if (state?.ticket === undefined) return undefined;
-  const { version, approved, lastApproved, source } = state.ticket;
+  const { version, approved, lastApproved, source, errors } = state.ticket;
   const info: TicketInfo = {
     version,
     approved,
     path: run.ticketVersion(version),
     ...(lastApproved === undefined || lastApproved === version ? {} : { approved_path: run.ticketVersion(lastApproved) }),
     source,
+    ...(errors === undefined || isTerminal(state.status) ? {} : { errors }),
   };
   if (isTerminal(state.status)) return info;
   const copy = readCopy(run, state.ticket);
@@ -363,10 +373,10 @@ function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
   }
 }
 
-/** Primeiro as que esperam pela pessoa; em cada grupo, da mais recente para a mais antiga. */
+/** Primeiro as que esperam pela pessoa, depois as que esperam outra execução, depois as outras; em cada grupo, da mais recente para a mais antiga. */
 function byUrgency(a: Row, b: Row): number {
-  const waiting = Number(b.state === 'waiting') - Number(a.state === 'waiting');
-  return waiting || (b.last_event_at ?? '').localeCompare(a.last_event_at ?? '');
+  const group = (row: Row): number => (row.state === 'waiting' && row.reason !== 'dependency' ? 0 : isAwaiting({ status: row.state, reason: row.reason }) ? 1 : 2);
+  return group(a) - group(b) || (b.last_event_at ?? '').localeCompare(a.last_event_at ?? '');
 }
 
 export function printRuns(views: RunView[], json: boolean): void {
@@ -402,7 +412,8 @@ export function printPending(views: RunView[], json: boolean): void {
       continue;
     }
     try {
-      const row: Details = state.status === 'waiting' ? toDetails(view) : toRow(view);
+      // Quem espera outra execução não espera a pessoa: não entra na lista, e vem como uma linha comum.
+      const row: Details = state.status === 'waiting' && !isAwaiting(state) ? toDetails(view) : toRow(view);
       const limits = runtimeIfThere(run)?.limits;
       candidates.push({
         id: run.id, repository: readProject(run).repository, state, title: view.title, flow, step: row.step,
@@ -435,7 +446,8 @@ function printPendingItem({ run, project, title, kind, text, options, releases, 
 }
 
 export function printRun(view: RunView, json: boolean): void {
-  const row = toDetails(view);
+  const awaited = view.state !== undefined && isAwaiting(view.state) && view.flow !== undefined ? awaitedNow(view.run, readProject(view.run), view.state) : undefined;
+  const row = toDetails(view, awaited);
   if (json) {
     console.log(JSON.stringify(row, null, 2));
     return;
@@ -443,6 +455,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`execução: ${row.id}`);
   console.log(`ticket: ${row.title}`);
   console.log(`estado: ${stateText(row)}`);
+  for (const line of awaited?.lines ?? []) console.log(line);
   if (row.queue !== undefined) console.log(`esperando: ${queueText(row.queue)}`);
   if (row.detail) for (const [i, line] of (row.reason === CHECKS_FAILING ? row.detail.split('\n') : [row.detail]).entries()) console.log(`${i === 0 ? 'detalhe: ' : '  '}${oneLine(line)}`);
   if (row.delivery) {
@@ -456,7 +469,7 @@ export function printRun(view: RunView, json: boolean): void {
   if (row.resets_at) console.log(`o limite volta em: ${new Date(row.resets_at).toLocaleString('pt-BR')}`);
   if (row.usage) printUsage(row.usage, row.usage_incomplete === true);
   if (row.times) for (const line of timeLines(row.times, oneLine)) console.log(line);
-  if (row.state === 'waiting' && row.reason !== undefined) console.log(`para continuar: ovenbird resume ${row.id}`);
+  if (row.state === 'waiting' && row.reason !== undefined && !isAwaiting({ status: row.state, reason: row.reason })) console.log(`para continuar: ovenbird resume ${row.id}`);
   if (row.changes) console.log(changesText(row.changes));
   if (row.proven_before) console.log(`mudança que tinha passado na prova, antes do ajuste: ${row.proven_before}`);
   if (row.ticket) printTicket(row.ticket, [...(row.repository_rules === undefined ? [] : rulesText(view.run, row.repository_rules)), ...(row.suggested_path === undefined ? [] : [suggestionLine(row.suggested_path)])]);
@@ -654,6 +667,7 @@ function printTicket(ticket: TicketInfo, rules: readonly string[]): void {
   console.log(`versão do ticket: ${version} (${approved ? 'aprovada' : 'espera aprovação'}): ${path}`);
   if (before !== undefined) console.log(`última versão aprovada: ${before}`);
   if (problem !== undefined) console.log(`aviso: ${problem}`);
+  for (const error of ticket.errors ?? []) console.log(`não passa mais na conferência: ${oneLine(error)}`);
   const warning = sourceWarning(ticket);
   if (warning !== undefined) console.log(`aviso: ${warning}`);
   if (kind === undefined) return;

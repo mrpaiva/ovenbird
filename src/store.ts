@@ -7,7 +7,7 @@ import type { Flow, Project } from './flow.ts';
 import { isConducted } from './lock.ts';
 import { parseJournal, type RunEvent } from './journal.ts';
 import type { RuntimePlan } from './runtime.ts';
-import { computeState, type RunState } from './state.ts';
+import { computeState, isAwaiting, type RunState } from './state.ts';
 import { readIfThere } from './versions.ts';
 
 const ID = /^[a-z0-9]{6}$/;
@@ -30,6 +30,8 @@ export function runDir(dir: string) {
     lock: path.join(dir, 'lock'),
     /** Pedido de cancelamento: existe quando alguém pediu e o condutor precisa atender. */
     cancel: path.join(dir, 'cancel'),
+    /** Pedido para seguir sem esperar pelas dependências: quem atende é o condutor que espera, ou o próximo que o abrir. */
+    now: path.join(dir, 'now'),
     logs: path.join(dir, 'logs'),
     log,
     /** Tudo o que o programa do agente disse, um JSON por linha. */
@@ -216,7 +218,7 @@ export function currentState(isConducted: () => boolean, read: () => RunState): 
   for (;;) {
     const conducted = isConducted();
     const state = read();
-    if (state.status !== 'running' || conducted) return state;
+    if ((state.status !== 'running' && !isAwaiting(state)) || conducted) return state;
     if (state.lastSeq === lastSeq) return { ...state, status: 'failed', reason: 'interrupted', detail: 'o condutor morreu' };
     lastSeq = state.lastSeq;
   }

@@ -11,6 +11,8 @@ import { shortId } from './delivery.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { dependencyLines } from './after.ts';
+import { namesOf } from './dependency.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
 import { deliveryWarnings, overlapWarnings } from './overlap.ts';
@@ -22,11 +24,11 @@ import { casesIfThere, comparedText, printOverall, printPending, printRun, promi
 import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
 import { requireMachine } from './slots.ts';
-import { computeState, type RunState } from './state.ts';
+import { computeState, isAwaiting, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
 import { LOCKED } from './short-path.ts';
-import { diedAt, draftRun, findRun, listRuns, publishRun, readProject, type RunDir, viewRun } from './store.ts';
+import { diedAt, draftRun, findRun, lastWrite, listRuns, publishRun, readEvents, readProject, type RunDir, viewRun } from './store.ts';
 import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
@@ -39,7 +41,7 @@ const USAGE = `uso:
   ovenbird status [execução] [--json]
   ovenbird pending [--json]
   ovenbird answer <execução> <resposta> [texto]
-  ovenbird resume <execução>
+  ovenbird resume <execução> [--now]
   ovenbird cancel <execução>
   ovenbird reprove <execução>
   ovenbird review <execução> aceitaria [texto]
@@ -84,8 +86,11 @@ async function main(args: string[]): Promise<void> {
       if (rest.length < 2) throw new BadUsage('faltam a execução e a resposta');
       return answer(rest[0]!, rest[1]!, rest[2] ?? '');
     }
-    case 'resume':
-      return resume(exactly(rest, 1)[0]!);
+    case 'resume': {
+      // `--now` vale em qualquer posição: quem quer seguir sem esperar pelas dependências diz isso junto do nome.
+      const now = rest.includes('--now');
+      return resume(exactly(rest.filter((arg) => arg !== '--now'), 1)[0]!, now);
+    }
     case 'cancel':
       return cancel(exactly(rest, 1)[0]!);
     case 'reprove':
@@ -322,6 +327,7 @@ function readStats(): { projects: Stats[]; unreadable: Unreadable[]; overall: Ov
 async function answer(id: string, verdict: string, text: string): Promise<void> {
   requireMachine();
   const { run, flow, state } = readable(id);
+  if (isAwaiting(state)) throw new Refused(`a execução ${id} espera outra execução, e não uma resposta`, `para seguir sem esperar: ovenbird resume ${id} --now`);
   if (state.status !== 'waiting') throw new Refused(`a execução ${id} não espera resposta: está ${describe(state)}`);
   if (state.reason !== undefined) {
     throw new Refused(`a execução ${id} parou num limite, e não numa pergunta: está ${describe(state)}`, `para continuar: ovenbird resume ${id}`);
@@ -413,6 +419,15 @@ async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes, fro
 /** Só se aprova a versão que está guardada, do jeito que foi conferida, e se ela é a que está no arquivo da pessoa. */
 function checkApprovable(run: RunDir, flow: Flow, { ticket, current }: RunState): void {
   if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a aprovar`);
+  if (ticket.errors !== undefined) {
+    // Depois de uma espera, a base de hoje pode não aceitar o ticket: aprovar só vale com um ticket que passa.
+    const [change] = ticketChanges(flow, own(flow.steps, current)!);
+    throw new Refused(
+      'o ticket não passa mais na conferência com a base de hoje',
+      ...ticket.errors.map(oneLine),
+      ...(change === undefined ? [] : [`para mudar o ticket: ovenbird answer ${run.id} ${shellWord(change)}`]),
+    );
+  }
   const copy = readCopy(run, ticket);
   const problem = copyProblem(run, ticket, copy);
   if (problem !== undefined) throw new Refused(`${problem}; restaure a cópia ou cancele a execução`);
@@ -440,9 +455,11 @@ function checkShort(run: RunDir, { ticket, base }: RunState): void {
   if (locked) throw new Refused(LOCKED, ...reasons, `para seguir pelo completo: ovenbird answer ${run.id} approved`);
 }
 
-async function resume(id: string): Promise<void> {
+async function resume(id: string, now: boolean): Promise<void> {
   requireMachine();
+  if (now) return resumeNow(id);
   const { run, state } = readable(id);
+  if (isAwaiting(state)) throw new Refused(`a execução ${id} continua sozinha; para seguir sem esperar: ovenbird resume ${id} --now`);
   const paused = state.status === 'waiting' && state.reason !== undefined;
   if (state.status !== 'failed' && !paused) throw new Refused(`só dá para retomar uma execução failed ou parada num limite; ${id} está ${state.status}`);
   if (isHalfAbandoned(run, state)) throw new Refused(`a nova prova da execução ${id} estava sendo abandonada; para terminar: ovenbird cancel ${id}`);
@@ -453,13 +470,59 @@ async function resume(id: string): Promise<void> {
   console.log(`a execução ${id} foi retomada`);
 }
 
-/** Um pedido de cancelamento antigo, que ninguém atendeu, não vale para o novo condutor. */
-function relaunch(run: RunDir, lock: number): void {
+/** Um pedido de cancelamento, ou de seguir sem esperar, que ninguém atendeu não vale para o novo condutor. `now` deixa o pedido de seguir para ele. */
+function relaunch(run: RunDir, lock: number, now = false): void {
   fs.rmSync(run.cancel, { force: true });
+  fs.rmSync(run.now, { force: true });
+  if (now) fs.writeFileSync(run.now, '');
   launchConductor(run, lock);
 }
 
 const CANCEL_SECONDS = 5;
+const RESUME_NOW_SECONDS = 5;
+
+/**
+ * Pede para seguir sem esperar pelas dependências. Se o condutor que espera está vivo, ele vê o pedido e grava o fim da
+ * espera; se caiu, este comando abre outro com o pedido na mão. Decide só pelos eventos, e não pelo que o `status` mostra.
+ */
+async function resumeNow(id: string): Promise<void> {
+  const { run, flow } = readable(id);
+  const first = computeState(flow, readEvents(run));
+  if (first.awaits === undefined || isTerminal(first.status)) throw new Refused(`a execução ${id} não espera outra execução`);
+  const names = namesOf(first.awaits.on);
+  const since = first.lastSeq;
+  const deadline = performance.now() + RESUME_NOW_SECONDS * 1000;
+  let asked = false;
+  for (;;) {
+    const lock = await acquireIdle(run.lock, 0);
+    const journal = new Journal(run.events);
+    const seen = computeState(flow, journal.events);
+    if (seen.lastSeq !== since) {
+      if (lock !== undefined) fs.closeSync(lock);
+      // O condutor que esperava já gravou o fim da espera, e segue sozinho.
+      if (seen.awaits === undefined) {
+        console.log(`a execução ${id} vai seguir sem esperar ${names}`);
+        return;
+      }
+      throw changed(run);
+    }
+    if (lock !== undefined) {
+      // Ninguém mais tem a trava: o condutor caiu. O pedido vai com o condutor que se abre agora.
+      // Uma execução que falhou por outro motivo, como a cópia quebrada, guarda esse motivo; só a queda grava `interrupted`.
+      if (seen.status === 'failed') journal.append({ type: 'resumed', step: seen.current, reason: seen.reason ?? '' });
+      else journal.append({ type: 'resumed', step: seen.current, reason: 'interrupted', died_at: new Date(lastWrite(run)).toISOString() });
+      relaunch(run, lock, true);
+      console.log(`a execução ${id} vai seguir sem esperar ${names}`);
+      return;
+    }
+    if (performance.now() >= deadline) throw new Refused(`o condutor não atendeu em ${RESUME_NOW_SECONDS} segundos; o pedido continua valendo para ele`);
+    if (!asked) {
+      fs.writeFileSync(run.now, '');
+      asked = true;
+    }
+    await sleep(100);
+  }
+}
 
 async function cancel(id: string): Promise<void> {
   const { run, flow, state } = readable(id);

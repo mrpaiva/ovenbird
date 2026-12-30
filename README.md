@@ -48,7 +48,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird status [execução] [--json]` | lista todas, ou detalha uma, com o tempo de cada etapa |
 | `ovenbird pending [--json]` | mostra, de todos os projetos, tudo o que espera você, com o mais urgente primeiro; só lê |
 | `ovenbird answer <execução> <resposta> [texto]` | responde à pergunta pendente |
-| `ovenbird resume <execução>` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual |
+| `ovenbird resume <execução> [--now]` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual; com `--now`, manda seguir sem esperar pelas dependências do ticket |
 | `ovenbird cancel <execução>` | encerra uma execução que não terminou; numa entrega reaberta, volta à entrega de antes |
 | `ovenbird reprove <execução>` | prova de novo uma entrega cuja base andou, na base de hoje; a entrega de antes continua até a nova sair |
 | `ovenbird review <execução> <avaliação> ...` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
@@ -364,7 +364,7 @@ Isto confere tudo sem começar nada e sem gastar:
 ovenbird check project.json ticket.md
 ```
 
-Com `- after: #25` em `## Scope`, `check`, `run` e a aprovação mostram em que pé está cada dependência, e uma que não existe é recusada. A execução ainda não espera por ela. Juntada, aqui, é estar na branch de partida deste computador; a dependência não gera o aviso de arquivos em comum.
+Com `- after: #25` em `## Scope`, `check`, `run` e a aprovação mostram em que pé está cada dependência, e uma que não existe é recusada. Depois da aprovação, a execução espera por ela, sem ocupar vaga nem gastar, e segue sozinha quando ela é juntada na branch de partida (em até 10 s). `ovenbird status` mostra `waiting (dependency)` com de quem ela espera; `ovenbird resume <execução> --now` manda seguir sem esperar. Se o ticket não passa mais na base nova, a aprovação volta a pedir a sua resposta, e o `status` mostra o motivo. O tempo da espera aparece como `times.waiting_dependency` e fica fora do total. Juntada, aqui, é estar na branch de partida deste computador; a dependência não gera o aviso de arquivos em comum.
 
 `check` e `run` avisam quando outra execução, ou uma entrega ainda não juntada, mexe num arquivo previsto no `## Scope` do ticket. Clones do mesmo repositório do GitHub contam como um só. É só um aviso: a execução começa do mesmo jeito. Uma execução parada ou falhada avisa até ser cancelada com `ovenbird cancel <execução>`.
 
@@ -454,6 +454,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
 | `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
 | `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
+| `src/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s e atende `resume --now` |
 | `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está e se já foi juntada, só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
@@ -499,6 +500,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 
 - Um contêiner Docker iniciado por um passo não morre com ele. O script limpa os seus quando recebe `interrupted: true`.
 - Depois de reiniciar a máquina ninguém avisa: a execução aparece como `failed (interrupted)` no `status`, e a retomada é manual.
+- Um Ovenbird de antes não lê uma execução que esperou por outra: os eventos `waiting_on` e `wait_over` são novos.
+- Depois de uma queda durante a espera por outra execução, o tempo até a retomada aparece como `esperando você`, e não como espera por outra.
 - `run` promete responder em 2 segundos. Com 60 mil arquivos na pasta do fluxo, ele demorou de 2 a 5.
 - A procura de nomes é por palavra e não entende o código: uma palavra comum pode ser achada num comentário. O `status` mostra onde achou.
 - Dentro de um contêiner, `/proc/locks` pode não mostrar a trava, e o `status` mostraria uma execução viva como interrompida. O programa foi feito para rodar direto na máquina.

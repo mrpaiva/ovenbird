@@ -14,6 +14,9 @@ export type CaseRecord = { file: string; commit: string } | { none: string };
 /** Tipo de vaga: de agente ou de prova. */
 export type Slot = 'agent' | 'proof';
 
+/** Uma dependência do ticket: o número de uma issue, ou o nome de uma execução. */
+export type WaitsOn = { issue: string } | { run: string };
+
 export type EventBody =
   /** A execução espera uma vaga do tipo `slot` para o passo `step`. */
   | { type: 'queued'; step: string; slot: Slot }
@@ -33,6 +36,10 @@ export type EventBody =
   | { type: 'step_finished'; step: string; verdict: string; failure?: string; summary?: string; data?: unknown; usage?: Usage }
   /** A branch da entrega vai ser criada: uma queda no meio não pode deixar uma que ninguém mostra. */
   | { type: 'branching'; step: string; branch: string; commit: string; base: string }
+  /** A execução espera outra, que o ticket cita em `after`. `on` são as que faltam; `reason`, o texto do ticket. */
+  | { type: 'waiting_on'; step: string; by: 'ticket'; reason: string; on: WaitsOn[] }
+  /** Acabou a espera: `ready` quando as dependências já estão na branch, `released` quando a pessoa mandou seguir. `base` é a ponta da partida. */
+  | { type: 'wait_over'; step: string; how: 'ready' | 'released'; on: WaitsOn[]; base?: string; found: Record<string, string>; errors?: string[] }
   | { type: 'asked'; step: string; question: string; options: string[] }
   /** `unproven` e `unproven_checks` são o que a pessoa aceitou sem prova: casos e testes do projeto. */
   | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; unproven?: string[]; unproven_checks?: string[] }
@@ -58,7 +65,7 @@ export type RunEvent = Base & EventBody;
 /** O que se viu ao comparar a entrega com o que foi provado, e não a conclusão. */
 export type Compared = { files: string[] } | { problem: string };
 
-const TYPES = ['run_created', 'baseline', 'queued', 'slot_granted', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reopened', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
+const TYPES = ['run_created', 'baseline', 'queued', 'slot_granted', 'probing', 'step_started', 'step_finished', 'branching', 'waiting_on', 'wait_over', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reopened', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
 export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 
