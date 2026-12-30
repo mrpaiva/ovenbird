@@ -191,6 +191,8 @@ h2 svg {
   margin-top: 6px;
   overflow-y: auto;
   scrollbar-width: thin;
+  /* Sem isto, no escuro, a barra é uma faixa cinza que as telas aprovadas não têm. */
+  scrollbar-color: var(--support) transparent;
 }
 
 article {

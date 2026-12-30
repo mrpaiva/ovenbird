@@ -334,6 +334,7 @@ A pessoa deixa a janela aberta e confia no que vê.
     - 10 s exatos → sem aviso; o leitor manda sinal de vida a cada 5 s, mesmo sem mudança
 44. IF o leitor termina THEN the system SHALL mostrar o aviso do critério 43 na hora e abrir outro leitor a cada 5 s, até um responder; nunca há dois ao mesmo tempo
     - nenhum quadro chegou ainda → "Não consegui ler as execuções: <erro>. Tentando de novo."
+    - antes da issue #99, o leitor é aberto uma vez só, e a frase acaba em "<erro>."
 45. IF o leitor fala outra versão do contrato, ou manda uma linha que a janela não entende, THEN the system SHALL mostrar "A janela e o motor são de versões diferentes. Feche, rode npm run build em app/ e abra de novo.", sem quadro e sem tentar outra vez
 46. WHEN o aplicativo fecha ou morre THEN o leitor SHALL terminar em até 2 s, sem deixar processo
 

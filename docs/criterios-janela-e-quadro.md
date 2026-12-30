@@ -64,7 +64,7 @@ O critério 18 só entra aqui na parte do leitor.
 
 ## A página do quadro
 
-A primeira de duas partes da issue #95: só a página, com o quadro recebido pronto. A janela ainda não liga o leitor a ela, então mostra "Lendo as execuções…". A segunda parte liga o leitor à janela.
+A primeira de duas partes da issue #95: só a página, com o quadro recebido pronto. A segunda parte, abaixo, liga o leitor à janela.
 
 Resultado de 2026-12-30. A entrega é da execução `irazkc`, e os cinco casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram `npm run check` em `app/` (55 testes), `npm run check:window` (24), o typecheck e, na raiz, 50 testes, com os três arquivos fixos do `AGENTS.md`: nenhum pulado. Depois da revisão, `app/tests/board-page.test.ts` ganhou mais um teste e ficou com 28.
 
@@ -83,4 +83,30 @@ A página também foi desenhada no Chromium com um quadro de exemplo, no claro e
 ### O que não deu para testar
 
 - **O critério 9 inteiro**, que só uma pessoa confere: comparar a janela com `captures/quadro-claro.png` e `captures/quadro-escuro.png`. Os testes conferem o CSS e o HTML, não o que aparece na tela.
-- **A troca de tema com a janela aberta (10)**: só dá para ver na janela. Fica para quando a segunda parte da #95 ligar o leitor.
+- **A troca de tema com a janela aberta (10)**: está em `O leitor na janela`, abaixo.
+
+## O leitor na janela
+
+A segunda parte da issue #95: a janela abre `src/board-feed.ts` e mostra o quadro. O leitor escreve uma linha e sai; por isso o quadro é o de quando a janela abriu.
+
+Resultado de 2026-12-30, com Node 24.18.0 e Electron 45.8.2, num Ubuntu 26.04 de mesa. Rodaram `npm run check` em `app/` (64 testes), `npm run check:window` (35), o typecheck e, na raiz, 301 testes, com os três arquivos fixos do `AGENTS.md`: nenhum pulado. A suíte inteira roda no CI.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 1 | a janela mostra as execuções de todos os projetos, cada uma na coluna dela, também quando a página chega depois do quadro | passou | `critério 1`, em `app/tests/window.ts` e em `app/tests/reader.test.ts` |
+| 1 | com 60 execuções, de 40 KB de eventos cada, o quadro aparece em até 2 s depois de a janela abrir | passou: 169 a 330 ms em três medidas | janela |
+| 1 | se o leitor não abre, sai com erro ou responde outra coisa, a janela diz "Não consegui ler as execuções: <erro>.", e não mostra um quadro vazio | passou; tentar de novo e a mensagem de versões diferentes são das issues #99 e #100 | `reader.test.ts`, `board-page.test.ts` e janela |
+| 8 | enquanto o leitor lê, "Lendo as execuções…"; sem execução, as seis colunas vazias, o ninho e "Nenhum projeto ainda" | passou, com um leitor preso de propósito | janela |
+| 10 | o quadro troca de cores com a janela aberta | passou com o tema trocado pelo Electron | janela |
+| 16 | o leitor é o Node da pessoa, não herda variável que mude o Node e, vivo, não está ligado à rede; a página não ganha ordem nova | passou | `critério 16`, na janela e em `reader.test.ts` |
+| 18 | abrir e fechar não muda nenhum arquivo das execuções | passou | janela |
+| 19 | fechar a janela, ou matar o aplicativo com `kill -9`, deixa o condutor vivo e as execuções como estavam | passou, com um `flock` no lugar do condutor | `critério 19`, na janela |
+
+A janela também abriu uma vez com as execuções de verdade desse computador: 38 cartões, os mesmos do leitor. Só mudaram os registros das duas execuções que estavam andando. As colunas, as cores, as letras e as medidas batem com `captures/quadro-escuro.png` e `captures/quadro-claro.png` no que já existe. A comparação achou uma barra de rolagem com fundo cinza no escuro; agora o fundo é transparente, e ficam a alça e a setinha da ponta.
+
+Para saber se os testes protegem o resto, dez mudanças foram feitas numa cópia, uma por vez: abrir o leitor com o Electron, não repetir o quadro para a página que chega depois, em `main.ts` e no preload, não encerrar o leitor, trocar o erro por um quadro vazio, deixar passar as variáveis do Node, aceitar outra versão da linha, deixar a variável da pessoa escolher o Node, mostrar o erro sem limpar e deixar a entrada do leitor aberta. Todas derrubaram algum teste.
+
+### O que não deu para testar
+
+- **A troca de tema pelo sistema**, na tela de uma pessoa: o teste troca o tema dentro do Electron.
+- **Matar o aplicativo com o leitor preso no meio de uma leitura.** O leitor termina sozinho assim que lê; terminar em até 2 s, sempre, é o critério 46, da issue #99.

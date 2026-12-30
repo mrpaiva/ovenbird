@@ -128,3 +128,30 @@ Rodaram aqui, com Node 24.24.0: `npm run check` em `app/`, o typecheck da raiz, 
 
 - Dois testes de `npm run check:window`, um da rede e um do Electron sem perfil. Eles não passam na máquina da revisão, um contêiner sem AppArmor, e passam no CI. Os de 11, 12 e 13 rodaram nela e passaram, com cliques de verdade, num Ubuntu 24.04.
 - A janela numa tela de verdade, em Wayland.
+
+## Issue #95, segunda parte: o leitor na janela
+
+2026-12-30, sobre `eb70c6d`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1 | passa | código lido e testes rodados, na janela também: 60 execuções em 327 ms |
+| 8 | passa | o mesmo, sem execução; a frase "Lendo as execuções…" apareceu com o leitor preso |
+| 10 | passa | o tema trocado com a janela aberta, no teste |
+| 16 | passa, menos a rede do leitor | o ambiente e o Node do leitor lidos no código e testados; a rede só foi conferida no computador e no CI |
+| 18 e 19 | passa | testes rodados, com a janela fechada e com `kill -9` |
+
+Rodaram aqui, com Node 24.24.0: `npm run check` em `app/` (63 passam e 1 é pulado, porque a revisão rodou como administrador), o typecheck da raiz, `tests/app-boundary.test.ts`, `tests/deadlines.test.ts` e `npm run check:window` (30 passam, 3 falham e 2 são pulados). Cinco sabotagens, uma por vez, derrubaram os testes: ignorar o erro do leitor, aceitar coluna herdada do objeto, deixar passar as variáveis do Node, não fechar a entrada do leitor e mostrar o erro sem limpar.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** A spec só tinha a frase de erro com "Tentando de novo.", que é da issue #99. Agora ela diz como a frase fica até lá.
+2. **Severidade baixa, corrigido.** O documento dizia que só a alça da barra de rolagem aparece. A setinha da ponta também aparece.
+3. **Para a issue #96.** A janela aceita campos do cartão que ela ainda não conhece, sem conferir o tipo. Quando a página desenhar esses campos, `app/src/reader.ts` precisa conferi-los.
+
+### O que não foi conferido
+
+- Os três testes de janela que falham na máquina da revisão, um contêiner sem AppArmor e sem IPv6: os dois que olham a rede e o do Electron sem perfil. No computador passaram.
+- A janela numa tela de verdade.
