@@ -1137,12 +1137,88 @@ test('quadro, critério 29: a falha que vale é a última gravada, mesmo depois 
   assert.deepEqual(esperas(feed(world)), [['A execução falhou em Implementar.', 'segunda']]);
 });
 
-test('quadro, critério 29: uma falha sem passo gravado fica em você sem espera, e a vizinha mantém a dela', async (t) => {
+test('quadro, critério 29: uma falha sem passo gravado cai no motivo desconhecido, com o motivo gravado, e a vizinha mantém a dela', async (t) => {
   const world = new World(t);
   await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', reason: 'x', detail: 'd' }], live: false });
   await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd' }], live: false });
   const cards = byRun(feed(world));
   assert.equal(cards[0]!.column, 'you');
-  assert.equal('wait' in cards[0]!, false, 'sem passo, sem espera');
+  assert.deepEqual(cards[0]!.wait, { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'x' }, 'sem passo, o motivo desconhecido');
   assert.deepEqual(cards[1]!.wait, { question: 'A execução falhou em Planejar.', why: 'd' });
+});
+
+// Critério 29, as paradas novas no leitor: a fila presa, a espera presa, a execução que não se lê e a parada sem regra própria.
+const FILA = 'A fila parou: machine.json tem um erro.';
+const ESPERA = 'A espera por outra execução precisa de você.';
+const LEITURA = 'Não consigo ler esta execução.';
+const ANDA = 'Esta execução anda, mas a janela não consegue lê-la. Atualize o Ovenbird e abra de novo.';
+const DESCONHECIDO = 'A execução parou por um motivo que esta janela não conhece.';
+
+test('quadro, critério 29, linha 1: fila presa por machine.json inválido diz a pergunta e o erro do arquivo, e a queda dela segue a sua frase', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, { type: 'queued', step: 'plan', slot: 'agent' }] });
+  const machine = world.path('.config', 'ovenbird', 'machine.json');
+  fs.mkdirSync(path.dirname(machine), { recursive: true });
+  fs.writeFileSync(machine, 'lixo\n');
+  const [espera] = esperas(feed(world));
+  assert.equal(espera![0], FILA);
+  assert.ok(String(espera![1]).startsWith(`${machine}: `), String(espera![1]));
+  assert.ok(String(espera![1]).includes('não é um JSON válido'), String(espera![1]));
+  fs.writeFileSync(machine, '{"version":1,"slots":{"agent":0}}\n');
+  assert.deepEqual(esperas(feed(world)), [[FILA, `${machine}: slots.agent precisa ser um inteiro de 1 a 10, e é 0`]]);
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, { type: 'queued', step: 'plan', slot: 'agent' }], live: false });
+  assert.deepEqual(esperas(feed(world)), [[FILA, `${machine}: slots.agent precisa ser um inteiro de 1 a 10, e é 0`], [QUEDA, 'O Ovenbird caiu antes de Planejar.']], 'a queda de uma fila presa segue a sua frase');
+});
+
+test('quadro, critério 29, linha 2: espera presa por execução cancelada diz a pergunta e o motivo, e uma dependência que não se confere diz o erro', async (t) => {
+  const world = new World(t);
+  const base = repository(world);
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, events: [CANCELLED] });
+  await waiting(world, base, 'after: aaaaa2', [{ run: 'aaaaa2' }]);
+  assert.deepEqual(esperas(feed(world)), [[ESPERA, 'a execução aaaaa2 foi cancelada']]);
+  const checado = new World(t);
+  const outro = repository(checado);
+  await waiting(checado, outro, 'after: aaaaa2', [null] as unknown as object[]);
+  const [dependencia] = esperas(feed(checado));
+  assert.equal(dependencia![0], ESPERA);
+  assert.ok(String(dependencia![1]).startsWith('não deu para conferir: '), String(dependencia![1]));
+});
+
+test('quadro, critério 29, linha 3: execução ilegível diz a pergunta e o erro da leitura, e a que tem condutor vivo troca a pergunta', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), registro: 'lixo\nlixo\n', live: false });
+  await execution(world, 'aaaaa2', { flow: from('plan'), registro: 'lixo\nlixo\n' });
+  assert.deepEqual(esperas(feed(world)), [
+    [LEITURA, 'linha 1 de events.jsonl é ilegível'],
+    [ANDA, 'linha 1 de events.jsonl é ilegível'],
+  ]);
+});
+
+test('quadro, critério 29, linha 3: evidência que não pode ser lida diz a pergunta de quem anda, com o erro dela; a vizinha em plan começado segue em código, sem espera', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [{ type: 'baseline', checks: [{ ...OK, junit: true }], evidence: 'x' }] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')] });
+  // Um `junit.xml` que é pasta não pode ser lido: a leitura da evidência dá erro, e a execução viva segue com ele no cartão.
+  fs.mkdirSync(path.join(runDir(dirOf(world, 'aaaaa1')).evidence(2, evidenceName('check', 0, 'npm test')), 'junit.xml'), { recursive: true });
+  const [anda, vizinha] = esperas(feed(world));
+  assert.equal(anda![0], ANDA);
+  assert.match(String(anda![1]), /^EISDIR/);
+  assert.deepEqual(vizinha, [null, null], 'a vizinha segue em código, sem espera');
+});
+
+test('quadro, critério 29, linha 4: as paradas de um mundo só dizem a sua pergunta; todo cartão de você tem espera, e o de código não tem', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', 'lua_cheia')], live: false });
+  const comJuiz: Flow = { ...EXEMPLO, start: 'juiz', steps: { ...EXEMPLO.steps, juiz: { kind: 'agent', role: 'juiz', next: { done: 'delivered' } } as unknown as Step } };
+  await execution(world, 'aaaaa2', { flow: comJuiz, events: [BASE, started('juiz')] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, events: entregue({ type: 'reviewed', result: 'accepted', text: '', compared: { files: [1] } }) });
+  await execution(world, 'aaaaa4', { flow: from('plan'), events: [BASE, started('plan')] });
+  const quadro = feed(world);
+  assert.deepEqual(esperas(quadro), [
+    [DESCONHECIDO, 'lua_cheia'],
+    [DESCONHECIDO, null],
+    [DESCONHECIDO, null],
+    [null, null],
+  ]);
+  for (const card of quadro.cards) assert.equal('wait' in card, card.column === 'you', card.run);
 });
