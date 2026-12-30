@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -515,4 +515,51 @@ O código foi escrito pelo Ovenbird, na execução `jnqatb`, cujo próprio revis
 - Falta de permissão na pasta das vagas, e pastas em rede ou em contêiner.
 - Um passo de script isolado, e uma base que muda na entrega, com fila.
 - O tempo do `status` com execuções na fila.
+- O Claude de verdade esperando uma vaga.
+
+## Issue 40: uma vaga de cada vez, e o ticket na fila (critérios 1, 3, 4, 6 e 7)
+
+O código foi escrito pelo Ovenbird, na execução `wogvyb`, que parou no teto de gasto antes de entregar. Um agente que não escreveu o código conferiu a mudança contra o ticket, fora da caixa, com processos de verdade e o Claude de mentira. Achou um defeito raro, corrigido à mão no commit 9d33822, e conferiu também a correção. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com ressalvas.** Nenhum achado bloqueia a entrega.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | cada modelo espera uma vaga de agente, e quem espera uma vaga não ocupa outra | cumprido: duas e três execuções com revisor e uma vaga de cada tipo chegam ao fim, também com um achado novo e um defeito confirmado na fila ao mesmo tempo |
+| 2 | `machine.json` inválido recusa `ovenbird ticket` | cumprido |
+| 3 | `ovenbird ticket` diz a posição e sai da fila com Ctrl+C | cumprido: 12 interrupções em instantes variados, e nenhum modelo chamado |
+| 4 | a fila fica fora dos tempos e dos tetos | cumprido; o prazo da prova, só pela leitura e pelo teste do projeto |
+
+### Findings
+
+#### 1. `ovenbird run` começava sem a trava da execução
+
+- **Severidade:** baixa. Só se algo mata o `flock` sozinho.
+- **Onde:** `run`, em `src/cli.ts`.
+- **Sonda:** um `flock` que morre com `kill -9`.
+- **Devolveu:** a execução começou sem trava, e o `status` a mostrou como interrompida enquanto rodava.
+- **Destino:** corrigido em 9d33822, com teste: `run` sai com 1 e não deixa nada.
+
+#### 2. Os testes deixam passar mudanças erradas
+
+- **Severidade:** baixa. Só nos testes.
+- **Onde:** `tests/one-slot.test.ts`.
+- **Sonda:** 12 mudanças erradas no código, uma de cada vez.
+- **Devolveu:** 5 escapam, como conferir um defeito confirmado sem vaga de prova. Uma delas só muda uma linha de `0 s`.
+- **Destino:** [issue 107](https://github.com/mrpaiva/ovenbird/issues/107).
+
+#### 3. A prova alterada durante a fila só é vista depois
+
+- **Severidade:** baixa.
+- **Onde:** `runAgent`, em `src/agent.ts`.
+- **Sonda:** mudar um programa da prova enquanto o passo espera a vaga.
+- **Devolveu:** uma chamada paga à toa; a mudança não foi entregue.
+- **Destino:** [issue 107](https://github.com/mrpaiva/ovenbird/issues/107).
+
+### O que não foi conferido
+
+- Um erro lançado no meio da conferência dos achados, e uma cópia de trabalho quebrada com a vaga na mão: só pela leitura.
+- Uma base que muda na entrega, com fila, numa execução inteira.
 - O Claude de verdade esperando uma vaga.

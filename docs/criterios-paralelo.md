@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts` e `node --test tests/one-slot.test.ts`, da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a vaga de uma de cada vez e o `ovenbird ticket` na fila.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts` e `node --test tests/one-slot.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -12,20 +12,18 @@ Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério
 
 ## Issue 40: uma vaga de cada vez, e o ticket na fila
 
-Critérios 1, 3, 4, 6 e 7 de `.specs/features/paralelo/plan.md`, pela issue 40. Na tabela, os números são os do ticket: 1 (S1), 2 e 3 (S2), 4 (S3).
+Critérios 1, 3, 4, 6 e 7 de `.specs/features/paralelo/plan.md`. A tabela usa os números do ticket, de 1 a 4.
 
-Resultado desta etapa, de 2026-12-30, com Node 24. Rodaram nesta caixa: os nove arquivos da lista do projeto (76 casos, todos passando), `npm run typecheck` (sem erro) e as 124 sabotagens (todas em dia). Não rodaram: `tests/one-slot.test.ts`, que tem os testes puros e os que abrem outra caixa, e a suíte inteira, porque a caixa não abre outra caixa. Por isso nenhum critério abaixo diz "passou". O total de testes antes e depois da suíte também precisa ser contado fora da caixa.
+Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.463 testes: os 1.438 que já estavam na `main` e 25 desta issue, todos com `issue 40, critério N` no nome. `npm run typecheck` passou sem erro, e as 124 sabotagens foram pegas; nenhuma delas é deste código.
+
+O código foi escrito pelo Ovenbird, na execução `wogvyb`, que parou no teto de gasto antes de entregar. Quatro acertos foram feitos à mão: `ovenbird run` recusa começar sem a trava da execução, dois testes novos comparavam a coisa errada, e um teste antigo da fatia Agente falhava às vezes. Os 11 casos do ticket passam na prova do Ovenbird, e também na versão final, mas não ficam no repositório.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 1 | com um modelo, espera-se uma vaga de agente, devolvida ao fim; quem espera não ocupa outra vaga | escrito; falta rodar fora da caixa, antes do PR | `one-slot.test.ts`: `issue 40, critério 1` (5 testes com processos: duas execuções com revisor, troca da vaga na revisão, cancelar, queda e revisão sem achado); caso `ticket-segue` da prova |
-| 2 | `machine.json` inválido recusa `ticket` com 1, antes de gravar ou gastar | escrito; falta rodar fora da caixa | `one-slot.test.ts`: `issue 40, critério 2`; caso `ticket-recusa` |
-| 3 | `ticket` espera na fila, diz a posição uma vez e sai com Ctrl+C sem chamar modelo | escrito; falta rodar fora da caixa, antes do PR | `one-slot.test.ts`: `issue 40, critério 3` (4 testes com processos, um deles num terminal); casos `ticket-espera` e `ticket-sem-fila` |
-| 4 | a fila fica fora dos passos, do limite dos agentes, do prazo da prova e do teto do `ticket`; a linha do total e `times.queued` | os testes puros, escritos, falta rodar fora da caixa; os de limite, prazo e teto, escritos, falta rodar fora da caixa; casos `tempo-na-fila`, `fila-no-meio`, `fila-cancelada`, `queda-na-fila`, `fila-agora`, `sem-fila` e `ticket-teto` | `one-slot.test.ts`: `issue 40, critério 4`; casos da prova |
-
-Os casos de `.ovenbird/` não foram rodados nesta etapa: os 12 comandos da prova, que a caixa de testes não roda por si. O que a prova garante só vale depois de rodá-los fora dela.
-
-Como a revisão de testes com processos não rodou aqui, a troca de vaga do revisor e as execuções até o fim não têm prova rodada. A espera do `ticket` num terminal e o teto do `ticket` também não. Os testes estão em `one-slot.test.ts`, e o comando para rodá-los fora da caixa é `node --test tests/one-slot.test.ts`.
+| 1 | cada chamada de modelo espera uma vaga de agente e a devolve no fim; os programas do revisor ocupam vaga de prova; quem espera uma vaga não ocupa outra | passou | `one-slot.test.ts`: `issue 40, critério 1` (8 testes, entre eles o das duas execuções com revisor e 1 vaga de cada tipo); caso `ticket-segue` |
+| 2 | `machine.json` inválido recusa `ovenbird ticket` com 1, antes de gravar ou gastar | passou | `one-slot.test.ts`: `issue 40, critério 2`; caso `ticket-recusa` |
+| 3 | `ovenbird ticket` diz a posição uma vez por espera, e sai da fila com Ctrl+C, sem chamar modelo | passou | `one-slot.test.ts`: `issue 40, critério 3` (4 testes, um deles num terminal); casos `ticket-espera` e `ticket-sem-fila` |
+| 4 | a fila fica fora do tempo dos passos, do limite dos agentes, do prazo da prova e do teto do `ovenbird ticket`, e aparece separada na linha do total e em `times.queued` | passou | `one-slot.test.ts`: `issue 40, critério 4` (12 testes); casos `ticket-teto`, `tempo-na-fila`, `fila-no-meio`, `fila-cancelada`, `queda-na-fila`, `fila-agora` e `sem-fila` |
 
 ## Issue 39: cada passo espera a vez dele
 
@@ -147,7 +145,7 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 
 ## O que se sabe que falta
 
-- Da issue 40: a queda do condutor na fila não grava nada nela, então quase todo o tempo dessa espera aparece como `esperando você`. Está no README, em Limites conhecidos.
+- Da issue 40: a queda do condutor na fila não grava nada nela, então quase todo o tempo dessa espera aparece como `esperando você`. Está no README, em Limites conhecidos. Outros achados pequenos estão na [issue 107](https://github.com/mrpaiva/ovenbird/issues/107).
 - As vagas da issue 39 têm poucos testes no projeto: a queda do condutor, a execução parada e outros comportamentos só foram vistos na prova e na revisão. A pasta das vagas estragada derruba a execução sem dizer por quê. Tudo na [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
 - Uma dependência pode sair do ticket sem aviso quando quem escreve a tira numa volta, e há outros achados da segunda parte da issue 45: [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
