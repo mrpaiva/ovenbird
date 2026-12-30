@@ -220,6 +220,12 @@ test('critério 17: quebras de linha e caracteres de controle viram um espaço s
   assert.deepEqual(titlesOf(laneNamed(html, 'queue')), ['a b', 'a b']);
 });
 
+test('critério 17: o caractere que inverte o texto aparece pelo código, e a ponta não tem espaço', () => {
+  const titles = ['a\u202eb', '\u2066a\u2069', '\u200ea\u200f', '\na\n'];
+  const html = draw(quadro(titles.map((title) => ({ title, column: 'queue' }))));
+  assert.deepEqual(titlesOf(laneNamed(html, 'queue')), ['a<U+202E>b', '<U+2066>a<U+2069>', '<U+200E>a<U+200F>', 'a']);
+});
+
 test('critério 17: dangerouslySetInnerHTML não aparece em nenhum arquivo de app/src/, e a busca olhou a página do quadro', () => {
   const files = (fs.readdirSync(path.join(APP, 'src'), { recursive: true }) as string[]).filter((file) => /\.(ts|tsx|css|html)$/.test(file));
   assert.ok(files.includes(path.join('page', 'board-page.tsx')), 'a busca precisa olhar src/page/board-page.tsx, ou não prova nada');
@@ -261,6 +267,9 @@ test('critério 9: os desenhos das colunas têm os atributos da spec', () => {
   for (const klass of KLASSES) {
     const svg = drawingOf(html, klass);
     assert.match(svg, /^<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"/, klass);
+  }
+  for (const klass of ['queue', 'proof', 'code', 'check', 'you']) {
+    assert.match(drawingOf(html, klass), /<circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1\.5"/, klass);
   }
   const queue = drawingOf(html, 'queue');
   assert.match(queue, /<circle cx="7" cy="7" r="6"/);
@@ -304,6 +313,10 @@ test('critério 9: as medidas da barra, do menu, das colunas, dos cartões, das 
     ['article', 'padding', '10px 12px'],
     ['article', 'border-radius', '8px'],
     ['article', 'gap', '6px'],
+    ['article', 'overflow-wrap', 'anywhere'],
+    ['.board', 'grid-template-rows', 'minmax(0, 1fr)'],
+    ['.board', 'height', '100%'],
+    ['.tick', 'stroke', '#eff2fc'],
     ['article p', 'font-size', '12px'],
     ['article p', 'line-height', '16px'],
     ['h3', 'font-size', '13px'],

@@ -24,7 +24,11 @@ const SLICES: Partial<Record<Column, string>> = {
 };
 
 /** A regra de `oneLine`, em `src/errors.ts`. O aplicativo só importa tipos do motor, por isso ela é repetida aqui. */
-const clean = (text: string): string => text.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+const clean = (text: string): string =>
+  text
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (char) => `<U+${char.charCodeAt(0).toString(16).toUpperCase()}>`)
+    .trim();
 
 /** O desenho de cada coluna: 14 × 14, sem texto, na cor que o CSS der. */
 function Drawing({ column }: { column: Column }) {

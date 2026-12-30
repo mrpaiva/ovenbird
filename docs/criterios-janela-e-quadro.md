@@ -64,9 +64,9 @@ O critério 18 só entra aqui na parte do leitor.
 
 A primeira de duas partes da issue #95: só a página, com o quadro recebido pronto. A janela ainda não liga o leitor a ela, então mostra "Lendo as execuções…". A segunda parte liga o leitor à janela.
 
-Resultado de 2026-12-30, com Node 24.18.0, na caixa sem internet. Rodaram `npm --prefix app run check` (tipos, build e os testes do aplicativo: 55 testes, 50 passaram, 5 pulados pelo `bwrap`, que não roda aqui, e 0 falharam), `npm run typecheck` e a conferência das sabotagens. Dos 55, 27 são de `app/tests/board-page.test.ts`, e todos passaram.
+Resultado de 2026-12-30. A entrega é da execução `irazkc`, e os cinco casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram `npm run check` em `app/` (55 testes), `npm run check:window` (24), o typecheck e, na raiz, 50 testes, com os três arquivos fixos do `AGENTS.md`: nenhum pulado. Depois da revisão, `app/tests/board-page.test.ts` ganhou mais um teste e ficou com 28.
 
-Não rodaram nesta caixa: `npm --prefix app run check:window`, que abre o Electron (inclui o teste do título em `app/tests/window.ts`, que mudou), e `node --test tests/app-boundary.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts`, que o `AGENTS.md` pede e que não estão na lista da caixa. O `app-boundary` precisa rodar fora dela.
+A página também foi desenhada no Chromium com um quadro de exemplo, no claro e no escuro, a 1440 × 900 e a 960 × 600. As colunas, as cores e o ninho batem com as telas aprovadas no que esta parte cobre, e uma coluna com 30 cartões rola sozinha, com o nome e a contagem à vista.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -75,11 +75,10 @@ Não rodaram nesta caixa: `npm --prefix app run check:window`, que abre o Electr
 | 9 | desenhos, medidas, barra e menu, e o magenta só em "Sua vez" (cores e medidas, não o visual) | passou no que o HTML e o CSS dizem | `board-page.test.ts`, "critério 9": os desenhos, as medidas e o magenta |
 | 10 | as cores da tabela, no claro e no escuro | passou no CSS | `board-page.test.ts`, "critério 10": cada linha da tabela |
 | 12 | a grade de seis colunas, 1160 px de largura mínima, a coluna que rola sozinha com nome e contagem fixos | passou no CSS e no HTML | `board-page.test.ts`, "critério 12" e "critério 9: o quadro rola na horizontal" |
-| 17 | título e projeto com HTML saem como texto; quebras e controles viram um espaço; não há `dangerouslySetInnerHTML` em `app/src/` | passou | `board-page.test.ts`, "critério 17" |
+| 17 | título e projeto com HTML saem como texto; quebras e controles viram um espaço; o que inverte a direção do texto aparece pelo código; não há `dangerouslySetInnerHTML` em `app/src/` | passou | `board-page.test.ts`, "critério 17" |
 | 31 | "Sua vez" vazia mostra o ninho e os dois textos; com cartão, ou só com cartão fora da contagem, não mostra; com todos os projetos à vista, a mesma coluna | passou | `board-page.test.ts`, "critério 31" |
 
 ### O que não deu para testar
 
-- **`npm --prefix app run check:window`** não rodou na caixa, porque abre o Electron. Isso inclui o teste do título em `app/tests/window.ts`, que agora espera `ovenbird Lendo as execuções…`.
 - **O critério 9 inteiro**, que só uma pessoa confere: comparar a janela com `captures/quadro-claro.png` e `captures/quadro-escuro.png`. Os testes conferem o CSS e o HTML, não o que aparece na tela.
-- **A troca de tema com a janela aberta (10)** e **a coluna rolando na tela (12)**: só dá para ver na janela. Ficam para quando a segunda parte da #95 ligar o leitor.
+- **A troca de tema com a janela aberta (10)**: só dá para ver na janela. Fica para quando a segunda parte da #95 ligar o leitor.
