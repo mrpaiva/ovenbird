@@ -363,6 +363,20 @@ Com `- after: #25` em `## Scope`, `check`, `run` e a aprovação mostram em que 
 
 Comece por um ticket pequeno e leia o código da branch. Com o Claude de verdade, o caminho até `delivered` foi visto em 2026-12-26 no exemplo da Prova e no da Entrega, que chegou até a branch, por US$ 0,31 cada um; e em 2026-12-28 em tickets do próprio Ovenbird, como a execução do [caminho curto](docs/criterios-caminho-curto.md#a-primeira-execução-pelo-caminho-curto). Os dois exemplos e a execução do caminho curto não mostraram plano refeito, prova recusada nem limite estourado. O PR e a base que anda no meio da execução só foram testados com programas de mentira.
 
+## Várias execuções ao mesmo tempo
+
+Cada passo espera a sua vez numa vaga. Por padrão, 3 passos de agente e 2 de prova rodam ao mesmo tempo; os outros esperam na ordem de chegada. Para mudar, crie `~/.config/ovenbird/machine.json`, com um total de 1 a 10 para cada tipo:
+
+```json
+{ "version": 1, "slots": { "agent": 2, "proof": 1 } }
+```
+
+Um passo de agente ocupa vaga de agente do começo ao fim. Os testes do projeto na base, a prova, e um passo de script ocupam vaga de prova. Perguntar, entregar e encerrar não ocupam nenhuma. Os testes na base também ocupam vaga de prova quando um agente vem depois, e cada passo pede a vaga de novo.
+
+Aumentar um total vale para quem já espera, em até 2 s. Diminuir não interrompe quem roda: só as próximas esperas contam o total novo. Um `machine.json` inválido faz `run`, `answer` e `resume` recusarem com o caminho e o campo, sem gravar nada; `status`, `check`, `cancel` e `review` continuam funcionando. O `status` mostra quem espera, com `running (agent_slot)` ou `running (proof_slot)`, e no detalhe a linha `esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`. Uma execução que cai, é cancelada ou para à espera da pessoa não segura a fila. `answer` e `resume` a colocam no fim da fila.
+
+O tempo na fila conta no tempo do passo, mas não no limite de tempo dos agentes. `ovenbird ticket` ainda não entra na fila.
+
 ## Avaliar uma entrega
 
 `delivered` quer dizer que a fábrica terminou. Se a entrega serve, quem diz é você:
@@ -441,6 +455,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/store.ts` | pasta da execução e leitura do estado atual |
 | `src/journal.ts` | gravação e leitura de `events.jsonl` |
 | `src/lock.ts` | trava da execução |
+| `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/process.ts` | identificar e encerrar processos |
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
@@ -478,6 +493,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - Dentro de um contêiner, `/proc/locks` pode não mostrar a trava, e o `status` mostraria uma execução viva como interrompida. O programa foi feito para rodar direto na máquina.
 
 - O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
+- Uma versão antiga do Ovenbird não lê uma execução que esperou uma vaga: os eventos `queued` e `slot_granted` são novos.
 - Uma queda bem no meio da renovação do login do Claude, que é rara, obriga a entrar de novo. É o mesmo que acontece numa sessão comum.
 - Um arquivo que outra sessão do Claude crie ou troque em `~/.claude` enquanto um agente roda aparece para o programa dele, na caixa. As ferramentas do agente continuam sem alcançar essa pasta.
 - A mudança é a que o git guardaria, com as regras de `.gitattributes` e de fim de linha do projeto. Se elas tiram o CR de um arquivo, pôr um CR nele não é mudança: a prova isolada também não o vê. E se o agente mudar essas regras, um arquivo que ele não tocou pode contar como mudado, e um protegido, como desfeito.

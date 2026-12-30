@@ -341,6 +341,8 @@ test('8: status mostra id, título, estado, passo e tempo, da mais recente para 
 test('8, 30: status nunca tenta pegar a trava', async (t) => {
   const world = new World(t).write({ flow: single(), scripts: { a: `await sleep(60000);` } });
   const id = world.run();
+  // O passo começa antes da troca do flock: agora o condutor usa a trava da vaga, e isso não é o que o teste mede.
+  await until(() => world.seen('a').length === 1);
   fs.writeFileSync(world.path('bin/flock'), '#!/bin/sh\ntouch "$HOME/usou-flock"\nexit 1\n', { mode: 0o755 });
   assert.equal(world.status(id).state, 'running');
   assert.equal(world.cli('status').code, 0);

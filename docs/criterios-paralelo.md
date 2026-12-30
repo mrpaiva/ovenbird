@@ -10,6 +10,24 @@ Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 
 
 Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério 1 tem cinco testes: os dois sentidos de espera, com a pasta do git direta e por link, a janela ao apagar, e a trava que não pode ser usada.
 
+## Issue 39: cada passo espera a vez dele
+
+A issue #39 da spec `.specs/features/paralelo/plan.md`, com os sete critérios do ticket aprovado (S1 a S3, numerados de 1 a 7 aqui). Os testes estão em `tests/slots.test.ts`, com `issue 39, critério N` no nome. Para rodar: `node --test tests/slots.test.ts`.
+
+Resultado parcial, de 2026-12-29, na caixa de comandos da implementação. Rodaram 8 testes do arquivo, e todos passaram. `npm run typecheck` passou, e as sabotagens em dia também. Os testes da caixa do projeto (76) passaram.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | sem vaga livre, o passo espera e grava `queued` e `slot_granted`; quem não espera não grava nenhum dos dois | passou no que cobre; falta rodar fora da caixa a ordem de chegada com três execuções, e a vaga de prova cobrindo os testes na base e a prova | `slots.test.ts`: `issue 39, critério 1` (2 testes) |
+| 2 | `machine.json` troca os totais; sem ele valem 3 e 2 | parcial: passou o total de prova 1; falta rodar fora da caixa o aumento em até 2 s e a diminuição sem interromper | `slots.test.ts`: `issue 39, critério 2` |
+| 3 | `machine.json` inválido recusa `run` com 1, com o caminho e o campo, sem gravar nada; a função que lê o arquivo cobre os textos exatos | passou para `run` e para `parseMachine`; falta rodar fora da caixa `answer` e `resume`, e o conserto na fila | `slots.test.ts`: `issue 39, critério 3` (2 testes) |
+| 4 | a queda do condutor libera a vez em até 2 s | falta rodar fora da caixa | — |
+| 5 | cancelar uma execução na fila a encerra em até 5 s, sem começar o passo | passou | `slots.test.ts`: `issue 39, critério 5` |
+| 6 | uma execução parada para a pessoa deixa a vaga, e a fila anda | falta rodar fora da caixa | — |
+| 7 | `reason` mostra `running (…_slot)`; `queueOf` dá a posição e as vagas ocupadas; falta a linha `esperando:` pelo programa | parcial: passou a conta; a linha de texto não tem teste na caixa, porque o `status` mostra `failed (interrupted)` numa execução viva aqui | `slots.test.ts`: `issue 39, critério 7` (2 testes) |
+
+Os 15 programas da prova em `.ovenbird/` (`prova-espera`, `ordem`, `recusa`, `queda`, `cancelar` e os outros) não foram rodados na caixa: não estão na lista dos testes que ela roda. Cada um pede `node .ovenbird/<caso>.mjs`, e a resposta precisa bater com o esperado no ticket.
+
 ## Issue 50: a limpeza do início não espera
 
 Resultado de 2026-12-29, com a mesma máquina. A suíte inteira passou, com 1.181 testes: os 1.166 que já estavam na `main` e 15 desta issue. No código antigo, 7 dos 15 falham, todos pelo comportamento: o do critério 1, cinco do critério 3 e o do critério 4. Os outros 8 protegem o que já funcionava. Os 11 casos do ticket também passaram.
@@ -110,6 +128,8 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 - Se o modelo reconhece uma dependência no texto da issue: isso só se vê no uso, e nenhum teste confere.
 
 ## O que se sabe que falta
+
+- Da issue 40: trocar de vaga no meio da revisão, pôr `ovenbird ticket` na fila, e separar o tempo de espera do tempo do passo.
 
 - Uma dependência pode sair do ticket sem aviso quando quem escreve a tira numa volta, e há outros achados da segunda parte da issue 45: [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).

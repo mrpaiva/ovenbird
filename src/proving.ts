@@ -20,38 +20,46 @@ function openBench({ run, flow, project }: ProofWork, step = own(flow.steps, pro
   return { run, project, store: onCopy(() => openStore(run, project)), seconds: timeoutSeconds(step) };
 }
 
+/** A base ainda falta: a conta que decide se `prepareBaseline` roda antes do próximo passo. */
+function canStopAt(work: ProofWork, state: RunState): boolean {
+  // Só antes do primeiro agente, e uma vez: depois a pessoa já sabe, ou o trabalho já foi pago.
+  return state.toldFailing !== true && ![...state.visits.keys()].some((name) => own(work.flow.steps, name)?.kind === 'agent');
+}
+
+/** Os testes da base precisam rodar antes do próximo passo: ou nunca rodaram, ou a evidência sumiu, ou falhou sem aviso. */
+export function needsBaseline(work: ProofWork, state: RunState): boolean {
+  // Uma execução de antes desta parada pode ter a base gravada sem ninguém ter sido avisado.
+  const isUntold = canStopAt(work, state) && state.baseline?.checks.some(failsWhole) === true;
+  return isUntold || state.baseline === undefined || readBaseline(work.run, state.baseline) === undefined;
+}
+
 /**
  * Antes do primeiro agente de cada versão do ticket, roda os testes que o projeto já tem no código de partida: um erro
- * de configuração aparece antes de gastar, e um item que falha inteiro para a execução uma vez. Devolve `false` se a execução parou aqui.
+ * de configuração aparece antes de gastar, e um item que falha inteiro para a execução uma vez. Quem decide se roda é `needsBaseline`.
  */
-export async function prepareBaseline(work: ProofWork, state: RunState, step: string): Promise<boolean> {
+export async function prepareBaseline(work: ProofWork, state: RunState, step: string): Promise<void> {
   const { run, journal, project } = work;
-  // Só antes do primeiro agente, e uma vez: depois a pessoa já sabe, ou o trabalho já foi pago.
-  const canStop = state.toldFailing !== true && ![...state.visits.keys()].some((name) => own(work.flow.steps, name)?.kind === 'agent');
-  // Uma execução de antes desta parada pode ter a base gravada sem ninguém ter sido avisado.
-  const isUntold = canStop && state.baseline?.checks.some(failsWhole) === true;
-  if (!isUntold && state.baseline !== undefined && readBaseline(run, state.baseline) !== undefined) return true;
+  const canStop = canStopAt(work, state);
   const seq = journal.events.length + 1;
   let checks: Awaited<ReturnType<typeof runBaseline>>;
   try {
     checks = await runBaseline(openBench(work), onCopy(() => treeOf(project.repository, state.base!)), seq);
   } catch (error) {
-    if (error instanceof Cancelled) return false;
+    if (error instanceof Cancelled) return;
     throw error;
   }
   if ('problem' in checks) {
     const detail = state.before === undefined ? `${checks.problem}; se o conserto é fora do projeto, faça e use ovenbird resume ${run.id}; se é em checks, cancele, corrija o projeto e rode outra vez`
       : `${checks.problem}, no commit ${shortId(state.base!)}, o último de ${shortName(state.from!)}; a mudança provada voltou para a base anterior; conserte e use ovenbird resume ${run.id}, que tenta a entrega outra vez`;
     journal.append({ type: 'failed', step, reason: 'checks_broken', detail });
-    return false;
+    return;
   }
   const failing = canStop ? checks.filter(failsWhole) : [];
   if (failing.length > 0) {
     journal.append({ type: 'failed', step, reason: CHECKS_FAILING, detail: failingDetail(failing, run.id) });
-    return false;
+    return;
   }
   journal.append({ type: 'baseline', checks, evidence: path.relative(run.dir, run.evidence(seq)) });
-  return true;
 }
 
 /** Roda a prova num dos dois códigos e grava o veredito. Cancelada no meio, não grava nada. */

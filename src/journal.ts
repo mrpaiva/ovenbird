@@ -11,7 +11,14 @@ export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'
 export type Pause = (typeof PAUSES)[number];
 /** Em que terminou uma recusa ou um defeito: um caso novo no projeto, ou o motivo de não haver um. */
 export type CaseRecord = { file: string; commit: string } | { none: string };
+/** Tipo de vaga: de agente ou de prova. */
+export type Slot = 'agent' | 'proof';
+
 export type EventBody =
+  /** A execução espera uma vaga do tipo `slot` para o passo `step`. */
+  | { type: 'queued'; step: string; slot: Slot }
+  /** A vaga foi dada depois de uma espera gravada em `queued`. */
+  | { type: 'slot_granted'; step: string; slot: Slot }
   | { type: 'run_created'; project: string; flow: string; base?: string; from?: string; ticket?: TicketVersion & { source: string };
     /** O começo do nome da branch da entrega para cada tipo de ticket, se o repositório tem esse costume. */
     branches?: Prefixes;
@@ -48,7 +55,7 @@ export type RunEvent = Base & EventBody;
 /** O que se viu ao comparar a entrega com o que foi provado, e não a conclusão. */
 export type Compared = { files: string[] } | { problem: string };
 
-const TYPES = ['run_created', 'baseline', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
+const TYPES = ['run_created', 'baseline', 'queued', 'slot_granted', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
 export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 

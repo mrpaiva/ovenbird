@@ -1,7 +1,7 @@
 import type { Kept, ReviewResult } from './findings.ts';
 import { APPROVED_SHORT, AS_IS, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import type { Prefixes } from './habits.ts';
-import { AFTER_END, type CaseRecord, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
+import { AFTER_END, type CaseRecord, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { Pending } from './pull-text.ts';
 import type { PlanRule } from './rules.ts';
@@ -124,6 +124,8 @@ export type RunState = {
   started: boolean;
   reason?: string;
   detail?: string;
+  /** A vaga que a execução espera agora, se está na fila. */
+  queued?: Slot;
   visits: Map<string, number>;
   /** Execuções extras que as respostas de pessoas deram a cada passo, além de `max_visits`. */
   extra: Map<string, number>;
@@ -285,7 +287,18 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
 }
 
 function apply(flow: Flow, state: RunState, event: RunEvent): void {
+  // Qualquer evento depois da fila encerra a espera.
+  if (state.queued !== undefined) {
+    delete state.queued;
+    delete state.reason;
+  }
   switch (event.type) {
+    case 'queued':
+      state.queued = event.slot;
+      state.reason = `${event.slot}_slot`;
+      return;
+    case 'slot_granted':
+      return;
     case 'run_created':
       state.project = event.project;
       state.createdAt = event.at;
