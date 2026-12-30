@@ -63,6 +63,8 @@ export type Board = {
    * projeto tem o mesmo `name`: é o texto que distingue este do outro.
    */
   projects: { key: string; name: string; beside?: string; cancelled: number; old: number }[];
+  /** Falta quando as vagas não podem ser lidas. Com `machine.json` inválido, `problem` é o erro dele, como `readMachine` o dá. */
+  slots?: Record<Slot, { busy: number; total: number }> | { problem: string };
 };
 
 /** Como cada resultado de caso aparece no quadro. `inconclusive` e `environment` não são nem passou nem falhou. */
@@ -213,11 +215,17 @@ export type Seen = {
 };
 
 /**
+ * As vagas como o disco as mostra: quantas entradas com dono há em cada tipo, sem o teto, e os totais; ou o `problem` do
+ * `machine.json`, quando não dá para contar.
+ */
+export type SeenSlots = { alive: Record<Slot, number>; totals: Record<Slot, number> } | { problem: string };
+
+/**
  * Monta o quadro: um cartão por execução que está no quadro, na ordem da tela, e um projeto por chave, mesmo sem cartão. Os
  * clones da mesma origem são um projeto só. As canceladas e as entregas antigas não viram cartão: contam no projeto, em
- * `cancelled` e `old`.
+ * `cancelled` e `old`. Com `slots`, o quadro traz as vagas; sem ele, o campo não vem.
  */
-export function board(seen: readonly Seen[], at: string): Board {
+export function board(seen: readonly Seen[], at: string, slots?: SeenSlots): Board {
   const projects = new Map<string, Named & { cancelled: number; old: number }>();
   const shown: Shown[] = [];
   for (const one of seen) {
@@ -247,7 +255,17 @@ export function board(seen: readonly Seen[], at: string): Board {
     }
   }
   const cards = shown.toSorted(byScreen).map(({ card }) => card);
-  return { v: 1, type: 'board', at, cards, projects: distinguish([...projects.values()]) };
+  return { v: 1, type: 'board', at, cards, projects: distinguish([...projects.values()]), ...(slots === undefined ? {} : { slots: slotsOf(slots) }) };
+}
+
+/**
+ * As vagas do quadro: `busy` é o que está ocupado, e não passa do total; quem espera na fila não entra na conta. Com `problem`,
+ * o quadro leva só o erro.
+ */
+function slotsOf(slots: SeenSlots): NonNullable<Board['slots']> {
+  if ('problem' in slots) return { problem: slots.problem };
+  const of = (slot: Slot): { busy: number; total: number } => ({ busy: Math.min(slots.alive[slot], slots.totals[slot]), total: slots.totals[slot] });
+  return { agent: of('agent'), proof: of('proof') };
 }
 
 /**

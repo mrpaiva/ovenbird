@@ -536,3 +536,24 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 ### O que não foi conferido
 
 - O leitor aberto por horas.
+
+## Issue #101, primeira parte: as vagas no leitor
+
+2026-12-30, sobre `ddf8ad2`, entrega da execução `7lbntm`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 47 e 48, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a terceira parte da #99 já dentro: o typecheck da raiz e de `app/`, e 374 testes, dos dois arquivos do quadro, `slots`, `deadlines`, `app-boundary` e `tempos`, sem nenhum pulado. No computador, com a entrega, rodaram 359 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e, nas execuções de verdade, as vagas saíram iguais às do `ovenbird status`. Oito sabotagens, uma por vez: sete derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste cobria a entrada que some entre a lista e a leitura. Tratada como erro, ela esconderia as vagas por um segundo.
+2. **Severidade baixa, corrigido.** A linha de `src/board.ts` no README não citava as vagas.
+
+### O que não foi conferido
+
+- Um `ovenbird ticket` de verdade ocupando uma vaga.
