@@ -1,0 +1,12 @@
+# Dá um nome ao Electron do Ovenbird, e deixa só ele criar o isolamento de que o Chromium precisa.
+# A versão 4.0 da lista de regras é a primeira com `userns`, e serve do Ubuntu 24.04 em diante.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ovenbird-electron /opt/ovenbird-electron/45.8.2/electron flags=(unconfined) {
+  userns,
+  # Por extenso: o AppArmor do Ubuntu 24.04 não conhece `@{exec_path}`.
+  /opt/ovenbird-electron/45.8.2/electron mr,
+
+  include if exists <local/ovenbird-electron>
+}

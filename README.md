@@ -554,6 +554,10 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - Um `## Scope` é uma previsão. O aviso de outra execução lê a branch que está neste computador: depois de juntar no GitHub, é preciso atualizá-la com `git pull`. Uma entrega ajustada e juntada com squash, sem a linha `Ovenbird-Run`, continua a avisar até a branch ser apagada ou a entrega recusada. De outro clone cujos objetos não estão aqui, só essa linha diz que a entrega já entrou neste. Com um git anterior ao 2.41, não se vê se juntar de novo mudaria algo. Os avisos do `status` e do `publish` sobre a base e as outras entregas têm os mesmos limites: num clone que não foi atualizado, eles continuam nas entregas já juntadas no GitHub, até o `git pull` ou até a branch ser apagada.
 - Uma versão antiga do Ovenbird não lê uma execução já avaliada, nem uma que entregou numa branch ou que traz regras do repositório.
 
+## A janela
+
+Um aplicativo, em `app/`, vai mostrar as execuções de todos os projetos numa tela que só lê. Por enquanto ele abre vazio. Como instalar e abrir está em [app/README.md](app/README.md).
+
 ## Marca
 
 O logo, as cores e as letras estão em [marca.md](docs/marca.md).

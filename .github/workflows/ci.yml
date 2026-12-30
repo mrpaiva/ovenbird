@@ -65,10 +65,44 @@ jobs:
         env:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/compilacao
 
-  # Só este diz se tudo passou: uma parte que falha, é cancelada ou deixa um arquivo de fora o derruba, e uma sabotagem que escapa também.
+  # O aplicativo, em app/: abre o Electron de verdade, isolado, com o mesmo perfil que a pessoa instala.
+  janela:
+    # Versão fixa pelo mesmo motivo de cima: o AppArmor desta nega o isolamento a quem não tem perfil.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Conferir que um Node velho é recusado, com a mensagem (critério 14)
+        run: |
+          code=0
+          node app/start.mjs 2> erro.txt || code=$?
+          cat erro.txt
+          [ "$code" = 1 ]
+          [ "$(cat erro.txt)" = "O Ovenbird precisa do Node 24 ou mais novo. Este é o $(node -p process.versions.node)." ]
+
+      - uses: ./.github/actions/preparar
+      - run: sudo apt-get install --yes xvfb libasound2t64 libgbm1 libgtk-3-0t64 libnss3
+      - run: npm --prefix app ci
+      - run: npm --prefix app run check
+      - name: Instalar o Electron e o perfil, com o script da pessoa, duas vezes
+        run: sudo bash app/instalar-electron.sh && sudo bash app/instalar-electron.sh
+      - run: npm --prefix app run check:window
+      - name: Desfazer, e conferir que não sobra nada
+        run: |
+          sudo bash app/instalar-electron.sh desfazer
+          [ ! -e /opt/ovenbird-electron ] && [ ! -e /etc/apparmor.d/ovenbird-electron ]
+          ! sudo grep ovenbird-electron /sys/kernel/security/apparmor/profiles
+
+  # Só este diz se tudo passou: uma parte que falha, é cancelada ou deixa um arquivo de fora o derruba, uma sabotagem que escapa também, e a janela que não abre também.
   # Sem o always(), uma parte que falha o deixaria pulado, e o GitHub não trata pulado como falha.
   test:
-    needs: [partes, sabotagens]
+    needs: [partes, sabotagens, janela]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -81,9 +115,10 @@ jobs:
         with:
           node-version: 24
 
-      - name: Conferir que as partes, juntas, rodaram a suíte inteira, e que as sabotagens foram pegas
+      - name: Conferir que as partes, juntas, rodaram a suíte inteira, que as sabotagens foram pegas, e que a janela abriu
         run: node tests/shards/check.ts
         env:
           RESULTADO: ${{ needs.partes.result }}
           SABOTAGENS: ${{ needs.sabotagens.result }}
+          JANELA: ${{ needs.janela.result }}
           PARTES: ${{ toJSON(needs.partes.outputs) }}

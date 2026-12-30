@@ -15,8 +15,8 @@ export function problems(files: readonly string[], runs: readonly FileRun[]): st
 }
 
 if (import.meta.main) {
-  const { RESULTADO: result, SABOTAGENS: sabotages, PARTES: outputs } = process.env;
-  if (result === undefined || sabotages === undefined || outputs === undefined) throw new Error('faltam as variáveis RESULTADO, SABOTAGENS e PARTES, que o CI preenche');
+  const { RESULTADO: result, SABOTAGENS: sabotages, JANELA: app, PARTES: outputs } = process.env;
+  if (result === undefined || sabotages === undefined || app === undefined || outputs === undefined) throw new Error('faltam as variáveis RESULTADO, SABOTAGENS, JANELA e PARTES, que o CI preenche');
   const parts = Object.entries(JSON.parse(outputs) as Record<string, string>).sort(([a], [b]) => a.localeCompare(b))
     .map(([name, text]) => ({ name, runs: text === '' ? [] : JSON.parse(text) as FileRun[] }));
   const sum = (runs: FileRun[], key: 'tests' | 'skipped' | 'seconds'): number => runs.reduce((total, run) => total + run[key], 0);
@@ -27,6 +27,7 @@ if (import.meta.main) {
   const files = fs.readdirSync(path.join(import.meta.dirname, '..')).filter((name) => name.endsWith('.test.ts'));
   console.log(`total: ${all.length} de ${files.length} arquivos, ${sum(all, 'tests')} testes, ${sum(all, 'skipped')} pulados`);
   const found = problems(files, all);
+  if (app !== 'success') found.unshift(`a janela não passou: ${app}`);
   if (sabotages !== 'success') found.unshift(`as sabotagens não passaram: ${sabotages}`);
   if (result !== 'success') found.unshift(`alguma parte não passou: ${result}`);
   for (const problem of found) console.error(problem);
