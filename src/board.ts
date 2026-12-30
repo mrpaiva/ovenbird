@@ -1,7 +1,7 @@
 import { oneLine } from './errors.ts';
-import { type Flow, hasProof, isDeliver, isProve, isTerminal, own } from './flow.ts';
+import { type Flow, hasProof, isDeliver, isProve, isRecord, isTerminal, own } from './flow.ts';
 import type { Slot } from './journal.ts';
-import { failsWhole } from './proof.ts';
+import { failsWhole, type Outcome } from './proof.ts';
 import { isAdjusted } from './review.ts';
 import { isAwaiting, reviewState, type RunState } from './state.ts';
 import { isExample } from './stats.ts';
@@ -14,6 +14,12 @@ const COLUMNS: readonly Column[] = ['queue', 'proof', 'code', 'check', 'you', 'd
 
 /** Quanto tempo uma entrega que não pede mais nada fica no quadro, contado da entrega. */
 const KEPT_MS = 7 * 86_400_000;
+
+/** O resultado de um caso no quadro: passou, falhou, ou não deu para testar. */
+export type Mark = 'passed' | 'failed' | 'unknown';
+
+/** Uma linha do cartão: `Hoje`, ou o número de uma tentativa provada, com o resultado de cada caso na ordem em que a prova os gravou. */
+export type Row = { label: string; cases: { id: string; mark: Mark }[] };
 
 /**
  * `review` é o texto da avaliação, e só vem em `delivered`. `counted` só vem, e é sempre falso, numa execução que não pode ser
@@ -28,6 +34,8 @@ export type Card = {
   line?: string;
   review?: string;
   counted?: false;
+  /** Os casos no código de hoje ou em cada tentativa provada. Falta em `you` e quando não há linha nenhuma. */
+  rows?: Row[];
 };
 export type Board = {
   v: 1;
@@ -37,6 +45,40 @@ export type Board = {
   /** `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. */
   projects: { key: string; name: string; cancelled: number; old: number }[];
 };
+
+/** Como cada resultado de caso aparece no quadro. `inconclusive` e `environment` não são nem passou nem falhou. */
+const MARKS: Record<Outcome, Mark> = { passed: 'passed', failed: 'failed', inconclusive: 'unknown', environment: 'unknown' };
+
+/**
+ * Os casos de um `data` de prova, na ordem gravada. `undefined` quando não há caso, ou quando um item não tem a forma esperada:
+ * uma lista com caso a menos enganaria, e aí a linha inteira falta.
+ */
+function casesOf(data: unknown): Row['cases'] | undefined {
+  if (!isRecord(data) || !Array.isArray(data.cases) || data.cases.length === 0) return undefined;
+  const cases: Row['cases'] = [];
+  for (const item of data.cases as unknown[]) {
+    if (!isRecord(item) || typeof item.case !== 'string' || typeof item.outcome !== 'string') return undefined;
+    const mark = own(MARKS, item.outcome);
+    if (mark === undefined) return undefined;
+    cases.push({ id: item.case, mark });
+  }
+  return cases;
+}
+
+/**
+ * As linhas do cartão: uma por tentativa provada, com o número dela na lista de tentativas; sem nenhuma, `Hoje`, com o que a
+ * prova mostrou no código antigo. Num fluxo sem prova, `check` é de um script qualquer, e por isso `hasProof` vem antes.
+ */
+function rowsOf({ flow, state }: Seen): Row[] {
+  if (flow === undefined || state === undefined || !hasProof(flow)) return [];
+  const tried = state.attempts.flatMap(({ check }, i): Row[] => {
+    const cases = casesOf(check?.data);
+    return cases === undefined ? [] : [{ label: `${i + 1}ª`, cases }];
+  });
+  if (tried.length > 0) return tried;
+  const old = casesOf(state.proof?.old);
+  return old === undefined ? [] : [{ label: 'Hoje', cases: old }];
+}
 
 /**
  * Uma execução como o disco a mostra. `project` falta quando o `project.json` não pôde ser lido; `flow` e `state` faltam
@@ -76,7 +118,8 @@ export function board(seen: readonly Seen[], at: string): Board {
     if (place === 'old') counts.old += 1;
     else if (place === 'cancelled') counts.cancelled += 1;
     else {
-      const card: Card = { run: one.run, project: project.key, title: one.title === '' ? one.run : one.title, ...place };
+      const rows = place.column === 'you' ? [] : rowsOf(one);
+      const card: Card = { run: one.run, project: project.key, title: one.title === '' ? one.run : one.title, ...place, ...(rows.length === 0 ? {} : { rows }) };
       shown.push({ card, when: whenOf(place.column, one.state) });
     }
   }

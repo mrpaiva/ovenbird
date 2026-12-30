@@ -581,3 +581,112 @@ test('quadro, critério 23: a chave line não existe em you nem em delivered, e 
   assert.deepEqual(cards.map(({ run, column }) => [run, column]), [['aaaaa1', 'you'], ['aaaaa2', 'delivered'], ['aaaaa3', 'code']]);
   assert.deepEqual(cards.map((card) => 'line' in card), [false, false, true]);
 });
+
+// Critério 24: as linhas de casos que o leitor escreve no cartão.
+const withData = (step: string, verdict: string, data: object): object => ({ type: 'step_finished', step, verdict, data });
+/** Um `step_started` de `prove` com a árvore da prova, como o de uma prova escrita. */
+const proveStarted = (tree: string, visit = 1): object => ({ type: 'step_started', step: 'prove', visit, interrupted: false, tree });
+/** O fim de `prove` do código novo, com os casos dados. */
+const provedWith = (cases: unknown, verdict = 'failed'): object => withData('prove', verdict, { side: 'new', proof: 1, cases, checks: [] });
+const failedCase = (id: string): object => ({ case: id, outcome: 'failed', why: 'different', expected: '4,5', observed: '4,1' });
+const passedCase = (id: string): object => ({ case: id, outcome: 'passed' });
+/** O começo do caso `hoje`: a prova escrita, a do código de hoje, e o planejador começado. */
+const HOJE: object[] = [
+  BASE,
+  started('write_proof'),
+  withData('write_proof', 'proof_ready', { proof: { number: 1, cases: [] } }),
+  started('prove_old'),
+  withData('prove_old', 'ready', {
+    side: 'old',
+    proof: 1,
+    cases: [
+      { case: 'C1', outcome: 'failed' },
+      { case: 'C2', outcome: 'passed' },
+      { case: 'C3', outcome: 'inconclusive' },
+    ],
+  }),
+  started('plan'),
+];
+/** Uma tentativa, do plano terminado até a prova dela. Quem a começa é o `plan` da visita `n`, que vem antes. */
+const tentativa = (n: number, cases: unknown, verdict: string, more: object = {}): object[] => [
+  finished('plan', 'planned'),
+  { type: 'step_started', step: 'implement', visit: n, interrupted: false },
+  finished('implement', 'done'),
+  proveStarted(`t${n}`, n),
+  withData('prove', verdict, { side: 'new', proof: 1, cases, checks: [], ...more }),
+];
+const planStarted = (visit: number): object => ({ type: 'step_started', step: 'plan', visit, interrupted: false });
+/** Os casos de cada linha do cartão, com a marca: a forma que o teste compara. */
+const marks = (rows: Board['cards'][number]['rows']): unknown => rows?.map(({ label, cases }) => [label, cases.map(({ mark }) => mark)]);
+
+test('quadro, critério 24: o Hoje sai no cartão com os três sinais: passou, falhou e não testado', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: HOJE });
+  assert.deepEqual(byRun(feed(world))[0]!.rows, [
+    {
+      label: 'Hoje',
+      cases: [
+        { id: 'C1', mark: 'failed' },
+        { id: 'C2', mark: 'passed' },
+        { id: 'C3', mark: 'unknown' },
+      ],
+    },
+  ]);
+});
+
+test('quadro, critério 24: duas tentativas provadas saem como 1ª e 2ª, com a marca de cada caso', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('write_proof'),
+    events: [...HOJE, ...tentativa(1, [failedCase('C1'), passedCase('C2')], 'failed'), planStarted(2), ...tentativa(2, [passedCase('C1'), passedCase('C2')], 'passed')],
+  });
+  assert.deepEqual(marks(byRun(feed(world))[0]!.rows), [
+    ['1ª', ['failed', 'passed']],
+    ['2ª', ['passed', 'passed']],
+  ]);
+});
+
+test('quadro, critério 24: a tentativa que cai antes da prova não tem linha, e a seguinte é 2ª', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('write_proof'),
+    events: [...HOJE, finished('plan', 'planned'), { type: 'step_started', step: 'implement', visit: 1, interrupted: false }, finished('implement', 'blocked'), planStarted(2), ...tentativa(2, [failedCase('C1')], 'failed')],
+  });
+  const card = byRun(feed(world))[0]!;
+  assert.deepEqual(card.rows?.map(({ label }) => label), ['2ª']);
+});
+
+test('quadro, critério 24: uma prova que não rodou nenhum caso mantém Hoje no cartão', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [...HOJE, ...tentativa(1, [], 'failed', { why: 'unchanged' }), planStarted(2)] });
+  assert.deepEqual(byRun(feed(world))[0]!.rows?.map(({ label }) => label), ['Hoje']);
+});
+
+test('quadro, critério 24: sem linhas, o cartão não tem a chave rows, e a execução com linhas tem as suas, na mesma leitura', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  const attempted = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([failedCase('C1')]), planStarted(1)];
+  await execution(world, 'aaaaa2', { flow: from('implement'), live: false, events: [...attempted, finished('plan', 'product_question'), { type: 'asked', step: 'ask_work', question: 'q', options: [] }] });
+  await execution(world, 'aaaaa3', { flow: from('implement'), events: attempted });
+  const cards = byRun(feed(world));
+  assert.deepEqual(
+    cards.map((card) => [card.run, card.column, card.rows ?? null]),
+    [
+      ['aaaaa1', 'code', null],
+      ['aaaaa2', 'you', null],
+      ['aaaaa3', 'code', [{ label: '1ª', cases: [{ id: 'C1', mark: 'failed' }] }]],
+    ],
+  );
+  assert.equal('rows' in cards[0]!, false);
+  assert.equal('rows' in cards[1]!, false);
+});
+
+test('quadro, critério 24: um data com cases que não são lista sai sem rows, e outra execução no mesmo mundo mantém as dela', async (t) => {
+  const world = new World(t);
+  const attempted = (cases: unknown): object[] => [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith(cases), planStarted(1)];
+  await execution(world, 'aaaaa4', { flow: from('implement'), events: attempted('x') });
+  await execution(world, 'aaaaa5', { flow: from('implement'), events: attempted([failedCase('C1')]) });
+  const [bad, good] = byRun(feed(world));
+  assert.equal('rows' in bad!, false);
+  assert.deepEqual(good!.rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'failed' }] }]);
+});
