@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { board, type Card, type Column, columnOf, hasFoot, type Seen } from '../src/board.ts';
+import { board, type Card, type Column, columnOf, hasFoot, originOf, type Seen } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import type { Compared, EventBody } from '../src/journal.ts';
 import type { Result, RunState } from '../src/state.ts';
@@ -1157,7 +1157,13 @@ const ASK = (step: string, question = 'q'): EventBody => ev({ type: 'asked', ste
 const PAUSE = (step: string, reason: string): EventBody => ev({ type: 'paused', step, reason, detail: 'd' });
 const RESUMED = (step: string, reason: string): EventBody => ev({ type: 'resumed', step, reason });
 const LIMITS = { usd: '5,00', minutes: 45 };
-const waitOf29 = (seen: Seen, at = AT): Card['wait'] => board([seen], at).cards[0]!.wait;
+/** A espera sem `since` e `ago`: os dois campos têm testes próprios, do critério 30; as outras chaves seguem conferidas. */
+const semHora = (wait: Card['wait']): Card['wait'] => {
+  if (wait === undefined) return undefined;
+  const { since, ago, ...rest } = wait;
+  return rest;
+};
+const waitOf29 = (seen: Seen, at = AT): Card['wait'] => semHora(board([seen], at).cards[0]!.wait);
 /** O mesmo fluxo de exemplo, com um passo trocado de nome em todo o fluxo: a chave, o `start` e cada `next`. */
 function renamed(flow: Flow, old: string, name: string): Flow {
   const swap = (key: string): string => (key === old ? name : key);
@@ -1246,7 +1252,7 @@ test('quadro, critério 29: cada etapa aparece pelo papel ou pela prova, e nunca
   assert.equal(waitOf29(quebrado)!.question, 'O limite de gasto acabou no meio de pla n. Continuo?', 'o nome com quebra sai numa linha só');
 });
 
-test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, limite conhecido ou estado legível', () => {
+test('quadro, critério 29: sem `wait` fora de você; em você, a parada sem regra própria tem a pergunta de motivo desconhecido, e a espera presa tem a sua', () => {
   const fora: Seen[] = [
     planning({ limits: LIMITS, queued: 'agent' } as Partial<Seen>),
     patch(planning({}), { status: 'waiting', reason: 'dependency' }),
@@ -1254,8 +1260,6 @@ test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, l
     seenOf('aaaaa3', from('plan'), [BASE, started('plan'), ev({ type: 'ended', state: 'delivered' })]),
     seenOf('aaaaa5', from('plan'), [BASE, started('plan'), ev({ type: 'step_started', step: 'plan', visit: 1, interrupted: true })]),
     patch(seenOf('aaaaa6', from('plan'), [BASE, started('plan')]), { status: 'running', queued: 'agent' }),
-    patch(seenOf('aaaaa7', from('plan'), [BASE, started('plan')]), { status: 'weird' as RunState['status'] }),
-    { run: 'aaaaa8', title: 'T aaaaa8', hasEvidence: false },
   ];
   for (const seen of fora) assert.equal('wait' in board([seen], AT).cards[0]!, false, seen.run);
   const falhou = { ...seenOf('aaaaa4', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y' })], { limits: LIMITS }), failedStep: 'plan' };
@@ -1263,18 +1267,21 @@ test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, l
   const estranho = seenOf('aaaaa9', from('plan'), [BASE, started('plan'), PAUSE('plan', 'estranho')], { limits: LIMITS });
   const card = board([estranho], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.equal('wait' in card, false, 'um motivo desconhecido não tem pergunta');
+  assert.deepEqual(semHora(card.wait), { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'estranho' }, 'um motivo desconhecido tem a pergunta, com o motivo gravado');
   const presa = patch(seenOf('aaaaa10', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency' });
-  assert.equal('wait' in board([{ ...presa, awaited: ['falta'] }], AT).cards[0]!, false, 'espera presa não tem pergunta');
+  assert.deepEqual(waitOf29({ ...presa, awaited: ['falta'] }), { question: 'A espera por outra execução precisa de você.', why: 'falta' }, 'espera presa tem a sua pergunta');
+  const estado = patch(seenOf('aaaaa7', from('plan'), [BASE, started('plan')]), { status: 'weird' as RunState['status'] });
+  assert.deepEqual(waitOf29(estado), { question: 'A execução parou por um motivo que esta janela não conhece.' }, 'estado que não se conhece, sem motivo');
+  assert.deepEqual(waitOf29({ run: 'aaaaa8', title: 'T aaaaa8', hasEvidence: false }), { question: 'Não consigo ler esta execução.' }, 'execução sem fluxo nem estado');
 });
 
-test('quadro, critério 29: um fluxo com pergunta que não é texto não derruba o quadro, e o cartão vizinho mantém o dele', () => {
+test('quadro, critério 29: um fluxo com pergunta que não é texto não derruba o quadro, e cai no motivo desconhecido; o cartão vizinho mantém a sua pergunta', () => {
   const ruim: Flow = { ...from('ask_work'), steps: { ...EXEMPLO.steps, ask_work: { ...EXEMPLO.steps.ask_work!, question: 5 } as unknown as Step } };
   const cards = board([seenOf('aaaaa1', ruim, [ASK('ask_work')]), seenOf('aaaaa2', from('ask_work'), [ASK('ask_work')])], AT).cards;
   assert.equal(cards.length, 2);
   assert.equal(cards[0]!.column, 'you');
-  assert.equal('wait' in cards[0]!, false, 'sem pergunta, sem espera');
-  assert.deepEqual(cards[1]!.wait, { question: 'Como seguir?' });
+  assert.deepEqual(semHora(cards[0]!.wait), { question: 'A execução parou por um motivo que esta janela não conhece.' }, 'sem pergunta, o motivo desconhecido, sem motivo gravado');
+  assert.deepEqual(semHora(cards[1]!.wait), { question: 'Como seguir?' });
 });
 
 // Critério 29: a queda e a falha. Uma queda diz a pergunta e o lugar em que caiu; uma falha, a etapa gravada e o detalhe.
@@ -1323,7 +1330,7 @@ test('quadro, critério 29: queda sem o lugar lido só tem a pergunta, e o cart�
   const seen = caiu(seenOf('aaaaa1', from('plan'), [ev({ type: 'baseline', evidence: 'x' })], { hasEvidence: true }));
   const card = board([seen], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.deepEqual(card.wait, { question: QUEDA }, 'sem lugar, sem motivo');
+  assert.deepEqual(semHora(card.wait), { question: QUEDA }, 'sem lugar, sem motivo');
   assert.equal('why' in card.wait!, false);
 });
 
@@ -1359,10 +1366,10 @@ test('quadro, critério 29: falha por mudança depois da prova diz em, e nunca a
   assert.deepEqual(waitOf29({ ...naProva, failedStep: 'prove' }), { question: 'A execução falhou em Provar a mudança.', why: 'y' }, 'a volta põe o passo atual sem começar');
 });
 
-test('quadro, critério 29: falha sem o passo gravado não tem espera', () => {
+test('quadro, critério 29: falha sem o passo gravado cai no motivo desconhecido, com o motivo gravado', () => {
   const card = board([falhada(planning({}), undefined)], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.equal('wait' in card, false, 'sem etapa, sem pergunta');
+  assert.deepEqual(semHora(card.wait), { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'x' }, 'sem etapa, a pergunta de motivo desconhecido');
 });
 
 test('quadro, critério 29: falha com detalhe vazio, ou só de espaços e quebras, não tem motivo', () => {
@@ -1373,4 +1380,385 @@ test('quadro, critério 29: falha com detalhe vazio, ou só de espaços e quebra
 
 test('quadro, critério 29: falha com quebra de linha e controle no detalhe sai numa linha, com o controle escrito', () => {
   assert.deepEqual(waitOf29(falhada(planning({}), 'plan', { detail: 'linha um\n\u202ea' })), { question: 'A execução falhou em Planejar.', why: 'linha um <U+202E>a' });
+});
+
+// Critério 29: o que prende uma execução em `you`, e por que ela não se lê. Função pura, com datas fixas.
+const FILA = 'A fila parou: machine.json tem um erro.';
+const ERRO_MACHINE = 'machine.json: não é um JSON válido: x';
+const DESCONHECIDO = 'A execução parou por um motivo que esta janela não conhece.';
+const ESPERA = 'A espera por outra execução precisa de você.';
+const LEITURA = 'Não consigo ler esta execução.';
+const ANDA = 'Esta execução anda, mas a janela não consegue lê-la. Atualize o Ovenbird e abra de novo.';
+/** Uma execução na fila de uma vaga, em `write_proof` sem começar: o `machine.json` e a vaga vêm de `rest`. */
+const presa = (slot: string, rest: Partial<Seen> = {}): Seen => ({ ...patch(seenOf('aaaaa1', from('write_proof'), []), { queued: slot as RunState['queued'] }), ...rest });
+/** Uma execução que não pode ser lida, com o erro da leitura. */
+const ilegivel = (rest: Partial<Seen> = {}): Seen => ({ run: 'aaaaa1', title: 'T aaaaa1', hasEvidence: false, problem: 'linha 1 de events.jsonl é ilegível', ...rest });
+
+test('quadro, critério 29, linha 1: fila presa por machine.json inválido diz a pergunta e o erro, em vaga de agente e de prova', () => {
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true, machineProblem: ERRO_MACHINE })), { question: FILA, why: ERRO_MACHINE });
+  assert.deepEqual(waitOf29(presa('proof', { hasBadMachine: true, machineProblem: ERRO_MACHINE })), { question: FILA, why: ERRO_MACHINE });
+});
+
+test('quadro, critério 29, linha 1: fila presa sem o erro, ou com ele só de espaços e quebras, sai só com a pergunta', () => {
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true })), { question: FILA });
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true, machineProblem: ' \n\t ' })), { question: FILA }, 'texto vazio conta como ausente');
+});
+
+test('quadro, critério 29, linha 1: o erro da fila sai numa linha, com a direção do texto escrita pelo código', () => {
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true, machineProblem: 'machine.json:\nx\u202ey' })), { question: FILA, why: 'machine.json: x<U+202E>y' });
+});
+
+test('quadro, critério 29, linha 1: vaga que o quadro não conhece, com machine.json inválido, tem a mesma pergunta; com ele bom, cai na regra da parada', () => {
+  assert.deepEqual(waitOf29(presa('gpu', { hasBadMachine: true, machineProblem: ERRO_MACHINE })), { question: FILA, why: ERRO_MACHINE });
+  assert.deepEqual(waitOf29(presa('gpu', { hasBadMachine: false })), { question: DESCONHECIDO }, 'uma vaga sem regra própria não tem motivo gravado');
+});
+
+test('quadro, critério 29, linha 1: com machine.json bom, a vaga de agente fica em fila e sem wait', () => {
+  const card = board([presa('agent', { hasBadMachine: false })], AT).cards[0]!;
+  assert.equal(card.column, 'queue');
+  assert.equal('wait' in card, false, 'fila que anda não tem pergunta');
+});
+
+test('quadro, critério 29, linha 1: uma queda numa execução presa na fila segue com a frase da queda', () => {
+  assert.deepEqual(waitOf29(caiu(presa('agent', { hasBadMachine: true, machineProblem: ERRO_MACHINE }))), { question: QUEDA, why: 'O Ovenbird caiu antes de Escrever a prova.' });
+});
+
+test('quadro, critério 29, linha 2: espera presa diz a pergunta e o primeiro texto que não é nulo', () => {
+  const esperando = seenOf('aaaaa4', from('write_proof'), [WAITING]);
+  assert.deepEqual(waitOf29({ ...esperando, awaited: [null, 'a execução aaaaa3 foi cancelada', 'outra'] }), { question: ESPERA, why: 'a execução aaaaa3 foi cancelada' });
+  assert.deepEqual(waitOf29({ ...esperando, awaited: [' \n ', 'outra'] }), { question: ESPERA, why: 'outra' }, 'um texto vazio conta como ausente, e vale o próximo');
+  assert.deepEqual(waitOf29({ ...esperando, awaited: [' \n '] }), { question: ESPERA }, 'só texto vazio, sem motivo');
+  assert.deepEqual(waitOf29({ ...esperando, awaited: ['linha um\n\u202eb'] }), { question: ESPERA, why: 'linha um <U+202E>b' });
+});
+
+test('quadro, critério 29, linha 2: espera que anda sozinha fica em fila, sem wait', () => {
+  const card = board([{ ...seenOf('aaaaa4', from('write_proof'), [WAITING]), awaited: [null] }], AT).cards[0]!;
+  assert.equal(card.column, 'queue');
+  assert.equal('wait' in card, false, 'uma espera que anda não tem pergunta');
+});
+
+test('quadro, critério 29, linha 3: execução que não pode ser lida diz a pergunta e o erro, e o condutor vivo troca a pergunta', () => {
+  assert.deepEqual(waitOf29(ilegivel()), { question: LEITURA, why: 'linha 1 de events.jsonl é ilegível' });
+  assert.deepEqual(waitOf29(ilegivel({ isConducted: false })), { question: LEITURA, why: 'linha 1 de events.jsonl é ilegível' });
+  assert.deepEqual(waitOf29(ilegivel({ isConducted: true })), { question: ANDA, why: 'linha 1 de events.jsonl é ilegível' });
+});
+
+test('quadro, critério 29, linha 3: a execução que não pode ser lida fica fora da contagem só com condutor vivo', () => {
+  assert.equal(board([ilegivel({ isConducted: true })], AT).cards[0]!.counted, false);
+  assert.equal('counted' in board([ilegivel({ isConducted: false })], AT).cards[0]!, false);
+  assert.equal('counted' in board([ilegivel()], AT).cards[0]!, false);
+});
+
+test('quadro, critério 29, linha 3: sem erro da leitura, ou com ele vazio ou só de espaços, a pergunta sai sem motivo', () => {
+  assert.deepEqual(waitOf29(ilegivel({ problem: undefined })), { question: LEITURA });
+  assert.deepEqual(waitOf29(ilegivel({ problem: '' })), { question: LEITURA });
+  assert.deepEqual(waitOf29(ilegivel({ problem: ' \n\t ' })), { question: LEITURA });
+});
+
+test('quadro, critério 29, linha 3: o erro da leitura sai numa linha, com a direção do texto escrita pelo código', () => {
+  assert.deepEqual(waitOf29(ilegivel({ problem: 'linha 1\n\u202eb' })), { question: LEITURA, why: 'linha 1 <U+202E>b' });
+});
+
+test('quadro, critério 29, linha 4: uma pausa de motivo que a janela não conhece tem a pergunta, com o motivo gravado', () => {
+  assert.deepEqual(waitOf29(seenOf('aaaaa1', from('plan'), [BASE, started('plan'), PAUSE('plan', 'lua_cheia')])), { question: DESCONHECIDO, why: 'lua_cheia' });
+});
+
+test('quadro, critério 29, linha 4: um estado que não se conhece leva o motivo gravado, e sem motivo sai só a pergunta', () => {
+  assert.deepEqual(waitOf29(patch(planning({}), { status: 'weird' as RunState['status'], reason: 'r' })), { question: DESCONHECIDO, why: 'r' });
+  assert.deepEqual(waitOf29(patch(planning({}), { status: 'weird' as RunState['status'], reason: undefined })), { question: DESCONHECIDO });
+  assert.deepEqual(waitOf29(patch(planning({}), { status: 'weird' as RunState['status'], reason: '  \n ' })), { question: DESCONHECIDO }, 'motivo só de espaços não tem why');
+});
+
+test('quadro, critério 29, linha 4: papel, tipo de passo, lado da prova ou fluxo sem passos que não se conhecem ficam em você, com a pergunta e sem motivo', () => {
+  const com = (step: object): Seen => seenOf('aaaaa1', { ...from('plan'), steps: { plan: step as Step } }, [BASE, started('plan')]);
+  const desconhecidos = [
+    com({ kind: 'agent', role: 'juiz', next: { done: 'delivered' } }),
+    com({ kind: 'nova', next: { done: 'delivered' } }),
+    com({ kind: 'prove', prove: 'lado', next: { done: 'delivered' } }),
+    { ...planning({}), flow: { ...from('plan'), steps: {} } },
+  ];
+  for (const seen of desconhecidos) {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', seen.run);
+    assert.deepEqual(card.wait, { question: DESCONHECIDO }, seen.run);
+  }
+});
+
+test('quadro, critério 29, linha 4: vaga que o quadro não conhece, com machine.json bom, fica em você sem motivo', () => {
+  assert.deepEqual(waitOf29(patch(planning({}), { queued: 'gpu' as RunState['queued'] })), { question: DESCONHECIDO });
+});
+
+test('quadro, critério 29, linha 4: entrega que não se confere fica em você com a pergunta e sem motivo, mesmo com reason; a vizinha segue entregue, sem wait', () => {
+  const estranha = delivered('aaaaa1', acceptedWith({ files: [1] } as unknown as Compared));
+  for (const seen of [estranha, patch(estranha, { reason: 'r' })]) {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you');
+    assert.deepEqual(card.wait, { question: DESCONHECIDO });
+  }
+  const vizinha = board([delivered('aaaaa2', acceptedWith({ files: ['a.txt'] }))], AT).cards[0]!;
+  assert.equal(vizinha.column, 'delivered');
+  assert.equal('wait' in vizinha, false);
+});
+
+// Critério 30: desde quando cada cartão de você espera, e quanto tempo faz. Datas fixas: o `at` é `AT`, e `hace` volta a partir dele.
+/** A hora de `ms` milissegundos antes de `AT`, como o Ovenbird a escreve. */
+const hace = (ms: number): string => new Date(Date.UTC(2026, 0, 1, 12, 0, 0) - ms).toISOString();
+const MIN = 60_000;
+const esperaDe = (seen: Seen): Card['wait'] => board([seen], AT).cards[0]!.wait;
+
+test('quadro, critério 30: o tempo de espera vai de agora a dias, com a unidade certa e arredondado para baixo', () => {
+  const casos: [number, string][] = [
+    [-60_000, 'agora'],
+    [0, 'agora'],
+    [59_999, 'agora'],
+    [60_000, 'há 1 min'],
+    [17 * MIN + 30_000, 'há 17 min'],
+    [59 * MIN + 59_000, 'há 59 min'],
+    [60 * MIN, 'há 1 h'],
+    [12_000_000, 'há 3 h'],
+    [23 * 3_600_000 + 59 * MIN, 'há 23 h'],
+    [24 * 3_600_000, 'há 1 dia'],
+    [47 * 3_600_000 + 59 * MIN, 'há 1 dia'],
+    [48 * 3_600_000, 'há 2 dias'],
+  ];
+  for (const [ms, texto] of casos) {
+    const seen = patch(falhada(planning({}), 'plan'), { lastAt: hace(ms) });
+    assert.equal(esperaDe(seen)!.ago, texto, `${ms} ms`);
+  }
+});
+
+test('quadro, critério 30: a hora que o cartão mostra e o tempo saem juntos, e nenhum deles falta numa espera com hora', () => {
+  const seen = patch(falhada(planning({}), 'plan'), { lastAt: hace(600_000) });
+  assert.deepEqual(esperaDe(seen), { question: 'A execução falhou em Planejar.', why: 'y', since: hace(600_000), ago: 'há 10 min' });
+});
+
+test('quadro, critério 30, linha 1: pergunta, aprovação, limite, falha e espera presa trazem o último evento, e não a criação', () => {
+  const createdAt = hace(3_600_000);
+  const lastAt = hace(10 * MIN);
+  const esperas: Seen[] = [
+    patch(seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')]), { lastAt, createdAt }),
+    patch(seenOf('aaaaa2', from('plan'), [ASK('plan', 'Como seguir?')]), { lastAt, createdAt }),
+    patch(seenOf('aaaaa3', from('plan'), [BASE, started('plan'), PAUSE('plan', 'time_limit')], { limits: LIMITS }), { lastAt, createdAt }),
+    patch(falhada(planning({}), 'plan'), { lastAt, createdAt }),
+    { ...patch(seenOf('aaaaa5', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency', lastAt, createdAt }), awaited: ['falta'] },
+  ];
+  for (const seen of esperas) {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', seen.run);
+    assert.equal(card.wait?.since, lastAt, seen.run);
+    assert.equal(card.wait?.ago, 'há 10 min', seen.run);
+  }
+});
+
+test('quadro, critério 30, linha 1: uma avaliação depois da falha não conta, e a hora é a da falha', () => {
+  const seen = seenOf('aaaaa1', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y', minute: 4 }), accepted(30)]);
+  assert.equal(esperaDe(seen)!.since, '2026-01-01T00:04:00.000Z');
+  assert.equal(esperaDe(seen)!.ago, 'há 11 h', 'o `at` do teste é meio-dia: às 00:04, faltam 11 h 56 min');
+});
+
+test('quadro, critério 30, linha 1: fila presa por machine.json inválido traz a hora da entrada na fila', () => {
+  const seen = patch(presa('agent', { hasBadMachine: true }), { lastAt: hace(600_000) });
+  const card = board([seen], AT).cards[0]!;
+  assert.equal(card.column, 'you');
+  assert.equal(card.wait?.since, hace(600_000));
+  assert.equal(card.wait?.ago, 'há 10 min');
+});
+
+test('quadro, critério 30, linha 1: execução que caiu usa diedAt, e sem diedAt, ou com um que não é data, usa o último evento', () => {
+  const base = patch(caiu(seenOf('aaaaa1', from('plan'), [BASE, started('plan')])), { lastAt: hace(300_000) });
+  const com = esperaDe({ ...base, diedAt: hace(10 * MIN) });
+  assert.equal(com!.since, hace(10 * MIN));
+  assert.equal(com!.ago, 'há 10 min');
+  const semHoraDeQueda = esperaDe(base);
+  assert.equal(semHoraDeQueda!.since, hace(300_000), 'sem diedAt, vale o último evento');
+  assert.equal(esperaDe({ ...base, diedAt: 'amanhã' })!.since, hace(300_000), 'um diedAt que não é data cai no último evento');
+});
+
+test('quadro, critério 30, linha 1: sem hora de espera, a execução não tem since nem ago, e segue em você', () => {
+  const semHoraDe = (seen: Seen): void => {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', seen.run);
+    assert.equal('since' in card.wait!, false, seen.run);
+    assert.equal('ago' in card.wait!, false, seen.run);
+  };
+  const fora = (step: object): Seen => seenOf('aaaaa1', { ...from('plan'), steps: { plan: step as Step } }, [BASE, started('plan')], { lastAt: hace(60 * MIN) } as Partial<Seen>);
+  semHoraDe(ilegivel({}));
+  semHoraDe(patch(planning({}), { status: 'weird' as RunState['status'], lastAt: hace(60 * MIN) }));
+  semHoraDe(fora({ kind: 'agent', role: 'juiz', next: { done: 'delivered' } }));
+  semHoraDe(fora({ kind: 'nova', next: { done: 'delivered' } }));
+  semHoraDe(patch(planning({}), { queued: 'gpu' as RunState['queued'], lastAt: hace(60 * MIN) }));
+  semHoraDe({ ...patch(planning({}), { queued: 'gpu' as RunState['queued'], lastAt: hace(60 * MIN) }), hasBadMachine: true });
+  semHoraDe(patch(delivered('aaaaa2', acceptedWith({ files: [1] } as unknown as Compared)), { lastAt: hace(60 * MIN) }));
+});
+
+test('quadro, critério 30, linha 1: uma hora que não é data, ou um texto vazio, não tem since nem ago, e o cartão segue em você', () => {
+  for (const lastAt of ['amanhã', '']) {
+    const seen = patch(seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')]), { lastAt });
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', `"${lastAt}"`);
+    assert.equal('since' in card.wait!, false, `"${lastAt}"`);
+    assert.equal('ago' in card.wait!, false, `"${lastAt}"`);
+  }
+});
+
+test('quadro, critério 30, linha 1: a hora sai como toISOString, com outro fuso ou com controle no texto, e o tempo segue dela', () => {
+  const com = (lastAt: string): Card['wait'] => esperaDe(patch(seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')]), { lastAt }));
+  assert.deepEqual(com('2026-01-01T09:00:00-02:00'), { question: 'O ticket está pronto. Aprova?', since: '2026-01-01T11:00:00.000Z', ago: 'há 1 h' });
+  assert.deepEqual(com('2026-01-01T11:00:00.000Z\n'), { question: 'O ticket está pronto. Aprova?', since: '2026-01-01T11:00:00.000Z', ago: 'há 1 h' });
+});
+
+test('quadro, critério 30, linha 1: uma espera sem hora vai ao fim de você, depois das que têm hora, e por identificador', () => {
+  const caiuAntes = { ...patch(caiu(seenOf('aaaaa1', from('plan'), [BASE, started('plan')])), { lastAt: hace(12 * 3_600_000) }), diedAt: hace(3_600_000) };
+  const falha = patch(falhada(seenOf('aaaaa2', from('plan'), [BASE, started('plan')]), 'plan'), { lastAt: hace(6 * 3_600_000) });
+  const ilegivelViva = ilegivel({ run: 'aaaaa4', title: 'T aaaaa4' });
+  const semHoraAlguma = patch(falhada(seenOf('aaaaa3', from('plan'), [BASE, started('plan')]), 'plan'), { lastAt: 'amanhã' });
+  const quadro = board([semHoraAlguma, ilegivelViva, caiuAntes, falha], AT).cards;
+  assert.deepEqual(quadro.map(({ run }) => run), ['aaaaa2', 'aaaaa1', 'aaaaa3', 'aaaaa4']);
+  const horas = quadro.map(({ wait }) => wait?.since).filter((since) => since !== undefined);
+  assert.deepEqual(horas, [...horas].sort(), 'os since mostrados seguem a ordem crescente');
+  assert.equal(horas.length, 2);
+});
+
+// Critério 35: os projetos. A origem junta os clones; sem origem, vale o nome e a pasta, como antes.
+const COM = (origin: string | undefined, repository = '/srv/loja', name = 'loja'): Seen['project'] => ({ name, repository, ...(origin === undefined ? {} : { origin }) });
+/** Um cartão em `you`, numa aprovação, no projeto dado: a forma mais simples de pôr um projeto no quadro. */
+const NO_PROJETO = (id: string, project: Seen['project']): Seen => ({ ...seenOf(id, from('approve'), [ASK('approve', 'Aprova?')]), project });
+/** O nome e o texto que distingue de cada projeto do quadro, na ordem dele. */
+const NOMES = (seen: Seen[], at = AT): [string, string | undefined][] => board(seen, at).projects.map(({ name, beside }) => [name, beside]);
+
+test('quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome', () => {
+  const formas = ['https://github.com/mrpaiva/ovenbird.git', 'https://github.com/mrpaiva/ovenbird', 'http://github.com/mrpaiva/ovenbird/', 'ssh://git@github.com:22/mrpaiva/ovenbird.git/', 'git@github.com:mrpaiva/ovenbird', 'git@github.com-trabalho:mrpaiva/ovenbird.git', 'https://GitHub.com/mrpaiva/ovenbird'];
+  const chaves = new Set(formas.map((url) => originOf(url, '/srv/x')?.key));
+  assert.equal(chaves.size, 1, JSON.stringify([...chaves]));
+  assert.ok(!chaves.has(undefined));
+  for (const url of formas) assert.equal(originOf(url, '/srv/x')?.name, 'ovenbird', url);
+});
+
+test('quadro, critério 35, linha 1: as formas de um endereço do GitLab, com usuário, senha e porta, dão a mesma chave', () => {
+  const formas = ['https://gitlab.com/ana/loja.git', 'https://gitlab.com/ana/loja', 'https://usuario:senha-falsa@gitlab.com/ana/loja/', 'ssh://git@gitlab.com:2222/ana/loja.git', 'git@gitlab.com:ana/loja', 'https://GITLAB.com/ana/loja.git'];
+  const chaves = new Set(formas.map((url) => originOf(url, '/srv/x')?.key));
+  assert.equal(chaves.size, 1, JSON.stringify([...chaves]));
+  const com = originOf('https://usuario:senha-falsa@gitlab.com/ana/loja/', '/srv/x')!;
+  const texto = JSON.stringify(com);
+  assert.equal(texto.includes('usuario'), false, texto);
+  assert.equal(texto.includes('senha-falsa'), false, texto);
+  assert.equal(texto.includes('2222'), false, texto);
+});
+
+test('quadro, critério 35, linha 1: no GitHub o caminho não diferencia maiúsculas, e no GitLab diferencia', () => {
+  assert.equal(originOf('https://github.com/MrPaiva/Ovenbird.git', '/srv/x')?.key, originOf('https://github.com/mrpaiva/ovenbird', '/srv/x')?.key);
+  assert.notEqual(originOf('https://gitlab.com/Ana/Loja', '/srv/x')?.key, originOf('https://gitlab.com/ana/loja', '/srv/x')?.key);
+});
+
+test('quadro, critério 35, linha 1: dono, host e repositório diferentes dão chaves diferentes', () => {
+  const chaves = ['https://github.com/ana/loja', 'https://github.com/bia/loja', 'https://gitlab.com/ana/loja', 'https://github.com/ana/outro'].map((url) => originOf(url, '/srv/x')?.key);
+  assert.equal(new Set(chaves).size, chaves.length, JSON.stringify(chaves));
+});
+
+test('quadro, critério 35, linha 1: uma pasta, por qualquer forma de caminho, tem a mesma chave e o nome da última parte', () => {
+  const formas: [string, string][] = [['/srv/loja', '/srv/x'], ['/srv/loja/', '/srv/x'], ['file:///srv/loja', '/srv/x'], ['../loja', '/srv/outra'], ['/srv/loja/.git', '/srv/x'], ['file://localhost/srv/loja', '/srv/x']];
+  const chaves = new Set(formas.map(([url, repo]) => originOf(url, repo)?.key));
+  assert.equal(chaves.size, 1, JSON.stringify([...chaves]));
+  for (const [url, repo] of formas) assert.equal(originOf(url, repo)?.name, 'loja', url);
+});
+
+test('quadro, critério 35, linha 1: uma pasta com espaço vem decodificada, e /srv/loja.git é outro projeto de nome loja', () => {
+  const espaco = originOf('file:///srv/minha%20loja', '/srv/x');
+  assert.deepEqual([espaco?.name, espaco?.key], ['minha loja', JSON.stringify({ folder: '/srv/minha loja' })]);
+  const git = originOf('/srv/loja.git', '/srv/x');
+  assert.equal(git?.name, 'loja');
+  assert.notEqual(git?.key, originOf('/srv/loja', '/srv/x')?.key);
+});
+
+test('quadro, critério 35, linha 1: a chave de uma pasta de origem difere da chave de um projeto sem origem', () => {
+  assert.notEqual(originOf('/srv/loja', '/srv/x')?.key, JSON.stringify(['loja', '/srv/loja']));
+});
+
+test('quadro, critério 35, linha 1: duas execuções com nomes de projeto diferentes e a mesma origem dão um projeto, com o nome da primeira', () => {
+  const primeira: Seen = { ...seenOf('aaaaa1', from('plan'), [CANCELLED]), project: COM('https://github.com/mrpaiva/Ovenbird.git', '/a/ovenbird', 'Ovenbird') };
+  const segunda: Seen = { ...delivered('aaaaa2', accepted(3)), project: COM('git@github.com:mrpaiva/ovenbird', '/b/ovenbird', 'ovenbird') };
+  const terceira = NO_PROJETO('aaaaa3', COM('https://github.com/mrpaiva/ovenbird', '/c/ovenbird', 'ovenbird'));
+  const quadro = board([primeira, segunda, terceira], '2026-01-08T00:02:00.001Z');
+  const chave = originOf('https://github.com/mrpaiva/ovenbird', '/srv/x')!.key;
+  assert.deepEqual(quadro.projects, [{ key: chave, name: 'Ovenbird', cancelled: 1, old: 1 }]);
+  assert.deepEqual(quadro.cards.map(({ run, project }) => [run, project]), [['aaaaa3', chave]]);
+});
+
+test('quadro, critério 35, linha 2: sem origem, a chave é a de hoje, e um projeto por nome e pasta', () => {
+  const quadro = board([seenOf('aaaaa1', from('approve'), [], { project: COM(undefined) }), seenOf('aaaaa2', from('approve'), [], { project: COM(undefined, '/srv/outra') })], AT);
+  assert.deepEqual(quadro.projects.map(({ key }) => key), [KEY, JSON.stringify(['loja', '/srv/outra'])]);
+});
+
+test('quadro, critério 35, linha 2: um endereço que não dá para entender conta como sem origem', () => {
+  const ruins = ['', ' \n ', '/', 'https://', 'https://host/', 'host:', 's3://balde/loja', 'ext::sh -c x', 'file://outro/srv/loja', 'https://host/%zz'];
+  for (const url of ruins) {
+    assert.equal(originOf(url, '/srv/loja'), undefined, JSON.stringify(url));
+    const quadro = board([NO_PROJETO('aaaaa1', COM(url))], AT);
+    assert.deepEqual([quadro.projects[0]!.key, quadro.projects[0]!.name], [KEY, 'loja'], JSON.stringify(url));
+    assert.equal('beside' in quadro.projects[0]!, false, JSON.stringify(url));
+  }
+});
+
+test('quadro, critério 35, linha 2: um nome só com controle vira projeto desconhecido, e um nome vazio com origem usa o nome dela', () => {
+  const controle = board([NO_PROJETO('aaaaa1', COM(undefined, '/srv/loja', '\u0001\n'))], AT);
+  assert.deepEqual(controle.projects, [{ key: 'unknown', name: 'projeto desconhecido', cancelled: 0, old: 0 }]);
+  const vazio = board([NO_PROJETO('aaaaa2', COM('https://github.com/ana/loja', '/srv/loja', ''))], AT);
+  assert.deepEqual([vazio.projects[0]!.name, vazio.projects[0]!.key], ['loja', originOf('https://github.com/ana/loja', '/srv/x')!.key]);
+});
+
+test('quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata', () => {
+  assert.deepEqual(NOMES([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja')), NO_PROJETO('aaaaa2', COM('https://github.com/bia/loja'))]), [
+    ['loja', 'ana'],
+    ['loja', 'bia'],
+  ]);
+  assert.deepEqual(
+    NOMES([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja')), NO_PROJETO('aaaaa2', COM('https://gitlab.com/ana/loja')), NO_PROJETO('aaaaa3', COM('https://github.com/bia/loja'))]),
+    [
+      ['loja', 'github.com/ana'],
+      ['loja', 'gitlab.com/ana'],
+      ['loja', 'bia'],
+    ],
+  );
+});
+
+test('quadro, critério 35, linha 3: um grupo com mais níveis dá o caminho do grupo, e um servidor sem dono dá o host', () => {
+  assert.equal(originOf('https://gitlab.com/time/web/loja', '/srv/x')?.beside, 'time/web');
+  assert.equal(originOf('ssh://git@servidor/loja.git', '/srv/x')?.beside, 'servidor');
+  assert.equal(originOf('ssh://git@servidor/loja.git', '/srv/x')?.name, 'loja');
+});
+
+test('quadro, critério 35, linha 3: uma pasta sem origem dá a pasta, e um clone dela dá clone de <pasta>', () => {
+  assert.deepEqual(NOMES([NO_PROJETO('aaaaa1', COM(undefined, '/a/loja')), NO_PROJETO('aaaaa2', COM('/a/loja', '/b/clone'))]), [
+    ['loja', '/a/loja'],
+    ['loja', 'clone de /a/loja'],
+  ]);
+});
+
+test('quadro, critério 35, linha 3: um wide que empata alonga também o beside que o empatou', () => {
+  assert.deepEqual(NOMES([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja')), NO_PROJETO('aaaaa2', COM('https://gitlab.com/ana/loja')), NO_PROJETO('aaaaa3', COM('https://espelho.com/github.com/ana/loja'))]), [
+    ['loja', 'github.com/ana'],
+    ['loja', 'gitlab.com/ana'],
+    ['loja', 'espelho.com/github.com/ana'],
+  ]);
+});
+
+test('quadro, critério 35, linha 3: um nome único não tem a chave beside', () => {
+  const quadro = board([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja'))], AT);
+  assert.equal('beside' in quadro.projects[0]!, false);
+});
+
+test('quadro, critério 35, linha 3: quebra de linha e controle no dono, no nome e na pasta saem como o oneLine os escreve', () => {
+  assert.equal(originOf('https://gitlab.com/an\u202ea\nx/loja', '/srv/x')?.beside, 'an<U+202E>a x');
+  assert.equal(originOf('https://gitlab.com/ana/lo\u202eja', '/srv/x')?.name, 'lo<U+202E>ja');
+  const pasta = board([NO_PROJETO('aaaaa1', COM(undefined, '/srv/la\u202eja')), NO_PROJETO('aaaaa2', COM(undefined, '/srv/outra'))], AT);
+  assert.equal(pasta.projects[0]!.beside, '/srv/la<U+202E>ja');
+});
+
+test('quadro, critério 35, linha 3: o projeto desconhecido ao lado de um projeto com esse nome não ganha beside', () => {
+  const quadro = board([NO_PROJETO('aaaaa1', undefined), NO_PROJETO('aaaaa2', COM(undefined, '/srv/d', 'projeto desconhecido'))], AT);
+  assert.deepEqual(quadro.projects.map(({ name, beside }) => [name, beside]), [
+    ['projeto desconhecido', undefined],
+    ['projeto desconhecido', '/srv/d'],
+  ]);
+  assert.equal('beside' in quadro.projects[0]!, false);
 });

@@ -309,7 +309,7 @@ A pessoa vê a pergunta, o motivo e há quanto tempo espera, a mais antiga prime
     - `checks_broken` numa base nova, antes de entregar → a mesma pergunta; o detalhe diz o commit e que a mudança provada voltou para a base anterior
     - `checks_failing` ou `checks_broken` gravado com o passo do testador → nem a pergunta nem o motivo citam "Escrever a prova"
 30. The system SHALL mostrar a espera desde o último evento da execução: "agora", "há 17 min", "há 3 h", "há 1 dia", "há 2 dias"
-    - 59 s → "agora"; 60 s → "há 1 min"; 59 min e 59 s → "há 59 min"; 47 h → "há 1 dia"
+    - 59 s → "agora"; 60 s → "há 1 min"; 59 min e 59 s → "há 59 min"; 47 h → "há 1 dia"; uma hora no futuro → "agora"
     - condutor morto → desde a última escrita dele; ilegível → sem espera; fila presa → desde que entrou na fila
 31. IF ninguém espera a pessoa THEN the system SHALL mostrar em "Sua vez" o ninho vazio, "Nada espera você aqui" e "Quando um ticket parar para perguntar, ele aparece nesta coluna."; com um projeto escolhido, "Quando um ticket deste projeto parar para perguntar, ele aparece nesta coluna."
 32. The system SHALL terminar cada cartão de "Sua vez" com "No terminal: ovenbird status <execução>", com o comando em JetBrains Mono, que dá para selecionar e copiar, e não ter botão nem campo de resposta
@@ -331,6 +331,9 @@ A pessoa olha um projeto só, sem perder de vista o que espera por ela nos outro
     - sem origem, ou com a pasta apagada → o nome do `project.json`, um projeto por nome e pasta
     - dois projetos diferentes com o mesmo nome → o dono da origem, ou a pasta, ao lado: "loja (ana)"
     - a origem é lida da configuração local do git, sem rede
+    - a origem que é uma pasta da máquina vale pelo caminho inteiro, também por `file://` ou por caminho relativo à pasta do repositório
+    - o clone de uma pasta mostra ao lado `clone de <pasta>`, e a pasta sem origem, o caminho dela
+    - o host entra ao lado quando o dono não basta (`github.com/ana`) ou não existe (`servidor`)
 36. WHEN a pessoa clica em "Recolher o menu lateral" THEN the system SHALL esconder o menu e dar o espaço ao quadro; o botão vira "Mostrar o menu lateral"
 37. IF o projeto escolhido fica sem cartão THEN the system SHALL mantê-lo escolhido, com as colunas vazias, até a pessoa trocar
 38. The system SHALL não mostrar o que ainda não funciona: "Menu do aplicativo", "Voltar", "Avançar", "Buscar", "Novo pedido", "Entregas", "Conversar", "Ajustes" e "Avaliar"

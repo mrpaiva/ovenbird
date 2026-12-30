@@ -261,6 +261,66 @@ h3,
   margin-top: 2px;
 }
 
+/* Sua vez: a espera, a pergunta, o motivo e o comando. Os cortes ficam aqui, e o texto inteiro vai no `title`. */
+.head {
+  display: flex;
+  gap: 8px;
+}
+
+.you .ago {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--you);
+}
+
+.you .ago span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.you h3 {
+  color: var(--support);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.you .question {
+  margin-top: -4px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 19px;
+  -webkit-line-clamp: 6;
+}
+
+.you .why {
+  -webkit-line-clamp: 3;
+}
+
+.you .project {
+  margin-left: auto;
+  word-break: break-all;
+  -webkit-line-clamp: 1;
+}
+
+.you .project,
+.you .question,
+.you .why {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.you code {
+  color: var(--text);
+  font-family: 'JetBrains Mono Variable', monospace;
+}
+
 /* Um caso por desenho: o rótulo tem 30 px, e 3 px separam cada coisa. Os desenhos quebram sem cortar. */
 .row {
   display: grid;

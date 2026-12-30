@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { oneLine } from './errors.ts';
 import { type Finding, seenText } from './findings.ts';
 import { deliverStep, type Fields, type Flow, hasProof, isApproval, isDeliver, isProve, isRecord, isTerminal, own, proveStep } from './flow.ts';
@@ -6,6 +7,7 @@ import { caseLine, type CaseResult, checkLines, type CheckResult, failsWhole, ty
 import { isAdjusted } from './review.ts';
 import { CHECKS_FAILING, isAwaiting, type Result, reviewState, type RunState } from './state.ts';
 import { isExample } from './stats.ts';
+import { toSlug } from './publishing.ts';
 import type { Times } from './times.ts';
 
 /** Em que coluna do quadro uma execução está. */
@@ -23,8 +25,11 @@ export type Mark = 'passed' | 'failed' | 'unknown';
 /** Uma linha do cartão: `Hoje`, ou o número de uma tentativa provada, com o resultado de cada caso na ordem em que a prova os gravou. */
 export type Row = { label: string; cases: { id: string; mark: Mark }[] };
 
-/** O que a pessoa precisa responder ou decidir: a pergunta, e o motivo, quando há um. */
-export type Wait = { question: string; why?: string };
+/**
+ * O que a pessoa precisa responder ou decidir: a pergunta, e o motivo, quando há um. `since` é a hora em que a espera começou, e
+ * `ago` é o tempo dela até o `at` do quadro; os dois faltam juntos quando não há hora.
+ */
+export type Wait = { question: string; why?: string; since?: string; ago?: string };
 
 /**
  * `review` é o texto da avaliação, e só vem em `delivered`. `counted` só vem, e é sempre falso, numa execução que não pode ser
@@ -45,7 +50,7 @@ export type Card = {
   back?: string;
   /** O tempo de trabalho e o gasto dos agentes, como no `status`. Falta em `you` e antes da primeira etapa. */
   foot?: string;
-  /** Só vem em `you`: numa pergunta, numa aprovação, num limite, numa queda ou numa falha. Nas outras paradas, falta. */
+  /** Só vem em `you`, em todo cartão de lá: a pergunta do que a pessoa resolve, o motivo quando há, e desde quando espera. Falta nas outras colunas. */
   wait?: Wait;
 };
 export type Board = {
@@ -53,8 +58,11 @@ export type Board = {
   type: 'board';
   at: string;
   cards: Card[];
-  /** `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. */
-  projects: { key: string; name: string; cancelled: number; old: number }[];
+  /**
+   * `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. `beside` só vem quando outro
+   * projeto tem o mesmo `name`: é o texto que distingue este do outro.
+   */
+  projects: { key: string; name: string; beside?: string; cancelled: number; old: number }[];
 };
 
 /** Como cada resultado de caso aparece no quadro. `inconclusive` e `environment` não são nem passou nem falhou. */
@@ -171,20 +179,27 @@ function backOf({ flow, state }: Seen): string | undefined {
 export type Seen = {
   run: string;
   title: string;
-  project?: { name: string; repository: string };
+  /** `origin` é o `remote.origin.url` como o git o dá; falta se não há um, ou se ele não pôde ser lido. `name` é o texto do `project.json`, ainda sem conferir. */
+  project?: { name: string; repository: string; origin?: string };
   flow?: Flow;
   state?: RunState;
   hasEvidence: boolean;
   /** Só numa fila de vaga: o `machine.json` não é válido, e a fila está presa. */
   hasBadMachine?: boolean;
+  /** Só numa fila de vaga com `machine.json` inválido: o erro dele, como `readMachine` o dá, com o caminho na frente. */
+  machineProblem?: string;
   /** Só numa espera de outra execução: para cada dependência que falta, o que a pessoa precisa fazer, ou null se ela anda sozinha. */
   awaited?: readonly (string | null)[];
   /** Só numa espera de outra execução: o título do cartão da primeira que falta, ou o identificador dela. Falta se ela não tem execução. */
   awaitedTitle?: string;
   /** Só numa fila de vaga: o lugar na fila, se deu para saber. */
   position?: number;
+  /** Só numa execução que caiu: a hora da última escrita dela, como `diedAt`, de `store.ts`, a dá. Falta se não pôde ser lida; aí vale o último evento. */
+  diedAt?: string;
   /** Só numa execução que não pode ser lida: se há condutor vivo. */
   isConducted?: boolean;
+  /** Só numa execução que não pode ser lida: o erro da leitura, como `viewRun` o dá. */
+  problem?: string;
   /** Só numa execução que falhou por outro motivo que a queda: o passo gravado no último `failed`. Falta se não pôde ser lido. */
   failedStep?: string;
   /** O tempo por etapa, como o `status`. Falta em `you`, fora do quadro e quando não pôde ser lido. */
@@ -198,11 +213,12 @@ export type Seen = {
 };
 
 /**
- * Monta o quadro: um cartão por execução que está no quadro, na ordem da tela, e um projeto por chave, mesmo sem cartão. As
- * canceladas e as entregas antigas não viram cartão: contam no projeto, em `cancelled` e `old`.
+ * Monta o quadro: um cartão por execução que está no quadro, na ordem da tela, e um projeto por chave, mesmo sem cartão. Os
+ * clones da mesma origem são um projeto só. As canceladas e as entregas antigas não viram cartão: contam no projeto, em
+ * `cancelled` e `old`.
  */
 export function board(seen: readonly Seen[], at: string): Board {
-  const projects = new Map<string, { key: string; name: string; cancelled: number; old: number }>();
+  const projects = new Map<string, Named & { cancelled: number; old: number }>();
   const shown: Shown[] = [];
   for (const one of seen) {
     const project = projectOf(one.project);
@@ -215,7 +231,8 @@ export function board(seen: readonly Seen[], at: string): Board {
       const rows = place.column === 'you' ? [] : rowsOf(one);
       const back = place.column === 'you' || place.column === 'delivered' ? undefined : backOf(one);
       const foot = place.column === 'you' ? undefined : footOf(one);
-      const wait = place.column === 'you' ? waitOf(one, at) : undefined;
+      const when = whenOf(place.column, one);
+      const wait = place.column === 'you' ? { ...waitOf(one, at), ...(when === undefined ? {} : { since: when, ago: agoText(when, at) }) } : undefined;
       const card: Card = {
         run: one.run,
         project: project.key,
@@ -226,11 +243,11 @@ export function board(seen: readonly Seen[], at: string): Board {
         ...(foot === undefined ? {} : { foot }),
         ...(wait === undefined ? {} : { wait }),
       };
-      shown.push({ card, when: whenOf(place.column, one.state) });
+      shown.push({ card, when });
     }
   }
   const cards = shown.toSorted(byScreen).map(({ card }) => card);
-  return { v: 1, type: 'board', at, cards, projects: [...projects.values()] };
+  return { v: 1, type: 'board', at, cards, projects: distinguish([...projects.values()]) };
 }
 
 /** Onde uma execução fica: fora do quadro (cancelada, ou entrega antiga), ou num cartão, com o texto da avaliação se é entrega. */
@@ -308,20 +325,48 @@ function reviewText(state: RunState): string | undefined {
   }
 }
 
-/** A hora que ordena um cartão dentro da coluna. `undefined` vai ao fim da coluna. */
-function whenOf(column: Column, state: RunState | undefined): string | undefined {
+/**
+ * A hora de um texto de fora, como a hora que o quadro mostra: a mesma que `Date` lê, escrita como `toISOString()`. Um texto que
+ * não é data, ou que fica vazio depois de `oneLine`, não tem hora.
+ */
+function hourOf(value: unknown): string | undefined {
+  const text = shownText(value);
+  if (text === undefined) return undefined;
+  const hour = new Date(text);
+  return Number.isNaN(hour.valueOf()) ? undefined : hour.toISOString();
+}
+
+/**
+ * A hora que ordena um cartão dentro da coluna, e de onde sai `since`. `undefined` vai ao fim da coluna. Em "Sua vez", a espera
+ * conta do último evento, e só quando a execução está parada de verdade, ou presa numa fila: o último evento de uma fila é a
+ * entrada nela (critério 30 da spec). Numa execução que caiu, vale a última escrita dela, e uma hora que não é data conta como
+ * sem hora.
+ */
+function whenOf(column: Column, { state, diedAt }: Seen): string | undefined {
   if (column === 'delivered') return state?.endedAt;
-  // Em "Sua vez", a espera conta do último evento, e só quando a execução está parada de verdade, ou presa numa fila: o último
-  // evento de uma fila é a entrada nela (critério 30 da spec).
   if (column === 'you') {
     if (state === undefined) return undefined;
     const stuck = state.status === 'waiting' || state.status === 'failed' || (state.status === 'running' && isQueued(state));
-    return stuck ? state.lastAt : undefined;
+    return stuck ? hourOf(diedAt) ?? hourOf(state.lastAt) : undefined;
   }
   return state?.createdAt;
 }
 
 type Shown = { card: Card; when: string | undefined };
+
+/**
+ * O tempo de uma espera até o `at` do quadro, com uma unidade só, arredondada para baixo: `agora`, `há 17 min`, `há 3 h`,
+ * `há 1 dia`. A escala é a de `idleText`, de `report.ts`, que diz os segundos; ele não é importado aqui, para o quadro não
+ * carregar o relatório inteiro. Uma hora no futuro também é `agora`.
+ */
+function agoText(since: string, at: string): string {
+  const minutes = Math.floor((Date.parse(at) - Date.parse(since)) / 60_000);
+  if (minutes < 1) return 'agora';
+  if (minutes < 60) return `há ${minutes} min`;
+  if (minutes < 1440) return `há ${Math.floor(minutes / 60)} h`;
+  const days = Math.floor(minutes / 1440);
+  return days === 1 ? 'há 1 dia' : `há ${days} dias`;
+}
 
 /** A ordem da tela: pela coluna; dentro dela, pela hora, e no empate, pelo identificador. */
 function byScreen(a: Shown, b: Shown): number {
@@ -337,10 +382,123 @@ function compareWhen(a: string | undefined, b: string | undefined, newestFirst: 
   return newestFirst ? -order : order;
 }
 
-/** A chave de um projeto é o nome e a pasta do `project.json`, como em `projectKey` de `stats.ts`. Sem ele, `unknown` não coincide com nenhum. */
-function projectOf(project: Seen['project']): { key: string; name: string } {
-  if (project === undefined) return { key: 'unknown', name: 'projeto desconhecido' };
-  return { key: JSON.stringify([project.name, project.repository]), name: project.name };
+/**
+ * Um projeto como o quadro o junta: a chave, o nome, e os dois textos que o distinguem de outro de mesmo nome. `beside` é o
+ * curto; `wide` é o que entra quando o curto ainda empata. Um projeto sem `beside` é o desconhecido, ou um sem texto.
+ */
+type Named = { key: string; name: string; beside?: string; wide?: string };
+
+/**
+ * Os endereços do `remote.origin.url` que o quadro entende. O primeiro é `https`, `http`, `ssh://` ou `git://`, com ou sem
+ * usuário, senha e porta; o segundo, `file://`; o terceiro, `usuário@host:caminho`. Os outros são pastas, ou não dão para
+ * entender. Nenhum deles guarda usuário, senha nem porta.
+ */
+const WITH_SCHEME = /^(?:https?|ssh|git|git\+ssh|ssh\+git|ftps?):\/\/(?:[^/]*@)?(\[[^\]/]+\]|[^/:@[\]]+)(?::\d*)?\/(.+)$/is;
+const FILE = /^file:\/\/(?:localhost)?(\/.*)$/is;
+const WITH_HOST = /^(?:[^/:]*@)?(\[[^\]/]+\]|[^/:@[\]]+):(.+)$/s;
+/** Um protocolo, ou um programa, que o quadro não conhece: `s3://`, `ext::`. Não é pasta. */
+const UNKNOWN_SCHEME = /^[a-z][a-z\d+.-]*:(?:\/\/|:)/i;
+/** Um `:` antes de qualquer barra, sem host e caminho depois: `host:`. Não é pasta. */
+const ANY_COLON = /^[^/]*:/;
+
+/**
+ * Onde o endereço aponta: o host, se é um servidor (em minúsculas), e o caminho dele, ainda com `.git` se tiver. Uma pasta não
+ * tem host, e o caminho dela é absoluto. `undefined` para um endereço que não dá para entender.
+ */
+function addressOf(url: string, repository: string): { host?: string; where: string } | undefined {
+  const slug = toSlug(url);
+  if (slug !== undefined) return { host: 'github.com', where: slug };
+  const scheme = WITH_SCHEME.exec(url);
+  if (scheme !== null) return { host: scheme[1]!.toLowerCase(), where: decodeURIComponent(scheme[2]!) };
+  const file = FILE.exec(url);
+  if (file !== null) return { where: path.resolve(decodeURIComponent(file[1]!)) };
+  if (UNKNOWN_SCHEME.test(url)) return undefined;
+  const host = WITH_HOST.exec(url);
+  if (host !== null) return { host: host[1]!.toLowerCase(), where: host[2]! };
+  if (ANY_COLON.test(url)) return undefined;
+  return { where: path.resolve(repository, url) };
+}
+
+/**
+ * A chave, o nome e os textos de um projeto pela origem dele. Os clones da mesma origem têm a mesma chave, e o nome é a última
+ * parte do caminho, sem `.git`. Uma origem que não dá para entender, ou sem nome, é `undefined`: o projeto segue sem origem.
+ */
+export function originOf(url: string, repository: string): Named | undefined {
+  if (shownText(url) === undefined) return undefined;
+  let address: { host?: string; where: string } | undefined;
+  try {
+    address = addressOf(url, repository);
+  } catch {
+    // Um `%` mal escrito não é um endereço: conta como sem origem.
+    return undefined;
+  }
+  if (address === undefined) return undefined;
+  const parts = address.where.split('/').filter((part) => part !== '');
+  // `/srv/loja/.git` é o mesmo repositório que `/srv/loja`: o `.git` só sai do nome. `/srv/loja.git` continua outro.
+  if (parts.at(-1) === '.git') parts.pop();
+  const last = parts.pop();
+  if (last === undefined) return undefined;
+  const bare = last.replace(/\.git$/, '');
+  const name = shownText(bare);
+  if (name === undefined) return undefined;
+  if (address.host === undefined) {
+    const folder = `/${[...parts, last].join('/')}`;
+    const text = `clone de ${oneLine(folder)}`;
+    return { key: JSON.stringify({ folder }), name, beside: text, wide: text };
+  }
+  const { host } = address;
+  const shownHost = shownText(host);
+  if (shownHost === undefined) return undefined;
+  // Só o GitHub não diferencia maiúsculas no caminho; nos outros servidores, `Ana/Loja` e `ana/loja` são repositórios diferentes.
+  const place = [...parts, bare].join('/');
+  const owner = shownText(parts.join('/'));
+  return {
+    key: JSON.stringify({ host, path: host === 'github.com' ? place.toLowerCase() : place }),
+    name,
+    beside: owner ?? shownHost,
+    wide: owner === undefined ? shownHost : `${shownHost}/${owner}`,
+  };
+}
+
+/**
+ * O projeto de uma execução: pela origem, se o git deu uma que se entende; senão, pelo nome e pela pasta do `project.json`, como
+ * em `projectKey` de `stats.ts`. Sem nome, é `unknown`, que não coincide com nenhum. Um projeto sem origem mostra a pasta dele.
+ */
+function projectOf(project: Seen['project']): Named {
+  const unknown = { key: 'unknown', name: 'projeto desconhecido' };
+  if (project === undefined) return unknown;
+  const origin = project.origin === undefined ? undefined : originOf(project.origin, project.repository);
+  if (origin !== undefined) return origin;
+  const name = shownText(project.name);
+  if (name === undefined) return unknown;
+  const where = shownText(project.repository);
+  return { key: JSON.stringify([project.name, project.repository]), name, beside: where, wide: where };
+}
+
+/**
+ * Os textos que distinguem os projetos de mesmo nome. Começa pelo `beside` de cada um; o que ainda empata troca pelo `wide`, e a
+ * troca repete até nada mudar. Cada projeto troca uma vez só, então a conta termina. O `beside` sai só com outro de mesmo nome
+ * e com texto.
+ */
+function distinguish(projects: readonly (Named & { cancelled: number; old: number })[]): Board['projects'] {
+  const wide = new Set<number>();
+  const textOf = (i: number): string | undefined => (wide.has(i) ? projects[i]!.wide : projects[i]!.beside);
+  const clashes = (i: number): boolean => {
+    const text = textOf(i);
+    return text !== undefined && projects.some((other, j) => j !== i && other.name === projects[i]!.name && textOf(j) === text);
+  };
+  // Numa rodada, todos os que empatam trocam juntos: trocar um só faria o outro parecer único.
+  let changing = true;
+  while (changing) {
+    const clashing = projects.flatMap((project, i) => (!wide.has(i) && project.wide !== undefined && clashes(i) ? [i] : []));
+    clashing.forEach((i) => wide.add(i));
+    changing = clashing.length > 0;
+  }
+  return projects.map((project, i) => {
+    const text = textOf(i);
+    const sameName = projects.some((other, j) => j !== i && other.name === project.name);
+    return { key: project.key, name: project.name, ...(sameName && text !== undefined ? { beside: text } : {}), cancelled: project.cancelled, old: project.old };
+  });
 }
 
 /** A coluna de uma execução, ou `undefined` quando ela é cancelada. Uma entrega antiga sai do quadro depois, em `placeOf`. */
@@ -560,22 +718,48 @@ function failedWait(flow: Flow, state: RunState, failedStep: string | undefined)
   return why === undefined ? { question } : { question, why };
 }
 
+/** A espera com a pergunta e, quando há texto de fora que não fica vazio depois de `oneLine`, o motivo. */
+function waitWith(question: string, why: unknown): Wait {
+  const text = shownText(why);
+  return text === undefined ? { question } : { question, why: text };
+}
+
 /**
- * A espera de um cartão em `you`: uma pergunta de passo de pessoa, um limite, uma queda ou uma falha. Um fluxo ou um estado que
- * não dá para ler só tira o `wait`: o quadro e o cartão seguem.
+ * A espera de uma execução que tem fluxo e estado, pela regra da parada. `undefined` quando a regra não cobre a parada: quem
+ * chama dá a pergunta de um motivo que a janela não conhece.
  */
-function waitOf(one: Seen, at: string): Wait | undefined {
-  const { flow, state } = one;
-  if (flow === undefined || state === undefined) return undefined;
-  try {
-    if (state.status === 'failed') {
+function knownWait(one: Seen, flow: Flow, state: RunState, at: string): Wait | undefined {
+  switch (state.status) {
+    case 'failed':
       return state.reason === 'interrupted' ? diedWait(flow, state, one.hasEvidence) : failedWait(flow, state, one.failedStep);
-    }
-    if (state.status !== 'waiting') return undefined;
-    return state.reason === undefined ? questionWait(flow, state, one.cases) : limitWait(flow, state, one.limits, at);
-  } catch {
-    return undefined;
+    case 'waiting':
+      if (isAwaiting(state)) return waitWith('A espera por outra execução precisa de você.', one.awaited?.map((stuck) => shownText(stuck)).find((text) => text !== undefined));
+      return state.reason === undefined ? questionWait(flow, state, one.cases) : limitWait(flow, state, one.limits, at);
+    case 'running':
+      return state.queued !== undefined && one.hasBadMachine === true ? waitWith('A fila parou: machine.json tem um erro.', one.machineProblem) : undefined;
+    default:
+      return undefined;
   }
+}
+
+/**
+ * A espera de um cartão em `you`. Sem fluxo ou estado, a execução não pôde ser lida: a pergunta diz isso, e o motivo é o erro da
+ * leitura. Com os dois, a regra da parada; uma parada que ela não cobre ganha a pergunta de motivo desconhecido, com o motivo
+ * gravado. Um erro dentro da regra conta como não coberta, e o cartão segue.
+ */
+function waitOf(one: Seen, at: string): Wait {
+  const { flow, state } = one;
+  if (flow === undefined || state === undefined) {
+    const question = one.isConducted === true ? 'Esta execução anda, mas a janela não consegue lê-la. Atualize o Ovenbird e abra de novo.' : 'Não consigo ler esta execução.';
+    return waitWith(question, one.problem);
+  }
+  let known: Wait | undefined;
+  try {
+    known = knownWait(one, flow, state, at);
+  } catch {
+    known = undefined;
+  }
+  return known ?? waitWith('A execução parou por um motivo que esta janela não conhece.', state.status === 'delivered' ? undefined : state.reason);
 }
 
 /** Como a frase chama a mudança: `mudança` sem tentativa, e a tentativa atual com ela. */

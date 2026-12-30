@@ -120,6 +120,26 @@ function outsideText(projects: Board['projects']): string {
   return parts.length === 0 ? '' : `Fora do quadro: ${parts.join(' e ')}`;
 }
 
+/** O cartão de `Sua vez`: há quanto tempo a execução espera, o projeto, o título, a pergunta, o motivo e o comando para ver o resto. Cada texto que não veio não deixa elemento. */
+function YourTurn({ card, name }: { card: Card; name: string }) {
+  const title = clean(card.title);
+  const ago = clean(card.wait?.ago ?? '');
+  const question = clean(card.wait?.question ?? '');
+  const why = clean(card.wait?.why ?? '');
+  return (
+    <article>
+      <div className="head">
+        {ago !== '' && <p className="ago"><span aria-hidden="true" />{ago}</p>}
+        <p className="project" title={name}>{name}</p>
+      </div>
+      <h3 title={title}>{title}</h3>
+      {question !== '' && <p className="question" title={question}>{question}</p>}
+      {why !== '' && <p className="why" title={why}>{why}</p>}
+      <p className="terminal">No terminal: <code>{`ovenbird status ${clean(card.run)}`}</code></p>
+    </article>
+  );
+}
+
 function Lane({ column, name, cards, projects }: { column: Column; name: string; cards: Card[]; projects: Board['projects'] }) {
   const counted = cards.filter((card) => card.counted !== false).length;
   const outside = column === 'delivered' ? outsideText(projects) : '';
@@ -138,13 +158,17 @@ function Lane({ column, name, cards, projects }: { column: Column; name: string;
         </div>
       ) : (
         <div className="cards">
-          {cards.map((card) => (
-            <article key={card.run}>
-              <p>{clean(projects.find((project) => project.key === card.project)?.name ?? 'projeto desconhecido')}</p>
-              <h3 title={clean(card.title)}>{clean(card.title)}</h3>
-              {column !== 'you' && <Details {...card} />}
-            </article>
-          ))}
+          {cards.map((card) => {
+            const project = clean(projects.find((one) => one.key === card.project)?.name ?? 'projeto desconhecido');
+            if (column === 'you') return <YourTurn key={card.run} card={card} name={project} />;
+            return (
+              <article key={card.run}>
+                <p>{project}</p>
+                <h3 title={clean(card.title)}>{clean(card.title)}</h3>
+                <Details {...card} />
+              </article>
+            );
+          })}
         </div>
       )}
       {outside !== '' && <p className="outside">{outside}</p>}
