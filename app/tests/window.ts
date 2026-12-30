@@ -126,6 +126,15 @@ test('critérios 12, 15, 16 e 20: a janela abre isolada, sem Node, e recusa tudo
   });
 });
 
+/**
+ * O comando que abre a janela com um gerenciador de janelas já de pé, porque sem ele nada maximiza, minimiza nem se arrasta. No CI, a
+ * janela já abriu antes dele, e o arrasto não a moveu. Só um gerenciador que já responde diz quantas áreas de trabalho há; em 10 s, desiste.
+ */
+const managed = (tool: string): string[] => {
+  const wait = 'for i in {1..100}; do xdotool get_num_desktops > /dev/null 2>&1 && exec "$@"; sleep 0.1; done; echo "o openbox não respondeu em 10 s" >&2; exit 1';
+  return ['bash', '-c', `openbox > /dev/null 2>&1 & ${wait}`, 'bash', process.execPath, OPEN, USED, tool];
+};
+
 test('critério 12: numa tela menor, a janela tem o tamanho dela', { timeout: 60_000 }, async (t) => {
   // No X11, o Chromium tira 1 pixel de uma janela do tamanho exato da tela, para o sistema não a tomar por tela cheia.
   assert.deepEqual((await probe(t, '1280x720')).report.size, [1279, 719]);
@@ -134,10 +143,9 @@ test('critério 12: numa tela menor, a janela tem o tamanho dela', { timeout: 60
 test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda abertura, com o mouse', { timeout: 60_000 }, async (t) => {
   const home = folder(t);
   const file = path.join(home, 'relato.json');
-  // Sem um gerenciador de janelas, nada maximiza, minimiza nem se arrasta.
-  const command = ['bash', '-c', 'openbox > /dev/null 2>&1 & exec "$@"', 'bash', process.execPath, OPEN, USED, CONTROLS];
+  const command = managed(CONTROLS);
   const { code, out, err } = await finish(onScreen('1920x1080', command, person(home, { PROBE_OUT: file, PROBE_NODE: process.execPath })));
-  assert.ok(fs.existsSync(file), err);
+  assert.ok(fs.existsSync(file), out + err);
   const seen = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
 
   await t.test('critério 11: a barra tem 40 px e os botões, nos lugares das telas aprovadas', () => {
@@ -362,9 +370,9 @@ test('critérios 18, 31, 34, 36 e 37: o filtro por projeto e o menu que recolhe,
   writeRun(home, 'bbbbb2', { project: 'blog', title: 'Blog 2', events: DELIVERED });
   const before = snapshot(path.join(home, '.local'));
   const file = path.join(home, 'relato.json');
-  const command = ['bash', '-c', 'openbox > /dev/null 2>&1 & exec "$@"', 'bash', process.execPath, OPEN, USED, FILTER];
-  const { code, err } = await finish(onScreen('1920x1080', command, person(home, { PROBE_OUT: file })));
-  assert.equal(code, 0, err);
+  const command = managed(FILTER);
+  const { code, out, err } = await finish(onScreen('1920x1080', command, person(home, { PROBE_OUT: file })));
+  assert.equal(code, 0, out + err);
   const seen = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, Shown> & { followed: boolean; yoursInView: boolean; strip: Strip };
   assert.equal(seen.followed, true, 'a página não chegou ao tamanho da janela, ou não recebeu um clique ou uma tecla, em 5 s');
 

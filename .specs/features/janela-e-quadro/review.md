@@ -463,6 +463,7 @@ Rodaram aqui, com Node 24.24.0 e a segunda parte já dentro: o typecheck da raiz
 1. **Severidade baixa, corrigido.** O teste do filtro esperava 200 ms depois de cada clique ou tecla, e uma máquina lenta podia passar disso. Agora ele espera a página dizer que recebeu.
 2. **Severidade baixa, aceito.** Os itens do menu e as abas mudam de fundo sob o ponteiro, o que as telas não mostram. São botões, e o teste do critério 2 só aceita isso neles.
 3. **Severidade baixa, aceito.** O botão que recolhe o menu está no lugar das telas, com um espaço vazio à esquerda, onde elas têm o menu do aplicativo, que ainda não existe.
+4. **Severidade baixa, corrigido, e anterior a esta parte.** No CI do PR, o arrasto do critério 11 não moveu a janela: ela abriu antes de o gerenciador de janelas do teste estar de pé. Atrasar o `openbox` em 1,5 s repetiu a mesma falha, 3 vezes em 3. Agora o teste só abre a janela depois que ele responde: com o atraso de 1,5 s e de 4 s, 8 rodadas sem falha.
 
 ### O que não foi conferido
 
