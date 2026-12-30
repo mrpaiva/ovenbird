@@ -37,11 +37,11 @@ test('critério 43: mudar a hora do computador não cria nem esconde o aviso', (
 });
 
 test('critério 44: o fim do leitor mostra o aviso na hora, com a última notícia, e só outra notícia o tira', () => {
-  const ended = after([0, { board: BOARD }], [60, 'alive'], [61, { ended: 'caiu' }]);
-  assert.deepEqual(shown(ended, 61_000), stale('09:06'));
-  const again = hear(ended, { ended: 'caiu de novo' }, { clock: 66_000, wall: new Date(2026, 0, 1, 9, 6, 6) });
-  assert.deepEqual(shown(again, 66_000), stale('09:06'));
-  assert.deepEqual(shown(hear(again, { board: OTHER }, { clock: 71_000, wall: new Date(2026, 0, 1, 9, 6, 11) }), 71_000), { board: OTHER });
+  const ended = after([0, { board: BOARD }], [60, 'alive'], [125, { ended: 'caiu' }]);
+  assert.deepEqual(shown(ended, 60_001), stale('09:06'), 'na hora, sem esperar 10 s, e com a hora da última notícia, e não a do fim');
+  const again = hear(ended, { ended: 'caiu de novo' }, { clock: 130_000, wall: new Date(2026, 0, 1, 9, 7, 10) });
+  assert.deepEqual(shown(again, 130_000), stale('09:06'));
+  assert.deepEqual(shown(hear(again, { board: OTHER }, { clock: 135_000, wall: new Date(2026, 0, 1, 9, 7, 15) }), 135_000), { board: OTHER });
 });
 
 test('critério 44: sem nenhum quadro, o fim do leitor diz o erro, o do último, e que a janela tenta de novo', () => {

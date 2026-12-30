@@ -192,6 +192,8 @@ function processes(): Process[] {
   return fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((name) => {
     try {
       const status = fs.readFileSync(`/proc/${name}/status`, 'utf8');
+      // Já terminou, e só falta alguém recolher: num contêiner, o processo 1 pode nunca fazer isso.
+      if (/^State:\s*Z/m.test(status)) return [];
       return [{ pid: Number(name), parent: Number(/^PPid:\s*(\d+)/m.exec(status)![1]), command: fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0') }];
     } catch {
       return []; // Terminou no meio da leitura.
@@ -696,7 +698,10 @@ async function withFake(t: TestContext, first: string) {
     const [pid, at, others] = line.split(' ').map(Number) as [number, number, number];
     return { pid, at, others };
   });
-  const living = (): number[] => openings().map(({ pid }) => pid).filter((pid) => fs.existsSync(`/proc/${pid}`));
+  const living = (): number[] => {
+    const alive = new Set(processes().map(({ pid }) => pid));
+    return openings().map(({ pid }) => pid).filter((pid) => alive.has(pid));
+  };
   const close = async (): Promise<void> => {
     const ended = finish(screen);
     process.kill(starter.pid, 'SIGTERM');
@@ -742,7 +747,8 @@ test('critérios 43, 44 e 46: o aviso aparece com o leitor preso ou morto e some
     const took = await fake.until(HAS_NOTICE) - since;
     assert.ok(took < 1000, `${took} ms`);
     assert.match((await fake.look() as string[])[0]!, NOTICE);
-    await until(() => fake.openings().length === 3 || undefined, 'a segunda tentativa');
+    // O terceiro precisa ter morrido: ele lê o modo logo depois de anotar que abriu.
+    await until(() => fake.openings().length === 3 && fake.living().length === 0 || undefined, 'a segunda tentativa');
     fake.turn('vivo');
     await fake.until(`document.querySelector('h3')?.textContent === 'Leitor 4'`);
     assert.deepEqual(await fake.look(), ['', '', 'Leitor 4']);

@@ -96,9 +96,8 @@ function reason(ended: string, stderr: string): string {
 /**
  * Abre o leitor do quadro, `src/board-feed.ts`, com o Node da pessoa, e conta cada notícia dele, até ele terminar. Com
  * `process.execPath` quem o abriria seria o Electron. A entrada dele fica aberta enquanto a janela existe: se a janela morre, ela
- * fecha, e o leitor termina sozinho. O fim dele, ou uma linha que a janela não entende, é
- * contado uma vez, e é a última notícia. Devolve como encerrar o leitor,
- * sem contar mais nada.
+ * fecha, e o leitor termina sozinho. O fim dele, ou uma linha que a janela não entende, é contado uma vez, e é a última notícia.
+ * Devolve como encerrar o leitor, sem contar mais nada.
  */
 export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv, tell: (news: News) => void): () => void {
   const child = spawn(node, [script, '--follow'], { env: readerEnvironment(env), stdio: 'pipe' });

@@ -258,3 +258,21 @@ A issue #100: a janela diz quando o quadro pode estar velho, e tenta de novo qua
 
 - O computador que dorme e acorda: o aviso pode aparecer por um instante, até o próximo sinal de vida.
 - A leitura do aviso por um leitor de tela de verdade. O teste confere o `role="status"` e que o foco não muda.
+
+## O rodapé
+
+A primeira de três partes da issue #101, só no leitor: o quadro traz o campo `slots`, com as vagas ocupadas e o total de agente e de prova. A janela ainda não o mostra. A entrega é da execução `7lbntm`, e os quatro casos do ticket passaram na prova dela. No computador, com duas execuções andando, as vagas saíram iguais ao que `ovenbird status` mostrava. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 47 | uma vaga conta quando tem dono vivo, até o total; sem a pasta, 0 de 3 e 0 de 2; um `ovenbird ticket` que usa uma vaga conta; se as vagas não podem ser lidas, `slots` não vem, e o resto do quadro segue | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 47" no nome |
+| 48 | com `machine.json` inválido, o erro dele vai no lugar das vagas, e os cartões seguem | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 48" no nome |
+
+### O que falta no rodapé
+
+- O gasto de hoje, o campo `today` do quadro (critérios 49 e 50).
+- A janela mostrar os dois.
+
+### O que não deu para testar
+
+- Um `ovenbird ticket` de verdade ocupando uma vaga: o teste usa uma entrada igual à dele.
