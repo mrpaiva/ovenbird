@@ -159,6 +159,8 @@ export function agentArgs({ worker, model, effort, usd, session, resume, decided
   const servers = writes(worker) ? { ovenbird: { type: 'stdio', command, args } } : {};
   return [
     ...closedArgs(model, usd),
+    // Sem a opção, o programa resume a conversa perto de 367 mil tokens, e uma conversa resumida não pode ser continuada.
+    ...(worker === 'planner' ? ['--autocompact', '1M'] : []),
     '--effort', effort,
     '--tools', TOOLS[worker].join(','),
     '--mcp-config', JSON.stringify({ mcpServers: servers }),

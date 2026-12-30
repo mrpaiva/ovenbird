@@ -1,8 +1,8 @@
 # Plano mais barato
 
 **Approved**: 2026-12-30 - user: "Aprovo a spec da issue 30 com as quatro recomendações, e publicar a spec."
-**Settled mid-build:** 2026-12-30: nos critérios 4 e 7, a hora dos 55 minutos é a da última escrita na saída em que o modelo falou, e não a da resposta do planejador; o 4 ganha a espera que o planejador apontou, a saída de um trecho que falta, e diz que a janela pode vir de qualquer saída da conversa
-**Review:** pendente
+**Settled mid-build:** 2026-12-30: nos critérios 4 e 7, a hora dos 55 minutos é a da última escrita na saída em que o modelo falou, e não a da resposta do planejador; o 4 ganha a espera que o planejador apontou, a saída de um trecho que falta, e diz que a janela pode vir de qualquer saída da conversa. Na S1, a árvore do começo de um trecho que falta ou não pode ser lida abre outra conversa, e não para a execução; numa visita interrompida cuja árvore do começo não pode ser lida, a conversa nova parte da pasta como está agora, e essa é a árvore que `step_started` grava; a pasta que não pode ser lida agora continua a parar uma visita nova com `copy_broken`; e um arquivo que a pessoa mudou durante uma parada, e que voltou ao que era antes do plano seguinte, não aparece na lista.
+**Review:** [review.md](review.md)
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 1, high: 4, todos aceitos - crítico: a lista de arquivos mudados olhava só o último plano, e no terceiro diria que um arquivo velho estava atual; agora ela junta tudo desde o começo da conversa, e o texto não afirma mais que o resto não mudou (2). Altos: uma resposta antiga da pessoa se perdia na conversa continuada (3); os critérios 4 e 7 se contradiziam depois de uma queda (7); a medida da S1 não contava as voltas nem os acertos (14); a medida da S2 não distingue um ganho de 13% do acaso (13, Q2). O primeiro resultado esperado da issue fica atendido só em parte, e isso passou para a Q2
 
@@ -190,6 +190,7 @@ O segundo plano de uma execução parte do que o primeiro já leu.
    - parou sem mudar nada → `nenhum`
    - mudou `src/a.ts` depois do plano 1 e só `src/b.ts` depois do plano 2 → no plano 3, os dois: o planejador pode não ter relido `src/a.ts`
    - `src/a.ts` mudou depois do plano 1 e voltou ao que era depois do plano 2 → continua na lista
+   - a pessoa mudou um arquivo durante uma parada, e ele voltou ao que era antes do plano seguinte → não aparece na lista
 3. WHEN a conversa continua THEN the system SHALL mandar, com o texto de hoje, tudo o que o planejador recebe hoje e pode ter mudado, e a parte `Ao revisar o plano` se já há plano
    - vai: todas as respostas da pessoa, da mais antiga para a mais nova; o que aconteceu por último; decisões; regras que a mudança altera; a prova; a saída do que falhou; os programas dos defeitos; o que já mudou na pasta desde o commit de partida
    - não vai de novo: papel, `comum.md`, ticket, lista de regras, testes do projeto, forma da entrega, língua, arquivos protegidos e o plano anterior
@@ -200,6 +201,8 @@ O segundo plano de uma execução parte do que o primeiro já leu.
    | Quando | Exemplo |
    | --- | --- |
    | a conversa não está no disco, ou falta a saída de algum trecho dela | arquivo apagado → outra |
+   | um trecho não tem a árvore do começo dele, ou ela não pode ser lida | outra, e a execução segue. Numa visita interrompida, a conversa nova parte da pasta como está agora, e essa é a árvore que `step_started` grava |
+   | a pasta como está agora não pode ser lida | visita nova → a execução para com `copy_broken`, como hoje; visita interrompida → outra, a partir da árvore do começo dela, se essa ainda pode ser lida |
    | a última fala não diz o tamanho, ou nenhuma saída da conversa diz a janela do modelo que falou | a janela pode vir de qualquer saída da conversa; se nenhuma a diz → outra |
    | passaram 55 minutos da última escrita na saída do último trecho em que o modelo falou | 54 min 59 s → continua; 55 min → outra; 10 min mais 50 na fila → outra |
    | a última visita do planejador parou para esperar outra execução, que ele apontou | `waiting_on` de `planner` → outra |

@@ -1,6 +1,6 @@
 # Os critérios da S1, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S6, o final do aviso (critérios 22 e 23), e a S7, o estado certo de dentro de uma caixa (critério 24). Os critérios 25 e 26 não estão construídos, e o resto da fatia também não.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
 
 ## S1: ovenbird pending
 
@@ -34,6 +34,16 @@ Resultado de 2026-12-30, com Node 24.18.0, na caixa em que o Ovenbird foi constr
 | --- | --- | --- | --- |
 | 24 | de onde `/proc/locks` não mostra a trava, uma execução viva aparece como `running`, e uma morta como `failed (interrupted)`, dentro e fora da caixa | passou em 10; 2 não rodaram na caixa | 12 em `tests/boxed-reading.test.ts`, com "issue 67, critério 1", "2" e "3" no nome. Não rodaram: "um condutor de verdade visto de dentro de uma caixa..." (com `bwrap`) e "uma resposta com `answer`..." (precisa de um passo de script). Comando fora da caixa: `node --test tests/boxed-reading.test.ts`. Os 8 casos do ticket ficam em `.ovenbird/` e não foram rodados por este agente. |
 
+## S7: a pasta que não aceita escrita
+
+Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 545 testes ligados à mudança também, sem nenhum pulado. Os 14 novos estão em `tests/unwritable-run.test.ts`.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 26 | a pasta, a trava ou o registro sem escrita: `answer`, `review`, `resume`, `cancel`, `reprove` e `publish` com destino recusam com a frase, sem gravar; a frase traz o motivo; o resto fica como está | passou | 14 em `tests/unwritable-run.test.ts`, com "issue 67, parte 3, critério 1" (critério 1 do ticket: a recusa, a trava e o registro, o `change_ticket`, o `review aceitaria`, o link da trava, o `EPERM` e o disco só de leitura) e "issue 67, parte 3, critério 2" (critério 2 do ticket: as recusas de antes da trava, também as de `change_ticket`, `status`, `stats` e `pending`, a escrita que continua valendo) |
+
+O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` não cria namespace de usuário nela. Ele rodou fora, no computador, e passou.
+
 ## O que não deu para testar
 
 - **Duas partes não têm teste de comando no projeto.** São a ordem do critério 2, que a suíte só confere na função pura, e o número do registro (`item`) no `--json`. Os casos do ticket provaram as duas pelo comando, mas a suíte não as repete.
@@ -42,3 +52,5 @@ Resultado de 2026-12-30, com Node 24.18.0, na caixa em que o Ovenbird foi constr
 - **O aviso na tela, com o final à vista numa pergunta longa.** Os testes conferem o que chega ao `notify-send`, e não o que a área de trabalho mostra; falta uma pessoa ver.
 - **A sessão do Claude Code com o sandbox ligado.** O critério 24 foi testado com `bwrap` direto; uma pessoa ainda precisa ver a sessão real.
 - **O `stats` e o estado de cada execução.** O `stats` não mostra o estado de cada execução, então o teste dele só confere que lê e sai com 0.
+- **O sandbox do Claude Code de verdade.** Só uma pessoa consegue ver a recusa dentro dele. O teste do disco só de leitura usa `bwrap --ro-bind`, que monta o mesmo efeito.
+- **O `EPERM` de verdade.** Ele pede um arquivo imutável e root. O teste usa um módulo que devolve o erro no `fs.accessSync`.

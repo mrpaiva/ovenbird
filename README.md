@@ -162,7 +162,7 @@ O projeto ganha estes campos:
 
 **O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. Todos sabem o que a caixa dos comandos não permite; os papéis da execução recebem também a lista de `checks`: o implementador é instruído a não rodar a suíte inteira se ela não está ali, e a anotar nas decisões o que falta rodar fora, sem parar por isso; o revisor, a rodar só os testes ligados à mudança, e a anotar nas observações o que falta. O ticket, as respostas, o plano, a lista de [regras do repositório](#seguir-as-regras-do-repositório), os `checks`, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
 
-**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. Quando o limite do plano acaba numa execução, as outras do mesmo login e da mesma família de modelo pausam antes de chamar um modelo, sem gastar nem perder tentativa; se foi crédito pago em uso, pausam as de qualquer família. O `status` diz em que execução o limite acabou e, se o Claude informou, quando volta. Nenhuma volta sozinha: `ovenbird resume` sempre tenta uma vez, e `ovenbird ticket` avisa antes de tentar. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
+**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. Quando um plano é refeito, o planejador também continua a conversa do plano anterior, com a lista dos arquivos que mudaram, em vez de reler o projeto; depois de 55 minutos parada, ou se a base, a prova ou o ticket mudaram, ele abre outra. Isso vale também quando `ovenbird resume` retoma um plano que estava sendo refeito. Quando o limite do plano acaba numa execução, as outras do mesmo login e da mesma família de modelo pausam antes de chamar um modelo, sem gastar nem perder tentativa; se foi crédito pago em uso, pausam as de qualquer família. O `status` diz em que execução o limite acabou e, se o Claude informou, quando volta. Nenhuma volta sozinha: `ovenbird resume` sempre tenta uma vez, e `ovenbird ticket` avisa antes de tentar. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
 
 **O que sai.** No fim, a mudança fica em `changes.patch`, na pasta da execução, e o `status` mostra onde. Para usá-la: `git apply <arquivo>` no seu repositório. Um fluxo com prova pode também entregá-la numa branch, como está [abaixo](#receber-a-mudança-numa-branch).
 
@@ -478,7 +478,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/others.ts` | confere se dá para esperar pela execução que um agente apontou, e diz por que não (`não existe neste repositório`, `já está na main`, `foi cancelada` e outros); também lista as outras execuções para os agentes; só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
-| `src/board.ts` | o cartão de cada execução no quadro: a coluna, a frase, os casos, o motivo da volta, o tempo e o gasto, e o que ela espera da pessoa; os projetos; e as vagas ocupadas; funções puras |
+| `src/board.ts` | o cartão de cada execução no quadro: a coluna, a frase, os casos, o motivo da volta, o tempo e o gasto, e o que ela espera da pessoa; os projetos; as vagas ocupadas; e o gasto de hoje; funções puras |
 | `src/board-feed.ts` | lê as execuções do disco. Sem argumento, escreve o quadro numa linha JSON, uma vez; com `--follow`, fica aberto, escreve outro quadro quando algo muda e um sinal de vida a cada 5 s, até a entrada fechar, e recomeça com o motor do disco diante de um evento que não conhece; só lê |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
@@ -494,7 +494,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
 | `src/agent.ts`, `src/prompt.ts`, `src/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
-| `src/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura, ainda sem uso |
+| `src/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura |
 | `src/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
 | `src/junit.ts` | lê o relatório dos testes do projeto e compara o antes com o depois; funções puras |
 | `src/findings.ts` | decide se um achado do revisor bloqueia; funções puras |
@@ -567,7 +567,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 
 ## A janela
 
-Um aplicativo, em `app/`, mostra as execuções de todos os projetos num quadro de seis colunas, conforme a etapa de cada uma, ou só as de um projeto. Ele só lê, e por enquanto lê uma vez, ao abrir: para ver o que mudou, feche e abra de novo. Como instalar e abrir está em [app/README.md](app/README.md).
+Um aplicativo, em `app/`, mostra as execuções de todos os projetos num quadro de seis colunas, conforme a etapa de cada uma, ou só as de um projeto. Ele só lê, e acompanha sozinho: o que muda numa execução aparece em até 2 s. Como instalar e abrir está em [app/README.md](app/README.md).
 
 ## Marca
 

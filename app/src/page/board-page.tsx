@@ -5,7 +5,7 @@ import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
 import { type Chosen, clean, type LaneView, lanesOf, projectName, projectsOf, type ProjectView, waitingIn } from './view.ts';
 
 /** Sem `board` nem `error`, o leitor ainda não respondeu. */
-type Props = { board?: Board; error?: string; isMenuHidden?: boolean };
+type Props = { board?: Board; stale?: string; error?: string; isMenuHidden?: boolean };
 /** Sem projeto, todos. */
 type Choose = (project?: Chosen) => void;
 
@@ -158,7 +158,32 @@ function Item({ icon, label, title, count, isWaiting = false, isChosen = false, 
 
 type Choice = { board: Board; projects: ProjectView[]; chosen?: Chosen; choose: Choose };
 
-/** O menu: `Sua vez`, `Quadro` e os projetos que têm cartão. As contagens são sempre de todos os projetos. */
+/** O que o gasto de hoje diz no `title`: é estimativa, e o trecho que roda ainda não entrou. */
+const COST = 'Gasto dos agentes, estimado a preço de API. O trecho que está rodando entra quando termina.';
+
+/**
+ * O pé do menu: as vagas e o gasto de hoje. São de todos os projetos, e não mudam com o filtro. Um dado que não veio não deixa
+ * linha; sem nenhum, não há pé. Com `problem`, as vagas viram uma linha com o erro, e a mensagem vai no `title`.
+ */
+function Footer({ slots, today }: Pick<Board, 'slots' | 'today'>) {
+  if (slots === undefined && today === undefined) return null;
+  return (
+    <footer>
+      {slots !== undefined && ('problem' in slots ? (
+        <div title={clean(slots.problem)}>Vagas: machine.json tem um erro</div>
+      ) : (
+        ([['Agentes', slots.agent], ['Provas', slots.proof]] as const).map(([name, { busy, total }]) => (
+          <div key={name}>{`${name}: ${busy} de ${total} ${total === 1 ? 'vaga' : 'vagas'}`}</div>
+        ))
+      ))}
+      {today !== undefined && (
+        <div title={COST}>{`${today.at_least === true ? 'ao menos ' : ''}US$ ${today.usd.toFixed(2).replace('.', ',')} hoje`}</div>
+      )}
+    </footer>
+  );
+}
+
+/** O menu: `Sua vez`, `Quadro`, os projetos que têm cartão e, no pé, as vagas e o gasto. As contagens são sempre de todos os projetos. */
 function Menu({ board, projects, chosen, choose, showYours }: Choice & { showYours: () => void }) {
   const waiting = waitingIn(board.cards);
   return (
@@ -178,6 +203,7 @@ function Menu({ board, projects, chosen, choose, showYours }: Choice & { showYou
           </ul>
         </>
       )}
+      <Footer slots={board.slots} today={board.today} />
     </>
   );
 }
@@ -254,7 +280,7 @@ function Lane({ lane: { column, name, cards, count, outside }, projects, isFilte
 }
 
 /** A página de um quadro com a escolha já feita. Só desenha: quem guarda a escolha é `BoardPage`. */
-export function BoardView({ board, error, isMenuHidden = false, chosen, choose }: Props & { chosen?: Chosen; choose: Choose }) {
+export function BoardView({ board, stale, error, isMenuHidden = false, chosen, choose }: Props & { chosen?: Chosen; choose: Choose }) {
   const main = useRef<HTMLElement>(null);
   const projects = board === undefined ? [] : projectsOf(board, chosen);
   const showYours = (): void => {
@@ -276,6 +302,8 @@ export function BoardView({ board, error, isMenuHidden = false, chosen, choose }
         {board !== undefined && <Menu board={board} projects={projects} chosen={chosen} choose={choose} showYours={showYours} />}
       </nav>
       <main ref={main}>
+        {/* Fica sempre na página: o leitor de tela só anuncia o texto que entra num lugar que ele já conhece. */}
+        <div className="stale" role="status">{stale}</div>
         {board !== undefined && (
           <>
             <Heading name={projects.find(({ project }) => project.key === chosen?.key)?.name} />
@@ -285,7 +313,7 @@ export function BoardView({ board, error, isMenuHidden = false, chosen, choose }
         <div className="scroll">
           <div className="board">
             {board === undefined ? (
-              <p className="reading">{error === undefined ? 'Lendo as execuções…' : `Não consegui ler as execuções: ${clean(error)}.`}</p>
+              <p className="reading">{error === undefined ? 'Lendo as execuções…' : clean(error)}</p>
             ) : (
               lanesOf(board, chosen).map((lane) => <Lane key={lane.column} lane={lane} projects={board.projects} isFiltered={chosen !== undefined} />)
             )}

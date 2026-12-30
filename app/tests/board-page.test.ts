@@ -21,7 +21,7 @@ await build({
     contents: `
       import { renderToStaticMarkup } from 'react-dom/server';
       import { BoardPage, BoardView } from './src/page/board-page.tsx';
-      export const draw = (board, error) => renderToStaticMarkup(<BoardPage board={board} error={error} />);
+      export const draw = (board, error, stale) => renderToStaticMarkup(<BoardPage board={board} error={error} stale={stale} />);
       export const drawChosen = (board, chosen, isMenuHidden) => renderToStaticMarkup(<BoardView board={board} chosen={chosen} isMenuHidden={isMenuHidden} choose={() => {}} />);`,
     resolveDir: APP, sourcefile: 'case.tsx', loader: 'tsx',
   },
@@ -29,7 +29,7 @@ await build({
   loader: { '.png': 'file', '.woff2': 'dataurl', '.css': 'empty' }, logLevel: 'silent',
 });
 const { draw, drawChosen } = requireFrom(outfile) as {
-  draw: (board: unknown, error?: string) => string;
+  draw: (board: unknown, error?: string, stale?: string) => string;
   drawChosen: (board: unknown, chosen?: Chosen, isMenuHidden?: boolean) => string;
 };
 
@@ -392,6 +392,7 @@ test('critério 9: as medidas da barra, do menu, das colunas, dos cartões, das 
 
 test('critério 9: o quadro rola na horizontal, e a lista de cada coluna rola sozinha', () => {
   assert.equal(style('claro', '.scroll', 'overflow-x'), 'auto');
+  assert.equal(style('claro', '.scroll', 'scrollbar-color'), '#5d5f7b transparent');
   assert.equal(CLARO.get('.cards')?.get('overflow-y'), 'auto');
   assert.equal(CLARO.get('.cards')?.get('scrollbar-width'), 'thin');
   assert.equal(CLARO.get('.cards')?.get('scrollbar-color'), 'var(--support) transparent');
@@ -474,10 +475,17 @@ test('critério 12: o nome e a contagem ficam fora de .cards, antes da lista', (
 });
 
 test('critérios 1 e 17: o erro do leitor aparece como texto, limpo, no lugar do quadro', () => {
-  const html = draw(undefined, 'uma\n<b>coisa</b> \u202Eoutra');
-  assert.equal(visible(html), 'ovenbird Não consegui ler as execuções: uma <b>coisa</b> <U+202E>outra.');
+  const html = draw(undefined, 'Não li: uma\n<b>coisa</b> \u202Eoutra. Tentando de novo.');
+  assert.equal(visible(html), 'ovenbird Não li: uma <b>coisa</b> <U+202E>outra. Tentando de novo.');
   assert.equal(lanes(html).length, 0);
   assert.doesNotMatch(html, /<b>/);
+});
+
+test('critério 43: o aviso de quadro velho fica no alto, antes do quadro inteiro, num lugar que o leitor de tela anuncia e que existe também sem aviso', () => {
+  const html = draw(SEIS, undefined, 'Sem notícias.');
+  assert.ok(html.includes('<main><div class="stale" role="status">Sem notícias.</div><h1>'));
+  assert.equal(lanes(html).length, 6);
+  assert.ok(draw(SEIS).includes('<main><div class="stale" role="status"></div><h1>'));
 });
 
 // critério 22
@@ -1190,4 +1198,93 @@ test('critério 34: o cabeçalho e as abas têm as medidas e as cores das telas 
     assert.deepEqual([style(theme, ".tabs [aria-pressed='true']", 'background'), style(theme, ".tabs [aria-pressed='true']", 'color')], [chosen, main]);
     assert.equal(style(theme, 'nav button[aria-current]', 'background'), item);
   }
+});
+
+// critérios 47 a 50 e 33: o pé do menu, com as vagas e o gasto de hoje
+const VAGAS = { agent: { busy: 2, total: 3 }, proof: { busy: 1, total: 2 } };
+const DICA = 'Gasto dos agentes, estimado a preço de API. O trecho que está rodando entra quando termina.';
+const comPe = (slots?: object, today?: object) => ({ ...quadro([]), ...(slots === undefined ? {} : { slots }), ...(today === undefined ? {} : { today }) });
+/** O conteúdo do pé: cada linha é um `div`, e ele é o único `footer` do menu. */
+const footerOf = (html: string): string => inside(menuOf(html), 'footer')[0] ?? '';
+/** O pé inteiro, com a marca dele, como o HTML o põe. */
+const footerTag = (html: string): string => html.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? '';
+/** O `title` de cada `div` do pé, na ordem, ou `undefined` quando a linha não tem. */
+const titlesOfFooter = (html: string): (string | undefined)[] => [...footerOf(html).matchAll(/<div[^>]*>/g)].map(([tag]) => attr(tag, 'title'));
+
+// critérios 47 e 49
+test('critérios 47 e 49: o pé tem uma linha por tipo de vaga e uma para o gasto, com o texto escrito à mão', () => {
+  const html = draw(comPe(VAGAS, { usd: 4.25 }));
+  assert.equal(visible(footerOf(html)), 'Agentes: 2 de 3 vagas Provas: 1 de 2 vagas US$ 4,25 hoje');
+  assert.deepEqual(inside(footerOf(html), 'div').map(text), ['Agentes: 2 de 3 vagas', 'Provas: 1 de 2 vagas', 'US$ 4,25 hoje']);
+});
+
+test('critério 47: com total 1, a vaga fica no singular, e com 0 ocupadas, o pé diz 0', () => {
+  assert.deepEqual(inside(footerOf(draw(comPe({ agent: { busy: 0, total: 1 }, proof: { busy: 1, total: 1 } }))), 'div').map(text), ['Agentes: 0 de 1 vaga', 'Provas: 1 de 1 vaga']);
+  assert.equal(visible(footerOf(draw(comPe({ agent: { busy: 0, total: 3 }, proof: { busy: 0, total: 2 } })))), 'Agentes: 0 de 3 vagas Provas: 0 de 2 vagas');
+});
+
+test('critérios 47 e 49: só as vagas ou só o gasto deixam só a linha que veio, e sem nenhum dos dois não há pé', () => {
+  assert.equal(visible(footerOf(draw(comPe(VAGAS)))), 'Agentes: 2 de 3 vagas Provas: 1 de 2 vagas');
+  assert.equal(visible(footerOf(draw(comPe(undefined, { usd: 4.25 })))), 'US$ 4,25 hoje');
+  for (const html of [draw(quadro([])), draw(undefined), draw(undefined, 'x')]) assert.equal(html.includes('<footer'), false);
+});
+
+// critério 49
+test('critério 49: o gasto tem duas casas, vírgula e sem separador de milhar, e o title é o texto do ticket', () => {
+  for (const [usd, shown] of [[4.25, 'US$ 4,25 hoje'], [0, 'US$ 0,00 hoje'], [1234.5, 'US$ 1234,50 hoje']] as const) {
+    const html = draw(comPe(undefined, { usd }));
+    assert.equal(visible(footerOf(html)), shown, String(usd));
+    assert.deepEqual(titlesOfFooter(html), [DICA], String(usd));
+  }
+});
+
+// critério 50
+test('critério 50: com at_least, o gasto diz ao menos, com o mesmo title', () => {
+  const html = draw(comPe(undefined, { usd: 4.25, at_least: true }));
+  assert.equal(visible(footerOf(html)), 'ao menos US$ 4,25 hoje');
+  assert.deepEqual(titlesOfFooter(html), [DICA]);
+  assert.equal(visible(footerOf(draw(comPe(undefined, { usd: 0.004, at_least: true })))), 'ao menos US$ 0,00 hoje');
+});
+
+// critérios 48 e 49
+test('critérios 48 e 49: com problem, as duas linhas de vagas viram uma, com o erro inteiro no title, e a linha do gasto continua', () => {
+  const problem = '/a/machine.json: "x"';
+  const html = draw(comPe({ problem }));
+  assert.equal(visible(footerOf(html)), 'Vagas: machine.json tem um erro');
+  assert.deepEqual(titlesOfFooter(html), [problem]);
+  assert.doesNotMatch(footerOf(html), /Agentes|Provas/);
+  assert.equal(visible(footerOf(draw(comPe({ problem }, { usd: 4.25 })))), 'Vagas: machine.json tem um erro US$ 4,25 hoje');
+});
+
+// critérios 17 e 48
+test('critérios 17 e 48: o erro do machine.json sai como texto limpo no title, e o pé continua só com divs', () => {
+  const html = draw(comPe({ problem: '<b>x</b>\n\u202e' }));
+  assert.deepEqual(titlesOfFooter(html), ['<b>x</b> <U+202E>']);
+  assert.deepEqual(shape(footerOf(html)), ['div']);
+});
+
+// critério 33
+test('critério 33: o pé é a última coisa do menu, aparece uma vez, sem botão, link, campo, role, tabindex nem classe', () => {
+  const withSlots = { ...VARIOS, slots: VAGAS, today: { usd: 4.25 } };
+  const html = draw(withSlots);
+  assert.equal(html.split('<footer').length - 1, 1);
+  assert.ok(html.includes('</footer></nav>'), 'o pé precisa ser o último elemento do menu');
+  const tag = footerTag(html);
+  assert.ok(tag.startsWith('<footer>'), 'o pé não tem atributo');
+  assert.doesNotMatch(tag, /<button|<a[\s>]|<input|<select|<textarea|tabindex|role=|class=/);
+  assert.equal(footerTag(drawChosen(withSlots, BLOG)), tag);
+  assert.equal(footerTag(drawChosen(withSlots, LOJA)), tag);
+});
+
+test('critério 33: o pé tem as medidas e as cores do CSS, no claro e no escuro, e só nav footer as tem', () => {
+  for (const [theme, support] of [['claro', '#5d5f7b'], ['escuro', '#9a9db4']] as const) {
+    assert.equal(style(theme, 'nav footer', 'color'), support, theme);
+  }
+  for (const [prop, expected] of [['font-size', '12px'], ['line-height', '18px'], ['padding', '0 20px 8px'], ['flex', 'none'], ['margin-top', 'auto']] as const) {
+    assert.equal(style('claro', 'nav footer', prop), expected, prop);
+  }
+  assert.deepEqual(style('claro', 'nav .list', 'flex'), '0 1 auto');
+  assert.equal(style('claro', 'nav .list', 'min-height'), '0');
+  assert.equal(style('claro', 'nav .list', 'overflow-y'), 'auto');
+  assert.deepEqual([...new Set([...CLARO.keys(), ...ESCURO.keys()].filter((selector) => selector.includes('footer')))], ['nav footer']);
 });

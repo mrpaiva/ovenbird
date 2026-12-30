@@ -268,6 +268,8 @@ Nos textos, `k5gfns` é a execução.
     - o comando segue, com a mesma saída e o mesmo código: a caixa em que o Ovenbird prova os próprios tickets é assim, e nela os comandos precisam funcionar
     - outro tipo de caixa → `false`; a última frase do critério 19 é a segunda defesa
 26. IF a pasta da execução não aceita escrita THEN `answer`, `review` e `resume` SHALL sair com 1, com `não consigo gravar na pasta da execução k5gfns: <motivo>; rode num terminal comum`, sem gravar
+    - `<motivo>` é `sem permissão de escrita` para `EACCES` e `EPERM`, `o disco é só de leitura` para `EROFS`, e o código do sistema para outro erro
+    - `resume --now`, `cancel`, `reprove` e `publish` com destino recusam com a mesma frase
 
 ## Conferir à mão
 

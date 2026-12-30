@@ -557,3 +557,94 @@ Rodaram aqui, com Node 24.24.0 e a terceira parte da #99 já dentro: o typecheck
 ### O que não foi conferido
 
 - Um `ovenbird ticket` de verdade ocupando uma vaga.
+
+## Issue #99, quarta parte: a janela acompanha
+
+2026-12-30, sobre `337e6d2`, feita em sessão. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 13, 39, 40 e 46, na janela | passa | código lido contra a spec, e quatro rodadas no Electron de verdade: cada mudança apareceu em até 1,1 s |
+
+Rodaram aqui, com Node 24.24.0 e a `main` com a #101 dentro: o typecheck da raiz e `npm run check` em `app/` (130 testes, um pulado), e `npm run check:window` (53 testes: 48 passaram, dois foram pulados e três falharam, os três porque a nuvem não tem IPv6 nem o perfil do AppArmor). No computador, com a entrega, rodaram `npm run check` (130), `check:window` (53) e 21 testes da raiz, sem nenhum pulado. Doze sabotagens em `app/src/reader.ts`, uma por vez: onze derrubaram os testes, e a outra é o achado 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O teste do 46 contava como vivo um processo que já terminou e ainda não foi recolhido. Num contêiner, onde o processo 1 não recolhe ninguém, ele falhava sempre.
+2. **Severidade baixa, aceito.** Nenhum teste confere que só o fim do que o leitor escreve de erro é guardado. É proteção de memória, e não muda o que a pessoa vê.
+3. **Severidade baixa, aceito.** Sem a linha que encerra o leitor quando a janela fecha, nenhum teste falha: o aplicativo termina junto, e a entrada que fecha já encerra o leitor.
+
+### O que não foi conferido
+
+- O leitor que troca de programa no mesmo processo, com a janela aberta. Um quadro repetido, que é o que a janela recebe nesse caso, foi testado.
+- A janela aberta por horas: foram 10 min.
+
+## Issue #100: o quadro velho
+
+2026-12-30, sobre `08b82d8`, feita em sessão. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 43, 44, 45 e 46 | passa | código lido contra a spec, e os casos no Electron de verdade, com o leitor falso preso, morto, de volta e de outra versão |
+
+Rodaram aqui, com Node 24.24.0 e a quarta parte da #99 dentro: o typecheck da raiz, `npm run check` em `app/` (139 testes, um pulado) e `npm run check:window` (59 testes: 54 passaram, dois foram pulados e três falharam, os três porque a nuvem não tem IPv6 nem o perfil do AppArmor). No computador, com a entrega, rodaram `npm run check` (139), `check:window` (59) e 21 testes da raiz, sem nenhum pulado. Onze sabotagens, uma por vez, em `news.ts`, `watch.ts` e na página, contra os testes que não abrem a janela: sete derrubaram algum, uma é o achado 1 e as outras são o achado 3.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O aviso podia trazer a hora do fim do leitor, e não a da última notícia, e nenhum teste via: as duas caíam no mesmo minuto.
+2. **Severidade baixa, corrigido.** O teste do 44 trocava o modo do leitor falso assim que ele anotava que abriu, e às vezes antes de ele ler o modo. Agora espera ele terminar.
+3. **Severidade baixa, aceito.** Três sabotagens não derrubam os testes sem janela. A do intervalo em que a janela volta a olhar o silêncio é vista só no Electron. A do sinal de vida sem quadro não muda nada na tela. A que deixa o relógio do silêncio correr depois de a janela fechar também não: o aplicativo termina junto.
+
+### O que não foi conferido
+
+- O computador que dorme e acorda.
+- Um leitor de tela de verdade.
+
+## Issue #101, segunda parte: o gasto de hoje no leitor
+
+2026-12-30, sobre `2ff4f97`, entrega da execução `rh64m9`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 49 e 50, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a #99 e a #100 já dentro: o typecheck da raiz e de `app/`, e 389 testes, dos dois arquivos do quadro, `slots`, `deadlines`, `app-boundary` e `tempos`, sem nenhum pulado; depois do achado 1, de novo os dos critérios 49 e 50. No computador, com a entrega, rodaram 368 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e, nas execuções de verdade, o total saiu igual à soma feita por outro caminho. Doze sabotagens, uma por vez: dez derrubaram os testes, e as outras são os achados 1 e 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Um gasto negativo entrava na soma, e nenhum teste cobria um infinito. Um total assim chegaria à janela como um valor que ela recusa, e ela esconderia o quadro inteiro. Agora os dois ficam fora da soma e dão `at_least`.
+2. **Severidade baixa, aceito.** Nenhum teste cobre a execução apagada entre a leitura e a conta. O erro duraria um segundo.
+3. **Severidade baixa, aceito.** O leitor aberto refaz a conta de todas as execuções a cada segundo, também das antigas. Hoje não pesa: 1,71 s de processador em 30 s, contra 1,69 s antes. O custo cresce com o histórico.
+
+4. **Severidade baixa, corrigido no teste.** O leitor agora abre os eventos de uma execução mais de uma vez na mesma leitura, e o teste da janela que os entrega por uma fila do sistema ficava preso na segunda. O CI o pegou. Com um arquivo comum, a segunda leitura vem da memória; o teste passa a pôr um no lugar da fila.
+
+### O que não foi conferido
+
+- A virada da meia-noite com o leitor aberto. A conta é refeita a cada segundo, com a meia-noite do instante.
+
+## Issue #101, terceira parte: o rodapé do menu
+
+2026-12-30, sobre `a21f8a1`, entrega da execução `3fizyv`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 33 e 47 a 50, na janela | passa | código lido linha a linha contra a spec, testes rodados, e a janela vista nos dois temas, em 1440 × 900 e em 960 × 600, com 27 projetos no menu |
+
+Rodaram aqui, com Node 24.24.0 e a segunda parte dentro: o typecheck da raiz, `npm run check` em `app/` (150 testes, um pulado) e `npm run check:window` (59 testes: 54 passaram, dois foram pulados e três falharam, os três porque a nuvem não tem IPv6 nem o perfil do AppArmor). No computador, com a entrega, rodaram `npm run check` (150), `check:window` (59) e 21 testes da raiz, sem nenhum pulado; e, com as execuções de verdade, as vagas saíram iguais às do `ovenbird status`, e o gasto, igual à soma dos registros. Doze sabotagens, uma por vez: onze derrubaram os testes, e a outra só mudaria o texto com total 0, que o `machine.json` não aceita.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** No escuro, com a janela estreita, a barra de rolagem do quadro era uma faixa cinza que as telas não têm. Vinha de antes desta parte. Ganhou as cores das outras.
+2. **Severidade baixa, corrigido.** `app/README.md` não citava o rodapé.
+
+### O que não foi conferido
+
+- O texto ao parar o ponteiro, e o erro do `machine.json` na janela de verdade.
