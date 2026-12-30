@@ -603,3 +603,27 @@ Rodaram aqui, com Node 24.24.0 e a quarta parte da #99 dentro: o typecheck da ra
 
 - O computador que dorme e acorda.
 - Um leitor de tela de verdade.
+
+## Issue #101, segunda parte: o gasto de hoje no leitor
+
+2026-12-30, sobre `2ff4f97`, entrega da execução `rh64m9`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 49 e 50, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a #99 e a #100 já dentro: o typecheck da raiz e de `app/`, e 389 testes, dos dois arquivos do quadro, `slots`, `deadlines`, `app-boundary` e `tempos`, sem nenhum pulado; depois do achado 1, de novo os dos critérios 49 e 50. No computador, com a entrega, rodaram 368 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e, nas execuções de verdade, o total saiu igual à soma feita por outro caminho. Doze sabotagens, uma por vez: dez derrubaram os testes, e as outras são os achados 1 e 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Um gasto negativo entrava na soma, e nenhum teste cobria um infinito. Um total assim chegaria à janela como um valor que ela recusa, e ela esconderia o quadro inteiro. Agora os dois ficam fora da soma e dão `at_least`.
+2. **Severidade baixa, aceito.** Nenhum teste cobre a execução apagada entre a leitura e a conta. O erro duraria um segundo.
+3. **Severidade baixa, aceito.** O leitor aberto refaz a conta de todas as execuções a cada segundo, também das antigas. Hoje não pesa: 1,71 s de processador em 30 s, contra 1,69 s antes. O custo cresce com o histórico.
+
+4. **Severidade baixa, corrigido no teste.** O leitor agora abre os eventos de uma execução mais de uma vez na mesma leitura, e o teste da janela que os entrega por uma fila do sistema ficava preso na segunda. O CI o pegou. Com um arquivo comum, a segunda leitura vem da memória; o teste passa a pôr um no lugar da fila.
+
+### O que não foi conferido
+
+- A virada da meia-noite com o leitor aberto. A conta é refeita a cada segundo, com a meia-noite do instante.
