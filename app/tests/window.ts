@@ -114,7 +114,7 @@ test('critérios 12, 15, 16 e 20: a janela abre isolada, sem Node, e recusa tudo
   });
   await t.test('critério 12: 1440 × 900, com o título e o fundo de cada tema', () => {
     assert.deepEqual(report.size, [1440, 900]);
-    assert.deepEqual([page.title, page.text], ['Ovenbird', 'ovenbird']);
+    assert.deepEqual([page.title, (page.text as string).replace(/\s+/g, ' ')], ['Ovenbird', 'ovenbird Lendo as execuções…']);
     assert.deepEqual(report.colors, { light: 'rgb(240, 244, 255)', dark: 'rgb(6, 5, 18)' });
   });
   await t.test('door 4: na pasta de configuração, o Electron só grava em ovenbird-app', () => {

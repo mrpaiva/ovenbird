@@ -1,6 +1,6 @@
 # Os critérios da fatia Janela e quadro
 
-Estão aqui os critérios da issue #93, conforme a [spec](../.specs/features/janela-e-quadro/plan.md). A primeira parte trouxe 14, 15, 16, 20, 21 e o tamanho inicial do 12; a segunda, 11, 13 e o resto do 12, menos a coluna que rola sozinha, que vem com as colunas, na issue #95.
+Estão aqui os critérios da issue #93, conforme a [spec](../.specs/features/janela-e-quadro/plan.md). A primeira parte trouxe 14, 15, 16, 20, 21 e o tamanho inicial do 12; a segunda, 11, 13 e o resto do 12, menos a coluna que rola sozinha, que está em `A página do quadro`, abaixo, da issue #95.
 
 Resultado de 2026-12-30, com Node 24.18.0 e Electron 45.8.2, num Ubuntu 26.04 de mesa. Rodaram `npm run check` e `npm run check:window` em `app/`, e, na raiz, `npm run typecheck`, os testes ligados e os três arquivos fixos do `AGENTS.md`. A suíte inteira roda no CI: a `main` tinha 1.632 testes na rodada 52755555248, e devem ser 1.635.
 
@@ -59,3 +59,26 @@ O critério 18 só entra aqui na parte do leitor.
 - O desenho na tela do texto da avaliação e do pé de "Entregue" (o "Fora do quadro: N entregas antigas e N canceladas") é de outra issue.
 - Terceira parte: a espera que precisa da pessoa, sem ser uma pergunta.
 - Issue #99: acompanhar mudanças, com o leitor aberto enquanto a entrada estiver aberta. Hoje ele escreve uma vez e sai.
+
+## A página do quadro
+
+A primeira de duas partes da issue #95: só a página, com o quadro recebido pronto. A janela ainda não liga o leitor a ela, então mostra "Lendo as execuções…". A segunda parte liga o leitor à janela.
+
+Resultado de 2026-12-30. A entrega é da execução `irazkc`, e os cinco casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram `npm run check` em `app/` (55 testes), `npm run check:window` (24), o typecheck e, na raiz, 50 testes, com os três arquivos fixos do `AGENTS.md`: nenhum pulado. Depois da revisão, `app/tests/board-page.test.ts` ganhou mais um teste e ficou com 28.
+
+A página também foi desenhada no Chromium com um quadro de exemplo, no claro e no escuro, a 1440 × 900 e a 960 × 600. As colunas, as cores e o ninho batem com as telas aprovadas no que esta parte cobre, e uma coluna com 30 cartões rola sozinha, com o nome e a contagem à vista.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 2 | seis colunas, nesta ordem, com desenho, nome e contagem; `counted` falso aparece e não conta; cartão como `article`, sem ar de clicável | passou | `board-page.test.ts`, "critério 2": "as seis colunas na ordem, com os oito cartões do caso seis-colunas" e "o article não tem botão, link, role, tabindex nem title" |
+| 8 | sem quadro, "Lendo as execuções…" e nenhuma coluna; sem projeto, "Nenhum projeto ainda" embaixo do logo | passou | `board-page.test.ts`, "critério 8" |
+| 9 | desenhos, medidas, barra e menu, e o magenta só em "Sua vez" (cores e medidas, não o visual) | passou no que o HTML e o CSS dizem | `board-page.test.ts`, "critério 9": os desenhos, as medidas e o magenta |
+| 10 | as cores da tabela, no claro e no escuro | passou no CSS | `board-page.test.ts`, "critério 10": cada linha da tabela |
+| 12 | a grade de seis colunas, 1160 px de largura mínima, a coluna que rola sozinha com nome e contagem fixos | passou no CSS e no HTML | `board-page.test.ts`, "critério 12" e "critério 9: o quadro rola na horizontal" |
+| 17 | título e projeto com HTML saem como texto; quebras e controles viram um espaço; o que inverte a direção do texto aparece pelo código; não há `dangerouslySetInnerHTML` em `app/src/` | passou | `board-page.test.ts`, "critério 17" |
+| 31 | "Sua vez" vazia mostra o ninho e os dois textos; com cartão, ou só com cartão fora da contagem, não mostra; com todos os projetos à vista, a mesma coluna | passou | `board-page.test.ts`, "critério 31" |
+
+### O que não deu para testar
+
+- **O critério 9 inteiro**, que só uma pessoa confere: comparar a janela com `captures/quadro-claro.png` e `captures/quadro-escuro.png`. Os testes conferem o CSS e o HTML, não o que aparece na tela.
+- **A troca de tema com a janela aberta (10)**: só dá para ver na janela. Fica para quando a segunda parte da #95 ligar o leitor.

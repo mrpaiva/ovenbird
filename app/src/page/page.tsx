@@ -1,22 +1,14 @@
 import { createRoot } from 'react-dom/client';
-import logo from '../../../docs/marca/logo.png';
 import './page.css';
+import { BoardPage } from './board-page.tsx';
 import { TitleBar } from './title-bar.tsx';
 
-/** Só a barra, o fundo e o nome. As colunas entram dentro de `board`. */
+/** A barra e o quadro. O quadro chega quando o leitor for ligado à janela, na segunda parte da #95. */
 function Window() {
   return (
     <>
       <TitleBar />
-      <nav>
-        <img src={logo} alt="" />
-        <span className="name">ovenbird</span>
-      </nav>
-      <main>
-        <div className="scroll">
-          <div className="board" />
-        </div>
-      </main>
+      <BoardPage board={undefined} />
     </>
   );
 }

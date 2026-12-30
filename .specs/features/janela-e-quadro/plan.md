@@ -206,7 +206,7 @@ A pessoa abre o aplicativo e vê todas as execuções reais, cada uma na etapa e
     - na página: `typeof require` e `typeof process` são `undefined`; `fetch` de um endereço da internet e de um arquivo da máquina falham; `window.open` devolve `null`
     - com a janela aberta, nenhum processo do aplicativo escuta numa porta nem está ligado à rede
 17. IF o título, a pergunta ou o motivo traz HTML THEN the system SHALL mostrá-lo como texto
-    - título `<img src=x onerror=alert(1)>` → aparecem esses caracteres, e nenhum elemento novo; quebras de linha e caracteres de controle viram espaço
+    - título `<img src=x onerror=alert(1)>` → aparecem esses caracteres, e nenhum elemento novo; quebras de linha e caracteres de controle viram espaço; o que inverte a direção do texto aparece pelo código, como `<U+202E>`
 18. The system SHALL não criar, mudar nem apagar arquivo em `~/.local/state/ovenbird` nem em `~/.config/ovenbird`
     - as duas pastas têm os mesmos arquivos, conteúdos e datas antes e depois de abrir, filtrar e fechar; sem elas, continuam sem existir; o Electron grava em `~/.config/ovenbird-app`
 19. WHEN a pessoa fecha a janela, ou o aplicativo morre com `kill -9`, THEN the system SHALL deixar as execuções em andamento como estavam, com o condutor vivo
