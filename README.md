@@ -473,7 +473,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/others.ts` | confere se dá para esperar pela execução que um agente apontou, e diz por que não (`não existe neste repositório`, `já está na main`, `foi cancelada` e outros); só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
-| `src/board.ts` | a coluna de cada execução no quadro, e os projetos; funções puras |
+| `src/board.ts` | a coluna e a frase de cada execução no quadro, e os projetos; funções puras |
 | `src/board-feed.ts` | lê as execuções do disco e escreve o quadro numa linha JSON, uma vez; só lê |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
@@ -561,7 +561,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 
 ## A janela
 
-Um aplicativo, em `app/`, vai mostrar as execuções de todos os projetos numa tela que só lê. Por enquanto ele abre vazio. Como instalar e abrir está em [app/README.md](app/README.md).
+Um aplicativo, em `app/`, mostra as execuções de todos os projetos num quadro de seis colunas, conforme a etapa de cada uma. Ele só lê, e por enquanto lê uma vez, ao abrir: para ver o que mudou, feche e abra de novo. Como instalar e abrir está em [app/README.md](app/README.md).
 
 ## Marca
 

@@ -19,13 +19,13 @@ await build({
     contents: `
       import { renderToStaticMarkup } from 'react-dom/server';
       import { BoardPage } from './src/page/board-page.tsx';
-      export const draw = (board) => renderToStaticMarkup(<BoardPage board={board} />);`,
+      export const draw = (board, error) => renderToStaticMarkup(<BoardPage board={board} error={error} />);`,
     resolveDir: APP, sourcefile: 'case.tsx', loader: 'tsx',
   },
   outfile, bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
   loader: { '.png': 'file', '.woff2': 'dataurl', '.css': 'empty' }, logLevel: 'silent',
 });
-const { draw } = requireFrom(outfile) as { draw: (board: unknown) => string };
+const { draw } = requireFrom(outfile) as { draw: (board: unknown, error?: string) => string };
 
 type Entry = { title: string; column: string; counted?: boolean; project?: string };
 /** Um quadro como `src/board.ts` o monta. Sem `projects`, há um só, `loja`, com a chave `k1`. */
@@ -340,6 +340,7 @@ test('critério 9: o quadro rola na horizontal, e a lista de cada coluna rola so
   assert.equal(style('claro', '.scroll', 'overflow-x'), 'auto');
   assert.equal(CLARO.get('.cards')?.get('overflow-y'), 'auto');
   assert.equal(CLARO.get('.cards')?.get('scrollbar-width'), 'thin');
+  assert.equal(CLARO.get('.cards')?.get('scrollbar-color'), 'var(--support) transparent');
   assert.equal(CLARO.get('.cards')?.get('flex'), '1');
 });
 
@@ -416,4 +417,11 @@ test('critério 12: o nome e a contagem ficam fora de .cards, antes da lista', (
     assert.ok(lane.body.startsWith('<h2>'), `${lane.klass} começa por outra coisa`);
     assert.ok(lane.body.indexOf('<h2>') < lane.body.indexOf('class="cards"') || !lane.body.includes('class="cards"'));
   }
+});
+
+test('critérios 1 e 17: o erro do leitor aparece como texto, limpo, no lugar do quadro', () => {
+  const html = draw(undefined, 'uma\n<b>coisa</b> \u202Eoutra');
+  assert.equal(visible(html), 'ovenbird Não consegui ler as execuções: uma <b>coisa</b> <U+202E>outra.');
+  assert.equal(lanes(html).length, 0);
+  assert.doesNotMatch(html, /<b>/);
 });
