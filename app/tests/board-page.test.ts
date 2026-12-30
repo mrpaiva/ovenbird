@@ -951,6 +951,10 @@ test('critério 33: os projetos vêm em ordem alfabética do português, sem dif
   ];
   const html = draw(quadro(projects.map(({ key }) => ({ title: key, column: 'queue', project: key })), projects));
   assert.equal(visible(menuOf(html)), 'ovenbird Sua vez 0 Quadro 6 Projetos abacate 1 Água 1 Blog 1 loja (ana) 1 loja (bia) 1 zebra 1');
+  // Só a maiúscula difere: quem decide é o beside.
+  const pair = [{ key: 'k1', name: 'loja', beside: 'bia' }, { key: 'k2', name: 'Loja', beside: 'ana' }];
+  const tied = draw(quadro(pair.map(({ key }) => ({ title: key, column: 'queue', project: key })), pair));
+  assert.equal(visible(menuOf(tied)), 'ovenbird Sua vez 0 Quadro 2 Projetos Loja (ana) 1 loja (bia) 1');
 });
 
 // critério 33

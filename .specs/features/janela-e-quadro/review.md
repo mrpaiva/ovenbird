@@ -419,3 +419,75 @@ Rodaram aqui, com Node 24.24.0 e a quarta parte da #97 já dentro: o typecheck d
 ### O que não foi conferido
 
 - Origens fora do `github.com` com projetos de verdade.
+
+## Issue #98, segunda parte: o menu
+
+2026-12-30, sobre `0826150`, entrega da execução `x51w63`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 33, menos o rodapé | passa | código lido linha a linha contra a spec, e testes rodados |
+| 35, no desenho | passa | idem |
+| 38, no menu | passa | idem |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e `npm run check` em `app/`, com 114 testes e 1 pulado, por falta do Electron. No computador, com a entrega, rodaram `npm run check` (114) e `npm run check:window` (35) em `app/`, e 20 testes da raiz, com os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. Com a janela aberta e 36 projetos de exemplo, só a lista de projetos rolou. Doze sabotagens, uma por vez: onze derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste tinha dois projetos que só diferem na maiúscula, em que quem decide a ordem é o `beside`.
+2. **Severidade baixa, corrigido.** O comentário da cor de `Sua vez`, em `board-page.tsx`, dizia que a variável só vale dentro da coluna. Ela vale na página; quem limita é um teste do critério 9.
+3. **Severidade baixa, aceito.** Quando a lista de projetos rola, os números dela ficam cerca de 10 px à esquerda dos de `Sua vez` e `Quadro`, por causa da barra de rolagem.
+
+### O que não foi conferido
+
+- O menu com as execuções de verdade, e o corte de um nome comprido na tela.
+
+## Issue #98, terceira parte: o filtro e o menu que recolhe
+
+2026-12-30, sobre `ada27be`, feita em sessão, sem execução do Ovenbird. Quem revisou não construiu, menos a espera do achado 1.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 31, com um projeto escolhido | passa | código lido linha a linha contra a spec, e testes rodados |
+| 34, 36 e 37 | passa | idem, com cliques e teclas de verdade no Electron |
+| 18, ao filtrar | passa | idem |
+
+Rodaram aqui, com Node 24.24.0 e a segunda parte já dentro: o typecheck da raiz e `npm run check` em `app/`, com 125 testes e 1 pulado; e `npm run check:window`, com 46, em que só falharam 3 casos que a nuvem não consegue rodar, dois por falta de IPv6 e um por falta do perfil do AppArmor. O teste do filtro rodou 12 vezes, dez delas com os quatro processadores ocupados, e mais 5 depois do achado 1, sem falha. No computador, com a entrega, rodaram `npm run check` (125) e `npm run check:window` (46), sem nenhum pulado, 20 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `board.test.ts` (189). Dez sabotagens, uma por vez: todas derrubaram os testes.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O teste do filtro esperava 200 ms depois de cada clique ou tecla, e uma máquina lenta podia passar disso. Agora ele espera a página dizer que recebeu.
+2. **Severidade baixa, aceito.** Os itens do menu e as abas mudam de fundo sob o ponteiro, o que as telas não mostram. São botões, e o teste do critério 2 só aceita isso neles.
+3. **Severidade baixa, aceito.** O botão que recolhe o menu está no lugar das telas, com um espaço vazio à esquerda, onde elas têm o menu do aplicativo, que ainda não existe.
+
+### O que não foi conferido
+
+- O filtro com o quadro mudando sozinho: o quadro novo foi mandado pelo teste.
+- Um leitor de tela, e a janela em Wayland.
+
+## Issue #99, primeira parte: o leitor que acompanha
+
+2026-12-30, sobre `8394013`, entrega da execução `75fa40`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 39, 40, 42 e 46, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+| 41, menos não reler o que não mudou | passa | idem |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 366 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `rapido` e os dois de `tempos`, sem nenhum pulado. No computador, com a entrega, rodaram 309 testes da raiz, com os três arquivos fixos do `AGENTS.md`, os 20 de `tests/tempos` e `npm run check` em `app/` (56), sem nenhum pulado; e o leitor ficou aberto por 30 s nas execuções de verdade. Doze sabotagens, uma por vez: onze derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Nenhum teste cobre um erro na entrada, só o fechamento dela.
+2. **Severidade baixa, aceito.** Quando uma execução espera outra, a origem no git ainda é lida a cada segundo. O quadro sai certo; é só custo.
+3. **Severidade baixa, aceito.** Também sem `--follow`, uma pasta que some durante a leitura deixa de virar cartão ilegível. O ticket pede assim.
+
+### O que não foi conferido
+
+- O leitor aberto por horas.

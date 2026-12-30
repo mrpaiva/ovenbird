@@ -366,7 +366,7 @@ test('critérios 18, 31, 34, 36 e 37: o filtro por projeto e o menu que recolhe,
   const { code, err } = await finish(onScreen('1920x1080', command, person(home, { PROBE_OUT: file })));
   assert.equal(code, 0, err);
   const seen = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, Shown> & { followed: boolean; yoursInView: boolean; strip: Strip };
-  assert.equal(seen.followed, true, 'a página não chegou ao tamanho da janela em 5 s');
+  assert.equal(seen.followed, true, 'a página não chegou ao tamanho da janela, ou não recebeu um clique ou uma tecla, em 5 s');
 
   /** O que muda com o filtro: o cabeçalho, a aba e o item marcados, os cartões, as contagens de `Sua vez` e `Entregue`, e o pé. */
   const filtered = ({ heading, pressed, current, titles, lanes, foot }: Shown) => [heading, pressed, current, titles, lanes[4]![1], lanes[5]![1], foot];

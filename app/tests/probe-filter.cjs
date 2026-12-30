@@ -43,20 +43,27 @@ app.on('browser-window-created', (_, window) => {
         nav: box('nav'), main: box('main'), strip: box('.tabs'), board: box('.board'), scrolled: document.querySelector('.scroll').scrollLeft,
       };
     })()`);
+    /** A página conta os cliques e as teclas que recebeu: numa máquina ocupada, eles chegam bem depois de o `xdotool` terminar. */
+    const listen = () => inPage(`window.heard = { click: 0, keyup: 0 }; for (const type of ['click', 'keyup']) addEventListener(type, () => { window.heard[type]++; }, true);`);
+    /** Faz e espera a página receber. @param {'click' | 'keyup'} type @param {number} count @param {() => Promise<unknown>} act */
+    const heard = async (type, count, act) => {
+      const before = await inPage(`window.heard.${type}`);
+      await act();
+      if (!await until(async () => await inPage(`window.heard.${type}`) >= before + count)) seen.followed = false;
+      await sleep(100);
+    };
     /** Clica no meio de um elemento, com o mouse. @param {string} find O código que acha o elemento. */
     const click = async (find) => {
       await settle();
       const { x, y } = await inPage(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))((${find}).getBoundingClientRect())`);
       const place = window.getContentBounds();
-      await input('mousemove', Math.round(place.x + x), Math.round(place.y + y), 'click', 1);
-      await sleep(200);
+      await heard('click', 1, () => input('mousemove', Math.round(place.x + x), Math.round(place.y + y), 'click', 1));
     };
     /** @param {string} area @param {string} name */
     const named = (area, name) => `[...document.querySelectorAll('${area} button')].find((b) => (b.querySelector('.label')?.textContent ?? b.getAttribute('aria-label')) === '${name}')`;
     /** @param {string[]} keys */
     const press = async (...keys) => {
-      await input('key', ...keys);
-      await sleep(200);
+      await heard('keyup', keys.length, () => input('key', ...keys));
     };
     /** Um quadro novo, como o processo principal manda. @param {unknown} board */
     const send = async (board) => {
@@ -78,6 +85,7 @@ app.on('browser-window-created', (_, window) => {
     await until(() => window.isVisible());
     await sleep(500);
     await settle();
+    await listen();
     /** @type {{ cards: { project: string }[], projects: { key: string, name: string }[] }} */
     const board = (await inPage(`new Promise((done) => window.ovenbird.onReading(done))`)).board;
     const loja = /** @type {{ key: string }} */ (board.projects.find(({ name }) => name === 'loja')).key;

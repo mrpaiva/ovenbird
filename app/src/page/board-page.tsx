@@ -27,7 +27,7 @@ const ICONS = {
   arrow: 'M9 18l6-6-6-6',
 };
 
-/* A cor de `Sua vez` vai no elemento, e não numa classe: no CSS, a variável da cor só vale dentro da coluna. */
+/** A cor de `Sua vez` vai no elemento, e não numa classe: no CSS, um teste do critério 9 só a aceita nas regras da coluna. */
 const YOURS = { color: 'var(--you)' };
 
 /** O desenho de cada coluna: 14 × 14, sem texto, na cor que o CSS der. */
