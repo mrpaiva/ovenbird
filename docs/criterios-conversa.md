@@ -1,6 +1,6 @@
-# Os critérios da S1, da S6 e da S7 da Conversa
+# Os critérios da S1, da S2, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
 
 ## S1: ovenbird pending
 
@@ -16,6 +16,18 @@ Os 9 casos do ticket também passaram na execução que entregou esta mudança: 
 | 4 | execução ilegível: as outras saem, saída 0, aviso no fim | passou | 1: "uma execução ilegível sai no fim, com saída 0, e não conta na primeira linha" |
 | 5 | a tela: cabeçalho, uma linha por texto, corte em 300, sem ESC, `approved_short` só quando vale | passou | 9: "a tela é a do ticket, com as três execuções do exemplo", "com um item só, a primeira linha é "1 item espera você"", "um texto de fora com ESC e quebra de linha sai sem ESC e numa linha só", "um texto de 300 caracteres sai inteiro e um de 301 sai cortado, e --json não corta", "approved_short só aparece quando o ticket tem ## Scope, como no status", "um limite de tempo diz quantos minutos a retomada libera", "um runtime.json ilegível não mostra a linha de retomada", "releases é o limite inteiro, e só em limite de gasto ou de tempo", "argumento que não é --json sai com saída 2" |
 | 6 | `--json` com a forma fixada, sem corte | passou | 3: "--json vazio é a forma fixada", "--json tem as chaves fixadas, e a espera da pergunta cabe em 305 a 330 s", "waiting_seconds, since e seen vêm do último evento e do relógio dado" |
+
+## S2: a resposta só vale para o que a pessoa viu
+
+Resultado de 2026-12-30, com Node 24, numa caixa sem internet. `node --test tests/seen.test.ts` passou com os 23 testes novos, com "issue 65" no nome. Os 23 estão em `tests/seen.test.ts`. Os casos do ticket, em `.ovenbird/`, não rodaram aqui: não são testes do projeto, e ficam para quem confere, com `node .ovenbird/<caso>.mjs`.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 7 | `answer`, `review` ou `resume` com `--seen` que não é o último evento saem com 1, antes de qualquer outra recusa, sem gravar; a mudança entre a leitura e a trava também recusa | passou | 8 em `tests/seen.test.ts`, com "issue 65, critério 1" no nome, e o de `resume --now` com o condutor vivo, que é "critérios 1 e 2" |
+| 8 | sem `--seen`, ou com o último evento, a mesma saída e o mesmo registro de hoje | passou | 6 em `tests/seen.test.ts`, com "issue 65, critério 2" no nome, e mais o do condutor, de "critérios 1 e 2" |
+| 9 | `status <execução> --json` traz `seen` e `dir`, e a lista e o texto não mudam | passou | 4 em `tests/seen.test.ts`, com "issue 65, critério 4" no nome |
+
+O critério 3 da issue 65 é o que o ticket acrescenta à spec: um `--seen` que não serve sai com 2, com as três frases do ticket, e nada é gravado. Tem 5 testes em `tests/seen.test.ts`, com "issue 65, critério 3" no nome, e passou.
 
 ## S6: o aviso diz onde continuar
 
