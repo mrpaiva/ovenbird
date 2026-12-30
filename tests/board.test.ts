@@ -1151,3 +1151,127 @@ test('quadro, critério 26: só tem pé quem vira cartão fora de você: em anda
   assert.equal(hasFoot(unreadable, AT), false, 'ilegível');
   assert.equal(hasFoot(delivered('aaaaa6', accepted(3)), THIRTY_DAYS), false, 'entrega aceita antiga');
 });
+
+// Critério 29: o que a pergunta ou o limite espera da pessoa, no cartão de `you`.
+const ASK = (step: string, question = 'q'): EventBody => ev({ type: 'asked', step, question, options: [] });
+const PAUSE = (step: string, reason: string): EventBody => ev({ type: 'paused', step, reason, detail: 'd' });
+const RESUMED = (step: string, reason: string): EventBody => ev({ type: 'resumed', step, reason });
+const LIMITS = { usd: '5,00', minutes: 45 };
+const waitOf29 = (seen: Seen, at = AT): Card['wait'] => board([seen], at).cards[0]!.wait;
+/** O mesmo fluxo de exemplo, com um passo trocado de nome em todo o fluxo: a chave, o `start` e cada `next`. */
+function renamed(flow: Flow, old: string, name: string): Flow {
+  const swap = (key: string): string => (key === old ? name : key);
+  const steps = Object.fromEntries(
+    Object.entries(flow.steps).map(([key, step]) => [swap(key), { ...step, next: Object.fromEntries(Object.entries(step.next).map(([k, v]) => [k, swap(v)])) } as Step]),
+  );
+  return { ...flow, start: swap(flow.start), steps };
+}
+const AT_DAY = new Date(2030, 0, 2, 1, 0).toISOString();
+const RESET = new Date(2030, 0, 2, 3, 4).toISOString();
+
+test('quadro, critério 29: aprovação diz quantos casos o ticket tem, e sem contagem diz só que está pronto', () => {
+  const aprova = (cases?: number): Seen => seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')], cases === undefined ? {} : { cases });
+  assert.deepEqual(waitOf29(aprova(2)), { question: 'O ticket está pronto, com 2 casos. Aprova?' });
+  assert.deepEqual(waitOf29(aprova(1)), { question: 'O ticket está pronto, com 1 caso. Aprova?' });
+  assert.deepEqual(waitOf29(aprova(0)), { question: 'O ticket está pronto. Aprova?' });
+  assert.deepEqual(waitOf29(aprova()), { question: 'O ticket está pronto. Aprova?' });
+  assert.equal('why' in waitOf29(aprova(2))!, false, 'aprovação não tem motivo');
+});
+
+test('quadro, critério 29: outro passo de pessoa diz a pergunta do fluxo, e o resumo do último trabalho como motivo', () => {
+  const pede = (summary?: string): Seen => seenOf('aaaaa1', from('implement'), [
+    BASE, started('implement'), ev({ type: 'step_finished', step: 'implement', verdict: 'contradiction', ...(summary === undefined ? {} : { summary }) }), ASK('ask_work'),
+  ]);
+  assert.deepEqual(waitOf29(pede('um resumo')), { question: 'Como seguir?', why: 'um resumo' });
+  assert.deepEqual(waitOf29(pede()), { question: 'Como seguir?' }, 'sem resumo, sem motivo');
+  assert.deepEqual(waitOf29(pede(' \n\t ')), { question: 'Como seguir?' }, 'resumo só de espaços e quebras conta como sem resumo');
+  assert.deepEqual(waitOf29(pede('linha um\n\u202ea')), { question: 'Como seguir?', why: 'linha um <U+202E>a' }, 'quebra vira espaço, e o controle sai escrito');
+});
+
+test('quadro, critério 29: tempo diz o que libera em minutos, com vírgula quando tem fração', () => {
+  const para = (reason: string, limits?: Seen['limits']): Seen => seenOf('aaaaa1', from('plan'), [BASE, started('plan'), PAUSE('plan', reason)], limits === undefined ? {} : { limits });
+  assert.deepEqual(waitOf29(para('time_limit', { usd: '5,00', minutes: 45 })), { question: 'O tempo acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais 45 min.' });
+  assert.deepEqual(waitOf29(para('time_limit', { usd: '5,00', minutes: 7.5 })), { question: 'O tempo acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais 7,5 min.' });
+  assert.deepEqual(waitOf29(para('cost_limit', LIMITS)), { question: 'O limite de gasto acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais US$ 5,00.' });
+  assert.deepEqual(waitOf29(para('time_limit')), { question: 'O tempo acabou no meio de Planejar. Continuo?' }, 'sem limite lido, sem motivo');
+  assert.deepEqual(waitOf29(para('cost_limit')), { question: 'O limite de gasto acabou no meio de Planejar. Continuo?' }, 'sem limite lido, sem motivo');
+});
+
+test('quadro, critério 29: limite do plano diz a volta no mesmo dia, em outro dia, ou em outro mês, e sem data não diz nada', () => {
+  const para = (resetsAt?: string): Seen => seenOf('aaaaa1', from('plan'), [BASE, started('plan'), ev({ type: 'paused', step: 'plan', reason: 'usage_limit', detail: 'd', ...(resetsAt === undefined ? {} : { resets_at: resetsAt }) })]);
+  const question = 'O limite do seu plano acabou no meio de Planejar. Continuo?';
+  assert.deepEqual(waitOf29(para(RESET), AT_DAY), { question, why: 'O limite volta às 03:04.' });
+  assert.deepEqual(waitOf29(para(RESET), new Date(2030, 0, 1, 12, 0).toISOString()), { question, why: 'O limite volta em 02/01, às 03:04.' });
+  assert.deepEqual(waitOf29(para(new Date(2030, 1, 2, 3, 4).toISOString()), AT_DAY), { question, why: 'O limite volta em 02/02, às 03:04.' });
+  assert.deepEqual(waitOf29(para()), { question }, 'sem resets_at, sem motivo');
+  assert.deepEqual(waitOf29(para('amanhã'), AT_DAY), { question }, 'um resets_at que não é data, sem motivo');
+});
+
+test('quadro, critério 29: créditos pagos diz a pergunta, e nunca tem motivo', () => {
+  const pago = seenOf('aaaaa1', from('plan'), [BASE, started('plan'), PAUSE('plan', 'paid_credits')], { limits: LIMITS });
+  const wait = waitOf29(pago)!;
+  assert.deepEqual(wait, { question: 'O limite do plano acabou, e o agente passou a usar créditos pagos. Continuo?' });
+  assert.equal('why' in wait, false);
+});
+
+test('quadro, critério 29: antes do passo começar diz antes, e depois de resumido e de outra parada diz no meio com o limite inteiro', () => {
+  const antes = seenOf('aaaaa1', from('plan'), [BASE, PAUSE('plan', 'cost_limit')], { limits: LIMITS });
+  assert.deepEqual(waitOf29(antes), { question: 'O limite de gasto acabou antes de Planejar. Continuo?', why: 'Continuar libera mais US$ 5,00.' });
+  const outra = seenOf('aaaaa2', from('plan'), [BASE, started('plan'), PAUSE('plan', 'cost_limit'), RESUMED('plan', 'cost_limit'), PAUSE('plan', 'time_limit')], { limits: LIMITS });
+  assert.equal(outra.state!.grants.usd, 1, 'o primeiro limite já foi liberado');
+  assert.deepEqual(waitOf29(outra), { question: 'O tempo acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais 45 min.' }, 'o limite é o inteiro, sem somar');
+});
+
+test('quadro, critério 29: cada etapa aparece pelo papel ou pela prova, e nunca pelo nome do passo', () => {
+  const etapas: [string, string][] = [
+    ['write_proof', 'Escrever a prova'],
+    ['prove_old', 'Provar o código de hoje'],
+    ['plan', 'Planejar'],
+    ['implement', 'Implementar'],
+    ['prove', 'Provar a mudança'],
+    ['review', 'Revisar'],
+    ['deliver', 'Entregar'],
+  ];
+  for (const [step, stage] of etapas) {
+    const parada = seenOf('aaaaa1', from(step), [BASE, started(step), PAUSE(step, 'cost_limit')], { limits: LIMITS });
+    assert.equal(waitOf29(parada)!.question, `O limite de gasto acabou no meio de ${stage}. Continuo?`, step);
+  }
+  const renomeado = seenOf('aaaaa1', renamed(from('implement'), 'implement', 'revisar'), [BASE, started('revisar'), PAUSE('revisar', 'cost_limit')]);
+  assert.equal(waitOf29(renomeado)!.question, 'O limite de gasto acabou no meio de Implementar. Continuo?', 'o papel manda, não o nome');
+  const script = seenOf('aaaaa2', LINT_ONLY, [started('lint'), PAUSE('lint', 'cost_limit')]);
+  assert.equal(waitOf29(script)!.question, 'O limite de gasto acabou no meio de lint. Continuo?', 'um script sem papel usa o nome');
+  const pessoa = seenOf('aaaaa3', from('ask_work'), [started('ask_work'), PAUSE('ask_work', 'cost_limit')]);
+  assert.equal(waitOf29(pessoa)!.question, 'O limite de gasto acabou no meio de ask_work. Continuo?', 'um passo de pessoa usa o nome');
+  const quebrado = seenOf('aaaaa4', renamed(LINT_ONLY, 'lint', 'pla\nn'), [started('pla\nn'), PAUSE('pla\nn', 'cost_limit')]);
+  assert.equal(waitOf29(quebrado)!.question, 'O limite de gasto acabou no meio de pla n. Continuo?', 'o nome com quebra sai numa linha só');
+});
+
+test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, limite conhecido ou estado legível', () => {
+  const fora: Seen[] = [
+    planning({ limits: LIMITS, queued: 'agent' } as Partial<Seen>),
+    patch(planning({}), { status: 'waiting', reason: 'dependency' }),
+    patch(seenOf('aaaaa2', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency' }),
+    seenOf('aaaaa3', from('plan'), [BASE, started('plan'), ev({ type: 'ended', state: 'delivered' })]),
+    seenOf('aaaaa4', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y' })], { limits: LIMITS }),
+    seenOf('aaaaa5', from('plan'), [BASE, started('plan'), ev({ type: 'step_started', step: 'plan', visit: 1, interrupted: true })]),
+    patch(seenOf('aaaaa6', from('plan'), [BASE, started('plan')]), { status: 'running', queued: 'agent' }),
+    patch(seenOf('aaaaa7', from('plan'), [BASE, started('plan')]), { status: 'weird' as RunState['status'] }),
+    { run: 'aaaaa8', title: 'T aaaaa8', hasEvidence: false },
+  ];
+  for (const seen of fora) assert.equal('wait' in board([seen], AT).cards[0]!, false, seen.run);
+  const estranho = seenOf('aaaaa9', from('plan'), [BASE, started('plan'), PAUSE('plan', 'estranho')], { limits: LIMITS });
+  const card = board([estranho], AT).cards[0]!;
+  assert.equal(card.column, 'you');
+  assert.equal('wait' in card, false, 'um motivo desconhecido não tem pergunta');
+  const presa = patch(seenOf('aaaaa10', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency' });
+  assert.equal('wait' in board([{ ...presa, awaited: ['falta'] }], AT).cards[0]!, false, 'espera presa não tem pergunta');
+});
+
+test('quadro, critério 29: um fluxo com pergunta que não é texto não derruba o quadro, e o cartão vizinho mantém o dele', () => {
+  const ruim: Flow = { ...from('ask_work'), steps: { ...EXEMPLO.steps, ask_work: { ...EXEMPLO.steps.ask_work!, question: 5 } as unknown as Step } };
+  const cards = board([seenOf('aaaaa1', ruim, [ASK('ask_work')]), seenOf('aaaaa2', from('ask_work'), [ASK('ask_work')])], AT).cards;
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0]!.column, 'you');
+  assert.equal('wait' in cards[0]!, false, 'sem pergunta, sem espera');
+  assert.deepEqual(cards[1]!.wait, { question: 'Como seguir?' });
+});

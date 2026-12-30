@@ -5,8 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { pendingNames, standing, waitsOn } from '../src/after.ts';
+import { pendingNames, standing, type Who, waitsOn } from '../src/after.ts';
 import { namesOf } from '../src/dependency.ts';
+import { briefOthers, type OtherRun, otherRuns, stateText } from '../src/others.ts';
+import { type Briefing, writePrompt } from '../src/prompt.ts';
+import { readInstructions } from '../src/roles.ts';
 import { agentArgs, type AgentOutcome, emptyStream, readLine, readOutcome, type Worker } from '../src/claude.ts';
 import { acquireLock } from '../src/lock.ts';
 import { checkTicket } from '../src/intake.ts';
@@ -19,7 +22,7 @@ import { currentState, readProject, runDir } from '../src/store.ts';
 import { readTicket } from '../src/ticket.ts';
 import { measureTimes, timeLines } from '../src/times.ts';
 import { saveWork } from '../src/ending.ts';
-import { AgentWorld, EDIT, finished } from './agents.ts';
+import { AgentWorld, EDIT, finished, split } from './agents.ts';
 import { BRANCH, DeliveryWorld, promised } from './deliveries.ts';
 import { proof, proofSteps, sees } from './proofs.ts';
 import { approval, caseText, commit, ticket } from './tickets.ts';
@@ -2741,4 +2744,277 @@ test('issue 47, critério 2, apontar: a execução que aponta espera a outra, qu
   assert.equal(over?.base, main);
   assert.equal(finished(world, id, 'deliver')[0].data.delivery.base, main);
   assert.equal(world.calls(id, 'planner').length, 2);
+});
+
+// Issue 47, quarta parte: a lista das outras execuções, que os agentes recebem ao começar uma conversa.
+
+/** Roda `work` com o `HOME` do mundo, onde o Ovenbird acha as execuções, e devolve o `HOME` ao que era. */
+function atHome<T>(world: World, work: () => T): T {
+  const home = process.env.HOME;
+  process.env.HOME = world.home;
+  try {
+    return work();
+  } finally {
+    process.env.HOME = home;
+  }
+}
+
+/** Quem pergunta: a `bbbbbb`, na base de agora da `main`, com a branch de partida `refs/heads/main`. */
+function whoAsks(world: AnswerWorld, more: Partial<Who> = {}): Who {
+  return { project: { repository: world.path('repo') }, base: world.main(), from: FROM, source: '30.md', run: 'bbbbbb', ...more };
+}
+
+/** A lista que `otherRuns` devolve para quem pergunta, com o `HOME` do mundo. */
+function listed(world: AnswerWorld, who: Who = whoAsks(world), released: WaitsOn[] = []): OtherRun[] {
+  return atHome(world, () => otherRuns(who, released));
+}
+
+test('issue 47, critério 1, lista: a ordem é da mais nova para a mais antiga, com nome, título, estado e arquivos de cada uma', (t) => {
+  const world = new AnswerWorld(t);
+  world.place('aaaaaa', { title: 'Título aaaaaa', delivers: true, files: 'a.txt', age: 300 });
+  // O `## Scope` desta entrega diz b.txt, mas ela mudou novo.txt: a lista traz o que a entrega mudou.
+  world.delivered('cccccc', 'novo.txt', { title: 'Título cccccc', files: 'b.txt', age: 200 });
+  world.failed('hhhhhh', { title: 'Título hhhhhh', files: 'a.txt', age: 100 });
+  world.place('bbbbbb', { age: 10 });
+  assert.deepEqual(listed(world), [
+    { run: 'hhhhhh', title: 'Título hhhhhh', state: 'falhou em implement', files: ['a.txt'] },
+    { run: 'cccccc', title: 'Título cccccc', state: 'entregue, e ainda não juntada', files: ['novo.txt'] },
+    { run: 'aaaaaa', title: 'Título aaaaaa', state: 'espera a pessoa em approve', files: ['a.txt'] },
+  ]);
+});
+
+test('issue 47, critério 1, lista: cancelada, recusada, sem branch, ilegível, de outro repositório e a própria saem, uma de cada vez', (t) => {
+  const world = new AnswerWorld(t);
+  world.place('aaaaaa', { delivers: true, age: 600 });
+  world.place('eeeeee', { delivers: true, age: 500 });
+  world.delivered('ffffff', 'f.txt', { age: 400 });
+  world.place('gggggg', { delivers: true, age: 300 });
+  world.place('kkkkkk', { delivers: true, age: 200 });
+  world.place('llllll', { delivers: true, age: 150 });
+  // A própria execução de quem pergunta: é a mais nova, e não pode aparecer na sua lista.
+  world.place('bbbbbb', { delivers: true, age: 1 });
+  const ids = (): string[] => listed(world).map(({ run }) => run);
+  assert.deepEqual(ids(), ['llllll', 'kkkkkk', 'gggggg', 'ffffff', 'eeeeee', 'aaaaaa']);
+  world.append('eeeeee', { type: 'ended', state: 'cancelled' });
+  assert.deepEqual(ids(), ['llllll', 'kkkkkk', 'gggggg', 'ffffff', 'aaaaaa']);
+  world.append('ffffff', { type: 'reviewed', result: 'refused', text: 'não serve' });
+  assert.deepEqual(ids(), ['llllll', 'kkkkkk', 'gggggg', 'aaaaaa']);
+  repositoryOf(world, 'gggggg', otherRepo(world));
+  assert.deepEqual(ids(), ['llllll', 'kkkkkk', 'aaaaaa']);
+  fs.writeFileSync(world.runPath('kkkkkk', 'flow', 'flow.json'), JSON.stringify(FLOW));
+  assert.deepEqual(ids(), ['llllll', 'aaaaaa']);
+  fs.writeFileSync(world.runPath('llllll', 'events.jsonl'), 'isto não é JSON\n');
+  assert.deepEqual(ids(), ['aaaaaa']);
+});
+
+test('issue 47, critério 1, lista: entregue aparece; juntada depois que esta começou vem como tal; juntada na base de agora, some', (t) => {
+  const world = new AnswerWorld(t);
+  world.delivered('cccccc', 'novo.txt', { title: 'Outra', files: 'b.txt', age: 200 });
+  const before = world.main();
+  assert.deepEqual(listed(world), [{ run: 'cccccc', title: 'Outra', state: 'entregue, e ainda não juntada', files: ['novo.txt'] }]);
+  world.merge('cccccc');
+  assert.deepEqual(listed(world, whoAsks(world, { base: before })), [
+    { run: 'cccccc', title: 'Outra', state: 'entregue, e já juntada depois que esta começou', files: ['novo.txt'] },
+  ]);
+  assert.deepEqual(listed(world), []);
+});
+
+test('issue 47, critério 1, lista: uma entregue juntada depois que esta começou e depois recusada sai da lista', (t) => {
+  const world = new AnswerWorld(t);
+  world.delivered('cccccc', 'novo.txt', { title: 'Outra', age: 200 });
+  const before = world.main();
+  world.merge('cccccc');
+  const who = whoAsks(world, { base: before });
+  assert.equal(listed(world, who).length, 1);
+  world.append('cccccc', { type: 'reviewed', result: 'refused', text: 'não serve' });
+  assert.deepEqual(listed(world, who), []);
+});
+
+test('issue 47, critério 1, lista: são no máximo 10, da mais nova para a mais antiga; com 11, a mais antiga fica de fora', (t) => {
+  const world = new AnswerWorld(t);
+  const ten = ['aaaa10', 'aaaa09', 'aaaa08', 'aaaa07', 'aaaa06', 'aaaa05', 'aaaa04', 'aaaa03', 'aaaa02', 'aaaa01'];
+  for (let i = 1; i <= 10; i++) world.place(`aaaa${String(i).padStart(2, '0')}`, { title: `Título ${i}`, delivers: true, age: 100 - i });
+  world.place('bbbbbb', { age: 1 });
+  assert.deepEqual(listed(world).map(({ run }) => run), ten);
+  world.place('aaaa00', { title: 'Título 0', delivers: true, age: 200 });
+  assert.deepEqual(listed(world).map(({ run }) => run), ten);
+});
+
+test('issue 47, critério 1, lista: sem from, sem base, ou com uma branch que não existe no repositório, a lista é vazia', (t) => {
+  const world = new AnswerWorld(t);
+  world.place('aaaaaa', { delivers: true });
+  assert.equal(listed(world).length, 1);
+  assert.deepEqual(listed(world, whoAsks(world, { from: undefined })), []);
+  assert.deepEqual(listed(world, whoAsks(world, { base: undefined })), []);
+  assert.deepEqual(listed(world, whoAsks(world, { from: 'refs/heads/nao-existe' })), []);
+});
+
+test('issue 47, critério 1, lista: quem a pessoa mandou não esperar sai da lista, pelo nome da execução ou pela issue', (t) => {
+  const world = new AnswerWorld(t);
+  world.place('aaaaaa', { delivers: true, source: '25.md' });
+  assert.equal(listed(world).length, 1);
+  assert.equal(listed(world, whoAsks(world), [{ run: 'aaaaaa' }]).length, 0);
+  assert.equal(listed(world, whoAsks(world), [{ issue: '#25' }]).length, 0);
+  assert.equal(listed(world, whoAsks(world), [{ issue: '#26' }]).length, 1);
+});
+
+test('issue 47, critério 1, lista: briefOthers traz a lista e os nomes soltos; sem branch de partida ou num fluxo sem entrega, devolve nada', (t) => {
+  const world = new AnswerWorld(t);
+  world.place('aaaaaa', { title: 'Outra', delivers: true });
+  world.place('bbbbbb', { delivers: true, age: 10 });
+  world.append('bbbbbb', { type: 'wait_over', step: 'plan', how: 'released', on: [{ issue: '#25' }], found: {} });
+  world.place('cccccc', { delivers: false, age: 20 });
+  world.place('dddddd', { delivers: true, age: 30 });
+  const file = world.runPath('dddddd', 'events.jsonl');
+  const [created, ...rest] = fs.readFileSync(file, 'utf8').trim().split('\n');
+  const { from: _from, ...withoutFrom } = JSON.parse(created!);
+  fs.writeFileSync(file, [JSON.stringify(withoutFrom), ...rest].join('\n') + '\n');
+  const brief = (id: string): ReturnType<typeof briefOthers> => atHome(world, () => {
+    const run = runDir(world.runPath(id));
+    const flow = JSON.parse(fs.readFileSync(world.runPath(id, 'flow', 'flow.json'), 'utf8')) as Flow;
+    return briefOthers(run, flow, readProject(run), computeState(flow, world.events(id)));
+  });
+  // O `dddddd` não tem `from`, mas é uma execução que ainda vai trazer algo: a lista de quem pergunta a traz.
+  assert.deepEqual(brief('bbbbbb'), {
+    others: [
+      { run: 'dddddd', title: 'Depende', state: 'espera a pessoa em approve', files: ['a.txt'] },
+      { run: 'aaaaaa', title: 'Outra', state: 'espera a pessoa em approve', files: ['a.txt'] },
+    ],
+    released: ['#25'],
+  });
+  assert.deepEqual(brief('cccccc'), {});
+  assert.deepEqual(brief('dddddd'), {});
+});
+
+test('issue 47, critério 1, lista: cada texto do estado sai do que a execução está fazendo', () => {
+  const DELIVERED: [number, EventBody][] = [
+    [0, CREATED], [1, ASKED], [2, APPROVED], [3, STARTED],
+    [4, { type: 'step_finished', step: 'implement', verdict: 'done' }],
+    [5, { type: 'step_started', step: 'deliver', visit: 1, interrupted: false }],
+    [6, { type: 'step_finished', step: 'deliver', verdict: 'done', summary: 'fix/x', data: { delivery: { branch: 'fix/x', commit: 'c1', base: 'b1', from: FROM, attention: [] } } }],
+    [7, { type: 'ended', state: 'delivered' }],
+  ];
+  // O `FLOW` pula a preparação da cópia, e por isso o passo que roda é o implement.
+  const state = (flow: Flow, list: [number, EventBody][]): RunState => computeState(flow, events(list));
+  assert.equal(stateText(state(FLOW, [[0, CREATED], [1, ASKED], [2, APPROVED], [3, STARTED]]), false), 'em implement');
+  assert.equal(stateText(state(FLOW, [[0, CREATED], [1, ASKED]]), false), 'espera a pessoa em approve');
+  assert.equal(stateText(state(FLOW, [[0, CREATED], [1, ASKED], [2, APPROVED], [3, WAITING]]), false), 'espera outra execução');
+  assert.equal(stateText(state(FLOW, [[0, CREATED], [1, ASKED], [2, APPROVED], [3, STARTED], [4, { type: 'failed', step: 'implement', reason: 'exit', detail: 'saiu com 1' }]]), false), 'falhou em implement');
+  assert.equal(stateText(state(POINT_DELIVER_FLOW, DELIVERED), false), 'entregue, e ainda não juntada');
+  assert.equal(stateText(state(POINT_DELIVER_FLOW, DELIVERED), true), 'entregue, e já juntada depois que esta começou');
+});
+
+test('issue 47, critério 1, lista: a pasta temporária da conta some, mesmo com uma entrega ainda não juntada', (t) => {
+  const world = new AnswerWorld(t);
+  world.delivered('cccccc', 'novo.txt', { title: 'Outra', age: 200 });
+  const tmp = world.path('tmp');
+  fs.mkdirSync(tmp);
+  const saved = process.env.TMPDIR;
+  process.env.TMPDIR = tmp;
+  try {
+    assert.equal(listed(world).length, 1);
+  } finally {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+  }
+  assert.deepEqual(fs.readdirSync(tmp).filter((name) => name.startsWith('ovenbird-overlap-')), []);
+});
+
+const ROLES_DIR = path.join(import.meta.dirname, '..', 'roles');
+const OTHER: OtherRun = { run: 'aaaaaa', title: 'Outra', state: 'espera a pessoa em approve', files: ['a.txt'] };
+
+/** O texto de um papel com a lista dada, e o resto do pedido como um ticket qualquer. */
+function promptFor(worker: 'tester' | 'planner' | 'implementer' | 'reviewer', briefing: Partial<Briefing> = {}): string {
+  return writePrompt(readInstructions(ROLES_DIR, worker), { worker, lost: false, ticket: '# Um ticket\n', answers: [], rules: [], checks: [], ...briefing });
+}
+
+/** Só a seção das execuções que a pessoa mandou não esperar, separada do resto: o ticket também vai num bloco `dado` com linhas `- `. */
+function releasedIn(prompt: string): { inside: string; outside: string } {
+  const part = prompt.split(/^# /m).find((text) => text.startsWith('Execuções que a pessoa mandou não esperar\n'));
+  assert.ok(part !== undefined, 'a seção não aparece');
+  return split(part);
+}
+
+test('issue 47, critério 1, lista: a lista e as que a pessoa mandou não esperar ficam em blocos dado, e a instrução fica de fora', () => {
+  for (const worker of ['tester', 'planner', 'implementer'] as const) {
+    const prompt = promptFor(worker, { ticket: promised(), others: [OTHER], released: ['#25'] });
+    const { inside, outside } = split(prompt);
+    assert.ok(inside.includes('- aaaaaa: Outra; espera a pessoa em approve; arquivos: a.txt'), worker);
+    const alone = releasedIn(prompt);
+    assert.equal(alone.inside, '- #25\n', worker);
+    assert.ok(alone.outside.includes('Siga sem elas'), worker);
+    for (const part of ['stop.waits_for', 'não está na sua pasta', 'não escreva isso no lugar dela', 'mexer nos mesmos arquivos não é motivo']) {
+      assert.ok(outside.includes(part), `${worker}: ${part}`);
+      assert.equal(inside.includes(part), false, `${worker}: ${part}`);
+    }
+  }
+});
+
+test('issue 47, critério 1, lista: título e arquivo com quebra de linha ou crase ficam numa linha só, dentro do bloco', () => {
+  const odd: OtherRun = { run: 'aaaaaa', title: 'Tem\nquebra ```crase```', state: 'em implement', files: ['x\ny.txt', 'c```d'] };
+  const { inside } = split(promptFor('planner', { others: [odd] }));
+  assert.deepEqual(inside.split('\n').filter((line) => line.startsWith('- aaaaaa:')), ['- aaaaaa: Tem quebra ```crase```; em implement; arquivos: x y.txt, c```d']);
+});
+
+test('issue 47, critério 1, lista: sem nenhuma, nenhuma seção aparece; só com quem a pessoa mandou, aparece só a à parte; sem arquivos, a linha termina no estado', () => {
+  for (const none of [promptFor('planner'), promptFor('planner', { others: [], released: [] })]) {
+    assert.equal(none.includes('# Outras execuções do repositório'), false);
+    assert.equal(none.includes('# Execuções que a pessoa mandou não esperar'), false);
+  }
+  const only = promptFor('planner', { released: ['#25'] });
+  assert.equal(only.includes('# Outras execuções do repositório'), false);
+  assert.equal(only.includes('# Execuções que a pessoa mandou não esperar'), true);
+  assert.ok(split(promptFor('planner', { others: [{ ...OTHER, files: [] }] })).inside.split('\n').includes('- aaaaaa: Outra; espera a pessoa em approve'));
+});
+
+// Os dois testes abaixo abrem outra caixa (o Claude de mentira): o `bwrap` desta execução não os deixa rodar.
+
+test('issue 47, critério 1, lista: Claude de mentira, quem escreve a prova, quem planeja e quem implementa recebem a lista; o revisor não', async (t) => {
+  const world = new DeliveryWorld(t, { project: { review: true } });
+  const first = await world.through();
+  const second = await world.through();
+  const line = `- ${first.id}: O frete de 100 reais é cobrado; entregue, e ainda não juntada; arquivos: src/total.mjs`;
+  for (const role of ['tester', 'planner', 'implementer'] as const) {
+    assert.ok(world.calls(second.id, role)[0]!.prompt.split('\n').includes(line), role);
+  }
+  assert.equal(world.calls(second.id, 'reviewer')[0]!.prompt.includes('Outras execuções do repositório'), false);
+  fs.writeFileSync(world.path('flow', 'flow.json'), JSON.stringify(flow('approve', proofSteps())));
+  const third = await world.through();
+  assert.equal(world.calls(third.id, 'planner')[0]!.prompt.includes('Outras execuções do repositório'), false);
+});
+
+test('issue 47, critério 1, lista: Claude de mentira, quem planeja recebe a lista com a outra execução, e depois de `resume --now` a ordem de seguir sem ela', async (t) => {
+  const world = new DeliveryWorld(t);
+  const first = await world.through();
+  world.claude({
+    tester: [proof({ 'case-1': [sees('m.frete(50)'), '5'], 'case-2': [sees('m.frete(200)'), '0'] })],
+    planner: [
+      `answer('product_question', { summary: 'Falta algo.', stop: { reason: 'missing', tried: ['procurei'], waits_for: { run: '${first.id}', why: 'falta a função' } } });`,
+      'plan();',
+    ],
+    implementer: [`fs.writeFileSync('src/total.mjs', fs.readFileSync('src/total.mjs', 'utf8').replace(': 15', ': 5')); answer('done', { summary: 'troquei o frete' });`],
+  });
+  const text = `${promised({
+    criteria: '1. WHEN o total é 50 THEN the system SHALL cobrar frete `5`\n2. WHEN o total é 200 THEN the system SHALL cobrar frete `0`',
+    cases: [
+      caseText('case-1', { old_code: 'fails', level: 'api', action: 'chamar `frete(50)`', expected: 'devolve `5`' }),
+      caseText('case-2', { criterion: '2', level: 'api', action: 'chamar `frete(200)`', expected: 'devolve `0`' }),
+    ].join('\n'),
+  })}\n## Scope\n\n- files: src/total.mjs\n- risk: none\n`;
+  fs.writeFileSync(world.path('ticket.md'), text);
+  const id = world.run();
+  await world.settled(id);
+  world.approve(id);
+  await until(() => world.events(id).some(({ type }) => type === 'waiting_on'), 35);
+  assert.equal(world.cli('resume', id, '--now').code, 0);
+  const status = await world.settled(id);
+  assert.equal(status.state, 'delivered');
+  const calls = world.calls(id, 'planner');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0]!.prompt.split('\n').includes(`- ${first.id}: ${'O frete de 100 reais é cobrado'}; entregue, e ainda não juntada; arquivos: src/total.mjs`));
+  assert.equal(calls[1]!.prompt.includes('Outras execuções do repositório'), false);
+  assert.equal(calls[1]!.prompt.includes('Execuções que a pessoa mandou não esperar'), true);
+  const alone = releasedIn(calls[1]!.prompt);
+  assert.equal(alone.inside, `- ${first.id}\n`);
+  assert.ok(alone.outside.includes('Siga sem elas'));
 });

@@ -243,3 +243,45 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 ### O que não foi conferido
 
 - "ao menos" com uma execução de verdade.
+
+## Issue #97, primeira parte: a pergunta e o limite
+
+2026-12-30, sobre `10566ff`, entrega da execução `hqzelc`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 29, nas seis primeiras linhas da tabela, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 224 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `c1-times` e `t5-status`. No computador, com a entrega, rodaram 236 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e as duas execuções paradas de verdade deram a mesma parada e o mesmo limite do `ovenbird status`. Dez sabotagens, uma por vez: oito derrubaram os testes, e as outras duas são o achado 1.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Duas conferências são repetidas, e tirar uma delas não muda o quadro: a coluna, antes de montar a espera, e o motivo da parada, antes de contar os casos do ticket.
+2. **Severidade baixa, corrigido.** A spec não dizia o texto de um ticket lido sem nenhum caso. Agora diz: "O ticket está pronto. Aprova?".
+3. **Severidade baixa, aceito.** Uma hora de volta como "amanhã 5", que só um `events.jsonl` alterado à mão traz, seria lida como data. O motor sempre grava a hora em ISO.
+
+### O que não foi conferido
+
+- As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade.
+
+## Issue #96, quinta parte: o cartão na tela
+
+2026-12-30, sobre `f3295dd`, entrega da execução `wyiuur`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 22 a 26, no desenho, e 27, no título e no motivo | passa | código e CSS lidos linha a linha contra a spec e as medidas, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: `npm run check` em `app/` (79 testes, 1 pulado por falta do que a máquina não tem). No computador, com a entrega, rodaram `npm run check` (79) e `npm run check:window` (35), sem nenhum pulado, e 20 testes da raiz. Também no computador, com a janela aberta: um motivo de 583 caracteres ocupou 3 linhas, com reticências e o texto inteiro no `title`; doze casos quebraram em duas linhas; nenhum cartão passou da largura; e "Sua vez" não mudou. Dez sabotagens, uma por vez, derrubaram os testes: detalhes em "Sua vez", o singular pelo número de certos, "não testado" contado como certo, o `title` do motivo, a limpeza do texto, três conferências do leitor, as 3 linhas do corte e a quebra dos casos.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Um `rows` com rótulo vazio deixaria um elemento vazio no cartão. O motor nunca manda isso.
+
+### O que não foi conferido
+
+- A comparação com `captures/`, que só uma pessoa faz.

@@ -370,7 +370,7 @@ function toChanges(run: RunDir, state: RunState): Row['changes'] {
 }
 
 /** Uma execução com arquivos estragados não pode esconder as outras do `status`. */
-function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
+export function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
   try {
     const runtime = readRuntime(run);
     return checkRuntime(runtime, []).length === 0 ? runtime : undefined;

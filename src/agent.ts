@@ -21,7 +21,7 @@ import { describeOldProof, describeProof, describeResults, failedOutputs, findin
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
-import { judgePointed, type Pointed } from './others.ts';
+import { briefOthers, judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft } from './state.ts';
@@ -145,7 +145,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
       lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
       ...(rejected === undefined ? {} : { rejected }),
-      ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree) })),
+      ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree), ...(worker === 'reviewer' ? {} : briefOthers(run, work.flow, work.project, state)) })),
     });
     const { seq } = journal.append({
       type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
