@@ -476,7 +476,7 @@ test('quadro, critério 7: uma execução viva com baseline sem checks vai a you
   assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [['aaaaaa', 'code', null], ['bbbbbb', 'you', false]]);
 });
 
-// Critério 23: a frase do cartão, lida do disco pelo leitor. Os casos são os de `.ovenbird/`, e as esperas usam os mesmos ajudantes.
+// Critério 23: a frase do cartão, lida do disco pelo leitor.
 const QUEUED_AGENT = { type: 'queued', step: 'plan', slot: 'agent' };
 /** Uma `machine.json` com uma vaga de agente, como o caso da fila. */
 function machineWith(world: World, agents: number): void {
