@@ -1,0 +1,14 @@
+# Project state
+
+## Decisions
+
+| ID | Decision | Rationale | Status | Date |
+| --- | --- | --- | --- | --- |
+| AD-001 | A janela não mostra controle que ainda não funciona: "Menu do aplicativo", "Voltar", "Avançar", "Buscar", "Novo pedido", "Entregas", "Conversar", "Ajustes", "Avaliar", "Ler e aprovar", os botões de resposta e o campo "Ou escreva do seu jeito". Cada um aparece na fatia que o fizer funcionar | um botão sem efeito engana a pessoa; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
+| AD-002 | Enquanto a janela não responder perguntas, o cartão de "Sua vez" termina com "No terminal: ovenbird status <execução>" | sem botão, a pessoa precisa saber onde responder; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
+| AD-003 | As vagas aparecem em duas linhas, uma de agente e uma de prova, e não num total só, como "4 de 4 vagas" | o motor tem dois totais; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
+| AD-004 | A frase da revisão fala de um revisor: "O revisor relê a 2ª tentativa.", e não "Três revisores releem a 2ª tentativa." | hoje há um só; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
+| AD-005 | A frase do cartão é fixa por etapa, e não conta o conteúdo do ticket | escrever frases como "O defeito apareceu no celular. Agora vem o plano." pediria um modelo; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
+| AD-006 | O motivo da volta é o texto que o motor gravou, como "Voltou: C2: esperado 4,5, veio 4,1", e não um resumo, como "Voltou: contraste de 4,1, mínimo 4,5" | resumir pediria um modelo; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
+| AD-007 | O quadro mostra o sinal "–" para caso que não deu para testar, o motivo embaixo da pergunta, o pé "Fora do quadro" e os avisos de quadro velho | as telas não desenham esses estados, e eles acontecem; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
+| AD-008 | Com todos os projetos à vista, o texto do ninho vazio não diz "deste projeto" | o texto da tela só vale com um projeto escolhido; pergunta: "A janela pode sair das telas aprovadas nestes pontos?" (Q1 da fatia Janela e quadro); escolha: "Sim, as dez como recomendado" | active | 2026-12-29 |
