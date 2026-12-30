@@ -195,12 +195,12 @@ Resultado de 2026-12-30, num Linux de mesa, na versão final. Passaram os 9 caso
 
 Primeira de quatro partes da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47). O estado e o `status` já entendem uma espera que um agente aponta, com o papel, o motivo e o gasto da visita. Nenhum agente aponta ainda: isso vem nas próximas partes. Os testes têm `issue 47, critério N` no nome, em `dependency.test.ts`.
 
-Resultado de 2026-12-30, rodado na caixa de implementação. Os casos da prova (`.ovenbird/`) não rodaram ali, e a suíte inteira roda no CI.
+Resultado de 2026-12-30, num Linux de mesa. Passaram os 3 casos do ticket, os 1.120 testes ligados à mudança, em 51 arquivos, os 17 dos três arquivos fixos, e as 6 sabotagens dos arquivos mudados. `npm run typecheck` passou sem erro. A suíte inteira roda no CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 1 | a visita que um agente aponta não conta como tentativa nem em `max_visits`; o gasto dela conta no total, no papel e no limite | testes passaram; os casos `gasto` e `nao-conta` não rodaram aqui | 8 testes `issue 47, critério 1` em `dependency.test.ts` |
-| 2 | `status` e `--json` mostram o papel e o motivo do agente, e de quem a espera vem do `on` do evento | testes passaram; o caso `o-que-se-ve` não rodou aqui | 5 testes `issue 47, critério 2` em `dependency.test.ts` |
+| 1 | a visita que um agente aponta não conta como tentativa nem em `max_visits`; o gasto dela conta no total, no papel e no limite | passou | casos `gasto` e `nao-conta`; 8 testes `issue 47, critério 1` em `dependency.test.ts` |
+| 2 | `status` e `--json` mostram o papel e o motivo do agente, e de quem a espera vem do `on` do evento | passou | caso `o-que-se-ve`; 5 testes `issue 47, critério 2` em `dependency.test.ts` |
 
 ## O que não deu para testar
 
