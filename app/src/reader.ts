@@ -37,7 +37,7 @@ function isCard(value: unknown): boolean {
 }
 
 function isProject(value: unknown): boolean {
-  return isRecord(value) && isText(value.key) && isText(value.name) && Number.isInteger(value.cancelled) && Number.isInteger(value.old);
+  return isRecord(value) && isText(value.key) && isText(value.name) && isMissingOrText(value.beside) && Number.isInteger(value.cancelled) && Number.isInteger(value.old);
 }
 
 /** O quadro que o leitor escreveu, ou nada se a saída não é exatamente uma linha com ele. */

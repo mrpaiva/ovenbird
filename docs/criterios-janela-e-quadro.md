@@ -59,7 +59,7 @@ O critério 18 só entra aqui na parte do leitor.
 
 ### O que falta no leitor
 
-- Issue #99: acompanhar mudanças, com o leitor aberto enquanto a entrada estiver aberta. Hoje ele escreve uma vez e sai. Também a linha do critério 7: diante de um evento desconhecido, o leitor recomeça uma vez, com o motor que está no disco.
+- Issue #99: o que falta dela está em "O que falta no leitor que acompanha", no fim. Também a linha do critério 7: diante de um evento desconhecido, o leitor recomeça uma vez, com o motor que está no disco.
 
 ## A página do quadro
 
@@ -183,14 +183,50 @@ A quinta e última parte é a primeira na tela: traz o desenho de `Sua vez` nos 
 
 A primeira de três partes da issue #98, só no leitor: as execuções de clones do mesmo repositório viram um projeto só, pela origem no git, e dois projetos de mesmo nome ganham `beside`, o texto que os distingue. A entrega é da execução `0wuqgr`, e os três casos do ticket passaram na prova dela. No computador, os 21 projetos do quadro de verdade viraram 6, com todos os clones do Ovenbird num só. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
+A segunda parte, na janela, traz o menu lateral, da execução `x51w63`: `Sua vez`, `Quadro` e os projetos que têm cartão, cada um com o seu número, e `beside` entre parênteses no menu e no cartão. Os cinco casos do ticket passaram na prova dela. No computador, a janela foi aberta com 36 projetos de exemplo, no claro e no escuro.
+
+A terceira parte traz o filtro por projeto e o menu que recolhe. Foi feita em sessão, porque a prova pede cliques no Electron.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 35 | as execuções com a mesma origem são um projeto, com o nome do último pedaço do caminho; a origem vem de `remote.origin.url` sem rede; sem origem, o nome e a pasta do `project.json`; dois projetos de mesmo nome ganham `beside`: o dono, depois o host, a pasta, ou `clone de <pasta>` | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome", "quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata", e `board-feed.test.ts`, "quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project", "quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele" |
+| 33 | o menu mostra `Sua vez`, com a contagem da coluna, `Quadro`, com o total, e os projetos com cartão, em ordem alfabética, cada um com o número e o ponto magenta quando espera a pessoa | passou, menos o rodapé, da issue #101 | `board-page.test.ts`, os sete com "critério 33" |
+| 34 | um projeto escolhido, no menu ou nas abas, deixa só os cartões, as contagens e o pé dele, marcado nos dois lugares e com o nome no cabeçalho; "Todos" e "Quadro" voltam a todos, "Sua vez" também traz a coluna para a vista, e ao abrir é sempre "Todos" | passou, com o mouse e com o teclado | `board-page.test.ts`, "critério 34", e na janela, "critérios 18, 31, 34, 36 e 37" |
+| 31 | com um projeto escolhido sem ninguém em "Sua vez", o texto diz "deste projeto" | passou | os mesmos, "critério 31" |
+| 36 | o botão recolhe o menu, dá o espaço ao quadro e vira "Mostrar o menu lateral", com o foco nele e o filtro como estava | passou, com cliques de verdade na barra | os mesmos, "critério 36" |
+| 37 | o projeto escolhido que fica sem cartão, ou some da lista, continua escolhido, com 0 e as colunas vazias | passou; o quadro novo foi mandado pelo teste, porque a janela ainda lê uma vez só | os mesmos, "critério 37" |
+| 18 | filtrar e recolher não mudam nenhum arquivo das execuções, nem gravam a escolha | passou | na janela, "critério 18" |
+| 38 | no menu só há os botões que funcionam, sem link nem campo, e a página não cita o que ainda não funciona | passou | `board-page.test.ts`, "critério 38: no menu só há botões, sem link nem campo, e a página não cita o que ainda não funciona" |
+| 35 | as execuções com a mesma origem são um projeto, com o nome do último pedaço do caminho; a origem vem de `remote.origin.url` sem rede; sem origem, o nome e a pasta do `project.json`; dois projetos de mesmo nome ganham `beside`: o dono, depois o host, a pasta, ou `clone de <pasta>` | passou | `board.test.ts`, "quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome", "quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata", e `board-feed.test.ts`, "quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project", "quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele", e, no desenho, `board-page.test.ts`, "critério 35: o projeto com beside sai como loja (ana) no menu, no cartão e no title de Sua vez, e sem beside, com '' ou com '\n' não tem parênteses" |
 
 ### O que falta nos projetos
 
-- O desenho na tela: o cartão já mostra o nome novo, mas a janela ainda não mostra `beside`, nem o menu e o filtro.
+- O rodapé do menu, da #101.
 
 ### O que não deu para testar
 
 - Origens fora do `github.com` com projetos de verdade: aqui só há origem nele. Os testes e os casos da prova as cobrem.
+- O menu com as execuções de verdade, e o corte de um nome comprido nele: os dois só foram vistos no HTML e no CSS.
+- O menu, as abas e o cabeçalho lado a lado com as telas aprovadas: só uma pessoa compara.
+- Um leitor de tela dizendo qual projeto está marcado.
+
+## O leitor que acompanha
+
+A primeira de quatro partes da issue #99, só no leitor: com `--follow`, ele fica aberto enquanto a entrada estiver aberta, escreve o quadro logo e de novo quando uma execução nasce, muda ou some, e manda um sinal de vida a cada 5 s. A janela ainda não usa esse modo. A entrega é da execução `75fa40`, e os sete casos do ticket passaram na prova dela. No computador, 30 s com as execuções de verdade deram o primeiro quadro em 0,3 s, outro quadro só quando algo mudou, e o fim em 18 ms. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 39 | o leitor escreve outro quadro em até 2 s depois de uma execução nascer, mudar ou ser apagada; sem argumento, escreve uma vez e sai; outro argumento é recusado | passou, no que toca o leitor | `board-feed.test.ts`, os três com "quadro, critério 39" no começo do nome |
+| 40 | a execução cujo condutor morre, até com `kill -9`, vai para `you` em até 2 s, sem nenhum evento gravado | passou, no que toca o leitor | "quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudança em até 2 s (quadro, critério 40 e quadro, critério 41)" |
+| 41 | enquanto nada muda, não escreve outro quadro, e a hora do quadro não conta como mudança; o sinal de vida sai a cada 5 s | passou, menos não reler o que não mudou | `board.test.ts`, os três com "quadro, critério 41", e `board-feed.test.ts`, "quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at" |
+| 42 | um evento pela metade não aparece, e entra na leitura seguinte à em que a linha se completa | passou, no que toca o leitor | o mesmo teste de `board-feed.test.ts` do 41 |
+| 46 | com a entrada fechada, o leitor termina com 0 em até 2 s; com só a saída fechada, em até 6 s; nos dois, sem erro | passou, no que toca o leitor | `board-feed.test.ts`, os dois com "quadro, critério 46" |
+
+### O que falta no leitor que acompanha
+
+- Não reler o que não mudou (resto do 41): hoje ele refaz o quadro inteiro a cada segundo, com cerca de 7% de um núcleo.
+- A janela usar este modo, com o filtro e a rolagem do 39, e o fechar da janela do 46.
+- O leitor recomeçar com o motor do disco diante de um evento que não conhece (critério 7).
+
+### O que não deu para testar
+
+- O leitor aberto por horas: foram medidos 30 s.

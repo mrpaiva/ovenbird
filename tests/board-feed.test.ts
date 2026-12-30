@@ -12,7 +12,7 @@ import { readProject, runDir, type RunDir, viewRun } from '../src/store.ts';
 import { readTicket } from '../src/ticket.ts';
 import { sha256 } from '../src/versions.ts';
 import { commit } from './tickets.ts';
-import { until, World } from './world.ts';
+import { kill, until, World } from './world.ts';
 
 const FEED = path.join(import.meta.dirname, '..', 'src', 'board-feed.ts');
 const EXEMPLO = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'examples', 'entrega', 'flow', 'flow.json'), 'utf8')) as Flow;
@@ -1431,4 +1431,191 @@ test('quadro, critério 35, linha 3: uma pasta sem origem dá a pasta, e um clon
     ['loja', '<pasta>/loja'],
     ['loja', 'clone de <pasta>/loja'],
   ]);
+});
+
+// Quadro, critérios 39 a 46: o leitor aberto (`--follow`). Os eventos destes testes têm a hora `ago(-60)`, uma hora no futuro:
+// o tempo do cartão fica em `agora` ou `menos de 1 min` durante o teste inteiro, e a virada de um minuto não cria um quadro extra.
+const EVENTO_AGORA = ago(-60);
+/** A linha inteira do `failed` de `plan` com seq 4, como o Ovenbird a grava. */
+const FALHA_4 = `${JSON.stringify({ v: 1, seq: 4, at: EVENTO_AGORA, type: 'failed', step: 'plan', reason: 'x', detail: 'd' })}\n`;
+
+/**
+ * Um leitor aberto: as linhas inteiras que ele escreve, já lidas como JSON, o que foi para a saída de erro, e o fim dele. Quem o
+ * encerra, também numa falha, é o `t.after` do `World`, que mata todo processo com o `HOME` dele.
+ */
+function follower(world: World) {
+  const child = spawn(process.execPath, [FEED, '--follow'], { cwd: world.home, env: world.env });
+  const f = { child, lido: [] as Record<string, unknown>[], err: '', resto: '', codigo: null as number | null, saiu: false };
+  child.stdout.setEncoding('utf8').on('data', (texto: string) => {
+    const partes = (f.resto + texto).split('\n');
+    f.resto = partes.pop()!;
+    for (const linha of partes) f.lido.push(JSON.parse(linha) as Record<string, unknown>);
+  });
+  child.stderr.setEncoding('utf8').on('data', (texto: string) => (f.err += texto));
+  child.on('close', (codigo: number | null) => {
+    f.codigo = codigo;
+    f.saiu = true;
+  });
+  return f;
+}
+type Follower = ReturnType<typeof follower>;
+
+/** Os quadros que o leitor aberto já escreveu, em ordem. */
+const quadrosDe = (f: Follower): Board[] => f.lido.filter((linha) => linha.type === 'board') as unknown as Board[];
+/** As colunas de um quadro, em ordem de `run`. */
+const colunas = (quadro: Board): [string, string][] => byRun(quadro).map(({ run, column }) => [run, column]);
+
+/** Espera, no máximo 10 s, o último quadro ter estas colunas. */
+async function atColumns(f: Follower, esperado: [string, string][]): Promise<void> {
+  await until(() => {
+    const ultimo = quadrosDe(f).at(-1);
+    return ultimo !== undefined && JSON.stringify(colunas(ultimo)) === JSON.stringify(esperado);
+  }, 10);
+}
+
+test('quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudança em até 2 s (quadro, critério 40 e quadro, critério 41)', async (t) => {
+  const world = new World(t).uncached();
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  // A `aaaaa2` começa fora de `runs`: o leitor não a vê até ela chegar lá.
+  const trava2 = path.join(dirOf(world, 'aaaaa2'), 'lock');
+  const eventos2 = path.join(dirOf(world, 'aaaaa2'), 'events.jsonl');
+  const fora = world.path('fora');
+  fs.mkdirSync(fora);
+  fs.renameSync(dirOf(world, 'aaaaa2'), path.join(fora, 'aaaaa2'));
+  const f = follower(world);
+  await until(() => f.lido.length >= 1, 10);
+  assert.deepEqual(colunas(quadrosDe(f)[0]!), [['aaaaa1', 'code']]);
+
+  // O sinal de vida (critério 41) e as quatro mudanças correm juntos: cada mudança tem o seu prazo, da ação até o quadro.
+  const passo = (acao: () => void, esperado: [string, string][]): Promise<number> =>
+    world.elapsed(async () => {
+      acao();
+      await atColumns(f, esperado);
+    });
+  let eventosAntesDaMorte = '';
+  // As quatro mudanças vêm uma depois da outra; o sinal de vida corre ao lado delas.
+  const mudancas = async (): Promise<number[]> => {
+    const tempos: number[] = [];
+    tempos.push(await passo(() => fs.renameSync(path.join(fora, 'aaaaa2'), dirOf(world, 'aaaaa2')), [['aaaaa1', 'code'], ['aaaaa2', 'code']]));
+    tempos.push(await passo(() => fs.appendFileSync(path.join(dirOf(world, 'aaaaa1'), 'events.jsonl'), FALHA_4), [['aaaaa1', 'you'], ['aaaaa2', 'code']]));
+    tempos.push(
+      await passo(() => {
+        const pids = world.processes(trava2);
+        assert.ok(pids.length >= 1, 'achei o condutor de aaaaa2');
+        eventosAntesDaMorte = fs.readFileSync(eventos2, 'utf8');
+        pids.forEach(kill);
+      }, [['aaaaa1', 'you'], ['aaaaa2', 'you']]),
+    );
+    tempos.push(
+      await passo(() => {
+        // Antes de apagar a pasta: a morte do condutor não tinha mexido no events.jsonl de aaaaa2.
+        assert.equal(fs.readFileSync(eventos2, 'utf8'), eventosAntesDaMorte, 'a morte do condutor não mexe no events.jsonl de aaaaa2');
+        fs.rmSync(dirOf(world, 'aaaaa2'), { recursive: true, force: true });
+      }, [['aaaaa1', 'you']]),
+    );
+    return tempos;
+  };
+  const [vivo, tempos] = await Promise.all([world.elapsed(() => until(() => f.lido.some((linha) => linha.type === 'alive'), 10)), mudancas()]);
+  assert.ok(vivo >= 4000 && vivo <= 6000, `o sinal de vida saiu em ${vivo} ms`);
+  for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
+  for (const quadro of quadrosDe(f)) assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects']);
+});
+
+test('quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at', async (t) => {
+  const world = new World(t).uncached();
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  const f = follower(world);
+  await until(() => f.lido.length >= 1, 10);
+  const eventos = path.join(dirOf(world, 'aaaaa1'), 'events.jsonl');
+  const meio = Math.floor(FALHA_4.length / 2);
+  fs.appendFileSync(eventos, FALHA_4.slice(0, meio));
+  const ate = await world.elapsed(() => until(() => f.lido.length >= 2, 10));
+  assert.ok(ate >= 4000 && ate <= 6000, `a segunda linha saiu em ${ate} ms`);
+  assert.deepEqual(f.lido.map((linha) => linha.type), ['board', 'alive']);
+  const [quadro] = quadrosDe(f);
+  const [, alive] = f.lido;
+  assert.deepEqual(Object.keys(alive!).sort(), ['at', 'type', 'v']);
+  assert.equal(alive!.v, 1);
+  assert.match(String(alive!.at), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.ok(String(alive!.at) > quadro!.at, 'o sinal de vida é depois do quadro');
+  assert.deepEqual(colunas(quadro!), [['aaaaa1', 'code']], 'o evento pela metade não aparece');
+
+  fs.appendFileSync(eventos, FALHA_4.slice(meio));
+  const completo = await world.elapsed(() => atColumns(f, [['aaaaa1', 'you']]));
+  assert.ok(completo <= 2000, `o evento completo levou ${completo} ms para aparecer`);
+  assert.deepEqual(f.lido.map((linha) => linha.type), ['board', 'alive', 'board']);
+});
+
+test('quadro, critério 46: com a entrada fechada, o leitor aberto termina com 0 em até 2 s, sem escrever erro', async (t) => {
+  const world = new World(t).uncached();
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  const f = follower(world);
+  await until(() => f.lido.length >= 1, 10);
+  const tempo = await world.elapsed(async () => {
+    f.child.stdin.end();
+    await until(() => f.saiu, 10);
+  });
+  assert.ok(tempo <= 2000, `saiu em ${tempo} ms`);
+  assert.deepEqual([f.codigo, f.err], [0, '']);
+});
+
+test('quadro, critério 46: com a saída fechada, o leitor termina com 0 em até 6 s, sem escrever erro, e lê a origem do git uma vez só', async (t) => {
+  const world = new World(t).uncached();
+  const repo = clone(world, 'com-origem', 'https://github.com/ana/loja');
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA, repository: repo });
+  // Depois da preparação: o programa falso só anota o que o leitor chama, como no teste do critério 35.
+  const real = spawnSync('sh', ['-c', 'command -v git'], { env: world.env, encoding: 'utf8' }).stdout.trim();
+  const log = world.path('git-calls');
+  fs.writeFileSync(world.path('bin', 'git'), `#!/bin/sh\necho "$*" >> "${log}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  const antes = snapshot(world);
+  const f = follower(world);
+  await until(() => f.lido.length >= 1, 10);
+  const tempo = await world.elapsed(async () => {
+    f.child.stdout.destroy();
+    await until(() => f.saiu, 10);
+  });
+  assert.ok(tempo <= 6000, `saiu em ${tempo} ms`);
+  assert.deepEqual([f.codigo, f.err], [0, '']);
+  assert.deepEqual(snapshot(world), antes, 'o leitor não grava nada');
+  const chamadas = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter((line) => line !== '') : [];
+  assert.equal(chamadas.filter((line) => line.includes('remote.origin.url')).length, 1, chamadas.join('\n'));
+});
+
+test('quadro, critério 39: sem argumento, o leitor escreve uma linha e sai com 0 sem esperar a entrada; outro argumento sai com 1 e diz o primeiro que não é --follow', async (t) => {
+  const world = new World(t);
+  world.program = FEED;
+  // A entrada fica aberta: sem `--follow`, o leitor não a espera.
+  const sem = world.cliAsync();
+  let fim = false;
+  void sem.then(() => {
+    fim = true;
+  });
+  await until(() => fim, 10);
+  const resultado = await sem;
+  assert.equal(resultado.code, 0, resultado.err);
+  assert.equal(resultado.err, '');
+  assert.equal(resultado.out.split('\n').length, 2, 'uma linha só, terminada em quebra');
+  assert.equal(JSON.parse(resultado.out).type, 'board');
+
+  const casos: [string[], string][] = [
+    [['--siga'], '--siga'],
+    [['--follow', '--siga'], '--siga'],
+    [['--siga', '--outro'], '--siga'],
+    [['--follow', '--follow'], '--follow'],
+  ];
+  for (const [args, primeiro] of casos) {
+    const r = world.cli(...args);
+    assert.deepEqual([r.code, r.out, r.err], [1, '', `argumento inesperado: ${primeiro}\n`], args.join(' '));
+  }
+});
+
+test('quadro, critério 39: uma pasta que some depois da lista não vira cartão ilegível, e o projeto dela não aparece', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  // A lista vê o link, e a leitura não acha o que ele aponta.
+  fs.symlinkSync(world.path('nada'), dirOf(world, 'aaaaa2'));
+  const quadro = feed(world);
+  assert.deepEqual(quadro.cards.map(({ run }) => run), ['aaaaa1']);
+  assert.deepEqual(quadro.projects.map(({ name }) => name), ['loja']);
 });
