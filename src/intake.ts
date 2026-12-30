@@ -251,7 +251,8 @@ async function findPrograms({ checks = [], readonly = {}, tools = [], repository
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
 export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string, prefixes?: Prefixes, from?: string): Promise<{ text: string; version: TicketVersion }> {
   const text = readTicketFile(ticket.source);
-  if (isSameTicket(text, ticket, readCopy(run, ticket))) {
+  // Com erros da base nova, o mesmo texto pode passar agora: o que impedia pode ter sido o repositório, e não o ticket.
+  if (ticket.errors === undefined && isSameTicket(text, ticket, readCopy(run, ticket))) {
     throw new Refused(`o ticket não mudou desde a versão ${ticket.version}; edite o arquivo antes de responder: ${ticket.source}`);
   }
   try {

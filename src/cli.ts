@@ -11,7 +11,7 @@ import { shortId } from './delivery.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { dependencyLines } from './after.ts';
-import { namesOf } from './dependency.ts';
+import { namesOf, releasedNow } from './dependency.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
@@ -489,7 +489,6 @@ async function resumeNow(id: string): Promise<void> {
   const { run, flow } = readable(id);
   const first = computeState(flow, readEvents(run));
   if (first.awaits === undefined || isTerminal(first.status)) throw new Refused(`a execução ${id} não espera outra execução`);
-  const names = namesOf(first.awaits.on);
   const since = first.lastSeq;
   const deadline = performance.now() + RESUME_NOW_SECONDS * 1000;
   let asked = false;
@@ -501,12 +500,14 @@ async function resumeNow(id: string): Promise<void> {
       if (lock !== undefined) fs.closeSync(lock);
       // O condutor que esperava já gravou o fim da espera, e segue sozinho.
       if (seen.awaits === undefined) {
-        console.log(`a execução ${id} vai seguir sem esperar ${names}`);
+        const over = journal.events.findLast((event) => event.type === 'wait_over');
+        console.log(`a execução ${id} vai seguir sem esperar ${namesOf(over?.on ?? first.awaits.on)}`);
         return;
       }
       throw changed(run);
     }
     if (lock !== undefined) {
+      const names = namesOf(releasedNow(run, readProject(run), seen));
       // Ninguém mais tem a trava: o condutor caiu. O pedido vai com o condutor que se abre agora.
       // Uma execução que falhou por outro motivo, como a cópia quebrada, guarda esse motivo; só a queda grava `interrupted`.
       if (seen.status === 'failed') journal.append({ type: 'resumed', step: seen.current, reason: seen.reason ?? '' });

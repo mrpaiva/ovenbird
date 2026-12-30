@@ -100,6 +100,13 @@ test('issue 46, critério 3: o tempo da espera fica fora do total, e não é de 
   assert.equal(times.total, times.stages.reduce((sum, { seconds }) => sum + seconds, 0));
 });
 
+test('issue 46, critério 3: juntada antes da aprovação, a conferência não cria uma etapa que nunca começou', () => {
+  const back: EventBody = { ...READY, errors: ['caso mostra: somar não existe'] } as EventBody;
+  const times = measureTimes(FLOW, events([[0, CREATED], [10, ASKED], [12, APPROVED], [15, back], [15, ASKED]]));
+  assert.ok(!times.stages.some(({ name }) => name === 'implement'), JSON.stringify(times.stages));
+  assert.equal(times.waiting_dependency, 3);
+});
+
 test('issue 46, critério 3: a linha de tempo diz o que ficou fora, com o que mais estava fora', () => {
   const lines = timeLines({
     stages: [{ name: 'implement', kind: 'step', visits: 1, seconds: 5 }], total: 5, waiting: 59, queued: 5, waiting_dependency: 7200,
@@ -333,7 +340,7 @@ async function joinedInBase(world: WaitWorld): Promise<void> {
   await until(() => world.history('bbbbbb').includes('step_started:implement'));
 }
 
-const find =(world: World, id: string, type: string): Record<string, any> | undefined =>
+const find = (world: World, id: string, type: string): Record<string, any> | undefined =>
   world.events(id).findLast((event) => event.type === type) as Record<string, any> | undefined;
 
 const SCRIPT_TICKET = `${ticket({ names: '' })}\n## Scope\n\n- files: a.txt\n- risk: none\n- after: #25\n`;
@@ -654,6 +661,95 @@ test('issue 46, critério 4: resume --now numa execução que já passou da espe
   assert.equal(r.out, '');
   assert.equal(r.err.trim(), 'a execução bbbbbb não espera outra execução');
   assert.equal(world.events('bbbbbb').length, before);
+});
+
+/**
+ * A `bbbbbb` espera `#25, cccccc`, com a #25 já na `main`. Durante a espera nasce a `dddddd`, outra execução da #25, e
+ * depois a `cccccc` é juntada: agora só falta a #25, que o `waiting_on` não cita.
+ */
+async function missingLater(world: WaitWorld): Promise<void> {
+  world.delivered('aaaaaa', 'novo.txt', { age: 900 });
+  world.delivered('cccccc', 'mais.txt', { title: 'Terceira', source: '31.md' });
+  world.dependent({ after: '#25, cccccc' });
+  world.merge('aaaaaa');
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  assert.deepEqual(find(world, 'bbbbbb', 'waiting_on')!.on, [{ run: 'cccccc' }]);
+  world.failed('dddddd', { title: 'Segunda parte', source: '25-2.md', age: 0 });
+  world.merge('cccccc');
+}
+
+test('issue 46, critério 3: uma dependência que passa a faltar durante a espera aparece no status', async (t) => {
+  const world = new WaitWorld(t);
+  await missingLater(world);
+  // Escrita à mão e com a trava presa, para o `status` ler a espera também dentro da caixa.
+  await world.crash();
+  await world.hold('bbbbbb');
+  const lines = world.cli('status', 'bbbbbb').out.split('\n').map((line) => line.trim());
+  assert.deepEqual(lines.filter((line) => ['estado', 'aguardando', 'motivo', 'para seguir'].some((start) => line.startsWith(start))), [
+    'estado: waiting (dependency)',
+    'aguardando: execução dddddd (Segunda parte), falhou em implement; continua sozinha quando ela for juntada na main',
+    'motivo: o ticket pede (after: #25)',
+    'para seguir sem esperar: ovenbird resume bbbbbb --now',
+  ]);
+  assert.deepEqual(world.status('bbbbbb').waits_for, [{ issue: '#25', run: 'dddddd', state: 'failed', by: 'ticket', reason: 'after: #25' }]);
+});
+
+test('issue 46, critério 3: uma execução que não cria uma branch mostra o estado dela, e por que não dá para conferir', async (t) => {
+  const world = new WaitWorld(t);
+  world.failed('aaaaaa', { delivers: false });
+  await awaitingTwoHours(world);
+  assert.deepEqual(world.status('bbbbbb').waits_for, [{ issue: '#25', run: 'aaaaaa', state: 'failed', by: 'ticket', reason: 'after: #25' }]);
+  const lines = world.cli('status', 'bbbbbb').out.split('\n').map((line) => line.trim());
+  assert.ok(lines.includes('aguardando: #25: não deu para conferir: a execução aaaaaa não cria uma branch'));
+});
+
+test('issue 46, critério 4: resume --now solta a dependência que passou a faltar durante a espera', async (t) => {
+  const world = new WaitWorld(t);
+  await missingLater(world);
+  // Mais de uma conferência inteira: a #25 a mantém esperando.
+  await sleep(6000);
+  assert.deepEqual(world.history('bbbbbb'), ['waiting_on:implement']);
+  const r = world.cli('resume', 'bbbbbb', '--now');
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out.trim(), 'a execução bbbbbb vai seguir sem esperar #25');
+  await until(() => world.history('bbbbbb').includes('step_started:implement'));
+  const over = find(world, 'bbbbbb', 'wait_over')!;
+  assert.equal(over.how, 'released');
+  assert.deepEqual(over.on, [{ issue: '#25' }]);
+});
+
+test('issue 46, critério 5: depois da queda, resume --now também solta a que passou a faltar', async (t) => {
+  const world = new WaitWorld(t);
+  await missingLater(world);
+  await world.crash();
+  const r = world.cli('resume', 'bbbbbb', '--now');
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.out.trim(), 'a execução bbbbbb vai seguir sem esperar #25');
+  await until(() => world.history('bbbbbb').includes('wait_over:implement'));
+  assert.deepEqual(find(world, 'bbbbbb', 'wait_over')!.on, [{ issue: '#25' }]);
+});
+
+test('issue 46, critério 2: consertado o repositório que impedia o ticket, change_ticket aceita o mesmo texto', async (t) => {
+  const world = new WaitWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.dependent({ delivers: true });
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  // Uma branch chamada `ovenbird` impede qualquer `ovenbird/...`: é o repositório, e não o ticket.
+  world.git('branch', 'ovenbird');
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  assert.ok(find(world, 'bbbbbb', 'wait_over')!.errors[0].includes('já existe uma branch chamada ovenbird'));
+  const still = world.cli('answer', 'bbbbbb', 'change_ticket');
+  assert.equal(still.code, 1);
+  assert.ok(still.err.includes('já existe uma branch chamada ovenbird'), still.err);
+  world.git('branch', '-m', 'ovenbird', 'outra');
+  const fixed = world.cli('answer', 'bbbbbb', 'change_ticket');
+  assert.equal(fixed.code, 0, fixed.err);
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('step_started:implement'));
 });
 
 test('issue 46, critério 5: queda na espera mostra `failed (interrupted)`, e resume volta à espera', async (t) => {

@@ -72,7 +72,7 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
       queued += spent(before, died ?? at);
       if (died !== undefined) waiting += spent(Math.max(before, died), at);
     } else if (isWaiting) waiting += spent(before, at);
-    else if (inDependency || event.type === 'waiting_on') {
+    else if (inDependency || event.type === 'waiting_on' || event.type === 'wait_over') {
       // Quem espera outra execução não espera a pessoa. Se o condutor caiu, o resto até agora é da pessoa.
       dependency += spent(before, died ?? at);
       if (died !== undefined) waiting += spent(Math.max(before, died), at);

@@ -11,6 +11,7 @@ import { checkTicket } from './intake.ts';
 import type { RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import { readTicket } from './ticket.ts';
+import { readCopy } from './versions.ts';
 import { onCopy } from './worktree.ts';
 
 /** De quanto em quanto tempo a espera confere a branch de partida. São 5 s para a execução seguir em até 10 s depois da junção. */
@@ -50,6 +51,22 @@ export function whoOf(run: RunDir, project: Project, state: RunState): Who {
   };
 }
 
+/** Quem falta agora, com a ponta e o nome da branch comparada. É a mesma conta para o condutor, o `status` e o `resume --now`. */
+function missingNow(names: readonly string[], who: Who, at?: string): { tip?: string; start?: string; missing: Checked[] } {
+  const { items, ...rest } = checkAfter(names, who, at);
+  return { ...rest, missing: items.filter(({ joined }) => !joined) };
+}
+
+/** A mesma conta, para quem não é o condutor. Sem uma cópia boa do ticket, só dá para olhar quem o `waiting_on` citou. */
+function missingOf(run: RunDir, project: Project, state: RunState): { start?: string; missing: Checked[] } {
+  const copy = state.ticket === undefined ? undefined : readCopy(run, state.ticket);
+  const names = copy?.state === 'ok' ? waitingFor(copy.text, state.released) : (state.awaits?.on ?? []).map(nameOf);
+  return missingNow(names, whoOf(run, project, state));
+}
+
+const listOf = (missing: readonly Checked[]): WaitsOn[] => missing.map(({ on }) => waitsOn(on));
+const reasonOf = (missing: readonly Checked[]): string => `after: ${missing.map(({ on }) => on).join(', ')}`;
+
 /**
  * Espera até as dependências estarem na partida, ou até a pessoa mandar seguir. Devolve `none` se nada precisa de espera
  * e nenhuma está aberta, e grava `waiting_on` quando começa a esperar e `wait_over` quando acaba. Quem chama segue a partir daí.
@@ -60,31 +77,36 @@ export async function waitForOthers(
   const names = waitingFor(text, state.released);
   if (names.length === 0) return 'none';
   const who = whoOf(run, project, state);
-  // Uma espera já aberta só acaba com wait_over, e quem falta é quem o waiting_on dela citou.
+  // Todas as que esta espera já cobrou, para o wait_over: uma espera já aberta traz as do waiting_on dela.
   let owed: WaitsOn[] = state.awaits?.on ?? names.map(waitsOn);
   // Sem espera aberta e com uma base, o que falta é o que ela ainda não tem. Se ela já tem tudo, a execução nunca precisou esperar.
   if (state.awaits === undefined && state.base !== undefined) {
-    const { items } = checkAfter(names, who, state.base);
-    if (items.every(({ joined }) => joined)) return 'none';
-    owed = items.filter(({ joined }) => !joined).map(({ on }) => waitsOn(on));
+    const { missing } = missingNow(names, who, state.base);
+    if (missing.length === 0) return 'none';
+    owed = listOf(missing);
   }
-  let waited: WaitsOn[] | undefined;
+  let waiting = false;
   for (;;) {
     const started = performance.now();
     if (fs.existsSync(run.cancel)) return 'cancelled';
     const sent = fs.existsSync(run.now);
-    const look = checkAfter(names, who);
-    const missing = look.items.filter(({ joined }) => !joined);
+    const { tip, missing } = missingNow(names, who);
+    const now = listOf(missing);
     if (sent || missing.length === 0) {
       // Sem base, uma execução que já tem tudo e nunca esperou segue como antes, sem evento.
-      if (!sent && state.base === undefined && state.awaits === undefined && waited === undefined) return 'none';
-      await over({ run, flow, journal, project, state, text, base: look.tip ?? state.base, how: sent ? 'released' : 'ready', on: waited ?? owed });
+      if (!sent && state.base === undefined && state.awaits === undefined && !waiting) return 'none';
+      // Quem manda seguir solta quem falta agora, e não quem faltava quando a espera começou.
+      const on = sent && now.length > 0 ? now : owed;
+      await over({ run, flow, journal, project, state, text, base: tip ?? state.base, how: sent ? 'released' : 'ready', on });
       return 'over';
     }
-    if (waited === undefined) {
-      waited = missing.map(({ on }) => waitsOn(on));
-      journal.append({ type: 'waiting_on', step: state.current, by: 'ticket', reason: `after: ${missing.map(({ on }) => on).join(', ')}`, on: waited });
+    if (!waiting) {
+      waiting = true;
+      journal.append({ type: 'waiting_on', step: state.current, by: 'ticket', reason: reasonOf(missing), on: now });
     }
+    // Uma dependência já juntada volta a faltar quando outra execução da mesma issue começa.
+    const known = new Set(owed.map(keyOf));
+    owed = [...owed, ...now.filter((on) => !known.has(keyOf(on)))];
     // Dorme em passos curtos: um cancelamento ou um pedido para seguir não espera a conferência acabar.
     while (performance.now() - started < CHECK_MS && !fs.existsSync(run.cancel) && !fs.existsSync(run.now)) {
       await sleep(POLL_MS);
@@ -124,7 +146,15 @@ async function factsOf(text: string, flow: Flow, project: Project, state: RunSta
 
 /** Os nomes de uma lista de dependências, separados por vírgula: o que `waiting_on` e `wait_over` mostram. */
 export function namesOf(on: readonly WaitsOn[]): string {
-  return on.map((one) => ('issue' in one ? one.issue : one.run)).join(', ');
+  return on.map(nameOf).join(', ');
+}
+
+const nameOf = (one: WaitsOn): string => ('issue' in one ? one.issue : one.run);
+
+/** O que `resume --now` solta agora. Se nada falta mais, é o que a espera citava. */
+export function releasedNow(run: RunDir, project: Project, state: RunState): WaitsOn[] {
+  const { missing } = missingOf(run, project, state);
+  return missing.length > 0 ? listOf(missing) : (state.awaits?.on ?? []);
 }
 
 /** Uma dependência que ainda falta, para o `status` e para `waits_for` do `--json`. */
@@ -136,22 +166,21 @@ export type Awaited = { waits_for: WaitFor[]; lines: string[] };
 export function awaitedNow(run: RunDir, project: Project, state: RunState): Awaited {
   const awaits = state.awaits;
   if (awaits === undefined) return { waits_for: [], lines: [] };
-  const names = awaits.on.map((one) => ('issue' in one ? one.issue : one.run));
-  const { start, items } = checkAfter(names, whoOf(run, project, state));
-  const missing = items.filter(({ joined }) => !joined);
+  const { start, missing } = missingOf(run, project, state);
+  const reason = reasonOf(missing);
   const waits_for = missing.map((item): WaitFor => ({
     issue: issueOfWait(item),
     run: item.run ?? null,
     state: item.state ?? null,
     by: awaits.by,
-    reason: awaits.reason,
+    reason,
   }));
   if (missing.length === 0) return { waits_for, lines: [] };
   return {
     waits_for,
     lines: [
       ...missing.map((item) => oneLine(lineOf(item, start))),
-      `motivo: o ticket pede (${oneLine(awaits.reason)})`,
+      `motivo: o ticket pede (${oneLine(reason)})`,
       `para seguir sem esperar: ovenbird resume ${run.id} --now`,
     ],
   };

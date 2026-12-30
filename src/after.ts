@@ -220,7 +220,7 @@ function latestOf(ctx: Ctx, number: string): RunView | undefined {
 /** A execução que nunca poderia ser dita juntada: a ilegível e a que não cria uma branch. */
 function endless(on: string, { run: { id }, state, flow, problem }: RunView): Look | undefined {
   if (state === undefined || flow === undefined) return { on, run: id, why: `a execução ${id} não pode ser lida: ${oneLine(problem ?? '')}` };
-  if (deliverStep(flow) === undefined || (state.status === 'delivered' && state.delivery === undefined)) return { on, run: id, why: `a execução ${id} não cria uma branch` };
+  if (deliverStep(flow) === undefined || (state.status === 'delivered' && state.delivery === undefined)) return { on, run: id, why: `a execução ${id} não cria uma branch`, state: state.status };
   return undefined;
 }
 
