@@ -21,6 +21,7 @@ import { describeOldProof, describeProof, describeResults, failedOutputs, findin
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft } from './state.ts';
@@ -579,7 +580,8 @@ function describeDiff(copy: Copy, tree: string): { text: string; cut: boolean } 
 
 /**
  * Grava o veredito de uma visita, depois de conferir o que o agente deixou. `tree` é a árvore do começo dela, e `seq`, o
- * evento que a começou. Se a pessoa cancelou no meio da conferência, não grava nada e devolve o gasto.
+ * evento que a começou. Se a pessoa cancelou no meio da conferência, não grava nada e devolve o gasto. Uma pergunta que
+ * aponta outra execução vira `waiting_on`, se dá para esperar por ela; senão, segue à pessoa com o motivo no resumo.
  */
 async function conclude(
   work: AgentWork, state: RunState, step: string, worker: Role, session: string, answered: AgentOutcome & { kind: 'verdict' }, usage: Usage | undefined, tree: string, seq: number,
@@ -587,6 +589,7 @@ async function conclude(
   const { run, journal, copy, approved, project } = work;
   let checked: AgentOutcome & { kind: 'verdict' } = answered;
   let kept: { proof?: Proof; review?: ReviewResult; changed?: true } = {};
+  let pointedAt: Pointed | undefined;
   try {
     if (worker === 'implementer') {
       checked = onCopy(() => inspect(copy!, run.forbidden, session, answered, tree));
@@ -599,6 +602,9 @@ async function conclude(
       checked = { kind: 'verdict', ...judged };
       kept = { review };
     }
+    // Só a conferência que passou conta: uma resposta que o protegido barrou não aponta nada.
+    const pointing = checked.waits;
+    if (pointing !== undefined) pointedAt = onCopy(() => judgePointed(pointing.run, run, work.flow, project, state));
   } catch (error) {
     if (error instanceof Cancelled) return usage;
     const reason = error instanceof AlteredProof ? 'proof_altered' : 'copy_broken';
@@ -606,11 +612,24 @@ async function conclude(
     recordStop(journal, step, { kind: 'failed', reason, detail: (error as Error).message }, usage);
     return undefined;
   }
-  const { verdict, summary, failure, plan, stop, decisions } = checked;
+  const { verdict, summary, failure, plan, stop, decisions, waits } = checked;
   if (plan !== undefined && state.plan !== undefined && plan.reason.trim() === '') {
     recordStop(journal, step, { kind: 'failed', reason: 'invalid_verdict', detail: 'o plano revisado não diz por que mudou (reason)' }, usage);
     return undefined;
   }
+  // A espera que o agente apontou: o evento leva o gasto da visita, e a conversa não vira `step_finished`.
+  if (waits !== undefined && pointedAt === 'wait' && worker !== 'reviewer') {
+    journal.append({
+      type: 'waiting_on', step, by: worker, reason: waits.why, on: [{ run: waits.run }],
+      usage: usage ?? { usd: 0, seconds: 0, models: [], incomplete: true },
+    });
+    // Depois do evento, como a pasta do testador se solta nas outras saídas.
+    if (worker === 'tester') discard(run.desk);
+    return undefined;
+  }
+  // Sem espera, a pergunta segue à pessoa, e a linha do resumo diz por que não deu para esperar.
+  const refused = waits !== undefined && typeof pointedAt === 'object' ? `o agente quis esperar ${waits.run}, e não dá: ${pointedAt.why}` : undefined;
+  const said = refused === undefined ? summary : summary === '' ? refused : `${summary}\n${refused}`;
   const data = {
     ...(plan === undefined ? {} : { plan: { revision: (state.plan?.revision ?? 0) + 1, ...plan } }),
     ...(stop === undefined ? {} : { stop }),
@@ -618,7 +637,7 @@ async function conclude(
     ...kept,
   };
   journal.append({
-    type: 'step_finished', step, verdict, summary,
+    type: 'step_finished', step, verdict, summary: said,
     ...(failure === undefined ? {} : { failure }),
     ...(Object.keys(data).length === 0 ? {} : { data }),
     ...withUsage(usage),
