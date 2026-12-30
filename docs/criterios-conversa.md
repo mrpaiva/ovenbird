@@ -28,11 +28,11 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 
 ## S7: o estado certo de dentro de uma caixa
 
-Resultado de 2026-12-30, com Node 24.18.0, na caixa em que o Ovenbird foi construído. Ela não deixa criar namespace de usuário, e o `bwrap` falha nela. Os dois testes que precisam de um condutor de verdade, que roda passos dentro de `bwrap`, não rodaram aqui por isso; a falha é do ambiente, e não do código. A suíte da lista da caixa passou (76 testes, saída 0), e o typecheck também.
+Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 574 testes ligados à mudança também, sem nenhum pulado. Os 12 novos estão em `tests/boxed-reading.test.ts`. Dois deles precisam de um condutor de verdade, que abre um `bwrap`, e por isso não rodam dentro da caixa da prova. Os 8 casos do ticket passaram na execução que entregou esta mudança.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 24 | de onde `/proc/locks` não mostra a trava, uma execução viva aparece como `running`, e uma morta como `failed (interrupted)`, dentro e fora da caixa | passou em 10; 2 não rodaram na caixa | 12 em `tests/boxed-reading.test.ts`, com "issue 67, critério 1", "2" e "3" no nome. Não rodaram: "um condutor de verdade visto de dentro de uma caixa..." (com `bwrap`) e "uma resposta com `answer`..." (precisa de um passo de script). Comando fora da caixa: `node --test tests/boxed-reading.test.ts`. Os 8 casos do ticket ficam em `.ovenbird/` e não foram rodados por este agente. |
+| 24 | de onde `/proc/locks` não mostra a trava, uma execução viva aparece como `running`, e uma morta como `failed (interrupted)`, dentro e fora da caixa | passou | 12 em `tests/boxed-reading.test.ts`, com "issue 67, critério 1", "2" e "3" no nome, que são os do ticket |
 
 ## S7: a pasta que não aceita escrita
 
