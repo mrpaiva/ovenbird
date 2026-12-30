@@ -102,7 +102,7 @@ Resultado de 2026-12-30, com Node 24.18.0 e Electron 45.8.2, num Ubuntu 26.04 de
 | 18 | abrir e fechar não muda nenhum arquivo das execuções | passou | janela |
 | 19 | fechar a janela, ou matar o aplicativo com `kill -9`, deixa o condutor vivo e as execuções como estavam | passou, com um `flock` no lugar do condutor | `critério 19`, na janela |
 
-A janela também abriu uma vez com as execuções de verdade desse computador: 38 cartões, os mesmos do leitor. Só mudaram os registros das duas execuções que estavam andando. As colunas, as cores, as letras e as medidas batem com `captures/quadro-escuro.png` e `captures/quadro-claro.png` no que já existe. A comparação achou uma barra de rolagem com fundo cinza no escuro; agora só a alça aparece.
+A janela também abriu uma vez com as execuções de verdade desse computador: 38 cartões, os mesmos do leitor. Só mudaram os registros das duas execuções que estavam andando. As colunas, as cores, as letras e as medidas batem com `captures/quadro-escuro.png` e `captures/quadro-claro.png` no que já existe. A comparação achou uma barra de rolagem com fundo cinza no escuro; agora o fundo é transparente, e ficam a alça e a setinha da ponta.
 
 Para saber se os testes protegem o resto, dez mudanças foram feitas numa cópia, uma por vez: abrir o leitor com o Electron, não repetir o quadro para a página que chega depois, em `main.ts` e no preload, não encerrar o leitor, trocar o erro por um quadro vazio, deixar passar as variáveis do Node, aceitar outra versão da linha, deixar a variável da pessoa escolher o Node, mostrar o erro sem limpar e deixar a entrada do leitor aberta. Todas derrubaram algum teste.
 
