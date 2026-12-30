@@ -15,7 +15,7 @@ Todos os testes estão em `tests/tempos.test.ts`, com `teste rápido, critério 
 | 5 | o resumo termina com os testes que o filtro do Node pode tirar junto com outro | passou | `critério 5` |
 | 6 | o registro tem uma linha `tempo` por teste, e nenhuma para grupo ou arquivo | passou | `critério 6` |
 | 7 | a divisão em partes, o job `test` e os testes que já existiam ficam como estavam | passou | `critério 7`, que confere o comando do CI, e `shards.test.ts`, que não mudou |
-| 8 | os testes do reporter não escrevem na página do CI | passou; a parte de `rapido.ts` vale a partir da S3 | `critério 8` |
+| 8 | os testes do reporter não escrevem na página do CI | passou, e os do `test:rapido` também não | `critério 8`, e a função que abre o comando em `tests/rapido.test.ts` |
 
 ## S2: o tempo de cada teste fica no repositório
 
@@ -34,6 +34,24 @@ O `gh` dos testes é um programa falso. O de verdade foi usado uma vez para gera
 | 15 | o resumo separa os que só passaram de 5 s nesta rodada | passou | `critério 15` (4 testes) |
 
 Alguns testes da S1 abrem o reporter de verdade. Com os tempos ao lado dele, a linha esperada ganhou `(sem tempo guardado)`, como o critério 15 pede; nada saiu do que eles exigiam.
+
+## S3: `npm run test:rapido`
+
+Uma rodada na suíte de verdade, em 2026-12-30, com 12 CPUs: 40 s, 779 testes passaram e nenhum falhou. Ficaram de fora até 991 acima de 0,3 s e até 8 que o CI pula. Dos que rodaram, 42 não tinham tempo guardado, porque nasceram nesta branch, e 13 passaram de 2 s. **A máquina estava ocupada**, com carga perto de 30 por causa de outros programas: numa máquina livre deve levar menos, mas isso não foi medido.
+
+Os testes estão em `tests/rapido.test.ts` e abrem o comando de verdade, numa pasta com testes de brinquedo.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 16 | ficam de fora só os de mais de 300 ms e os que o CI pula, pelo nome inteiro e em cada arquivo | passou | `critério 16` (4 testes) |
+| 17 | o teste sem tempo roda e é contado | passou | `critério 17` |
+| 18 | uma CPU fica livre, e a compilação guardada fica ligada | passou | `critério 18` |
+| 19 | o fim diz o que rodou, o que ficou de fora e que não é a suíte inteira | passou | `critério 19` |
+| 20 | uma falha aparece com arquivo, nome e erro, e os outros rodam até o fim | passou | `critério 20` |
+| 21 | nada rodou, ou só pulados: é falha | passou | `critério 21` (3 testes) |
+| 22 | tempos que não servem e argumento são recusados, sem rodar teste | passou | `critério 22` (2 testes) |
+
+A rodada de verdade mostrou o que os testes de brinquedo não mostravam: com mais de 10 arquivos abertos, o Node avisava de um vazamento que não existe. O comando tira o limite que causa o aviso, e um teste do critério 18 confere que a saída de erro fica vazia.
 
 ## Um aviso do Node que não é defeito
 
