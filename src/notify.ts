@@ -1,13 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { oneLine } from './errors.ts';
 import { type Flow, own } from './flow.ts';
-import { CHECKS_FAILING, type RunState } from './state.ts';
+import { CHECKS_FAILING, isAwaiting, type RunState } from './state.ts';
 
 /** O motivo a avisar para o estado em que o condutor parou, se ele merece um aviso. */
 export function reasonToNotify(flow: Flow, state: RunState): string | undefined {
   const step = own(flow.steps, state.current);
   switch (state.status) {
     case 'waiting':
+      // Quem espera outra execução não espera a pessoa: ela avisa quando a outra for juntada e seguir.
+      if (isAwaiting(state)) return undefined;
       if (state.reason !== undefined) return `parou no passo ${state.current} (${state.reason}): ${state.detail}; para continuar, use ovenbird resume`;
       return `espera sua resposta: ${step?.kind === 'person' ? step.question : ''}`;
     case 'failed':

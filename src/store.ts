@@ -7,7 +7,7 @@ import type { Flow, Project } from './flow.ts';
 import { isConducted } from './lock.ts';
 import { parseJournal, type RunEvent } from './journal.ts';
 import type { RuntimePlan } from './runtime.ts';
-import { computeState, type RunState } from './state.ts';
+import { computeState, isAwaiting, type RunState } from './state.ts';
 import { readIfThere } from './versions.ts';
 
 const ID = /^[a-z0-9]{6}$/;
@@ -30,6 +30,8 @@ export function runDir(dir: string) {
     lock: path.join(dir, 'lock'),
     /** Pedido de cancelamento: existe quando alguém pediu e o condutor precisa atender. */
     cancel: path.join(dir, 'cancel'),
+    /** Pedido para seguir sem esperar pelas dependências: quem atende é o condutor que espera, ou o próximo que o abrir. */
+    now: path.join(dir, 'now'),
     logs: path.join(dir, 'logs'),
     log,
     /** Tudo o que o programa do agente disse, um JSON por linha. */
@@ -202,6 +204,12 @@ export function lastWrite(run: RunDir): number {
   return Math.max(...[run.events, ...files].map((file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0));
 }
 
+/** Quem só espera não escreve nada: sem esta marca, uma queda faria a espera inteira parecer posterior a ela. */
+export function markAlive(run: RunDir): void {
+  const now = new Date();
+  fs.utimesSync(run.events, now, now);
+}
+
 /** Só numa execução que o condutor largou no meio: a hora que o evento de quem a retoma ou cancela guarda. */
 export function diedAt(run: RunDir, { reason }: RunState): { died_at?: string } {
   return reason === 'interrupted' ? { died_at: new Date(lastWrite(run)).toISOString() } : {};
@@ -216,7 +224,7 @@ export function currentState(isConducted: () => boolean, read: () => RunState): 
   for (;;) {
     const conducted = isConducted();
     const state = read();
-    if (state.status !== 'running' || conducted) return state;
+    if ((state.status !== 'running' && !isAwaiting(state)) || conducted) return state;
     if (state.lastSeq === lastSeq) return { ...state, status: 'failed', reason: 'interrupted', detail: 'o condutor morreu' };
     lastSeq = state.lastSeq;
   }

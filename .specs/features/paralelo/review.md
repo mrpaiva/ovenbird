@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) e a da [issue 44](https://github.com/mrpaiva/ovenbird/issues/44).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45), a da [issue 44](https://github.com/mrpaiva/ovenbird/issues/44) e a da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -664,3 +664,53 @@ O código foi escrito pelo Ovenbird, na execução `q7vebd`, com ajustes à mão
 
 - A suíte inteira, que roda no CI do PR.
 - `reprove` com o Claude de verdade.
+
+## Issue 46, primeira parte: esperar por outra execução (critérios 23, 25, 26, 28 e 29)
+
+O Ovenbird escreveu o código, na execução `ihd3xr`, que parou no limite de gasto antes de entregar. O fim foi à mão: o que o `status` e o `--now` contam, o estado de quem não cria branch, o `change_ticket` com o mesmo texto, e o tempo. Um agente que não escreveu o código revisou o commit 1ecda77 contra o ticket e a spec.
+
+**Veredito: corrigir antes.** Dois defeitos confirmados, nenhum grave, e os dois foram corrigidos antes do PR. A correção tem testes, e não passou por outra revisão.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | esperar antes da vaga, dos testes do projeto e do primeiro modelo | cumprido |
+| 2 | continuar sozinha em até 10 s, da base de hoje | cumprido; o fim da fila, só pela leitura |
+| 3 | mostrar de quem ela espera, e o tempo | cumprido, com o achado 1 corrigido |
+| 4 | `resume --now` segue em até 5 s | cumprido |
+| 5 | queda, `resume` e `cancel` | cumprido |
+
+A revisão também sondou a base que anda durante a espera, duas dependências nas duas ordens, uma entrega reaberta, `--now`, `cancel` e quedas ao mesmo tempo, e registros antigos. Não achou defeito neles. Com cerca de 200 entregas, o `status` ficou tão rápido quanto na `main`.
+
+### Findings
+
+#### 1. Uma queda transformava a espera inteira em tempo da pessoa
+
+- **Severidade:** média.
+- **Onde:** `lastWrite`, em `src/store.ts`. Quem espera não escrevia nada, e a hora da queda virava a do começo da espera.
+- **Sonda:** esperar 12 s, matar o condutor e retomar.
+- **Devolveu:** `fora 1 min 14 s esperando você e 2 s esperando outra execução`.
+- **Destino:** corrigido. O condutor que espera marca a hora no `events.jsonl`, sem gravar evento. O teste falha no código antigo.
+
+#### 2. Um commit que consertava o repositório não destravava o ticket
+
+- **Severidade:** média-baixa.
+- **Onde:** `nextTicket`, em `src/cli.ts`, conferia o ticket com a base do fim da espera, e não com a de agora.
+- **Sonda:** um ticket recusado por um nome que sumiu; devolver o nome com um commit na `main`; `change_ticket` com o mesmo texto.
+- **Devolveu:** `somar não existe`, com o nome já na `main`.
+- **Destino:** corrigido. A conferência usa a branch de partida de agora, e a execução passa a partir dela. O teste falha no código antigo.
+
+#### 3. Pontos menores
+
+- **Severidade:** baixa. Nenhum impede o uso.
+- Com a cópia do ticket estragada durante a espera, `resume --now` diz que vai seguir, e a execução para em `ticket_altered`.
+- Se a junção é vista antes do pedido, `--now` diz `vai seguir sem esperar`, e o evento diz `ready`.
+- Quem cai na fila de uma vaga tem o mesmo problema de tempo do achado 1. Já era assim antes desta issue.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- A máquina que reinicia no meio da espera, e o Claude de verdade.
+- `reprove` de verdade numa dependência: a revisão escreveu os eventos à mão.
+- O caminho curto aprovado cujos arquivos passam a ser de risco na base nova.

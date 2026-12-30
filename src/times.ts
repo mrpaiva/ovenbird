@@ -12,8 +12,8 @@ export type Stage = {
   /** O condutor caiu no meio, e só se sabe até quando ele escreveu. */
   at_least?: true;
 };
-/** `waiting` é o tempo esperando a pessoa; `queued`, em segundos, o da fila de vagas, que só existe quando houve fila. Nenhum dos dois entra no `total`. */
-export type Times = { stages: Stage[]; total: number; waiting: number; queued?: number };
+/** `waiting` é o tempo esperando a pessoa; `queued`, em segundos, o da fila de vagas, que só existe quando houve fila; `waiting_dependency`, o da espera por outra execução. Nenhum deles entra no `total`. */
+export type Times = { stages: Stage[]; total: number; waiting: number; queued?: number; waiting_dependency?: number };
 
 /** Até quando contar: agora, numa execução viva, ou a última escrita em disco, numa que caiu. Uma parada espera pela pessoa. */
 export type Until = { at: number; state: 'running' | 'waiting' | 'died' };
@@ -23,7 +23,7 @@ const STOPS: ReadonlySet<string> = new Set(['resumed', 'failed', 'paused', 'ende
 
 /**
  * O tempo de cada passo, só a partir dos eventos. Cada intervalo entre dois eventos é do passo do segundo, menos o que vem
- * depois de uma pergunta, uma pausa ou uma falha: esse é da pessoa.
+ * depois de uma pergunta, uma pausa ou uma falha: esse é da pessoa. O que vem depois de `waiting_on` é da espera por outra execução.
  */
 export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Until): Times {
   const stages = new Map<string, Stage>();
@@ -36,9 +36,12 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
   };
   let waiting = 0;
   let queued = 0;
+  let dependency = 0;
   let isWaiting = false;
   /** O evento anterior abriu uma fila: o intervalo até o próximo evento é da fila, e de nenhuma etapa. */
   let inQueue = false;
+  /** O evento anterior abriu uma espera por outra execução. */
+  let inDependency = false;
   let last: string | undefined;
   let before = events[0] === undefined ? 0 : Date.parse(events[0].at);
   /** O relógio da máquina pode ter sido atrasado, e nenhum tempo é negativo. */
@@ -69,7 +72,11 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
       queued += spent(before, died ?? at);
       if (died !== undefined) waiting += spent(Math.max(before, died), at);
     } else if (isWaiting) waiting += spent(before, at);
-    else if (owner !== undefined) {
+    else if (inDependency || event.type === 'waiting_on' || event.type === 'wait_over') {
+      // Quem espera outra execução não espera a pessoa. Se o condutor caiu, o resto até agora é da pessoa.
+      dependency += spent(before, died ?? at);
+      if (died !== undefined) waiting += spent(Math.max(before, died), at);
+    } else if (owner !== undefined) {
       const stage = stageOf(owner);
       stage.seconds += spent(before, died ?? at);
       if (died !== undefined) {
@@ -83,15 +90,18 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
     if (event.type === 'queued' && event.slot === 'agent') owesChecks = false;
     const isApproved = event.type === 'answered' && isApproving(event.verdict) && event.step === approvalStep(flow);
     if (isApproved || (event.type === 'step_finished' && event.verdict === 'base_changed')) owesChecks = hasProof(flow);
-    if (event.type === 'answered') last = undefined;
+    // Esperar outra execução não cria etapa: o que vem antes e depois dela não tem passo em que contar.
+    if (event.type === 'answered' || event.type === 'waiting_on' || event.type === 'wait_over') last = undefined;
     else if (event.type !== 'asked' && own !== undefined) last = own;
     isWaiting = event.type === 'asked' || event.type === 'paused' || event.type === 'failed';
     inQueue = event.type === 'queued';
+    inDependency = event.type === 'waiting_on';
     ended = event.type === 'ended';
     before = at;
   }
   if (until !== undefined && !ended && events.length > 0) {
     if (inQueue) queued += spent(before, until.at);
+    else if (inDependency) dependency += spent(before, until.at);
     else if (until.state === 'waiting' || isWaiting) waiting += spent(before, until.at);
     else {
       const now = owesChecks ? CHECKS : last;
@@ -102,7 +112,14 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
   const prepared = events[0]?.type === 'run_created' ? events[0].prepared : undefined;
   if (prepared !== undefined) found.unshift({ name: '(prepared)', kind: 'prepared', visits: 1, seconds: Math.round(prepared.seconds) });
   const queuedSeconds = Math.round(queued);
-  return { stages: found, total: found.reduce((sum, { seconds }) => sum + seconds, 0), waiting: Math.round(waiting), ...(queuedSeconds > 0 ? { queued: queuedSeconds } : {}) };
+  const dependencySeconds = Math.round(dependency);
+  return {
+    stages: found,
+    total: found.reduce((sum, { seconds }) => sum + seconds, 0),
+    waiting: Math.round(waiting),
+    ...(queuedSeconds > 0 ? { queued: queuedSeconds } : {}),
+    ...(dependencySeconds > 0 ? { waiting_dependency: dependencySeconds } : {}),
+  };
 }
 
 /** `15 min 54 s`, `1 h 2 min`. */
@@ -113,12 +130,18 @@ export function duration(seconds: number): string {
   return min > 0 ? `${min} min${s === 0 ? '' : ` ${s} s`}` : `${s} s`;
 }
 
-export function timeLines({ stages, total, waiting, queued }: Times, clean: (text: string) => string): string[] {
-  if (stages.length === 0) return [];
+/** Dois itens se juntam com ` e `; três ou mais, com vírgula e ` e ` antes do último. */
+function joinItems(items: readonly string[]): string {
+  return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`;
+}
+
+export function timeLines({ stages, total, waiting, queued, waiting_dependency: dependency }: Times, clean: (text: string) => string): string[] {
+  if (stages.length === 0 && dependency === undefined) return [];
   const isLoose = stages.some(({ at_least: loose }) => loose === true);
   const outside = [
     ...(queued === undefined ? [] : [`${duration(queued)} na fila`]),
     ...(waiting === 0 ? [] : [`${duration(waiting)} esperando você`]),
+    ...(dependency === undefined ? [] : [`${duration(dependency)} esperando outra execução`]),
   ];
   return [
     'tempo por etapa:',
@@ -126,6 +149,6 @@ export function timeLines({ stages, total, waiting, queued }: Times, clean: (tex
       const what = kind === 'checks' ? 'testes do projeto, antes de começar' : kind === 'prepared' ? 'preparo do ticket' : `${clean(name)}${visits > 1 ? ` (${visits} vezes)` : ''}`;
       return `  ${what}: ${loose === true ? 'ao menos ' : ''}${duration(seconds)}${running === true ? ' até agora' : ''}`;
     }),
-    `  total: ${isLoose ? 'ao menos ' : ''}${duration(total)}${outside.length === 0 ? '' : `, fora ${outside.join(' e ')}`}`,
+    `  total: ${isLoose ? 'ao menos ' : ''}${duration(total)}${outside.length === 0 ? '' : `, fora ${joinItems(outside)}`}`,
   ];
 }
