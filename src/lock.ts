@@ -9,13 +9,14 @@ export const LOCK_FD = 3;
 /**
  * Pega a trava exclusiva e devolve o descritor aberto, ou `undefined` se ela já tem dono.
  * A trava vale enquanto alguém mantiver o descritor aberto: quem o herda também a segura.
+ * Um `flock` morto por sinal (Ctrl+C no terminal) conta como tentativa sem sucesso.
  */
 export function acquireLock(path: string): number | undefined {
   const fd = fs.openSync(path, 'a');
   const result = spawnSync('flock', ['-n', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd], encoding: 'utf8' });
   if (result.status === 0) return fd;
   fs.closeSync(fd);
-  if (result.status === 1) return undefined;
+  if (result.status === 1 || result.signal !== null) return undefined;
   throw new Error(`não consegui usar o flock: ${result.error?.message ?? result.stderr.trim()}`);
 }
 

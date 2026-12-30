@@ -300,7 +300,7 @@ preparo: US$ 0,62 em 1 min 57 s
 para começar: ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
 ```
 
-**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`. Num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito.
+**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`. Num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito. Se todas as vagas de agente estão ocupadas, ele [espera na fila](#várias-execuções-ao-mesmo-tempo).
 
 Quando o projeto já faz o que a issue pede, ou a issue se resolve com uma configuração, ou contradiz uma regra ou o objetivo escrito do projeto, quem escreve pode recomendar que nada mude. Essa recomendação traz o motivo, o porquê e cada arquivo que mostrou isso. Ela não grava ticket e não toca na issue:
 
@@ -365,17 +365,19 @@ Comece por um ticket pequeno e leia o código da branch. Com o Claude de verdade
 
 ## Várias execuções ao mesmo tempo
 
-Cada passo espera a sua vez numa vaga. Por padrão, 3 passos de agente e 2 de prova rodam ao mesmo tempo; os outros esperam na ordem de chegada. Para mudar, crie `~/.config/ovenbird/machine.json`, com um total de 1 a 10 para cada tipo:
+Cada passo espera a sua vez numa vaga. Por padrão, 3 chamadas de modelo e 2 passos de prova rodam ao mesmo tempo; os outros esperam na ordem de chegada. Para mudar, crie `~/.config/ovenbird/machine.json`, com um total de 1 a 10 para cada tipo:
 
 ```json
 { "version": 1, "slots": { "agent": 2, "proof": 1 } }
 ```
 
-Um passo de agente ocupa vaga de agente do começo ao fim. Os testes do projeto na base, a prova, e um passo de script ocupam vaga de prova. Perguntar, entregar e encerrar não ocupam nenhuma. Os testes na base também ocupam vaga de prova quando um agente vem depois, e cada passo pede a vaga de novo.
+A vaga de agente vale para cada chamada de modelo, com os comandos que ele roda, também a de `ovenbird ticket`. O revisor a devolve antes de pedir a de prova para os seus programas. Os testes do projeto na base, a prova, e um passo de script ocupam vaga de prova. Perguntar, entregar e encerrar não ocupam nenhuma. Quem espera uma vaga não ocupa outra: duas execuções com revisor não travam uma à outra.
 
-Aumentar um total vale para quem já espera, em até 2 s. Diminuir não interrompe quem já roda: quem espera, ou chega depois, conta o total novo. Um `machine.json` inválido faz `run`, `answer` e `resume` recusarem com o caminho e o campo, sem gravar nada; `status`, `check`, `cancel` e `review` continuam funcionando. O `status` mostra quem espera, com `running (agent_slot)` ou `running (proof_slot)`, e no detalhe a linha `esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`. Uma execução que cai, é cancelada ou para à espera da pessoa não segura a fila. `answer` e `resume` a colocam no fim da fila.
+Aumentar um total vale para quem já espera, em até 2 s. Diminuir não interrompe quem já roda: quem espera, ou chega depois, conta o total novo. Um `machine.json` inválido faz `run`, `answer`, `resume` e `ticket` recusarem com o caminho e o campo, sem gravar nada; `status`, `check`, `cancel` e `review` continuam funcionando. O `status` mostra quem espera, com `running (agent_slot)` ou `running (proof_slot)`, e no detalhe a linha `esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`. Uma execução que cai, é cancelada ou para à espera da pessoa não segura a fila. `answer` e `resume` a colocam no fim da fila.
 
-O tempo na fila conta no tempo do passo, mas não no limite de tempo dos agentes. `ovenbird ticket` ainda não entra na fila.
+A fila não conta no tempo dos passos, no limite de tempo dos agentes, no prazo da prova nem no teto do `ovenbird ticket`. O `status` mostra o tempo dela separado, na linha do total: `  total: 15 min 54 s, fora 4 min na fila e 41 min esperando você`; em `--json`, é `times.queued`, em segundos, ausente quando não houve fila, ou quando ela durou menos de meio segundo.
+
+`ovenbird ticket` espera na mesma fila: mostra a posição uma vez por espera (`esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`) e sai dela com Ctrl+C, sem chamar modelo.
 
 ## Avaliar uma entrega
 
@@ -494,6 +496,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 
 - O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
 - Uma versão antiga do Ovenbird não lê uma execução que esperou uma vaga: os eventos `queued` e `slot_granted` são novos.
+- Quem espera uma vaga não grava nada. Se o condutor cai na fila, quase todo o tempo dela aparece como `esperando você`.
 - Uma queda bem no meio da renovação do login do Claude, que é rara, obriga a entrar de novo. É o mesmo que acontece numa sessão comum.
 - Um arquivo que outra sessão do Claude crie ou troque em `~/.claude` enquanto um agente roda aparece para o programa dele, na caixa. As ferramentas do agente continuam sem alcançar essa pasta.
 - A mudança é a que o git guardaria, com as regras de `.gitattributes` e de fim de linha do projeto. Se elas tiram o CR de um arquivo, pôr um CR nele não é mudança: a prova isolada também não o vê. E se o agente mudar essas regras, um arquivo que ele não tocou pode contar como mudado, e um protegido, como desfeito.
