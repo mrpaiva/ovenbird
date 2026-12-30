@@ -342,7 +342,7 @@ test('critérios 1, 10, 18 e 19: com 60 execuções, a janela mostra o quadro de
 });
 
 test('critério 8: sem execução nenhuma, as seis colunas vazias, o ninho e "Nenhum projeto ainda"', { timeout: 60_000 }, async (t) => {
-  assert.equal((await look(folder(t))).text, 'ovenbird Nenhum projeto ainda Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
+  assert.equal((await look(folder(t))).text, 'ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
 });
 
 test('critério 1: quando o leitor falha, a janela diz por quê, e não mostra um quadro vazio', { timeout: 60_000 }, async (t) => {

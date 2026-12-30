@@ -144,6 +144,17 @@ test('critério 1: sem wait, ou com a pergunta e qualquer mistura de motivo, hor
   assert.deepEqual(understand(line(without)), without, 'sem wait');
 });
 
+test('critério 1: beside é aceito como texto ou ausente, e com outro tipo recusa o quadro inteiro, mesmo com um projeto bom ao lado', () => {
+  for (const extra of [{}, { beside: 'ana' }, { beside: '' }]) {
+    const board = { ...BOARD, projects: [{ ...PROJECT, ...extra }] };
+    assert.deepEqual(understand(line(board)), board, JSON.stringify(extra));
+  }
+  for (const beside of [1, null, [], {}, false]) {
+    const board = line({ ...BOARD, projects: [PROJECT, { ...PROJECT, key: 'k2', beside }] });
+    assert.equal(understand(board), undefined, JSON.stringify(beside));
+  }
+});
+
 test('critério 1: wait com outro tipo recusa o quadro inteiro, mesmo com um cartão bom ao lado', () => {
   const good = { ...CARD, column: 'you', wait: { question: 'q' } };
   const bad: unknown[] = ['q', null, [], {}, { question: 1 }, { question: 'q', why: 1 }, { question: 'q', since: 1 }, { question: 'q', ago: null }];

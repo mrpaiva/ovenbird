@@ -420,6 +420,30 @@ Rodaram aqui, com Node 24.24.0 e a quarta parte da #97 já dentro: o typecheck d
 
 - Origens fora do `github.com` com projetos de verdade.
 
+## Issue #98, segunda parte: o menu
+
+2026-12-30, sobre `0826150`, entrega da execução `x51w63`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 33, menos o rodapé | passa | código lido linha a linha contra a spec, e testes rodados |
+| 35, no desenho | passa | idem |
+| 38, no menu | passa | idem |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e `npm run check` em `app/`, com 114 testes e 1 pulado, por falta do Electron. No computador, com a entrega, rodaram `npm run check` (114) e `npm run check:window` (35) em `app/`, e 20 testes da raiz, com os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. Com a janela aberta e 36 projetos de exemplo, só a lista de projetos rolou. Doze sabotagens, uma por vez: onze derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste tinha dois projetos que só diferem na maiúscula, em que quem decide a ordem é o `beside`.
+2. **Severidade baixa, corrigido.** O comentário da cor de `Sua vez`, em `board-page.tsx`, dizia que a variável só vale dentro da coluna. Ela vale na página; quem limita é um teste do critério 9.
+3. **Severidade baixa, aceito.** Quando a lista de projetos rola, os números dela ficam cerca de 10 px à esquerda dos de `Sua vez` e `Quadro`, por causa da barra de rolagem.
+
+### O que não foi conferido
+
+- O menu com as execuções de verdade, e o corte de um nome comprido na tela.
+
 ## Issue #99, primeira parte: o leitor que acompanha
 
 2026-12-30, sobre `8394013`, entrega da execução `75fa40`. Quem revisou não construiu.
