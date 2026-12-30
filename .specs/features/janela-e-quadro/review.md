@@ -307,3 +307,23 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: `npm run check` em `app/` 
 ### O que não foi conferido
 
 - A comparação com `captures/`, que só uma pessoa faz.
+
+## Issue #96, sexta parte: a coluna Entregue
+
+2026-12-30, sobre `469d11a`, entrega da execução `eyktyq`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 5 e 6, no desenho, e a avaliação no 22 | passa | código e CSS lidos linha a linha contra a spec e as medidas, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a quinta parte já dentro: `npm run check` em `app/` (89 testes, 1 pulado por falta do que a máquina não tem). No computador, com a entrega, rodaram `npm run check` (89), `npm run check:window` (35) e 20 testes da raiz, com `app-boundary` e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. Também no computador, com a janela aberta e doze entregas de exemplo: a lista rolou, e o pé ficou parado embaixo dela. Dez sabotagens, uma por vez, derrubaram os testes.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O nome de um teste dizia que a avaliação não aparece fora de "Sua vez". Ele confere o contrário: ela não aparece em "Sua vez".
+
+### O que não foi conferido
+
+- O pé com as execuções de verdade.

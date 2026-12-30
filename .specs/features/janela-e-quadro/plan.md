@@ -169,7 +169,7 @@ A pessoa abre o aplicativo e vê todas as execuções reais, cada uma na etapa e
    - um passo de implementador chamado `revisar` → Código; o fluxo de exemplo só com scripts → Conferência
 4. IF uma execução está parada (pergunta, aprovação, limite, falha, condutor morto, fila presa por um `machine.json` inválido, ou espera de outra execução que só acaba com a pessoa) THEN the system SHALL mostrá-la em "Sua vez"
 5. WHEN uma execução foi entregue THEN the system SHALL mostrá-la em "Entregue" enquanto não foi avaliada ou tem recusa ou defeito sem caso; depois disso, por 7 dias contados da entrega
-   - a mais recente em cima; no fim do cartão: "Falta avaliar", "✓ Aceita", "Aceita com ajuste", "Aceita, com defeito depois" ou "Recusada", sem magenta
+   - a mais recente em cima; depois dos casos e antes do tempo: "Falta avaliar", "✓ Aceita", "Aceita com ajuste", "Aceita, com defeito depois" ou "Recusada", sem magenta
    - entregue há 6 dias e 23 h e aceita → aparece; há 7 dias e 1 h e aceita → não aparece; há 30 dias sem avaliação → aparece
    - entrega de exemplo sem avaliação segue a regra dos 7 dias e não traz "Falta avaliar"
    - nas outras colunas: em "Sua vez", a que espera há mais tempo em cima, com as ilegíveis no fim; em "Na fila", "Prova", "Código" e "Conferência", a criada primeiro em cima; empate, em qualquer coluna, pelo identificador da execução
@@ -219,7 +219,7 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
 
 **Acceptance Criteria**
 
-22. The system SHALL mostrar em cada cartão fora de "Sua vez", nesta ordem: projeto, título do ticket, uma frase, os casos, o motivo da volta, tempo e custo
+22. The system SHALL mostrar em cada cartão fora de "Sua vez", nesta ordem: projeto, título do ticket, uma frase, os casos, o motivo da volta, a avaliação, tempo e custo
     - o que não existe ainda não ocupa lugar; clicar no cartão não faz nada, e ele não parece clicável
 23. WHILE uma execução está rodando the system SHALL mostrar a frase da etapa
 

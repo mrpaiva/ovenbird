@@ -614,3 +614,121 @@ test('critério 17: HTML, quebra de linha e \\u202e em frase, motivo, pé e rót
   assert.equal(attr(card.match(/<p class="back"[^>]*>/)?.[0] ?? '', 'title'), '<b>voltou</b><U+202E>');
   assert.equal(attr(card.match(/<div class="row"[^>]*>/)?.[0] ?? '', 'aria-label'), '<b>1ª</b>: 1 de 1 caso certo');
 });
+
+// critério 5
+test('critério 5: o texto da avaliação sai no cartão de Entregue, com o desenho de certo quando começa por ✓', () => {
+  const html = draw(quadro([
+    { title: 'a', column: 'delivered', foot: '1 min', review: '✓ Aceita' },
+    { title: 'b', column: 'delivered', foot: '1 min', review: 'Falta avaliar' },
+    { title: 'c', column: 'delivered', foot: '1 min' },
+  ]));
+  const seen = (html.match(/<article[\s\S]*?<\/article>/g) ?? []).map((one) => [visible(one), (one.match(/<svg/g) ?? []).length]);
+  assert.deepEqual(seen, [['loja a Aceita 1 min', 1], ['loja b Falta avaliar 1 min', 0], ['loja c 1 min', 0]]);
+});
+
+test('critério 5: o cartão de ✓ Aceita tem o desenho de certo, sem classe, 12 × 12, aria-hidden, e nenhum ✓ no HTML', () => {
+  const card = cardOf(draw(quadro([{ title: 'a', column: 'delivered', review: '✓ Aceita' }])));
+  assert.deepEqual(shape(card), ['article', 'p', 'h3', 'p.review', 'svg', 'path', 'span']);
+  const svg = card.match(/<svg[^>]*>/)?.[0] ?? '';
+  assert.match(svg, /^<svg width="12" height="12" viewBox="0 0 24 24"/);
+  assert.match(svg, /aria-hidden="true"/);
+  assert.doesNotMatch(svg, /\sclass=/);
+  assert.equal(attr(card.match(/<path[^>]*>/)?.[0] ?? '', 'd'), 'M20 6 9 17l-5-5');
+  assert.equal(card.includes('✓'), false);
+  assert.equal(text(inside(card, 'span')[0]), 'Aceita');
+});
+
+test('critério 5: Falta avaliar, Aceita com ajuste, Aceita, com defeito depois e Recusada saem inteiros, sem desenho', () => {
+  for (const review of ['Falta avaliar', 'Aceita com ajuste', 'Aceita, com defeito depois', 'Recusada']) {
+    const card = cardOf(draw(quadro([{ title: 'a', column: 'delivered', review }])));
+    assert.deepEqual(shape(card), ['article', 'p', 'h3', 'p.review', 'span'], review);
+    assert.equal(text(inside(card, 'span')[0]), review);
+    assert.equal(card.includes('<svg'), false, review);
+  }
+});
+
+test('critério 5: sem review, ou com review vazio ou só quebra de linha, a avaliação não deixa elemento', () => {
+  for (const extra of [{}, { review: '' }, { review: '\n' }]) {
+    const card = cardOf(draw(quadro([{ title: 'a', column: 'delivered', ...extra }])));
+    assert.deepEqual(shape(card), ['article', 'p', 'h3'], JSON.stringify(extra));
+  }
+});
+
+test('critério 5: a avaliação tem 5 px entre o desenho e o texto, a medida e a cor de article p, e não corta nem põe cor própria', () => {
+  assert.equal(style('claro', '.review', 'gap'), '5px');
+  assert.equal(style('claro', 'article p', 'font-size'), '12px');
+  assert.equal(style('claro', 'article p', 'line-height'), '16px');
+  assert.equal(style('claro', 'article p', 'color'), '#5d5f7b');
+  assert.equal(style('escuro', 'article p', 'color'), '#9a9db4');
+  for (const sheet of [CLARO, ESCURO]) {
+    for (const selector of ['.review', '.review svg']) {
+      for (const prop of ['color', 'overflow', '-webkit-line-clamp']) {
+        assert.equal(sheet.get(selector)?.has(prop) ?? false, false, `${selector} tem ${prop}`);
+      }
+    }
+  }
+});
+
+// critério 6
+/** O texto do pé de Entregue, ou null quando a página não tem pé. */
+const outsideOf = (html: string): string | null => {
+  const found = /<p class="outside">([\s\S]*?)<\/p>/.exec(html);
+  return found ? text(found[1]) : null;
+};
+
+test('critério 6: o pé soma as entregas antigas e as canceladas de todos os projetos, com singular e plural', () => {
+  const casos: [[number, number], [number, number], string | null][] = [
+    [[1, 0], [0, 1], 'Fora do quadro: 1 entrega antiga e 1 cancelada'],
+    [[2, 1], [0, 2], 'Fora do quadro: 2 entregas antigas e 3 canceladas'],
+    [[0, 3], [0, 0], 'Fora do quadro: 3 canceladas'],
+    [[0, 0], [0, 0], null],
+  ];
+  for (const [loja, blog, expected] of casos) {
+    const html = draw(quadro([], [
+      { key: 'k1', name: 'loja', old: loja[0], cancelled: loja[1] },
+      { key: 'k2', name: 'blog', old: blog[0], cancelled: blog[1] },
+    ]));
+    assert.equal(outsideOf(html), expected, JSON.stringify([loja, blog]));
+  }
+  assert.equal(draw(quadro([], [{ key: 'k1', name: 'loja', old: 1 }])).includes('class="outside"'), true);
+  assert.equal(outsideOf(draw(quadro([], [{ key: 'k1', name: 'loja', old: 1 }]))), 'Fora do quadro: 1 entrega antiga');
+  assert.equal(draw(quadro([], [{ key: 'k1', name: 'loja' }])).includes('class="outside"'), false);
+});
+
+test('critério 6: o pé aparece com a coluna vazia e com cartões, uma vez só na página, só em Entregue, logo depois de .cards', () => {
+  const projects = [{ key: 'k1', name: 'loja', old: 1 }];
+  const cardsOf: Entry[][] = [[], [{ title: 'x', column: 'delivered' }]];
+  for (const cards of cardsOf) {
+    const html = draw(quadro(cards, projects));
+    assert.equal(html.match(/class="outside"/g)?.length, 1);
+    for (const lane of lanes(html)) {
+      if (lane.klass === 'delivered') assert.match(lane.body, /<\/div><p class="outside">Fora do quadro: 1 entrega antiga<\/p>$/);
+      else assert.equal(lane.body.includes('outside'), false, lane.klass);
+    }
+  }
+});
+
+test('critério 6: o pé tem padding 8px 6px 6px, 12 px, linha de 16 px, flex none, e a cor de apoio nos dois temas', () => {
+  assert.equal(style('claro', '.outside', 'padding'), '8px 6px 6px');
+  assert.equal(style('claro', '.outside', 'font-size'), '12px');
+  assert.equal(style('claro', '.outside', 'line-height'), '16px');
+  assert.equal(style('claro', '.outside', 'flex'), 'none');
+  assert.equal(style('claro', '.outside', 'color'), '#5d5f7b');
+  assert.equal(style('escuro', '.outside', 'color'), '#9a9db4');
+});
+
+// critério 22
+test('critério 22: a avaliação vem depois do motivo da volta e antes do tempo, e em Sua vez não aparece', () => {
+  const card = cardOf(draw(quadro([{ ...ORDEM, column: 'delivered', review: 'Falta avaliar' }])));
+  assert.equal(visible(card), 'loja Botão some O revisor relê a 2ª tentativa. 1ª Voltou: C1: esperado 4,5, veio 4,1 Falta avaliar 5 min · US$ 0,41');
+  const you = cardOf(draw(quadro([{ ...ORDEM, column: 'you', review: 'Falta avaliar' }])));
+  assert.deepEqual(shape(you), ['article', 'p', 'h3']);
+  assert.equal(visible(you), 'loja Botão some');
+});
+
+// critério 17
+test('critério 17: HTML, quebra de linha e \\u202e na avaliação saem como texto, sem elemento novo além de p.review e span', () => {
+  const card = cardOf(draw(quadro([{ title: 't', column: 'delivered', review: '<b>Aceita</b>\ncom\u202e' }])));
+  assert.deepEqual(shape(card), ['article', 'p', 'h3', 'p.review', 'span']);
+  assert.equal(text(inside(card, 'span')[0]), '<b>Aceita</b> com<U+202E>');
+});
