@@ -192,6 +192,8 @@ function processes(): Process[] {
   return fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((name) => {
     try {
       const status = fs.readFileSync(`/proc/${name}/status`, 'utf8');
+      // Já terminou, e só falta alguém recolher: num contêiner, o processo 1 pode nunca fazer isso.
+      if (/^State:\s*Z/m.test(status)) return [];
       return [{ pid: Number(name), parent: Number(/^PPid:\s*(\d+)/m.exec(status)![1]), command: fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0') }];
     } catch {
       return []; // Terminou no meio da leitura.

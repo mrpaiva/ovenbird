@@ -216,3 +216,26 @@ export function queueOf(slot: Slot, id: string): Queue | undefined {
   const alive = names.filter((name, i) => i === index || live(name)).length;
   return { slot, ...placeOf(ahead, alive, machine.totals[slot]), total: machine.totals[slot] };
 }
+
+/**
+ * Se uma entrada tem dono. Uma que sumiu depois da lista não tem dono. Uma que existe e não abre é erro, e não livre: `isLocked`
+ * devolve falso quando não consegue abrir o arquivo, e aí a conta mostraria um número errado.
+ */
+function hasOwner(file: string): boolean {
+  try {
+    fs.accessSync(file, fs.constants.R_OK);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+  return isLocked(file);
+}
+
+/**
+ * Quantas entradas com dono há em cada tipo, sem o teto do `total`: quem aplica o teto é `board`. Só lê: não apaga entrada sem
+ * dono e não tenta a trava, como `queueOf`. Um erro de leitura sai como erro.
+ */
+export function aliveSlots(): Record<Slot, number> {
+  const count = (slot: Slot): number => entriesOf(slot).filter((name) => hasOwner(path.join(slotDir(slot), name))).length;
+  return { agent: count('agent'), proof: count('proof') };
+}

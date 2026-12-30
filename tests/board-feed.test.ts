@@ -91,7 +91,7 @@ const byRun = (quadro: Board): Board['cards'] => quadro.cards.toSorted((a, b) =>
 
 test('quadro, critério 3: sem execução, o leitor escreve uma linha JSON com as listas vazias, e sai com 0', (t) => {
   const quadro = feed(new World(t));
-  assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects']);
+  assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots']);
   assert.deepEqual([quadro.v, quadro.type, quadro.cards, quadro.projects], [1, 'board', [], []]);
   assert.match(quadro.at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.ok(quadro.at > AT, 'a hora é a de agora, e não a de um caso');
@@ -1520,7 +1520,7 @@ test('quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudan
   const [vivo, tempos] = await Promise.all([world.elapsed(() => until(() => f.lido.some((linha) => linha.type === 'alive'), 10)), mudancas()]);
   assert.ok(vivo >= 4000 && vivo <= 6000, `o sinal de vida saiu em ${vivo} ms`);
   for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
-  for (const quadro of quadrosDe(f)) assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects']);
+  for (const quadro of quadrosDe(f)) assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots']);
 });
 
 test('quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at', async (t) => {
@@ -2101,6 +2101,136 @@ test('quadro, critério 7: aberto diante de um evento desconhecido, o leitor rec
   assert.equal(aberturas(), 2);
   assert.deepEqual(colunas(quadrosDe(f)[0]!), [['aaaaa1', 'you']]);
   assert.equal(quadrosDe(f).length, 1);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
+});
+
+// Critérios 47 e 48: as vagas no quadro, lidas do disco pelo leitor. Uma entrada é o arquivo vazio na pasta do tipo; com dono, um
+// `flock` vivo a prende até o caso acabar.
+
+/** Cria uma entrada na pasta das vagas do tipo; com `dono`, a trava fica presa por um processo. Devolve o caminho do arquivo. */
+async function entrada(world: World, tipo: 'agent' | 'proof', nome: string, dono: boolean): Promise<string> {
+  const dir = world.path('.local', 'state', 'ovenbird', 'slots', tipo);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, nome);
+  fs.writeFileSync(file, '');
+  if (dono) await hold(world, file);
+  return file;
+}
+
+/** A pasta das vagas, para pôr um arquivo no lugar de um tipo. */
+const pastaDeVagas = (world: World): string => world.path('.local', 'state', 'ovenbird', 'slots');
+/** O erro de um `machine.json` com `slots.agent` igual a 0, como o leitor o escreve. */
+const problemaAgente = (world: World): string => `${world.path('.config', 'ovenbird', 'machine.json')}: slots.agent precisa ser um inteiro de 1 a 10, e é 0`;
+
+test('quadro, critério 47: as vagas ocupadas contam as entradas com dono, até o total, e o leitor não mexe no disco', async (t) => {
+  const world = new World(t);
+  machineWith(world, 2);
+  await entrada(world, 'agent', '000000001-aaaaa1', false);
+  await entrada(world, 'agent', '000000002-aaaaa2', true);
+  await entrada(world, 'agent', '000000003-aaaaa3', true);
+  await entrada(world, 'agent', '000000004-aaaaa4', true);
+  await entrada(world, 'proof', '000000001-aaaaa5', true);
+  const antes = snapshot(world);
+  const quadro = feed(world);
+  assert.equal(JSON.stringify(quadro.slots), '{"agent":{"busy":2,"total":2},"proof":{"busy":1,"total":2}}');
+  assert.deepEqual(snapshot(world), antes, 'a entrada sem dono fica no disco, e nada é escrito');
+  assert.equal(fs.readdirSync(path.join(pastaDeVagas(world), 'agent')).length, 4);
+});
+
+test('quadro, critério 47: uma entrada sem dono não conta, mesmo com vaga livre sobrando', async (t) => {
+  const world = new World(t);
+  await entrada(world, 'agent', '000000001-aaaaa1', false);
+  await entrada(world, 'agent', '000000002-aaaaa2', true);
+  await entrada(world, 'agent', '000000003-aaaaa3', true);
+  // Uma entrada que some entre a lista e a leitura é igual a um link para o que não existe: não tem dono, e não é erro.
+  fs.symlinkSync(world.path('nada'), path.join(pastaDeVagas(world), 'agent', '000000004-aaaaa4'));
+  assert.deepEqual(feed(world).slots, { agent: { busy: 2, total: 3 }, proof: { busy: 0, total: 2 } });
+});
+
+test('quadro, critério 47: sem a pasta das vagas e sem machine.json, o quadro tem 0 de 3 e 0 de 2, e .local não é criada', (t) => {
+  const world = new World(t);
+  assert.deepEqual(feed(world).slots, { agent: { busy: 0, total: 3 }, proof: { busy: 0, total: 2 } });
+  assert.equal(fs.existsSync(world.path('.local')), false);
+});
+
+test('quadro, critério 47: uma entrada com dono que não é de execução conta como vaga, e não vira cartão', async (t) => {
+  const world = new World(t);
+  await entrada(world, 'agent', '000000001-ticket1', true);
+  const quadro = feed(world);
+  assert.deepEqual(quadro.cards, []);
+  assert.deepEqual(quadro.slots, { agent: { busy: 1, total: 3 }, proof: { busy: 0, total: 2 } });
+});
+
+test('quadro, critério 47: com slots/agent como arquivo, o leitor sai com 0, sem slots, e o cartão aparece', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  fs.mkdirSync(pastaDeVagas(world), { recursive: true });
+  fs.writeFileSync(path.join(pastaDeVagas(world), 'agent'), '');
+  const quadro = feed(world);
+  assert.equal('slots' in quadro, false);
+  assert.deepEqual(byRun(quadro).map(({ run, column }) => [run, column]), [['aaaaa1', 'code']]);
+});
+
+test('quadro, critério 47: com slots/proof como arquivo e uma entrada de agent com dono, não há slots, e o cartão aparece', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  await entrada(world, 'agent', '000000001-aaaaa9', true);
+  fs.writeFileSync(path.join(pastaDeVagas(world), 'proof'), '');
+  const quadro = feed(world);
+  assert.equal('slots' in quadro, false);
+  assert.deepEqual(byRun(quadro).map(({ run }) => run), ['aaaaa1']);
+});
+
+test('quadro, critério 47: uma entrada que é um link para ela mesma (ELOOP) tira o campo slots, e o cartão aparece', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  const dir = path.join(pastaDeVagas(world), 'agent');
+  fs.mkdirSync(dir, { recursive: true });
+  const link = path.join(dir, '000000001-aaaaa9');
+  fs.symlinkSync(link, link);
+  const quadro = feed(world);
+  assert.equal('slots' in quadro, false);
+  assert.deepEqual(byRun(quadro).map(({ run }) => run), ['aaaaa1']);
+});
+
+test('quadro, critério 48: com machine.json inválido, slots é o problema, e o cartão segue em code', async (t) => {
+  const world = new World(t);
+  machineWith(world, 0);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  const quadro = feed(world);
+  assert.deepEqual(quadro.slots, { problem: problemaAgente(world) });
+  assert.deepEqual(byRun(quadro).map(({ run, column }) => [run, column]), [['aaaaa1', 'code']]);
+});
+
+test('quadro, critério 48: com machine.json inválido e slots/agent como arquivo, vale o problema', (t) => {
+  const world = new World(t);
+  machineWith(world, 0);
+  fs.mkdirSync(pastaDeVagas(world), { recursive: true });
+  fs.writeFileSync(path.join(pastaDeVagas(world), 'agent'), '');
+  assert.deepEqual(feed(world).slots, { problem: problemaAgente(world) });
+});
+
+test('quadro, critério 47 e quadro, critério 48: o leitor aberto mostra cada mudança das vagas em até 2 s', async (t) => {
+  const world = new World(t).uncached();
+  machineWith(world, 3);
+  const primeira = await entrada(world, 'agent', '000000001-aaaaa1', true);
+  await entrada(world, 'agent', '000000002-aaaaa2', true);
+  const f = follower(world);
+  const vagas = (): string => JSON.stringify(quadrosDe(f).at(-1)?.slots);
+  await until(() => vagas() === JSON.stringify({ agent: { busy: 2, total: 3 }, proof: { busy: 0, total: 2 } }), 10);
+  // Cada mudança tem o seu prazo, da ação até o quadro com o novo número.
+  const mede = (acao: () => void, esperado: unknown): Promise<number> =>
+    world.elapsed(async () => {
+      acao();
+      await until(() => vagas() === JSON.stringify(esperado), 10);
+    });
+  const tempos = [
+    await mede(() => prendedores(world, primeira).forEach((pid) => kill(pid)), { agent: { busy: 1, total: 3 }, proof: { busy: 0, total: 2 } }),
+    await mede(() => machineWith(world, 1), { agent: { busy: 1, total: 1 }, proof: { busy: 0, total: 2 } }),
+    await mede(() => machineWith(world, 0), { problem: problemaAgente(world) }),
+  ];
+  for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
   f.child.stdin.end();
   await until(() => f.saiu, 5);
 });
