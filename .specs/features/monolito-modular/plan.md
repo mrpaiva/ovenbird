@@ -287,7 +287,7 @@ A pessoa atualiza o Ovenbird e não perde nenhum trabalho. É a parte 2, e vale 
 
 7. WHEN `status`, `status --json`, `pending --json` e o leitor do quadro leem as três execuções gravadas por `f708152` THEN the system SHALL mostrar o mesmo que o motor de `f708152` mostrou, guardado com elas
    - as três: uma espera a aprovação do ticket, uma parou por queda e uma foi entregue
-   - só o tempo que passou e as pastas da máquina são trocados antes de comparar
+   - só o tempo que passou, as datas e as pastas da máquina são trocados antes de comparar: o teste leva a última escrita para dois dias atrás, porque o quadro muda com a idade da execução
 8. WHEN a pessoa responde `approved` à que espera THEN the system SHALL seguir até `delivered`
    - o projeto dela é recriado pelo teste, com autor e data fixos, para o commit de partida ser o gravado
 9. WHEN a pessoa dá `resume` na que parou por queda THEN the system SHALL retomar do passo gravado e terminar

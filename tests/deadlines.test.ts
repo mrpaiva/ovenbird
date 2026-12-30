@@ -38,6 +38,10 @@ const EXCEPTIONS = [
   'a5-limits.test.ts: const old = fs.readFileSync(file, \'utf8\').replace(/"at":"([^"]+)"/g, (_, at) => `"at":"${new Date(Date.parse(at) - 30 * 86_400_000).toISOString()}"`);',
   'd1-branch.test.ts: assert.ok(Math.abs(Number(/^author .* (\\d+) /m.exec(raw)![1]) * 1000 - Date.now()) < 60_000);',
   'called-at.test.ts: const at = new Date(Date.now() + ahead).toISOString();',
+  // Traz para perto de hoje as datas de execuções gravadas há tempo.
+  'saved.ts: this.#later = Date.now() - 2 * DAY - Math.max(...runs.map(last));',
+  'saved.ts: return Date.parse(at);',
+  'saved.ts: return text.replace(/\\b20\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z/g, (at) => new Date(Date.parse(at) + by).toISOString());',
   // Um relógio entregue ao programa do teste, e não o relógio do teste.
   's5-cancel.test.ts: fs.writeFileSync(world.path(\'clock.mjs\'), `const real = performance.now.bind(performance); performance.now = () => real() * 1000;`);',
   'p8-review.test.ts: const timed = [looks("m.frete(-1) + \' às \' + process.hrtime.bigint()"), \'0\', { criterion: \'1\', text: \'total negativo é cobrado\', at: \'src/total.mjs:1\' }];',
