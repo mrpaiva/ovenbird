@@ -34,6 +34,7 @@ As outras paradas deste arquivo continuam valendo: skill que não pode ser ativa
 
 - TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.
 - Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem. Diga no PR o que achou.
+- **O motor e o aplicativo têm regras diferentes.** "Sem build" e "nenhuma dependência em execução" valem para o motor, em `src/`. O aplicativo, em `app/`, tem dependências e build próprios, importa do motor só tipos, e fala com ele por outro processo. O motivo: `src/launch.ts` abre o condutor com `process.execPath`, que dentro do Electron é o Electron.
 - Nenhuma dependência em execução. Antes de propor uma de desenvolvimento, confira se o Node ou o repositório já resolvem.
 - Decisão fica em função pura (`flow.ts`, `state.ts`, `ticket.ts`). Processo, disco e relógio ficam em volta, na camada mais fina possível.
 - O estado de uma execução é sempre calculado de `events.jsonl`. Não grave o que dá para calcular.
@@ -60,6 +61,7 @@ O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não d
 npm run typecheck && node --test tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts
 ```
 
+- Se mexeu em `app/`, ou no contrato do quadro: `npm --prefix app run check`. Os testes que abrem o Electron são `npm --prefix app run check:window`, fora da caixa da prova ([app/README.md](app/README.md)).
 - **No computador, antes do PR, rode só os testes ligados à mudança.** A suíte inteira roda no CI. O que motivou: de 24 a 29/12/2026 ela foi de 127 para 1.438 testes, e cada feature esperava por ela no computador e de novo no CI. São ligados:
   - os arquivos de teste que a branch criou ou mudou;
   - os que importam um arquivo de `src/` que mudou: `git grep -l "/<arquivo>.ts'" -- 'tests/*.test.ts'`;

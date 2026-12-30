@@ -1,0 +1,33 @@
+{
+  "name": "ovenbird-app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A janela do Ovenbird",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node start.mjs",
+    "build": "node build.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec 'tests/*.test.ts'",
+    "check": "npm run typecheck && npm run build && npm test",
+    "check:window": "node --test --test-reporter=spec tests/window.ts"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "6.0.1",
+    "@fontsource-variable/jetbrains-mono": "6.0.1",
+    "@fontsource-variable/space-grotesk": "6.0.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.8.2",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.1.2"
+  }
+}

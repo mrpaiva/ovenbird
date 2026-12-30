@@ -1,0 +1,115 @@
+# Revisão da fatia Janela e quadro
+
+## Issue #95, primeira parte: a página do quadro
+
+2026-12-30, sobre `e02d4fa`, a entrega da execução `irazkc`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR, depois dos acertos abaixo.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 2, as seis colunas | passa | código lido, testes rodados, página desenhada no Chromium |
+| 8, sem quadro e sem projeto | passa | testes rodados |
+| 9 e 10, desenho e cores | passa, com o achado 2 | comparado com as imagens das telas aprovadas, no claro e no escuro |
+| 12, a coluna que rola sozinha | passa | 30 cartões a 1440 × 900 e a 960 × 600: só a lista rola |
+| 17, texto de fora | passa, com o achado 1 | código lido, testes rodados |
+| 31, "Sua vez" vazia | passa | testes rodados, página desenhada no Chromium |
+
+### Achados
+
+1. **Severidade média, corrigido.** Um título com um caractere que inverte a direção do texto aparecia invertido no cartão, e o comentário do código dizia que a limpeza era a do motor. Agora é, com teste.
+2. **Severidade baixa, corrigido.** Nenhum teste conferia a quebra de palavra longa, a cor do sinal de certo, a altura das colunas nem o raio dos círculos.
+3. **Severidade baixa, corrigido.** A tabela de critérios dizia que testes que rodaram não tinham rodado.
+
+## Issue #94, segunda parte: entregas, ordem e o que fica fora do quadro
+
+2026-12-30, sobre `23c0667`, a entrega da execução `t0gamf`, já junta com a `main`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR, depois dos dois acertos abaixo.
+
+| Critério do ticket | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1, as entregas que ficam e o texto da avaliação | passa | código lido contra `reviewState`, `isAdjusted` e `isExample`; testes rodados |
+| 2, a conta do que fica fora | passa | testes rodados, e a soma com as pastas de um computador de verdade |
+| 3, a ordem da tela | passa, com o achado 1 | código lido, testes rodados |
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste conferia a ordem de uma execução que falhou em "Sua vez": sem essa parte da regra, a suíte passava. Entrou um teste que falha sem ela.
+2. **Severidade baixa, corrigido.** A tabela de critérios dizia que os casos do ticket não tinham rodado, e citava um arquivo que não fica no projeto.
+3. **Severidade baixa, fica para a #97.** Numa execução cujo condutor morreu, a ordem conta do último evento. O critério 30 pede a última escrita do condutor, que é da issue que mostra a espera.
+
+## Issue #94, primeira parte: o leitor e a coluna de cada execução
+
+2026-12-30, sobre `fe3bd7a`, a entrega da execução `fdktdh`, já junta com a `main` em `b306e96`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério do ticket | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1, uma linha com o quadro | passa | código lido e testes rodados |
+| 2, a coluna pelo tipo e pelo papel | passa | código lido contra `needsBaseline` e `canStopAt`, em `src/proving.ts`; testes rodados |
+| 3, só lê | passa | o leitor só importa funções de leitura; testes rodados |
+
+Rodaram aqui, com Node 24.24.0, o typecheck, `tests/board.test.ts`, `tests/board-feed.test.ts` e `tests/deadlines.test.ts`: 58 passam, nenhum pulado. Nove erros postos de propósito, um por vez, em `src/board.ts` e `src/board-feed.ts` derrubaram algum teste.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Um `project.json` legível com o nome em branco aparece como `projeto desconhecido`. O ticket reserva esse nome para o arquivo que não pode ser lido. Só acontece se alguém mudar o arquivo à mão, e um cartão sem nome de projeto seria pior.
+2. **Severidade baixa, fica para a #99.** O leitor confere a evidência dos testes também quando ela não muda a coluna, como num passo de pessoa. Numa leitura só não pesa; com o leitor aberto, pode pesar.
+3. **Severidade baixa, corrigido.** A tabela de critérios dizia que os testes com o Claude Code não tinham rodado. Rodaram no computador, sem nenhum pulado.
+
+## Issue #93, primeira parte: a janela vazia e isolada
+
+2026-12-30, sobre `1a3b839`. Quem revisou não construiu: leu a spec e o diff inteiro numa cópia própria, sem ver a construção.
+
+**Resultado:** nada impede o PR. O merge espera a tarefa `janela` do CI, que é a primeira prova do perfil do AppArmor.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 12, o tamanho inicial | passa | `initialSize` lida, teste rodado; na janela, leitura do teste |
+| 14 | passa | teste rodado; o CI repete com um Node 22 de verdade |
+| 15, a recusa e as mensagens | passa | testes rodados; `start.ts` não repassa opção nem variável que desligue o isolamento |
+| 15, o script do administrador | passa | lido linha a linha, testes rodados; a soma fixa é igual à do `checksums.json` do pacote `electron` 45.8.2 |
+| 15, o perfil | falta provar | tarefa `janela` do CI, em Ubuntu 24.04, e o computador do dono do projeto, em 26.04 |
+| 16 | passa | `main.ts` e `package.ts` lidos; os testes sem janela rodados; os que abrem o Electron, só lidos |
+| 20 | passa | testes rodados |
+| 21 | passa | `tests/app-boundary.test.ts` rodado |
+
+Rodaram aqui, com Node 24.24.0: `npm run check` em `app/` (25 passam e 1 é pulado, porque a revisão rodou como administrador), o typecheck da raiz e `tests/app-boundary.test.ts`, `tests/shards.test.ts` e `tests/deadlines.test.ts` (12 passam). O `npm audit` de `app/` não achou nada.
+
+### Achados
+
+1. **Severidade baixa.** A spec ainda dizia que a issue B depende da #76. Corrigido nesta revisão: a B só cria arquivos novos em `src/`.
+2. **Severidade baixa, aceito.** Em `app/instalar-electron.sh`, `desfazer` para com erro se o perfil está ativo e o arquivo dele em `/etc/apparmor.d` já foi apagado à mão. Rodar a instalação e depois `desfazer` resolve.
+3. **Severidade alta, corrigido.** O primeiro CI recusou o perfil: o AppArmor do Ubuntu 24.04 não conhece a variável `@{exec_path}`, que o do 26.04 conhece. A leitura não pegou. O caminho agora vem por extenso, e o teste da versão confere as duas linhas que o citam.
+
+### O que não foi conferido
+
+- `npm run check:window`: a máquina da revisão não tem AppArmor, e o Chromium não se isola rodando como administrador.
+- A janela numa tela de verdade, em Wayland.
+
+## Issue #93, segunda parte: a barra, o tamanho mínimo e a segunda abertura
+
+2026-12-30, sobre `458634d`, já junta com a `main` em `b306e96`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 11 | passa | código lido, e os testes com o mouse rodados |
+| 12, o tamanho mínimo e a rolagem do quadro | passa | o mesmo |
+| 13 | passa | o mesmo, e `app/tests/start.test.ts` rodado |
+| 16, o canal novo | passa | a página recebe três funções e um aviso, e nunca o `ipcRenderer`; o processo principal confere a janela, o quadro, o endereço e a ordem |
+
+Rodaram aqui, com Node 24.24.0: `npm run check` em `app/`, o typecheck da raiz, `tests/app-boundary.test.ts` e `tests/shards.test.ts`.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Se a segunda abertura acontece antes de a primeira criar a janela, ela avisa e sai, e nada precisa vir para a frente. O resultado é o certo.
+2. **Severidade baixa, corrigido.** O teste da segunda abertura falhou no CI: ele exigia a saída padrão vazia, e o `xvfb-run` do Ubuntu 24.04 junta nela a saída de erro, com as três recusas que o próprio teste provoca. O aplicativo estava certo. O teste agora lê as duas juntas, e confere também as três recusas.
+
+### O que não foi conferido
+
+- Dois testes de `npm run check:window`, um da rede e um do Electron sem perfil. Eles não passam na máquina da revisão, um contêiner sem AppArmor, e passam no CI. Os de 11, 12 e 13 rodaram nela e passaram, com cliques de verdade, num Ubuntu 24.04.
+- A janela numa tela de verdade, em Wayland.
