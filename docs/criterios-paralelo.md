@@ -83,16 +83,18 @@ Os 10 casos do ticket passam na prova do Ovenbird, e estão também entre os tes
 | 9 | a execução que o ticket põe em `after` não gera aviso de arquivo | passou | `issue 45, critério 9`; caso `sem-aviso-de-arquivo` |
 | 10 | ticket sem `after` segue como hoje | passou | `issue 45, critério 10`; caso `nao-muda-o-resto` |
 
-## Issue 45: o ovenbird ticket escreve after
+## Issue 45: o `ovenbird ticket` escreve `after`
 
-Segunda parte do critério 22. Resultado de 2026-12-29, na caixa de testes do projeto. Rodou ali: `npm run typecheck` passou; os 9 arquivos da lista da caixa passaram, com 76 testes; as sabotagens estão em dia; os 5 casos de `.ovenbird/` deram a saída esperada, byte a byte; e os 4 testes de função desta parte passaram. Não rodou ali: os 5 testes de `ovenbird ticket` em `tests/c5-ticket.test.ts`, que usam `DraftWorld` e abrem outra caixa, e a suíte inteira, que pede a caixa de fora. Esses estão marcados como `falta rodar fora da caixa`, e não contam como passados.
+Segunda parte do critério 22, em `.specs/features/paralelo/plan.md`.
+
+Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.430 testes: os 1.421 que já estavam na `main` e 9 desta parte, todos com `issue 45, critério N` no nome. `npm run typecheck` passou sem erro, e as 124 sabotagens foram pegas; nenhuma delas é deste código. Os 5 casos do ticket passam na prova do Ovenbird.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 1 | `after` vai como última linha de `## Scope`, com os itens limpos; sem dependência, o ticket sai igual ao de hoje | função: passou (2 testes); `ovenbird ticket` grava `- after:` e mostra `depende de`: falta rodar fora da caixa; casos `com-dependencias` e `sem-dependencias`: passaram | `c5-ticket.test.ts`: `issue 45, critério 1` (3 testes); casos `com-dependencias`, `sem-dependencias` |
-| 2 | a resposta de quem escreve pede `after`, como lista de textos e obrigatória | função: passou; caso `a-resposta-pede`: passou | `c5-ticket.test.ts`: `issue 45, critério 2, função`; caso `a-resposta-pede` |
-| 3 | o papel de quem escreve diz quando `after` leva uma issue | função: passou; caso `quem-escreve-sabe`: passou | `c5-ticket.test.ts`: `issue 45, critério 3, função`; caso `quem-escreve-sabe` |
-| 4 | `after` que não vale, ou a issue do próprio ticket, volta a quem escreveu com o erro; quando as voltas acabam, o rascunho fica | caso `passa-pela-conferencia`: passou; os 4 testes de `ovenbird ticket`: falta rodar fora da caixa | `c5-ticket.test.ts`: `issue 45, critério 4` (4 testes); caso `passa-pela-conferencia` |
+| 1 | `after` vai como última linha de `## Scope`, com os itens limpos; sem dependência, o ticket sai igual ao de hoje | passou | `c5-ticket.test.ts`: `issue 45, critério 1` (3 testes); casos `com-dependencias`, `sem-dependencias` |
+| 2 | a resposta de quem escreve pede `after`, como lista de textos e obrigatória | passou | `c5-ticket.test.ts`: `issue 45, critério 2, função`; caso `a-resposta-pede` |
+| 3 | o papel de quem escreve diz quando `after` leva uma issue | passou | `c5-ticket.test.ts`: `issue 45, critério 3, função`; caso `quem-escreve-sabe` |
+| 4 | `after` que não vale, ou a issue do próprio ticket, volta a quem escreveu com o erro; quando as voltas acabam, o rascunho fica | passou | `c5-ticket.test.ts`: `issue 45, critério 4` (4 testes); caso `passa-pela-conferencia` |
 
 ## O que não deu para testar
 
@@ -109,6 +111,7 @@ Segunda parte do critério 22. Resultado de 2026-12-29, na caixa de testes do pr
 
 ## O que se sabe que falta
 
+- Uma dependência pode sair do ticket sem aviso quando quem escreve a tira numa volta, e há outros achados da segunda parte da issue 45: [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
 - Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 - O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
