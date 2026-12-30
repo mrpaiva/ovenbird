@@ -11,6 +11,7 @@ import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type
 import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { describeShape } from './habits-report.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
+import { activeStop, isPlanLimit, isRetry, readPlanFacts } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
 import { type CaseProgram, type Proof, PROOF_DIR, proofProblems, REVIEW_DIR } from './proof.ts';
 import { type Briefing, writeContinue, writePrompt } from './prompt.ts';
@@ -75,6 +76,14 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     recordStop(journal, action.step, { kind: 'failed', reason: 'proof_altered', detail: altered }, undefined);
     return undefined;
   }
+  // Decidido no começo da visita: o `resume` da pessoa vale para as duas conferências dela, antes de qualquer `step_started`.
+  const retrying = isRetry(work.flow, journal.events);
+  // Antes de chamar um modelo, o limite do plano que acabou em outra execução da mesma família e do mesmo login para este.
+  const elsewhere = limitElsewhere(work, retrying)(model);
+  if (elsewhere !== undefined) {
+    recordStop(journal, action.step, elsewhere, undefined, model);
+    return undefined;
+  }
   // O que já foi confirmado é visto de novo antes de pagar outra revisão. Numa conversa retomada, isso já aconteceu.
   if (worker === 'reviewer' && session === undefined && state.confirmed.length > 0 && (await recheck(work, state, action)) !== 'fixed') return undefined;
   let instructions: Instructions;
@@ -97,12 +106,20 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const release = await takeStepSlot(run, journal, action.step, 'agent');
   if (release === undefined) return undefined;
   try {
+    // Quem esperou a vaga confere outra vez: o limite pode ter acabado na espera.
+    const stoppedFor = limitElsewhere(work, retrying);
+    const stopped = stoppedFor(model);
+    if (stopped !== undefined) {
+      release();
+      recordStop(journal, action.step, stopped, undefined, model);
+      return undefined;
+    }
     let probes: Usage | undefined;
     if (!state.probed) {
-      const { outcome, usage } = await probeModels(work, action.step, state, left);
+      const { outcome, usage, model: failed } = await probeModels(work, action.step, state, left, stoppedFor);
       if (outcome.kind === 'cancelled') return usage;
       if (outcome.kind !== 'verdict') {
-        recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage);
+        recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage, failed);
         return undefined;
       }
       probes = usage;
@@ -157,11 +174,29 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     const outcome = readOutcome(finished, worker);
     if (outcome.kind === 'cancelled') return usage;
     if (outcome.kind === 'verdict') return await conclude(work, state, action.step, worker, id, outcome, usage, tree ?? '', seq);
-    recordStop(journal, action.step, outcome, usage);
+    recordStop(journal, action.step, outcome, usage, model);
     return undefined;
   } finally {
     release();
   }
+}
+
+/**
+ * Quem pergunta se um modelo pode começar agora, pelas outras execuções do mesmo login. Com `retrying`, o `resume` da pessoa
+ * tenta mesmo assim, e nada é lido. As execuções são lidas quando esta função é chamada, depois da vaga, se houve espera.
+ */
+function limitElsewhere({ run, runtime }: AgentWork, retrying: boolean): (model: string) => Halted | undefined {
+  if (retrying) return () => undefined;
+  const facts = readPlanFacts(runtime.login!);
+  const now = new Date();
+  return (model) => {
+    const stop = activeStop(facts, model, now, run.id);
+    if (stop === undefined) return undefined;
+    return {
+      kind: 'paused', reason: stop.reason, detail: `o limite de uso do plano acabou na execução ${stop.run}`,
+      ...(stop.resets_at === undefined ? {} : { resets_at: stop.resets_at }), from_run: stop.run,
+    };
+  };
 }
 
 type Folder = {
@@ -432,23 +467,29 @@ function limitReached(runtime: RuntimePlan, state: RunState, left: { usd: number
   return undefined;
 }
 
-type Halted = { kind: 'paused'; reason: Pause; detail: string; resets_at?: string } | { kind: 'failed'; reason: string; detail: string };
+type Halted = { kind: 'paused'; reason: Pause; detail: string; resets_at?: string; model?: string; from_run?: string } | { kind: 'failed'; reason: string; detail: string };
 
-function recordStop(journal: Journal, step: string, { kind, ...rest }: Halted, usage: Usage | undefined): void {
-  journal.append({ type: kind, step, ...rest, ...withUsage(usage) } as EventBody);
+/** `model` é o modelo que ia ser chamado: só o gravam as pausas de limite do plano, que as outras execuções leem. */
+function recordStop(journal: Journal, step: string, { kind, ...rest }: Halted, usage: Usage | undefined, model?: string): void {
+  const named = kind === 'paused' && isPlanLimit(rest.reason) && model !== undefined ? { model } : {};
+  journal.append({ type: kind, step, ...rest, ...named, ...withUsage(usage) } as EventBody);
 }
 
 /**
  * Antes do primeiro agente, pergunta a cada modelo do fluxo se ele responde: um nome errado no implementador
  * precisa aparecer antes de o planejador gastar. Para no primeiro que não responde.
  */
-async function probeModels(work: AgentWork, step: string, state: RunState, left: { usd: number; seconds: number }): Promise<{ outcome: AgentOutcome; usage: Usage }> {
+async function probeModels(
+  work: AgentWork, step: string, state: RunState, left: { usd: number; seconds: number }, stoppedFor: (model: string) => Halted | undefined,
+): Promise<{ outcome: AgentOutcome; usage: Usage; model?: string }> {
   const { run, flow, journal, runtime } = work;
   const total: Usage = { usd: 0, seconds: 0, models: [] };
   let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
   // A execução pode passar de um caminho ao outro no meio, e uma cópia do `claude.json` é dela até o fim.
   const paths = offersShort(flow) ? ['short', 'full'] as const : ['full'] as const;
-  const models = [...new Set(paths.flatMap((path) => rolesInUse(flow, work.project).map((role) => roleRuntime(runtime, role, path)!.model)))];
+  // Um modelo que o limite do plano de outra execução ainda impede não é pedido. O do primeiro agente já foi conferido.
+  const models = [...new Set(paths.flatMap((path) => rolesInUse(flow, work.project).map((role) => roleRuntime(runtime, role, path)!.model)))]
+    .filter((model) => stoppedFor(model) === undefined);
   journal.append({ type: 'probing', step, models });
   for (const model of models) {
     const rest = { usd: Number((left.usd - total.usd).toFixed(4)), seconds: left.seconds - total.seconds };
@@ -475,7 +516,7 @@ async function probeModels(work: AgentWork, step: string, state: RunState, left:
     outcome = readOutcome(finished);
     if (outcome.kind === 'verdict') continue;
     if (outcome.kind === 'failed') outcome = { ...outcome, detail: `o modelo ${model} não respondeu ao pedido mínimo: ${outcome.detail}` };
-    break;
+    return { outcome, usage: total, model };
   }
   return { outcome, usage: total };
 }

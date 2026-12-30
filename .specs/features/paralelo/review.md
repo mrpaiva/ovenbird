@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -563,3 +563,65 @@ O código foi escrito pelo Ovenbird, na execução `wogvyb`, que parou no teto d
 - Um erro lançado no meio da conferência dos achados, e uma cópia de trabalho quebrada com a vaga na mão: só pela leitura.
 - Uma base que muda na entrega, com fila, numa execução inteira.
 - O Claude de verdade esperando uma vaga.
+
+## Issue 41: o limite do plano para todas (critérios 10 a 13)
+
+O código foi escrito pelo Ovenbird, na execução `0jhyk4`. Um agente que não escreveu o código conferiu os quatro arquivos de `src/` do commit 94757b4 contra o ticket, com o condutor e o `bwrap` de verdade e o Claude de mentira. Passaram também 224 testes ligados à mudança, na máquina dele. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com ressalvas.** Nenhum achado bloqueia a entrega.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | uma bate no limite, e as outras param | cumprido: a segunda planeja com outra família e pausa antes do modelo parado, sem gasto a mais; também com crédito pago, e com o limite que acaba durante a fila |
+| 2 | o pedido mínimo deixa de fora a família parada | cumprido: só o modelo da outra família foi pedido |
+| 3 | `paused` grava `model` e `from_run` | cumprido: no pedido mínimo, grava o modelo que falhou, não o do passo |
+| 4 | quando o limite voltou | cumprido: com duas paradas, vale a mais recente; `resets_at` vencido e cancelamento, só pela leitura |
+| 5 | `resume` tenta uma vez | cumprido, na sequência inteira, com uma retomada que bate de novo no limite |
+| 6 | uma execução ilegível não para as outras | cumprido: JSON quebrado, `runtime.json` nulo ou ausente, e pasta vazia |
+| 7 | o aviso do `ovenbird ticket` | cumprido: sai antes de `teto:` |
+
+- O outro login também foi conferido só pela leitura. Os casos do ticket cobrem os três: outro login, `resets_at` vencido e cancelamento. O cancelamento ganhou depois um teste no projeto.
+- Ler as outras execuções custou 61 ms com 300 delas, de 100 KB cada, e 307 ms com 1.000, de 200 KB.
+
+### Findings
+
+#### 1. Um `resume` pode terminar sem chamar modelo
+
+- **Severidade:** baixa. Segue a letra do ticket, mas não a intenção.
+- **Onde:** `isRetry`, em `src/plan-limit.ts`.
+- **Sonda:** planejador e revisor da mesma família, e um defeito confirmado que continua quando o revisor retomado o roda de novo.
+- **Devolveu:** o fluxo volta ao planejador, que pausa outra vez. A pessoa precisa de um segundo `resume`.
+- **Destino:** [issue 125](https://github.com/mrpaiva/ovenbird/issues/125).
+
+#### 2. Uma hora estragada numa execução vizinha não perde a comparação
+
+- **Severidade:** baixa. Só com o arquivo editado à mão.
+- **Onde:** `planFacts` e `activeStop`, em `src/plan-limit.ts`.
+- **Sonda:** uma parada com um `at` que não é data.
+- **Devolveu:** a pausa cita a execução errada.
+- **Destino:** [issue 125](https://github.com/mrpaiva/ovenbird/issues/125).
+
+#### 3. Um arquivo solto em `runs/` derruba o condutor
+
+- **Severidade:** baixa. Já era assim antes desta issue.
+- **Onde:** `listRuns`, em `src/store.ts`.
+- **Sonda:** um arquivo, ou link quebrado, com nome de seis letras ou algarismos.
+- **Devolveu:** a execução para antes do primeiro passo.
+- **Destino:** [issue 125](https://github.com/mrpaiva/ovenbird/issues/125).
+
+#### 4. `stats` conta cada pausa
+
+- **Severidade:** baixa. É a regra de hoje.
+- **Onde:** `ovenbird stats`.
+- **Sonda:** um limite só, com duas execuções paradas por ele.
+- **Devolveu:** duas pausas.
+- **Destino:** [issue 125](https://github.com/mrpaiva/ovenbird/issues/125).
+
+### O que não foi conferido
+
+- O README e `docs/criterios-paralelo.md`, que o revisor não leu.
+- O aviso de limite do Claude de verdade.
+- Dois condutores batendo no limite no mesmo instante.
+- A suíte inteira, que roda no CI do PR.
