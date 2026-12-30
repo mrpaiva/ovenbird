@@ -437,9 +437,9 @@ sudo bash app/instalar-electron.sh desfazer
 | Regra nova do `AGENTS.md` e as dependências de `app/` | doors 2 e 3 | Q8 | y |
 | Onde fica o Electron | pasta fixa em `/opt`, com um perfil do AppArmor só para ela | Q2 | y |
 
-**Open questions:** Q1 a Q10 respondidas. Resta a Q11, que não trava a aprovação da spec.
+**Open questions:** nenhuma. Q1 a Q11 respondidas.
 
-- **Q11 (`blocks` o fim da issue A). O perfil do AppArmor funciona?** A tarefa `janela` do CI responde para o Ubuntu 24.04. Para o 26.04, só dá para saber depois que o dono do projeto o instalar, com o comando acima. Se o Electron não abrir isolado nem assim, a issue A para, e a escolha do Electron volta para ele.
+- **Q11, respondida. O perfil do AppArmor funciona?** Sim, nos dois: no Ubuntu 24.04, pela tarefa `janela` do CI; no 26.04, em 2026-12-30, o dono do projeto o instalou, e a janela abriu num terminal comum.
 
 ## Answers
 
