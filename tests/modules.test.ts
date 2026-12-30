@@ -1,0 +1,425 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+
+/** Mapa dos módulos do motor e a regra de quem importa o quê. Lê o texto dos arquivos e não importa nenhum: um `.test.ts` importado rodaria os testes dele. */
+
+const ROOT = path.join(import.meta.dirname, '..');
+
+type Source = { file: string; text: string };
+type Module = { name: string; uses: string[]; files: string[] };
+type Exception = [file: string, target: string];
+
+/** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
+const MODULES: Module[] = [
+  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'process', 'runner', 'sandbox'] },
+  { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
+  { name: 'repository', uses: ['system', 'run'], files: ['branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
+  { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['short-path', 'ticket'] },
+  { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: ['findings', 'junit', 'proof', 'proof-report', 'prover', 'proving'] },
+  { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: ['delivering', 'delivery', 'delivery-report', 'habits-report', 'publishing', 'pull-text'] },
+  { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: ['after', 'dependency', 'others', 'overlap', 'reprove'] },
+  { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'claude', 'commands', 'handoff', 'planner-talk', 'preflight', 'prompt', 'roles'] },
+  { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
+  { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: ['adjusted', 'pending', 'review', 'stats'] },
+  { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notify'] },
+  { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: [] },
+  { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board', 'board-feed'] },
+  { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli', 'report'] },
+];
+
+/** Porta do programa sem módulo: não importa nada do motor, e ninguém o importa. */
+const APART = ['src/relay.ts'];
+
+/** Pares que importam fora da regra, com o motivo no PR. A lista só pode encolher; uma linha nova pede o sim do dono do projeto. */
+const EXCEPTIONS: Exception[] = [
+  ['src/board-feed.ts', 'src/report.ts'],
+  ['src/claude.ts', 'src/draft.ts'],
+  ['src/cli.ts', 'src/roles.ts'],
+  ['src/dependency.ts', 'src/intake.ts'],
+  ['src/dependency.ts', 'src/notify.ts'],
+  ['src/habits.ts', 'src/ticket.ts'],
+  ['src/intake.ts', 'src/proof.ts'],
+  ['src/journal.ts', 'src/habits.ts'],
+  ['src/journal.ts', 'src/proof.ts'],
+  ['src/launch.ts', 'src/store.ts'],
+  ['src/notify.ts', 'src/stats.ts'],
+  ['src/overlap.ts', 'src/intake.ts'],
+  ['src/prover.ts', 'src/commands.ts'],
+  ['src/proving.ts', 'src/delivery.ts'],
+  ['src/repository.ts', 'src/delivery.ts'],
+  ['src/rules.ts', 'src/proof.ts'],
+  ['src/sandbox.ts', 'src/proof.ts'],
+  ['src/short-path.ts', 'src/delivery.ts'],
+  ['src/state.ts', 'src/findings.ts'],
+  ['src/state.ts', 'src/habits.ts'],
+  ['src/state.ts', 'src/proof.ts'],
+  ['src/state.ts', 'src/pull-text.ts'],
+  ['src/state.ts', 'src/rules.ts'],
+  ['src/worktree.ts', 'src/proof.ts'],
+];
+const MAX_EXCEPTIONS = 24;
+
+/** Os textos que valem como código: o resto (como `watch.sh`) só conta como arquivo, sem import. */
+const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+/** Pastas de `app/` que são do programa instalado, e não código do repositório. */
+const SKIP = ['app/node_modules', 'app/dist'];
+
+/** Um comentário inteiro, de bloco ou de linha. */
+const COMMENT = String.raw`(?:\/\*(?:(?!\*\/)[\s\S])*\*\/|\/\/[^\n]*\n)`;
+/** Espaço ou comentário entre duas partes de um import. */
+const GAP = String.raw`(?:\s|${COMMENT})*`;
+/** O que vem antes de `from`: nomes, chaves, `type` e comentários. Não passa de `;`, parênteses, `=` nem aspas, a não ser num nome entre aspas (`{ 'a-b' as c }`), que só vale se logo depois vem `as`, `,` ou `}`: assim a busca não passa por cima do caminho de outro import. */
+const CLAUSE = String.raw`(?:${COMMENT}|(?:'[^'\n]*'|"[^"\n]*")(?=\s*(?:as\b|[,}]))|[^'"\x60;()=/])*?`;
+/** Um caminho de texto fixo, sem `${}`: entre aspas ou crases, e logo depois `,` ou `)`. */
+const FIXED_PATH = String.raw`\s*(['"\x60])((?:(?!\$\{)[^'"\x60\n])+)\1\s*[,)]`;
+/** `import`, `import type`, `export … from` e `import` só pelo efeito, com caminho fixo. Ocupa várias linhas, e aceita comentário no meio. */
+const STATIC = new RegExp(String.raw`(?<=^|[;}]|\*\/)[^\S\n]*(?:import|export)\b(?:${CLAUSE}\bfrom)?${GAP}(['"])([^'"\n]+)\1`, 'gm');
+/** `import()`, `require()` e `require.resolve()` com caminho fixo. */
+const DYNAMIC = new RegExp(String.raw`\b(?:import|require(?:\.resolve)?)${GAP}\(${FIXED_PATH}`, 'g');
+/** Um `import()` cujo caminho não é texto fixo: o teste não sabe para onde ele vai. */
+const OPEN = new RegExp(String.raw`\bimport${GAP}\((?!${FIXED_PATH})`, 'g');
+/** Uma linha que é só comentário até o ponto do achado: nenhum fim de bloco pode tê-lo fechado antes. */
+const COMMENT_LINE = /^\s*(?:\/\/|\*\s|\/\*)(?:(?!\*\/).)*$/;
+
+function sources(folder: string): Source[] {
+  return fs.readdirSync(path.join(ROOT, folder), { withFileTypes: true }).flatMap((entry) => {
+    const file = path.posix.join(folder, entry.name);
+    if (SKIP.includes(file)) return [];
+    if (entry.isDirectory()) return sources(file);
+    return [{ file, text: CODE.test(file) ? fs.readFileSync(path.join(ROOT, file), 'utf8') : '' }];
+  });
+}
+
+function realSources(): Source[] {
+  return [...sources('src'), ...sources('app')];
+}
+
+function commentLine(text: string, index: number): boolean {
+  const start = text.lastIndexOf('\n', index - 1) + 1;
+  return COMMENT_LINE.test(text.slice(start, index));
+}
+
+/** Os achados de um padrão fora de comentário. Um achado que começa num comentário pode ir até um import de verdade, então a busca volta para logo à frente do começo dele, em vez de continuar do fim. */
+function matches(pattern: RegExp, text: string): RegExpExecArray[] {
+  const kept: RegExpExecArray[] = [];
+  pattern.lastIndex = 0;
+  for (let m = pattern.exec(text); m !== null; m = pattern.exec(text)) {
+    if (commentLine(text, m.index)) pattern.lastIndex = m.index + 1;
+    else kept.push(m);
+  }
+  return kept;
+}
+
+/** O arquivo que um caminho de import abre: sem `?` nem `#` no fim, e `.js` vira `.ts`. O TypeScript abre `./a.ts` quando o import de tipo diz `./a.js`, e o Node abre o mesmo arquivo com `?` ou `#` no fim. */
+function fileOf(target: string): string {
+  return target.replace(/[?#].*$/, '').replace(/\.js$/, '.ts');
+}
+
+/** Os caminhos relativos que o arquivo importa, já resolvidos a partir da raiz, e se ele tem um `import()` que o teste não sabe seguir. */
+function scan({ file, text }: Source): { targets: string[]; isOpen: boolean } {
+  const found = [...matches(STATIC, text), ...matches(DYNAMIC, text)].map((m) => m[2]!);
+  const isOpen = matches(OPEN, text).length > 0;
+  const targets = found.filter((target) => target.startsWith('.')).map((target) => path.posix.join(path.posix.dirname(file), fileOf(target)));
+  return { targets, isOpen };
+}
+
+/** Um arquivo dentro de uma pasta de `src/` (não a porta, só o arquivo). */
+function isInside(file: string): boolean {
+  return file.startsWith('src/') && file.split('/').length > 2;
+}
+
+/** O módulo de um arquivo de `src/`: o da pasta, ou o do arquivo direto. Sem módulo, `undefined`. */
+function homeOf(file: string, modules: Module[]): Module | undefined {
+  const parts = file.split('/');
+  if (parts.length > 2) return modules.find((m) => m.name === parts[1]);
+  return modules.find((m) => m.files.some((f) => `${f}.ts` === parts[1]));
+}
+
+/** O nome do módulo de um destino: o da lista, ou o da pasta que não está nela. Arquivo direto sem módulo, `undefined`. */
+function nameOf(file: string, modules: Module[]): string | undefined {
+  const home = homeOf(file, modules);
+  if (home !== undefined) return home.name;
+  return isInside(file) ? file.split('/')[1] : undefined;
+}
+
+/** Todas as frases de problema, sem repetir uma. Não para na primeira: cada uma sai numa linha. */
+function problems(all: Source[], modules: Module[], exceptions: Exception[]): string[] {
+  const found: string[] = [];
+  const excepted = new Set(exceptions.map((pair) => JSON.stringify(pair)));
+  const outside = new Set<string>();
+  const scans = all.map((source) => ({ source, ...scan(source) }));
+
+  // Um módulo que usa um que vem depois dele: a lista teria ciclo.
+  modules.forEach((mod, index) => {
+    for (const used of mod.uses) if (modules.findIndex((m) => m.name === used) > index) found.push(`${mod.name} não pode usar ${used}, que vem depois dele`);
+  });
+
+  // Arquivo de src/ sem módulo, ou pasta de src/ fora da lista.
+  for (const { file } of all) {
+    if (!file.startsWith('src/')) continue;
+    const parts = file.split('/');
+    if (parts.length > 2) {
+      if (!modules.some((m) => m.name === parts[1])) found.push(`diga o módulo de src/${parts[1]} em tests/modules.test.ts`);
+    } else if (CODE.test(file) && homeOf(file, modules) === undefined && !APART.includes(file)) {
+      found.push(`diga o módulo de ${file} em tests/modules.test.ts`);
+    }
+  }
+
+  // Um import() que não é texto fixo.
+  for (const { source, isOpen } of scans) if (isOpen) found.push(`${source.file} tem um import() com caminho que não é texto fixo`);
+
+  // Cada import de um caminho em src/.
+  for (const { source, targets } of scans) {
+    const engine = source.file.startsWith('src/');
+    const from = engine ? homeOf(source.file, modules) : undefined;
+    if (engine && from === undefined) continue;
+    for (const target of targets) {
+      if (!target.startsWith('src/')) continue;
+      const name = nameOf(target, modules);
+      // Um destino que o mapa não conhece é acusado: pulá-lo esconderia um furo.
+      if (name === undefined) {
+        if (!APART.includes(target)) found.push(`diga o módulo de ${target} em tests/modules.test.ts`);
+        continue;
+      }
+      const port = `src/${name}/index.ts`;
+      if (from !== undefined) {
+        if (from.name === name) {
+          if (isInside(source.file) && target === port) found.push(`${source.file} importa a porta do próprio módulo: importe o arquivo direto`);
+          continue;
+        }
+        if (!from.uses.includes(name)) {
+          const pair = JSON.stringify([source.file, target]);
+          outside.add(pair);
+          if (!excepted.has(pair)) found.push(`${source.file} importa ${target}: ${from.name} não pode usar ${name}`);
+          continue;
+        }
+      }
+      if (isInside(target) && target !== port) found.push(`${source.file} importa ${target}: use src/${name}/index.ts`);
+    }
+  }
+
+  // Uma exceção que não acontece mais.
+  for (const [file, target] of exceptions) {
+    if (!outside.has(JSON.stringify([file, target]))) found.push(`${file} não importa mais ${target}: tire a exceção de tests/modules.test.ts`);
+  }
+  return [...new Set(found)];
+}
+
+/** Lança todas as frases juntas, cada uma inteira numa linha. */
+function report(found: string[]): void {
+  if (found.length > 0) assert.fail(`\n${found.join('\n')}`);
+}
+
+/** Três módulos de mentira: `meio` usa `base`, e `topo` usa os dois. */
+const MOCK: Module[] = [
+  { name: 'base', uses: [], files: ['tipo'] },
+  { name: 'meio', uses: ['base'], files: ['estado'] },
+  { name: 'topo', uses: ['base', 'meio'], files: ['fluxo'] },
+];
+
+const at = (file: string, text: string): Source => ({ file, text });
+
+test('módulos, critérios 1 a 5: o motor e o aplicativo seguem a lista de módulos', () => {
+  report(problems(realSources(), MODULES, EXCEPTIONS));
+});
+
+test('módulos, critérios 1 e 2: a busca acha os imports que a regra precisa ver, ou não prova nada', () => {
+  const pairs = realSources().flatMap((source) => scan(source).targets.map((target) => `${source.file} -> ${target}`));
+  for (const pair of ['src/state.ts -> src/flow.ts', 'src/agent.ts -> src/claude.ts', 'src/branch.ts -> src/state.ts', 'app/src/news.ts -> src/board.ts']) {
+    assert.ok(pairs.includes(pair), `a busca precisa achar ${pair}, ou não prova nada`);
+  }
+});
+
+test('módulos, critério 3: a lista de exceções tem no máximo 24 pares, e nenhum repetido', () => {
+  assert.ok(EXCEPTIONS.length <= MAX_EXCEPTIONS, `a lista tem ${EXCEPTIONS.length} pares, e o máximo é ${MAX_EXCEPTIONS}`);
+  assert.equal(new Set(EXCEPTIONS.map((pair) => JSON.stringify(pair))).size, EXCEPTIONS.length);
+});
+
+test('módulos, critério 1: cada jeito de importar fora da regra é acusado, numa linha ou em várias', () => {
+  const texts = [
+    "import { a } from './estado.ts';",
+    "import type { A } from './estado.ts';",
+    "import { type A } from './estado.ts';",
+    "export { a } from './estado.ts';",
+    "export * from './estado.ts';",
+    "const a = () => import('./estado.ts');",
+    "import './estado.ts';",
+    "import {\n  type A,\n  b,\n} from './estado.ts';",
+    "export {\n  a,\n} from './estado.ts';",
+    "import {\n  b, // um comentário com 'apóstrofo'; e ponto\n  c,\n} from './estado.ts';",
+    "import /* é ' ; */ { b } from './estado.ts';",
+    "import { b } /* ' */ from './estado.ts';",
+    "const x = 1; import { b } from './estado.ts';",
+    "import { 'a-b' as b } from './estado.ts';",
+    "export { a as 'a-b' } from './estado.ts';",
+    "export {\n  a as 'a-b'\n} from './estado.ts';",
+    "\uFEFFimport { a } from './estado.ts';",
+    "import type { A } from './estado.js';",
+    "import { a } from './estado.js';",
+    "const a = import('./estado.ts?x=1');",
+    "const a = import('./estado.ts?x=/../tipo.ts');",
+    "import './estado.ts#x';",
+  ];
+  for (const text of texts) assert.deepEqual(problems([at('src/tipo.ts', text)], MOCK, []), ['src/tipo.ts importa src/estado.ts: base não pode usar meio'], text);
+});
+
+test('módulos, critério 1: um import dentro da regra passa', () => {
+  assert.deepEqual(problems([at('src/estado.ts', "import { a } from './tipo.ts';")], MOCK, []), []);
+});
+
+test('módulos, critério 1: dois imports na mesma linha saem uma vez por destino', () => {
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './estado.ts'; import { b } from './estado.ts';")], MOCK, []), ['src/tipo.ts importa src/estado.ts: base não pode usar meio']);
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './estado.ts'; import { b } from './fluxo.ts';")], MOCK, []), [
+    'src/tipo.ts importa src/estado.ts: base não pode usar meio',
+    'src/tipo.ts importa src/fluxo.ts: base não pode usar topo',
+  ]);
+});
+
+test('módulos, critério 1: import que está em comentário não conta', () => {
+  for (const text of ["// import { a } from './estado.ts';", "/*\n * import { a } from './estado.ts';\n */", '/* import(nome) */']) {
+    assert.deepEqual(problems([at('src/tipo.ts', text)], MOCK, []), [], text);
+  }
+});
+
+test('módulos, critério 1: um comentário por perto não esconde um import de verdade', () => {
+  const texts = [
+    "// só o tipo; import de valor abriria o programa\nimport type { A } from './estado.ts';",
+    "// depois de } export vem o nome\nexport { a } from './estado.ts';",
+    "// um; import\n// dois; export\nimport { a } from './estado.ts';",
+    "/* um; import de valor\n * dois; import de tipo */ import { a } from './estado.ts';",
+    "/*\n * o caminho */ const a = import('./estado.ts');",
+    "/*\n// o caminho */ import './estado.ts';",
+  ];
+  for (const text of texts) assert.deepEqual(problems([at('src/tipo.ts', text)], MOCK, []), ['src/tipo.ts importa src/estado.ts: base não pode usar meio'], text);
+  assert.deepEqual(problems([at('src/tipo.ts', '/*\n * o nome */ const a = import(nome);')], MOCK, []), ['src/tipo.ts tem um import() com caminho que não é texto fixo']);
+});
+
+test('módulos, critério 1: import() com caminho que não é texto fixo é acusado', () => {
+  for (const text of ['const a = import(nome);', 'const a = import(`./${nome}.ts`);', "const a = import('./fl' + nome);", "const a = import(/* o caminho */ './estado.ts');"]) {
+    assert.deepEqual(problems([at('src/tipo.ts', text)], MOCK, []), ['src/tipo.ts tem um import() com caminho que não é texto fixo'], text);
+  }
+  assert.deepEqual(problems([at('app/src/x.ts', 'const a = import(nome);')], MOCK, []), ['app/src/x.ts tem um import() com caminho que não é texto fixo']);
+});
+
+test('módulos, critério 1: crase sem ${} e import() com segundo argumento são lidos como import comum', () => {
+  for (const text of ["const a = import(`./estado.ts`);", "const a = import('./estado.ts', { with: {} });"]) {
+    assert.deepEqual(problems([at('src/tipo.ts', text)], MOCK, []), ['src/tipo.ts importa src/estado.ts: base não pode usar meio'], text);
+  }
+});
+
+test('módulos, critério 1: o exemplo do ticket, com os módulos de verdade', () => {
+  assert.deepEqual(problems([at('src/state.ts', "import type { Proof } from './proof.ts';")], MODULES, []), ['src/state.ts importa src/proof.ts: run não pode usar proof']);
+  assert.deepEqual(problems([at('src/proof.ts', "import type { Side } from './flow.ts';")], MODULES, []), []);
+});
+
+test('módulos, critério 2: outro módulo sem ser pela porta é acusado, em src/ e em app/', () => {
+  const found = problems([
+    at('src/estado.ts', "import { a } from './base/a.ts';"),
+    at('app/src/news.ts', "import type { a } from '../../src/base/a.ts';"),
+    at('app/tests/news.ts', "import type { a } from '../../src/base/a.ts';"),
+  ], MOCK, []);
+  assert.deepEqual(found, [
+    'src/estado.ts importa src/base/a.ts: use src/base/index.ts',
+    'app/src/news.ts importa src/base/a.ts: use src/base/index.ts',
+    'app/tests/news.ts importa src/base/a.ts: use src/base/index.ts',
+  ]);
+  assert.deepEqual(problems([at('src/estado.ts', "import type { a } from './base/a.js';")], MOCK, []), ['src/estado.ts importa src/base/a.ts: use src/base/index.ts']);
+});
+
+test('módulos, critério 2: pela porta, e o vizinho direto, passam', () => {
+  assert.deepEqual(problems([
+    at('src/estado.ts', "import { a } from './base/index.ts';"),
+    at('app/src/news.ts', "import type { a } from '../../src/base/index.ts';"),
+    at('src/base/b.ts', "import { a } from './a.ts';"),
+    at('src/fluxo.ts', "import type { a } from './base/index.js';"),
+  ], MOCK, []), []);
+});
+
+test('módulos, critério 2: a própria porta, de dentro da pasta, é acusada', () => {
+  assert.deepEqual(problems([at('src/base/b.ts', "import { a } from './index.ts';")], MOCK, []), ['src/base/b.ts importa a porta do próprio módulo: importe o arquivo direto']);
+  assert.deepEqual(problems([at('src/base/b.ts', "import type { a } from './index.js';")], MOCK, []), ['src/base/b.ts importa a porta do próprio módulo: importe o arquivo direto']);
+});
+
+test('módulos, critério 2: um arquivo direto em src/ pode importar a porta do próprio módulo', () => {
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './base/index.ts';")], MOCK, []), []);
+});
+
+test('módulos, critério 2: módulo fora da lista dá só a frase do critério 1', () => {
+  assert.deepEqual(problems([at('src/base/a.ts', "import { x } from '../nova/x.ts';")], MOCK, []), ['src/base/a.ts importa src/nova/x.ts: base não pode usar nova']);
+});
+
+test('módulos, critério 2: uma exceção deixa passar a frase da porta', () => {
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './meio/a.ts';")], MOCK, [['src/tipo.ts', 'src/meio/a.ts']]), []);
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './meio/a.ts';")], MOCK, []), ['src/tipo.ts importa src/meio/a.ts: base não pode usar meio']);
+});
+
+test('módulos, critério 2: a busca lê src/ e app/, e não tests/', () => {
+  const files = realSources().map((source) => source.file);
+  assert.ok(files.includes('src/state.ts') && files.includes('app/src/news.ts'));
+  assert.ok(files.every((file) => !file.startsWith('tests/') && !file.includes('node_modules')));
+});
+
+test('módulos, critério 3: a exceção que falta é acusada com a frase do critério 1', () => {
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './estado.ts';")], MOCK, []), ['src/tipo.ts importa src/estado.ts: base não pode usar meio']);
+});
+
+test('módulos, critério 3: a exceção que não acontece mais é acusada', () => {
+  assert.deepEqual(problems([], MOCK, [['src/tipo.ts', 'src/estado.ts']]), ['src/tipo.ts não importa mais src/estado.ts: tire a exceção de tests/modules.test.ts']);
+});
+
+test('módulos, critério 3: a que falta e a que sobra saem juntas, e a lista certa não tem problema', () => {
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './fluxo.ts';")], MOCK, [['src/tipo.ts', 'src/estado.ts']]), [
+    'src/tipo.ts importa src/fluxo.ts: base não pode usar topo',
+    'src/tipo.ts não importa mais src/estado.ts: tire a exceção de tests/modules.test.ts',
+  ]);
+  assert.deepEqual(problems([at('src/tipo.ts', "import { a } from './estado.ts';")], MOCK, [['src/tipo.ts', 'src/estado.ts']]), []);
+});
+
+test('módulos, critério 3: uma lista com 40 frases longas sai inteira, uma por linha', () => {
+  const lines = Array.from({ length: 40 }, (_, i) => `src/tipo${i}.ts importa src/estado${i}.ts: base não pode usar meio, ${'x'.repeat(120)}`);
+  assert.throws(() => report(lines), (error) => lines.every((line) => String(error).includes(line)));
+});
+
+test('módulos, critério 4: arquivo novo, e pasta nova sem barra no fim, são acusados', () => {
+  assert.deepEqual(problems([at('src/novo.ts', 'export const a = 1;')], MOCK, []), ['diga o módulo de src/novo.ts em tests/modules.test.ts']);
+  assert.deepEqual(problems([at('src/nova/b.ts', 'export const b = 1;')], MOCK, []), ['diga o módulo de src/nova em tests/modules.test.ts']);
+});
+
+test('módulos, critério 4: um import de src/ que o teste não reconhece é acusado, e não pulado', () => {
+  assert.deepEqual(problems([at('src/tipo.ts', "import type { A } from './sumiu.ts';")], MOCK, []), ['diga o módulo de src/sumiu.ts em tests/modules.test.ts']);
+  assert.deepEqual(problems([at('src/tipo.ts', "import type { A } from './estado';")], MOCK, []), ['diga o módulo de src/estado em tests/modules.test.ts']);
+  assert.deepEqual(problems([at('app/src/x.ts', "import type { A } from '../../src/sumiu.ts';")], MOCK, []), ['diga o módulo de src/sumiu.ts em tests/modules.test.ts']);
+  assert.deepEqual(problems([at('src/tipo.ts', "import './relay.ts';")], MOCK, []), []);
+});
+
+test('módulos, critério 4: pasta nova só com um .sh também é acusada', () => {
+  assert.deepEqual(problems([at('src/nova/x.sh', '')], MOCK, []), ['diga o módulo de src/nova em tests/modules.test.ts']);
+});
+
+test('módulos, critério 4: um .sh direto em src/ e o arquivo à parte não têm problema', () => {
+  assert.deepEqual(problems([at('src/watch.sh', ''), at('src/relay.ts', 'export const a = 1;')], MOCK, []), []);
+  assert.ok(realSources().some((source) => source.file === 'src/watch.sh' && source.text === ''));
+});
+
+test('módulos, critério 5: um módulo que usa um que vem depois falha, e a lista em ordem passa', () => {
+  const late: Module[] = [{ name: 'base', uses: ['meio'], files: [] }, { name: 'meio', uses: [], files: [] }];
+  assert.deepEqual(problems([], late, []), ['base não pode usar meio, que vem depois dele']);
+  assert.deepEqual(problems([], MOCK, []), []);
+});
+
+test('módulos, critério 6: a regra e a exceção nova estão em uma linha de Código do AGENTS.md', () => {
+  const agents = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
+  const section = agents.slice(agents.indexOf('## Código'), agents.indexOf('## Testes'));
+  assert.ok(section.split('\n').some((line) => line.includes('tests/modules.test.ts') && line.includes('16 dos 70 arquivos') && line.includes('sim do dono do projeto')), 'a regra, o sim e o motivo precisam estar numa linha de ## Código');
+});
+
+test('módulos, critério 6: a decisão AD-010 do STATE.md traz as portas e o arquivo do teste', () => {
+  const state = fs.readFileSync(path.join(ROOT, '.specs/STATE.md'), 'utf8');
+  const rows = state.split('\n').filter((line) => line.startsWith('| AD-010 |'));
+  assert.equal(rows.length, 1, 'a decisão AD-010 precisa ter uma linha só');
+  for (const text of ['src/cli.ts', 'src/conductor.ts', 'src/after-crash.ts', 'src/board-feed.ts', 'src/relay.ts', 'src/watch.sh', 'src/<módulo>/index.ts', 'tests/modules.test.ts', '2026-12-30']) {
+    assert.ok(rows[0]!.includes(text), `a linha AD-010 precisa trazer ${text}`);
+  }
+});
