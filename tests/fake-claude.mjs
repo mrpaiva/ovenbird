@@ -46,7 +46,7 @@ let usd = 0;
 const spend = (value) => (usd += value);
 const end = (event) => {
   remember(spent + usd);
-  say({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: spent + usd, modelUsage: { [model]: {} }, ...event });
+  say({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: spent + usd, modelUsage: { [model]: { contextWindow: 1_000_000 } }, ...event });
 };
 // Ao receber o pedido de encerrar, o de verdade sai com o gasto. `ignore()` faz um que não atende.
 let deaf = false;
@@ -93,7 +93,7 @@ const used = (name, failed = false) => {
   say({ type: 'assistant', message: { model, content: [{ type: 'tool_use', id, name, input: {} }] } });
   say({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: '', ...(failed ? { is_error: true } : {}) }] } });
 };
-const speak = (text, as = model) => say({ type: 'assistant', message: { model: as, content: [{ type: 'text', text }] } });
+const speak = (text, as = model) => say({ type: 'assistant', message: { model: as, content: [{ type: 'text', text }], usage: { input_tokens: 1000, output_tokens: 1, cache_creation_input_tokens: 99, cache_read_input_tokens: 400, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 99 } } } });
 
 /** Usa a ferramenta de comando como o programa de verdade: pelo servidor que veio em --mcp-config. */
 async function run(command) {

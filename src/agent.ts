@@ -14,8 +14,9 @@ import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { activeStop, isPlanLimit, isRetry, readPlanFacts } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
 import { type CaseProgram, type Proof, PROOF_DIR, proofProblems, REVIEW_DIR } from './proof.ts';
-import { type Briefing, writeContinue, writePrompt } from './prompt.ts';
+import { type Briefing, writeContinue, writePrompt, writeReturn } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
+import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-talk.ts';
 import { takeStepSlot } from './slots.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
@@ -28,7 +29,7 @@ import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft }
 import type { RunDir } from './store.ts';
 import { readTicket, type Ticket } from './ticket.ts';
 import {
-  baseTree, BrokenCopy, changedNames, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, lockedPaths, onCopy, openStore, readDiff, saveTree, snapshot, treeOf, undoProtected,
+  baseTree, BrokenCopy, changedAlong, changedNames, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, isWhole, lockedPaths, onCopy, openStore, readDiff, saveTree, snapshot, treeOf, undoProtected,
 } from './worktree.ts';
 
 export type AgentWork = {
@@ -132,21 +133,29 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
         return undefined;
       }
     }
+    // Decidido com a vaga na mão e depois do pedido mínimo: a espera pela vaga conta nos 55 minutos da conversa.
+    let talk: Talk = worker === 'planner' ? plannerTalk(work, state) : session !== undefined && hasSession(run.sessions, session) ? { how: 'go_on', session, counted } : { how: 'new' };
+    const returned = talk.how === 'continue' ? listChanged(work.copy!, talk.trees) : undefined;
+    if (talk.how === 'continue' && returned === undefined) talk = { how: 'new' };
+    // Quem abre outra conversa lê o que mudou até a árvore do começo da visita; se ela não pode mais ser lida, vale a pasta como está agora, e a execução não para.
+    const lostTree = talk.how === 'new' && worker === 'planner' && action.interrupted && state.tree !== undefined && !onCopy(() => isWhole(work.copy!, state.tree!));
+    // A lista é tirada antes de `prepareFolder`, porque `takeTree` apaga o lugar da prova, e `prepareFolder` o cria de novo: sem ele, a caixa não abre.
     // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
-    const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, action.interrupted, session !== undefined));
+    const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, action.interrupted && !lostTree, session !== undefined, returned?.tree));
     const socket = path.join(run.box, 'run.sock');
     const box = openProgram(work, { work: mounted, ...(writes(worker) ? { writable: true, socket } : {}) });
     if (typeof box === 'string') {
       recordStop(journal, action.step, { kind: 'failed', reason: 'agent_broken', detail: box }, probes);
       return undefined;
     }
-    const resume = session !== undefined && hasSession(run.sessions, session);
-    const id = resume ? session : randomUUID();
-    const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
+    const id = talk.how === 'new' ? randomUUID() : talk.session;
+    const briefing = (): Briefing => ({
       lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
       ...(rejected === undefined ? {} : { rejected }),
-      ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree), ...(worker === 'reviewer' ? {} : briefOthers(run, work.flow, work.project, state)) })),
+      ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, returned?.tree ?? tree), ...(worker === 'reviewer' ? {} : briefOthers(run, work.flow, work.project, state)) })),
     });
+    const prompt = talk.how === 'go_on' ? writeContinue(instructions, rejected)
+      : returned !== undefined ? writeReturn(instructions, briefing(), returned.changed) : writePrompt(instructions, briefing());
     const { seq } = journal.append({
       type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
       ...(tree === undefined ? {} : { tree }), ...withUsage(probes),
@@ -160,7 +169,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       : undefined;
     const finished = await runClaude({
       box,
-      args: agentArgs({ worker, model, effort, usd: left.usd, session: id, resume }),
+      args: agentArgs({ worker, model, effort, usd: left.usd, session: id, resume: talk.how !== 'new' }),
       prompt,
       streamPath: run.stream(seq, action.step),
       logPath: run.log(seq, action.step),
@@ -171,7 +180,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       worker,
     }).finally(() => commands?.close());
     release();
-    const usage = measure(finished, resume ? counted : 0);
+    const usage = measure(finished, talk.how === 'new' ? 0 : talk.counted);
     const outcome = readOutcome(finished, worker);
     if (outcome.kind === 'cancelled') return usage;
     if (outcome.kind === 'verdict') return await conclude(work, state, action.step, worker, id, outcome, usage, tree ?? '', seq);
@@ -207,11 +216,49 @@ type Folder = {
 };
 
 /**
+ * Decide se o planejador continua a conversa da última resposta dele, ou abre outra. Lê do disco o trecho de cada visita
+ * dela. Um trecho que falta vira `undefined`: `readStream` devolveria um resumo vazio, que pareceria um modelo mudo.
+ */
+function plannerTalk({ run, journal }: AgentWork, state: RunState): Talk {
+  const session = talkInQuestion(state);
+  if (session === undefined) return { how: 'new' };
+  const starts = state.talks.get(session) ?? [];
+  const pieces = starts.map(({ seq }): Piece | undefined => {
+    // O passo vem do `step_started` daquele trecho, e não do passo atual: um fluxo pode ter dois passos de planejador.
+    const started = journal.events.find((event) => event.seq === seq);
+    if (started?.type !== 'step_started') return undefined;
+    const file = run.stream(seq, started.step);
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    return stat === undefined ? undefined : { stream: readStream(file), wroteAt: stat.mtimeMs };
+  });
+  const talk = chooseTalk({ state, now: Date.now(), saved: hasSession(run.sessions, session), pieces });
+  // Sem a árvore de um trecho, não há contra o que medir o que mudou: a lista ficaria pela metade.
+  if (talk.how === 'continue' && starts.some(({ tree }) => tree === undefined)) return { how: 'new' };
+  return talk;
+}
+
+/**
+ * A lista do que mudou desde as árvores dos trechos, com a pasta como está agora. `undefined` se a pasta não pode ser lida:
+ * quem chama abre outra conversa.
+ */
+function listChanged(copy: Copy, trees: readonly string[]): { tree: string; changed: string[] } | undefined {
+  try {
+    return onCopy(() => {
+      const tree = takeTree(copy);
+      return { tree, changed: changedAlong(copy, [...trees, tree]) };
+    });
+  } catch (error) {
+    if (error instanceof BrokenCopy) return undefined;
+    throw error;
+  }
+}
+
+/**
  * A pasta de cada papel. O planejador e o implementador usam a cópia de trabalho, com a prova só para leitura. O testador
  * e o revisor ganham uma escrita do git: a dele, do commit de partida; a do revisor, do que a mudança entrega. Uma visita
- * retomada continua na pasta como estava.
+ * retomada continua na pasta como estava. `taken` é a árvore que a lista de quem volta já tirou da pasta agora.
  */
-function prepareFolder(work: AgentWork, state: RunState, worker: Role, interrupted: boolean, talked: boolean): Folder {
+function prepareFolder(work: AgentWork, state: RunState, worker: Role, interrupted: boolean, talked: boolean, taken?: string): Folder {
   const { run, project, copy } = work;
   const proof = state.proof?.proof;
   const kept = talked && fs.existsSync(run.desk);
@@ -233,7 +280,7 @@ function prepareFolder(work: AgentWork, state: RunState, worker: Role, interrupt
     }
     return { tree, mounted: { dir: run.desk, locked: [] } };
   }
-  const tree = visited ?? takeTree(copy!);
+  const tree = visited ?? taken ?? takeTree(copy!);
   if (proof !== undefined) {
     // O `bwrap` não consegue criar o lugar da prova numa cópia que é só para leitura.
     const place = path.join(copy!.dir, PROOF_DIR);

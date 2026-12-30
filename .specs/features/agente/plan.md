@@ -143,7 +143,7 @@ erDiagram
   EVENT ||--o| SESSION : "conversa do agente"
 ```
 
-New: `RuntimePlan`, `Worktree`, `Session` e `Plan`; o plano e a conversa ficam nos eventos, sem cadastro. One-way constraints: uma sessão pertence a uma visita de um passo (door 4); uma cópia pertence a uma versão do ticket (door 6).
+New: `RuntimePlan`, `Worktree`, `Session` e `Plan`; o plano e a conversa ficam nos eventos, sem cadastro. One-way constraints: uma sessão pertence a uma visita de um passo (door 4), menos a do planejador, que pode passar de uma visita a outra na mesma versão do ticket ([Plano mais barato](../plano-mais-barato/plan.md)); uma cópia pertence a uma versão do ticket (door 6).
 
 ```mermaid
 stateDiagram-v2

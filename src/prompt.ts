@@ -81,7 +81,7 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
 
 /**
  * A mensagem de quem volta a planejar na mesma conversa (issue 30). Traz só o que pode ter mudado desde o começo dela,
- * e a lista dos arquivos que mudaram. Ainda não é chamada por ninguém: o terceiro ticket liga isso às execuções.
+ * e a lista dos arquivos que mudaram.
  */
 export function writeReturn(instructions: Instructions, briefing: Briefing, changed: readonly string[]): string {
   return joinParts([
