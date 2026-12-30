@@ -5,7 +5,7 @@ import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
 import { type Chosen, clean, type LaneView, lanesOf, projectName, projectsOf, type ProjectView, waitingIn } from './view.ts';
 
 /** Sem `board` nem `error`, o leitor ainda não respondeu. */
-type Props = { board?: Board; error?: string; isMenuHidden?: boolean };
+type Props = { board?: Board; stale?: string; error?: string; isMenuHidden?: boolean };
 /** Sem projeto, todos. */
 type Choose = (project?: Chosen) => void;
 
@@ -254,7 +254,7 @@ function Lane({ lane: { column, name, cards, count, outside }, projects, isFilte
 }
 
 /** A página de um quadro com a escolha já feita. Só desenha: quem guarda a escolha é `BoardPage`. */
-export function BoardView({ board, error, isMenuHidden = false, chosen, choose }: Props & { chosen?: Chosen; choose: Choose }) {
+export function BoardView({ board, stale, error, isMenuHidden = false, chosen, choose }: Props & { chosen?: Chosen; choose: Choose }) {
   const main = useRef<HTMLElement>(null);
   const projects = board === undefined ? [] : projectsOf(board, chosen);
   const showYours = (): void => {
@@ -276,6 +276,8 @@ export function BoardView({ board, error, isMenuHidden = false, chosen, choose }
         {board !== undefined && <Menu board={board} projects={projects} chosen={chosen} choose={choose} showYours={showYours} />}
       </nav>
       <main ref={main}>
+        {/* Fica sempre na página: o leitor de tela só anuncia o texto que entra num lugar que ele já conhece. */}
+        <div className="stale" role="status">{stale}</div>
         {board !== undefined && (
           <>
             <Heading name={projects.find(({ project }) => project.key === chosen?.key)?.name} />
@@ -285,7 +287,7 @@ export function BoardView({ board, error, isMenuHidden = false, chosen, choose }
         <div className="scroll">
           <div className="board">
             {board === undefined ? (
-              <p className="reading">{error === undefined ? 'Lendo as execuções…' : `Não consegui ler as execuções: ${clean(error)}.`}</p>
+              <p className="reading">{error === undefined ? 'Lendo as execuções…' : clean(error)}</p>
             ) : (
               lanesOf(board, chosen).map((lane) => <Lane key={lane.column} lane={lane} projects={board.projects} isFiltered={chosen !== undefined} />)
             )}
