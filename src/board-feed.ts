@@ -1,4 +1,4 @@
-// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura. Com `--follow`, o `events.jsonl` só é relido quando o inode, o tamanho ou a data mudam.
+// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura. Com `--follow`, o `events.jsonl` só é relido quando o inode, o tamanho ou a data mudam. Com `--follow`, um evento de tipo desconhecido faz o leitor recomeçar uma vez por execução, no mesmo processo, com o motor do disco; a origem no git é lida de novo quando ele recomeça.
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -223,8 +223,7 @@ function look(view: RunView, views: RunView[], machineProblem: string | undefine
  * Lê o quadro agora, com tudo o que ele mostra. Uma pasta que sumiu depois da lista não vira cartão ilegível: é conferida por
  * último, para pegar o sumiço em qualquer ponto da leitura.
  */
-function read(runs: readonly RunDir[]): Board {
-  const views = runs.map((run) => viewRun(run));
+function read(views: RunView[]): Board {
   // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
   const machine = readMachine();
   const machineProblem = 'problem' in machine ? machine.problem : undefined;
@@ -246,6 +245,38 @@ const READ_MS = 1000;
 const ALIVE_MS = 5000;
 
 /**
+ * Os identificadores das execuções que já fizeram o leitor recomeçar, separados por vírgula. Vão ao programa novo pelo ambiente,
+ * porque o leitor não grava nada em disco.
+ */
+const RESTARTED = 'OVENBIRD_FEED_RESTARTED';
+
+/** Se o arquivo pode ser usado com este modo: existe, é um arquivo comum e o modo é permitido. */
+function isUsable(file: string, mode: number): boolean {
+  try {
+    fs.accessSync(file, mode);
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Troca o programa deste processo pelo motor do disco, sem trocar a entrada nem a saída. Não há filho: dois processos dividiriam
+ * a entrada, e fechar um não fecharia o outro. Espera a saída esvaziar antes, porque `execve` não espera o que o Node ainda não
+ * escreveu. Os arquivos são conferidos antes: um `execve` que falha derruba o processo, sem dar para tratar. Se não dá para
+ * recomeçar, a função volta e o leitor segue com o motor que tem.
+ */
+async function restart(ids: readonly string[]): Promise<void> {
+  // Um laço, e não uma espera só: um sinal de vida pode entrar na fila durante a espera.
+  while (process.stdout.writableLength > 0) await new Promise<void>((resolve) => process.stdout.write('', () => resolve()));
+  // Daqui até o fim da função não há `await`: nada mais escreve na saída entre a conferência e a troca.
+  const script = process.argv[1];
+  if (process.execve === undefined || script === undefined) return;
+  if (!isUsable(process.execPath, fs.constants.R_OK | fs.constants.X_OK) || !isUsable(script, fs.constants.R_OK)) return;
+  process.execve(process.execPath, [process.execPath, ...process.execArgv, script, ...process.argv.slice(2)], { ...process.env, [RESTARTED]: ids.join(',') });
+}
+
+/**
  * O leitor aberto: escreve o quadro logo, e de novo sempre que ele muda, até a entrada fechar. Um sinal de vida sai a cada
  * `ALIVE_MS`. Os ouvintes da entrada e da saída só existem aqui: sem `--follow`, o leitor não toca na entrada.
  */
@@ -260,18 +291,26 @@ async function follow(): Promise<void> {
   process.stdin.on('error', quit);
   // O que vem na entrada é descartado: o leitor só lê o disco.
   process.stdin.resume();
+  // Quem já fez o leitor recomeçar vem do ambiente. Um valor que não é de uma execução da lista é ignorado, e uma pasta que sumiu é
+  // esquecida: o filtro por `listRuns()` faz as duas coisas.
+  let restarted = new Set((process.env[RESTARTED] ?? '').split(','));
   // Só o leitor aberto guarda o que leu dos eventos: a lista é vista de novo a cada leitura, e quem saiu dela é esquecido.
-  const readNow = (): Board => {
+  const readNow = async (): Promise<Board> => {
     const runs = listRuns();
     keepEvents(runs);
-    return read(runs);
+    restarted = new Set(runs.map(({ id }) => id).filter((id) => restarted.has(id)));
+    const views = runs.map((run) => viewRun(run));
+    const unknown = views.filter(({ run, isUnknownEvent }) => isUnknownEvent === true && !restarted.has(run.id)).map(({ run }) => run.id);
+    // Se `restart` volta, o leitor não recomeçou: as execuções de `unknown` não entram em `restarted`, e a leitura seguinte tenta de novo.
+    if (unknown.length > 0) await restart([...restarted, ...unknown]);
+    return read(views);
   };
-  let shown = readNow();
+  let shown = await readNow();
   write(shown);
   setInterval(() => write({ v: 1, type: 'alive', at: new Date().toISOString() }), ALIVE_MS);
   for (;;) {
     await sleep(READ_MS);
-    const next = readNow();
+    const next = await readNow();
     if (!sameBoard(shown, next)) {
       shown = next;
       write(shown);
@@ -286,7 +325,7 @@ if (unexpected !== undefined) {
   process.stderr.write(`argumento inesperado: ${unexpected}\n`);
   process.exitCode = 1;
 } else if (args.length === 0) {
-  write(read(listRuns()));
+  write(read(listRuns().map((run) => viewRun(run))));
 } else {
   await follow();
 }
