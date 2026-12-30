@@ -2482,6 +2482,8 @@ test('issue 47, critério 2, apontar: a mudança e as decisões de quem apontou 
   const waiting = { ...pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função'), changed: true, decisions: ['decidi X'] } as EventBody;
   const work: [number, EventBody][] = [[0, CREATED], [1, ASKED], [2, APPROVED], [3, PLANNED[0]!], [4, PLANNED[1]!], [5, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's1', tree: 't1' }]];
   assert.equal(computeState(POINT_FLOW, events(work)).touched, false);
+  // Uma espera de quem não mudou o código não diz que ele mudou.
+  assert.equal(computeState(POINT_FLOW, events([...work, [6, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função')]])).touched, false);
   const again: [number, EventBody][] = [...work, [6, waiting], [7, { type: 'resumed', step: 'implement', reason: 'interrupted' }], [8, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função')]];
   const state = computeState(POINT_FLOW, events(again));
   assert.equal(state.touched, true);
