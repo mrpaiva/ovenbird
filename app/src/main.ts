@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, Menu, nativeTheme, protocol, screen, session } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, session } from 'electron';
+import { isOrder, MAXIMIZED_CHANNEL, ORDER_CHANNEL } from './controls.ts';
 import { find, HEADERS, isOurs, PAGE, type PackageFile, SCHEME, typeOf } from './package.ts';
-import { initialSize } from './size.ts';
+import { initialSize, MINIMUM } from './size.ts';
+import type { Notice } from './start.ts';
 
 // Antes de tudo: com outro nome, o cache do Chromium cairia na pasta de configuração do motor.
 app.setPath('userData', path.join(app.getPath('appData'), 'ovenbird-app'));
@@ -51,18 +53,49 @@ function closeSession(files: ReadonlyMap<string, PackageFile>): void {
   defaultSession.on('will-download', (event) => event.preventDefault());
 }
 
+/** Atende os botões da barra. Só a página desta janela, no quadro principal dela, manda. */
+function obey(window: BrowserWindow): void {
+  ipcMain.on(ORDER_CHANNEL, ({ sender, senderFrame }, order: unknown) => {
+    if (sender !== window.webContents || senderFrame === null || senderFrame.parent !== null || !isOurs(senderFrame.url) || !isOrder(order)) {
+      process.stderr.write('recusei uma ordem para a janela que não veio dos botões dela\n');
+      return;
+    }
+    if (order === 'minimize') window.minimize();
+    else if (order === 'close') window.close();
+    else if (window.isMaximized()) window.unmaximize();
+    else window.maximize();
+  });
+  const tell = (): void => window.webContents.send(MAXIMIZED_CHANNEL, window.isMaximized());
+  window.on('maximize', tell);
+  window.on('unmaximize', tell);
+  // O sistema pode maximizar a janela antes de a página existir.
+  window.webContents.on('did-finish-load', tell);
+}
+
 async function openWindow(): Promise<void> {
   closeSession(readPackage());
   const window = new BrowserWindow({
     ...initialSize(screen.getPrimaryDisplay().size),
+    ...MINIMUM,
     title: 'Ovenbird',
+    // A barra é da página, com os botões das telas aprovadas.
+    frame: false,
     icon: path.join(__dirname, 'page', 'logo.png'),
     // A cor do fundo da página, para a janela não piscar antes de ela carregar.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#060512' : '#f0f4ff',
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, devTools: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, devTools: false },
+  });
+  obey(window);
+  app.on('second-instance', () => {
+    if (window.isMinimized()) window.restore();
+    window.show();
+    window.focus();
   });
   await window.loadURL(PAGE);
-  process.send?.('opened');
+  process.send?.('opened' satisfies Notice);
 }
 
-void app.whenReady().then(openWindow);
+// A trava fica na pasta de dados, trocada lá em cima. Quem não a consegue já fez a outra janela receber `second-instance`.
+if (app.requestSingleInstanceLock()) void app.whenReady().then(openWindow);
+else if (process.send === undefined) app.exit(0);
+else process.send('already-open' satisfies Notice, () => app.exit(0));

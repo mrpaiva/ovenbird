@@ -14,7 +14,7 @@ npm ci && npm run build
 npm start
 ```
 
-O terminal fica preso à janela até ela fechar. Os dados do Electron ficam em `~/.config/ovenbird-app`.
+O terminal fica preso à janela até ela fechar. Com a janela já aberta, um segundo `npm start` a traz para a frente e sai. Os dados do Electron ficam em `~/.config/ovenbird-app`.
 
 ## Isolamento
 
@@ -48,7 +48,7 @@ Um terminal aberto de dentro de um programa que já tem essa permissão, como o 
 
 `npm run check` confere os tipos, compila e roda os testes que não abrem janela.
 
-`npm run check:window` abre o Electron de verdade numa tela virtual, e precisa do `xvfb-run`. Usa o Electron de `/opt`. Sem ele, dá para usar o que o npm baixa, mas aí o perfil não é provado, e dois testes são pulados:
+`npm run check:window` abre o Electron de verdade numa tela virtual, e precisa do `xvfb-run`, do `openbox` e do `xdotool`, que clica nos botões. Usa o Electron de `/opt`. Sem ele, dá para usar o que o npm baixa, mas aí o perfil não é provado, e dois testes são pulados:
 
 ```bash
 npx install-electron && OVENBIRD_APP_ELECTRON=node_modules/electron/dist npm run check:window
@@ -61,6 +61,7 @@ A variável só vale para os testes. O `npm start` abre sempre o de `/opt`, e ne
 | `start.mjs` | confere o Node e chama `src/start.ts` |
 | `src/start.ts` | abre o Electron e diz por que a janela não abriu |
 | `src/main.ts` | roda no Electron: cria a janela e fecha tudo o que a página não usa |
+| `src/preload.ts`, `src/controls.ts` | os botões da barra: o que a página pode pedir à janela |
 | `src/package.ts` | que endereço é do pacote, e que arquivo sai dele |
 | `src/page/` | a página |
 | `instalar-electron.sh` | o passo do administrador |

@@ -8,6 +8,9 @@ import { failure, NOT_ISOLATED } from './failure.ts';
 /** Só o administrador escreve aqui, e o perfil do AppArmor vale para este caminho. */
 export const ELECTRON = path.join('/opt/ovenbird-electron', manifest.devDependencies.electron);
 
+/** O que a janela avisa a quem a abriu. */
+export type Notice = 'opened' | 'already-open';
+
 /** Quanto do erro guardar: a última linha basta, e o Chromium pode escrever muito. */
 const KEPT = 64 * 1024;
 
@@ -23,11 +26,14 @@ export function open(electron: string, entry: string): Promise<number> {
   }
 
   return new Promise((resolve) => {
-    // O canal `ipc` só serve para a janela avisar que abriu.
+    // O canal `ipc` só serve para a janela avisar que abriu, ou que já havia outra.
     const child = spawn(path.join(electron, 'electron'), [entry], { env: cleanEnvironment(process.env), stdio: ['ignore', 'inherit', 'pipe', 'ipc'] });
     let opened = false;
     let errors = '';
-    child.once('message', () => (opened = true));
+    child.once('message', (notice) => {
+      opened = true;
+      if (notice === 'already-open' satisfies Notice) console.log('O Ovenbird já está aberto.');
+    });
     child.stderr!.setEncoding('utf8').on('data', (text: string) => {
       if (opened) process.stderr.write(text);
       else errors = (errors + text).slice(-KEPT);
