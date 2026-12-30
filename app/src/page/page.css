@@ -11,12 +11,16 @@
   --text: #0d0b1e;
   --icon: #32324e;
   --hover: #d9dff6;
+  --tab: #eaeefa;
+  --tab-chosen: #d9dff4;
   --column: #eff2fc;
   --card: #ffffff;
   --card-edge: #dfe3f2;
   --card-edge-you: #ccd2e6;
   --support: #5d5f7b;
   --you: #c3005f;
+  --error: #c52525;
+  --passed: #007756;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,12 +31,16 @@
     --text: #f0f4ff;
     --icon: #dbdfed;
     --hover: #201c3d;
+    --tab: #18162d;
+    --tab-chosen: #272346;
     --column: #110f23;
     --card: #16142a;
     --card-edge: #201e36;
     --card-edge-you: #2c2a46;
     --support: #9a9db4;
     --you: #ff2a85;
+    --error: #ff7c64;
+    --passed: #00ffcc;
   }
 }
 
@@ -78,8 +86,19 @@ header button:focus-visible {
   outline-offset: -4px;
 }
 
+/* O botão que recolhe o menu, no lugar em que as telas aprovadas o põem. O menu do aplicativo, que elas têm à esquerda dele, ainda não existe. */
+header .panel {
+  align-self: center;
+  width: 30px;
+  height: 28px;
+  margin: 0 auto 0 37px;
+  border-radius: 6px;
+  color: var(--support);
+}
+
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   height: 36px;
@@ -95,6 +114,7 @@ nav img {
   font: 600 15px 'Space Grotesk Variable', sans-serif;
 }
 
+h1,
 h2,
 h3,
 p {
@@ -107,7 +127,116 @@ nav p {
   font-size: 12px;
 }
 
+/* O menu: a coluna do logo e as linhas. Só a lista de projetos rola; o resto fica parado. */
+nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+nav ul {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+nav[hidden] {
+  display: none;
+}
+
+/* Sem o menu, o quadro vai até a borda, com a margem que ele já tem do outro lado. */
+nav[hidden] + main {
+  grid-column: 1 / -1;
+  margin-left: 8px;
+}
+
+nav li {
+  margin: 0 12px;
+}
+
+nav button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+nav button:hover {
+  background: var(--tab);
+}
+
+nav button[aria-current] {
+  background: var(--hover);
+}
+
+nav button:focus-visible,
+.tabs button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+nav svg {
+  flex: none;
+  color: var(--support);
+}
+
+.label {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.number {
+  flex: none;
+  color: var(--support);
+  font-size: 12px;
+}
+
+nav .projects {
+  margin: 20px 20px 6px;
+  line-height: 16px;
+}
+
+nav .list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 0 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--support) transparent;
+}
+
 main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   margin: 0 8px 8px 0;
   border: 1px solid var(--edge);
   border-radius: 10px;
@@ -115,9 +244,88 @@ main {
   overflow: hidden;
 }
 
+/* O aviso de quadro velho. Sem texto, não ocupa lugar; com ele, empurra o resto para baixo. */
+.stale:not(:empty) {
+  flex: none;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--card-edge);
+  background: var(--tab);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* O caminho: `Quadro`, a setinha e o que está à vista. */
+h1 {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--card-edge);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+h1 svg {
+  flex: none;
+  color: var(--support);
+}
+
+h1 span:first-of-type {
+  color: var(--icon);
+}
+
+/* As abas rolam para o lado numa faixa de altura fixa: muitos projetos não empurram as colunas. */
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  height: 44px;
+  padding: 8px 16px 0;
+  overflow: auto hidden;
+}
+
+/* A barra fina do Chromium tem mais que os 8 px que sobram embaixo das abas. */
+.tabs::-webkit-scrollbar {
+  height: 6px;
+}
+
+.tabs::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--support);
+}
+
+.tabs button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tab);
+  color: var(--support);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tabs button:hover {
+  background: var(--tab-chosen);
+}
+
+.tabs [aria-pressed='true'] {
+  background: var(--tab-chosen);
+  color: var(--text);
+}
+
 /* O quadro não encolhe além de 1160 px: rola aqui dentro, e a barra e o menu ficam parados. */
 .scroll {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   padding: 0 12px;
   overflow-x: auto;
 }
@@ -129,11 +337,12 @@ main {
   gap: 8px;
   min-width: 1160px;
   height: 100%;
-  padding: 12px 0;
+  padding: 0 0 12px;
 }
 
 .reading {
   grid-column: 1 / -1;
+  margin-top: 12px;
   color: var(--support);
 }
 
@@ -191,6 +400,17 @@ h2 svg {
   margin-top: 6px;
   overflow-y: auto;
   scrollbar-width: thin;
+  /* Sem isto, no escuro, a barra é uma faixa cinza que as telas aprovadas não têm. */
+  scrollbar-color: var(--support) transparent;
+}
+
+/* O pé de Entregue fica parado, embaixo da lista que rola. */
+.outside {
+  flex: none;
+  padding: 8px 6px 6px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 article {
@@ -217,6 +437,123 @@ h3 {
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
+}
+
+/* O corte em 3 linhas com reticências. O texto inteiro fica no atributo `title`. */
+h3,
+.back {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.line {
+  line-height: 17px;
+}
+
+.back {
+  color: var(--error);
+}
+
+.review {
+  display: flex;
+  gap: 5px;
+}
+
+.review svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Sua vez: a espera, a pergunta, o motivo e o comando. Os cortes ficam aqui, e o texto inteiro vai no `title`. */
+.head {
+  display: flex;
+  gap: 8px;
+}
+
+.you .ago {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--you);
+}
+
+.you .ago span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.you h3 {
+  color: var(--support);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.you .question {
+  margin-top: -4px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 19px;
+  -webkit-line-clamp: 6;
+}
+
+.you .why {
+  -webkit-line-clamp: 3;
+}
+
+.you .project {
+  margin-left: auto;
+  word-break: break-all;
+  -webkit-line-clamp: 1;
+}
+
+.you .project,
+.you .question,
+.you .why {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+}
+
+.you code {
+  color: var(--text);
+  font-family: 'JetBrains Mono Variable', monospace;
+}
+
+/* Um caso por desenho: o rótulo tem 30 px, e 3 px separam cada coisa. Os desenhos quebram sem cortar. */
+.row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 3px;
+  min-height: 16px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 2px 0;
+}
+
+.marks svg {
+  flex: none;
+}
+
+.passed {
+  color: var(--passed);
+}
+
+.failed {
+  color: var(--error);
 }
 
 .empty {

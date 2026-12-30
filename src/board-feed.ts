@@ -184,9 +184,9 @@ function workOf(view: RunView): Pick<Seen, 'times' | 'spent'> {
   }
 }
 
-/** O gasto que um evento grava, se é número; senão `undefined`, e a soma não o conta. */
+/** O gasto que um evento grava, se é um número de zero para cima; senão `undefined`, e a soma não o conta. */
 function usdOf(spent: unknown): number | undefined {
-  return isRecord(spent) && typeof spent.usd === 'number' && Number.isFinite(spent.usd) ? spent.usd : undefined;
+  return isRecord(spent) && typeof spent.usd === 'number' && Number.isFinite(spent.usd) && spent.usd >= 0 ? spent.usd : undefined;
 }
 
 /**

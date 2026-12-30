@@ -114,6 +114,11 @@ export type ReviewState = 'unreviewed' | 'accepted' | 'defective' | 'refused';
 /** Uma entrega que já foi reaberta: a de antes, e os PRs e textos que ela tinha. A posição é o número da pasta em `deliveries/`. */
 export type Earlier = { delivery: Delivery; published: RunState['published'] };
 
+/** Um trecho da conversa do planejador, com o `seq` do `step_started` que o abriu, a árvore dele e se o gasto do trecho já foi dito. */
+export type TalkPiece = { seq: number; tree?: string; told: boolean };
+/** A conversa da última resposta do planejador, com a base, a prova, o caminho e a versão do ticket daquela hora. `waited`: depois dela, o planejador apontou uma espera. */
+export type Replied = { session: string; base?: string; proof?: number; path?: PathChoice; version?: number; waited?: true };
+
 export type RunState = {
   project: string;
   createdAt: string;
@@ -130,7 +135,7 @@ export type RunState = {
   detail?: string;
   /** A vaga que a execução espera agora, se está na fila. */
   queued?: Slot;
-  /** De quem a execução espera, enquanto a espera dura: as que o ticket cita em `after`, ou as que um agente apontou. */
+  /** De quem a execução espera, enquanto a espera dura: as que o ticket cita em `after`, ou as que um agente apontou. Uma espera apontada por agente continua aqui depois de `failed` e de `resumed`, até o `wait_over`. */
   awaits?: { by: 'ticket' | PointingRole; reason: string; on: WaitsOn[] };
   /** As dependências que a pessoa mandou seguir sem esperar. Nada as tira: nem uma aprovação nova. */
   released: WaitsOn[];
@@ -160,7 +165,9 @@ export type RunState = {
   /** Um commit da base em que os testes do projeto não rodaram, e quantas vezes isso já foi visto. */
   broken?: { base: string; times: number };
   /** O trabalho da última versão trocada do ticket. Com `carried`, a mudança ainda não tinha sido escrita na cópia. */
-  older?: { version: number; carried?: string; laid?: string };
+  older?: { version: number; carried?: string; laid?: string;
+    /** O trabalho desta versão já foi guardado no fim de uma espera, e a cópia que sobrou na pasta só pode ser apagada, nunca comparada com a base nova. */
+    saved?: true };
   /** Quantas vezes a base mudou nesta versão do ticket, e a prova foi refeita. */
   moves: number;
   /** O código que a pessoa mandou entregar na base em que foi provado, mesmo com outra adiante. */
@@ -211,6 +218,10 @@ export type RunState = {
   usage?: TotalUsage;
   /** Total já contado de cada conversa. */
   sessions: Map<string, number>;
+  /** Os trechos de cada conversa do planejador, um por `step_started` dela, na ordem. */
+  talks: Map<string, TalkPiece[]>;
+  /** A conversa da última resposta do planejador nesta versão do ticket, e o que valia naquela hora. */
+  replied?: Replied;
   /** Quantas vezes a pessoa liberou mais um limite igual. */
   grants: { usd: number; minutes: number };
   /** Conversa e árvore de partida da visita em andamento. */
@@ -230,6 +241,8 @@ export type RunState = {
   changes?: { state: 'saved' | 'none' | 'unsaved'; detail?: string };
   /** `seq` do último início de passo: dá nome ao log dele. */
   startedSeq?: number;
+  /** `seq` do primeiro início da visita em andamento. O número da visita não serve para reconhecê-la: ele se repete quando uma nova prova é abandonada. */
+  visitSeq?: number;
   startedAt?: string;
   /** Quando a execução terminou. */
   endedAt?: string;
@@ -284,6 +297,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     limited: false,
     spender: 'probe',
     sessions: new Map(),
+    talks: new Map(),
     grants: { usd: 0, minutes: 0 },
     open: false,
     unread: false,
@@ -309,9 +323,25 @@ export function isAwaiting(state: Pick<RunState, 'status' | 'reason'>): boolean 
   return state.status === 'waiting' && state.reason === 'dependency';
 }
 
-/** Falta esperar as dependências desta versão do ticket antes do primeiro passo. */
-export function owesWait(state: Pick<RunState, 'pastWait' | 'ticket'>): boolean {
+/**
+ * Falta esperar as dependências. Antes do primeiro passo, é a do ticket desta versão; a que um agente apontou vem no meio
+ * do trabalho, e vale até o `wait_over`, mesmo depois de a execução ter passado da espera do ticket.
+ */
+export function owesWait(state: Pick<RunState, 'pastWait' | 'ticket' | 'awaits'>): boolean {
+  if (state.awaits !== undefined && state.awaits.by !== 'ticket') return true;
   return state.pastWait !== true && (state.ticket === undefined || state.ticket.approved);
+}
+
+/**
+ * O trabalho recomeça quando a espera que um agente apontou acaba com a base nova, ou com uma versão do ticket que não passa
+ * nela. Com a mesma base e sem erros, só o passo que apontou roda de novo. A espera do ticket nunca recomeça nada. É a única
+ * regra disso: `errors` conta mesmo com a base igual, porque o `change_ticket` seguinte pode mudar a base, e a cópia antiga
+ * não pode estar lá para ser comparada com ela.
+ */
+export function startsOver(state: Pick<RunState, 'awaits' | 'base'>, { base, errors }: { base?: string; errors?: string[] }): boolean {
+  if (state.awaits === undefined || state.awaits.by === 'ticket') return false;
+  if (errors !== undefined) return true;
+  return base !== undefined && state.base !== undefined && base !== state.base;
 }
 
 function apply(flow: Flow, state: RunState, event: RunEvent): void {
@@ -335,12 +365,16 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       return;
     case 'waiting_on':
       // A visita que um agente gastou para apontar não conta como tentativa: sai da conta, e o gasto fica.
-      if (event.by !== 'ticket') dropVisit(flow, state, event.step, event.usage);
+      if (event.by !== 'ticket') dropVisit(flow, state, event);
+      // A espera que o planejador apontou não deixa a conversa que ele tinha continuar.
+      if (event.by === 'planner' && state.replied !== undefined) state.replied.waited = true;
       state.status = 'waiting';
       state.reason = 'dependency';
       state.awaits = { by: event.by, reason: event.reason, on: event.on };
       return;
     case 'wait_over': {
+      // Vale antes de trocar a base e de apagar a espera: é a base de antes que o decide.
+      const restarts = startsOver(state, event);
       delete state.awaits;
       state.pastWait = true;
       if (event.how === 'released') {
@@ -348,8 +382,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         state.released = [...state.released, ...event.on.filter((on) => !known.has(JSON.stringify(on)))];
       }
       if (event.base !== undefined && state.base !== undefined) state.base = event.base;
-      // As cópias de antes já foram salvas contra a base antiga.
-      delete state.older;
+      // As cópias de antes já foram salvas contra a base antiga. A marca de um recomeço fica: se uma queda deixou a cópia dele na pasta, ela ainda não pode ser comparada.
+      if (state.older?.saved !== true) delete state.older;
+      if (restarts) startOver(flow, state);
       if (state.ticket !== undefined) {
         state.ticket.found = event.found;
         if (event.errors !== undefined) {
@@ -383,6 +418,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.worked = true;
       if (!state.started) {
         state.visits.set(event.step, visitsOf(state, event.step) + 1);
+        state.visitSeq = event.seq;
         if (roleOf(flow, event.step) === 'implementer') {
           state.attempts.push({ step: event.step });
           delete state.proof?.accepted;
@@ -416,6 +452,10 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       noteProof(flow, state, result);
       if (isDeliver(own(flow.steps, event.step)!)) noteDelivery(state, result);
       if (roleOf(flow, event.step) === 'planner' && event.verdict === 'planned') state.plan = (result.data as { plan: Plan }).plan;
+      // Qualquer resposta do planejador, inclusive uma pergunta, vale para decidir se a conversa continua.
+      if (roleOf(flow, event.step) === 'planner' && state.session !== undefined) {
+        state.replied = { session: state.session, base: state.base, proof: state.proof?.proof.number, path: state.path, version: state.ticket?.version };
+      }
       const repeated = countRepetition(flow, state, event.step, event.verdict, event.failure);
       if (repeated) state.limit = { step: event.step, verdict: 'repeated' };
       const target = destination(flow, event.step, repeated ? 'repeated' : event.verdict);
@@ -445,7 +485,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         delete state.kept;
         if (event.base !== undefined && state.base !== undefined) state.base = event.base;
       }
-      if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, offersShort(flow) ? (event.verdict === APPROVED_SHORT ? 'short' : 'full') : undefined);
+      if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, chosenPath(flow, event.verdict));
       state.answers.push({ step, verdict, text, at });
       state.lastWork?.answers.push({ step, verdict, text, at });
       if (state.proof !== undefined && (event.unproven !== undefined || event.unproven_checks !== undefined)) {
@@ -686,16 +726,18 @@ function reopen(flow: Flow, state: RunState, { step, base, tree }: { step: strin
 /**
  * A nova prova foi abandonada: a execução volta a ser a entrega de antes, com a avaliação, os PRs e os textos dela. Só
  * fica de novo o que a pessoa fez depois: o gasto, as provas e as revisões já feitas, e as paradas, que foram ditas.
- * As branches da nova prova continuam listadas, marcadas como abandonadas.
+ * As branches da nova prova continuam listadas, marcadas como abandonadas. Os trechos das conversas também ficam: a
+ * mesma conversa pode ter ganhado trechos na prova abandonada. A última resposta do planejador só fica se é desta versão do ticket.
  */
 function giveUp(state: RunState, before: RunState): void {
-  const { usage, sessions, grants, proofs, reviews, stops, branches } = state;
+  const { usage, sessions, grants, proofs, reviews, stops, branches, talks, replied } = state;
   for (const key of Object.keys(state) as (keyof RunState)[]) delete state[key];
   Object.assign(state, before);
   const known = new Set(before.branches.map(({ branch }) => branch));
   state.branches = [...before.branches, ...branches.filter(({ branch }) => !known.has(branch)).map((made) => ({ ...made, abandoned: true as const }))];
   if (usage !== undefined) state.usage = usage;
-  Object.assign(state, { sessions, grants, proofs, reviews, stops, abandoned: true as const });
+  Object.assign(state, { sessions, grants, proofs, reviews, stops, talks, abandoned: true as const });
+  if (replied !== undefined && replied.version === state.ticket?.version) state.replied = replied;
 }
 
 /** Volta para a base em que a mudança foi provada, para tentar a entrega outra vez. */
@@ -746,13 +788,19 @@ function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step
   openUsage(state);
   state.unread = true;
   state.probed = true;
+  if (roleOf(flow, event.step) === 'planner') {
+    const pieces = state.talks.get(event.session) ?? [];
+    pieces.push({ seq: event.seq, told: false, ...(event.tree === undefined ? {} : { tree: event.tree }) });
+    state.talks.set(event.session, pieces);
+  }
 }
 
 /**
  * Um agente apontou a espera no lugar de terminar a visita: ela sai da conta de `max_visits` e das tentativas, e o gasto
  * fica. A chave com 0 permanece, porque `canStopAt` a usa para saber que um agente já rodou e foi pago.
+ * O código que ela mudou e as decisões dela também ficam: com a mesma base, o trabalho segue dali.
  */
-function dropVisit(flow: Flow, state: RunState, step: string, usage: Usage): void {
+function dropVisit(flow: Flow, state: RunState, { step, usage, changed, decisions = [] }: RunEvent & { type: 'waiting_on'; by: PointingRole }): void {
   addUsage(state, usage);
   state.unread = false;
   delete state.rejected;
@@ -760,6 +808,8 @@ function dropVisit(flow: Flow, state: RunState, step: string, usage: Usage): voi
   if (!state.started) return;
   state.visits.set(step, visitsOf(state, step) - 1);
   if (roleOf(flow, step) === 'implementer') state.attempts.pop();
+  if (changed === true) state.touched = true;
+  for (const text of decisions) state.decisions.push({ step, text });
   state.started = false;
 }
 
@@ -795,7 +845,12 @@ function addUsage(state: RunState, usage: Usage | undefined): void {
     if (share.cycles !== undefined) share.cycles += usage.cycles ?? 0;
     total.incomplete ||= usage.incomplete === true;
     total.models = [...new Set([...total.models, ...usage.models])];
-    if (usage.session_usd !== undefined && state.session !== undefined) state.sessions.set(state.session, usage.session_usd);
+    if (usage.session_usd !== undefined && state.session !== undefined) {
+      state.sessions.set(state.session, usage.session_usd);
+      // O gasto da conversa já foi dito: o último trecho dela deixa de ser um gasto não dito.
+      const last = state.talks.get(state.session)?.at(-1);
+      if (last !== undefined) last.told = true;
+    }
   }
   state.open = false;
 }
@@ -810,11 +865,21 @@ function approve(state: RunState, path: PathChoice | undefined): void {
   // Uma versão aprovada espera as dependências dela de novo; as já mandadas seguir continuam mandadas.
   delete state.pastWait;
   delete state.awaits;
+  // Um ticket novo ou aprovado de novo: a conversa da resposta de antes não vale mais.
+  delete state.replied;
   const { carried, laid } = state;
+  // Antes de `clearWork`, que apaga o que diz se há uma cópia.
   if (state.copied || carried !== undefined) state.older = { version: state.ticket.lastApproved ?? 1, ...(carried === undefined ? {} : { carried }), ...(laid === undefined ? {} : { laid }) };
   state.ticket.lastApproved = state.ticket.version;
-  for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
+  clearWork(state);
   state.answers = [];
+  delete state.toldFailing;
+  if (path !== undefined) state.path = path;
+}
+
+/** Limpa o que deixa de valer com um ticket novo, ou com uma base nova: visitas, prova, plano, tentativas, cópia e defeitos. O histórico continua nos eventos. */
+function clearWork(state: RunState): void {
+  for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
   state.decisions = [];
   state.attempts = [];
   state.confirmed = [];
@@ -829,14 +894,39 @@ function approve(state: RunState, path: PathChoice | undefined): void {
   delete state.plan;
   delete state.proof;
   delete state.baseline;
-  delete state.toldFailing;
   delete state.lastWork;
   delete state.answeredDefect;
   delete state.returned;
   delete state.kept;
   delete state.widened;
   delete state.path;
+}
+
+/** O caminho que uma aprovação escolhe, num fluxo que oferece o curto. */
+function chosenPath(flow: Flow, verdict: string): PathChoice | undefined {
+  return offersShort(flow) ? (verdict === APPROVED_SHORT ? 'short' : 'full') : undefined;
+}
+
+/**
+ * O trabalho recomeça do primeiro passo depois da aprovação, sem outra aprovação: a resposta dela, o caminho e o gasto
+ * continuam; a prova, o plano e a cópia da base antiga não valem mais. Sem aprovação no fluxo, volta ao começo dele.
+ */
+function startOver(flow: Flow, state: RunState): void {
+  clearWork(state);
+  // Quem tem a cópia de antes já a salvou com a espera; o que sobrou na pasta só é apagado.
+  state.older = { version: state.ticket?.lastApproved ?? 1, saved: true };
+  state.limited = false;
+  const approval = state.answers.find(({ step, verdict }) => step === approvalStep(flow) && isApproving(verdict));
+  if (approval === undefined) {
+    state.started = false;
+    state.previous = null;
+    state.current = flow.start;
+    return;
+  }
+  const path = chosenPath(flow, approval.verdict);
   if (path !== undefined) state.path = path;
+  finish(state, { step: approval.step, verdict: approval.verdict, summary: approval.text, data: {} });
+  state.current = destination(flow, approval.step, approval.verdict);
 }
 
 /**

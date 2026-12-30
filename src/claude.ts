@@ -131,10 +131,14 @@ function formsOffered(worker: Worker, decided: boolean): object {
   return schema(SCHEMAS[worker].filter(({ properties }) => verdicts.includes(properties.verdict.enum[0]!)));
 }
 
+/** A pergunta de quem pode esperar: `waits_for` é opcional, e só a pergunta o traz. */
 function stopForm(asks: boolean): object {
   return {
     type: 'object',
-    properties: { ...(asks ? { reason: { type: 'string', enum: Object.keys(STOP_REASONS) } } : {}), tried: some },
+    properties: {
+      ...(asks ? { reason: { type: 'string', enum: Object.keys(STOP_REASONS) } } : {}), tried: some,
+      ...(asks ? { waits_for: object({ run: filled, why: filled }) } : {}),
+    },
     required: [...(asks ? ['reason'] : []), 'tried'],
   };
 }
@@ -192,11 +196,27 @@ export type Stream = {
   edited: boolean;
   /** Que ferramenta fez cada pedido que ainda não teve resposta. */
   asked: Map<string, string>;
+  /** A última fala do modelo, com o tamanho da conversa naquela hora. */
+  said?: Speech;
+  /** O programa resumiu a conversa, ou tentou. */
+  compacted?: true;
   result?: Result;
 };
 
+/** Uma fala do modelo: de qual modelo, quantos tokens a conversa tinha, e se escreveu no cache de 5 minutos. */
+export type Speech = { model: string; size?: number; shortCache: boolean };
+
 export function emptyStream(): Stream {
   return { models: [], overage: false, cycles: 0, edited: false, asked: new Map() };
+}
+
+/** O tamanho da conversa numa fala: a entrada, o que veio do cache, o que foi escrito nele e a saída. Sem os quatro números, não há tamanho. */
+function readSpeech(model: string, usage: Record<string, any> | undefined): Speech {
+  const sizes = [usage?.input_tokens, usage?.cache_read_input_tokens, usage?.cache_creation_input_tokens, usage?.output_tokens];
+  const shortCache = Number(usage?.cache_creation?.ephemeral_5m_input_tokens) > 0;
+  return sizes.every((n) => typeof n === 'number' && Number.isFinite(n))
+    ? { model, size: sizes.reduce<number>((sum, n) => sum + n!, 0), shortCache }
+    : { model, shortCache };
 }
 
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento conhecido não muda nada. */
@@ -217,6 +237,9 @@ export function readLine(stream: Stream, line: string): void {
     };
   } else if (event.type === 'system' && event.subtype === 'model_refusal_fallback') {
     stream.switched = String(event.fallback_model);
+  } else if (event.type === 'system' && (event.subtype === 'compact_boundary' || (event.subtype === 'status' && event.status === 'compacting'))) {
+    // Resumir falha ou dá certo: nos dois casos a conversa não pode ser continuada depois.
+    stream.compacted = true;
   } else if (event.type === 'user') {
     for (const block of blocks(event)) if (block.type === 'tool_result') countCycle(stream, block);
   } else if (event.type === 'assistant') {
@@ -224,6 +247,7 @@ export function readLine(stream: Stream, line: string): void {
     const model: unknown = event.message?.model;
     // `<synthetic>` é uma mensagem escrita pelo próprio programa, como a de um erro.
     if (typeof model !== 'string' || model.startsWith('<')) return;
+    stream.said = readSpeech(model, event.message?.usage);
     if (!stream.models.includes(model)) stream.models.push(model);
     if (stream.init !== undefined && !isSameModel(model, stream.init.model)) stream.switched ??= model;
   } else if (event.type === 'rate_limit_event') {
@@ -256,10 +280,26 @@ function countCycle(stream: Stream, { tool_use_id: id, is_error: failed }: Recor
   }
 }
 
+/** O nome do modelo sem a janela pedida, como em `opus[1m]`. */
+const bareName = (name: string): string => name.replace(/\[.*\]$/, '');
+
 /** O nome pedido pode vir com o tamanho do contexto, e o que respondeu, com a data da versão. */
 function isSameModel(answered: string, asked: string): boolean {
-  const name = asked.replace(/\[.*\]$/, '');
+  const name = bareName(asked);
   return answered.startsWith(name) || name.startsWith(answered);
+}
+
+/**
+ * A janela do modelo que respondeu, pelo `modelUsage` que a saída trouxe no fim. Sem nenhuma, `undefined`. O nome igual
+ * vale antes do parecido: `claude-opus-5` também é o começo de `claude-opus-5-6`.
+ */
+export function windowOf(stream: Stream, model: string): number | undefined {
+  const sizes = Object.entries(stream.result?.modelUsage ?? {}).flatMap(([name, usage]) => {
+    const size = (usage as { contextWindow?: unknown } | null)?.contextWindow;
+    return isSameModel(model, name) && typeof size === 'number' && size > 0 ? [{ name: bareName(name), size }] : [];
+  });
+  // Entre os parecidos, o nome mais comprido é o mais próximo: `claude-opus-5-6` para `claude-opus-5-6-20260101`.
+  return (sizes.find(({ name }) => name === model) ?? sizes.sort((a, b) => b.name.length - a.name.length)[0])?.size;
 }
 
 /** Lê uma saída já gravada, de um programa que terminou ou caiu. */
@@ -369,7 +409,9 @@ function lastLine(file: string): string {
 export type Reviewed = { findings: GivenFinding[]; notes: string[]; guards: Guard[]; rules: ReviewedRule[] };
 
 export type AgentOutcome =
-  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed; draft?: Draft; changed?: string[]; question?: string; advice?: Advice; wrong?: WrongFix[] }
+  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed; draft?: Draft; changed?: string[]; question?: string; advice?: Advice; wrong?: WrongFix[];
+    /** A execução que a pergunta diz esperar, e o motivo numa linha. Só vem numa pergunta. */
+    waits?: { run: string; why: string } }
   | { kind: 'cancelled' }
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
@@ -416,12 +458,15 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
     return invalid(`veredito ${JSON.stringify(verdict) ?? 'ausente'}; o papel ${worker} responde ${allowed.join(', ')}`);
   }
   const asks = ASKING.includes(verdict);
-  const { reason: cause, tried } = (stop ?? {}) as Record<string, unknown>;
+  const { reason: cause, tried, waits_for: waitsFor } = (stop ?? {}) as Record<string, unknown>;
   if (asks && !isReason(cause)) {
     return invalid(`motivo ${JSON.stringify(cause) ?? 'ausente'} em stop.reason; ${verdict} só vale por um destes: ${Object.keys(STOP_REASONS).join(', ')}`);
   }
   const attempts = isTexts(tried) ? tried.filter((item) => item.trim() !== '') : [];
   if ((asks || verdict === 'blocked') && attempts.length === 0) return invalid(`${verdict} não diz o que já foi tentado (stop.tried)`);
+  // Quem pergunta pode apontar a execução de que depende. Sem `run` e `why` preenchidos, a resposta inteira é recusada.
+  const waits = asks && waitsFor !== undefined ? readWaits(waitsFor) : undefined;
+  if (asks && waitsFor !== undefined && waits === undefined) return invalid(WAITS_INVALID);
   if (!isTexts(decisions)) return invalid('decisions precisa ser uma lista de textos');
   const taken = decisions.filter((item) => item.trim() !== '');
   const outcome = {
@@ -429,6 +474,7 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
     ...(typeof failure === 'string' && failure !== '' ? { failure } : {}),
     ...(asks ? { stop: { reason: cause as StopReason, tried: attempts } } : verdict === 'blocked' ? { stop: { tried: attempts } } : {}),
     ...(taken.length === 0 ? {} : { decisions: taken }),
+    ...(waits === undefined ? {} : { waits }),
   };
   if (verdict === 'proof_ready') {
     const cases = readCases((value as Record<string, unknown>).cases);
@@ -504,6 +550,18 @@ function readReviewed({ findings, notes = [], guards = [], rules = [] }: Record<
 }
 
 const say = (part: unknown): string => (typeof part === 'string' ? part : '');
+
+/** A recusa de um `waits_for` que não traz a execução e o motivo. Uma só frase, para o resumo e para a pessoa. */
+const WAITS_INVALID = 'stop.waits_for precisa do nome de uma execução, em run, e do motivo, em why';
+
+/** O apontado, com `run` e `why` numa linha cada. `undefined` se um dos dois fica vazio, ou se o campo não é um objeto. */
+function readWaits(value: unknown): { run: string; why: string } | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const { run, why } = value as Record<string, unknown>;
+  const found = oneLine(say(run));
+  const reason = oneLine(say(why));
+  return found === '' || reason === '' ? undefined : { run: found, why: reason };
+}
 
 function isRecords(value: unknown): value is Record<string, unknown>[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item));

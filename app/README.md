@@ -1,6 +1,6 @@
 # A janela do Ovenbird
 
-Por enquanto ela abre vazia: o quadro com as execuções vem nas próximas partes da [spec](../.specs/features/janela-e-quadro/plan.md). Só Linux, em x86_64.
+Um quadro com as execuções de todos os projetos, cada uma na etapa em que está. No menu ou nas abas, um clique num projeto mostra só o que é dele, e o botão no alto, à esquerda, recolhe o menu; nada disso é gravado, e a janela abre sempre com todos. Ele só lê, e acompanha sozinho: o que muda numa execução aparece em até 2 s, sem perder o projeto escolhido nem a rolagem. Se ela ficar mais de 10 s sem notícia do leitor das execuções, ou se ele parar, um aviso no alto diz desde que horas o quadro pode estar velho, e some sozinho na primeira notícia. O resto da tela vem nas próximas partes da [spec](../.specs/features/janela-e-quadro/plan.md). Só Linux, em x86_64.
 
 ## Abrir
 
@@ -18,7 +18,7 @@ O terminal fica preso à janela até ela fechar. Com a janela já aberta, um seg
 
 ## Isolamento
 
-A janela vai mostrar texto de issues e de agentes. O Chromium isola a página do resto do computador, e o Ovenbird não abre sem isso. O Ubuntu, desde o 23.10, só deixa um programa se isolar assim se o administrador der a ele um perfil do AppArmor.
+A janela mostra texto de issues e de agentes. O Chromium isola a página do resto do computador, e o Ovenbird não abre sem isso. O Ubuntu, desde o 23.10, só deixa um programa se isolar assim se o administrador der a ele um perfil do AppArmor.
 
 Num terminal comum, na pasta do repositório:
 
@@ -44,6 +44,14 @@ sudo grep ovenbird-electron /sys/kernel/security/apparmor/profiles
 
 Um terminal aberto de dentro de um programa que já tem essa permissão, como o aplicativo do Claude, passa mesmo sem o perfil. Teste num terminal comum.
 
+## Quando o quadro não aparece
+
+"Não consegui ler as execuções: <erro>. Tentando de novo." quer dizer que o leitor do quadro falhou, e que a janela abre outro a cada 5 s. "A janela e o motor são de versões diferentes." quer dizer que o repositório mudou depois do último `npm run build`: feche, rode-o em `app/` e abra de novo. A janela o abre com o mesmo Node do `npm start`. Para ver o erro inteiro, rode na raiz do repositório:
+
+```bash
+node src/board-feed.ts < /dev/null
+```
+
 ## Mudar o aplicativo
 
 `npm run check` confere os tipos, compila e roda os testes que não abrem janela.
@@ -61,7 +69,10 @@ A variável só vale para os testes. O `npm start` abre sempre o de `/opt`, e ne
 | `start.mjs` | confere o Node e chama `src/start.ts` |
 | `src/start.ts` | abre o Electron e diz por que a janela não abriu |
 | `src/main.ts` | roda no Electron: cria a janela e fecha tudo o que a página não usa |
-| `src/preload.ts`, `src/controls.ts` | os botões da barra: o que a página pode pedir à janela |
+| `src/reader.ts` | abre o leitor do quadro, `src/board-feed.ts` do motor, com o Node da pessoa, deixa-o aberto e confere cada linha dele |
+| `src/news.ts` | do que chegou do leitor e da hora, o que a janela mostra: o quadro, o aviso de quadro velho ou o erro |
+| `src/watch.ts` | mede o silêncio do leitor e abre outro quando ele termina |
+| `src/preload.ts`, `src/controls.ts` | o que passa entre a página e a janela: os botões da barra, e o quadro, só de ida |
 | `src/package.ts` | que endereço é do pacote, e que arquivo sai dele |
 | `src/page/` | a página |
 | `instalar-electron.sh` | o passo do administrador |

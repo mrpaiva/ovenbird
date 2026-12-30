@@ -184,7 +184,7 @@ test('22: resposta chamada antes de a pergunta existir não vale para ela, por m
 test('23: waiting, failed e delivered avisam com o título e o motivo', async (t) => {
   const [world, id] = await waiting(t);
   const texts = () => world.notices().map((args) => args.slice(args.indexOf('--') + 1));
-  assert.deepEqual(texts(), [['Trocar a cor', 'espera sua resposta: Tento de novo?']]);
+  assert.deepEqual(texts(), [['Trocar a cor', 'espera sua resposta: Tento de novo?; veja com ovenbird pending']]);
   world.cli('answer', id, 'continue');
   await world.settled(id);
   assert.deepEqual(texts()[1], ['Trocar a cor', 'terminou (delivered)']);
