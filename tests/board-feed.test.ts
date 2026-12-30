@@ -480,7 +480,7 @@ test('quadro, critério 7: uma execução viva com baseline sem checks vai a you
   assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [['aaaaaa', 'code', null], ['bbbbbb', 'you', false]]);
 });
 
-// Critério 23: a frase do cartão, lida do disco pelo leitor. Os casos são os de `.ovenbird/`, e as esperas usam os mesmos ajudantes.
+// Critério 23: a frase do cartão, lida do disco pelo leitor.
 const QUEUED_AGENT = { type: 'queued', step: 'plan', slot: 'agent' };
 /** Uma `machine.json` com uma vaga de agente, como o caso da fila. */
 function machineWith(world: World, agents: number): void {
@@ -701,7 +701,7 @@ const reviewStarted = (visit = 1): object => ({ type: 'step_started', step: 'rev
 const revisadoLido = (findings: object[], verdict = 'defect'): object => ({ type: 'step_finished', step: 'review', verdict, summary: 'um resumo', data: { review: { findings, notes: [], guards: [] } } });
 /** O começo de uma tentativa provada com um caso que passou, e o revisor começado. */
 const PROVADA_E_REVISTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1')], 'passed'), reviewStarted(1)];
-/** A aprovação de quem olha o cartão: a coluna e o motivo, de cada execução, em ordem de `run`. */
+/** A coluna e o motivo da volta de cada execução, em ordem de `run`. */
 const colunaEVolta = (quadro: Board): (string | null)[][] => byRun(quadro).map(({ column, back }) => [column, back ?? null]);
 /** O começo de uma tentativa que volta pela prova: a prova com C1 que passou e C2 que falhou, e o planejador começado. */
 const PROVA_QUE_VOLTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1'), failedCase('C2')]), planStarted(1)];
@@ -973,7 +973,7 @@ test('quadro, critério 29: a aprovação conta os casos do ticket aprovado, e s
   await execution(world, 'aaaaa1', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
   fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'ticket.md'), texto);
   await execution(world, 'aaaaa2', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
-  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2', ), 'ticket.md'), `${texto}\nalterado\n`);
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2'), 'ticket.md'), `${texto}\nalterado\n`);
   await execution(world, 'aaaaa3', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
   fs.rmSync(path.join(dirOf(world, 'aaaaa3'), 'ticket.md'));
   assert.deepEqual(esperas(feed(world)), [['O ticket está pronto, com 2 casos. Aprova?', null], ['O ticket está pronto. Aprova?', null], ['O ticket está pronto. Aprova?', null]]);
@@ -1385,6 +1385,8 @@ test('quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, gi
   ];
   for (const [i, [name, repo]] of casos.entries()) await execution(world, `aaaaa${i + 1}`, aprovacao({ name, repository: repo }));
   await execution(world, 'aaaaa9', aprovacao({ name: 'vizinho', repository: clone(world, 'vizinho', 'https://github.com/ana/vizinho') }));
+  // Uma origem na configuração global da pessoa não vale para nenhuma pasta.
+  fs.writeFileSync(path.join(world.env.HOME!, '.gitconfig'), '[remote "origin"]\n\turl = https://github.com/ana/global\n');
   const quadro = feed(world);
   assert.equal(quadro.cards.length, 6);
   for (const [name, repo] of casos) {
@@ -1682,7 +1684,8 @@ test('quadro, critério 41: o leitor aberto só relê a execução cujo inode, t
   for (const id of ['aaaaa3', 'aaaaa4', 'aaaaa5', 'aaaaa6', 'aaaaa7']) await execution(world, id, { flow: from('plan'), at: EVENTO_AGORA, events: [BASE, started('plan')] });
   // aaaaa3 começa com `x` em vez do registro: o texto bom fica guardado para trocar de volta depois.
   const valido = fs.readFileSync(eventos('aaaaa3'), 'utf8');
-  fs.writeFileSync(eventos('aaaaa3'), xs(eventos('aaaaa3')));
+  // As quebras de linha ficam: uma linha estragada que não é a última torna o registro ilegível, e não só incompleto.
+  fs.writeFileSync(eventos('aaaaa3'), valido.replace(/[^\n]/g, 'x'));
   // aaaaa5 não pode ser aberto enquanto a marca `barrado` existe: o módulo faz `readFileSync` dar EACCES para ele.
   fs.writeFileSync(world.path('barra.mjs'), [
     "import fs from 'node:fs';",
@@ -1827,7 +1830,8 @@ test('quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até
     return tempos;
   };
   const [virada, tempos] = await Promise.all([world.elapsed(() => until(() => cartao('aaaaa5')?.foot === '1 min', 20)), mudancas()]);
-  assert.ok(virada >= 7000 && virada <= 9500, `a virada do tempo levou ${virada} ms`);
+  // O minuto vira 8 s depois do primeiro quadro, e o critério dá 2 s para o texto novo aparecer.
+  assert.ok(virada >= 7000 && virada <= 10_000, `a virada do tempo levou ${virada} ms`);
   for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
   for (const card of ultimo(f).cards) assert.ok(card.wait?.question !== LEITURA && card.wait?.question !== ANDA, `${card.run} diz ${card.wait?.question}`);
 });
@@ -2139,6 +2143,8 @@ test('quadro, critério 47: uma entrada sem dono não conta, mesmo com vaga livr
   await entrada(world, 'agent', '000000001-aaaaa1', false);
   await entrada(world, 'agent', '000000002-aaaaa2', true);
   await entrada(world, 'agent', '000000003-aaaaa3', true);
+  // Uma entrada que some entre a lista e a leitura é igual a um link para o que não existe: não tem dono, e não é erro.
+  fs.symlinkSync(world.path('nada'), path.join(pastaDeVagas(world), 'agent', '000000004-aaaaa4'));
   assert.deepEqual(feed(world).slots, { agent: { busy: 2, total: 3 }, proof: { busy: 0, total: 2 } });
 });
 

@@ -57,6 +57,11 @@ test('critério 15: o Electron sai de /opt, na pasta da versão do package.json'
   assert.match(manifest.devDependencies.electron, /^\d+\.\d+\.\d+$/);
 });
 
+test('critério 1: o Electron fica sabendo qual é o Node da pessoa, mesmo com a variável já ocupada', (t) => {
+  const script = 'echo "node=$OVENBIRD_APP_NODE" >&2; exit 1';
+  assert.deepEqual(fake(t, script, { OVENBIRD_APP_NODE: '/outro/node' }), { code: 1, out: '', err: `A janela não abriu: node=${process.execPath}\n` });
+});
+
 test('critério 15: sem a pasta da versão, a mensagem é a do isolamento', () => {
   assert.deepEqual(run([path.join(APP, 'tests/open.ts'), '/nao/existe/45.8.2', APP]), { code: 1, out: '', err: NOT_ISOLATED });
 });

@@ -298,7 +298,7 @@ O aviso diz onde olhar primeiro, e não decide por ela.
 
 **Acceptance Criteria**
 
-14. WHEN a execução tem uma entrega THEN `ovenbird status` SHALL mostrar as linhas abaixo depois do estado, e trazer o mesmo em `delivery` no `--json`, e o aviso na área de trabalho SHALL dizer `terminou (delivered): <branch>`
+14. WHEN a execução tem uma entrega THEN `ovenbird status` SHALL mostrar as linhas abaixo depois do estado, e trazer o mesmo em `delivery` no `--json`, e o aviso na área de trabalho SHALL dizer `terminou (delivered): <branch>`, com o final do critério 22 da fatia Conversa
 15. IF a base andou quando o passo `deliver` roda THEN the system SHALL avisar no texto e no `status` com uma destas frases, e entregar na base em que a prova rodou
     - `a <branch> andou <n> commits desde <12 letras>, e a prova não os viu; a mudança entra sem conflito`
     - no lugar do fim: `há conflito em <até 5 arquivos>`; ou `não deu para conferir se há conflito`, com um git mais antigo que o 2.41

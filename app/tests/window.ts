@@ -10,11 +10,14 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ELECTRON } from '../src/start.ts';
+import { CODING, conduct, DELIVERED, isConducted, lines, REPOSITORY, runsOf, snapshot, writeRun } from './runs.ts';
 
 const APP = path.join(import.meta.dirname, '..');
 const OPEN = path.join(APP, 'tests/open.ts');
 const PROBE = path.join(APP, 'tests/probe.cjs');
 const CONTROLS = path.join(APP, 'tests/probe-controls.cjs');
+const BOARD = path.join(APP, 'tests/probe-board.cjs');
+const FILTER = path.join(APP, 'tests/probe-filter.cjs');
 /** Sem a variável, é o de /opt, com o perfil. No CI ela não existe, e nada é pulado. */
 const OTHER = process.env.OVENBIRD_APP_ELECTRON;
 const USED = OTHER === undefined ? ELECTRON : path.resolve(OTHER);
@@ -114,7 +117,7 @@ test('critérios 12, 15, 16 e 20: a janela abre isolada, sem Node, e recusa tudo
   });
   await t.test('critério 12: 1440 × 900, com o título e o fundo de cada tema', () => {
     assert.deepEqual(report.size, [1440, 900]);
-    assert.deepEqual([page.title, (page.text as string).replace(/\s+/g, ' ')], ['Ovenbird', 'ovenbird Lendo as execuções…']);
+    assert.equal(page.title, 'Ovenbird');
     assert.deepEqual(report.colors, { light: 'rgb(240, 244, 255)', dark: 'rgb(6, 5, 18)' });
   });
   await t.test('door 4: na pasta de configuração, o Electron só grava em ovenbird-app', () => {
@@ -122,6 +125,15 @@ test('critérios 12, 15, 16 e 20: a janela abre isolada, sem Node, e recusa tudo
     assert.equal(fs.existsSync(path.join(home, '.local/state/ovenbird')), false);
   });
 });
+
+/**
+ * O comando que abre a janela com um gerenciador de janelas já de pé, porque sem ele nada maximiza, minimiza nem se arrasta. No CI, a
+ * janela já abriu antes dele, e o arrasto não a moveu. Só um gerenciador que já responde diz quantas áreas de trabalho há; em 10 s, desiste.
+ */
+const managed = (tool: string): string[] => {
+  const wait = 'for i in {1..100}; do xdotool get_num_desktops > /dev/null 2>&1 && exec "$@"; sleep 0.1; done; echo "o openbox não respondeu em 10 s" >&2; exit 1';
+  return ['bash', '-c', `openbox > /dev/null 2>&1 & ${wait}`, 'bash', process.execPath, OPEN, USED, tool];
+};
 
 test('critério 12: numa tela menor, a janela tem o tamanho dela', { timeout: 60_000 }, async (t) => {
   // No X11, o Chromium tira 1 pixel de uma janela do tamanho exato da tela, para o sistema não a tomar por tela cheia.
@@ -131,15 +143,14 @@ test('critério 12: numa tela menor, a janela tem o tamanho dela', { timeout: 60
 test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda abertura, com o mouse', { timeout: 60_000 }, async (t) => {
   const home = folder(t);
   const file = path.join(home, 'relato.json');
-  // Sem um gerenciador de janelas, nada maximiza, minimiza nem se arrasta.
-  const command = ['bash', '-c', 'openbox > /dev/null 2>&1 & exec "$@"', 'bash', process.execPath, OPEN, USED, CONTROLS];
+  const command = managed(CONTROLS);
   const { code, out, err } = await finish(onScreen('1920x1080', command, person(home, { PROBE_OUT: file, PROBE_NODE: process.execPath })));
-  assert.ok(fs.existsSync(file), err);
+  assert.ok(fs.existsSync(file), out + err);
   const seen = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
 
-  await t.test('critério 11: a barra tem 40 px e os três botões, nos lugares das telas aprovadas', () => {
-    assert.deepEqual(seen.names, ['Minimizar', 'Maximizar', 'Fechar']);
-    assert.deepEqual(seen.bar, { full: true, height: 40, centers: [115, 69, 23] });
+  await t.test('critério 11: a barra tem 40 px e os botões, nos lugares das telas aprovadas', () => {
+    assert.deepEqual(seen.names, ['Recolher o menu lateral', 'Minimizar', 'Maximizar', 'Fechar']);
+    assert.deepEqual(seen.bar, { full: true, height: 40, centers: [1388, 115, 69, 23] });
   });
   await t.test('critério 11: maximizada, o botão vira Restaurar, e volta', () => {
     assert.deepEqual([seen.maximized, seen.restored], [true, true]);
@@ -154,7 +165,7 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
     assert.equal(code, 0, err);
   });
   await t.test('critério 16: a página só ganha os botões, e outra página não manda na janela', () => {
-    assert.deepEqual(seen.exposed, { api: ['close', 'minimize', 'onMaximized', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
+    assert.deepEqual(seen.exposed, { api: ['close', 'minimize', 'onMaximized', 'onReading', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
     assert.deepEqual(seen.stranger, [false, false, false]);
     assert.equal((out + err).match(/recusei uma ordem para a janela que não veio dos botões dela/g)?.length, 3, 'cada ordem recusada fica dita');
   });
@@ -162,6 +173,7 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
     assert.deepEqual(seen.smallest, [960, 600]);
   });
   await t.test('critério 12: o quadro para em 1160 px e rola, com a barra e o menu parados', () => {
+    assert.equal(seen.followed, true, 'a página não chegou ao tamanho da janela em 5 s');
     // Em 1440 px sobra lugar, e ele tem a largura das telas aprovadas.
     assert.deepEqual(seen.wide, { board: 1162, scrolled: 0, header: [0, 0], nav: [0, 40], page: 0 });
     assert.deepEqual(seen.narrow, { board: 1160, scrolled: 150, header: [0, 0], nav: [0, 40], page: 0 });
@@ -207,8 +219,8 @@ function connections(pid: number): string[] {
 }
 
 /** Abre a janela e espera a página dela existir. */
-async function opened(t: TestContext, command: string[]): Promise<{ screen: ChildProcess; starter: Process; electron: Process[] }> {
-  const screen = onScreen('1920x1080', command, person(folder(t)));
+async function opened(t: TestContext, command: string[], home = folder(t)): Promise<{ screen: ChildProcess; starter: Process; electron: Process[] }> {
+  const screen = onScreen('1920x1080', command, person(home));
   t.after(() => descendants(screen.pid!).concat({ pid: screen.pid!, parent: 0, command: [] }).forEach(({ pid }) => {
     try {
       process.kill(pid, 'SIGKILL');
@@ -283,4 +295,225 @@ test('critério 15: o mesmo Electron, fora de /opt e sem perfil, não abre, e o 
   const [program, ...args] = [...outside, process.execPath, OPEN, electron, APP];
   const { status, stderr } = spawnSync(program!, args, { encoding: 'utf8', timeout: 30_000 });
   assert.deepEqual([status, stderr], [1, 'O Linux não deixou isolar a janela, e o Ovenbird não abre sem isso. O conserto está em app/README.md, em Isolamento.\n']);
+});
+
+type Seen = { ms: number; text: string; lanes: [string, number, number][]; titles: string[]; colors: Record<'light' | 'dark', (string | null)[]>; again: string; late: string[] };
+
+/** Abre a janela com as execuções de `home` e devolve o que ela mostrou. */
+async function look(home: string): Promise<Seen> {
+  const file = path.join(home, 'relato.json');
+  const { code, err } = await finish(onScreen('1920x1080', [process.execPath, OPEN, USED, BOARD], person(home, { PROBE_OUT: file })));
+  assert.equal(code, 0, err);
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as Seen;
+}
+
+test('critérios 1, 10, 18 e 19: com 60 execuções, a janela mostra o quadro delas, e fechar não mexe em nenhuma', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  // Cada uma com 40 KB de eventos, a média das execuções de verdade em 2026-12-30.
+  const padding = 'x'.repeat(40 * 1024);
+  const dirs = Array.from({ length: 60 }, (_, i) => writeRun(home, `run${String(i).padStart(3, '0')}`, {
+    title: `Pedido ${i}`, project: ['loja', 'blog', 'agenda'][i % 3]!,
+    events: (i === 0 ? CODING : i < 20 ? DELIVERED : undefined)!,
+  }));
+  for (const dir of dirs) {
+    const file = path.join(dir, 'events.jsonl');
+    const [first, ...rest] = fs.readFileSync(file, 'utf8').split('\n');
+    fs.writeFileSync(file, [JSON.stringify({ ...JSON.parse(first!) as object, padding }), ...rest].join('\n'));
+  }
+  await conduct(t, dirs[0]!);
+  const before = snapshot(path.join(home, '.local'));
+  const seen = await look(home);
+
+  await t.test('critério 1: as 60 aparecem, cada uma na coluna dela', () => {
+    assert.deepEqual(seen.lanes, [['queue', 0, 0], ['proof', 0, 0], ['code', 1, 1], ['check', 0, 0], ['you', 40, 40], ['delivered', 19, 19]]);
+    assert.deepEqual(seen.titles.toSorted(), Array.from({ length: 60 }, (_, i) => `Pedido ${i}`).sort());
+    for (const name of ['loja', 'blog', 'agenda']) assert.ok(seen.text.includes(name), name);
+  });
+  await t.test('critério 1: em até 2 s depois de a janela abrir', () => {
+    t.diagnostic(`o quadro apareceu em ${Math.round(seen.ms)} ms`);
+    assert.ok(seen.ms <= 2000, `${seen.ms} ms`);
+  });
+  await t.test('critério 1: uma página que chega depois do quadro também o mostra', () => {
+    assert.equal(seen.again, seen.text);
+    assert.deepEqual(seen.late, ['board']);
+  });
+  await t.test('critério 10: o quadro troca de cores com a janela aberta', () => {
+    assert.deepEqual(seen.colors, {
+      light: ['rgb(239, 242, 252)', 'rgb(255, 255, 255)', 'rgb(13, 11, 30)', 'rgb(195, 0, 95)'],
+      dark: ['rgb(17, 15, 35)', 'rgb(22, 20, 42)', 'rgb(240, 244, 255)', 'rgb(255, 42, 133)'],
+    });
+  });
+  await t.test('critérios 18 e 19: fechar a janela deixa o condutor vivo, e nenhum arquivo muda', () => {
+    assert.equal(isConducted(dirs[0]!), true);
+    assert.deepEqual(snapshot(path.join(home, '.local')), before);
+    assert.deepEqual(fs.readdirSync(path.join(home, '.config')), ['ovenbird-app']);
+  });
+});
+
+test('critério 8: sem execução nenhuma, as seis colunas vazias, o ninho e "Nenhum projeto ainda"', { timeout: 60_000 }, async (t) => {
+  assert.equal((await look(folder(t))).text, 'ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda Quadro Todos os projetos Todos 0 Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
+});
+
+type Shown = {
+  heading: string; tabs: string[]; pressed: string[]; current: string[]; lanes: [string, number, number][]; titles: string[]; foot: string[]; empty: string[];
+  menu: string; marked: string; focus: string; outline: string; nav: number[]; main: number[]; strip: number[]; board: number[]; scrolled: number;
+};
+type Strip = { rolls: boolean; vertical: number; chosenInView: boolean; whole: boolean; cut: boolean; page: number };
+
+test('critérios 18, 31, 34, 36 e 37: o filtro por projeto e o menu que recolhe, com o mouse e o teclado', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  const cancelled = [{ type: 'ended', state: 'cancelled' }];
+  writeRun(home, 'aaaaa1', { project: 'loja', title: 'Loja espera' });
+  writeRun(home, 'aaaaa2', { project: 'loja', title: 'Loja entregue', events: DELIVERED });
+  writeRun(home, 'aaaaa3', { project: 'loja', events: cancelled });
+  writeRun(home, 'bbbbb1', { project: 'blog', title: 'Blog 1', events: DELIVERED });
+  writeRun(home, 'bbbbb2', { project: 'blog', title: 'Blog 2', events: DELIVERED });
+  const before = snapshot(path.join(home, '.local'));
+  const file = path.join(home, 'relato.json');
+  const command = managed(FILTER);
+  const { code, out, err } = await finish(onScreen('1920x1080', command, person(home, { PROBE_OUT: file })));
+  assert.equal(code, 0, out + err);
+  const seen = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, Shown> & { followed: boolean; yoursInView: boolean; strip: Strip };
+  assert.equal(seen.followed, true, 'a página não chegou ao tamanho da janela, ou não recebeu um clique ou uma tecla, em 5 s');
+
+  /** O que muda com o filtro: o cabeçalho, a aba e o item marcados, os cartões, as contagens de `Sua vez` e `Entregue`, e o pé. */
+  const filtered = ({ heading, pressed, current, titles, lanes, foot }: Shown) => [heading, pressed, current, titles, lanes[4]![1], lanes[5]![1], foot];
+  const ALL = ['Quadro Todos os projetos', ['Todos 4'], ['Quadro 4'], ['Blog 1', 'Blog 2', 'Loja entregue', 'Loja espera'], 1, 3, ['Fora do quadro: 1 cancelada']];
+  const LOJA = ['Quadro loja', ['loja 2'], ['loja 2'], ['Loja entregue', 'Loja espera'], 1, 1, ['Fora do quadro: 1 cancelada']];
+  const BLOG = ['Quadro blog', ['blog 2'], ['blog 2'], ['Blog 1', 'Blog 2'], 0, 2, []];
+  const MENU = 'ovenbird Sua vez 1 Quadro 4 Projetos blog 2 loja 2';
+
+  await t.test('critério 34: ao abrir, e ao abrir de novo com um projeto escolhido, o filtro é Todos', () => {
+    assert.deepEqual([filtered(seen.opened!), filtered(seen.again!)], [ALL, ALL]);
+    assert.deepEqual(seen.opened!.tabs, ['Todos 4', 'blog 2', 'loja 2']);
+  });
+  await t.test('critério 34: o clique numa aba ou no menu mostra só o projeto, e o menu conta todos', () => {
+    assert.deepEqual([filtered(seen.byTab!), filtered(seen.byMenu!)], [LOJA, BLOG]);
+    assert.deepEqual([seen.byTab!.menu, seen.byMenu!.menu], [MENU, MENU]);
+    // Depois do clique no menu, o ponteiro ainda está em cima do item: a cor de escolhido vale mais que a do ponteiro.
+    assert.equal(seen.byMenu!.marked, seen.byTab!.marked);
+  });
+  await t.test('critério 34: Todos, nas abas, e Quadro, no menu, voltam a todos', () => {
+    assert.deepEqual([filtered(seen.allByTab!), filtered(seen.allByMenu!)], [ALL, ALL]);
+  });
+  await t.test('critério 34: Sua vez, no menu, volta a todos e traz a coluna para a vista, com a janela estreita', () => {
+    assert.deepEqual([filtered(seen.narrow!), seen.narrow!.scrolled], [LOJA, 0]);
+    assert.deepEqual([filtered(seen.yours!), seen.yoursInView], [ALL, true]);
+    assert.ok(seen.yours!.scrolled > 0);
+  });
+  await t.test('critério 31: com um projeto sem ninguém em Sua vez, o texto fala dele', () => {
+    assert.deepEqual(seen.byMenu!.empty, ['Nada espera você aqui Quando um ticket deste projeto parar para perguntar, ele aparece nesta coluna.']);
+  });
+  await t.test('critério 37: sem cartão, ou fora da lista de um quadro novo, o projeto continua escolhido, e volta com os cartões', () => {
+    const none = ['Quadro loja', ['loja 0'], ['loja 0'], [], 0, 0];
+    assert.deepEqual(filtered(seen.emptied!), [...none, ['Fora do quadro: 1 cancelada']]);
+    assert.deepEqual(filtered(seen.gone!), [...none, []]);
+    assert.deepEqual(seen.gone!.lanes.map(([, count, cards]) => count + cards), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(filtered(seen.back!), LOJA);
+  });
+  await t.test('critério 36: o botão esconde o menu, dá o espaço ao quadro e troca de nome, com o foco e o filtro no lugar', () => {
+    const [hidden, shown] = [seen.hidden!, seen.shown!];
+    assert.deepEqual([hidden.focus, hidden.nav, hidden.main.slice(0, 3)], ['Mostrar o menu lateral', [0, 0, 0, 0], [8, 40, 1424]]);
+    assert.deepEqual([shown.focus, shown.nav, shown.main.slice(0, 3)], ['Recolher o menu lateral', [0, 40, 244, 860], [244, 40, 1188]]);
+    assert.deepEqual([hidden.heading, hidden.pressed, hidden.titles], [LOJA[0], LOJA[1], LOJA[3]]);
+    assert.deepEqual(filtered(shown), LOJA);
+  });
+  await t.test('critérios 34 e 36: tudo pelo teclado, com o foco visível', () => {
+    assert.deepEqual([seen.keyHidden!.focus, seen.keyHidden!.nav[2], seen.keyShown!.focus, seen.keyShown!.nav[2]], ['Mostrar o menu lateral', 0, 'Recolher o menu lateral', 244]);
+    assert.equal(seen.tabbed!.focus, 'blog 2');
+    assert.deepEqual([filtered(seen.byEnter!), filtered(seen.bySpace!)], [BLOG, LOJA]);
+    for (const name of ['keyHidden', 'keyShown', 'tabbed', 'byEnter', 'bySpace']) assert.equal(seen[name]!.outline, 'solid', name);
+  });
+  await t.test('critério 34: com 42 projetos, a faixa das abas rola sem crescer nem empurrar o quadro, e a aba escolhida fica à vista', () => {
+    assert.equal(seen.many!.tabs.length, 43);
+    assert.deepEqual([seen.many!.strip, seen.many!.board[1]], [seen.narrow!.strip, seen.narrow!.board[1]]);
+    assert.deepEqual(seen.strip, { rolls: true, vertical: 0, chosenInView: true, whole: true, cut: true, page: 0 });
+  });
+  await t.test('critério 18: filtrar e recolher não mudam nenhum arquivo das execuções, nem gravam a escolha', () => {
+    assert.deepEqual(snapshot(path.join(home, '.local')), before);
+    assert.deepEqual(fs.readdirSync(path.join(home, '.config')), ['ovenbird-app']);
+  });
+});
+
+test('critério 1: quando o leitor falha, a janela diz por quê, e não mostra um quadro vazio', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  // O lugar da pasta das execuções ocupado por um arquivo.
+  fs.mkdirSync(path.dirname(runsOf(home)), { recursive: true });
+  fs.writeFileSync(runsOf(home), '');
+  const { text, lanes } = await look(home);
+  assert.deepEqual([text, lanes], [`ovenbird Não consegui ler as execuções: ENOTDIR: not a directory, scandir '${runsOf(home)}'.`, []]);
+});
+
+/** Espera acontecer por até 20 s, e devolve o que `find` achou. */
+async function until<T>(find: () => T | undefined, what: string): Promise<T> {
+  for (let i = 0; i < 400; i++) {
+    const found = find();
+    if (found !== undefined) return found;
+    await sleep(50);
+  }
+  throw new Error(`em 20 s, não aconteceu: ${what}`);
+}
+
+const FEED = path.join(REPOSITORY, 'src/board-feed.ts');
+const readerIn = (screen: ChildProcess): Process | undefined => descendants(screen.pid!).find(({ command }) => command[1] === FEED);
+
+/** Uma execução cujos eventos só chegam quando o teste os escreve: até lá, o leitor fica vivo, esperando. */
+function stalled(home: string): string {
+  const file = path.join(writeRun(home, 'aaaaa1'), 'events.jsonl');
+  fs.rmSync(file);
+  assert.equal(spawnSync('mkfifo', [file]).status, 0);
+  return file;
+}
+
+test('critérios 1, 8 e 16: enquanto o leitor lê, a janela diz isso, e ele é o Node da pessoa, sem rede', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  const events = stalled(home);
+  const [first, file] = [path.join(home, 'antes.json'), path.join(home, 'relato.json')];
+  // Uma variável da pessoa não troca o Node do leitor nem chega a ele.
+  const env = person(home, { PROBE_FIRST: first, PROBE_OUT: file, OVENBIRD_APP_NODE: '/nao/existe', NODE_REDIRECT_WARNINGS: path.join(home, 'avisos') });
+  const screen = onScreen('1920x1080', [process.execPath, OPEN, USED, BOARD], env);
+  const ended = finish(screen);
+  const shown = await until(() => fs.existsSync(first) ? JSON.parse(fs.readFileSync(first, 'utf8')) as string : undefined, 'a página carregar');
+  assert.equal(shown, 'ovenbird Lendo as execuções…');
+
+  const reader = readerIn(screen);
+  assert.ok(reader, 'o leitor precisa estar vivo, ou o teste não prova nada');
+  assert.equal(fs.readlinkSync(`/proc/${reader.pid}/exe`), fs.realpathSync(process.execPath));
+  assert.deepEqual(connections(reader.pid), []);
+  assert.doesNotMatch(fs.readFileSync(`/proc/${reader.pid}/environ`, 'utf8'), /(^|\0)NODE_/);
+
+  fs.writeFileSync(events, lines([{ type: 'asked', step: 'approve', question: 'q', options: [] }]));
+  const { code, err } = await ended;
+  assert.equal(code, 0, err);
+  assert.deepEqual((JSON.parse(fs.readFileSync(file, 'utf8')) as Seen).titles, ['T aaaaa1']);
+});
+
+test('critério 19: o aplicativo morto com kill -9 deixa o condutor vivo e as execuções como estavam', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  const dir = writeRun(home, 'aaaaa1', { events: CODING });
+  const conductor = await conduct(t, dir);
+  const before = snapshot(path.join(home, '.local'));
+  const { screen, electron } = await opened(t, [process.execPath, OPEN, USED, APP], home);
+  const ended = finish(screen);
+  process.kill(electron[0]!.pid, 'SIGKILL');
+  await ended;
+  assert.deepEqual([conductor.exitCode, conductor.signalCode, isConducted(dir)], [null, null, true]);
+  assert.deepEqual(snapshot(path.join(home, '.local')), before);
+});
+
+test('critério 19: fechar a janela com o leitor ainda lendo encerra o leitor', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  stalled(home);
+  const { screen, starter } = await opened(t, [process.execPath, OPEN, USED, APP], home);
+  const reader = readerIn(screen);
+  assert.ok(reader, 'o leitor precisa estar vivo, ou o teste não prova nada');
+  t.after(() => {
+    try {
+      process.kill(reader.pid, 'SIGKILL');
+    } catch { /* Já terminou. */ }
+  });
+  const ended = finish(screen);
+  process.kill(starter.pid, 'SIGTERM');
+  await until(() => processes().some(({ pid }) => pid === reader.pid) ? undefined : true, 'o leitor terminar');
+  assert.equal((await ended).code, 0);
 });

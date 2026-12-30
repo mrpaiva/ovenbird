@@ -58,8 +58,10 @@ export type Board = {
   type: 'board';
   at: string;
   cards: Card[];
-  /** `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. */
-  /** `beside` só vem quando outro projeto tem o mesmo `name`: é o texto que distingue este do outro. */
+  /**
+   * `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. `beside` só vem quando outro
+   * projeto tem o mesmo `name`: é o texto que distingue este do outro.
+   */
   projects: { key: string; name: string; beside?: string; cancelled: number; old: number }[];
   /** Falta quando as vagas não podem ser lidas. Com `machine.json` inválido, `problem` é o erro dele, como `readMachine` o dá. */
   slots?: Record<Slot, { busy: number; total: number }> | { problem: string };
@@ -283,7 +285,8 @@ type Place = 'old' | 'cancelled' | { column: Column; line?: string; review?: str
  */
 function footOf({ times, spent }: Seen): string | undefined {
   if (times === undefined || times.stages.length === 0) return undefined;
-  const late = times.stages.some(({ at_least: atLeast }) => atLeast === true);
+  // Abaixo de um minuto, "ao menos menos de 1 min" não diz nada.
+  const late = times.total >= 60 && times.stages.some(({ at_least: atLeast }) => atLeast === true);
   const worked = `${late ? 'ao menos ' : ''}${workedText(times.total)}`;
   if (spent === undefined) return worked;
   return `${worked} · ${spent.incomplete ? 'ao menos ' : ''}US$ ${spent.usd}`;
@@ -604,7 +607,7 @@ function runsChecks(flow: Flow, state: RunState, hasEvidence: boolean): boolean 
 
 /**
  * A coluna, a frase e a etapa de cada papel. Um papel novo precisa das três, para não ganhar uma coluna sem frase, nem uma
- * parada sem nome de etapa. A etapa é como a janela chama o passo numa pergunta ou num limite: nunca o nome do passo.
+ * parada sem nome de etapa. A etapa é como a janela chama o passo num limite, numa queda ou numa falha: nunca o nome do passo.
  */
 const ROLES: Record<string, { column: Column; line: (state: RunState, name: string) => string; stage: string }> = {
   tester: {
