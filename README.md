@@ -26,6 +26,11 @@ npm link            # deixa o comando `ovenbird` disponível a partir desta past
 npm install && npm run typecheck && npm test
 ```
 
+O `npm test` roda a suíte inteira. Dois comandos ajudam quem muda o código:
+
+- `npm run test:rapido` roda só os testes de até 0,3 s e os que ainda não têm tempo guardado, para usar a cada mudança. No fim, diz quantos ficaram de fora. Ele não substitui os testes ligados à mudança, que rodam antes do PR ([AGENTS.md](AGENTS.md)).
+- `npm run test:tempos` atualiza os tempos guardados em `tests/tempos/tempos.json`, que dizem quais testes são curtos. Ele os lê das últimas rodadas do CI na `main`, com o `gh`.
+
 Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega, a Regras e o Caminho curto prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`. O CI faz todas em cada PR.
 
 Seis testes procuram falhas que só aparecem às vezes. `npm run repeat -- 30` roda cada um 30 vezes, e o workflow `Noite` faz isso toda madrugada. Antes de lançar uma versão, rode-o à mão, em Actions, e espere passar.
@@ -473,7 +478,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/others.ts` | confere se dá para esperar pela execução que um agente apontou, e diz por que não (`não existe neste repositório`, `já está na main`, `foi cancelada` e outros); também lista as outras execuções para os agentes; só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
-| `src/board.ts` | a coluna e a frase de cada execução no quadro, e os projetos; funções puras |
+| `src/board.ts` | o cartão de cada execução no quadro: a coluna, a frase, os casos e o motivo da volta; e os projetos; funções puras |
 | `src/board-feed.ts` | lê as execuções do disco e escreve o quadro numa linha JSON, uma vez; só lê |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |

@@ -102,7 +102,8 @@ function findingLine({ id, text, at, criterion, expected, ...seen }: Finding): s
   return `${id}: ${shorten(text)}${where}: esperado ${shorten(expected)}, ${seenText(seen)}${criterion === undefined ? '' : `; critério ${criterion}`}`;
 }
 
-function seenText({ observed, why, detail = '' }: Pick<Finding, 'observed' | 'why' | 'detail'>): string {
+/** O que o Ovenbird viu ao rodar um achado, para uma linha. */
+export function seenText({ observed, why, detail = '' }: Pick<Finding, 'observed' | 'why' | 'detail'>): string {
   if (why === 'silent') return 'não respondeu';
   return why === 'not_started' ? `a máquina não conseguiu rodar de novo: ${shorten(detail, 300)}` : `veio ${shorten(observed ?? '')}`;
 }
