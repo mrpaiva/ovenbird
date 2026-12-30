@@ -11,6 +11,12 @@
   --text: #0d0b1e;
   --icon: #32324e;
   --hover: #d9dff6;
+  --column: #eff2fc;
+  --card: #ffffff;
+  --card-edge: #dfe3f2;
+  --card-edge-you: #ccd2e6;
+  --support: #5d5f7b;
+  --you: #c3005f;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -21,6 +27,12 @@
     --text: #f0f4ff;
     --icon: #dbdfed;
     --hover: #201c3d;
+    --column: #110f23;
+    --card: #16142a;
+    --card-edge: #201e36;
+    --card-edge-you: #2c2a46;
+    --support: #9a9db4;
+    --you: #ff2a85;
   }
 }
 
@@ -66,7 +78,7 @@ header button:focus-visible {
   outline-offset: -4px;
 }
 
-nav {
+.brand {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -81,6 +93,18 @@ nav img {
 
 .name {
   font: 600 15px 'Space Grotesk Variable', sans-serif;
+}
+
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+nav p {
+  margin: 8px 18px 0;
+  color: var(--support);
+  font-size: 12px;
 }
 
 main {
@@ -99,6 +123,123 @@ main {
 }
 
 .board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(168px, 320px)) minmax(280px, 440px) minmax(168px, 320px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
   min-width: 1160px;
   height: 100%;
+  padding: 12px 0;
+}
+
+.reading {
+  grid-column: 1 / -1;
+  color: var(--support);
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 6px 6px;
+  border-radius: 10px;
+  background: var(--column);
+}
+
+h2 {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+h2 svg {
+  flex: none;
+  color: var(--support);
+}
+
+.count {
+  color: var(--support);
+  font-weight: 450;
+}
+
+.you h2 svg {
+  color: var(--you);
+}
+
+.you .count {
+  color: var(--you);
+  font-weight: 500;
+}
+
+.tick {
+  stroke: var(--column);
+}
+
+/* Só a lista de cartões rola: o nome da coluna e a contagem ficam à vista. */
+.cards {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  margin-top: 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+article {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-edge);
+  border-radius: 8px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+
+.you article {
+  border-color: var(--card-edge-you);
+}
+
+article p {
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+h3 {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding-top: 28px;
+  text-align: center;
+}
+
+.empty img {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 6px;
+}
+
+.empty p {
+  color: var(--support);
+  font-size: 12px;
+}
+
+.empty .calm {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
 }
