@@ -13,7 +13,7 @@ import { duration, measureTimes, timeLines } from '../src/times.ts';
 import { AgentWorld, RUNTIME } from './agents.ts';
 import { DraftWorld, TICKET_RUNTIME } from './drafts.ts';
 import { assertState, done as proofDone, proofSteps, ProofWorld, review, sees } from './proofs.ts';
-import { CLI, flow, kill, until, World } from './world.ts';
+import { CLI, flow, kill, script, until, World } from './world.ts';
 
 const START = Date.UTC(2026, 0, 1, 10);
 const at = (seconds: number): string => new Date(START + seconds * 1000).toISOString();
@@ -102,6 +102,16 @@ test('issue 40, critério 1: com o `flock` morto por sinal, a tentativa conta co
     process.env.PATH = before;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('issue 40, critério 1: com o `flock` morto por um sinal, `ovenbird run` recusa e não deixa execução nem rascunho', (t) => {
+  const world = new World(t).write({ flow: flow('a', { a: script('a', { done: 'delivered' }) }), scripts: { a: `reply({ verdict: 'done' });` } });
+  fs.writeFileSync(world.path('bin/flock'), '#!/bin/sh\nkill -9 $$\n', { mode: 0o755 });
+  const { code, err } = world.cli('run', 'project.json', 'ticket.md');
+  assert.equal(code, 1);
+  assert.match(err, /não consegui usar o flock: ele foi morto por um sinal; tente de novo/);
+  const runs = world.path('.local/state/ovenbird/runs');
+  assert.deepEqual(fs.existsSync(runs) ? fs.readdirSync(runs) : [], []);
 });
 
 test('issue 40, critério 4: a fila de prova dos testes da base não entra no total, e os testes da base ficam com o tempo deles', () => {
@@ -393,7 +403,7 @@ test('issue 40, critério 4: a fila não conta no teto do `ovenbird ticket`', as
   await until(() => world.asked('writer').length === 1);
   go(world);
   assert.equal(await child.closed, 0);
-  const prepared = JSON.parse(fs.readFileSync(world.ticket('25.preparo.json'), 'utf8'));
+  const { prepared } = JSON.parse(fs.readFileSync(world.ticket('25.preparo.json'), 'utf8'));
   assert.ok(prepared.seconds < 12);
 });
 
@@ -411,6 +421,8 @@ test('issue 40, critério 3: num terminal, a espera aparece entre as etapas e o 
   await until(() => world.asked('writer').length === 1);
   go(world);
   assert.equal(await closed, 0);
-  const steps = [...text.matchAll(/lendo a issue|teto|escrevendo o ticket|esperando|conferindo o ticket|segunda leitura/g)].map((m) => m[0]);
+  // Cada linha que a tela reescreveu conta só pelo último trecho, que é o que ficou.
+  const steps = text.split(/\r?\n/).map((line) => line.split('\x1b[K').at(-1)!)
+    .filter((line) => /^(lendo a issue|teto|escrevendo o ticket|esperando|conferindo o ticket|segunda leitura): /.test(line)).map((line) => line.split(': ')[0]);
   assert.deepEqual(steps, ['lendo a issue', 'teto', 'escrevendo o ticket', 'esperando', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura']);
 });

@@ -133,9 +133,11 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
   warn({ warnings: overlapWarnings(request, ticketPath) });
   const draft = draftRun();
   let started: RunDir;
-  let lock: number;
+  let lock: number | undefined;
   try {
-    lock = acquireLock(draft.lock)!;
+    lock = acquireLock(draft.lock);
+    // O arquivo é só deste processo: sem a trava, foi o `flock` que um sinal matou. Começar assim deixaria a execução sem dono.
+    if (lock === undefined) throw new Error('não consegui usar o flock: ele foi morto por um sinal; tente de novo');
     if (request.version !== undefined) saveVersion(draft.ticketVersion(1), request.ticket);
     // Antes das cópias: gravar em disco depois delas esperaria também por todos os arquivos copiados.
     new Journal(draft.events).append({

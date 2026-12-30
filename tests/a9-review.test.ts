@@ -63,7 +63,14 @@ test('A6, A36: queda enquanto a cópia antiga é apagada não estraga o trabalho
   // Sem dormir: a janela em que a cópia está pela metade é curta.
   const dist = world.runPath(id, 'worktree-1/dist');
   while (!fs.existsSync(old));
-  while (fs.existsSync(dist) && fs.readdirSync(dist).length === 6000);
+  const left = (): number => {
+    try {
+      return fs.readdirSync(dist).length;
+    } catch {
+      return 0; // A pasta já foi apagada.
+    }
+  };
+  while (left() === 6000);
   kill(world.conductor());
   const before = fs.readFileSync(old, 'utf8');
   assert.equal((await world.settled(id)).reason, 'interrupted');
