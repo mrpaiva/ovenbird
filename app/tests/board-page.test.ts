@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { build } from 'esbuild';
+import type { Card } from '../../src/board.ts';
 
 const APP = path.join(import.meta.dirname, '..');
 const requireFrom = createRequire(import.meta.url);
@@ -19,25 +20,35 @@ await build({
     contents: `
       import { renderToStaticMarkup } from 'react-dom/server';
       import { BoardPage } from './src/page/board-page.tsx';
-      export const draw = (board) => renderToStaticMarkup(<BoardPage board={board} />);`,
+      export const draw = (board, error) => renderToStaticMarkup(<BoardPage board={board} error={error} />);`,
     resolveDir: APP, sourcefile: 'case.tsx', loader: 'tsx',
   },
   outfile, bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
   loader: { '.png': 'file', '.woff2': 'dataurl', '.css': 'empty' }, logLevel: 'silent',
 });
-const { draw } = requireFrom(outfile) as { draw: (board: unknown) => string };
+const { draw } = requireFrom(outfile) as { draw: (board: unknown, error?: string) => string };
 
-type Entry = { title: string; column: string; counted?: boolean; project?: string };
-/** Um quadro como `src/board.ts` o monta. Sem `projects`, há um só, `loja`, com a chave `k1`. */
-const quadro = (cards: Entry[], projects = [{ key: 'k1', name: 'loja' }]) => ({
+type Entry = Partial<Omit<Card, 'column' | 'counted'>> & { title: string; column: string; counted?: boolean };
+/** Um quadro como `src/board.ts` o monta. Sem `projects`, há um só, `loja`, com a chave `k1`, sem nada fora do quadro: `cancelled` e `old` são 0. */
+const quadro = (cards: Entry[], projects: { key: string; name: string; cancelled?: number; old?: number }[] = [{ key: 'k1', name: 'loja' }]) => ({
   v: 1, type: 'board', at: '2026-01-01T12:00:00.000Z',
-  cards: cards.map((card, index) => ({ run: `r${index + 1}`, project: 'k1', ...card })), projects,
+  cards: cards.map((card, index) => ({ run: `r${index + 1}`, project: 'k1', ...card })),
+  projects: projects.map((project) => ({ cancelled: 0, old: 0, ...project })),
 });
 
-const SEIS = quadro([
+const SEIS_CARDS: Entry[] = [
   { title: 'a', column: 'delivered' }, { title: 'b', column: 'you' }, { title: 'c', column: 'queue' }, { title: 'd', column: 'code' },
   { title: 'e', column: 'code' }, { title: 'f', column: 'you', counted: false }, { title: 'g', column: 'check' }, { title: 'h', column: 'delivered' },
-]);
+];
+const SEIS = quadro(SEIS_CARDS);
+
+/** Um cartão com todos os campos novos, em `check`: a frase, os casos, o motivo e o pé. */
+const ORDEM = {
+  title: 'Botão some', line: 'O revisor relê a 2ª tentativa.',
+  rows: [{ label: '1ª', cases: [{ id: 'C1', mark: 'passed' as const }] }],
+  back: 'Voltou: C1: esperado 4,5, veio 4,1', foot: '5 min · US$ 0,41',
+};
+const FULL: Entry = { ...ORDEM, column: 'check' };
 
 const ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'" };
 const decode = (value: string): string => value.replace(/&(?:amp|lt|gt|quot|#x27);/g, (entity) => ENTITY[entity] ?? entity);
@@ -48,6 +59,25 @@ const visible = (html: string): string => decode(html.replace(/<[^>]*>/g, ' ')).
 /** O conteúdo de cada elemento com essa marca, na ordem. */
 function inside(html: string, tag: string): string[] {
   return [...html.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'g'))].map(([, body]) => body ?? '');
+}
+
+/** O primeiro cartão da página, com a marca dele. */
+const cardOf = (html: string): string => html.match(/<article[\s\S]*?<\/article>/)?.[0] ?? '';
+/** Cada marca de abertura, na ordem: a tag, e os atributos como estão no HTML. */
+type Tag = { tag: string; attrs: string };
+function tagsOf(html: string): Tag[] {
+  return [...html.matchAll(/<(\w+)((?:\s[^\s>=]+(?:="[^"]*")?)*)\s*\/?>/g)].map(([, tag, attrs]) => ({ tag: tag ?? '', attrs: attrs ?? '' }));
+}
+/** A tag, e `tag.classe` quando a marca tem classe: a forma do trecho. */
+const labelOf = ({ tag, attrs }: Tag): string => {
+  const klass = /\sclass="([^"]*)"/.exec(attrs)?.[1];
+  return klass === undefined ? tag : `${tag}.${klass}`;
+};
+const shape = (html: string): string[] => tagsOf(html).map(labelOf);
+/** O valor de um atributo da marca, com as entidades trocadas. */
+function attr(tagHtml: string, name: string): string | undefined {
+  const value = new RegExp(`\\s${name}="([^"]*)"`).exec(tagHtml)?.[1];
+  return value === undefined ? undefined : decode(value);
 }
 
 type Lane = { klass: string; body: string };
@@ -169,14 +199,20 @@ test('critério 2: um projeto que não está na lista aparece como projeto desco
   assert.deepEqual(inside(laneNamed(html, 'proof').body, 'article').map((one) => text(inside(one, 'p')[0])), ['projeto desconhecido']);
 });
 
-test('critério 2: o article não tem botão, link, role, tabindex nem title, e o CSS não tem cursor nem :hover em article ou .cards', () => {
-  const html = draw(SEIS);
-  for (const one of inside(html, 'article')) assert.doesNotMatch(one, /<button|<a[\s>]|role=|tabindex|title=/);
+test('critério 2: o article não tem botão, link, role fora de img, tabindex nem cursor; só o h3 e o motivo têm title, e o CSS não tem cursor nem :hover fora do cabeçalho', () => {
+  const articles = draw(quadro([...SEIS_CARDS, FULL])).match(/<article[\s\S]*?<\/article>/g) ?? [];
+  assert.equal(articles.length, 9);
+  for (const one of articles) {
+    assert.doesNotMatch(one, /<button|<a[\s>]|tabindex|cursor/);
+    for (const [, role] of one.matchAll(/role="([^"]*)"/g)) assert.equal(role, 'img', `role=${role}`);
+  }
+  const titled = articles.flatMap((one) => tagsOf(one).filter(({ attrs }) => /\stitle="/.test(attrs)).map(labelOf));
+  assert.equal(titled.filter((name) => name === 'h3').length, 9);
+  assert.deepEqual(titled.filter((name) => name !== 'h3'), ['p.back']);
   for (const sheet of [CLARO, ESCURO]) {
     for (const [selector, decls] of sheet) {
-      if (!/article|\.cards/.test(selector)) continue;
       assert.equal(decls.has('cursor'), false, `${selector} tem cursor`);
-      assert.equal(selector.includes(':hover'), false, `${selector} tem :hover`);
+      if (selector.includes(':hover')) assert.ok(selector.startsWith('header'), `${selector} tem :hover fora do cabeçalho`);
     }
   }
 });
@@ -340,6 +376,7 @@ test('critério 9: o quadro rola na horizontal, e a lista de cada coluna rola so
   assert.equal(style('claro', '.scroll', 'overflow-x'), 'auto');
   assert.equal(CLARO.get('.cards')?.get('overflow-y'), 'auto');
   assert.equal(CLARO.get('.cards')?.get('scrollbar-width'), 'thin');
+  assert.equal(CLARO.get('.cards')?.get('scrollbar-color'), 'var(--support) transparent');
   assert.equal(CLARO.get('.cards')?.get('flex'), '1');
 });
 
@@ -416,4 +453,282 @@ test('critério 12: o nome e a contagem ficam fora de .cards, antes da lista', (
     assert.ok(lane.body.startsWith('<h2>'), `${lane.klass} começa por outra coisa`);
     assert.ok(lane.body.indexOf('<h2>') < lane.body.indexOf('class="cards"') || !lane.body.includes('class="cards"'));
   }
+});
+
+test('critérios 1 e 17: o erro do leitor aparece como texto, limpo, no lugar do quadro', () => {
+  const html = draw(undefined, 'uma\n<b>coisa</b> \u202Eoutra');
+  assert.equal(visible(html), 'ovenbird Não consegui ler as execuções: uma <b>coisa</b> <U+202E>outra.');
+  assert.equal(lanes(html).length, 0);
+  assert.doesNotMatch(html, /<b>/);
+});
+
+// critério 22
+test('critério 22: o cartão mostra o projeto, o título, a frase, os casos, o motivo e o pé, nesta ordem, fora de Sua vez', () => {
+  for (const column of ['queue', 'proof', 'code', 'check', 'delivered']) {
+    const card = cardOf(draw(quadro([{ ...ORDEM, column }])));
+    assert.equal(visible(card), 'loja Botão some O revisor relê a 2ª tentativa. 1ª Voltou: C1: esperado 4,5, veio 4,1 5 min · US$ 0,41', column);
+  }
+});
+
+test('critério 22: cada campo sozinho só põe os elementos dele, e campo vazio ou sem caso não deixa elemento', () => {
+  const only = (extra: object) => shape(cardOf(draw(quadro([{ title: 'T', column: 'queue', ...extra }]))));
+  const base = ['article', 'p', 'h3'];
+  assert.deepEqual(only({}), base);
+  assert.deepEqual(only({ line: 'L' }), [...base, 'p.line']);
+  assert.deepEqual(only({ back: 'B' }), [...base, 'p.back']);
+  assert.deepEqual(only({ foot: 'F' }), [...base, 'p']);
+  assert.deepEqual(only({ rows: [{ label: '1ª', cases: [{ id: 'C1', mark: 'passed' }] }] }), [...base, 'div', 'div.row', 'span', 'span.marks', 'svg.passed', 'path']);
+  for (const empty of [{ line: '', back: '', foot: '' }, { line: '\n', back: ' \t', foot: '\u2028' }, { rows: [] }]) {
+    assert.deepEqual(only(empty), base, JSON.stringify(empty));
+  }
+});
+
+test('critério 22: um cartão em Sua vez mostra só o projeto e o título, mesmo com todos os campos', () => {
+  const card = cardOf(draw(quadro([{ ...ORDEM, column: 'you' }])));
+  assert.deepEqual(shape(card), ['article', 'p', 'h3']);
+  assert.equal(visible(card), 'loja Botão some');
+});
+
+// critério 23
+test('critério 23: a frase tem 12 px, linha de 17 px, na cor de apoio nos dois temas, e não é cortada', () => {
+  assert.equal(style('claro', 'article p', 'font-size'), '12px');
+  assert.equal(style('claro', '.line', 'line-height'), '17px');
+  assert.equal(style('claro', 'article p', 'color'), '#5d5f7b');
+  assert.equal(style('escuro', 'article p', 'color'), '#9a9db4');
+  for (const sheet of [CLARO, ESCURO]) {
+    assert.equal(sheet.get('.line')?.has('-webkit-line-clamp') ?? false, false);
+    assert.equal(sheet.get('.line')?.has('overflow') ?? false, false);
+  }
+  assert.doesNotMatch(cardOf(draw(quadro([{ title: 'x', column: 'queue', line: 'L' }]))), /<p class="line"[^>]*title=/);
+});
+
+// critério 26
+test('critério 26: o pé é um p sem classe, com as medidas de article p, sem corte e sem white-space', () => {
+  const card = cardOf(draw(quadro([{ title: 'x', column: 'queue', foot: '1 min' }])));
+  assert.match(card, /<p>1 min<\/p>/);
+  assert.equal(style('claro', 'article p', 'font-size'), '12px');
+  assert.equal(style('claro', 'article p', 'line-height'), '16px');
+  assert.equal(style('claro', 'article p', 'color'), '#5d5f7b');
+  assert.equal(style('escuro', 'article p', 'color'), '#9a9db4');
+  assert.equal(CLARO.get('article p')?.has('-webkit-line-clamp') ?? false, false);
+  assert.equal(CLARO.get('article p')?.has('overflow') ?? false, false);
+  for (const sheet of [CLARO, ESCURO]) {
+    for (const [selector, decls] of sheet) assert.equal(decls.has('white-space'), false, `${selector} tem white-space`);
+  }
+  assert.equal(style('claro', 'article', 'overflow-wrap'), 'anywhere');
+});
+
+// critério 24
+test('critério 24: cada linha de casos é um img com o total de certos, e o singular segue o total', () => {
+  const P = 'M20 6 9 17l-5-5';
+  const F = 'M18 6 6 18M6 6l12 12';
+  const U = 'M5 12h14';
+  const card = cardOf(draw(quadro([{ title: 'a', column: 'check', rows: [
+    { label: '1ª', cases: [{ id: 'C1', mark: 'passed' }, { id: 'C2', mark: 'failed' }, { id: 'C3', mark: 'passed' }] },
+    { label: '2ª', cases: [{ id: 'C1', mark: 'passed' }] },
+    { label: '3ª', cases: [{ id: 'C1', mark: 'failed' }] },
+    { label: '4ª', cases: [{ id: 'C1', mark: 'unknown' }, { id: 'C2', mark: 'passed' }] },
+  ] }])));
+  const rows = [...card.matchAll(/<div class="row"[^>]*>/g)].map(([tag]) => attr(tag, 'aria-label'));
+  assert.deepEqual(rows, ['1ª: 2 de 3 casos certos', '2ª: 1 de 1 caso certo', '3ª: 0 de 1 caso certo', '4ª: 1 de 2 casos certos']);
+  assert.deepEqual([...card.matchAll(/<path d="([^"]*)"/g)].map(([, d]) => d), [P, F, P, P, F, U, P]);
+  const svgs = card.match(/<svg[^>]*>/g) ?? [];
+  assert.equal(svgs.length, 7);
+  for (const svg of svgs) {
+    assert.match(svg, /width="12" height="12" viewBox="0 0 24 24"/);
+    assert.match(svg, /stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/);
+    assert.match(svg, /aria-hidden="true"/);
+  }
+});
+
+test('critério 24: doze casos ficam num só .marks, separado do rótulo, e quebram sem cortar', () => {
+  const cases = Array.from({ length: 12 }, (_, index) => ({ id: `C${index + 1}`, mark: 'passed' as const }));
+  const card = cardOf(draw(quadro([{ title: 'a', column: 'check', rows: [{ label: '1ª', cases }] }])));
+  const marks = /<span class="marks">([\s\S]*?)<\/span>/.exec(card)?.[1] ?? '';
+  assert.equal(marks.match(/<svg/g)?.length, 12);
+  assert.equal(marks.includes('1ª'), false);
+  assert.match(card, /<span>1ª<\/span>/);
+  assert.equal(card.match(/class="marks"/g)?.length, 1);
+});
+
+test('critério 24: a linha tem rótulo de 30 px, 16 px no mínimo, 12 px, cor de apoio, 3 px e sem margem; os desenhos quebram com 3 px', () => {
+  assert.equal(style('claro', '.row', 'grid-template-columns'), '30px minmax(0, 1fr)');
+  assert.equal(style('claro', '.row', 'min-height'), '16px');
+  assert.equal(style('claro', '.row', 'font-size'), '12px');
+  assert.equal(style('claro', '.row', 'line-height'), '16px');
+  assert.equal(style('claro', '.row', 'color'), '#5d5f7b');
+  assert.equal(style('escuro', '.row', 'color'), '#9a9db4');
+  assert.equal(style('claro', '.row', 'gap'), '3px');
+  assert.equal(CLARO.get('.row')?.has('margin') ?? false, false);
+  assert.equal(style('claro', '.marks', 'flex-wrap'), 'wrap');
+  assert.equal(style('claro', '.marks', 'gap'), '3px');
+  assert.equal(CLARO.get('.marks')?.has('overflow') ?? false, false);
+});
+
+test('critério 24: certo, xis e traço têm a cor deles no claro e no escuro; o traço herda a cor de apoio', () => {
+  assert.equal(style('claro', '.passed', 'color'), '#007756');
+  assert.equal(style('escuro', '.passed', 'color'), '#00ffcc');
+  assert.equal(style('claro', '.failed', 'color'), '#c52525');
+  assert.equal(style('escuro', '.failed', 'color'), '#ff7c64');
+  assert.equal(CLARO.has('.unknown') || ESCURO.has('.unknown'), false);
+});
+
+// critério 25
+test('critério 25: o motivo tem 12 px, linha de 16 px e a cor de erro, no claro e no escuro', () => {
+  assert.equal(style('claro', 'article p', 'font-size'), '12px');
+  assert.equal(style('claro', 'article p', 'line-height'), '16px');
+  assert.equal(style('claro', '.back', 'color'), '#c52525');
+  assert.equal(style('escuro', '.back', 'color'), '#ff7c64');
+});
+
+// critério 27
+test('critério 27: o h3 e o motivo levam o texto inteiro no title, curto, longo e com os do caso texto-inteiro', () => {
+  const long = 'Voltou: um motivo bem comprido '.repeat(12).trim();
+  const card = cardOf(draw(quadro([{ title: long, column: 'check', back: long }])));
+  assert.equal(attr(card.match(/<h3[^>]*>/)?.[0] ?? '', 'title'), long);
+  assert.equal(attr(card.match(/<p class="back"[^>]*>/)?.[0] ?? '', 'title'), long);
+  const short = cardOf(draw(quadro([{ title: 'curto', column: 'queue', back: 'Voltou: x' }])));
+  assert.equal(attr(short.match(/<h3[^>]*>/)?.[0] ?? '', 'title'), 'curto');
+  assert.equal(attr(short.match(/<p class="back"[^>]*>/)?.[0] ?? '', 'title'), 'Voltou: x');
+  const special = cardOf(draw(quadro([{ title: '<b>título</b>', column: 'code', back: 'Voltou: um "motivo"' }])));
+  assert.equal(attr(special.match(/<h3[^>]*>/)?.[0] ?? '', 'title'), '<b>título</b>');
+  assert.equal(attr(special.match(/<p class="back"[^>]*>/)?.[0] ?? '', 'title'), 'Voltou: um "motivo"');
+});
+
+test('critério 27: o h3 e o motivo cortam em 3 linhas com reticências, pelo -webkit-line-clamp', () => {
+  const clamp = 'h3, .back';
+  assert.equal(style('claro', clamp, '-webkit-line-clamp'), '3');
+  assert.equal(style('claro', clamp, '-webkit-box-orient'), 'vertical');
+  assert.equal(style('claro', clamp, 'display'), '-webkit-box');
+  assert.equal(style('claro', clamp, 'overflow'), 'hidden');
+});
+
+// critério 17
+test('critério 17: HTML, quebra de linha e \\u202e em frase, motivo, pé e rótulo saem como texto, também no title e no aria-label, sem elemento novo', () => {
+  const card = cardOf(draw(quadro([{
+    title: 't', column: 'check', line: '<img src=x>\nfim', back: '<b>voltou</b>\u202e', foot: '<i>1 min</i>',
+    rows: [{ label: '<b>1ª</b>\u2028', cases: [{ id: 'C1', mark: 'passed' }] }],
+  }])));
+  assert.deepEqual(shape(card), ['article', 'p', 'h3', 'p.line', 'div', 'div.row', 'span', 'span.marks', 'svg.passed', 'path', 'p.back', 'p']);
+  assert.equal(visible(card), 'loja t <img src=x> fim <b>1ª</b> <b>voltou</b><U+202E> <i>1 min</i>');
+  assert.equal(attr(card.match(/<p class="back"[^>]*>/)?.[0] ?? '', 'title'), '<b>voltou</b><U+202E>');
+  assert.equal(attr(card.match(/<div class="row"[^>]*>/)?.[0] ?? '', 'aria-label'), '<b>1ª</b>: 1 de 1 caso certo');
+});
+
+// critério 5
+test('critério 5: o texto da avaliação sai no cartão de Entregue, com o desenho de certo quando começa por ✓', () => {
+  const html = draw(quadro([
+    { title: 'a', column: 'delivered', foot: '1 min', review: '✓ Aceita' },
+    { title: 'b', column: 'delivered', foot: '1 min', review: 'Falta avaliar' },
+    { title: 'c', column: 'delivered', foot: '1 min' },
+  ]));
+  const seen = (html.match(/<article[\s\S]*?<\/article>/g) ?? []).map((one) => [visible(one), (one.match(/<svg/g) ?? []).length]);
+  assert.deepEqual(seen, [['loja a Aceita 1 min', 1], ['loja b Falta avaliar 1 min', 0], ['loja c 1 min', 0]]);
+});
+
+test('critério 5: o cartão de ✓ Aceita tem o desenho de certo, sem classe, 12 × 12, aria-hidden, e nenhum ✓ no HTML', () => {
+  const card = cardOf(draw(quadro([{ title: 'a', column: 'delivered', review: '✓ Aceita' }])));
+  assert.deepEqual(shape(card), ['article', 'p', 'h3', 'p.review', 'svg', 'path', 'span']);
+  const svg = card.match(/<svg[^>]*>/)?.[0] ?? '';
+  assert.match(svg, /^<svg width="12" height="12" viewBox="0 0 24 24"/);
+  assert.match(svg, /aria-hidden="true"/);
+  assert.doesNotMatch(svg, /\sclass=/);
+  assert.equal(attr(card.match(/<path[^>]*>/)?.[0] ?? '', 'd'), 'M20 6 9 17l-5-5');
+  assert.equal(card.includes('✓'), false);
+  assert.equal(text(inside(card, 'span')[0]), 'Aceita');
+});
+
+test('critério 5: Falta avaliar, Aceita com ajuste, Aceita, com defeito depois e Recusada saem inteiros, sem desenho', () => {
+  for (const review of ['Falta avaliar', 'Aceita com ajuste', 'Aceita, com defeito depois', 'Recusada']) {
+    const card = cardOf(draw(quadro([{ title: 'a', column: 'delivered', review }])));
+    assert.deepEqual(shape(card), ['article', 'p', 'h3', 'p.review', 'span'], review);
+    assert.equal(text(inside(card, 'span')[0]), review);
+    assert.equal(card.includes('<svg'), false, review);
+  }
+});
+
+test('critério 5: sem review, ou com review vazio ou só quebra de linha, a avaliação não deixa elemento', () => {
+  for (const extra of [{}, { review: '' }, { review: '\n' }]) {
+    const card = cardOf(draw(quadro([{ title: 'a', column: 'delivered', ...extra }])));
+    assert.deepEqual(shape(card), ['article', 'p', 'h3'], JSON.stringify(extra));
+  }
+});
+
+test('critério 5: a avaliação tem 5 px entre o desenho e o texto, a medida e a cor de article p, e não corta nem põe cor própria', () => {
+  assert.equal(style('claro', '.review', 'gap'), '5px');
+  assert.equal(style('claro', 'article p', 'font-size'), '12px');
+  assert.equal(style('claro', 'article p', 'line-height'), '16px');
+  assert.equal(style('claro', 'article p', 'color'), '#5d5f7b');
+  assert.equal(style('escuro', 'article p', 'color'), '#9a9db4');
+  for (const sheet of [CLARO, ESCURO]) {
+    for (const selector of ['.review', '.review svg']) {
+      for (const prop of ['color', 'overflow', '-webkit-line-clamp']) {
+        assert.equal(sheet.get(selector)?.has(prop) ?? false, false, `${selector} tem ${prop}`);
+      }
+    }
+  }
+});
+
+// critério 6
+/** O texto do pé de Entregue, ou null quando a página não tem pé. */
+const outsideOf = (html: string): string | null => {
+  const found = /<p class="outside">([\s\S]*?)<\/p>/.exec(html);
+  return found ? text(found[1]) : null;
+};
+
+test('critério 6: o pé soma as entregas antigas e as canceladas de todos os projetos, com singular e plural', () => {
+  const casos: [[number, number], [number, number], string | null][] = [
+    [[1, 0], [0, 1], 'Fora do quadro: 1 entrega antiga e 1 cancelada'],
+    [[2, 1], [0, 2], 'Fora do quadro: 2 entregas antigas e 3 canceladas'],
+    [[0, 3], [0, 0], 'Fora do quadro: 3 canceladas'],
+    [[0, 0], [0, 0], null],
+  ];
+  for (const [loja, blog, expected] of casos) {
+    const html = draw(quadro([], [
+      { key: 'k1', name: 'loja', old: loja[0], cancelled: loja[1] },
+      { key: 'k2', name: 'blog', old: blog[0], cancelled: blog[1] },
+    ]));
+    assert.equal(outsideOf(html), expected, JSON.stringify([loja, blog]));
+  }
+  assert.equal(draw(quadro([], [{ key: 'k1', name: 'loja', old: 1 }])).includes('class="outside"'), true);
+  assert.equal(outsideOf(draw(quadro([], [{ key: 'k1', name: 'loja', old: 1 }]))), 'Fora do quadro: 1 entrega antiga');
+  assert.equal(draw(quadro([], [{ key: 'k1', name: 'loja' }])).includes('class="outside"'), false);
+});
+
+test('critério 6: o pé aparece com a coluna vazia e com cartões, uma vez só na página, só em Entregue, logo depois de .cards', () => {
+  const projects = [{ key: 'k1', name: 'loja', old: 1 }];
+  const cardsOf: Entry[][] = [[], [{ title: 'x', column: 'delivered' }]];
+  for (const cards of cardsOf) {
+    const html = draw(quadro(cards, projects));
+    assert.equal(html.match(/class="outside"/g)?.length, 1);
+    for (const lane of lanes(html)) {
+      if (lane.klass === 'delivered') assert.match(lane.body, /<\/div><p class="outside">Fora do quadro: 1 entrega antiga<\/p>$/);
+      else assert.equal(lane.body.includes('outside'), false, lane.klass);
+    }
+  }
+});
+
+test('critério 6: o pé tem padding 8px 6px 6px, 12 px, linha de 16 px, flex none, e a cor de apoio nos dois temas', () => {
+  assert.equal(style('claro', '.outside', 'padding'), '8px 6px 6px');
+  assert.equal(style('claro', '.outside', 'font-size'), '12px');
+  assert.equal(style('claro', '.outside', 'line-height'), '16px');
+  assert.equal(style('claro', '.outside', 'flex'), 'none');
+  assert.equal(style('claro', '.outside', 'color'), '#5d5f7b');
+  assert.equal(style('escuro', '.outside', 'color'), '#9a9db4');
+});
+
+// critério 22
+test('critério 22: a avaliação vem depois do motivo da volta e antes do tempo, e em Sua vez não aparece', () => {
+  const card = cardOf(draw(quadro([{ ...ORDEM, column: 'delivered', review: 'Falta avaliar' }])));
+  assert.equal(visible(card), 'loja Botão some O revisor relê a 2ª tentativa. 1ª Voltou: C1: esperado 4,5, veio 4,1 Falta avaliar 5 min · US$ 0,41');
+  const you = cardOf(draw(quadro([{ ...ORDEM, column: 'you', review: 'Falta avaliar' }])));
+  assert.deepEqual(shape(you), ['article', 'p', 'h3']);
+  assert.equal(visible(you), 'loja Botão some');
+});
+
+// critério 17
+test('critério 17: HTML, quebra de linha e \\u202e na avaliação saem como texto, sem elemento novo além de p.review e span', () => {
+  const card = cardOf(draw(quadro([{ title: 't', column: 'delivered', review: '<b>Aceita</b>\ncom\u202e' }])));
+  assert.deepEqual(shape(card), ['article', 'p', 'h3', 'p.review', 'span']);
+  assert.equal(text(inside(card, 'span')[0]), '<b>Aceita</b> com<U+202E>');
 });

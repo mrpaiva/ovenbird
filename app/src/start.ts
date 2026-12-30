@@ -4,6 +4,7 @@ import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
 import { cleanEnvironment } from './environment.ts';
 import { failure, NOT_ISOLATED } from './failure.ts';
+import { NODE_VARIABLE } from './reader.ts';
 
 /** Só o administrador escreve aqui, e o perfil do AppArmor vale para este caminho. */
 export const ELECTRON = path.join('/opt/ovenbird-electron', manifest.devDependencies.electron);
@@ -27,7 +28,9 @@ export function open(electron: string, entry: string): Promise<number> {
 
   return new Promise((resolve) => {
     // O canal `ipc` só serve para a janela avisar que abriu, ou que já havia outra.
-    const child = spawn(path.join(electron, 'electron'), [entry], { env: cleanEnvironment(process.env), stdio: ['ignore', 'inherit', 'pipe', 'ipc'] });
+    const child = spawn(path.join(electron, 'electron'), [entry], {
+      env: { ...cleanEnvironment(process.env), [NODE_VARIABLE]: process.execPath }, stdio: ['ignore', 'inherit', 'pipe', 'ipc'],
+    });
     let opened = false;
     let errors = '';
     child.once('message', (notice) => {

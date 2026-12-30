@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, session } from 'electron';
-import { isOrder, MAXIMIZED_CHANNEL, ORDER_CHANNEL } from './controls.ts';
+import { isOrder, MAXIMIZED_CHANNEL, ORDER_CHANNEL, type Reading, READING_CHANNEL } from './controls.ts';
 import { find, HEADERS, isOurs, PAGE, type PackageFile, SCHEME, typeOf } from './package.ts';
+import { NODE_VARIABLE, readBoard } from './reader.ts';
 import { initialSize, MINIMUM } from './size.ts';
 import type { Notice } from './start.ts';
 
@@ -72,6 +73,26 @@ function obey(window: BrowserWindow): void {
   window.webContents.on('did-finish-load', tell);
 }
 
+/** Lê as execuções e manda a resposta à página, uma vez. A página pode ficar pronta antes ou depois dela. */
+function showBoard(window: BrowserWindow): void {
+  const node = process.env[NODE_VARIABLE];
+  if (node === undefined) throw new Error('falta saber qual é o Node da pessoa. Abra com npm start, em app/');
+  let reading: Reading | undefined;
+  let loaded = false;
+  const tell = (): void => {
+    if (loaded && reading !== undefined && !window.isDestroyed()) window.webContents.send(READING_CHANNEL, reading);
+  };
+  window.webContents.on('did-finish-load', () => {
+    loaded = true;
+    tell();
+  });
+  const stop = readBoard(node, path.join(__dirname, '../../src/board-feed.ts'), process.env, (answer) => {
+    reading = answer;
+    tell();
+  });
+  window.on('closed', stop);
+}
+
 async function openWindow(): Promise<void> {
   closeSession(readPackage());
   const window = new BrowserWindow({
@@ -86,6 +107,7 @@ async function openWindow(): Promise<void> {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, devTools: false },
   });
   obey(window);
+  showBoard(window);
   app.on('second-instance', () => {
     if (window.isMinimized()) window.restore();
     window.show();

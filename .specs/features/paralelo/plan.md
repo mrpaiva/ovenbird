@@ -257,8 +257,8 @@ Pedido do dono do projeto em 2026-12-28. Continuar sozinha aqui não contradiz a
     - cada um dos três recebe, no máximo, as 10 execuções mais novas do mesmo repositório que não terminaram ou cuja entrega não está na base desta execução: nome, título, estado e arquivos, marcados como dado de outros tickets
     - a resposta aponta o nome de uma delas e o motivo, junto da pergunta que o papel já sabe fazer; nenhum fluxo muda
     - foi juntada depois que esta começou → não espera: troca de base na hora, como no critério 26
-    - um fluxo ou uma execução sem branch → a pergunta vai à pessoa, como hoje
-    - não está na lista, já está na base, ou a pessoa já mandou não esperar por ela → a pergunta vai à pessoa, como hoje, com `o agente quis esperar <execução>, e não dá: <não existe neste repositório|já está na main|você mandou seguir sem ela>`
+    - esta execução não parte de uma branch, ou o fluxo dela não cria uma → a pergunta vai à pessoa, como hoje, sem a linha `o agente quis esperar <execução>, e não dá: …`
+    - não existe neste repositório, já está na base, a pessoa já mandou não esperar por ela, ou não há como ela ficar pronta → a pergunta vai à pessoa, como hoje, com `o agente quis esperar <execução>, e não dá: <não existe neste repositório|já está na main|você mandou seguir sem ela|foi cancelada|você a recusou|não cria uma branch|não pode ser lida|é esta execução>`; uma execução fora da lista também pode ser esperada, desde que nenhum desses motivos a impeça
     - a visita não conta como tentativa; o que ela gastou conta
 25. WHILE uma execução espera outra the system SHALL mostrar `waiting (dependency)`, sem ocupar vaga, gastar nem contar tempo
     - `aguardando: execução <id> (<título>), em implement; continua sozinha quando ela for juntada na main`

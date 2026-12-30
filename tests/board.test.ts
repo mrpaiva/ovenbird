@@ -883,6 +883,11 @@ test('quadro, critério 25: prova com caso que falhou diz o primeiro, como caseL
   assert.equal(voltaDe(bodies), 'Voltou: C2: esperado 4,5, veio 4,1');
 });
 
+test('quadro, critério 25: um caso que não deu para testar, antes do que falhou, não é o motivo', () => {
+  const inconclusivo = { case: 'C1', outcome: 'inconclusive', why: 'screen' };
+  assert.equal(voltaDe([...PRIMEIRA, proved([inconclusivo, FALHOU], 'failed'), started('plan')]), 'Voltou: C2: esperado 4,5, veio 4,1');
+});
+
 test('quadro, critério 25: caso que não respondeu, e caso que passou do prazo, dizem como caseLine', () => {
   assert.equal(voltaDe([...PRIMEIRA, proved([{ case: 'C2', outcome: 'failed', why: 'silent', expected: '4,5' }], 'failed'), started('plan')]), 'Voltou: C2: esperado 4,5, não respondeu');
   const timeout = { case: 'C2', outcome: 'failed', why: 'timeout', expected: '4,5', detail: '600' };
@@ -1110,7 +1115,8 @@ test('quadro, critério 26: gasto incompleto vira ao menos, e sem gasto gravado 
 test('quadro, critério 26: uma etapa incompleta vira ao menos no tempo, e o gasto segue o seu próprio ao menos', () => {
   assert.equal(footOfSeen(planning({ times: timesOf(360, true), spent: SPENT })), 'ao menos 6 min · US$ 0,22');
   assert.equal(footOfSeen(planning({ times: timesOf(360, true), spent: { usd: '0,22', incomplete: true } })), 'ao menos 6 min · ao menos US$ 0,22');
-  assert.equal(footOfSeen(planning({ times: timesOf(59, true) })), 'ao menos menos de 1 min');
+  assert.equal(footOfSeen(planning({ times: timesOf(59, true) })), 'menos de 1 min');
+  assert.equal(footOfSeen(planning({ times: timesOf(60, true) })), 'ao menos 1 min');
 });
 
 test('quadro, critério 26: sem pé em você, mesmo com tempo e gasto, e sem pé quando não há etapa', () => {
@@ -1345,6 +1351,7 @@ test('quadro, critério 29: falha no passo começado diz em, e no passo que não
 
 test('quadro, critério 29: falha no passo gravado, diferente do atual, diz a etapa dele e em', () => {
   assert.deepEqual(waitOf29(falhada(planning({}), 'deliver')), { question: 'A execução falhou em Entregar.', why: 'y' });
+  assert.deepEqual(waitOf29(falhada(planning({}), 'deliver', { started: false })), { question: 'A execução falhou em Entregar.', why: 'y' }, 'o passo atual, que não começou, não é o que falhou');
 });
 
 test('quadro, critério 29: falha gravada no fim do fluxo, ou num nome que o fluxo não tem, diz ao terminar', () => {
@@ -1499,7 +1506,7 @@ const hace = (ms: number): string => new Date(Date.UTC(2026, 0, 1, 12, 0, 0) - m
 const MIN = 60_000;
 const esperaDe = (seen: Seen): Card['wait'] => board([seen], AT).cards[0]!.wait;
 
-test('quadro, critério 30: o tempo de espera vai de agora a meses, com a unidade certa e arredondado para baixo', () => {
+test('quadro, critério 30: o tempo de espera vai de agora a dias, com a unidade certa e arredondado para baixo', () => {
   const casos: [number, string][] = [
     [-60_000, 'agora'],
     [0, 'agora'],
