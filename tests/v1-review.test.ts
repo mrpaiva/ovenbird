@@ -73,9 +73,13 @@ test('V5: avaliar não muda a execução, os arquivos dela nem a ordem da lista'
   await world.deliver();
   const files = () => fs.readdirSync(world.runPath(old), { recursive: true }).sort();
   const order = () => JSON.parse(world.cli('status', '--json').out).map(({ idle_seconds: _, ...row }: any) => row);
-  const before = { files: files(), order: order(), row: { ...world.status(old), review: 0, idle_seconds: 0 } };
+  const { seen, ...row } = world.status(old);
+  const before = { files: files(), order: order(), row: { ...row, review: 0, idle_seconds: 0 } };
   world.review(old, 'aceitaria');
-  assert.deepEqual({ files: files(), order: order(), row: { ...world.status(old), review: 0, idle_seconds: 0 } }, before);
+  const { seen: seenAfter, ...rowAfter } = world.status(old);
+  assert.deepEqual({ files: files(), order: order(), row: { ...rowAfter, review: 0, idle_seconds: 0 } }, before);
+  // A avaliação é um evento a mais, e só isso muda.
+  assert.deepEqual([seen, seenAfter], [4, 5]);
   for (const [command, message] of [
     [['answer', old, 'done'], /não espera resposta: está delivered/],
     [['resume', old], /só dá para retomar/],
