@@ -192,6 +192,7 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 ### Achados
 
 1. **Severidade baixa, aceito.** Se uma tentativa provada é provada de novo numa base nova e nenhum caso roda, a linha dela some, e `Hoje` pode voltar. É o que a spec diz, e vale o último resultado.
+2. **Severidade baixa, corrigido, de antes desta entrega.** O CI falhou em `tests/called-at.test.ts`, da issue 18: o teste reescrevia `events.jsonl` no lugar, e o programa, já aberto, o leu vazio. Aberta de propósito a pausa entre esvaziar e escrever, o teste falha com a mesma mensagem. Agora ele troca o arquivo de uma vez.
 
 ### O que não foi conferido
 
