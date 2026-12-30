@@ -1,6 +1,6 @@
 # Monólito modular: o motor em partes, cada uma com uma porta
 
-**Approved**: ainda não
+**Approved**: 2026-12-30, pelo dono do projeto. Pergunta: "Aprovar a spec da issue 76, que organiza o motor em módulos?"; escolha: "Aprovar a spec e construir": as 23 partes na ordem desta spec, um PR por parte, com revisão e CI verde, sem perguntar a cada uma
 **Settled mid-build:** none
 **Review:** da spec, 2026-12-30, por quem não a escreveu: a conta foi refeita por outro script, sobre o mapa de módulos desta spec, e deu o mesmo: 70 arquivos, 481 pares e 24 exceções. A revisão de cada parte fica em `review.md`
 **Fix pass:** ainda não
@@ -386,11 +386,11 @@ Nenhum ponto abaixo é decisão de produto difícil de desfazer. Todos estão de
 | Quem constrói as partes de mover | uma sessão com um script temporário, e não uma execução do Ovenbird | não há caso que falhe no código de hoje, e o Ovenbird exige um | n |
 | Parar depois da parte 13, se a fila apertar | aceitável | o ciclo, o sistema e o fornecedor já estarão resolvidos; faltam os critérios 1 e 10 da issue, que são as pastas | n |
 
-**Open questions:** (open) as nove linhas `n` acima, com o padrão como recomendação: o que nunca pode acontecer, quantos módulos, idioma das pastas, onde ficam os tipos dos resultados, os testes importam o arquivo de dentro, o ciclo some antes de mover, mover um módulo grande num PR só, quem constrói as partes de mover, e parar depois da parte 13. Nenhuma impede a construção. São decisões reversíveis, registradas como o `AGENTS.md` pede; o dono do projeto não as confirmou uma a uma.
+**Open questions:** (open) as nove linhas `n` acima, com o padrão como recomendação: o que nunca pode acontecer, quantos módulos, idioma das pastas, onde ficam os tipos dos resultados, os testes importam o arquivo de dentro, o ciclo some antes de mover, mover um módulo grande num PR só, quem constrói as partes de mover, e parar depois da parte 13. Nenhuma impede a construção. São decisões reversíveis, registradas como o `AGENTS.md` pede; o dono do projeto aprovou a spec sem confirmá-las uma a uma.
 
 ## Answers
 
-Nenhuma resposta ainda: o dono do projeto não leu esta spec.
+O dono do projeto aprovou a spec inteira em 2026-12-30, num cartão, sem responder ponto a ponto.
 
 ## Differences from the source
 
