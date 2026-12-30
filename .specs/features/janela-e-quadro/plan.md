@@ -302,7 +302,10 @@ A pessoa vê a pergunta, o motivo e há quanto tempo espera, a mais antiga prime
     - `<etapa>` é a do passo gravado na parada; no condutor morto, a do passo atual
     - uma pergunta sem resumo do último trabalho, e um limite de tempo ou de gasto sem `runtime.json` que dê para ler, não têm motivo; um ticket que não dá para ler, ou sem caso nenhum, fica em "O ticket está pronto. Aprova?"
     - condutor morto com os testes do projeto rodando → "O Ovenbird caiu no meio dos testes do projeto.", sem citar o passo que esperava por eles
+    - condutor morto depois do fim do fluxo, sem o fim gravado → "O Ovenbird caiu ao terminar."
+    - condutor morto quando a execução esperava uma vaga ou outra execução → "O Ovenbird caiu antes de <etapa>.", e nunca a frase dos testes do projeto
     - a parada veio antes de o passo começar → "antes de <etapa>" no lugar de "no meio de <etapa>" e de "em <etapa>": "O limite de gasto acabou antes de Planejar. Continuo?", "O Ovenbird caiu antes de Escrever a prova.", "A execução falhou antes de Escrever a prova."
+    - a mudança provada foi alterada depois da prova (`changed_after_proof`) → sempre "em <etapa>", porque o passo gravado já tinha rodado
     - `checks_broken` numa base nova, antes de entregar → a mesma pergunta; o detalhe diz o commit e que a mudança provada voltou para a base anterior
     - `checks_failing` ou `checks_broken` gravado com o passo do testador → nem a pergunta nem o motivo citam "Escrever a prova"
 30. The system SHALL mostrar a espera desde o último evento da execução: "agora", "há 17 min", "há 3 h", "há 1 dia", "há 2 dias"

@@ -155,15 +155,18 @@ A primeira de cinco partes da issue #97, só no leitor: cada cartão de `you` tr
 
 A entrega é da execução `hqzelc`, e os sete casos do ticket passaram na prova dela. No computador, as duas execuções paradas de verdade, por limite de gasto, deram a mesma parada que o `ovenbird status`. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
+A segunda parte, também só no leitor, traz a queda e a falha: o cartão de `you` diz o que caiu ou falhou, em que etapa, e o detalhe gravado. A entrega é da execução `xkne62`, e os quatro casos do ticket passaram na prova dela. No computador, uma queda montada em três cópias de uma execução de verdade deu o mesmo que o `ovenbird status`.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 29 | o cartão de `you` traz a pergunta e o motivo da espera: aprovação com a contagem dos casos, pergunta do fluxo com o resumo, e limites de tempo, de gasto, do plano e de crédito pago, com a etapa pelo papel ou pela prova | passou, no que toca o leitor, nas seis primeiras linhas da tabela | `board.test.ts`, "quadro, critério 29: aprovação diz quantos casos o ticket tem, e sem contagem diz só que está pronto", e `board-feed.test.ts`, "quadro, critério 29: as cinco paradas por limite dizem o que acabou, em que etapa, e o que libera" |
+| 29 | o cartão de `you` traz a pergunta e o motivo da espera: aprovação com a contagem dos casos, pergunta do fluxo com o resumo, e limites de tempo, de gasto, do plano e de crédito pago, com a etapa pelo papel ou pela prova; numa queda, o lugar em que caiu; numa falha, a etapa gravada e o detalhe | passou, no que toca o leitor, nas onze primeiras linhas da tabela | `board.test.ts`, "quadro, critério 29: aprovação diz quantos casos o ticket tem, e sem contagem diz só que está pronto", e `board-feed.test.ts`, "quadro, critério 29: as cinco paradas por limite dizem o que acabou, em que etapa, e o que libera", "quadro, critério 29: as seis quedas do caso caiu dizem a pergunta, e em que etapa cada uma caiu" e "quadro, critério 29: as quatro falhas dizem em que etapa caíram, e o detalhe gravado, ou nada quando o detalhe está vazio" |
 
 ### O que falta em "Sua vez"
 
-- As outras paradas da tabela do critério 29: condutor morto, testes do projeto que falham ou não rodam, outra falha, falha ao encerrar, espera que precisa da pessoa, ilegível, fila presa e estado desconhecido.
+- As outras paradas da tabela do critério 29: espera que precisa da pessoa, ilegível, fila presa e estado desconhecido.
 - O desenho na tela: a janela ainda não mostra a pergunta nem o motivo.
 
 ### O que não deu para testar
 
 - As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
+- Uma falha com uma execução de verdade: nenhuma estava nessa situação.

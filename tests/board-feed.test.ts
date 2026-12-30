@@ -1050,3 +1050,99 @@ test('quadro, critério 29: `wait` só sai no cartão de você, e não nos de c�
   assert.equal('wait' in cards[1]!, false);
   assert.deepEqual(cards[2]!.wait, { question: 'O limite de gasto acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais US$ 5,00.' });
 });
+
+// Critério 29: a queda e a falha no leitor. As execuções ficam sem condutor (`live: false`), como uma queda de verdade.
+const QUEDA = 'A execução parou sem terminar. Retomo?';
+
+test('quadro, critério 29: as seis quedas do caso caiu dizem a pergunta, e em que etapa cada uma caiu', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], live: false });
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), live: false });
+  await execution(world, 'aaaaa3', { flow: from('write_proof'), events: [{ type: 'queued', step: 'write_proof', slot: 'agent' }], live: false });
+  await execution(world, 'aaaaa4', { flow: from('deliver'), events: [BASE], live: false });
+  await execution(world, 'aaaaa5', { flow: from('deliver'), events: [BASE, started('deliver'), finished('deliver', 'done')], live: false });
+  await execution(world, 'aaaaa6', { flow: from('write_proof'), events: [{ type: 'waiting_on', step: 'write_proof', by: 'ticket', reason: 'after: aaaaa9', on: [{ run: 'aaaaa9' }] }], live: false });
+  assert.deepEqual(esperas(feed(world)), [
+    [QUEDA, 'O Ovenbird caiu no meio de Planejar.'],
+    [QUEDA, 'O Ovenbird caiu no meio dos testes do projeto.'],
+    [QUEDA, 'O Ovenbird caiu antes de Escrever a prova.'],
+    [QUEDA, 'O Ovenbird caiu antes de Entregar.'],
+    [QUEDA, 'O Ovenbird caiu ao terminar.'],
+    [QUEDA, 'O Ovenbird caiu antes de Escrever a prova.'],
+  ]);
+});
+
+test('quadro, critério 29: a pergunta da queda, numa execução em plan que não está viva, diz no meio de Planejar', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], live: false });
+  assert.deepEqual(esperas(feed(world)), [[QUEDA, 'O Ovenbird caiu no meio de Planejar.']]);
+});
+
+test('quadro, critério 29: as quatro falhas dizem em que etapa caíram, e o detalhe gravado, ou nada quando o detalhe está vazio', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd' }], live: false });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, { type: 'failed', step: 'plan', reason: 'x', detail: 'd' }], live: false });
+  await execution(world, 'aaaaa3', { flow: from('deliver'), events: [BASE, started('deliver'), finished('deliver', 'done'), { type: 'failed', step: 'delivered', reason: 'copy_broken', detail: 'd' }], live: false });
+  await execution(world, 'aaaaa4', { flow: from('deliver'), events: [BASE, started('deliver'), { type: 'failed', step: 'deliver', reason: 'changed_after_proof', detail: '' }], live: false });
+  assert.deepEqual(esperas(feed(world)), [
+    ['A execução falhou em Planejar.', 'd'],
+    ['A execução falhou antes de Planejar.', 'd'],
+    ['A execução falhou ao terminar.', 'd'],
+    ['A execução falhou em Entregar.', null],
+  ]);
+});
+
+test('quadro, critério 29: os testes do projeto que já falham e os que não rodam dizem a sua frase, sem citar a escrita da prova', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [{ type: 'failed', step: 'write_proof', reason: 'checks_failing', detail: 'd' }], live: false });
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), events: [{ type: 'failed', step: 'write_proof', reason: 'checks_broken', detail: 'd' }], live: false });
+  assert.deepEqual(esperas(feed(world)), [
+    ['Os testes do projeto já falham antes da mudança.', 'd'],
+    ['Não consegui rodar os testes do projeto.', 'd'],
+  ]);
+});
+
+test('quadro, critério 29: uma queda em plan não começado diz antes de Planejar quando a evidência dos testes está inteira, e no meio dos testes quando falta', async (t) => {
+  const world = new World(t);
+  const checks = [{ ...OK }];
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [{ type: 'baseline', checks, evidence: 'x' }], live: false });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [{ type: 'baseline', checks, evidence: 'x' }], live: false });
+  // A evidência fica no seq do evento `baseline`, que é o 2 aqui.
+  fs.mkdirSync(runDir(dirOf(world, 'aaaaa1')).evidence(2, evidenceName('check', 0, 'npm test')), { recursive: true });
+  assert.deepEqual(esperas(feed(world)), [
+    [QUEDA, 'O Ovenbird caiu antes de Planejar.'],
+    [QUEDA, 'O Ovenbird caiu no meio dos testes do projeto.'],
+  ]);
+});
+
+test('quadro, critério 29: uma evidência que não pode ser lida na queda conta como faltando, e a vizinha mantém a sua espera', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [{ type: 'baseline', checks: [{ ...OK, junit: true }], evidence: 'x' }], live: false });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], live: false });
+  // Um `junit.xml` que é pasta não pode ser lido: a leitura da evidência dá erro.
+  fs.mkdirSync(path.join(runDir(dirOf(world, 'aaaaa1')).evidence(2, evidenceName('check', 0, 'npm test')), 'junit.xml'), { recursive: true });
+  assert.deepEqual(esperas(feed(world)), [
+    [QUEDA, 'O Ovenbird caiu no meio dos testes do projeto.'],
+    [QUEDA, 'O Ovenbird caiu no meio de Planejar.'],
+  ]);
+});
+
+test('quadro, critério 29: a falha que vale é a última gravada, mesmo depois de retomar e de terminar a etapa anterior', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('plan'),
+    events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'primeira' }, RETOMADA('plan', 'x'), finished('plan', 'planned'), started('implement'), { type: 'failed', step: 'implement', reason: 'x', detail: 'segunda' }],
+    live: false,
+  });
+  assert.deepEqual(esperas(feed(world)), [['A execução falhou em Implementar.', 'segunda']]);
+});
+
+test('quadro, critério 29: uma falha sem passo gravado fica em você sem espera, e a vizinha mantém a dela', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', reason: 'x', detail: 'd' }], live: false });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd' }], live: false });
+  const cards = byRun(feed(world));
+  assert.equal(cards[0]!.column, 'you');
+  assert.equal('wait' in cards[0]!, false, 'sem passo, sem espera');
+  assert.deepEqual(cards[1]!.wait, { question: 'A execução falhou em Planejar.', why: 'd' });
+});

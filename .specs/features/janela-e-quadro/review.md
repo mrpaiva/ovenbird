@@ -266,6 +266,28 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 
 - As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade.
 
+## Issue #97, segunda parte: a queda e a falha
+
+2026-12-30, sobre `7b45f2d`, entrega da execução `xkne62`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 29, na queda, nos testes do projeto, na outra falha e na falha ao encerrar, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 248 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `c1-times` e `t5-status`. No computador, com a entrega, rodaram 238 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e uma queda montada em três cópias de uma execução de verdade deu o mesmo que o `ovenbird status`. Dez sabotagens, uma por vez: oito derrubaram os testes, e as outras duas são os achados 1 e 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste tinha uma falha gravada num passo com outro passo atual, ainda sem começar. O código já acertava; agora o teste também confere.
+2. **Severidade baixa, aceito.** A leitura do passo gravado pula a queda, e quem monta a espera também a separa. Tirar a primeira conferência só faria ler à toa.
+3. **Severidade baixa, corrigido.** A spec não dizia o texto da mudança alterada depois da prova. Agora diz: sempre "em <etapa>".
+
+### O que não foi conferido
+
+- Uma falha com uma execução de verdade.
+
 ## Issue #96, quinta parte: o cartão na tela
 
 2026-12-30, sobre `f3295dd`, entrega da execução `wyiuur`. Quem revisou não construiu.
