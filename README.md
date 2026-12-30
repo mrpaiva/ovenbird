@@ -527,7 +527,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - Depois de uma queda durante a espera por outra execução, o tempo até a retomada aparece como `esperando você`, e não como espera por outra.
 - `run` promete responder em 2 segundos. Com 60 mil arquivos na pasta do fluxo, ele demorou de 2 a 5.
 - A procura de nomes é por palavra e não entende o código: uma palavra comum pode ser achada num comentário. O `status` mostra onde achou.
-- Dentro de um contêiner, `/proc/locks` pode não mostrar a trava, e o `status` mostraria uma execução viva como interrompida. O programa foi feito para rodar direto na máquina.
+- Dentro de um contêiner ou de uma caixa, `/proc/locks` pode não mostrar as travas. O `status` testa então a da execução e acerta se ela está viva, mas um passo largado por um condutor que morreu também aparece como `running`, e a conta das vagas ocupadas pode sair menor. O programa foi feito para rodar direto na máquina.
 
 - O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
 - Uma versão antiga do Ovenbird não lê uma execução reaberta com `reprove`: o evento `reopened` é novo.

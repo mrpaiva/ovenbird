@@ -1,6 +1,6 @@
-# Os critérios da S1 e da S6 da Conversa
+# Os critérios da S1, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), e a S6, o final do aviso (critérios 22 e 23). O resto da fatia não está construído.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S6, o final do aviso (critérios 22 e 23), e a S7, o estado certo de dentro de uma caixa (critério 24). Os critérios 25 e 26 não estão construídos, e o resto da fatia também não.
 
 ## S1: ovenbird pending
 
@@ -26,9 +26,19 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 | 22 | o aviso termina com `; veja com ovenbird pending`, e a entrega de projeto de exemplo continua sem ele | passou | 8 em `tests/notice-ending.test.ts`, os de "issue 70, critério 1" e "issue 70, critério 3"; "issue 44, critério 6: desistir não avisa que terminou" em `reprove`; e um em cada um destes, que já fixavam o final antigo: `a5-limits` (limite de gasto), `c6-failing` (itens que falham), `dependency` (queda na espera) e `s4-person` (pergunta) |
 | 23 | o corte é em 500 e nunca alcança o final, e a conta é antes de escapar | passou | 4 em `tests/notice-ending.test.ts`: "a pergunta de 451, 452, 453 e 600 letras...", "o corte é antes de escapar `&`", "um aviso sem o final é cortado em 500, como antes", "uma pergunta com quebra de linha perde a sobra antes do final" |
 
+## S7: o estado certo de dentro de uma caixa
+
+Resultado de 2026-12-30, com Node 24.18.0, na caixa em que o Ovenbird foi construído. Ela não deixa criar namespace de usuário, e o `bwrap` falha nela. Os dois testes que precisam de um condutor de verdade, que roda passos dentro de `bwrap`, não rodaram aqui por isso; a falha é do ambiente, e não do código. A suíte da lista da caixa passou (76 testes, saída 0), e o typecheck também.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 24 | de onde `/proc/locks` não mostra a trava, uma execução viva aparece como `running`, e uma morta como `failed (interrupted)`, dentro e fora da caixa | passou em 10; 2 não rodaram na caixa | 12 em `tests/boxed-reading.test.ts`, com "issue 67, critério 1", "2" e "3" no nome. Não rodaram: "um condutor de verdade visto de dentro de uma caixa..." (com `bwrap`) e "uma resposta com `answer`..." (precisa de um passo de script). Comando fora da caixa: `node --test tests/boxed-reading.test.ts`. Os 8 casos do ticket ficam em `.ovenbird/` e não foram rodados por este agente. |
+
 ## O que não deu para testar
 
 - **Duas partes não têm teste de comando no projeto.** São a ordem do critério 2, que a suíte só confere na função pura, e o número do registro (`item`) no `--json`. Os casos do ticket provaram as duas pelo comando, mas a suíte não as repete.
 - **A tela no terminal de uma pessoa.** Os testes conferem o texto e a ausência de ESC, e não as quebras numa janela estreita.
 - **O uso com execuções de verdade.** Os testes escrevem as execuções à mão.
 - **O aviso na tela, com o final à vista numa pergunta longa.** Os testes conferem o que chega ao `notify-send`, e não o que a área de trabalho mostra; falta uma pessoa ver.
+- **A sessão do Claude Code com o sandbox ligado.** O critério 24 foi testado com `bwrap` direto; uma pessoa ainda precisa ver a sessão real.
+- **O `stats` e o estado de cada execução.** O `stats` não mostra o estado de cada execução, então o teste dele só confere que lê e sai com 0.

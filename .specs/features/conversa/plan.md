@@ -1,7 +1,7 @@
 # A conversa: o que precisa da pessoa, por quê, e a resposta
 
 **Approved**: 2026-12-29 - user: "Aprovar como recomendado", em resposta a "Aprovar a spec da conversa (issue 58) com as quatro recomendações?"
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-30: no critério 24, um passo largado aparece como running de dentro da caixa, porque a trava presa por ele é igual à de um condutor (issue #67)
 **Review:** pendente
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 1, high: 2, todos aceitos - crítico: num agente que roda comandos numa caixa, o `status` dava uma execução viva como morta, e um `answer` aceito começava um condutor que morria com a caixa, sem aviso; os dois foram reproduzidos, e entrou a S7 (critérios 24 a 26), com duas frases na instrução. Altos: a aprovação pela conversa não mostrava o título e o texto que vão ao PR, e agora mostra tudo o que o `status` imprime (19, frase 4); `accept`, `deliver` e `as_is` recebiam o sim sem a pessoa ver quais casos, defeitos ou conflitos aceitava (19, frase 5)
@@ -260,10 +260,10 @@ Nos textos, `k5gfns` é a execução.
 **Acceptance Criteria**
 
 24. WHILE o condutor está vivo, WHEN um comando lê a execução de onde não enxerga os processos da máquina THEN the system SHALL mostrá-la como `running`, no `status`, no `stats` e no `pending`
-    - `/proc/locks` não mostra dono → só no ponto em que diria `interrupted`, um `flock -s -n` na trava decide: presa, há condutor; solta, não há
+    - `/proc/locks` não mostra dono → só no ponto em que diria `interrupted`, um `flock -s -n` na trava decide: presa, há condutor; solta → os eventos são lidos de novo, e só é `interrupted` se nada mudou
     - uma execução que espera, parou ou terminou → a trava não é tocada, e um `status` ao mesmo tempo não faz um `answer` ser recusado
     - vale também num disco só de leitura, e a trava é solta na hora
-    - o condutor morreu mesmo → `failed (interrupted)`, dentro e fora da caixa
+    - o condutor morreu mesmo → `failed (interrupted)`, com o mesmo resultado dentro e fora da caixa; com só o `bwrap` de um passo largado na trava, fora da caixa continua `failed (interrupted)`, e de dentro dela aparece `running`, porque a trava presa por ele é igual à de um condutor
 25. IF o processo 1 que o comando enxerga é o `bwrap` THEN the system SHALL dizer `"boxed":true` no `pending --json`, e escrever no stderr de `pending`, `answer` e `resume`: `aviso: este comando roda numa caixa que encerra tudo ao fechar; uma execução continuada daqui para no meio. Rode num terminal comum`
     - o comando segue, com a mesma saída e o mesmo código: a caixa em que o Ovenbird prova os próprios tickets é assim, e nela os comandos precisam funcionar
     - outro tipo de caixa → `false`; a última frase do critério 19 é a segunda defesa
