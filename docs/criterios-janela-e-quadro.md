@@ -64,7 +64,7 @@ O critério 18 só entra aqui na parte do leitor.
 
 ## A página do quadro
 
-A primeira de duas partes da issue #95: só a página, com o quadro recebido pronto. A janela ainda não liga o leitor a ela, então mostra "Lendo as execuções…". A segunda parte liga o leitor à janela.
+A primeira de duas partes da issue #95: só a página, com o quadro recebido pronto. A segunda parte, abaixo, liga o leitor à janela.
 
 Resultado de 2026-12-30. A entrega é da execução `irazkc`, e os cinco casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram `npm run check` em `app/` (55 testes), `npm run check:window` (24), o typecheck e, na raiz, 50 testes, com os três arquivos fixos do `AGENTS.md`: nenhum pulado. Depois da revisão, `app/tests/board-page.test.ts` ganhou mais um teste e ficou com 28.
 
@@ -83,23 +83,45 @@ A página também foi desenhada no Chromium com um quadro de exemplo, no claro e
 ### O que não deu para testar
 
 - **O critério 9 inteiro**, que só uma pessoa confere: comparar a janela com `captures/quadro-claro.png` e `captures/quadro-escuro.png`. Os testes conferem o CSS e o HTML, não o que aparece na tela.
-- **A troca de tema com a janela aberta (10)**: só dá para ver na janela. Fica para quando a segunda parte da #95 ligar o leitor.
+- **A troca de tema com a janela aberta (10)**: está em `O leitor na janela`, abaixo.
+
+## O leitor na janela
+
+A segunda parte da issue #95: a janela abre `src/board-feed.ts` e mostra o quadro. O leitor escreve uma linha e sai; por isso o quadro é o de quando a janela abriu.
+
+Resultado de 2026-12-30, com Node 24.18.0 e Electron 45.8.2, num Ubuntu 26.04 de mesa. Rodaram `npm run check` em `app/` (64 testes), `npm run check:window` (35), o typecheck e, na raiz, 301 testes, com os três arquivos fixos do `AGENTS.md`: nenhum pulado. A suíte inteira roda no CI.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 1 | a janela mostra as execuções de todos os projetos, cada uma na coluna dela, também quando a página chega depois do quadro | passou | `critério 1`, em `app/tests/window.ts` e em `app/tests/reader.test.ts` |
+| 1 | com 60 execuções, de 40 KB de eventos cada, o quadro aparece em até 2 s depois de a janela abrir | passou: 169 a 330 ms em três medidas | janela |
+| 1 | se o leitor não abre, sai com erro ou responde outra coisa, a janela diz "Não consegui ler as execuções: <erro>.", e não mostra um quadro vazio | passou; tentar de novo e a mensagem de versões diferentes são das issues #99 e #100 | `reader.test.ts`, `board-page.test.ts` e janela |
+| 8 | enquanto o leitor lê, "Lendo as execuções…"; sem execução, as seis colunas vazias, o ninho e "Nenhum projeto ainda" | passou, com um leitor preso de propósito | janela |
+| 10 | o quadro troca de cores com a janela aberta | passou com o tema trocado pelo Electron | janela |
+| 16 | o leitor é o Node da pessoa, não herda variável que mude o Node e, vivo, não está ligado à rede; a página não ganha ordem nova | passou | `critério 16`, na janela e em `reader.test.ts` |
+| 18 | abrir e fechar não muda nenhum arquivo das execuções | passou | janela |
+| 19 | fechar a janela, ou matar o aplicativo com `kill -9`, deixa o condutor vivo e as execuções como estavam | passou, com um `flock` no lugar do condutor | `critério 19`, na janela |
+
+A janela também abriu uma vez com as execuções de verdade desse computador: 38 cartões, os mesmos do leitor. Só mudaram os registros das duas execuções que estavam andando. As colunas, as cores, as letras e as medidas batem com `captures/quadro-escuro.png` e `captures/quadro-claro.png` no que já existe. A comparação achou uma barra de rolagem com fundo cinza no escuro; agora o fundo é transparente, e ficam a alça e a setinha da ponta.
+
+Para saber se os testes protegem o resto, dez mudanças foram feitas numa cópia, uma por vez: abrir o leitor com o Electron, não repetir o quadro para a página que chega depois, em `main.ts` e no preload, não encerrar o leitor, trocar o erro por um quadro vazio, deixar passar as variáveis do Node, aceitar outra versão da linha, deixar a variável da pessoa escolher o Node, mostrar o erro sem limpar e deixar a entrada do leitor aberta. Todas derrubaram algum teste.
+
+### O que não deu para testar
+
+- **A troca de tema pelo sistema**, na tela de uma pessoa: o teste troca o tema dentro do Electron.
+- **Matar o aplicativo com o leitor preso no meio de uma leitura.** O leitor termina sozinho assim que lê; terminar em até 2 s, sempre, é o critério 46, da issue #99.
 
 ## O cartão
 
-A primeira de cinco partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela ainda não mostra a frase. Esta parte cobre o critério 23 da spec, no que toca o leitor.
+A primeira de seis partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela ainda não mostra a frase. Esta parte cobre o critério 23 da spec, no que toca o leitor.
 
-A segunda parte da #96 traz o critério 24, também só no leitor: o cartão traz os casos do código de hoje e de cada tentativa provada. A janela ainda não mostra os casos.
+Resultado de 2026-12-30. A entrega é da execução `rqj8xm`, e os sete casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram o typecheck, 133 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56): nenhum pulado. A suíte inteira roda no CI.
 
-A terceira parte da #96 traz o critério 25, também só no leitor: o cartão traz o motivo da última volta, da prova ou da revisão. A janela ainda não mostra o motivo.
+A segunda parte, também só no leitor, traz o critério 24: os casos do código de hoje e de cada tentativa provada. A entrega é da execução `v9rp2u`, e os cinco casos do ticket passaram na prova dela. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
-A quarta parte da #96 traz o critério 26, também só no leitor: o cartão traz o tempo de trabalho e o gasto, como o `ovenbird status`. A janela ainda não mostra o tempo nem o gasto.
+A terceira parte, também só no leitor, traz o critério 25: o motivo da última volta, da prova ou da revisão. A entrega é da execução `sb5qsi`, e os quatro casos do ticket passaram na prova dela. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
-Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts`, só os testes com "critério 23" no nome (17, todos passaram); `tests/board-feed.test.ts`, só os com "critério 23" no nome (8, todos passaram); e os sete casos da prova do Ovenbird, que deram exatamente o esperado. Não rodaram: os demais testes de `tests/board.test.ts` e `tests/board-feed.test.ts`, `tests/deadlines.test.ts`, `tests/app-boundary.test.ts`, `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts` e `npm --prefix app run check`. A caixa não tem `app/node_modules` e não tem internet. Esses rodam no computador de quem entrega, e a suíte inteira roda no CI.
-
-Resultado da segunda parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` (89 testes, todos passaram); `tests/board-feed.test.ts` (43, todos passaram); `tests/deadlines.test.ts` (4) e `tests/app-boundary.test.ts` (3). Destes, 19 são do critério 24, e passaram: os de `board.test.ts` e os de `board-feed.test.ts` com "critério 24" no nome. Também rodaram os cinco casos da prova do Ovenbird, que deram exatamente o esperado, e a checagem de sabotagens em dia. Não rodaram: `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts` e `npm --prefix app run check`. A caixa não tem `app/node_modules` nem internet, e os dois primeiros usam o Claude Code instalado. A conferência com `ovenbird status` numa execução de verdade também não foi feita aqui. A suíte inteira roda no CI.
-
-Resultado da terceira parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` (111 testes, todos passaram) e `tests/board-feed.test.ts` (51, todos passaram); e os itens `testes` e `sabotagens` da caixa, com `tests/deadlines.test.ts` entre os arquivos de `testes`: 76 casos, sem falha, e as 124 sabotagens conferidas. Os quatro casos do ticket (`pela-prova`, `pela-revisao`, `ate-aprovar` e `parada-nao-mostra`) deram exatamente o esperado. Não rodaram: `tests/app-boundary.test.ts`, `tests/p8-review.test.ts` e `tests/p10-review.test.ts`, que não estão na lista da caixa (`findings.ts` só ganhou `export` em `seenText`); `npm --prefix app run check`, porque a caixa não tem `app/node_modules` nem internet; `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado; a suíte inteira; e a conferência com `ovenbird status`, porque a caixa não tem execuções reais.
+A quarta parte, a última só no leitor, traz o critério 26: o tempo de trabalho e o gasto. A entrega é da execução `fvfghw`, e os três casos do ticket passaram na prova dela. No computador, o tempo e o gasto de 40 cartões de verdade bateram com o `ovenbird status`. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -108,18 +130,22 @@ Resultado da terceira parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa
 | 25 | o cartão traz "Voltou: <motivo>" até a mesma etapa dar outro resultado; some em `you`, em `delivered` e no passo de entrega; a prova e a revisão dão o primeiro caso ou achado, e sem motivo gravado, só "Voltou" | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 25: prova com caso que falhou diz o primeiro, como caseLine", e `board-feed.test.ts`, "quadro, critério 25: ate-aprovar: a prova que volta, a revisão que volta, e a revisão limpa que tira o motivo" |
 | 26 | o cartão traz o tempo de trabalho e o gasto, como o `ovenbird status`; sem etapa, ou em `you`, não tem pé; uma queda deixa o tempo ao menos | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 26: tempo e gasto viram o pé do cartão, com o tempo em minutos", e `board-feed.test.ts`, "quadro, critério 26: uma queda deixa o tempo ao menos, e o gasto segue o registro" |
 
-Resultado da quarta parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` e `tests/board-feed.test.ts` juntos, 178 testes, todos passaram, entre eles os 16 com "quadro, critério 26" no nome; os itens `testes` da caixa, que incluem `tests/deadlines.test.ts`, com 76 casos e nenhuma falha; o item `sabotagens`, sem nada desatualizado; e os três programas da prova do Ovenbird, que deram exatamente o esperado. Não rodaram: `tests/app-boundary.test.ts` e `tests/c1-times.test.ts`, que não estão na lista da caixa; `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado; `npm --prefix app run check`, porque a caixa não tem `app/node_modules` nem internet; e `tests/dependency.test.ts`, `tests/one-slot.test.ts` e `tests/reprove.test.ts`, que importam `src/times.ts` e também não estão na lista. A conferência com `ovenbird status` numa execução de verdade não foi feita, porque a caixa não tem execuções reais; o teste de comparação com o `status` roda a mesma conta nos dois.
-
 ### O que falta no cartão
 
 - O desenho dos casos (24): a linha de quadradinhos por prova.
-- O desenho na tela (22 e 27): a janela ainda não mostra a frase, os casos, o motivo da volta, nem o tempo e o gasto.
+- O desenho na tela (22 e 27): a janela ainda não mostra a frase, os casos, o motivo da volta, o tempo nem o gasto.
+
+### O que não deu para testar
+
+- As frases de fila e de espera com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
+- Uma volta pela prova com uma execução de verdade: a da revisão foi vista numa cópia dos eventos da `sb5qsi`, e a da prova só está nos testes e nos casos da prova.
+- "ao menos", no tempo ou no gasto, com uma execução de verdade: nenhuma estava nessa situação.
 
 ## Sua vez
 
 A primeira de cinco partes da issue #97, só no leitor: cada cartão de `you` traz a pergunta e, quando há, o motivo da espera, no campo `wait`. A janela ainda não mostra a pergunta nem o motivo. Esta parte cobre as seis primeiras linhas da tabela do critério 29 da spec: aprovação, pergunta, limite de tempo, limite de gasto, limite do plano e crédito pago.
 
-Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` (127 testes, todos passaram) e `tests/board-feed.test.ts` (67, todos passaram), entre eles 9 e 7 com "quadro, critério 29" no nome; os itens `testes` e `sabotagens` da caixa, com 76 casos e nenhuma falha, e nada desatualizado; e os sete casos da prova do Ovenbird, que deram exatamente o esperado. Não rodaram: `tests/app-boundary.test.ts`, que não está na lista da caixa; `npm --prefix app run check`, porque a caixa não tem `app/node_modules` nem internet, e o contrato do quadro ganhou um campo opcional; e `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado. A conferência com `ovenbird status` numa execução de verdade também não foi feita, porque a caixa não tem execuções reais.
+A entrega é da execução `hqzelc`, e os sete casos do ticket passaram na prova dela. No computador, as duas execuções paradas de verdade, por limite de gasto, deram a mesma parada que o `ovenbird status`. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -129,3 +155,7 @@ Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rod
 
 - As outras paradas da tabela do critério 29: condutor morto, testes do projeto que falham ou não rodam, outra falha, falha ao encerrar, espera que precisa da pessoa, ilegível, fila presa e estado desconhecido.
 - O desenho na tela: a janela ainda não mostra a pergunta nem o motivo.
+
+### O que não deu para testar
+
+- As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.

@@ -9,7 +9,7 @@ import { notify, reasonToNotify } from './notify.ts';
 import { needsBaseline, prepareBaseline, runProof } from './proving.ts';
 import { type Outcome, runScript } from './runner.ts';
 import { commandBox, WORK, writeBoxFiles } from './sandbox.ts';
-import { computeState, nextAction, owesWait, type RunState, type TicketState } from './state.ts';
+import { computeState, isAwaiting, nextAction, owesWait, type RunState, type TicketState } from './state.ts';
 import { type WaitOutcome, waitForOthers } from './dependency.ts';
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
 import { takeStepSlot } from './slots.ts';
@@ -31,7 +31,8 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
   let spent: Usage | undefined;
   for (;;) {
     let state = computeState(flow, journal.events);
-    if (state.status !== 'running') return;
+    // Uma espera de agente deixa a execução em `waiting`, e quem acabou de rodar o agente que apontou ainda precisa seguir.
+    if (state.status !== 'running' && !isAwaiting(state)) return;
     if (fs.existsSync(run.cancel)) {
       endRun(run, flow, journal, 'cancelled', spent);
       return;
@@ -42,7 +43,8 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       endRun(run, flow, journal, action.state);
       return;
     }
-    // Antes da vaga, dos testes do projeto e de qualquer passo desta versão: o ticket pode depender de outra execução.
+    // Antes da vaga, dos testes do projeto e de qualquer passo desta versão, pelo ticket: ele pode depender de outra execução.
+    // No meio do trabalho, pela espera que um agente apontou.
     if (owesWait(state) && given.problem === undefined) {
       let outcome: WaitOutcome;
       try {

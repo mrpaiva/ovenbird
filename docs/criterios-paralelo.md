@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui também os critérios 1 a 5 da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46), na seção `Issue 46`, no que toca o ticket: uma execução que depende de outra espera por ela. Os critérios 1 a 4 da segunda parte, quando a espera precisa da pessoa, estão na seção `Issue 46: quando a espera precisa da pessoa`. A prova são os casos de `.ovenbird/`, e os testes com `node --test tests/dependency.test.ts`. Os critérios 1 e 2 da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47), a espera apontada por um agente, estão na seção `Issue 47: a espera apontada por um agente`.
+Estão aqui também os critérios 1 a 5 da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46), na seção `Issue 46`, no que toca o ticket: uma execução que depende de outra espera por ela. Os critérios 1 a 4 da segunda parte, quando a espera precisa da pessoa, estão na seção `Issue 46: quando a espera precisa da pessoa`. A prova são os casos de `.ovenbird/`, e os testes com `node --test tests/dependency.test.ts`. Os critérios 1 e 2 da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47), a espera apontada por um agente, estão na seção `Issue 47: a espera apontada por um agente`. Os critérios 1 a 3 da terceira parte da mesma issue, em que um agente aponta de qual execução depende, estão na seção `Issue 47: um agente aponta de qual execução depende`. Os critérios 1 a 5 da segunda parte da mesma issue, o trabalho que recomeça quando a espera acaba, estão na seção `Issue 47: o trabalho recomeça quando a espera acaba`.
 
 Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve; os critérios 10 a 13, pela [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), o limite do plano que para as outras execuções; e os critérios 3 e 16 a 20, pela [issue 44](https://github.com/mrpaiva/ovenbird/issues/44), provar de novo uma entrega. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts`, `node --test tests/one-slot.test.ts`, `node --test tests/plan-limit.test.ts` e `node --test tests/reprove.test.ts`.
 
@@ -193,7 +193,7 @@ Resultado de 2026-12-30, num Linux de mesa, na versão final. Passaram os 9 caso
 
 ## Issue 47: a espera apontada por um agente
 
-Primeira de quatro partes da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47). O estado e o `status` já entendem uma espera que um agente aponta, com o papel, o motivo e o gasto da visita. Nenhum agente aponta ainda: isso vem nas próximas partes. Os testes têm `issue 47, critério N` no nome, em `dependency.test.ts`.
+Primeira de quatro partes da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47). O estado e o `status` já entendem uma espera que um agente aponta, com o papel, o motivo e o gasto da visita. Quem grava essa espera é a terceira parte. Os testes têm `issue 47, critério N` no nome, em `dependency.test.ts`.
 
 Resultado de 2026-12-30, num Linux de mesa. Passaram os 3 casos do ticket, os 1.120 testes ligados à mudança, em 51 arquivos, os 17 dos três arquivos fixos, e as 6 sabotagens dos arquivos mudados. `npm run typecheck` passou sem erro. A suíte inteira roda no CI.
 
@@ -202,11 +202,43 @@ Resultado de 2026-12-30, num Linux de mesa. Passaram os 3 casos do ticket, os 1.
 | 1 | a visita que um agente aponta não conta como tentativa nem em `max_visits`; o gasto dela conta no total, no papel e no limite | passou | casos `gasto` e `nao-conta`; 8 testes `issue 47, critério 1` em `dependency.test.ts` |
 | 2 | `status` e `--json` mostram o papel e o motivo do agente, e de quem a espera vem do `on` do evento | passou | caso `o-que-se-ve`; 5 testes `issue 47, critério 2` em `dependency.test.ts` |
 
+## Issue 47: o trabalho recomeça quando a espera acaba
+
+Segunda de quatro partes da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47). Quando a espera que um agente aponta acaba com a base nova, o trabalho recomeça do primeiro passo depois da aprovação, sem outra aprovação, e o código antigo fica em `changes-<versão>-espera-<n>.patch`. Com a mesma base, só o passo que apontou roda de novo. Os agentes apontam desde a terceira parte, e os eventos desses casos são escritos à mão.
+
+Resultado de 2026-12-30, num Linux de mesa. Passaram os 9 casos do ticket, os 31 testes com `recomeço` no nome, `npm run typecheck`, os três arquivos fixos do `AGENTS.md`, com 17 testes e `skipped 0`, e os testes ligados à mudança: 1.233, em 55 arquivos. Das 124 sabotagens, rodaram as 11 que mexem num arquivo de `src/` mudado, e as 11 foram pegas; nenhuma é do código novo. A suíte inteira não rodou no computador: ela roda no CI do PR.
+
+O código foi escrito pelo Ovenbird, na execução `qdxgec`. A revisão independente achou dois defeitos de gravidade baixa, corrigidos à mão, com quatro testes novos: [review.md](../.specs/features/paralelo/review.md). Os casos do ticket não ficam no repositório.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | a espera apontada segue sozinha em até 10 s depois da junção, sem ocupar vaga; uma queda, com `resume`, volta a ela com o mesmo motivo, sem contar o gasto outra vez | passou | `dependency.test.ts`: `issue 47, critério 1, recomeço` (5 testes: a espera em 6 s com o processo real, a queda com `kill -9`, um condutor já vivo sem segundo `waiting_on`, e as funções puras do gasto) |
+| 2 | com a base nova, o trabalho recomeça do primeiro passo depois da aprovação, sem a prova, o plano e as tentativas; o ticket que não passa volta à aprovação com os erros | passou | `dependency.test.ts`: `issue 47, critério 2, recomeço` (10 testes: `ready` e `released` com a prova, o plano, as tentativas e os defeitos conferidos antes e depois; o caminho curto que passou ao completo; o fluxo sem aprovação; a espera do ticket; a mesma base; a regra; o ticket que não passa com processo; e `--now` com a branch `ovenbird`, com processo) |
+| 3 | o código antes da espera vai para `changes-<versão>-espera-<n>.patch`, comparado com a base antiga, e aplica nela; sem mudança não há arquivo; uma falha ao guardar deixa a execução em `copy_broken`, sem `wait_over` | passou | `dependency.test.ts`: `issue 47, critério 3, recomeço` (11 testes: o código que aplica na base antiga, a espera que não tem mudança, a pasta que impede salvar, a espera anterior que conta no `n`, a queda antes de apagar a cópia, a cópia de uma versão anterior salva em `changes-<versão>.patch` com a versão 2 aprovada à mão e o testador apontando, a mudança ainda não escrita na cópia (`carried`), e a queda entre salvar e gravar o evento, que repete o salvamento no mesmo arquivo; a ordem entre gravar o fim da espera e apagar a cópia; a cópia que uma queda deixou, com outra espera na mesma base; e a cópia nova, que volta a ser salva quando o ticket muda) |
+| 4 | `resume --now` sem a base andar roda de novo só o passo que apontou, com o código, o plano e a prova como estavam | passou | `dependency.test.ts`: `issue 47, critério 4, recomeço` (3 testes: o processo, a função pura com `nextAction`, e a prova, o plano, as tentativas e os defeitos iguais aos de antes com a mesma base) |
+| 5 | cancelar durante a espera guarda o código em `changes.patch` | passou | `dependency.test.ts`: `issue 47, critério 5, recomeço` (2 testes: durante a espera, e enquanto o código é guardado) |
+
+A tela do tempo dos testes do projeto, com um recomeço no meio, não foi mudada: `src/times.ts` fica como está, e a imprecisão é pequena e fora dos critérios.
+
+## Issue 47: um agente aponta de qual execução depende
+
+Terceira de quatro partes da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47). Quem escreve a prova, quem planeja e quem implementa podem apontar, junto da pergunta, a execução de que o trabalho depende. O Ovenbird confere: se dá para esperar, grava a espera e recomeça sobre a mudança dela; se não dá, a pergunta vai à pessoa com o motivo, numa linha do resumo. Os agentes ainda não recebem a lista das outras execuções, que é a quarta parte: por isso, até lá, eles só apontam uma execução que conhecem por outro caminho. Os testes têm `issue 47, critério N` no nome, em `dependency.test.ts`, e a conferência fica em `src/others.ts`.
+
+Resultado de 2026-12-30, num Linux de mesa. Passaram os 6 casos do ticket, os 33 testes com `apontar` no nome, `npm run typecheck`, os três arquivos fixos do `AGENTS.md`, com 17 testes e `skipped 0`, e os testes ligados à mudança: 1.318, em 57 arquivos. Um dos 33 é o de ponta a ponta, com o Claude de mentira: quem planeja aponta a outra, a execução espera, a outra é juntada, e o trabalho recomeça e chega à entrega. Das 124 sabotagens, rodaram as 14 que mexem num arquivo de `src/` mudado, e as 14 foram pegas; nenhuma é do código novo. A suíte inteira não rodou no computador: ela roda no CI do PR.
+
+O código foi escrito pelo Ovenbird, na execução `pftdkh`. A revisão independente achou dois pontos, corrigidos à mão: [review.md](../.specs/features/paralelo/review.md). Os casos do ticket não ficam no repositório.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | a pergunta de quem escreve a prova, de quem planeja e de quem implementa aceita `stop.waits_for`, com `run` e `why`, opcional e fora de `required`; sem um dos dois, a resposta é recusada com a frase do ticket; `blocked` e o revisor não o têm | passou | `dependency.test.ts`: `issue 47, critério 1, apontar` (4 testes: o formato, a leitura, as recusas e a quebra de linha) |
+| 2 | com outra execução que dá para esperar, a espera grava `waiting_on` no lugar da pergunta, com o papel, o motivo numa linha, `on` e o gasto da visita; juntada depois de começar, a espera acaba na hora; a resposta que já estava no disco conta; um implementador que mudou um protegido vira `blocked` e não espera; o que a visita mudou e decidiu continua no `status` e na conversa seguinte | passou | caso `aponta` e caso `juntada-depois`; `dependency.test.ts`: `issue 47, critério 2, apontar` (12 testes: os três papéis com a outra falhada, a quebra de linha, a juntada, a recusa seguida de juntada, antes e depois de a espera começar, o gasto que não veio, o protegido, a mudança e as decisões, em dois, e o de ponta a ponta) |
+| 3 | se não dá para esperar, a pergunta segue à pessoa com a linha `o agente quis esperar <execução>, e não dá: <motivo>`, com um dos motivos de `src/others.ts`; sem branch, ou sem base de partida, a pergunta segue sem a linha | passou | casos `nao-da` e `sem-branch`; `dependency.test.ts`: `issue 47, critério 3, apontar` (17 testes: um por motivo, a ordem entre dois deles, o nome da branch de partida, o resumo vazio e os dois casos sem a linha, entre outros) |
+
 ## O que não deu para testar
 
 - Issue 46: a máquina que reinicia no meio da espera, e a espera com o Claude de verdade. Os testes matam o condutor, e usam o Claude de mentira.
 - Issue 46, segunda parte: o aviso `precisa de você` na tela, com o `notify-send` de verdade. Os testes leem um programa de mentira que grava os argumentos.
-- Issue 47: um agente apontando de verdade, que é da terceira parte.
+- Issue 47: um agente de verdade reconhecer que depende de outra, o que só se vê com a lista, na quarta parte.
 - O aviso de limite do plano de verdade nunca foi visto.
 - O Claude de verdade esperando uma vaga: os testes usam o Claude de mentira.
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
@@ -235,5 +267,5 @@ Resultado de 2026-12-30, num Linux de mesa. Passaram os 3 casos do ticket, os 1.
 - `ovenbird cancel` não é atendido enquanto se espera a trava de um repositório.
 - A limpeza não tira o que já foi gravado como `unsaved`.
 - Uma entrega feita em outro clone e juntada aqui sem a linha `Ovenbird-Run` no commit aparece como ainda não juntada. Ler os objetos do outro clone é da issue #46.
-- O estado e o `status` já entendem a espera de um agente. Faltam na #47 como ela acaba, o agente apontar de verdade e a lista das outras execuções.
+- Falta na #47 a lista das outras execuções, na quarta parte. Depois de um recomeço, o tempo dos testes do projeto na base nova só entra na etapa deles quando terminam: se param no meio, aparece no passo seguinte.
 - Se `.git/worktrees` não aceita escrita quando uma cópia é apagada, um registro vazio pode ficar nela, e a limpeza não o acha mais. Nada da pessoa se perde. Já era assim antes da issue 50.

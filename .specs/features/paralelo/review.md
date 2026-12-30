@@ -795,3 +795,73 @@ Nenhum achado. Os pontos menores:
 
 - A suíte inteira, que roda no CI do PR.
 - Um agente apontando de verdade: é da terceira parte.
+
+## Issue 47, segunda parte: o trabalho recomeça quando a espera acaba (critérios 26 e 28)
+
+O código foi escrito pelo Ovenbird, na execução `qdxgec`, cujo próprio revisor o devolveu uma vez, por dois testes fracos. Um agente que não escreveu o código revisou o commit c98e08c contra o ticket e a spec, e depois o conserto, em d69a53c.
+
+**Veredito: aprovado, depois de corrigir dois defeitos de gravidade baixa.** Nenhum dos dois perdia código.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | seguir sozinha em até 10 s, sem vaga, também depois de uma queda, com o gasto contado uma vez | cumprido, também com três quedas seguidas |
+| 2 | com a base nova, recomeçar do primeiro passo depois da aprovação; o ticket que não passa volta à aprovação | cumprido, também até a entrega, com o Claude de mentira |
+| 3 | guardar o código antes de a base mudar, comparado com a antiga | cumprido depois do conserto, também com `kill -9` em quatro pontos e com arquivo binário, link e renomeado na cópia |
+| 4 | `--now` com a mesma base roda só o passo que apontou | cumprido |
+| 5 | cancelar durante a espera salva o `changes.patch` | cumprido depois do conserto |
+
+O estado das execuções antigas não muda: em 238 execuções e 2.548 prefixos de eventos, ele sai igual ao da `main`.
+
+### Findings
+
+1. **Baixa, corrigido.** Depois de uma queda entre o fim da espera e a limpeza, uma segunda espera na mesma base apagava a marca de que a cópia antiga já estava salva. Com um ticket novo, saía um `changes-1.patch` que desfazia a mudança da outra execução. A marca agora fica.
+2. **Baixa, corrigido.** Quem cancelava enquanto o código era guardado recebia `changes: none`, sem `changes.patch`; o código ficava só em `changes-1-espera-1.patch`. O pedido agora é visto de novo antes de gravar o fim da espera.
+
+Os testes dos dois falham no código antigo. Dois outros cobrem o que nenhum teste pegava: apagar a cópia antes de gravar o fim da espera, e a marca de já salva numa cópia ainda em uso. O revisor sorteou 4.000 execuções em memória sobre o conserto: nenhuma perdeu código nem comparou a cópia antiga com a base nova.
+
+Os pontos menores:
+
+- Depois de um recomeço, nenhuma tela diz onde o código antigo ficou. Quem cancela em seguida vê `mudança: nenhuma`.
+- Se os testes do projeto já falhavam na base antiga e a pessoa mandou seguir, uma falha diferente na base nova não para a execução.
+- `--now` com a mesma base e o ticket recusado também recomeça. O código fica guardado no arquivo da espera.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- Disco cheio de verdade: só a falta de permissão.
+- A pausa por limite do plano depois de um recomeço: só pela leitura.
+
+## Issue 47, terceira parte: um agente aponta de qual execução depende (critério 24)
+
+O código foi escrito pelo Ovenbird, na execução `pftdkh`, cujo próprio revisor não confirmou defeito. Um agente que não escreveu o código revisou o commit d91bc25 contra o ticket e a spec, e depois o conserto, em 1ef8dd9.
+
+**Veredito: aprovado, depois de corrigir dois pontos.** O que os critérios pedem estava certo em todos os casos provados.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | aceitar `stop.waits_for` na pergunta dos três papéis, e recusar um incompleto | cumprido |
+| 2 | gravar a espera no lugar da pergunta, com o gasto da visita | cumprido, também com squash, com a branch apagada, com a pasta da outra sumida e depois de `kill -9` |
+| 3 | levar a pergunta à pessoa, com o motivo, quando não dá para esperar | cumprido: os oito motivos, com o texto exato, também com nomes malformados |
+
+### Findings
+
+1. **Média, corrigido.** O teste de quem escreve a prova olhava a pasta de trabalho logo depois do evento, mas o código só a apaga em seguida. Ele falhou numa de nove rodadas. O código estava certo; o teste agora espera.
+2. **Baixa, corrigido.** A espera de quem implementa perdia o aviso de que o código mudou depois da revisão e as decisões da visita, no `status` e na conversa seguinte com a mesma base. O `waiting_on` agora leva `changed` e `decisions`.
+
+Entraram também testes para quatro erros que nenhum pegava: a outra recusada e já juntada quando o agente aponta, a ordem entre `já está na main` e `você mandou seguir sem ela`, o nome da branch de partida na linha, e a pasta temporária da conferência.
+
+Os pontos menores:
+
+- `done` sem mais mudança, depois de `--now` com a mesma base, vira `no_change`, mesmo com código já escrito. Já era assim depois de uma pergunta respondida com `continue`.
+- `stop.waits_for` num veredito que não pergunta é ignorado em silêncio.
+- O nome da execução não tem limite de tamanho: um muito longo vai inteiro para o resumo.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- O formato da resposta com o Claude de verdade.
+- Um agente que aponta durante um `reprove`, ou no caminho curto.

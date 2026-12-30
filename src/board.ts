@@ -240,7 +240,8 @@ type Place = 'old' | 'cancelled' | { column: Column; line?: string; review?: str
  */
 function footOf({ times, spent }: Seen): string | undefined {
   if (times === undefined || times.stages.length === 0) return undefined;
-  const late = times.stages.some(({ at_least: atLeast }) => atLeast === true);
+  // Abaixo de um minuto, "ao menos menos de 1 min" não diz nada.
+  const late = times.total >= 60 && times.stages.some(({ at_least: atLeast }) => atLeast === true);
   const worked = `${late ? 'ao menos ' : ''}${workedText(times.total)}`;
   if (spent === undefined) return worked;
   return `${worked} · ${spent.incomplete ? 'ao menos ' : ''}US$ ${spent.usd}`;
