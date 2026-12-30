@@ -4,7 +4,7 @@ import { deliverStep, type Fields, type Flow, hasProof, isApproval, isDeliver, i
 import type { Slot } from './journal.ts';
 import { caseLine, type CaseResult, checkLines, type CheckResult, failsWhole, type Outcome, shorten, UNCHANGED } from './proof.ts';
 import { isAdjusted } from './review.ts';
-import { isAwaiting, type Result, reviewState, type RunState } from './state.ts';
+import { CHECKS_FAILING, isAwaiting, type Result, reviewState, type RunState } from './state.ts';
 import { isExample } from './stats.ts';
 import type { Times } from './times.ts';
 
@@ -45,7 +45,7 @@ export type Card = {
   back?: string;
   /** O tempo de trabalho e o gasto dos agentes, como no `status`. Falta em `you` e antes da primeira etapa. */
   foot?: string;
-  /** Só vem em `you`, numa pergunta, numa aprovação ou num limite. Nas outras paradas, falta. */
+  /** Só vem em `you`: numa pergunta, numa aprovação, num limite, numa queda ou numa falha. Nas outras paradas, falta. */
   wait?: Wait;
 };
 export type Board = {
@@ -185,6 +185,8 @@ export type Seen = {
   position?: number;
   /** Só numa execução que não pode ser lida: se há condutor vivo. */
   isConducted?: boolean;
+  /** Só numa execução que falhou por outro motivo que a queda: o passo gravado no último `failed`. Falta se não pôde ser lido. */
+  failedStep?: string;
   /** O tempo por etapa, como o `status`. Falta em `you`, fora do quadro e quando não pôde ser lido. */
   times?: Times;
   /** O gasto já escrito com duas casas e vírgula, e se ele é incompleto. Falta enquanto nenhum gasto foi gravado. */
@@ -510,13 +512,65 @@ function limitWait(flow: Flow, state: RunState, limits: Seen['limits'], at: stri
 }
 
 /**
- * A espera de um cartão em `you`: uma pergunta de passo de pessoa, ou um limite. Um fluxo ou um estado que não dá para ler só
- * tira o `wait`: o quadro e o cartão seguem.
+ * O lugar em que uma execução caiu, na frase do quadro. Sem condutor, a conta é a do passo atual: a espera de uma vaga ou de
+ * outra execução diz `antes`, e nunca os testes do projeto, porque nada rodou ainda.
+ */
+function diedWhy(flow: Flow, state: RunState, hasEvidence: boolean): string | undefined {
+  if (isTerminal(state.current)) return 'O Ovenbird caiu ao terminar.';
+  const isWaiting = state.queued !== undefined || state.awaits !== undefined;
+  if (!isWaiting && runsChecks(flow, state, hasEvidence)) return 'O Ovenbird caiu no meio dos testes do projeto.';
+  const stage = stageOf(flow, state.current);
+  if (stage === undefined) return undefined;
+  return state.started && !isWaiting ? `O Ovenbird caiu no meio de ${stage}.` : `O Ovenbird caiu antes de ${stage}.`;
+}
+
+/** A espera de uma execução que caiu: a pergunta sempre, e o lugar da queda quando ele pôde ser escrito. */
+function diedWait(flow: Flow, state: RunState, hasEvidence: boolean): Wait {
+  const question = 'A execução parou sem terminar. Retomo?';
+  try {
+    const why = diedWhy(flow, state, hasEvidence);
+    return why === undefined ? { question } : { question, why };
+  } catch {
+    return { question };
+  }
+}
+
+/**
+ * O que falhou numa execução, na frase do quadro. Os testes do projeto não citam etapa. Nas outras falhas, a etapa é a do passo
+ * gravado no `failed`, e não a do passo atual. `changed_after_proof` nunca diz `antes`: `state.ts` volta o passo atual para a
+ * prova, sem começar, mesmo quando o passo gravado já rodou.
+ */
+function failedQuestion(flow: Flow, state: RunState, failedStep: string | undefined): string | undefined {
+  if (state.reason === CHECKS_FAILING) return 'Os testes do projeto já falham antes da mudança.';
+  if (state.reason === 'checks_broken') return 'Não consegui rodar os testes do projeto.';
+  if (failedStep === undefined) return undefined;
+  if (isTerminal(failedStep) || own(flow.steps, failedStep) === undefined) return 'A execução falhou ao terminar.';
+  const stage = stageOf(flow, failedStep);
+  if (stage === undefined) return undefined;
+  if (failedStep === state.current && !state.started && state.reason !== 'changed_after_proof') return `A execução falhou antes de ${stage}.`;
+  return `A execução falhou em ${stage}.`;
+}
+
+/** A espera de uma execução que falhou: o que falhou, e o detalhe gravado como motivo, quando há texto. */
+function failedWait(flow: Flow, state: RunState, failedStep: string | undefined): Wait | undefined {
+  const question = failedQuestion(flow, state, failedStep);
+  if (question === undefined) return undefined;
+  const why = shownText(state.detail);
+  return why === undefined ? { question } : { question, why };
+}
+
+/**
+ * A espera de um cartão em `you`: uma pergunta de passo de pessoa, um limite, uma queda ou uma falha. Um fluxo ou um estado que
+ * não dá para ler só tira o `wait`: o quadro e o cartão seguem.
  */
 function waitOf(one: Seen, at: string): Wait | undefined {
   const { flow, state } = one;
-  if (flow === undefined || state === undefined || state.status !== 'waiting') return undefined;
+  if (flow === undefined || state === undefined) return undefined;
   try {
+    if (state.status === 'failed') {
+      return state.reason === 'interrupted' ? diedWait(flow, state, one.hasEvidence) : failedWait(flow, state, one.failedStep);
+    }
+    if (state.status !== 'waiting') return undefined;
     return state.reason === undefined ? questionWait(flow, state, one.cases) : limitWait(flow, state, one.limits, at);
   } catch {
     return undefined;

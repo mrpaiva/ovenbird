@@ -1246,13 +1246,14 @@ test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, l
     patch(planning({}), { status: 'waiting', reason: 'dependency' }),
     patch(seenOf('aaaaa2', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency' }),
     seenOf('aaaaa3', from('plan'), [BASE, started('plan'), ev({ type: 'ended', state: 'delivered' })]),
-    seenOf('aaaaa4', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y' })], { limits: LIMITS }),
     seenOf('aaaaa5', from('plan'), [BASE, started('plan'), ev({ type: 'step_started', step: 'plan', visit: 1, interrupted: true })]),
     patch(seenOf('aaaaa6', from('plan'), [BASE, started('plan')]), { status: 'running', queued: 'agent' }),
     patch(seenOf('aaaaa7', from('plan'), [BASE, started('plan')]), { status: 'weird' as RunState['status'] }),
     { run: 'aaaaa8', title: 'T aaaaa8', hasEvidence: false },
   ];
   for (const seen of fora) assert.equal('wait' in board([seen], AT).cards[0]!, false, seen.run);
+  const falhou = { ...seenOf('aaaaa4', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y' })], { limits: LIMITS }), failedStep: 'plan' };
+  assert.deepEqual(waitOf29(falhou), { question: 'A execução falhou em Planejar.', why: 'y' }, 'uma falha tem a sua espera');
   const estranho = seenOf('aaaaa9', from('plan'), [BASE, started('plan'), PAUSE('plan', 'estranho')], { limits: LIMITS });
   const card = board([estranho], AT).cards[0]!;
   assert.equal(card.column, 'you');
@@ -1268,4 +1269,101 @@ test('quadro, critério 29: um fluxo com pergunta que não é texto não derruba
   assert.equal(cards[0]!.column, 'you');
   assert.equal('wait' in cards[0]!, false, 'sem pergunta, sem espera');
   assert.deepEqual(cards[1]!.wait, { question: 'Como seguir?' });
+});
+
+// Critério 29: a queda e a falha. Uma queda diz a pergunta e o lugar em que caiu; uma falha, a etapa gravada e o detalhe.
+const QUEDA = 'A execução parou sem terminar. Retomo?';
+/** Uma execução que caiu: o condutor morreu, e o quadro a vê como falhada por interrupção. */
+const caiu = (seen: Seen): Seen => patch(seen, { status: 'failed', reason: 'interrupted', detail: 'o condutor morreu' });
+const quedaDe = (seen: Seen): Card['wait'] => waitOf29(caiu(seen));
+/** Uma execução falhada por outro motivo, com o passo gravado no último `failed`, e o detalhe trocado quando o caso diz. */
+const falhada = (seen: Seen, failedStep: string | undefined, changes: Partial<RunState> = {}): Seen => ({
+  ...patch(seen, { status: 'failed', reason: 'x', detail: 'y', ...changes }),
+  ...(failedStep === undefined ? {} : { failedStep }),
+});
+
+test('quadro, critério 29: queda com o passo começado diz no meio, com a etapa', () => {
+  assert.deepEqual(quedaDe(planning({})), { question: QUEDA, why: 'O Ovenbird caiu no meio de Planejar.' });
+});
+
+test('quadro, critério 29: queda com a base gravada e a evidência inteira, antes do passo, diz antes', () => {
+  assert.deepEqual(quedaDe(seenOf('aaaaa1', from('plan'), [BASE], { hasEvidence: true })), { question: QUEDA, why: 'O Ovenbird caiu antes de Planejar.' });
+});
+
+test('quadro, critério 29: queda antes da entrega, sem passo começado, diz antes de Entregar', () => {
+  assert.deepEqual(quedaDe(seenOf('aaaaa1', from('deliver'), [BASE])), { question: QUEDA, why: 'O Ovenbird caiu antes de Entregar.' });
+});
+
+test('quadro, critério 29: queda na escrita da prova sem base diz os testes do projeto, e com a evidência faltando também', () => {
+  assert.deepEqual(quedaDe(seenOf('aaaaa1', from('write_proof'), [])), { question: QUEDA, why: 'O Ovenbird caiu no meio dos testes do projeto.' });
+  assert.deepEqual(quedaDe(seenOf('aaaaa2', from('plan'), [BASE])), { question: QUEDA, why: 'O Ovenbird caiu no meio dos testes do projeto.' }, 'base sem evidência inteira');
+});
+
+test('quadro, critério 29: queda esperando uma vaga diz antes da etapa, e nunca os testes do projeto', () => {
+  assert.deepEqual(quedaDe(patch(seenOf('aaaaa1', from('write_proof'), []), { queued: 'agent' })), { question: QUEDA, why: 'O Ovenbird caiu antes de Escrever a prova.' });
+  assert.deepEqual(quedaDe(seenOf('aaaaa2', from('write_proof'), [WAITING])), { question: QUEDA, why: 'O Ovenbird caiu antes de Escrever a prova.' }, 'esperando outra execução');
+  assert.deepEqual(quedaDe(patch(planning({}), { queued: 'agent' })), { question: QUEDA, why: 'O Ovenbird caiu antes de Planejar.' }, 'começado, mas na fila');
+});
+
+test('quadro, critério 29: queda depois do fim do fluxo, sem o fim gravado, diz ao terminar', () => {
+  assert.deepEqual(quedaDe(patch(planning({}), { current: 'delivered' })), { question: QUEDA, why: 'O Ovenbird caiu ao terminar.' });
+});
+
+test('quadro, critério 29: queda com o implementador renomeado para revisar diz a etapa de Implementar', () => {
+  assert.deepEqual(quedaDe(seenOf('aaaaa1', renamed(from('implement'), 'implement', 'revisar'), [BASE, started('revisar')])), { question: QUEDA, why: 'O Ovenbird caiu no meio de Implementar.' });
+});
+
+test('quadro, critério 29: queda sem o lugar lido só tem a pergunta, e o cartão segue em você', () => {
+  const seen = caiu(seenOf('aaaaa1', from('plan'), [ev({ type: 'baseline', evidence: 'x' })], { hasEvidence: true }));
+  const card = board([seen], AT).cards[0]!;
+  assert.equal(card.column, 'you');
+  assert.deepEqual(card.wait, { question: QUEDA }, 'sem lugar, sem motivo');
+  assert.equal('why' in card.wait!, false);
+});
+
+test('quadro, critério 29: os testes do projeto que já falham e os que não rodam dizem a sua frase, com ou sem etapa', () => {
+  const testes = (reason: string): Seen => seenOf('aaaaa1', from('write_proof'), [ev({ type: 'failed', step: 'write_proof', reason, detail: 'd' })]);
+  assert.deepEqual(waitOf29(testes('checks_failing')), { question: 'Os testes do projeto já falham antes da mudança.', why: 'd' });
+  assert.deepEqual(waitOf29({ ...testes('checks_failing'), failedStep: 'write_proof' }), { question: 'Os testes do projeto já falham antes da mudança.', why: 'd' }, 'com etapa, a frase não muda');
+  assert.deepEqual(waitOf29(testes('checks_broken')), { question: 'Não consegui rodar os testes do projeto.', why: 'd' });
+  assert.deepEqual(waitOf29({ ...testes('checks_broken'), failedStep: 'write_proof' }), { question: 'Não consegui rodar os testes do projeto.', why: 'd' }, 'com etapa, a frase não muda');
+});
+
+test('quadro, critério 29: falha no passo começado diz em, e no passo que não começou diz antes', () => {
+  const emPlan = { ...seenOf('aaaaa1', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y' })]), failedStep: 'plan' };
+  assert.deepEqual(waitOf29(emPlan), { question: 'A execução falhou em Planejar.', why: 'y' });
+  const antesDePlan = { ...seenOf('aaaaa2', from('plan'), [BASE, ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y' })]), failedStep: 'plan' };
+  assert.deepEqual(waitOf29(antesDePlan), { question: 'A execução falhou antes de Planejar.', why: 'y' });
+});
+
+test('quadro, critério 29: falha no passo gravado, diferente do atual, diz a etapa dele e em', () => {
+  assert.deepEqual(waitOf29(falhada(planning({}), 'deliver')), { question: 'A execução falhou em Entregar.', why: 'y' });
+});
+
+test('quadro, critério 29: falha gravada no fim do fluxo, ou num nome que o fluxo não tem, diz ao terminar', () => {
+  assert.deepEqual(waitOf29(falhada(planning({}), 'delivered')), { question: 'A execução falhou ao terminar.', why: 'y' });
+  assert.deepEqual(waitOf29(falhada(planning({}), 'nao_existe')), { question: 'A execução falhou ao terminar.', why: 'y' });
+});
+
+test('quadro, critério 29: falha por mudança depois da prova diz em, e nunca antes, mesmo com o passo da prova começado', () => {
+  const emEntrega = falhada(seenOf('aaaaa1', from('deliver'), [BASE, started('deliver')]), 'deliver', { reason: 'changed_after_proof', current: 'prove', started: false });
+  assert.deepEqual(waitOf29(emEntrega), { question: 'A execução falhou em Entregar.', why: 'y' });
+  const naProva = seenOf('aaaaa2', from('prove'), [BASE, started('prove'), ev({ type: 'failed', step: 'prove', reason: 'changed_after_proof', detail: 'y' })]);
+  assert.deepEqual(waitOf29({ ...naProva, failedStep: 'prove' }), { question: 'A execução falhou em Provar a mudança.', why: 'y' }, 'a volta põe o passo atual sem começar');
+});
+
+test('quadro, critério 29: falha sem o passo gravado não tem espera', () => {
+  const card = board([falhada(planning({}), undefined)], AT).cards[0]!;
+  assert.equal(card.column, 'you');
+  assert.equal('wait' in card, false, 'sem etapa, sem pergunta');
+});
+
+test('quadro, critério 29: falha com detalhe vazio, ou só de espaços e quebras, não tem motivo', () => {
+  assert.deepEqual(waitOf29(falhada(planning({}), 'plan', { detail: '' })), { question: 'A execução falhou em Planejar.' });
+  assert.deepEqual(waitOf29(falhada(planning({}), 'plan', { detail: ' \n\t ' })), { question: 'A execução falhou em Planejar.' });
+  assert.equal('why' in waitOf29(falhada(planning({}), 'plan', { detail: '' }))!, false);
+});
+
+test('quadro, critério 29: falha com quebra de linha e controle no detalhe sai numa linha, com o controle escrito', () => {
+  assert.deepEqual(waitOf29(falhada(planning({}), 'plan', { detail: 'linha um\n\u202ea' })), { question: 'A execução falhou em Planejar.', why: 'linha um <U+202E>a' });
 });

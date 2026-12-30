@@ -27,10 +27,33 @@ function projectOf(run: RunDir): Seen['project'] {
   }
 }
 
-/** Só num passo de testes que está rodando, sem começar, e com a base gravada: é o único caso em que a coluna depende da evidência. */
+/**
+ * Só num passo de testes que não começou, com a base gravada, a coluna depende da evidência. Numa execução que caiu, a mesma
+ * conta diz a frase da queda, e um erro ao ler a evidência conta como evidência que falta. Numa execução que roda, o erro segue.
+ */
 function hasEvidence(run: RunDir, state: RunState): boolean {
-  if (state.status !== 'running' || state.started || state.baseline === undefined) return false;
-  return readBaseline(run, state.baseline) !== undefined;
+  const died = state.status === 'failed' && state.reason === 'interrupted';
+  if ((state.status !== 'running' && !died) || state.started || state.baseline === undefined) return false;
+  try {
+    return readBaseline(run, state.baseline) !== undefined;
+  } catch (error) {
+    if (died) return false;
+    throw error;
+  }
+}
+
+/**
+ * O passo gravado no último `failed` de uma execução que falhou por outro motivo que a queda. Um erro ao ler os eventos, ou um
+ * `failed` sem passo, deixa a falha sem etapa: o cartão sai sem `wait`.
+ */
+function failedStepOf(run: RunDir, state: RunState): Pick<Seen, 'failedStep'> {
+  if (state.status !== 'failed' || state.reason === 'interrupted') return {};
+  try {
+    const failed = readEvents(run).findLast((event) => event.type === 'failed');
+    return failed !== undefined && 'step' in failed && typeof failed.step === 'string' ? { failedStep: failed.step } : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -132,6 +155,7 @@ function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
         position: positionOf(run, state),
         ...awaitedOf(run, state, views),
         ...askedOf(run, flow, state),
+        ...failedStepOf(run, state),
       };
     }
   } catch {
