@@ -36,7 +36,7 @@ Para saber se os testes protegem o resto, oito mudanças foram feitas em cópias
 
 ## Leitor do quadro
 
-A primeira parte da issue #94: o critério 3, o que o 18 pede do leitor e, do 7, a execução que não pode ser lida. A segunda parte traz os critérios 5 e 6, no que toca o leitor.
+A primeira parte da issue #94: o critério 3, o que o 18 pede do leitor e, do 7, a execução que não pode ser lida. A segunda parte traz os critérios 5 e 6, no que toca o leitor. A terceira parte traz o critério 4 e o resto do 7, menos a linha em que o leitor recomeça, que é da issue #99.
 
 Resultado da primeira parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram o typecheck, `tests/board.test.ts` (36 testes), `tests/board-feed.test.ts` (18) e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. A suíte inteira roda no CI. Os oito casos do ticket também passaram na prova do Ovenbird, na execução `fdktdh`.
 
@@ -44,12 +44,15 @@ O leitor rodou com as execuções de verdade de um computador: 33 cartões, e a 
 
 Resultado da segunda parte, de 2026-12-30: na entrega, rodaram no computador o typecheck, `tests/board.test.ts` (50 testes), `tests/board-feed.test.ts` (23) e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. Depois da revisão entrou mais um teste em `tests/board.test.ts`, e os dois arquivos do quadro passaram de novo. Os cinco casos do ticket passaram na prova do Ovenbird, na execução `t0gamf`. Com as execuções de verdade do mesmo computador: 35 cartões, nenhuma entrega antiga e 1 cancelada, que somam as 36 pastas.
 
+Resultado da terceira parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet: rodaram `npm run typecheck` e os testes da lista da caixa (`c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `proof`, `state`), com 76 casos e nenhum falha. Não rodaram nesta caixa `tests/board.test.ts`, `tests/board-feed.test.ts`, `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, e os testes novos do critério 4 e do 7 não foram rodados: o comando para rodá-los no computador é `node --test tests/board.test.ts tests/board-feed.test.ts tests/deadlines.test.ts tests/app-boundary.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts`, e o resultado precisa dizer `skipped 0`. A suíte inteira roda no CI.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 3 | o quadro é uma linha JSON, cada execução cai na coluna do passo atual, e o leitor só lê | passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 3:" no nome: por exemplo "quadro, critério 3: sem execução, o leitor escreve uma linha JSON com as listas vazias, e sai com 0" e "quadro, critério 3: a coluna de testes do projeto diz o mesmo que needsBaseline, em execuções vivas no plan não começado" |
+| 4 | parada, fila presa por `machine.json` inválido e dependência que só a pessoa resolve ficam em `you`; a espera de uma execução que anda segue em `queue` | ainda não rodado na terceira parte; o código e os testes estão escritos | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 4:" no nome: por exemplo "quadro, critério 4: uma fila de vaga com machine.json inválido vai a you, e sem o problema segue em queue" e "quadro, critério 4: esperar duas, uma viva e outra cancelada, vai a you" |
 | 5 | a entrega fica em `delivered` por 7 dias, ou enquanto não foi avaliada ou tem recusa ou defeito sem caso; o cartão traz o texto da avaliação; cada coluna tem a sua ordem | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 5:" no nome: por exemplo "quadro, critério 5: uma entrega aceita aparece em 7 dias exatos, e sai 1 ms depois, contada em old" e "quadro, critério 5: as oito execuções do caso ordem saem na ordem da tela" |
 | 6 | o que ficou fora do quadro é contado em cada projeto, `old` e `cancelled`, também quando é 0; cartões mais contas são as pastas de execução | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 6:" no nome: por exemplo "quadro, critério 6: cada projeto conta as suas entregas antigas e canceladas; um sem nada fora sai com 0 e 0" |
-| 7 | a execução que não pode ser lida fica em `you` e não esconde as outras; sem título, o identificador; sem projeto, `projeto desconhecido` | passou | `board.test.ts` e `board-feed.test.ts`: por exemplo "quadro, critério 7: um events.jsonl ilegível fica em you, com o título e o projeto dela, e as outras aparecem" |
+| 7 | a execução que não pode ser lida fica em `you` e não esconde as outras; com condutor vivo, `counted` falso e no fim da coluna; sem título, o identificador; sem projeto, `projeto desconhecido`; estado desconhecido vai a `you`; falta a linha em que o leitor recomeça, na #99 | passou na segunda parte; o `counted` e o fim da coluna são da terceira, ainda não rodados | `board.test.ts` e `board-feed.test.ts`: por exemplo "quadro, critério 7: um events.jsonl ilegível fica em you, com o título e o projeto dela, e as outras aparecem" e, da terceira parte, "quadro, critério 7: uma ilegível viva fica em you com counted igual a false, uma sem condutor fica sem a chave, e as duas vão ao fim" |
 | 18 | o leitor não cria, não muda e não apaga nada em `.local` nem `.config` | passou | `board-feed.test.ts`: "quadro, critério 18: com execuções vivas, sem condutor e um arquivo em .config, nada em .local nem .config muda" e "quadro, critério 18: num mundo sem as pastas do Ovenbird, o leitor não as cria" |
 
 O critério 18 só entra aqui na parte do leitor.
@@ -57,5 +60,4 @@ O critério 18 só entra aqui na parte do leitor.
 ### O que falta no leitor
 
 - O desenho na tela do texto da avaliação e do pé de "Entregue" (o "Fora do quadro: N entregas antigas e N canceladas") é de outra issue.
-- Terceira parte: a espera que precisa da pessoa, sem ser uma pergunta.
-- Issue #99: acompanhar mudanças, com o leitor aberto enquanto a entrada estiver aberta. Hoje ele escreve uma vez e sai.
+- Issue #99: acompanhar mudanças, com o leitor aberto enquanto a entrada estiver aberta. Hoje ele escreve uma vez e sai. Também a linha do critério 7: diante de um evento desconhecido, o leitor recomeça uma vez, com o motor que está no disco.

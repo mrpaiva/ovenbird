@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { board, type Column, columnOf, type Seen } from '../src/board.ts';
+import { board, type Card, type Column, columnOf, type Seen } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import type { Compared, EventBody } from '../src/journal.ts';
 import type { RunState } from '../src/state.ts';
@@ -438,4 +438,91 @@ test('quadro, critério 5: em Sua vez, a execução que falhou entra na ordem pe
   ], AT).cards.map(({ run }) => run);
   assert.deepEqual(order('2026-01-01T09:00:00.000Z'), ['aaaaa1', 'aaaaa2']);
   assert.deepEqual(order('2026-01-01T11:00:00.000Z'), ['aaaaa2', 'aaaaa1']);
+});
+
+const WAITING: EventBody = { type: 'waiting_on', step: 'write_proof', by: 'ticket', reason: 'after: aaaaa3', on: [{ run: 'aaaaa3' }] };
+const QUEUED_AGENT: EventBody = { type: 'queued', step: 'plan', slot: 'agent' };
+
+test('quadro, critério 4: uma fila de vaga com machine.json inválido vai a you, e sem o problema segue em queue', () => {
+  const agent = seenOf('aaaaa1', from('plan'), [BASE, QUEUED_AGENT]);
+  const proof = seenOf('aaaaa2', from('prove_old'), [BASE, { type: 'queued', step: 'prove_old', slot: 'proof' }]);
+  for (const seen of [agent, proof]) {
+    assert.equal(columnOf({ ...seen, hasBadMachine: true }), 'you', `${seen.run}: a fila presa vai a you`);
+    assert.equal(columnOf({ ...seen, hasBadMachine: false }), 'queue', `${seen.run}: sem o problema, a fila segue`);
+    assert.equal(columnOf(seen), 'queue', `${seen.run}: sem o campo, a fila segue`);
+  }
+});
+
+test('quadro, critério 4: um plan já começado e fora da fila continua em code, mesmo com machine.json inválido', () => {
+  const running = seenOf('aaaaa1', from('plan'), [BASE, started('plan')], { hasBadMachine: true });
+  assert.equal(columnOf(running), 'code');
+});
+
+test('quadro, critério 4: esperar outra execução sem dependência presa segue em queue, e com uma presa vai a you', () => {
+  const waiting = seenOf('aaaaa4', from('write_proof'), [WAITING]);
+  assert.equal(columnOf({ ...waiting, awaited: [null] }), 'queue', 'a outra anda sozinha');
+  assert.equal(columnOf({ ...waiting, awaited: [] }), 'queue', 'nada falta');
+  assert.equal(columnOf({ ...waiting, awaited: [null, 'a execução aaaaa3 foi cancelada'] }), 'you', 'uma presa é da pessoa');
+});
+
+test('quadro, critério 4: em Sua vez, a fila presa e a dependência presa entram na ordem pela entrada, e sem a chave counted', () => {
+  const asked = (id: string, lastAt: string): Seen =>
+    patch(seenOf(id, from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }]), { lastAt });
+  const queue = patch(seenOf('aaaaa2', from('plan'), [BASE, QUEUED_AGENT], { hasBadMachine: true }), { lastAt: '2026-01-01T10:00:00.000Z' });
+  const dependency = patch(seenOf('aaaaa3', from('write_proof'), [WAITING], { awaited: ['a execução aaaaa9 foi cancelada'] }), {
+    lastAt: '2026-01-01T11:00:00.000Z',
+  });
+  const quadro = board([asked('aaaaa4', '2026-01-01T12:00:00.000Z'), dependency, asked('aaaaa1', '2026-01-01T09:00:00.000Z'), queue], AT);
+  assert.deepEqual(quadro.cards.map(({ run, column }) => [run, column]), [
+    ['aaaaa1', 'you'],
+    ['aaaaa2', 'you'],
+    ['aaaaa3', 'you'],
+    ['aaaaa4', 'you'],
+  ]);
+  assert.ok(quadro.cards.every((card) => !('counted' in card)), 'nenhum desses cartões tem counted');
+});
+
+test('quadro, critério 7: sem fluxo nem estado, com condutor vivo, o cartão tem counted igual a false; sem condutor, não tem a chave', () => {
+  const card = (isConducted?: boolean): Card => {
+    const seen: Seen = { run: 'aaaaa1', title: 'T aaaaa1', project: PROJECT, hasEvidence: false, ...(isConducted === undefined ? {} : { isConducted }) };
+    return board([seen], AT).cards[0]!;
+  };
+  assert.equal(card(true).counted, false);
+  assert.equal(card(true).column, 'you');
+  assert.equal('counted' in card(false), false, 'sem condutor, a execução conta como parada');
+  assert.equal('counted' in card(undefined), false, 'sem o campo, a chave não existe');
+});
+
+test('quadro, critério 7: estado desconhecido com condutor vivo vai a you, sem counted, e fica depois de uma pergunta mais nova', () => {
+  const weird = {
+    ...patch(seenOf('aaaaa1', from('plan'), [BASE, started('plan')]), { status: 'weird' as unknown as RunState['status'], lastAt: '2026-01-01T01:00:00.000Z' }),
+    isConducted: true,
+  };
+  const question = patch(seenOf('aaaaa2', from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }]), {
+    lastAt: '2026-01-01T11:00:00.000Z',
+  });
+  const quadro = board([weird, question], AT);
+  assert.deepEqual(quadro.cards.map(({ run, column }) => [run, column]), [['aaaaa2', 'you'], ['aaaaa1', 'you']]);
+  assert.equal('counted' in quadro.cards[1]!, false, 'a execução lida não tem counted');
+});
+
+test('quadro, critério 7: vaga desconhecida com machine.json inválido fica no fim de you, e sem counted', () => {
+  const gpu = { type: 'queued', step: 'plan', slot: 'gpu' } as unknown as EventBody;
+  const unknown = seenOf('aaaaa1', from('plan'), [BASE, started('plan'), gpu], { hasBadMachine: true });
+  const quadro = board([unknown, patch(seenOf('aaaaa2', from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }]), { lastAt: '2026-01-01T11:00:00.000Z' })], AT);
+  assert.deepEqual(quadro.cards.map(({ run, column }) => [run, column]), [['aaaaa2', 'you'], ['aaaaa1', 'you']]);
+  assert.ok(quadro.cards.every((card) => !('counted' in card)));
+});
+
+test('quadro, critério 7: a ilegível viva fica no fim da coluna you, e as outras execuções continuam no quadro', () => {
+  const broken: Seen = { run: 'aaaaa1', title: 'T aaaaa1', project: PROJECT, hasEvidence: false, isConducted: true };
+  const question = patch(seenOf('aaaaa2', from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }]), {
+    lastAt: '2026-01-01T11:00:00.000Z',
+  });
+  const quadro = board([broken, question, seenOf('aaaaa3', from('plan'), [BASE, started('plan')])], AT);
+  assert.deepEqual(quadro.cards.map(({ run, column, counted }) => [run, column, counted ?? null]), [
+    ['aaaaa3', 'code', null],
+    ['aaaaa2', 'you', null],
+    ['aaaaa1', 'you', false],
+  ]);
 });
