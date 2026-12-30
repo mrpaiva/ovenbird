@@ -942,6 +942,12 @@ const LIMITES = { version: 1, roles: {}, limits: { usd: 5, minutes: 45 } };
 const ENTREGA = path.join(import.meta.dirname, '..', 'examples', 'entrega', 'ticket.md');
 /** As esperas em ordem de `run`: a pergunta e o motivo de cada cartão, com `null` no que falta. */
 const esperas = (quadro: Board): (string | null)[][] => byRun(quadro).map(({ wait }) => [wait?.question ?? null, wait?.why ?? null]);
+/** A espera sem `since` e `ago`: os dois campos têm os seus testes, do critério 30; as outras chaves seguem conferidas. */
+const semHora = (wait: Board['cards'][number]['wait']): Board['cards'][number]['wait'] => {
+  if (wait === undefined) return undefined;
+  const { since, ago: tempo, ...rest } = wait;
+  return rest;
+};
 /** O fluxo de exemplo, com `revisar` no lugar do passo `implement`, em todo o fluxo. */
 function revisado(): Flow {
   const troca = (nome: string): string => (nome === 'implement' ? 'revisar' : nome);
@@ -1048,7 +1054,7 @@ test('quadro, critério 29: `wait` só sai no cartão de você, e não nos de c�
   assert.deepEqual(cards.map(({ column }) => column), ['code', 'delivered', 'you']);
   assert.equal('wait' in cards[0]!, false);
   assert.equal('wait' in cards[1]!, false);
-  assert.deepEqual(cards[2]!.wait, { question: 'O limite de gasto acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais US$ 5,00.' });
+  assert.deepEqual(semHora(cards[2]!.wait), { question: 'O limite de gasto acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais US$ 5,00.' });
 });
 
 // Critério 29: a queda e a falha no leitor. As execuções ficam sem condutor (`live: false`), como uma queda de verdade.
@@ -1143,8 +1149,8 @@ test('quadro, critério 29: uma falha sem passo gravado cai no motivo desconheci
   await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd' }], live: false });
   const cards = byRun(feed(world));
   assert.equal(cards[0]!.column, 'you');
-  assert.deepEqual(cards[0]!.wait, { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'x' }, 'sem passo, o motivo desconhecido');
-  assert.deepEqual(cards[1]!.wait, { question: 'A execução falhou em Planejar.', why: 'd' });
+  assert.deepEqual(semHora(cards[0]!.wait), { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'x' }, 'sem passo, o motivo desconhecido');
+  assert.deepEqual(semHora(cards[1]!.wait), { question: 'A execução falhou em Planejar.', why: 'd' });
 });
 
 // Critério 29, as paradas novas no leitor: a fila presa, a espera presa, a execução que não se lê e a parada sem regra própria.
@@ -1221,4 +1227,78 @@ test('quadro, critério 29, linha 4: as paradas de um mundo só dizem a sua perg
     [null, null],
   ]);
   for (const card of quadro.cards) assert.equal('wait' in card, card.column === 'you', card.run);
+});
+
+// Critério 30 no leitor: desde quando e há quanto tempo cada cartão de você espera. As horas saem de `AT` e de `ago`, sem nova leitura do relógio.
+/** A data de `minutos` minutos antes de `AT`, sem fração de segundo: o `mtime` do arquivo guarda só os segundos. */
+const ha = (minutos: number): Date => new Date(ago(minutos).slice(0, 19) + '.000Z');
+
+test('quadro, critério 30: uma falha em plan diz since igual à hora do evento, e o tempo de agora, de minutos, de horas e de dias', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd', at: ago(200) }], live: false });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd', at: ago(17) }], live: false });
+  await execution(world, 'aaaaa3', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd', at: ago(2820) }], live: false });
+  await execution(world, 'aaaaa4', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd', at: ago(-60) }], live: false });
+  const cartoes = byRun(feed(world));
+  assert.deepEqual(cartoes.map(({ wait }) => wait?.since), [ago(200), ago(17), ago(2820), ago(-60)]);
+  assert.deepEqual(cartoes.map(({ wait }) => wait?.ago), ['há 3 h', cartoes[1]!.wait!.ago, 'há 1 dia', 'agora']);
+  assert.match(cartoes[1]!.wait!.ago!, /^há \d+ min$/);
+});
+
+test('quadro, critério 30: uma execução viva que não pode ser lida não tem since nem ago, e segue em você', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { registro: 'lixo\nlixo\n' });
+  const [card] = feed(world).cards;
+  assert.equal(card!.column, 'you');
+  assert.equal('since' in card!.wait!, false);
+  assert.equal('ago' in card!.wait!, false);
+});
+
+test('quadro, critério 30, linha 1: numa execução que caiu, since é a data do events.jsonl, e não o último evento', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], live: false, at: ago(300) });
+  fs.utimesSync(path.join(dirOf(world, 'aaaaa1'), 'events.jsonl'), ha(10), ha(10));
+  const [card] = feed(world).cards;
+  assert.equal(card!.wait!.since, ha(10).toISOString());
+  assert.match(card!.wait!.ago!, /^há \d+ min$/, 'o quadro é lido um minuto depois de AT, então o número não é exato');
+});
+
+test('quadro, critério 30, linha 1: um arquivo em logs/ mais novo que o events.jsonl dá a hora da queda', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], live: false, at: ago(300) });
+  const dir = dirOf(world, 'aaaaa1');
+  fs.utimesSync(path.join(dir, 'events.jsonl'), ha(120), ha(120));
+  fs.mkdirSync(path.join(dir, 'logs'));
+  fs.writeFileSync(path.join(dir, 'logs', 'saida.txt'), 'x\n');
+  fs.utimesSync(path.join(dir, 'logs', 'saida.txt'), ha(5), ha(5));
+  const [card] = feed(world).cards;
+  assert.equal(card!.wait!.since, ha(5).toISOString());
+  assert.match(card!.wait!.ago!, /^há \d+ min$/);
+});
+
+test('quadro, critério 30, linha 1: com logs gravado como arquivo, a leitura da queda falha e vale o último evento; a vizinha mantém a sua', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], live: false, at: ago(300) });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'logs'), 'não é pasta\n');
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], live: false, at: ago(400) });
+  fs.utimesSync(path.join(dirOf(world, 'aaaaa2'), 'events.jsonl'), ha(30), ha(30));
+  const cartoes = byRun(feed(world));
+  assert.equal(cartoes[0]!.column, 'you');
+  assert.equal(cartoes[0]!.wait!.since, ago(300));
+  assert.equal(cartoes[0]!.wait!.ago, 'há 5 h');
+  assert.equal(cartoes[1]!.wait!.since, ha(30).toISOString(), 'a vizinha segue com o seu');
+});
+
+test('quadro, critério 30, linha 1: a ordem de você segue o since, e uma execução que caiu entra depois da falha mais antiga', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], live: false, at: ago(300) });
+  fs.utimesSync(path.join(dirOf(world, 'aaaaa1'), 'events.jsonl'), ha(10), ha(10));
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd', at: ago(60) }], live: false });
+  await execution(world, 'aaaaa3', { registro: 'lixo\nlixo\n' });
+  const quadro = feed(world);
+  const [primeira, segunda, terceira] = quadro.cards;
+  assert.deepEqual([primeira!.run, segunda!.run, terceira!.run], ['aaaaa2', 'aaaaa1', 'aaaaa3']);
+  assert.equal(primeira!.wait!.ago, 'há 1 h');
+  assert.match(segunda!.wait!.ago!, /^há \d+ min$/);
+  assert.equal(terceira!.wait!.ago, undefined);
 });

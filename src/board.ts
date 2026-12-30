@@ -23,8 +23,11 @@ export type Mark = 'passed' | 'failed' | 'unknown';
 /** Uma linha do cartão: `Hoje`, ou o número de uma tentativa provada, com o resultado de cada caso na ordem em que a prova os gravou. */
 export type Row = { label: string; cases: { id: string; mark: Mark }[] };
 
-/** O que a pessoa precisa responder ou decidir: a pergunta, e o motivo, quando há um. */
-export type Wait = { question: string; why?: string };
+/**
+ * O que a pessoa precisa responder ou decidir: a pergunta, e o motivo, quando há um. `since` é a hora em que a espera começou, e
+ * `ago` é o tempo dela até o `at` do quadro; os dois faltam juntos quando não há hora.
+ */
+export type Wait = { question: string; why?: string; since?: string; ago?: string };
 
 /**
  * `review` é o texto da avaliação, e só vem em `delivered`. `counted` só vem, e é sempre falso, numa execução que não pode ser
@@ -45,7 +48,7 @@ export type Card = {
   back?: string;
   /** O tempo de trabalho e o gasto dos agentes, como no `status`. Falta em `you` e antes da primeira etapa. */
   foot?: string;
-  /** Só vem em `you`, em todo cartão de lá: a pergunta do que a pessoa resolve, e o motivo quando há. Falta nas outras colunas. */
+  /** Só vem em `you`, em todo cartão de lá: a pergunta do que a pessoa resolve, o motivo quando há, e desde quando espera. Falta nas outras colunas. */
   wait?: Wait;
 };
 export type Board = {
@@ -185,6 +188,8 @@ export type Seen = {
   awaitedTitle?: string;
   /** Só numa fila de vaga: o lugar na fila, se deu para saber. */
   position?: number;
+  /** Só numa execução que caiu: a hora da última escrita dela, como `diedAt`, de `store.ts`, a dá. Falta se não pôde ser lida; aí vale o último evento. */
+  diedAt?: string;
   /** Só numa execução que não pode ser lida: se há condutor vivo. */
   isConducted?: boolean;
   /** Só numa execução que não pode ser lida: o erro da leitura, como `viewRun` o dá. */
@@ -219,7 +224,8 @@ export function board(seen: readonly Seen[], at: string): Board {
       const rows = place.column === 'you' ? [] : rowsOf(one);
       const back = place.column === 'you' || place.column === 'delivered' ? undefined : backOf(one);
       const foot = place.column === 'you' ? undefined : footOf(one);
-      const wait = place.column === 'you' ? waitOf(one, at) : undefined;
+      const when = whenOf(place.column, one);
+      const wait = place.column === 'you' ? { ...waitOf(one, at), ...(when === undefined ? {} : { since: when, ago: agoText(when, at) }) } : undefined;
       const card: Card = {
         run: one.run,
         project: project.key,
@@ -230,7 +236,7 @@ export function board(seen: readonly Seen[], at: string): Board {
         ...(foot === undefined ? {} : { foot }),
         ...(wait === undefined ? {} : { wait }),
       };
-      shown.push({ card, when: whenOf(place.column, one.state) });
+      shown.push({ card, when });
     }
   }
   const cards = shown.toSorted(byScreen).map(({ card }) => card);
@@ -311,20 +317,48 @@ function reviewText(state: RunState): string | undefined {
   }
 }
 
-/** A hora que ordena um cartão dentro da coluna. `undefined` vai ao fim da coluna. */
-function whenOf(column: Column, state: RunState | undefined): string | undefined {
+/**
+ * A hora de um texto de fora, como a hora que o quadro mostra: a mesma que `Date` lê, escrita como `toISOString()`. Um texto que
+ * não é data, ou que fica vazio depois de `oneLine`, não tem hora.
+ */
+function hourOf(value: unknown): string | undefined {
+  const text = shownText(value);
+  if (text === undefined) return undefined;
+  const hour = new Date(text);
+  return Number.isNaN(hour.valueOf()) ? undefined : hour.toISOString();
+}
+
+/**
+ * A hora que ordena um cartão dentro da coluna, e de onde sai `since`. `undefined` vai ao fim da coluna. Em "Sua vez", a espera
+ * conta do último evento, e só quando a execução está parada de verdade, ou presa numa fila: o último evento de uma fila é a
+ * entrada nela (critério 30 da spec). Numa execução que caiu, vale a última escrita dela, e uma hora que não é data conta como
+ * sem hora.
+ */
+function whenOf(column: Column, { state, diedAt }: Seen): string | undefined {
   if (column === 'delivered') return state?.endedAt;
-  // Em "Sua vez", a espera conta do último evento, e só quando a execução está parada de verdade, ou presa numa fila: o último
-  // evento de uma fila é a entrada nela (critério 30 da spec).
   if (column === 'you') {
     if (state === undefined) return undefined;
     const stuck = state.status === 'waiting' || state.status === 'failed' || (state.status === 'running' && isQueued(state));
-    return stuck ? state.lastAt : undefined;
+    return stuck ? hourOf(diedAt) ?? hourOf(state.lastAt) : undefined;
   }
   return state?.createdAt;
 }
 
 type Shown = { card: Card; when: string | undefined };
+
+/**
+ * O tempo de uma espera até o `at` do quadro, com uma unidade só, arredondada para baixo: `agora`, `há 17 min`, `há 3 h`,
+ * `há 1 dia`. A escala é a de `idleText`, de `report.ts`, que diz os segundos; ele não é importado aqui, para o quadro não
+ * carregar disco nem git. Uma hora no futuro também é `agora`.
+ */
+function agoText(since: string, at: string): string {
+  const minutes = Math.floor((Date.parse(at) - Date.parse(since)) / 60_000);
+  if (minutes < 1) return 'agora';
+  if (minutes < 60) return `há ${minutes} min`;
+  if (minutes < 1440) return `há ${Math.floor(minutes / 60)} h`;
+  const days = Math.floor(minutes / 1440);
+  return days === 1 ? 'há 1 dia' : `há ${days} dias`;
+}
 
 /** A ordem da tela: pela coluna; dentro dela, pela hora, e no empate, pelo identificador. */
 function byScreen(a: Shown, b: Shown): number {
