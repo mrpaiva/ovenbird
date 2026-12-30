@@ -470,6 +470,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está, se já foi juntada, o que a pessoa precisa fazer (`precisa de você`) e os nomes que ainda não existem; só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
+| `src/board.ts` | a coluna de cada execução no quadro, e os projetos; funções puras |
+| `src/board-feed.ts` | lê as execuções do disco e escreve o quadro numa linha JSON, uma vez; só lê |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
 | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
@@ -553,6 +555,10 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - O código do agente roda no mesmo processo do programa que o observa, e poderia gravar em `/out/observed` no lugar dele. O que a prova garante é que ele não muda o esperado, nem quem compara.
 - Um `## Scope` é uma previsão. O aviso de outra execução lê a branch que está neste computador: depois de juntar no GitHub, é preciso atualizá-la com `git pull`. Uma entrega ajustada e juntada com squash, sem a linha `Ovenbird-Run`, continua a avisar até a branch ser apagada ou a entrega recusada. De outro clone cujos objetos não estão aqui, só essa linha diz que a entrega já entrou neste. Com um git anterior ao 2.41, não se vê se juntar de novo mudaria algo. Os avisos do `status` e do `publish` sobre a base e as outras entregas têm os mesmos limites: num clone que não foi atualizado, eles continuam nas entregas já juntadas no GitHub, até o `git pull` ou até a branch ser apagada.
 - Uma versão antiga do Ovenbird não lê uma execução já avaliada, nem uma que entregou numa branch ou que traz regras do repositório.
+
+## A janela
+
+Um aplicativo, em `app/`, vai mostrar as execuções de todos os projetos numa tela que só lê. Por enquanto ele abre vazio. Como instalar e abrir está em [app/README.md](app/README.md).
 
 ## Marca
 

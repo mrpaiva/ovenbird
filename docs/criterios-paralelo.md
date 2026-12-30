@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui também os critérios 1 a 5 da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46), na seção `Issue 46`, no que toca o ticket: uma execução que depende de outra espera por ela. Os critérios 1 a 4 da segunda parte, quando a espera precisa da pessoa, estão na seção `Issue 46: quando a espera precisa da pessoa`. A prova são os casos de `.ovenbird/`, e os testes com `node --test tests/dependency.test.ts`.
+Estão aqui também os critérios 1 a 5 da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46), na seção `Issue 46`, no que toca o ticket: uma execução que depende de outra espera por ela. Os critérios 1 a 4 da segunda parte, quando a espera precisa da pessoa, estão na seção `Issue 46: quando a espera precisa da pessoa`. A prova são os casos de `.ovenbird/`, e os testes com `node --test tests/dependency.test.ts`. Os critérios 1 e 2 da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47), a espera apontada por um agente, estão na seção `Issue 47: a espera apontada por um agente`.
 
 Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve; os critérios 10 a 13, pela [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), o limite do plano que para as outras execuções; e os critérios 3 e 16 a 20, pela [issue 44](https://github.com/mrpaiva/ovenbird/issues/44), provar de novo uma entrega. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts`, `node --test tests/one-slot.test.ts`, `node --test tests/plan-limit.test.ts` e `node --test tests/reprove.test.ts`.
 
@@ -191,10 +191,22 @@ Resultado de 2026-12-30, num Linux de mesa, na versão final. Passaram os 9 caso
 | 3 | `precisa de você` por motivo no `status`, `stuck` no `--json`, círculo de duas e de três, e a que precisa da pessoa sobe na lista | passou | 7 testes `issue 46, segunda parte, critério 3`, com o limite, o que não dá para conferir, o círculo que se forma depois do começo da espera, e quem já foi solto |
 | 4 | um aviso por motivo, de novo depois de uma queda; `cancel` sai com um aviso travado; outra execução da mesma issue faz a espera seguir | passou | 5 testes `issue 46, segunda parte, critério 4`, com dois motivos ao mesmo tempo |
 
+## Issue 47: a espera apontada por um agente
+
+Primeira de quatro partes da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47). O estado e o `status` já entendem uma espera que um agente aponta, com o papel, o motivo e o gasto da visita. Nenhum agente aponta ainda: isso vem nas próximas partes. Os testes têm `issue 47, critério N` no nome, em `dependency.test.ts`.
+
+Resultado de 2026-12-30, num Linux de mesa. Passaram os 3 casos do ticket, os 1.120 testes ligados à mudança, em 51 arquivos, os 17 dos três arquivos fixos, e as 6 sabotagens dos arquivos mudados. `npm run typecheck` passou sem erro. A suíte inteira roda no CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | a visita que um agente aponta não conta como tentativa nem em `max_visits`; o gasto dela conta no total, no papel e no limite | passou | casos `gasto` e `nao-conta`; 8 testes `issue 47, critério 1` em `dependency.test.ts` |
+| 2 | `status` e `--json` mostram o papel e o motivo do agente, e de quem a espera vem do `on` do evento | passou | caso `o-que-se-ve`; 5 testes `issue 47, critério 2` em `dependency.test.ts` |
+
 ## O que não deu para testar
 
 - Issue 46: a máquina que reinicia no meio da espera, e a espera com o Claude de verdade. Os testes matam o condutor, e usam o Claude de mentira.
 - Issue 46, segunda parte: o aviso `precisa de você` na tela, com o `notify-send` de verdade. Os testes leem um programa de mentira que grava os argumentos.
+- Issue 47: um agente apontando de verdade, que é da terceira parte.
 - O aviso de limite do plano de verdade nunca foi visto.
 - O Claude de verdade esperando uma vaga: os testes usam o Claude de mentira.
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
@@ -223,5 +235,5 @@ Resultado de 2026-12-30, num Linux de mesa, na versão final. Passaram os 9 caso
 - `ovenbird cancel` não é atendido enquanto se espera a trava de um repositório.
 - A limpeza não tira o que já foi gravado como `unsaved`.
 - Uma entrega feita em outro clone e juntada aqui sem a linha `Ovenbird-Run` no commit aparece como ainda não juntada. Ler os objetos do outro clone é da issue #46.
-- Um agente apontar a dependência é a issue #47.
+- O estado e o `status` já entendem a espera de um agente. Faltam na #47 como ela acaba, o agente apontar de verdade e a lista das outras execuções.
 - Se `.git/worktrees` não aceita escrita quando uma cópia é apagada, um registro vazio pode ficar nela, e a limpeza não o acha mais. Nada da pessoa se perde. Já era assim antes da issue 50.

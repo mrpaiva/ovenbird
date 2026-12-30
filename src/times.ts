@@ -23,7 +23,8 @@ const STOPS: ReadonlySet<string> = new Set(['resumed', 'failed', 'paused', 'ende
 
 /**
  * O tempo de cada passo, só a partir dos eventos. Cada intervalo entre dois eventos é do passo do segundo, menos o que vem
- * depois de uma pergunta, uma pausa ou uma falha: esse é da pessoa. O que vem depois de `waiting_on` é da espera por outra execução.
+ * depois de uma pergunta, uma pausa ou uma falha: esse é da pessoa. O que vem depois de `waiting_on` do ticket é da espera por outra execução;
+ * o de um agente fica no passo dele, e a espera que ele aponta conta a partir do evento.
  */
 export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Until): Times {
   const stages = new Map<string, Stage>();
@@ -72,7 +73,7 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
       queued += spent(before, died ?? at);
       if (died !== undefined) waiting += spent(Math.max(before, died), at);
     } else if (isWaiting) waiting += spent(before, at);
-    else if (inDependency || event.type === 'waiting_on' || event.type === 'wait_over') {
+    else if (inDependency || (event.type === 'waiting_on' && event.by === 'ticket') || event.type === 'wait_over') {
       // Quem espera outra execução não espera a pessoa. Se o condutor caiu, o resto até agora é da pessoa.
       dependency += spent(before, died ?? at);
       if (died !== undefined) waiting += spent(Math.max(before, died), at);

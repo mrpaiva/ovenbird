@@ -1,7 +1,7 @@
 import type { Kept, ReviewResult } from './findings.ts';
 import { APPROVED_SHORT, AS_IS, approvalStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import type { Prefixes } from './habits.ts';
-import { AFTER_END, type CaseRecord, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage, type WaitsOn } from './journal.ts';
+import { AFTER_END, type CaseRecord, type PointingRole, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage, type WaitsOn } from './journal.ts';
 import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
 import type { Pending } from './pull-text.ts';
 import type { PlanRule } from './rules.ts';
@@ -130,8 +130,8 @@ export type RunState = {
   detail?: string;
   /** A vaga que a execução espera agora, se está na fila. */
   queued?: Slot;
-  /** De quem a execução espera, enquanto a espera dura: o ticket cita essas dependências em `after`. */
-  awaits?: { by: 'ticket'; reason: string; on: WaitsOn[] };
+  /** De quem a execução espera, enquanto a espera dura: as que o ticket cita em `after`, ou as que um agente apontou. */
+  awaits?: { by: 'ticket' | PointingRole; reason: string; on: WaitsOn[] };
   /** As dependências que a pessoa mandou seguir sem esperar. Nada as tira: nem uma aprovação nova. */
   released: WaitsOn[];
   /** Esta versão do ticket já passou da espera: algo começou depois dela, ou ela não era preciso. */
@@ -304,7 +304,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
   return state;
 }
 
-/** A execução espera outra, que o ticket cita. Só o condutor dela mantém isso; sem ele, a execução está interrompida. */
+/** A execução espera outra, que o ticket cita ou um agente apontou. Só o condutor dela mantém isso; sem ele, a execução está interrompida. */
 export function isAwaiting(state: Pick<RunState, 'status' | 'reason'>): boolean {
   return state.status === 'waiting' && state.reason === 'dependency';
 }
@@ -334,6 +334,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'slot_granted':
       return;
     case 'waiting_on':
+      // A visita que um agente gastou para apontar não conta como tentativa: sai da conta, e o gasto fica.
+      if (event.by !== 'ticket') dropVisit(flow, state, event.step, event.usage);
       state.status = 'waiting';
       state.reason = 'dependency';
       state.awaits = { by: event.by, reason: event.reason, on: event.on };
@@ -744,6 +746,21 @@ function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step
   openUsage(state);
   state.unread = true;
   state.probed = true;
+}
+
+/**
+ * Um agente apontou a espera no lugar de terminar a visita: ela sai da conta de `max_visits` e das tentativas, e o gasto
+ * fica. A chave com 0 permanece, porque `canStopAt` a usa para saber que um agente já rodou e foi pago.
+ */
+function dropVisit(flow: Flow, state: RunState, step: string, usage: Usage): void {
+  addUsage(state, usage);
+  state.unread = false;
+  delete state.rejected;
+  delete state.untold;
+  if (!state.started) return;
+  state.visits.set(step, visitsOf(state, step) - 1);
+  if (roleOf(flow, step) === 'implementer') state.attempts.pop();
+  state.started = false;
 }
 
 /** Se o modelo respondeu algo depois de ouvir a recusa, ela não precisa ser dita de novo. */

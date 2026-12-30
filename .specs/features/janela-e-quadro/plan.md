@@ -1,12 +1,12 @@
 # Janela e quadro: as execuções de todos os projetos numa tela que só lê
 
 **Approved**: 2026-12-29 - user: "Aprovar e publicar", em resposta a "Aprovar a spec da janela e quadro e publicá-la no GitHub?"
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-30 - "As telas já devem ser desenvolvidas em paralelo quando a issue permitir. Outra coisa importante quero agora uma  PR por parte da issue se ela for dividida." A issue A sai em dois PRs: o primeiro traz 14, 15, 16, 20, 21 e o tamanho inicial do 12; o segundo, 11, 13 e o resto do 12
 **Review:** pendente
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 0, high: 6, todos aceitos - a caixa da prova não deixa o Chromium isolar as páginas, e a #77 não abriria esta janela (Q9); um leitor antigo mostraria como parada uma execução viva de um motor mais novo, e agora ele recomeça e a separa das paradas (7, 28, 50); com `machine.json` inválido, quem está na fila só anda com a pessoa, e vai para "Sua vez" (4, 29, 48); em Wayland, a janela pode não vir para a frente, e o comando agora diz que ela já está aberta (13); o perfil do AppArmor vale para um caminho, e cada clone teria o seu Electron, então ele fica numa pasta fixa (15, Q2); cada clone virava um projeto no filtro, e agora o que junta é o repositório de origem (33, 35, Q10)
 
-Escrita sobre a `main` em `fed67ab`. É a fatia 1 das nove do plano da interface. Vem depois das ondas 2 e 3 da fatia Paralelo e da issue #76 (monólito modular). A prova de tela (#77) vem logo depois e usa esta janela. O que depende de código que ainda não existe está marcado com a issue.
+Escrita sobre a `main` em `fed67ab`. É a fatia 1 das nove do plano da interface. Vem depois das ondas 2 e 3 da fatia Paralelo e da issue #76 (monólito modular), menos as issues A e B, que só criam arquivos novos e andam antes da #76. A prova de tela (#77) vem logo depois e usa esta janela. O que depende de código que ainda não existe está marcado com a issue.
 
 ## Problem
 
@@ -23,7 +23,7 @@ Quando isto ficar pronto, a pessoa abre um aplicativo e vê, sem digitar nada, e
 | A janela responder, aprovar, retomar, gastar ou gravar numa execução | o leitor só importa funções de leitura; da entrada, ele só percebe o fim; a janela não tem canal de ordens para o motor | 18, 32 |
 | Uma execução sumir em silêncio | a função que escolhe a coluna cobre todos os estados, com um destino para o desconhecido; o que fica fora do quadro é contado no pé de "Entregue" | 5, 6, 7 |
 | Texto de issue, ticket ou agente rodar como código, abrir página ou alcançar arquivos | React escreve texto, nunca HTML; a página não tem Node, não navega, não abre janela e só carrega o que veio no pacote | 16, 17 |
-| Abrir porta ou usar a rede | o motor fala pela saída padrão de um processo filho; a sessão do Electron recusa todo pedido que não seja dos arquivos do pacote | 16 |
+| Abrir porta ou usar a rede | o motor fala pela saída padrão de um processo filho; a sessão do Electron recusa todo pedido que não seja dos arquivos do pacote, e tem o corretor ortográfico desligado | 16 |
 | Fechar ou derrubar a janela parar uma execução | o leitor não é pai de condutor nenhum, e não pega trava | 19, 46 |
 | Rodar sem o isolamento do Chromium no computador da pessoa | nenhum caminho do código de `app/` passa `--no-sandbox`; sem isolamento, a janela não abre e diz o que fazer. A exceção é a caixa da prova, que já isola, e quem a abre é a #77 (Q9) | 15 |
 | Um quadro velho parecer atual, ou uma execução viva parecer parada | o leitor dá sinal de vida a cada 5 s, e sem notícia por mais de 10 s a janela avisa; diante de um evento que não conhece, o leitor recomeça com o motor que está no disco | 7, 43, 44 |
@@ -38,6 +38,8 @@ Quando isto ficar pronto, a pessoa abre um aplicativo e vê, sem digitar nada, e
 | A página fica isolada por padrão desde o Electron 20, e perde o isolamento se receber acesso ao Node | doc | [sandbox](https://github.com/electron/electron/blob/main/docs/tutorial/sandbox.md), lida em 2026-12-29 |
 | Páginas locais devem vir de um protocolo próprio, e não de `file://`, que alcança todos os arquivos da máquina | doc | [segurança](https://github.com/electron/electron/blob/main/docs/tutorial/security.md), item 18, lida em 2026-12-29 |
 | No Linux, o corretor ortográfico baixa dicionários da internet, a não ser que seja desligado | doc | [corretor](https://github.com/electron/electron/blob/main/docs/tutorial/spellchecker.md), lida em 2026-12-29 |
+| Desligá-lo só na janela, com `spellcheck: false`, não impede o download: ele parte da sessão, e a recusa de pedidos do aplicativo não o vê | sandbox | 2026-12-30: o registro de rede do Electron 45.8.2 mostrou `redirector.gvt1.com/edgedl/chrome/dict/pt-br-3-0.bdic` ao abrir. Com `setSpellCheckerEnabled(false)` na sessão, nenhum endereço |
+| No X11, uma janela do tamanho exato da tela abre com 1 pixel a menos em cada lado | sandbox | 2026-12-30: 1279 × 719 numa tela virtual de 1280 × 720 |
 | A janela sem a barra do sistema aceita botões próprios; em Wayland, o programa não escolhe a posição da janela, e "minimizada" não é um estado que dê para conferir | doc | [BrowserWindow](https://github.com/electron/electron/blob/main/docs/api/browser-window.md), lida em 2026-12-29 |
 | Em Wayland, um programa não consegue sempre se pôr na frente: o sistema pode só avisar | doc | a mesma página, em `win.focus`, lida em 2026-12-29 |
 | `ELECTRON_OVERRIDE_DIST_PATH` faz o pacote `electron` usar um programa guardado noutra pasta | doc | código do pacote 45.8.2, `index.js`, linhas 30 e 31, lido em 2026-12-29 |
@@ -48,7 +50,7 @@ Quando isto ficar pronto, a pessoa abre um aplicativo e vê, sem digitar nada, e
 | Sem perfil do AppArmor, o Electron 45.8.2 se recusa a abrir num terminal comum do Ubuntu 26.04 | sandbox | 2026-12-29, com a etiqueta `unconfined`, a dos terminais: `FATAL:sandbox/linux/suid/client/setuid_sandbox_host.cc:172] The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting now.`, saída 133 (SIGTRAP), antes de rodar qualquer código do aplicativo |
 | Com permissão para criar o isolamento (`userns`), ele abre isolado, em Wayland, sem opção nenhuma | sandbox | 2026-12-29, com a etiqueta `claude-desktop`, cujo perfil dá essa permissão: a página ficou em namespaces próprios de usuário, processos e rede, com `Seccomp: 2`, `NoNewPrivs: 1` e nenhuma capacidade; `typeof require` e `typeof process` deram `undefined` |
 | Um programa aberto de dentro do aplicativo do Claude herda essa permissão, e um terminal comum não | sandbox | 2026-12-29: `unshare -Ur true` saiu com 0 num e com 1 no outro. Por isso, um teste do isolamento feito numa sessão do aplicativo passa mesmo sem o perfil |
-| O perfil próprio do Ovenbird, para `/opt/ovenbird-electron/45.8.2/electron`, deixa o Electron abrir isolado num terminal comum | assumed | Q11, `blocks` a issue A: só a sintaxe foi conferida, com `apparmor_parser --skip-kernel-load`. Tem a mesma forma dos perfis do Chrome e do VS Code que vêm no Ubuntu. Instalá-lo pede a senha de administrador |
+| O perfil próprio do Ovenbird, para `/opt/ovenbird-electron/45.8.2/electron`, deixa o Electron abrir isolado num terminal comum | assumed | Q11: a primeira prova é a tarefa `janela` do CI, em Ubuntu 24.04; no 26.04, a do dono do projeto. Aqui só a sintaxe foi conferida, com `apparmor_parser --skip-kernel-load`. Tem a mesma forma dos perfis do Chrome e do VS Code que vêm no Ubuntu. Instalá-lo pede a senha de administrador |
 | Um processo do Node 24, filho do Electron, enxerga em `/proc/locks` a trava de outro processo | sandbox | 2026-12-29, com um `flock` vivo e o `isLocked` de `src/lock.ts`: `true` com a trava presa, `false` num arquivo sem trava e `false` depois de solta. Visto como filho da janela isolada, com a etiqueta do Claude, e num terminal comum com `ELECTRON_RUN_AS_NODE=1`, que não abre o Chromium |
 | O Node 24 não executa arquivos `.tsx` | doc | [TypeScript no Node](https://nodejs.org/api/typescript.html), lida em 2026-12-29. Por isso a janela precisa de build, e o motor não |
 
@@ -74,7 +76,7 @@ flowchart TD
     F -->|mão única| G["7. page (door 2): filtro e desenho"]
 ```
 
-Os nomes `board` e `board-feed` são do motor, e a pasta deles é a que a #76 definir. O leitor é um processo à parte porque `src/launch.ts` abre o condutor com `process.execPath`: dentro do Electron, esse programa seria o Electron. Esta fatia não abre condutor, mas a fatia 4 vai abrir pelo mesmo caminho.
+Os nomes `board` e `board-feed` são do motor, em `src/board.ts` e `src/board-feed.ts`, até a #76 definir a pasta deles. O leitor é um processo à parte porque `src/launch.ts` abre o condutor com `process.execPath`: dentro do Electron, esse programa seria o Electron. Esta fatia não abre condutor, mas a fatia 4 vai abrir pelo mesmo caminho.
 
 **Changes underneath**
 
@@ -131,7 +133,7 @@ None - nothing consumed outside. Não há rota nem comando novo do `ovenbird`. O
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
 | 1. O contrato do quadro, uma linha JSON por mensagem | `{"v":1,"type":"board","at":"<ISO>","cards":[{"run","project","counted","title","column","line","rows":[{"label","cases":[{"id","mark"}]}],"back","foot","wait":{"since","ago","question","why"}}],"projects":[{"key","name","beside","cancelled","old"}],"slots":{"agent":{"busy","total"},"proof":{"busy","total"}},"today":{"usd","at_least"}}`; `{"v":1,"type":"alive","at":"<ISO>"}`; `{"v":1,"type":"problem","text":"<frase>"}`. `column` é `queue`, `proof`, `code`, `check`, `you` ou `delivered`; `mark` é `passed`, `failed` ou `unknown`. `cards` já vem na ordem da tela. `project` é a `key` do projeto; `counted` é falso só no caso do critério 7. Campo que não se aplica não vem | servidor local em HTTP: abre uma porta que qualquer programa da máquina alcança. Ler os arquivos dentro do Electron: roda o motor noutro Node, e a fatia 4 abriria o condutor com o programa errado |
-| 2. O aplicativo em `app/`, com `package.json`, lockfile, `tsconfig.json` e build próprios | dependências: `electron`, `react`, `react-dom`, `esbuild`, `@types/react`, `@types/react-dom`, `@fontsource-variable/inter`, `@fontsource-variable/space-grotesk`, `@fontsource-variable/jetbrains-mono` (6.0.1), com versão exata. `app/` importa do motor só com `import type`; o motor não importa de `app/` | workspace do npm na raiz: `npm ci` do motor passaria a instalar o Electron. Outro repositório: o contrato e a janela mudariam em PRs separados |
+| 2. O aplicativo em `app/`, com `package.json`, lockfile, `tsconfig.json` e build próprios | dependências: `electron`, `react`, `react-dom`, `esbuild`, `@types/react`, `@types/react-dom`, `@fontsource-variable/inter`, `@fontsource-variable/space-grotesk`, `@fontsource-variable/jetbrains-mono` (6.0.1), e, só para conferir os tipos, `typescript` e `@types/node`, com versão exata. `app/` importa do motor só com `import type`; o motor não importa de `app/` | workspace do npm na raiz: `npm ci` do motor passaria a instalar o Electron. Outro repositório: o contrato e a janela mudariam em PRs separados |
 | 3. A regra nova do `AGENTS.md` | "**O motor e o aplicativo têm regras diferentes.** 'Sem build' e 'nenhuma dependência em execução' valem para o motor, em `src/`. O aplicativo, em `app/`, tem dependências e build próprios, importa do motor só tipos, e fala com ele por outro processo. O motivo: `src/launch.ts` abre o condutor com `process.execPath`, que dentro do Electron é o Electron." O comando de "Antes de entregar" ganha: "Se mexeu em `app/`, ou no contrato do quadro: `npm --prefix app run check`" | afrouxar a regra para o repositório todo: o motor perderia o que o faz rodar com um `git clone` |
 | 4. A pasta de dados do aplicativo | `~/.config/ovenbird-app` | o nome padrão do Electron, "ovenbird": misturaria o cache do Chromium com a configuração do motor |
 
@@ -192,12 +194,14 @@ A pessoa abre o aplicativo e vê todas as execuções reais, cada uma na etapa e
 15. IF o sistema não deixa o Chromium isolar as páginas THEN the system SHALL sair com 1 e dizer "O Linux não deixou isolar a janela, e o Ovenbird não abre sem isso. O conserto está em app/README.md, em Isolamento."
     - o Electron roda de `/opt/ovenbird-electron/<versão>`, que só o administrador muda, e o perfil do AppArmor vale para ela; assim um perfil só serve a todos os clones, e nenhum agente escreve ali (Q2). `<versão>` é a do `package.json` de `app/`
     - sem isolamento, o Chromium termina sozinho, com SIGTRAP, antes de qualquer código da janela: quem escreve a mensagem é `start`, ao ver o Electron morrer com o erro de `sandbox`; se a pasta da versão não existe, a mensagem é a mesma, sem abrir o Electron
-    - o Electron morre antes de abrir por outro motivo → sai com 1 e "A janela não abriu: <última linha do erro>"
+    - o Electron morre antes de abrir por outro motivo → sai com 1 e "A janela não abriu: <última linha do erro>"; sem erro nenhum escrito, "A janela não abriu: o Electron terminou com <sinal ou código>, sem dizer por quê"
+    - `app/` ainda não compilado → sai com 1 e "A janela não abriu: falta compilar. Rode npm run build em app/."
+    - nenhuma opção do `npm start` chega ao Electron, nem as variáveis do ambiente que poderiam desligar o isolamento
     - o teste à mão é feito num terminal comum, e não numa sessão do aplicativo do Claude, que passaria sem o perfil
     - um teste falha se `no-sandbox` ou `disable-setuid-sandbox` aparecer no código de `app/` ou no CI
 16. The system SHALL abrir a página sem acesso ao Node, isolada, e recusar navegação, janela nova, permissão, download e todo pedido que não seja dos arquivos do pacote
     - na página: `typeof require` e `typeof process` são `undefined`; `fetch` de um endereço da internet e de um arquivo da máquina falham; `window.open` devolve `null`
-    - com a janela aberta, nenhum processo do aplicativo escuta numa porta
+    - com a janela aberta, nenhum processo do aplicativo escuta numa porta nem está ligado à rede
 17. IF o título, a pergunta ou o motivo traz HTML THEN the system SHALL mostrá-lo como texto
     - título `<img src=x onerror=alert(1)>` → aparecem esses caracteres, e nenhum elemento novo; quebras de linha e caracteres de controle viram espaço
 18. The system SHALL não criar, mudar nem apagar arquivo em `~/.local/state/ovenbird` nem em `~/.config/ovenbird`
@@ -364,8 +368,8 @@ O tamanho mira até US$ 5 e 45 min cada. A base são as 24 execuções desta má
 
 | Issue | Critérios | Depende de | Fora da caixa |
 | --- | --- | --- | --- |
-| A. A pasta do aplicativo: janela vazia e isolada, CI e `AGENTS.md` | 11 a 16, 20, 21 | #76, Q11 | tudo: instalar o Electron usa a rede, e o perfil pede a senha de administrador. **É feita numa sessão, e não pelo Ovenbird** |
-| B. O motor põe cada execução numa coluna, e o leitor escreve o quadro uma vez | 3 a 7, 18 | #39, #46, #76 | nada |
+| A. A pasta do aplicativo: janela vazia e isolada, CI e `AGENTS.md` | 11 a 16, 20, 21 | Q11 | tudo: instalar o Electron usa a rede, e o perfil pede a senha de administrador. **É feita numa sessão, e não pelo Ovenbird** |
+| B. O motor põe cada execução numa coluna, e o leitor escreve o quadro uma vez | 3 a 7, 18 | #39, #46 | nada |
 | C. A janela mostra o quadro | 1, 2, 8, 9, 10, 17, 19 | A, B | abrir com o Electron, e comparar com as telas |
 | D. O cartão conta o que acontece | 22 a 27 | C | olhar o cartão |
 | E. "Sua vez" | 28 a 32 | C | olhar o cartão |
@@ -374,48 +378,28 @@ O tamanho mira até US$ 5 e 45 min cada. A base são as 24 execuções desta má
 | H. A janela diz quando o quadro está velho | 43 a 45 | C, G | matar o leitor com a janela aberta |
 | I. Vagas e gasto de hoje | 47 a 50 | F, G | nada |
 
+- As issues A e B não dependem da #76: a A cria a pasta `app/`, que não importa valor de `src/`, e a B só cria arquivos novos em `src/`. A B sai em três partes, com um PR para cada.
 - A parte do critério 7 em que o leitor recomeça fica na G, e a que lê a origem no git, do 35, na F.
 - As paradas e a espera pelos testes do projeto passam por três issues: a coluna (3) fica na B, a frase (23) na D, e os textos da parada (29) na E.
 - D, E e F mexem na mesma página: uma de cada vez. G pode andar junto com qualquer uma delas.
 - A caixa da prova não tem rede. As issues C a I precisam de `app/node_modules` já instalado no clone, e montado só para leitura (`readonly`, na configuração do projeto).
 - A mais arriscada para o tamanho é a A. Se passar, o perfil do AppArmor e o CI saem numa issue própria.
-- O CI usa a mesma pasta e o mesmo perfil, instalados na tarefa de `app/`, como já faz com o do `bwrap`. Ele roda em Ubuntu 24.04, com AppArmor 4: lá, a primeira linha do perfil é `abi <abi/4.0>,`.
+- O CI usa a mesma pasta e o mesmo perfil, instalados na tarefa `janela` pelo mesmo script que a pessoa roda. Ele roda em Ubuntu 24.04, com AppArmor 4, e por isso o perfil começa com `abi <abi/4.0>,`, que o Ubuntu 26.04 também traz: um arquivo só, para que o CI prove o mesmo que a pessoa instala.
 
 ## O que falta o dono do projeto fazer
 
-Uma vez por versão do Electron, na issue A, depois que `app/` existir com o Electron baixado e antes do primeiro `npm start`. Nada disto foi aplicado, e **o perfil não foi testado**. O programa baixado ocupa 275 MB (124 MB compactado).
-
-O perfil, que a issue A guarda em `app/apparmor/ovenbird-electron`:
-
-```text
-# Dá um nome ao Electron do Ovenbird, e deixa só ele criar o isolamento de que o Chromium precisa.
-abi <abi/5.0>,
-include <tunables/global>
-
-profile ovenbird-electron /opt/ovenbird-electron/45.8.2/electron flags=(unconfined) {
-  userns,
-  @{exec_path} mr,
-
-  include if exists <local/ovenbird-electron>
-}
-```
-
-Para instalar, em `app/`, num terminal comum:
+Uma vez por versão do Electron, antes do primeiro `npm start`, num terminal comum, na pasta do repositório:
 
 ```bash
-sudo mkdir -p /opt/ovenbird-electron
-sudo cp -r --no-preserve=ownership node_modules/electron/dist /opt/ovenbird-electron/45.8.2
-sudo chmod -R u=rwX,go=rX /opt/ovenbird-electron
-sudo install -m 644 apparmor/ovenbird-electron /etc/apparmor.d/ovenbird-electron
-sudo apparmor_parser --replace /etc/apparmor.d/ovenbird-electron
+sudo bash app/instalar-electron.sh
 ```
+
+O script baixa o Electron da página de versões do projeto dele, confere a soma, que está fixa no script e é a mesma do `checksums.json` do pacote, põe em `/opt/ovenbird-electron/<versão>` e instala o perfil `app/apparmor/ovenbird-electron`. Pode rodar de novo. São 124 MB baixados e 275 MB no disco. Ele baixa em vez de copiar de `node_modules`, porque ali qualquer agente escreve, e a soma publicada é a do arquivo baixado, e não a da pasta aberta.
 
 Para desfazer:
 
 ```bash
-sudo apparmor_parser --remove /etc/apparmor.d/ovenbird-electron
-sudo rm /etc/apparmor.d/ovenbird-electron
-sudo rm -r /opt/ovenbird-electron
+sudo bash app/instalar-electron.sh desfazer
 ```
 
 ## Out of scope
@@ -452,7 +436,7 @@ sudo rm -r /opt/ovenbird-electron
 
 **Open questions:** Q1 a Q10 respondidas. Resta a Q11, que não trava a aprovação da spec.
 
-- **Q11 (`blocks` a issue A). O perfil do AppArmor funciona?** Só dá para saber depois que o dono do projeto o instalar, com os comandos acima. Recomendo fazer isso no começo da issue A. Se o Electron não abrir isolado nem assim, a issue A para, e a escolha do Electron volta para ele.
+- **Q11 (`blocks` o fim da issue A). O perfil do AppArmor funciona?** A tarefa `janela` do CI responde para o Ubuntu 24.04. Para o 26.04, só dá para saber depois que o dono do projeto o instalar, com o comando acima. Se o Electron não abrir isolado nem assim, a issue A para, e a escolha do Electron volta para ele.
 
 ## Answers
 

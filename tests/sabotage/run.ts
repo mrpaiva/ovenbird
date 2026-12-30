@@ -83,7 +83,7 @@ async function sabotage(intact: string, dir: string, { edits, test, times = 1, h
 }
 
 export function copyProject(root: string, target: string): void {
-  const skipped = ['node_modules', '.git'].map((name) => path.join(root, name));
+  const skipped = ['node_modules', '.git', 'app/node_modules'].map((name) => path.join(root, name));
   fs.cpSync(root, target, { recursive: true, filter: (source) => !skipped.includes(source) });
   fs.symlinkSync(fs.realpathSync(path.join(root, 'node_modules')), path.join(target, 'node_modules'));
 }

@@ -23,6 +23,7 @@ const EXCEPTIONS = [
   'p10-review.test.ts: const start = performance.now();',
   'p10-review.test.ts: assert.ok(performance.now() - start < 5000);',
   // Datas, e não duração.
+  'board-feed.test.ts: const AT = new Date(Date.now() - 60_000).toISOString();',
   'dependency.test.ts: const now = Date.now();',
   'pending.test.ts: const NOW = Date.now();',
   'a3-claude.test.ts: const RESET = Math.ceil(Date.now() / 1000) + 3600;',

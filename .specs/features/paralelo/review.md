@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45), a da [issue 44](https://github.com/mrpaiva/ovenbird/issues/44) e a da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45), a da [issue 44](https://github.com/mrpaiva/ovenbird/issues/44), a da [issue 46](https://github.com/mrpaiva/ovenbird/issues/46) e a da [issue 47](https://github.com/mrpaiva/ovenbird/issues/47).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -765,3 +765,33 @@ A revisão não achou caminho em que um nome que falta chegue ao trabalho sem co
 - O `notify-send` e o Claude de verdade.
 - `reprove` numa dependência: só pela leitura.
 - O caminho curto num fluxo completo, com agente.
+
+## Issue 47, primeira parte: a espera apontada por um agente aparece (critérios 24 e 25)
+
+O código foi escrito pelo Ovenbird, na execução `m4z6d7`, cujo próprio revisor não confirmou defeito. À mão entrou só um comentário em `src/state.ts`. Um agente que não escreveu o código revisou o commit 92b3ed1 contra o ticket e a spec.
+
+**Veredito: aprovado.** Nenhum defeito confirmado.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | entender a espera de um agente; a visita não conta como tentativa, e o gasto conta | cumprido, também com duas visitas seguidas, depois de uma queda e depois de uma falha |
+| 2 | mostrar o papel e o motivo, com quem ela espera saindo do evento | cumprido, também com um `after` diferente no ticket e com o motivo em várias linhas |
+
+- As esperas que o ticket pede continuam como antes: os 75 testes anteriores de `tests/dependency.test.ts` passam.
+- `src/times.ts` não estava na lista do ticket. A mudança é necessária: sem ela, o trabalho da visita que apontou contaria como espera.
+- Um círculo entre uma espera de agente e uma do ticket aparece nas duas.
+
+### Findings
+
+Nenhum achado. Os pontos menores:
+
+- Nenhum teste confere que o motivo do agente sai numa linha só, nem que a visita que apontou limpa a recusa anterior. O código está certo nos dois. De 15 erros postos de propósito, os testes pegaram 12.
+- `tempo por etapa` conta a visita que apontou, e depois mostra `(2 vezes)`.
+- Um evento malformado, que nada grava hoje, pode derrubar o `status`: sem `reason`, ele sai com 1, também na lista.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- Um agente apontando de verdade: é da terceira parte.

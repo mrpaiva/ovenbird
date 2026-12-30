@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import type { Prefixes } from './habits.ts';
+import type { Role } from './runtime.ts';
 import type { BaselineCheck } from './proof.ts';
 
 type Base = { v: 1; seq: number; at: string; discarded?: string };
@@ -16,6 +17,8 @@ export type Slot = 'agent' | 'proof';
 
 /** Uma dependência do ticket: o número de uma issue, ou o nome de uma execução. */
 export type WaitsOn = { issue: string } | { run: string };
+/** Os papéis que podem apontar que a execução espera outra: todos, menos o revisor, que não escreve nada que a espere. */
+export type PointingRole = Exclude<Role, 'reviewer'>;
 
 export type EventBody =
   /** A execução espera uma vaga do tipo `slot` para o passo `step`. */
@@ -38,6 +41,8 @@ export type EventBody =
   | { type: 'branching'; step: string; branch: string; commit: string; base: string }
   /** A execução espera outra, que o ticket cita em `after`. `on` são as que faltam; `reason`, o texto do ticket. */
   | { type: 'waiting_on'; step: string; by: 'ticket'; reason: string; on: WaitsOn[] }
+  /** Um agente apontou que a execução espera outras: `reason` é o motivo dele, e `usage` é o gasto da visita que apontou. A visita não conta como tentativa. */
+  | { type: 'waiting_on'; step: string; by: PointingRole; reason: string; on: WaitsOn[]; usage: Usage }
   /** Acabou a espera: `ready` quando as dependências já estão na branch, `released` quando a pessoa mandou seguir. `base` é a ponta da partida. */
   | { type: 'wait_over'; step: string; how: 'ready' | 'released'; on: WaitsOn[]; base?: string; found: Record<string, string>; errors?: string[] }
   | { type: 'asked'; step: string; question: string; options: string[] }
