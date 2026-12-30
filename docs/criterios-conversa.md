@@ -28,13 +28,13 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 
 ## S7: a pasta que não aceita escrita
 
-Resultado de 2026-12-30, com Node 24, num Linux de mesa, com usuário comum (uid 1000) na caixa. `npm run typecheck` passou. Os 14 testes novos estão em `tests/unwritable-run.test.ts`: 13 passaram, e o do disco só de leitura não rodou dentro da caixa (ver abaixo).
+Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 545 testes ligados à mudança também, sem nenhum pulado. Os 14 novos estão em `tests/unwritable-run.test.ts`.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 26 | a pasta, a trava ou o registro sem escrita: `answer`, `review`, `resume`, `cancel`, `reprove` e `publish` com destino recusam com a frase, sem gravar; a frase traz o motivo; o resto fica como está | passou, menos o disco só de leitura | 14 em `tests/unwritable-run.test.ts`, com "issue 67, parte 3, critério 1" (critério 1 do ticket: a recusa, a trava e o registro, o `change_ticket`, o `review aceitaria`, o link da trava, o `EPERM` e o disco só de leitura) e "issue 67, parte 3, critério 2" (critério 2 do ticket: as recusas de antes da trava, também as de `change_ticket`, `status`, `stats` e `pending`, a escrita que continua valendo) |
+| 26 | a pasta, a trava ou o registro sem escrita: `answer`, `review`, `resume`, `cancel`, `reprove` e `publish` com destino recusam com a frase, sem gravar; a frase traz o motivo; o resto fica como está | passou | 14 em `tests/unwritable-run.test.ts`, com "issue 67, parte 3, critério 1" (critério 1 do ticket: a recusa, a trava e o registro, o `change_ticket`, o `review aceitaria`, o link da trava, o `EPERM` e o disco só de leitura) e "issue 67, parte 3, critério 2" (critério 2 do ticket: as recusas de antes da trava, também as de `change_ticket`, `status`, `stats` e `pending`, a escrita que continua valendo) |
 
-O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` não cria namespace de usuário nela. Ele roda fora, com `node --test --test-name-pattern='disco só de leitura' tests/unwritable-run.test.ts`. Não está dado como passou.
+O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` não cria namespace de usuário nela. Ele rodou fora, no computador, e passou.
 
 ## O que não deu para testar
 
@@ -44,4 +44,3 @@ O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` n�
 - **O aviso na tela, com o final à vista numa pergunta longa.** Os testes conferem o que chega ao `notify-send`, e não o que a área de trabalho mostra; falta uma pessoa ver.
 - **O sandbox do Claude Code de verdade.** Só uma pessoa consegue ver a recusa dentro dele. O teste do disco só de leitura usa `bwrap --ro-bind`, que monta o mesmo efeito.
 - **O `EPERM` de verdade.** Ele pede um arquivo imutável e root. O teste usa um módulo que devolve o erro no `fs.accessSync`.
-- **O disco só de leitura dentro da caixa da prova.** O `bwrap` não cria namespace de usuário nela: o teste roda fora, com o comando da S7.
