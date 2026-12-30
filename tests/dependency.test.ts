@@ -1652,6 +1652,22 @@ test('issue 47, critério 2, recomeço: a base nova recomeça do primeiro passo 
   }
 });
 
+test('issue 47, critério 3, recomeço: a cópia usada depois do recomeço volta a precisar ser salva quando o ticket muda', () => {
+  const over: [number, EventBody][] = [...provenEvents(), [22, { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: 'bbb', found: {} }]];
+  assert.deepEqual(computeState(PROVEN_FLOW, events(over)).older, { version: 1, saved: true });
+  // O trabalho novo escreve na cópia nova, e a pessoa troca o ticket: a marca de já salva, que era da cópia antiga, não pode valer para esta.
+  const state = computeState(PROVEN_FLOW, events([
+    ...over,
+    [23, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 'n1', tree: 't3' }],
+    [24, { type: 'step_finished', step: 'implement', verdict: 'contradiction', data: { stop: { reason: 'contradiction', tried: ['li o código'] } } }],
+    [25, { type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['continue', 'change_ticket', 'cancel'] }],
+    [26, { type: 'answered', step: 'ask_work', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'y', found: {} } }],
+    [27, ASKED], [28, APPROVED],
+  ]));
+  assert.equal(state.older?.version, 1);
+  assert.equal(state.older?.saved, undefined);
+});
+
 test('issue 47, critério 2, recomeço: a execução que passou do curto ao completo volta ao caminho que a pessoa escolheu na aprovação', () => {
   const shortFlow = flow('approve', proofSteps({ approve: approval({ approved: 'write_proof', approved_short: 'write_proof' }) })) as unknown as Flow;
   const before = computeState(shortFlow, events(provenEvents(APPROVED_SHORT)));
