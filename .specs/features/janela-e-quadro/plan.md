@@ -265,7 +265,7 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
 26. The system SHALL mostrar no fim do cartão o tempo de trabalho e o gasto que `ovenbird status <execução>` mostra: "6 min · US$ 0,22"
     - minutos para baixo: 59 s → "menos de 1 min"; 119 s → "1 min"; 3.720 s → "1 h 2 min"; 7.200 s → "2 h"
     - gasto incompleto → "6 min · ao menos US$ 0,22"; nenhum gasto gravado ainda → só o tempo
-    - uma queda deixou o tempo de uma etapa incompleto → "ao menos 6 min · US$ 0,22"
+    - uma queda deixou o tempo de uma etapa incompleto → "ao menos 6 min · US$ 0,22"; com menos de 1 min, só "menos de 1 min"
     - antes da primeira etapa o cartão não tem pé
 27. IF um texto não cabe THEN the system SHALL cortá-lo com reticências, título e motivo em 3 linhas e pergunta em 6, e mostrar o texto inteiro ao parar o ponteiro nele
 
@@ -300,11 +300,12 @@ A pessoa vê a pergunta, o motivo e há quanto tempo espera, a mais antiga prime
 
     - `<etapa>`: "Escrever a prova", "Planejar", "Implementar", "Revisar", "Provar o código de hoje", "Provar a mudança", "Entregar"; num script ou num passo de pessoa, o nome do passo
     - `<etapa>` é a do passo gravado na parada; no condutor morto, a do passo atual
-    - uma pergunta sem resumo do último trabalho, e um limite de tempo ou de gasto sem `runtime.json` que dê para ler, não têm motivo
+    - uma pergunta sem resumo do último trabalho, e um limite de tempo ou de gasto sem `runtime.json` que dê para ler, não têm motivo; um ticket que não dá para ler, ou sem caso nenhum, fica em "O ticket está pronto. Aprova?"
     - condutor morto com os testes do projeto rodando → "O Ovenbird caiu no meio dos testes do projeto.", sem citar o passo que esperava por eles
     - condutor morto depois do fim do fluxo, sem o fim gravado → "O Ovenbird caiu ao terminar."
     - condutor morto quando a execução esperava uma vaga ou outra execução → "O Ovenbird caiu antes de <etapa>.", e nunca a frase dos testes do projeto
     - a parada veio antes de o passo começar → "antes de <etapa>" no lugar de "no meio de <etapa>" e de "em <etapa>": "O limite de gasto acabou antes de Planejar. Continuo?", "O Ovenbird caiu antes de Escrever a prova.", "A execução falhou antes de Escrever a prova."
+    - a mudança provada foi alterada depois da prova (`changed_after_proof`) → sempre "em <etapa>", porque o passo gravado já tinha rodado
     - `checks_broken` numa base nova, antes de entregar → a mesma pergunta; o detalhe diz o commit e que a mudança provada voltou para a base anterior
     - `checks_failing` ou `checks_broken` gravado com o passo do testador → nem a pergunta nem o motivo citam "Escrever a prova"
 30. The system SHALL mostrar a espera desde o último evento da execução: "agora", "há 17 min", "há 3 h", "há 1 dia", "há 2 dias"
@@ -349,6 +350,7 @@ A pessoa deixa a janela aberta e confia no que vê.
     - 10 s exatos → sem aviso; o leitor manda sinal de vida a cada 5 s, mesmo sem mudança
 44. IF o leitor termina THEN the system SHALL mostrar o aviso do critério 43 na hora e abrir outro leitor a cada 5 s, até um responder; nunca há dois ao mesmo tempo
     - nenhum quadro chegou ainda → "Não consegui ler as execuções: <erro>. Tentando de novo."
+    - antes da issue #99, o leitor é aberto uma vez só, e a frase acaba em "<erro>."
 45. IF o leitor fala outra versão do contrato, ou manda uma linha que a janela não entende, THEN the system SHALL mostrar "A janela e o motor são de versões diferentes. Feche, rode npm run build em app/ e abra de novo.", sem quadro e sem tentar outra vez
 46. WHEN o aplicativo fecha ou morre THEN o leitor SHALL terminar em até 2 s, sem deixar processo
 

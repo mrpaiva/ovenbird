@@ -2,6 +2,7 @@ import type { Worker } from './claude.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { isApproving, type ProjectCheck } from './flow.ts';
 import { type Language, LANGUAGE_NAMES, MAX_RULES } from './habits.ts';
+import type { OtherRun } from './others.ts';
 import type { Instructions } from './roles.ts';
 import type { PlanRule } from './rules.ts';
 import type { Answer, Decision, Halt, Plan, Result } from './state.ts';
@@ -48,6 +49,10 @@ export type Briefing = {
   lastWork?: { result: Result; answers: Answer[]; halt?: Halt };
   /** O que já mudou desde o commit de partida. `cut` quando passou do limite e só veio a lista. */
   diff?: { text: string; cut: boolean };
+  /** As outras execuções do repositório que ainda vão trazer algo. Vazia se não há nenhuma. */
+  others?: OtherRun[];
+  /** Os nomes das execuções que a pessoa mandou não esperar. */
+  released?: string[];
 };
 
 /** Continua uma conversa que parou no meio, por queda, por limite ou porque a resposta foi recusada. */
@@ -65,7 +70,7 @@ export const BOX_LIMITS = 'A caixa dos comandos não tem internet, não deixa ab
  * primeiro, e o que outra pessoa ou outro programa escreveu vem marcado como dado.
  */
 export function writePrompt(instructions: Instructions, briefing: Briefing): string {
-  const { worker, lost, rejected, ticket, rules, checks, planRules = [], ruleDiff, language, delivery = '', found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '', programs = '' } = briefing;
+  const { worker, lost, rejected, ticket, rules, checks, planRules = [], ruleDiff, language, delivery = '', found = {}, protects = [], answers, decisions = [], plan, lastWork, diff, proof = '', oldProof = '', results = '', outputs = '', programs = '', others = [], released = [] } = briefing;
   return [
     instructions.role,
     BOX_LIMITS,
@@ -81,6 +86,8 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
     data('Como a entrega vai sair', delivery),
     language !== undefined && section('Língua do PR', `Escreva em ${LANGUAGE_NAMES[language]} o que vai para o PR: o motivo de uma regra não seguida, o texto de um defeito e o porquê de um caso que não pode ser testado. O resto da resposta, como uma pergunta à pessoa, é em português.`),
     data('Onde estão os nomes citados nos casos', Object.entries(found).map(([name, where]) => `- \`${name}\`: ${where}`).join('\n')),
+    others.length > 0 && section('Outras execuções do repositório', `${OTHERS_RULE}\n\n${asData(others.map(describeOther).join('\n'))}`),
+    released.length > 0 && section('Execuções que a pessoa mandou não esperar', `${RELEASED_RULE}\n\n${asData(released.map((name) => `- ${oneLine(name)}`).join('\n'))}`),
     data('Respostas da pessoa, da mais antiga para a mais nova', answers.filter(({ verdict, text }) => !isApproving(verdict) || text !== '').map(describeAnswer).join('\n')),
     data('Decisões que os agentes já tomaram', decisions.map(({ step, text }) => `- em ${step}: ${text}`).join('\n')),
     worker === 'implementer' && (plan === undefined ? section('Plano', instructions.noPlan) : data('Plano', describePlan(plan))),
@@ -95,6 +102,18 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
       ? section('O que já mudou na pasta de trabalho', `${instructions.bigDiff}\n\n${asData(diff.text)}`)
       : data('O que já mudou na pasta de trabalho', diff.text)),
   ].filter((part) => part !== '' && part !== false).join('\n\n') + '\n';
+}
+
+/**
+ * As duas instruções das outras execuções. Ficam aqui, no texto montado pelo Ovenbird, e não em `roles/`: valem também numa
+ * execução que guardou as instruções antigas.
+ */
+const OTHERS_RULE = 'Estas outras execuções deste repositório ainda vão trazer uma mudança. Se falta algo de que o seu trabalho precisa, que não está na sua pasta e que uma delas vai entregar, não escreva isso no lugar dela: pare com a pergunta do seu papel (`product_question` ou, para quem implementa, `contradiction`), com `missing` em `stop.reason`, e aponte a execução em `stop.waits_for`, com o nome dela em `run` e o que falta em `why`. O Ovenbird confere e, se der, espera por ela. Peça só nesse caso: mexer nos mesmos arquivos não é motivo.';
+const RELEASED_RULE = 'A pessoa mandou seguir sem esperar por estas. Siga sem elas, com o que está na sua pasta, e não as aponte em `stop.waits_for`.';
+
+/** Uma outra execução numa linha: o nome, o título, o estado e os arquivos. Sem arquivos, a linha termina no estado. */
+function describeOther({ run, title, state, files }: OtherRun): string {
+  return `- ${oneLine(run)}: ${oneLine(title)}; ${oneLine(state)}${files.length === 0 ? '' : `; arquivos: ${files.map((file) => oneLine(file)).join(', ')}`}`;
 }
 
 function describeRules(files: readonly string[]): string {
