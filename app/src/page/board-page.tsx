@@ -2,10 +2,8 @@ import logo from '../../../docs/marca/logo.png';
 import nest from '../../../docs/marca/ninho.png';
 import type { Board, Card, Column } from '../../../src/board.ts';
 
-/** Um cartão. `counted` é opcional: o motor passa a mandá-lo na terceira parte da #94; sem ele, o cartão conta. */
-type Shown = Card & { counted?: boolean };
-type Projects = Board['projects'];
-type Props = { board: (Omit<Board, 'cards'> & { cards: Shown[] }) | undefined };
+/** Sem nenhum dos dois, o leitor ainda não respondeu. */
+type Props = { board?: Board; error?: string };
 
 const COLUMNS: { column: Column; name: string }[] = [
   { column: 'queue', name: 'Na fila' },
@@ -56,7 +54,7 @@ function Drawing({ column }: { column: Column }) {
   );
 }
 
-function Lane({ column, name, cards, projects }: { column: Column; name: string; cards: Shown[]; projects: Projects }) {
+function Lane({ column, name, cards, projects }: { column: Column; name: string; cards: Card[]; projects: Board['projects'] }) {
   const counted = cards.filter((card) => card.counted !== false).length;
   return (
     <section className={column}>
@@ -85,8 +83,8 @@ function Lane({ column, name, cards, projects }: { column: Column; name: string;
   );
 }
 
-/** A página inteira, menos a barra da janela. Recebe o quadro pronto e só o desenha; sem quadro, mostra que ele ainda não chegou. */
-export function BoardPage({ board }: Props) {
+/** A página inteira, menos a barra da janela. Recebe o quadro pronto e só o desenha; sem quadro, mostra que ele ainda não chegou, ou por que não veio. */
+export function BoardPage({ board, error }: Props) {
   return (
     <>
       <nav>
@@ -100,7 +98,7 @@ export function BoardPage({ board }: Props) {
         <div className="scroll">
           <div className="board">
             {board === undefined ? (
-              <p className="reading">Lendo as execuções…</p>
+              <p className="reading">{error === undefined ? 'Lendo as execuções…' : `Não consegui ler as execuções: ${clean(error)}.`}</p>
             ) : (
               COLUMNS.map(({ column, name }) => (
                 <Lane key={column} column={column} name={name} cards={board.cards.filter((card) => card.column === column)} projects={board.projects} />
