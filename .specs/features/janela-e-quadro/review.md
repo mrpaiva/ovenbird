@@ -1,5 +1,41 @@
 # Revisão da fatia Janela e quadro
 
+## Issue #94, terceira parte: o que está preso e o que não pode ser lido
+
+2026-12-30, sobre `6b7524e`, a entrega da execução `ncnka5`, já junta com a `main`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR, depois do acerto abaixo.
+
+| Critério do ticket | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1, a fila e a dependência presas | passa | código lido contra `readMachine` e `awaitedNow`; testes rodados; sabotagens |
+| 2, a ilegível com condutor vivo e o estado desconhecido | passa | código lido, testes rodados, sabotagens |
+
+### Achados
+
+1. **Severidade baixa, corrigido.** A tabela de critérios dizia que os testes desta parte ainda não tinham rodado.
+
+## Issue #95, primeira parte: a página do quadro
+
+2026-12-30, sobre `e02d4fa`, a entrega da execução `irazkc`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR, depois dos acertos abaixo.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 2, as seis colunas | passa | código lido, testes rodados, página desenhada no Chromium |
+| 8, sem quadro e sem projeto | passa | testes rodados |
+| 9 e 10, desenho e cores | passa, com o achado 2 | comparado com as imagens das telas aprovadas, no claro e no escuro |
+| 12, a coluna que rola sozinha | passa | 30 cartões a 1440 × 900 e a 960 × 600: só a lista rola |
+| 17, texto de fora | passa, com o achado 1 | código lido, testes rodados |
+| 31, "Sua vez" vazia | passa | testes rodados, página desenhada no Chromium |
+
+### Achados
+
+1. **Severidade média, corrigido.** Um título com um caractere que inverte a direção do texto aparecia invertido no cartão, e o comentário do código dizia que a limpeza era a do motor. Agora é, com teste.
+2. **Severidade baixa, corrigido.** Nenhum teste conferia a quebra de palavra longa, a cor do sinal de certo, a altura das colunas nem o raio dos círculos.
+3. **Severidade baixa, corrigido.** A tabela de critérios dizia que testes que rodaram não tinham rodado.
+
 ## Issue #94, segunda parte: entregas, ordem e o que fica fora do quadro
 
 2026-12-30, sobre `23c0667`, a entrega da execução `t0gamf`, já junta com a `main`. Quem revisou não construiu.
