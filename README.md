@@ -28,6 +28,8 @@ npm install && npm run typecheck && npm test
 
 Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega, a Regras e o Caminho curto prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
 
+No CI, cada parte da suíte termina com um resumo que lista os testes acima de 5 s. Ele não reprova nada. Se um teste precisa demorar, escreva o motivo em `tests/tempos/motivos.json`: arquivo, nome do teste e motivo. Os critérios estão em [criterios-teste-rapido.md](docs/criterios-teste-rapido.md).
+
 Para medir se o revisor pega defeitos, `npm run revisor` confere uma lista de defeitos plantados em entregas de verdade, sem gasto, e `npm run revisor -- rodar --teto 30` faz as revisões pagas. O resultado e os limites da medida estão em [criterios-revisor.md](docs/criterios-revisor.md).
 
 O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcionaria, porque o Node não executa `.ts` dentro de `node_modules`.

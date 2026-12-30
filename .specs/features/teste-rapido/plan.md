@@ -2,8 +2,8 @@
 
 **Approved**: 2026-12-30 - user: "Aprovar e construir a 1ª parte"
 **Settled mid-build:** none
-**Review:** pendente
-**Fix pass:** pendente
+**Review:** S1 revisada em 2026-12-30, sem defeito ([review.md](review.md)); S2 a S4 pendentes
+**Fix pass:** S1: dois testes que faltavam e duas frases; S2 a S4 pendentes
 **Break the plan:** round 1 - cinco pontos impediam a aprovação, todos aceitos - uma revisão independente, repassada pela conversa do projeto, ensaiou o mecanismo no Node 24.24 e trouxe dez pontos; todos conferidos com testes de brinquedo ou no texto, e aceitos. Mudou: cada parte do CI escreve o próprio resumo, e o job `test` não muda (1 a 4); o filtro tira mais que o nome do arquivo de tempos, e o CI avisa (5, 16); pulados e lentos nesta máquina aparecem no fim do rápido (19); o número de fora é um máximo (19); grupo não conta como teste (6, 10); o texto dos dois blocos virou critério (15); tempo com fração sobe (1); atualização em PR próprio. Ao conferir, apareceu mais um: um reporter que quebra reprova a parte (4)
 
 Código lido em `fe1199a`. Os números marcados **(conversa)** foram medidos na conversa do projeto, numa máquina na nuvem com 4 CPUs e Node 24.24 e nas rodadas 52653855252, 52656015154, 52663094588 e 52664644492 do CI. Quem escreveu esta spec não os viu rodar.
