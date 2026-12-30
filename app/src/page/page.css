@@ -1,0 +1,60 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/space-grotesk';
+@import '@fontsource-variable/jetbrains-mono';
+
+/* As cores foram lidas das telas aprovadas, em .specs/features/janela-e-quadro/captures/. */
+:root {
+  color-scheme: light dark;
+  --outside: #f0f4ff;
+  --panel: #f9fbff;
+  --edge: #dadfef;
+  --text: #0d0b1e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --outside: #060512;
+    --panel: #0d0b1e;
+    --edge: #1c1a2f;
+    --text: #f0f4ff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  display: grid;
+  grid-template-columns: 244px 1fr;
+  height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  background: var(--outside);
+  color: var(--text);
+  font: 13px/1.4 'Inter Variable', sans-serif;
+}
+
+nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding-left: 18px;
+}
+
+nav img {
+  width: 22px;
+  height: 22px;
+}
+
+.name {
+  font: 600 15px 'Space Grotesk Variable', sans-serif;
+}
+
+main {
+  margin: 0 8px 8px 0;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+}
