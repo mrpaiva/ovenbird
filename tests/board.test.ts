@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { board, type Card, type Column, columnOf, hasFoot, type Seen } from '../src/board.ts';
+import { board, type Card, type Column, columnOf, hasFoot, originOf, type Seen } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import type { Compared, EventBody } from '../src/journal.ts';
 import type { Result, RunState } from '../src/state.ts';
@@ -1610,4 +1610,148 @@ test('quadro, critério 30, linha 1: uma espera sem hora vai ao fim de você, de
   const horas = quadro.map(({ wait }) => wait?.since).filter((since) => since !== undefined);
   assert.deepEqual(horas, [...horas].sort(), 'os since mostrados seguem a ordem crescente');
   assert.equal(horas.length, 2);
+});
+
+// Critério 35: os projetos. A origem junta os clones; sem origem, vale o nome e a pasta, como antes.
+const COM = (origin: string | undefined, repository = '/srv/loja', name = 'loja'): Seen['project'] => ({ name, repository, ...(origin === undefined ? {} : { origin }) });
+/** Um cartão em `you`, numa aprovação, no projeto dado: a forma mais simples de pôr um projeto no quadro. */
+const NO_PROJETO = (id: string, project: Seen['project']): Seen => ({ ...seenOf(id, from('approve'), [ASK('approve', 'Aprova?')]), project });
+/** O nome e o texto que distingue de cada projeto do quadro, na ordem dele. */
+const NOMES = (seen: Seen[], at = AT): [string, string | undefined][] => board(seen, at).projects.map(({ name, beside }) => [name, beside]);
+
+test('quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome', () => {
+  const formas = ['https://github.com/mrpaiva/ovenbird.git', 'https://github.com/mrpaiva/ovenbird', 'http://github.com/mrpaiva/ovenbird/', 'ssh://git@github.com:22/mrpaiva/ovenbird.git/', 'git@github.com:mrpaiva/ovenbird', 'git@github.com-trabalho:mrpaiva/ovenbird.git', 'https://GitHub.com/mrpaiva/ovenbird'];
+  const chaves = new Set(formas.map((url) => originOf(url, '/srv/x')?.key));
+  assert.equal(chaves.size, 1, JSON.stringify([...chaves]));
+  assert.ok(!chaves.has(undefined));
+  for (const url of formas) assert.equal(originOf(url, '/srv/x')?.name, 'ovenbird', url);
+});
+
+test('quadro, critério 35, linha 1: as formas de um endereço do GitLab, com usuário, senha e porta, dão a mesma chave', () => {
+  const formas = ['https://gitlab.com/ana/loja.git', 'https://gitlab.com/ana/loja', 'https://usuario:senha-falsa@gitlab.com/ana/loja/', 'ssh://git@gitlab.com:2222/ana/loja.git', 'git@gitlab.com:ana/loja', 'https://GITLAB.com/ana/loja.git'];
+  const chaves = new Set(formas.map((url) => originOf(url, '/srv/x')?.key));
+  assert.equal(chaves.size, 1, JSON.stringify([...chaves]));
+  const com = originOf('https://usuario:senha-falsa@gitlab.com/ana/loja/', '/srv/x')!;
+  const texto = JSON.stringify(com);
+  assert.equal(texto.includes('usuario'), false, texto);
+  assert.equal(texto.includes('senha-falsa'), false, texto);
+  assert.equal(texto.includes('2222'), false, texto);
+});
+
+test('quadro, critério 35, linha 1: no GitHub o caminho não diferencia maiúsculas, e no GitLab diferencia', () => {
+  assert.equal(originOf('https://github.com/MrPaiva/Ovenbird.git', '/srv/x')?.key, originOf('https://github.com/mrpaiva/ovenbird', '/srv/x')?.key);
+  assert.notEqual(originOf('https://gitlab.com/Ana/Loja', '/srv/x')?.key, originOf('https://gitlab.com/ana/loja', '/srv/x')?.key);
+});
+
+test('quadro, critério 35, linha 1: dono, host e repositório diferentes dão chaves diferentes', () => {
+  const chaves = ['https://github.com/ana/loja', 'https://github.com/bia/loja', 'https://gitlab.com/ana/loja', 'https://github.com/ana/outro'].map((url) => originOf(url, '/srv/x')?.key);
+  assert.equal(new Set(chaves).size, chaves.length, JSON.stringify(chaves));
+});
+
+test('quadro, critério 35, linha 1: uma pasta, por qualquer forma de caminho, tem a mesma chave e o nome da última parte', () => {
+  const formas: [string, string][] = [['/srv/loja', '/srv/x'], ['/srv/loja/', '/srv/x'], ['file:///srv/loja', '/srv/x'], ['../loja', '/srv/outra'], ['/srv/loja/.git', '/srv/x'], ['file://localhost/srv/loja', '/srv/x']];
+  const chaves = new Set(formas.map(([url, repo]) => originOf(url, repo)?.key));
+  assert.equal(chaves.size, 1, JSON.stringify([...chaves]));
+  for (const [url, repo] of formas) assert.equal(originOf(url, repo)?.name, 'loja', url);
+});
+
+test('quadro, critério 35, linha 1: uma pasta com espaço vem decodificada, e /srv/loja.git é outro projeto de nome loja', () => {
+  const espaco = originOf('file:///srv/minha%20loja', '/srv/x');
+  assert.deepEqual([espaco?.name, espaco?.key], ['minha loja', JSON.stringify({ folder: '/srv/minha loja' })]);
+  const git = originOf('/srv/loja.git', '/srv/x');
+  assert.equal(git?.name, 'loja');
+  assert.notEqual(git?.key, originOf('/srv/loja', '/srv/x')?.key);
+});
+
+test('quadro, critério 35, linha 1: a chave de uma pasta de origem difere da chave de um projeto sem origem', () => {
+  assert.notEqual(originOf('/srv/loja', '/srv/x')?.key, JSON.stringify(['loja', '/srv/loja']));
+});
+
+test('quadro, critério 35, linha 1: duas execuções com nomes de projeto diferentes e a mesma origem dão um projeto, com o nome da primeira', () => {
+  const primeira: Seen = { ...seenOf('aaaaa1', from('plan'), [CANCELLED]), project: COM('https://github.com/mrpaiva/Ovenbird.git', '/a/ovenbird', 'Ovenbird') };
+  const segunda: Seen = { ...delivered('aaaaa2', accepted(3)), project: COM('git@github.com:mrpaiva/ovenbird', '/b/ovenbird', 'ovenbird') };
+  const terceira = NO_PROJETO('aaaaa3', COM('https://github.com/mrpaiva/ovenbird', '/c/ovenbird', 'ovenbird'));
+  const quadro = board([primeira, segunda, terceira], '2026-01-08T00:02:00.001Z');
+  const chave = originOf('https://github.com/mrpaiva/ovenbird', '/srv/x')!.key;
+  assert.deepEqual(quadro.projects, [{ key: chave, name: 'Ovenbird', cancelled: 1, old: 1 }]);
+  assert.deepEqual(quadro.cards.map(({ run, project }) => [run, project]), [['aaaaa3', chave]]);
+});
+
+test('quadro, critério 35, linha 2: sem origem, a chave é a de hoje, e um projeto por nome e pasta', () => {
+  const quadro = board([seenOf('aaaaa1', from('approve'), [], { project: COM(undefined) }), seenOf('aaaaa2', from('approve'), [], { project: COM(undefined, '/srv/outra') })], AT);
+  assert.deepEqual(quadro.projects.map(({ key }) => key), [KEY, JSON.stringify(['loja', '/srv/outra'])]);
+});
+
+test('quadro, critério 35, linha 2: um endereço que não dá para entender conta como sem origem', () => {
+  const ruins = ['', ' \n ', '/', 'https://', 'https://host/', 'host:', 's3://balde/loja', 'ext::sh -c x', 'file://outro/srv/loja', 'https://host/%zz'];
+  for (const url of ruins) {
+    assert.equal(originOf(url, '/srv/loja'), undefined, JSON.stringify(url));
+    const quadro = board([NO_PROJETO('aaaaa1', COM(url))], AT);
+    assert.deepEqual([quadro.projects[0]!.key, quadro.projects[0]!.name], [KEY, 'loja'], JSON.stringify(url));
+    assert.equal('beside' in quadro.projects[0]!, false, JSON.stringify(url));
+  }
+});
+
+test('quadro, critério 35, linha 2: um nome só com controle vira projeto desconhecido, e um nome vazio com origem usa o nome dela', () => {
+  const controle = board([NO_PROJETO('aaaaa1', COM(undefined, '/srv/loja', '\u0001\n'))], AT);
+  assert.deepEqual(controle.projects, [{ key: 'unknown', name: 'projeto desconhecido', cancelled: 0, old: 0 }]);
+  const vazio = board([NO_PROJETO('aaaaa2', COM('https://github.com/ana/loja', '/srv/loja', ''))], AT);
+  assert.deepEqual([vazio.projects[0]!.name, vazio.projects[0]!.key], ['loja', originOf('https://github.com/ana/loja', '/srv/x')!.key]);
+});
+
+test('quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata', () => {
+  assert.deepEqual(NOMES([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja')), NO_PROJETO('aaaaa2', COM('https://github.com/bia/loja'))]), [
+    ['loja', 'ana'],
+    ['loja', 'bia'],
+  ]);
+  assert.deepEqual(
+    NOMES([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja')), NO_PROJETO('aaaaa2', COM('https://gitlab.com/ana/loja')), NO_PROJETO('aaaaa3', COM('https://github.com/bia/loja'))]),
+    [
+      ['loja', 'github.com/ana'],
+      ['loja', 'gitlab.com/ana'],
+      ['loja', 'bia'],
+    ],
+  );
+});
+
+test('quadro, critério 35, linha 3: um grupo com mais níveis dá o caminho do grupo, e um servidor sem dono dá o host', () => {
+  assert.equal(originOf('https://gitlab.com/time/web/loja', '/srv/x')?.beside, 'time/web');
+  assert.equal(originOf('ssh://git@servidor/loja.git', '/srv/x')?.beside, 'servidor');
+  assert.equal(originOf('ssh://git@servidor/loja.git', '/srv/x')?.name, 'loja');
+});
+
+test('quadro, critério 35, linha 3: uma pasta sem origem dá a pasta, e um clone dela dá clone de <pasta>', () => {
+  assert.deepEqual(NOMES([NO_PROJETO('aaaaa1', COM(undefined, '/a/loja')), NO_PROJETO('aaaaa2', COM('/a/loja', '/b/clone'))]), [
+    ['loja', '/a/loja'],
+    ['loja', 'clone de /a/loja'],
+  ]);
+});
+
+test('quadro, critério 35, linha 3: um wide que empata alonga também o beside que o empatou', () => {
+  assert.deepEqual(NOMES([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja')), NO_PROJETO('aaaaa2', COM('https://gitlab.com/ana/loja')), NO_PROJETO('aaaaa3', COM('https://espelho.com/github.com/ana/loja'))]), [
+    ['loja', 'github.com/ana'],
+    ['loja', 'gitlab.com/ana'],
+    ['loja', 'espelho.com/github.com/ana'],
+  ]);
+});
+
+test('quadro, critério 35, linha 3: um nome único não tem a chave beside', () => {
+  const quadro = board([NO_PROJETO('aaaaa1', COM('https://github.com/ana/loja'))], AT);
+  assert.equal('beside' in quadro.projects[0]!, false);
+});
+
+test('quadro, critério 35, linha 3: quebra de linha e controle no dono, no nome e na pasta saem como o oneLine os escreve', () => {
+  assert.equal(originOf('https://gitlab.com/an\u202ea\nx/loja', '/srv/x')?.beside, 'an<U+202E>a x');
+  assert.equal(originOf('https://gitlab.com/ana/lo\u202eja', '/srv/x')?.name, 'lo<U+202E>ja');
+  const pasta = board([NO_PROJETO('aaaaa1', COM(undefined, '/srv/la\u202eja')), NO_PROJETO('aaaaa2', COM(undefined, '/srv/outra'))], AT);
+  assert.equal(pasta.projects[0]!.beside, '/srv/la<U+202E>ja');
+});
+
+test('quadro, critério 35, linha 3: o projeto desconhecido ao lado de um projeto com esse nome não ganha beside', () => {
+  const quadro = board([NO_PROJETO('aaaaa1', undefined), NO_PROJETO('aaaaa2', COM(undefined, '/srv/d', 'projeto desconhecido'))], AT);
+  assert.deepEqual(quadro.projects.map(({ name, beside }) => [name, beside]), [
+    ['projeto desconhecido', undefined],
+    ['projeto desconhecido', '/srv/d'],
+  ]);
+  assert.equal('beside' in quadro.projects[0]!, false);
 });

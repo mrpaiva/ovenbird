@@ -142,3 +142,17 @@ Resultado da quarta parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa s
 
 - O desenho na tela: a janela ainda não mostra a pergunta nem o motivo.
 - O tempo de espera: a janela ainda não mostra desde quando nem há quanto tempo cada cartão espera.
+
+## Os projetos
+
+A primeira de três partes da issue #98, só no leitor: as execuções de clones do mesmo repositório viram um projeto só, pela origem no git, e dois projetos de mesmo nome ganham `beside`, o texto que os distingue. A janela ainda não mostra `beside`, nem o menu e o filtro.
+
+Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` (188 testes) e `tests/board-feed.test.ts` (92), todos passaram, entre eles 18 e 6 com "quadro, critério 35" no nome; `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`, que passaram no mesmo comando; os itens `testes` da caixa, com `tests/deadlines.test.ts` entre eles, com 76 casos e nenhuma falha; o item `sabotagens`, sem nada desatualizado; e os três casos da prova do Ovenbird (`mesma-origem`, `sem-origem` e `mesmo-nome`), que deram exatamente o esperado. Não rodaram: `tests/d7-publish.test.ts`, que falhou nos nove testes por um limite da caixa: o `bwrap` não pode criar o namespace dele, e o teste nem chega ao código; `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, em que 8 testes foram pulados porque o Claude Code não está instalado, e 4 falharam pelo mesmo `bwrap`; o quinto, o A38 de `status`, não passa pelo quadro, e não consegui conferir se ele já falhava antes desta mudança; `npm --prefix app run check`, porque a caixa não tem `app/node_modules` nem internet, e o contrato do quadro ganhou o campo opcional `beside`. A conferência com `ovenbird status` numa execução de verdade também não foi feita.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 35 | as execuções com a mesma origem são um projeto, com o nome do último pedaço do caminho; a origem vem de `remote.origin.url` sem rede; sem origem, o nome e a pasta do `project.json`; dois projetos de mesmo nome ganham `beside`: o dono, depois o host, a pasta, ou `clone de <pasta>` | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome", "quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata", e `board-feed.test.ts`, "quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project", "quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele" |
+
+### O que falta nos projetos
+
+- O desenho na tela: a janela já mostra o nome novo no cartão, porque a página acha o nome pela chave, mas ainda não mostra `beside`, nem o menu e o filtro.

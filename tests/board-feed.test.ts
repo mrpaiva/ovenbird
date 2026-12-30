@@ -31,6 +31,8 @@ type Fixture = {
   registro?: string;
   /** A hora de todos os eventos da execução. */
   at?: string;
+  /** A pasta do projeto no `project.json`; a pasta `repo` do mundo, se não diz. */
+  repository?: string;
 };
 
 const from = (start: string): Flow => ({ ...EXEMPLO, start });
@@ -43,12 +45,12 @@ const FAIL = { check: 'npm test', junit: false, exit: 1, passed: 0, known: [], l
 const dirOf = (world: World, id: string): string => world.path('.local', 'state', 'ovenbird', 'runs', id);
 
 /** Grava uma execução à mão, como o Ovenbird a grava, e prende a trava dela enquanto o teste dura. */
-async function execution(world: World, id: string, { flow = EXEMPLO, events = [], created = {}, name = 'loja', live = true, registro, at = AT }: Fixture = {}): Promise<void> {
+async function execution(world: World, id: string, { flow = EXEMPLO, events = [], created = {}, name = 'loja', live = true, registro, at = AT, repository = world.path('repo') }: Fixture = {}): Promise<void> {
   const dir = dirOf(world, id);
   fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'ticket.md'), `# T ${id}\n`);
   fs.writeFileSync(path.join(dir, 'lock'), '');
-  fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name, repository: world.path('repo'), flow: 'flow.json' }));
+  fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name, repository, flow: 'flow.json' }));
   fs.writeFileSync(path.join(dir, 'flow', 'flow.json'), JSON.stringify(flow));
   const todos = [{ type: 'run_created', project: 'loja', flow: 'f', ...created }, ...events];
   const linhas = todos.map((evento, i) => `${JSON.stringify({ v: 1, seq: i + 1, at, ...evento })}\n`).join('');
@@ -1301,4 +1303,130 @@ test('quadro, critério 30, linha 1: a ordem de você segue o since, e uma execu
   assert.equal(primeira!.wait!.ago, 'há 1 h');
   assert.match(segunda!.wait!.ago!, /^há \d+ min$/);
   assert.equal(terceira!.wait!.ago, undefined);
+});
+
+/** Um clone numa pasta do mundo: `git init` e, se há, a origem, como `git remote add origin` a grava. */
+function clone(world: World, name: string, address?: string): string {
+  const dir = world.path(name);
+  fs.mkdirSync(dir, { recursive: true });
+  const git = (...args: string[]): void => {
+    const result = spawnSync('git', ['-C', dir, ...args], { env: world.env, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git('init', '-q');
+  if (address !== undefined) git('remote', 'add', 'origin', address);
+  return dir;
+}
+
+/** Uma execução parada na aprovação, sem trava: o caso do quadro de critério 35. */
+const aprovacao = (extra: Fixture = {}): Fixture => ({ flow: from('approve'), events: [ASKED], live: false, ...extra });
+
+test('quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project', async (t) => {
+  const world = new World(t);
+  const origens = ['https://github.com/mrpaiva/ovenbird.git', 'git@github.com:mrpaiva/ovenbird', 'ssh://git@github.com:22/MrPaiva/Ovenbird.git/', 'https://github.com/mrpaiva/outro'];
+  for (const [i, origem] of origens.entries()) {
+    const id = `aaaaa${i + 1}`;
+    await execution(world, id, aprovacao({ name: ['a', 'b', 'c', 'd'][i], repository: clone(world, `clone-${id}`, origem) }));
+  }
+  const quadro = feed(world);
+  assert.deepEqual(quadro.projects.map(({ name }) => name).sort(), ['outro', 'ovenbird']);
+  const cards = byRun(quadro);
+  assert.equal(new Set(cards.slice(0, 3).map(({ project }) => project)).size, 1);
+  assert.notEqual(cards[3]!.project, cards[0]!.project);
+});
+
+test('quadro, critério 35, linha 1: clones de uma pasta por caminho com barra no fim, por file:// e por caminho relativo dão um projeto só', async (t) => {
+  const world = new World(t);
+  const fonte = clone(world, 'fonte');
+  const origens = [`${fonte}/`, `file://${fonte}`, '../fonte'];
+  for (const [i, origem] of origens.entries()) {
+    const id = `aaaaa${i + 1}`;
+    await execution(world, id, aprovacao({ name: `p${i}`, repository: clone(world, `clone-${id}`, origem) }));
+  }
+  const quadro = feed(world);
+  assert.deepEqual(quadro.projects.map(({ name }) => name), ['fonte']);
+  assert.equal(new Set(quadro.cards.map(({ project }) => project)).size, 1);
+});
+
+test('quadro, critério 35, linha 1: cada pasta é lida uma vez, pela configuração local e sem rede', async (t) => {
+  const world = new World(t);
+  const comOrigem = clone(world, 'com-origem', 'https://github.com/ana/loja');
+  const semOrigem = clone(world, 'sem-origem');
+  // Depois da preparação: o programa falso só anota o que o leitor chama.
+  const real = spawnSync('sh', ['-c', 'command -v git'], { env: world.env, encoding: 'utf8' }).stdout.trim();
+  const log = world.path('git-calls');
+  fs.writeFileSync(world.path('bin', 'git'), `#!/bin/sh\necho "$*" >> "${log}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  for (const [i, repo] of [comOrigem, comOrigem, comOrigem, semOrigem, semOrigem].entries()) {
+    await execution(world, `aaaaa${i + 1}`, aprovacao({ name: `p${i}`, repository: repo }));
+  }
+  feed(world);
+  const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter((line) => line !== '') : [];
+  assert.equal(calls.filter((line) => line.includes('remote.origin.url')).length, 2, calls.join('\n'));
+  assert.ok(calls.every((line) => line.includes(' config ')), calls.join('\n'));
+  assert.equal(calls.some((line) => /ls-remote|fetch|clone|pull|push/.test(line)), false, calls.join('\n'));
+});
+
+test('quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele', async (t) => {
+  const world = new World(t);
+  const naoGit = world.path('nao-git');
+  fs.mkdirSync(naoGit);
+  const ilegivel = clone(world, 'ilegivel');
+  fs.writeFileSync(path.join(ilegivel, '.git', 'config'), '[core\n');
+  const outro = clone(world, 'outro', 'https://github.com/ana/outro');
+  const comum = path.join(outro, 'comum');
+  fs.mkdirSync(comum);
+  const casos: [string, string][] = [
+    ['nao-git', naoGit],
+    ['apagada', world.path('apagada')],
+    ['sem-origem', clone(world, 'sem-origem')],
+    ['ilegivel', ilegivel],
+    ['comum', comum],
+  ];
+  for (const [i, [name, repo]] of casos.entries()) await execution(world, `aaaaa${i + 1}`, aprovacao({ name, repository: repo }));
+  await execution(world, 'aaaaa9', aprovacao({ name: 'vizinho', repository: clone(world, 'vizinho', 'https://github.com/ana/vizinho') }));
+  const quadro = feed(world);
+  assert.equal(quadro.cards.length, 6);
+  for (const [name, repo] of casos) {
+    const project = quadro.projects.find(({ key }) => key === KEY(name, repo));
+    assert.ok(project, `${name} sem projeto com a chave de hoje`);
+    assert.equal(project.name, name);
+    assert.equal('beside' in project, false, name);
+  }
+  const vizinho = quadro.projects.find(({ key }) => key === JSON.stringify({ host: 'github.com', path: 'ana/vizinho' }));
+  assert.deepEqual([vizinho?.name, 'beside' in (vizinho ?? {})], ['vizinho', false]);
+});
+
+test('quadro, critério 35, linha 3: o caso mesmo-nome dá o nome e o beside de cada projeto, com a pasta do caso no começo', async (t) => {
+  const world = new World(t);
+  const clones: [string, string][] = [
+    ['aaaaa1', 'https://github.com/ana/loja'],
+    ['aaaaa2', 'https://github.com/bia/loja.git'],
+    ['aaaaa3', 'https://gitlab.com/ana/loja'],
+    ['aaaaa4', 'ssh://git@gitlab.com:2222/ana/loja.git'],
+  ];
+  for (const [id, origem] of clones) await execution(world, id, aprovacao({ name: 'x', repository: clone(world, `clone-${id}`, origem) }));
+  fs.mkdirSync(world.path('sozinha'));
+  await execution(world, 'aaaaa5', aprovacao({ name: 'loja', repository: world.path('sozinha') }));
+  const quadro = feed(world);
+  const mostrado = (texto: string | undefined): string | undefined => texto?.replace(world.home, '<pasta>');
+  const pares = quadro.projects.map(({ name, beside }) => [name, mostrado(beside)]).sort(([, a], [, b]) => (a ?? '') < (b ?? '') ? -1 : (a ?? '') > (b ?? '') ? 1 : 0);
+  assert.deepEqual(pares, [
+    ['loja', '<pasta>/sozinha'],
+    ['loja', 'bia'],
+    ['loja', 'github.com/ana'],
+    ['loja', 'gitlab.com/ana'],
+  ]);
+});
+
+test('quadro, critério 35, linha 3: uma pasta sem origem dá a pasta, e um clone dela dá clone de <pasta>', async (t) => {
+  const world = new World(t);
+  const pasta = world.path('loja');
+  fs.mkdirSync(pasta);
+  await execution(world, 'aaaaa1', aprovacao({ name: 'loja', repository: pasta }));
+  await execution(world, 'aaaaa2', aprovacao({ name: 'loja', repository: clone(world, 'clone', pasta) }));
+  const quadro = feed(world);
+  assert.deepEqual(quadro.projects.map(({ name, beside }) => [name, beside?.replace(world.home, '<pasta>')]).sort(([, a], [, b]) => (a ?? '') < (b ?? '') ? -1 : 1), [
+    ['loja', '<pasta>/loja'],
+    ['loja', 'clone de <pasta>/loja'],
+  ]);
 });
