@@ -2,7 +2,7 @@
 
 **Approved**: ainda não
 **Settled mid-build:** none
-**Review:** ainda não
+**Review:** da spec, 2026-12-30, por quem não a escreveu: a conta foi refeita por outro script, sobre o mapa de módulos desta spec, e deu o mesmo: 70 arquivos, 481 pares e 24 exceções. A revisão de cada parte fica em `review.md`
 **Fix pass:** ainda não
 **Break the plan:** round 1 - critical: 0 - três achados altos, conferidos aqui e aceitos: a conta de exceções eram 24, e não 21, e uma só some na parte 12 (critérios 3 e 13, e a tabela de partes); mover `runner` deixaria um teste de proteção passar sem provar nada (critério 26 e parte 14); faltavam duas execuções paradas, e dizer se uma parada conta (critério 25)
 
