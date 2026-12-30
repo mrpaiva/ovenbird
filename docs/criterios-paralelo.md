@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; e os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e a primeira parte do critério 22, pela [issue 45](https://github.com/mrpaiva/ovenbird/issues/45), o `after` do ticket. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts` e `node --test tests/after.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e a primeira parte do critério 22, pela [issue 45](https://github.com/mrpaiva/ovenbird/issues/45), o `after` do ticket. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts` e `node --test tests/after.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -64,24 +64,24 @@ Não há teste ainda para: `from` igual a `refs/remotes/origin/main`, caminho de
 
 ## Issue 45: o ticket diz de que depende
 
-Primeira parte do critério 22, em `.specs/features/paralelo/plan.md`. Para rodar: `node --test tests/after.test.ts`. A suíte inteira roda fora da caixa, antes do PR.
+Primeira parte do critério 22, em `.specs/features/paralelo/plan.md`.
 
-Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, numa caixa de teste de Linux. `npm run typecheck` passou. `tests/after.test.ts` passou inteiro, com 31 testes: os 13 de função pura e 18 de comando, todos com `issue 45, critério N` no nome. A revisão achou dois defeitos, já corrigidos, cada um com o seu teste, que falha no código antigo pelo comportamento: a recusa de uma issue de outro repositório que sumia depois de outra de mesmo número, e uma entrega feita em outro clone mostrada como branch apagada. Os 10 casos do ticket foram escritos como testes de comando, com a mesma montagem, e rodaram. Os scripts `.ovenbird/<caso>.mjs` não rodaram nesta caixa, porque não estão na lista de testes dela.
+Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.421 testes: os 1.382 que já estavam na `main` e 39 desta issue, todos com `issue 45, critério N` no nome. `npm run typecheck` passou sem erro, e as 124 sabotagens foram pegas; nenhuma delas é do código desta issue.
+
+Os 10 casos do ticket passam na prova do Ovenbird, e estão também entre os testes de comando. Depois da entrega, a revisão achou três defeitos, corrigidos à mão antes do PR, com 8 testes: uma dependência já juntada que sumia quando o clone dela era apagado, um `after` escrito de outro jeito que passava sem aviso, e o nome da branch de partida que ia sem limpeza para a tela.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 1 | o ticket aponta de que depende, e a linha de cada item, na ordem do ticket | passou | `after.test.ts`: `issue 45, critério 1` (em-que-pe; um item repetido; entrega de outro clone) |
-| 2 | juntada pela branch de partida | passou | `issue 45, critério 2` (ja-na-main; entrega recusada e branch apagada, já juntadas) |
-| 3 | a execução que conta para uma issue é a mais nova, do mesmo repositório | passou | `issue 45, critério 3`; caso `a-mais-nova` |
-| 4 | item que não dá para seguir é recusado, sem criar a execução | passou | `issue 45, critério 4` (recusa; issue de outro repositório depois de mesmo número) |
+| 1 | o ticket aponta de que depende, e a linha de cada item, na ordem do ticket | passou | `after.test.ts`: `issue 45, critério 1` (em-que-pe; um item repetido; entrega de outro clone; o nome da branch de partida vai limpo para a tela) |
+| 2 | juntada pela branch de partida | passou | `issue 45, critério 2` (ja-na-main; entrega recusada e branch apagada, já juntadas; a pasta do repositório dela apagada) |
+| 3 | a execução que conta para uma issue é a mais nova, do mesmo repositório | passou | `issue 45, critério 3` (a-mais-nova; o nome do arquivo; execução de outro repositório, com a pasta e sem ela) |
+| 4 | item que não dá para seguir é recusado, sem criar a execução | passou | `issue 45, critério 4` (recusa; issue de outro repositório depois de mesmo número; `after` escrito de um jeito que a leitura não pega; issue solta abaixo dele; um erro só por linha) |
 | 5 | não dá para saber quando é juntada: recusa com 1 | passou | `issue 45, critério 5` (sem-branch; base que não é branch; execução ilegível) |
-| 6 | vale em qualquer fluxo, também sem aprovação | passou | `issue 45, critério 6`; caso `qualquer-fluxo` |
+| 6 | vale em qualquer fluxo, também sem aprovação | passou | `issue 45, critério 6` (qualquer-fluxo; sem `files` nem `risk`; `after` que a leitura não pega, pelo comando) |
 | 7 | o `status` da aprovação e o `status --json` com `after` | passou | `issue 45, critério 7` (na-aprovacao; execução apagada depois de achada) |
-| 8 | ticket novo recusado sem gravar a versão | passou | `issue 45, critério 8` (ticket-novo; `after` que aponta a própria execução) |
+| 8 | ticket novo recusado sem gravar a versão | passou | `issue 45, critério 8` (ticket-novo; `after` que aponta a própria execução; dependência que não dá para saber quando é juntada) |
 | 9 | a execução que o ticket põe em `after` não gera aviso de arquivo | passou | `issue 45, critério 9`; caso `sem-aviso-de-arquivo` |
 | 10 | ticket sem `after` segue como hoje | passou | `issue 45, critério 10`; caso `nao-muda-o-resto` |
-
-Não rodado nesta caixa: a prova `.ovenbird/<caso>.mjs` dos 10 casos; `tests/overlap.test.ts`, `tests/outdated-proof.test.ts`, `tests/t2-check.test.ts`, `tests/t4-change.test.ts` e `tests/t5-status.test.ts`, que tocam em `src/overlap.ts`; e a suíte inteira. `tests/overlap.test.ts` chegou a rodar por engano, sem resultado guardado: não conta como passou.
 
 ## O que não deu para testar
 
@@ -93,10 +93,11 @@ Não rodado nesta caixa: a prova `.ovenbird/<caso>.mjs` dos 10 casos; `tests/ove
 - Uma execução inteira que começa com outro repositório ocupado: os testes chamam a limpeza como o condutor a chama, e não pelos passos dele.
 - Uma entrega ajustada, juntada com squash e sem a linha `Ovenbird-Run` no commit: pode não ser reconhecida, e o aviso dela segue até a branch ser apagada ou a entrega recusada.
 - O envio de verdade ao GitHub: o teste do `publish` com destino para no login do `gh`.
-- `check` e `run` num fluxo com agente: abrem outra caixa para conferir a máquina. A suíte roda fora dela, antes do PR.
+- O `after` num fluxo com agente: nenhum teste confere as linhas dele ali.
 
 ## O que se sabe que falta
 
+- Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
 - Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 - O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
 - Um `git worktree` rodado à mão pela pessoa não passa pela trava, e pode colidir com a limpeza.
