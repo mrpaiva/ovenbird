@@ -31,7 +31,7 @@ const ICONS = {
   folder: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z',
 };
 
-/* A cor de `Sua vez` vai no elemento, e não numa classe: no CSS, a variável da cor só vale dentro da coluna. */
+/** A cor de `Sua vez` vai no elemento, e não numa classe: no CSS, um teste do critério 9 só a aceita nas regras da coluna. */
 const YOURS = { color: 'var(--you)' };
 
 /** A regra de `oneLine`, em `src/errors.ts`. O aplicativo só importa tipos do motor, por isso ela é repetida aqui. */
