@@ -130,7 +130,7 @@ export type RunState = {
   detail?: string;
   /** A vaga que a execução espera agora, se está na fila. */
   queued?: Slot;
-  /** De quem a execução espera, enquanto a espera dura: as que o ticket cita em `after`, ou as que um agente apontou. */
+  /** De quem a execução espera, enquanto a espera dura: as que o ticket cita em `after`, ou as que um agente apontou. Uma espera apontada por agente continua aqui depois de `failed` e de `resumed`, até o `wait_over`. */
   awaits?: { by: 'ticket' | PointingRole; reason: string; on: WaitsOn[] };
   /** As dependências que a pessoa mandou seguir sem esperar. Nada as tira: nem uma aprovação nova. */
   released: WaitsOn[];
@@ -160,7 +160,9 @@ export type RunState = {
   /** Um commit da base em que os testes do projeto não rodaram, e quantas vezes isso já foi visto. */
   broken?: { base: string; times: number };
   /** O trabalho da última versão trocada do ticket. Com `carried`, a mudança ainda não tinha sido escrita na cópia. */
-  older?: { version: number; carried?: string; laid?: string };
+  older?: { version: number; carried?: string; laid?: string;
+    /** O trabalho desta versão já foi guardado no fim de uma espera, e a cópia que sobrou na pasta só pode ser apagada, nunca comparada com a base nova. */
+    saved?: true };
   /** Quantas vezes a base mudou nesta versão do ticket, e a prova foi refeita. */
   moves: number;
   /** O código que a pessoa mandou entregar na base em que foi provado, mesmo com outra adiante. */
@@ -309,9 +311,25 @@ export function isAwaiting(state: Pick<RunState, 'status' | 'reason'>): boolean 
   return state.status === 'waiting' && state.reason === 'dependency';
 }
 
-/** Falta esperar as dependências desta versão do ticket antes do primeiro passo. */
-export function owesWait(state: Pick<RunState, 'pastWait' | 'ticket'>): boolean {
+/**
+ * Falta esperar as dependências. Antes do primeiro passo, é a do ticket desta versão; a que um agente apontou vem no meio
+ * do trabalho, e vale até o `wait_over`, mesmo depois de a execução ter passado da espera do ticket.
+ */
+export function owesWait(state: Pick<RunState, 'pastWait' | 'ticket' | 'awaits'>): boolean {
+  if (state.awaits !== undefined && state.awaits.by !== 'ticket') return true;
   return state.pastWait !== true && (state.ticket === undefined || state.ticket.approved);
+}
+
+/**
+ * O trabalho recomeça quando a espera que um agente apontou acaba com a base nova, ou com uma versão do ticket que não passa
+ * nela. Com a mesma base e sem erros, só o passo que apontou roda de novo. A espera do ticket nunca recomeça nada. É a única
+ * regra disso: `errors` conta mesmo com a base igual, porque o `change_ticket` seguinte pode mudar a base, e a cópia antiga
+ * não pode estar lá para ser comparada com ela.
+ */
+export function startsOver(state: Pick<RunState, 'awaits' | 'base'>, { base, errors }: { base?: string; errors?: string[] }): boolean {
+  if (state.awaits === undefined || state.awaits.by === 'ticket') return false;
+  if (errors !== undefined) return true;
+  return base !== undefined && state.base !== undefined && base !== state.base;
 }
 
 function apply(flow: Flow, state: RunState, event: RunEvent): void {
@@ -341,6 +359,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.awaits = { by: event.by, reason: event.reason, on: event.on };
       return;
     case 'wait_over': {
+      // Vale antes de trocar a base e de apagar a espera: é a base de antes que o decide.
+      const restarts = startsOver(state, event);
       delete state.awaits;
       state.pastWait = true;
       if (event.how === 'released') {
@@ -350,6 +370,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.base !== undefined && state.base !== undefined) state.base = event.base;
       // As cópias de antes já foram salvas contra a base antiga.
       delete state.older;
+      if (restarts) startOver(flow, state);
       if (state.ticket !== undefined) {
         state.ticket.found = event.found;
         if (event.errors !== undefined) {
@@ -445,7 +466,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         delete state.kept;
         if (event.base !== undefined && state.base !== undefined) state.base = event.base;
       }
-      if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, offersShort(flow) ? (event.verdict === APPROVED_SHORT ? 'short' : 'full') : undefined);
+      if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, chosenPath(flow, event.verdict));
       state.answers.push({ step, verdict, text, at });
       state.lastWork?.answers.push({ step, verdict, text, at });
       if (state.proof !== undefined && (event.unproven !== undefined || event.unproven_checks !== undefined)) {
@@ -811,10 +832,18 @@ function approve(state: RunState, path: PathChoice | undefined): void {
   delete state.pastWait;
   delete state.awaits;
   const { carried, laid } = state;
+  // Antes de `clearWork`, que apaga o que diz se há uma cópia.
   if (state.copied || carried !== undefined) state.older = { version: state.ticket.lastApproved ?? 1, ...(carried === undefined ? {} : { carried }), ...(laid === undefined ? {} : { laid }) };
   state.ticket.lastApproved = state.ticket.version;
-  for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
+  clearWork(state);
   state.answers = [];
+  delete state.toldFailing;
+  if (path !== undefined) state.path = path;
+}
+
+/** Limpa o que deixa de valer com um ticket novo, ou com uma base nova: visitas, prova, plano, tentativas, cópia e defeitos. O histórico continua nos eventos. */
+function clearWork(state: RunState): void {
+  for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
   state.decisions = [];
   state.attempts = [];
   state.confirmed = [];
@@ -829,14 +858,39 @@ function approve(state: RunState, path: PathChoice | undefined): void {
   delete state.plan;
   delete state.proof;
   delete state.baseline;
-  delete state.toldFailing;
   delete state.lastWork;
   delete state.answeredDefect;
   delete state.returned;
   delete state.kept;
   delete state.widened;
   delete state.path;
+}
+
+/** O caminho que uma aprovação escolhe, num fluxo que oferece o curto. */
+function chosenPath(flow: Flow, verdict: string): PathChoice | undefined {
+  return offersShort(flow) ? (verdict === APPROVED_SHORT ? 'short' : 'full') : undefined;
+}
+
+/**
+ * O trabalho recomeça do primeiro passo depois da aprovação, sem outra aprovação: a resposta dela, o caminho e o gasto
+ * continuam; a prova, o plano e a cópia da base antiga não valem mais. Sem aprovação no fluxo, volta ao começo dele.
+ */
+function startOver(flow: Flow, state: RunState): void {
+  clearWork(state);
+  // Quem tem a cópia de antes já a salvou com a espera; o que sobrou na pasta só é apagado.
+  state.older = { version: state.ticket?.lastApproved ?? 1, saved: true };
+  state.limited = false;
+  const approval = state.answers.find(({ step, verdict }) => step === approvalStep(flow) && isApproving(verdict));
+  if (approval === undefined) {
+    state.started = false;
+    state.previous = null;
+    state.current = flow.start;
+    return;
+  }
+  const path = chosenPath(flow, approval.verdict);
   if (path !== undefined) state.path = path;
+  finish(state, { step: approval.step, verdict: approval.verdict, summary: approval.text, data: {} });
+  state.current = destination(flow, approval.step, approval.verdict);
 }
 
 /**

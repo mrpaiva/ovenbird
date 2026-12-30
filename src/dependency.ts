@@ -1,18 +1,20 @@
-// A espera pelas dependências do ticket (`after`). Quem espera fica com o condutor: confere a partida a cada 5 s e segue
-// sozinho quando todas já estão nela. Não há processo central. O que cada item diz vem de `after.ts`.
+// A espera pelas dependências. Quem espera fica com o condutor: confere a partida a cada 5 s e segue sozinho quando todas
+// já estão nela. Não há processo central. A espera pode ser a do ticket (`after`), antes do primeiro passo, ou a que um agente
+// apontou no meio do trabalho. O que cada item diz vem de `after.ts`. Quando a espera de um agente acaba com a base nova, o
+// código antigo é guardado e o trabalho recomeça (`startsOver`, em `state.ts`).
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { awaitedNames, type Checked, checkAfter, keyOf, nameOf, namesToCome, waitingFor, waitsOn, type Who } from './after.ts';
-import { retireCopies } from './ending.ts';
+import { dropCopies, retireCopies, saveWork, workVersion } from './ending.ts';
 import { oneLine, Refused } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Journal, PointingRole, WaitsOn } from './journal.ts';
 import { checkTicket } from './intake.ts';
 import { notify } from './notify.ts';
-import type { RunState } from './state.ts';
+import { isAwaiting, type RunState, startsOver } from './state.ts';
 import { currentTitle, markAlive, type RunDir, type RunView } from './store.ts';
 import { readTicket } from './ticket.ts';
-import { onCopy } from './worktree.ts';
+import { BrokenCopy, onCopy } from './worktree.ts';
 
 /** De quanto em quanto tempo a espera confere a branch de partida. São 5 s para a execução seguir em até 10 s depois da junção. */
 const CHECK_MS = 5000;
@@ -51,12 +53,17 @@ const reasonOf = (missing: readonly Checked[]): string => `after: ${missing.map(
  * Espera até as dependências estarem na partida, ou até a pessoa mandar seguir. Devolve `none` se nada precisa de espera
  * e nenhuma está aberta, e grava `waiting_on` quando começa a esperar e `wait_over` quando acaba. Quem chama segue a partir daí.
  * Um nome que ainda não existia na aprovação só é conferido aqui, quando a espera acaba: por isso, sem espera, ele ainda conta.
+ * Uma espera que um agente apontou vem com os nomes dela, e o `waiting_on` que a retoma não conta o gasto outra vez.
  */
 export async function waitForOthers(
   { run, flow, journal, project, state, text }: { run: RunDir; flow: Flow; journal: Journal; project: Project; state: RunState; text: string },
 ): Promise<WaitOutcome> {
-  const names = waitingFor(text, state.released);
-  if (names.length === 0) return 'none';
+  // A espera de um agente traz os nomes que ele apontou; a do ticket, os do `after` que ainda faltam.
+  const pointed = state.awaits !== undefined && state.awaits.by !== 'ticket'
+    ? { by: state.awaits.by, reason: state.awaits.reason, on: state.awaits.on }
+    : undefined;
+  const names = pointed === undefined ? waitingFor(text, state.released) : awaitedNames(run, state);
+  if (names.length === 0 && pointed === undefined) return 'none';
   const who = whoOf(run, project, state);
   const unseen = state.ticket !== undefined && namesToCome(readTicket(text).ticket, state.ticket.found).length > 0;
   // Todas as que esta espera já cobrou, para o wait_over: uma espera já aberta traz as do waiting_on dela.
@@ -67,7 +74,8 @@ export async function waitForOthers(
     if (missing.length === 0 && !unseen) return 'none';
     owed = missing.length === 0 ? names.map(waitsOn) : listOf(missing);
   }
-  let waiting = false;
+  // Um condutor que já está numa espera de agente não grava outro `waiting_on`.
+  let waiting = isAwaiting(state);
   // Os motivos que já avisaram esta espera: cada um avisa uma vez, por este condutor.
   const warned = new Set<string>();
   for (;;) {
@@ -86,7 +94,10 @@ export async function waitForOthers(
     }
     if (!waiting) {
       waiting = true;
-      journal.append({ type: 'waiting_on', step: state.current, by: 'ticket', reason: reasonOf(missing), on: now });
+      journal.append(pointed === undefined
+        ? { type: 'waiting_on', step: state.current, by: 'ticket', reason: reasonOf(missing), on: now }
+        // O gasto da visita que apontou já foi contado no primeiro evento: esta volta não o soma outra vez.
+        : { type: 'waiting_on', step: state.current, ...pointed, usage: { usd: 0, seconds: 0, models: [] } });
     }
     // Uma dependência já juntada volta a faltar quando outra execução da mesma issue começa.
     const known = new Set(owed.map(keyOf));
@@ -110,20 +121,41 @@ export async function waitForOthers(
 
 /**
  * Grava o fim da espera. A versão do ticket é conferida com a base nova: se não passa, o `wait_over` leva os erros e a
- * execução volta à aprovação. As cópias de antes são salvas contra a base antiga, antes de a base mudar.
+ * execução volta à aprovação. As cópias de antes são salvas contra a base antiga, antes de a base mudar. Se a espera de um
+ * agente acaba com a base nova (ou com erros), o trabalho dela é guardado em `changes-<versão>-espera-<n>.patch`, contra a
+ * base antiga, antes do evento. Uma falha ao guardar sai antes do evento, e a espera continua como estava. Depois do evento,
+ * a cópia de trabalho que sobrou some, porque o trabalho já recomeça numa nova.
  */
 async function over({ run, flow, journal, project, state, text, base, how, on }: {
   run: RunDir; flow: Flow; journal: Journal; project: Project; state: RunState; text: string; base: string | undefined; how: 'ready' | 'released'; on: WaitsOn[];
 }): Promise<void> {
   const facts = await factsOf(text, flow, project, state, base);
-  onCopy(() => retireCopies(run, state, project));
-  journal.append({
-    type: 'wait_over', step: state.current, how, on,
+  const body = {
+    type: 'wait_over' as const, step: state.current, how, on,
     ...(base === undefined ? {} : { base }),
     found: facts.found,
     ...(facts.errors === undefined ? {} : { errors: facts.errors }),
+  };
+  const restarts = startsOver(state, body);
+  // Toda espera que acaba conta, também a que o ticket pediu: o número nunca se repete, nem numa espera que caiu antes do evento.
+  const wait = journal.events.filter(({ type }) => type === 'wait_over').length + 1;
+  onCopy(() => {
+    retireCopies(run, state, project);
+    if (restarts) keepWork(run, state, project, wait);
   });
+  journal.append(body);
   fs.rmSync(run.now, { force: true });
+  if (restarts) dropCopies(run, project, true);
+}
+
+/** Guarda o trabalho antes da espera que acaba. Qualquer falha vira `BrokenCopy`: o condutor a grava como `copy_broken`, sem mudar a base. */
+function keepWork(run: RunDir, state: RunState, project: Project, wait: number): void {
+  try {
+    saveWork(run, state, project, run.waitChanges(workVersion(state), wait));
+  } catch (error) {
+    if (error instanceof BrokenCopy) throw error;
+    throw new BrokenCopy(oneLine(error instanceof Error ? error.message : String(error)));
+  }
 }
 
 /** O que a versão do ticket diz com a base nova: onde cada nome foi achado, ou as linhas que já não passam. */
