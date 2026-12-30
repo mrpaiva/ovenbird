@@ -8,7 +8,7 @@ export const ORDER_CHANNEL = 'window-order';
 export const MAXIMIZED_CHANNEL = 'window-maximized';
 export const READING_CHANNEL = 'reading';
 
-/** O que o leitor respondeu: o quadro, ou por que ele não veio. */
+/** O que o leitor disse por último: um quadro, ou por que não há mais nenhum. */
 export type Reading = { board: Board } | { error: string };
 
 export function isOrder(value: unknown): value is Order {
