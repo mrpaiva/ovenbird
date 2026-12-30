@@ -114,3 +114,18 @@ Resultado da quarta parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa s
 
 - O desenho dos casos (24): a linha de quadradinhos por prova.
 - O desenho na tela (22 e 27): a janela ainda não mostra a frase, os casos, o motivo da volta, nem o tempo e o gasto.
+
+## Sua vez
+
+A primeira de cinco partes da issue #97, só no leitor: cada cartão de `you` traz a pergunta e, quando há, o motivo da espera, no campo `wait`. A janela ainda não mostra a pergunta nem o motivo. Esta parte cobre as seis primeiras linhas da tabela do critério 29 da spec: aprovação, pergunta, limite de tempo, limite de gasto, limite do plano e crédito pago.
+
+Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` (127 testes, todos passaram) e `tests/board-feed.test.ts` (67, todos passaram), entre eles 9 e 7 com "quadro, critério 29" no nome; os itens `testes` e `sabotagens` da caixa, com 76 casos e nenhuma falha, e nada desatualizado; e os sete casos da prova do Ovenbird, que deram exatamente o esperado. Não rodaram: `tests/app-boundary.test.ts`, que não está na lista da caixa; `npm --prefix app run check`, porque a caixa não tem `app/node_modules` nem internet, e o contrato do quadro ganhou um campo opcional; e `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado. A conferência com `ovenbird status` numa execução de verdade também não foi feita, porque a caixa não tem execuções reais.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 29 | o cartão de `you` traz a pergunta e o motivo da espera: aprovação com a contagem dos casos, pergunta do fluxo com o resumo, e limites de tempo, de gasto, do plano e de crédito pago, com a etapa pelo papel ou pela prova | passou, no que toca o leitor, nas seis primeiras linhas da tabela | `board.test.ts`, "quadro, critério 29: aprovação diz quantos casos o ticket tem, e sem contagem diz só que está pronto", e `board-feed.test.ts`, "quadro, critério 29: as cinco paradas por limite dizem o que acabou, em que etapa, e o que libera" |
+
+### O que falta em "Sua vez"
+
+- As outras paradas da tabela do critério 29: condutor morto, testes do projeto que falham ou não rodam, outra falha, falha ao encerrar, espera que precisa da pessoa, ilegível, fila presa e estado desconhecido.
+- O desenho na tela: a janela ainda não mostra a pergunta nem o motivo.
