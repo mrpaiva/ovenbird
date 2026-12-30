@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { type Flow, hasProof, isTerminal, needsCopy, type Project, type Terminal } from './flow.ts';
 import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
-import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
+import { listRuns, readProject, type RunDir, syncRun, viewRun } from './store.ts';
+import { saveVersion } from './versions.ts';
 import { BrokenCopy, ChangedAfterProof, type Copy, createCopy, discard, dropCopy, findCommonDir, finishDrop, layTree, listCopies, onCopy, openCopy, saveChanges, saveTree } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */
@@ -104,6 +106,10 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   const project = readProject(run);
   // Encerrada no meio de um passo, as pastas dele ainda estão lá.
   for (const dir of [run.deliverable, run.out, run.desk, run.stage]) discard(dir);
+  if (end === 'cancelled' && state.reopened !== undefined) {
+    cancelReopened(run, state, project, journal, usage, died);
+    return;
+  }
   const proven = end === 'delivered' && hasProof(flow) ? (state.proof?.now?.tree ?? 'nenhuma') : undefined;
   let result: Pick<EventBody & { type: 'ended' }, 'changes' | 'detail'> = { changes: 'none' };
   try {
@@ -136,4 +142,50 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   }
   journal.append({ type: 'ended', state: end, ...result, ...(usage === undefined ? {} : { usage }), ...died });
   if (result.changes !== 'unsaved') dropCopies(run, project, true);
+}
+
+/** Os arquivos que a entrega deixa e que uma nova prova reescreve: `entrega.md`, `pr.md` e `changes.patch`. */
+const deliveredFiles = (run: RunDir): string[] => [run.delivery, run.pull, run.changes];
+
+/**
+ * Guarda a entrega que vai ser reaberta na pasta de número `number`. Um arquivo que não existe na origem some do destino,
+ * porque a pasta pode ser de uma tentativa que caiu antes.
+ */
+export function keepDelivery(run: RunDir, number: number): void {
+  const dir = run.deliveries(number);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const file of deliveredFiles(run)) copyOrDrop(file, path.join(dir, path.basename(file)));
+  syncRun(run);
+}
+
+/** Devolve à execução os arquivos da entrega guardada na pasta `number`, como estavam antes da reabertura. */
+export function restoreDelivery(run: RunDir, number: number): void {
+  const dir = run.deliveries(number);
+  if (!fs.existsSync(dir)) throw new BrokenCopy(`a cópia da entrega anterior sumiu: ${dir}`);
+  for (const file of deliveredFiles(run)) copyOrDrop(path.join(dir, path.basename(file)), file);
+  syncRun(run);
+}
+
+function copyOrDrop(from: string, to: string): void {
+  if (!fs.existsSync(from)) {
+    fs.rmSync(to, { force: true });
+    return;
+  }
+  saveVersion(to, fs.readFileSync(from));
+}
+
+/**
+ * Cancela uma nova prova: a entrega de antes volta com os arquivos dela, e o que a nova prova escreveu não é guardado.
+ * Os arquivos voltam antes do evento, para uma queda no meio poder ser repetida.
+ */
+function cancelReopened(run: RunDir, state: RunState, project: Project, journal: Journal, usage: Usage | undefined, died: { died_at?: string }): void {
+  try {
+    onCopy(() => restoreDelivery(run, state.earlier.length));
+  } catch (error) {
+    if (!(error instanceof BrokenCopy)) throw error;
+    journal.append({ type: 'failed', step: state.current, reason: 'copy_broken', detail: `${error.message}; quando resolver: ovenbird cancel ${run.id}`, ...(usage === undefined ? {} : { usage }) });
+    return;
+  }
+  journal.append({ type: 'ended', state: 'cancelled', ...(usage === undefined ? {} : { usage }), ...died });
+  dropCopies(run, project, true);
 }

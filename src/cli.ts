@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import { currentCommit, findCase } from './cases.ts';
 import { findProject, setup } from './configured.ts';
 import { draftTicket, readPrepared } from './drafting.ts';
-import { currentCopy, endRun } from './ending.ts';
+import { currentCopy, endRun, keepDelivery } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
+import { planReopening } from './reprove.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
+import { shortId } from './delivery.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { dependencyLines } from './after.ts';
@@ -39,6 +41,7 @@ const USAGE = `uso:
   ovenbird answer <execução> <resposta> [texto]
   ovenbird resume <execução>
   ovenbird cancel <execução>
+  ovenbird reprove <execução>
   ovenbird review <execução> aceitaria [texto]
   ovenbird review <execução> recusaria <motivo>
   ovenbird review <execução> defeito <o que aconteceu>
@@ -85,6 +88,8 @@ async function main(args: string[]): Promise<void> {
       return resume(exactly(rest, 1)[0]!);
     case 'cancel':
       return cancel(exactly(rest, 1)[0]!);
+    case 'reprove':
+      return reprove(exactly(rest, 1)[0]!);
     case 'review':
       return review(rest[0]!, parseReview(rest.slice(1)));
     case 'publish':
@@ -466,12 +471,39 @@ async function cancel(id: string): Promise<void> {
     throw new Refused(`o condutor não atendeu em ${CANCEL_SECONDS} segundos; o pedido continua valendo para ele`);
   }
   const journal = new Journal(run.events);
-  const { status } = computeState(flow, journal.events);
+  const now = computeState(flow, journal.events);
+  // Uma nova prova que o condutor já abandonou: a entrega de antes voltou, e não há o que cancelar.
+  if (now.abandoned === true) return keptDelivery(now);
+  const { status } = now;
   if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);
   if (status !== 'cancelled') endRun(run, flow, journal, 'cancelled', undefined, died);
   const end = computeState(flow, journal.events);
+  if (end.abandoned === true) return keptDelivery(end);
   if (end.status !== 'cancelled') throw new Refused(`a execução ${id} não foi encerrada: ${oneLine(end.detail ?? describe(end))}`);
   console.log(`a execução ${id} foi cancelada`);
+}
+
+/** O que `cancel` diz quando a nova prova foi abandonada: a entrega de antes continua valendo. */
+function keptDelivery({ delivery }: RunState): void {
+  console.log(`a nova prova foi abandonada; continua valendo a entrega ${delivery!.branch}`);
+}
+
+/**
+ * Refaz a prova de uma entrega na base de hoje. A entrega de antes fica no repositório, e volta se a nova prova for
+ * cancelada. Antes de gravar, confere de novo com a trava na mão: a base pode ter andado enquanto isso.
+ */
+async function reprove(id: string): Promise<void> {
+  requireMachine();
+  const { run, flow, state } = readable(id);
+  if (state.status !== 'delivered') throw new Refused(`só dá para refazer a prova de uma entrega; a execução ${id} está ${describe(state)}`);
+  const project = readProject(run);
+  planReopening(run, flow, project, state);
+  const { lock, journal } = await takeOver(run, state);
+  const { step, base, tree, name } = planReopening(run, flow, project, state);
+  keepDelivery(run, state.earlier.length + 1);
+  journal.append({ type: 'reopened', step, base, tree });
+  relaunch(run, lock);
+  console.log(`a execução ${id} vai ser provada na ${name} de hoje (${shortId(base)})`);
 }
 
 /**

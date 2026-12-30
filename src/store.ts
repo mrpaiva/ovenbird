@@ -54,6 +54,8 @@ export function runDir(dir: string) {
     desk: path.join(dir, 'desk'),
     /** Os programas de cada prova, que ninguém mais muda. */
     proof: (number: number) => path.join(dir, `proof-${number}`),
+    /** As entregas que já foram reabertas, com a de número `number`: a `entrega.md`, o `pr.md` e o `changes.patch` dela. */
+    deliveries: (number: number) => path.join(dir, 'deliveries', String(number)),
     /** Os programas de cada revisão. */
     findings: (number: number) => path.join(dir, `review-${number}`),
     /** A prova e os achados juntos, como o revisor os deixou. */

@@ -48,7 +48,15 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
   let ended = false;
 
   for (const event of events) {
-    if (ended) break;
+    if (ended) {
+      // Depois do fim só uma reabertura conta: o tempo entre a entrega e ela não é de nenhuma etapa.
+      if (event.type !== 'reopened') continue;
+      ended = false;
+      before = Date.parse(event.at);
+      last = event.step;
+      owesChecks = hasProof(flow);
+      continue;
+    }
     const at = Date.parse(event.at);
     // Se eles param no meio, por queda, falha ou cancelamento, o evento seguinte fala do passo que esperava por eles.
     const proofWait = (event.type === 'queued' || event.type === 'slot_granted') && event.slot === 'proof';
