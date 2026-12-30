@@ -1,6 +1,6 @@
 # A janela do Ovenbird
 
-Um quadro com as execuções de todos os projetos, cada uma na etapa em que está. Ele só lê. Por enquanto lê uma vez, ao abrir: para ver o que mudou, feche e abra de novo. O resto da tela vem nas próximas partes da [spec](../.specs/features/janela-e-quadro/plan.md). Só Linux, em x86_64.
+Um quadro com as execuções de todos os projetos, cada uma na etapa em que está. No menu ou nas abas, um clique num projeto mostra só o que é dele, e o botão no alto, à esquerda, recolhe o menu; nada disso é gravado, e a janela abre sempre com todos. Ele só lê. Por enquanto lê uma vez, ao abrir: para ver o que mudou, feche e abra de novo. O resto da tela vem nas próximas partes da [spec](../.specs/features/janela-e-quadro/plan.md). Só Linux, em x86_64.
 
 ## Abrir
 

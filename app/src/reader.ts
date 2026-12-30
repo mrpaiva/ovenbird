@@ -23,15 +23,21 @@ function isRow(value: unknown): boolean {
   return isRecord(value) && isText(value.label) && Array.isArray(value.cases) && value.cases.every(isCase);
 }
 
+/** A espera de `Sua vez`: a pergunta é texto, e o motivo, a hora e o tempo vêm como texto ou não vêm. */
+function isWait(value: unknown): boolean {
+  return isRecord(value) && isText(value.question) && isMissingOrText(value.why) && isMissingOrText(value.since) && isMissingOrText(value.ago);
+}
+
 function isCard(value: unknown): boolean {
   return isRecord(value) && isText(value.run) && isText(value.project) && isText(value.title) && isText(value.column) && Object.hasOwn(COLUMNS, value.column)
     && isMissingOrText(value.review) && isMissingOrText(value.line) && isMissingOrText(value.back) && isMissingOrText(value.foot)
     && (value.rows === undefined || (Array.isArray(value.rows) && value.rows.every(isRow)))
+    && (value.wait === undefined || isWait(value.wait))
     && (value.counted === undefined || value.counted === false);
 }
 
 function isProject(value: unknown): boolean {
-  return isRecord(value) && isText(value.key) && isText(value.name) && Number.isInteger(value.cancelled) && Number.isInteger(value.old);
+  return isRecord(value) && isText(value.key) && isText(value.name) && isMissingOrText(value.beside) && Number.isInteger(value.cancelled) && Number.isInteger(value.old);
 }
 
 /** O quadro que o leitor escreveu, ou nada se a saída não é exatamente uma linha com ele. */

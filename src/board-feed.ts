@@ -1,5 +1,8 @@
-// O quadro, uma vez: lê as execuções do disco, escreve uma linha JSON na saída padrão e sai com 0. Só lê.
-import { board, hasFoot, type Seen } from './board.ts';
+// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura. Com `--follow`, o `events.jsonl` só é relido quando o inode, o tamanho ou a data mudam.
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { type Board, board, hasFoot, sameBoard, type Seen } from './board.ts';
 import { awaitedNow } from './dependency.ts';
 import { type Flow, isApproval, own } from './flow.ts';
 import { isConducted } from './lock.ts';
@@ -7,7 +10,8 @@ import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './report.
 import { readBaseline } from './prover.ts';
 import { queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
-import { listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
+import { diedAt, keepEvents, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
+import { git } from './worktree.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
 const NO_COPY = '(ticket sem cópia)';
@@ -17,11 +21,41 @@ function titleOf(view: RunView): string {
   return view.title === NO_COPY ? '' : view.title;
 }
 
-/** O nome e a pasta do projeto, se o `project.json` pode ser lido. */
+/**
+ * Cada pasta de projeto é lida uma vez só. Também fica guardada a pasta sem origem, ou que não é do git: não se pergunta duas
+ * vezes.
+ */
+const origins = new Map<string, string | undefined>();
+
+/**
+ * O `remote.origin.url` da configuração local da pasta, sem rede. `undefined` se a pasta não tem origem, se sumiu, ou se o git
+ * não a lê. A busca do git para na pasta: uma pasta comum dentro de outro repositório não ganha a origem dele.
+ */
+function readOrigin(repository: string): string | undefined {
+  try {
+    if (!path.isAbsolute(repository)) return undefined;
+    const dir = fs.realpathSync(repository);
+    const url = git(['config', '--local', '--get', 'remote.origin.url'], { cwd: dir, ok: [0, 1], env: { GIT_CEILING_DIRECTORIES: path.dirname(dir) } }).replace(/\n$/, '');
+    return url === '' ? undefined : url;
+  } catch {
+    return undefined;
+  }
+}
+
+function originOf(repository: string): string | undefined {
+  if (!origins.has(repository)) origins.set(repository, readOrigin(repository));
+  return origins.get(repository);
+}
+
+/**
+ * O nome e a pasta do projeto, se o `project.json` pode ser lido, e a origem dele, se a pasta tem uma. Quem decide o nome que
+ * não serve é `board.ts`.
+ */
 function projectOf(run: RunDir): Seen['project'] {
   try {
     const { name, repository } = readProject(run);
-    return typeof name === 'string' && name.trim() !== '' ? { name, repository } : undefined;
+    const origin = originOf(repository);
+    return { name, repository, ...(origin === undefined ? {} : { origin }) };
   } catch {
     return undefined;
   }
@@ -44,13 +78,27 @@ function hasEvidence(run: RunDir, state: RunState): boolean {
 
 /**
  * O passo gravado no último `failed` de uma execução que falhou por outro motivo que a queda. Um erro ao ler os eventos, ou um
- * `failed` sem passo, deixa a falha sem etapa: o cartão sai sem `wait`.
+ * `failed` sem passo, deixa a falha sem etapa: o cartão sai com a pergunta de um motivo que a janela não conhece.
  */
 function failedStepOf(run: RunDir, state: RunState): Pick<Seen, 'failedStep'> {
   if (state.status !== 'failed' || state.reason === 'interrupted') return {};
   try {
     const failed = readEvents(run).findLast((event) => event.type === 'failed');
     return failed !== undefined && 'step' in failed && typeof failed.step === 'string' ? { failedStep: failed.step } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A hora da última escrita de uma execução que caiu, a mesma que `diedAt` dá. Só quem caiu tem essa leitura: nas outras, o
+ * último evento já é a hora. Um erro ao ler deixa valer o último evento.
+ */
+function diedOf(run: RunDir, state: RunState): Pick<Seen, 'diedAt'> {
+  if (state.status !== 'failed' || state.reason !== 'interrupted') return {};
+  try {
+    const { died_at: died } = diedAt(run, state);
+    return died === undefined ? {} : { diedAt: died };
   } catch {
     return {};
   }
@@ -136,11 +184,15 @@ function workOf(view: RunView): Pick<Seen, 'times' | 'spent'> {
   }
 }
 
-/** Uma execução como o quadro a vê. Uma que não pode ser lida sai sem fluxo nem estado, e com o condutor vivo, se há. */
-function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
+/**
+ * Uma execução como o quadro a vê. Uma que não pode ser lida sai sem fluxo nem estado, com o condutor vivo, se há, e com o erro
+ * da leitura, que vai para o cartão. O erro de `viewRun` ou o de ler a evidência é o que fica.
+ */
+function look(view: RunView, views: RunView[], machineProblem: string | undefined): Seen {
   const { run } = view;
   const project = projectOf(run);
   const title = titleOf(view);
+  let problem = view.problem;
   try {
     const { flow, state } = view;
     if (flow !== undefined && state !== undefined) {
@@ -151,24 +203,90 @@ function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
         flow,
         state,
         hasEvidence: hasEvidence(run, state),
-        hasBadMachine,
+        hasBadMachine: machineProblem !== undefined,
+        ...(machineProblem === undefined ? {} : { machineProblem }),
         position: positionOf(run, state),
         ...awaitedOf(run, state, views),
         ...askedOf(run, flow, state),
         ...failedStepOf(run, state),
+        ...diedOf(run, state),
       };
     }
-  } catch {
-    // Uma evidência que não pode ser lida deixa a execução em `you`, e não derruba o quadro.
+  } catch (error) {
+    // Uma evidência que não pode ser lida deixa a execução em `you`, e não derruba o quadro; o erro vai para o cartão.
+    problem = (error as Error).message;
   }
-  return { run: run.id, title, project, hasEvidence: false, isConducted: conductedOf(run) };
+  return { run: run.id, title, project, hasEvidence: false, isConducted: conductedOf(run), ...(problem === undefined ? {} : { problem }) };
 }
 
-const views = listRuns().map((run) => viewRun(run));
-// O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
-const hasBadMachine = 'problem' in readMachine();
-const seen = views.map((view) => look(view, views, hasBadMachine));
-const at = new Date().toISOString();
-// Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
-const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
-process.stdout.write(`${JSON.stringify(board(ready, at))}\n`);
+/**
+ * Lê o quadro agora, com tudo o que ele mostra. Uma pasta que sumiu depois da lista não vira cartão ilegível: é conferida por
+ * último, para pegar o sumiço em qualquer ponto da leitura.
+ */
+function read(runs: readonly RunDir[]): Board {
+  const views = runs.map((run) => viewRun(run));
+  // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
+  const machine = readMachine();
+  const machineProblem = 'problem' in machine ? machine.problem : undefined;
+  const seen = views.map((view) => look(view, views, machineProblem));
+  const at = new Date().toISOString();
+  // Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
+  const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
+  return board(ready.filter((_, i) => fs.existsSync(views[i]!.run.dir)), at);
+}
+
+/** Escreve uma mensagem numa linha JSON, na saída padrão. */
+function write(message: object): void {
+  process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+
+/** Quanto tempo o leitor aberto espera entre duas leituras, contado do fim da anterior. */
+const READ_MS = 1000;
+/** De quanto em quanto tempo o leitor aberto escreve um sinal de vida, com mudança ou sem. */
+const ALIVE_MS = 5000;
+
+/**
+ * O leitor aberto: escreve o quadro logo, e de novo sempre que ele muda, até a entrada fechar. Um sinal de vida sai a cada
+ * `ALIVE_MS`. Os ouvintes da entrada e da saída só existem aqui: sem `--follow`, o leitor não toca na entrada.
+ */
+async function follow(): Promise<void> {
+  process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+    // A saída fechada é o fim de quem lia: o leitor sai com 0, sem erro.
+    if (error.code !== 'EPIPE') throw error;
+    process.exit(0);
+  });
+  const quit = (): void => process.exit(0);
+  process.stdin.on('end', quit);
+  process.stdin.on('error', quit);
+  // O que vem na entrada é descartado: o leitor só lê o disco.
+  process.stdin.resume();
+  // Só o leitor aberto guarda o que leu dos eventos: a lista é vista de novo a cada leitura, e quem saiu dela é esquecido.
+  const readNow = (): Board => {
+    const runs = listRuns();
+    keepEvents(runs);
+    return read(runs);
+  };
+  let shown = readNow();
+  write(shown);
+  setInterval(() => write({ v: 1, type: 'alive', at: new Date().toISOString() }), ALIVE_MS);
+  for (;;) {
+    await sleep(READ_MS);
+    const next = readNow();
+    if (!sameBoard(shown, next)) {
+      shown = next;
+      write(shown);
+    }
+  }
+}
+
+const args = process.argv.slice(2);
+// Com mais de um argumento, diz o primeiro que não é `--follow`; com `--follow` repetido, diz o segundo.
+const unexpected = args.find((arg) => arg !== '--follow') ?? args[1];
+if (unexpected !== undefined) {
+  process.stderr.write(`argumento inesperado: ${unexpected}\n`);
+  process.exitCode = 1;
+} else if (args.length === 0) {
+  write(read(listRuns()));
+} else {
+  await follow();
+}

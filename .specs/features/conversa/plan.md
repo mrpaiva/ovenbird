@@ -250,6 +250,7 @@ Nos textos, `k5gfns` é a execução.
 22. WHEN o Ovenbird avisa que a execução espera, parou ou terminou THEN the system SHALL acabar o aviso com `; veja com ovenbird pending`, no lugar de `; para continuar, use ovenbird resume` e de `; veja com ovenbird status`
     - `espera sua resposta: Tento de novo?; veja com ovenbird pending`
     - `terminou (delivered): fix/frete-k5gfns; veja com ovenbird pending`; a entrega de um projeto de exemplo → como hoje, sem o final, porque a lista só a conta
+    - `precisa de você: <motivo>`, de quem espera outra execução (issue #46, mais nova que esta spec) → sem o final, porque a lista ainda não a mostra, e o motivo já diz o que fazer
     - os textos e testes das fatias Agente e Caminho curto que fixam os finais antigos mudam no mesmo commit
 23. IF o aviso inteiro passa de 500 caracteres THEN the system SHALL cortar o motivo, e nunca o final
     - uma pergunta de 600 caracteres → 500, que acabam em `; veja com ovenbird pending`
