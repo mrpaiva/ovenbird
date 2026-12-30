@@ -9,7 +9,8 @@ import { attempt, Comparison, folderExists, isSamePlace, type Place, repositoryO
 import { isAwaiting, type RunState, reviewState } from './state.ts';
 import { findRun, listRuns, type RunDir, type RunView, viewRun } from './store.ts';
 import { joinItems } from './times.ts';
-import type { After, Ticket } from './ticket.ts';
+import { type After, readTicket, type Ticket } from './ticket.ts';
+import { readCopy } from './versions.ts';
 import { BrokenCopy, onCopy } from './worktree.ts';
 
 /** Um item de `after` com o que se sabe dele: a issue ou o nome da execução como o ticket o escreve, a execução achada e em que pé ela está. */
@@ -40,6 +41,27 @@ export function waitsOn(item: string): WaitsOn {
 
 /** A chave de um item de `waiting_on` ou `wait_over`, para não repetir um. */
 export const keyOf = (on: WaitsOn): string => JSON.stringify(on);
+
+/** Os itens de `after` que ainda faltam esperar: sem repetidos, e sem os que a pessoa já mandou seguir. */
+export function waitingFor(text: string, released: readonly WaitsOn[]): string[] {
+  const after = readTicket(text).after;
+  if (after === undefined) return [];
+  const seen = new Set(released.map(keyOf));
+  const names: string[] = [];
+  for (const item of after.items) {
+    const key = keyOf(waitsOn(item));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(item);
+  }
+  return names;
+}
+
+/** Quem uma execução espera agora, como a espera dela conta: uma já juntada no começo volta a contar se outra execução da mesma issue começa. Sem uma cópia boa do ticket, só quem o `waiting_on` citou. */
+function awaitedBy(run: RunDir, state: RunState): WaitsOn[] {
+  const copy = state.ticket === undefined ? undefined : readCopy(run, state.ticket);
+  return copy?.state === 'ok' ? waitingFor(copy.text, state.released).map(waitsOn) : (state.awaits?.on ?? []);
+}
 
 /** As linhas `depende de <item>: <em que pé está>`, uma por item. */
 export function dependencyLines(list: readonly Dependency[]): string[] {
@@ -248,7 +270,7 @@ function circleOf(first: RunView, me: string, ctx: Ctx): string[] | undefined {
   for (const cycle of queue) {
     const end = cycle.at(-1)!;
     if (end.state === undefined || !isAwaiting(end.state)) continue;
-    for (const on of end.state.awaits?.on ?? []) {
+    for (const on of awaitedBy(end.run, end.state)) {
       const next = 'run' in on ? ctx.views.find(({ run }) => run.id === on.run) : latestOf(ctx, on.issue.slice(1), end.run.id);
       if (next === undefined) continue;
       if (next.run.id === me) return [me, ...cycle.map(({ run }) => run.id)];

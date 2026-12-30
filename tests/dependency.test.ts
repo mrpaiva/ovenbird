@@ -1260,6 +1260,35 @@ test('issue 46, segunda parte, critério 3: um círculo de três diz o mesmo a c
   ]);
 });
 
+test('issue 46, segunda parte, critério 3: o círculo que se forma depois do começo da espera, por uma issue que já estava juntada, aparece nas duas', async (t) => {
+  const world = new WaitWorld(t);
+  world.delivered('aaaaaa', 'novo.txt', { source: '25.md', age: 900 });
+  world.merge('aaaaaa');
+  // A #25 já estava na main quando bbbbbb começou a esperar: o waiting_on dela só cita a #26.
+  world.dependent({ after: '#25, #26', age: 600, asked: 59, delivers: true, more: [APPROVED, waitingOn([{ issue: '#26' }], 'after: #26')] });
+  await world.hold('bbbbbb');
+  world.place('cccccc', { title: 'De novo', source: '25.md', after: '#30', age: 60, delivers: true, more: [APPROVED, waitingOn([{ issue: '#30' }], 'after: #30')] });
+  await world.hold('cccccc');
+  assert.deepEqual(needs(world, 'bbbbbb'), ['bbbbbb e cccccc esperam uma pela outra', 'nenhuma execução da #26 foi iniciada']);
+  assert.deepEqual(needs(world, 'cccccc'), ['cccccc e bbbbbb esperam uma pela outra']);
+});
+
+test('issue 46, segunda parte, critério 3: quem a pessoa já soltou não fecha um círculo', async (t) => {
+  const world = new WaitWorld(t);
+  // bbbbbb já foi mandada seguir sem a #25, e agora espera só a #26.
+  world.dependent({ after: '#25, #26', age: 600, asked: 59, delivers: true, more: [
+    APPROVED, waitingOn([{ issue: '#25' }], 'after: #25'),
+    { type: 'wait_over', step: 'implement', on: [{ issue: '#25' }], how: 'released', found: {} },
+    waitingOn([{ issue: '#26' }], 'after: #26'),
+  ] });
+  await world.hold('bbbbbb');
+  world.place('cccccc', { title: 'De novo', source: '25.md', after: '#30', age: 60, delivers: true, more: [APPROVED, waitingOn([{ issue: '#30' }], 'after: #30')] });
+  await world.hold('cccccc');
+  assert.equal(world.status('bbbbbb').state, 'waiting');
+  assert.deepEqual(needs(world, 'bbbbbb'), ['nenhuma execução da #26 foi iniciada']);
+  assert.deepEqual(needs(world, 'cccccc'), []);
+});
+
 test('issue 46, segunda parte, critério 3: na lista, a que precisa da pessoa vem junto das que esperam a pessoa, e `pending` não a mostra', async (t) => {
   const world = new WaitWorld(t);
   world.place('aaaaaa', { title: 'Outra', source: '25.md', age: 900, delivers: true, more: [APPROVED, STARTED] });
@@ -1290,6 +1319,16 @@ test('issue 46, segunda parte, critério 4: avisa uma vez por motivo, com o text
   world.merge('aaaaaa');
   await until(() => world.history('bbbbbb').includes('wait_over:implement'));
   assert.deepEqual(warnings(world), [`${PRECISA}${NOBODY}`, `${PRECISA}${ENTREGA('aaaaaa', 'fix/aaaaaa', 'bbbbbb')}`]);
+});
+
+test('issue 46, segunda parte, critério 4: dois motivos ao mesmo tempo avisam uma vez cada um', async (t) => {
+  const world = new WaitWorld(t);
+  world.dependent({ after: '#25, #26' });
+  world.approve('bbbbbb');
+  await until(() => warnings(world).length >= 2);
+  // Uma conferência inteira depois, nenhum dos dois se repete.
+  await sleep(6000);
+  assert.deepEqual(warnings(world), [`${PRECISA}${NOBODY}`, `${PRECISA}nenhuma execução da #26 foi iniciada`]);
 });
 
 test('issue 46, segunda parte, critério 4: depois de uma queda e de resume, o condutor novo avisa o mesmo motivo outra vez', async (t) => {

@@ -2,7 +2,7 @@
 // sozinho quando todas já estão nela. Não há processo central. O que cada item diz vem de `after.ts`.
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type Checked, checkAfter, keyOf, namesToCome, waitsOn, type Who } from './after.ts';
+import { type Checked, checkAfter, keyOf, namesToCome, waitingFor, waitsOn, type Who } from './after.ts';
 import { retireCopies } from './ending.ts';
 import { oneLine, Refused } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
@@ -22,21 +22,6 @@ const POLL_MS = 300;
 
 /** `none`: nada a esperar, sem evento. `over`: a espera acabou, e `wait_over` foi gravado. `cancelled`: alguém cancelou enquanto esperava. */
 export type WaitOutcome = 'none' | 'over' | 'cancelled';
-
-/** Os itens de `after` que ainda faltam esperar: sem repetidos, e sem os que a pessoa já mandou seguir. */
-function waitingFor(text: string, released: readonly WaitsOn[]): string[] {
-  const after = readTicket(text).after;
-  if (after === undefined) return [];
-  const seen = new Set(released.map(keyOf));
-  const names: string[] = [];
-  for (const item of after.items) {
-    const key = keyOf(waitsOn(item));
-    if (seen.has(key)) continue;
-    seen.add(key);
-    names.push(item);
-  }
-  return names;
-}
 
 /** Quem depende, como `after.ts` precisa para conferir: o projeto, a base e a branch de partida que a execução guardou. */
 export function whoOf(run: RunDir, project: Project, state: RunState): Who {
