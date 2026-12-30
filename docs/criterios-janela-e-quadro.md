@@ -60,7 +60,7 @@ O critério 18 só entra aqui na parte do leitor.
 ### O que falta no leitor
 
 - O desenho na tela do texto da avaliação e do pé de "Entregue" (o "Fora do quadro: N entregas antigas e N canceladas") é de outra issue.
-- Issue #99: acompanhar mudanças, com o leitor aberto enquanto a entrada estiver aberta. Hoje ele escreve uma vez e sai. Também a linha do critério 7: diante de um evento desconhecido, o leitor recomeça uma vez, com o motor que está no disco.
+- Issue #99: o que falta dela está em `O leitor que acompanha`, abaixo. Também a linha do critério 7: diante de um evento desconhecido, o leitor recomeça uma vez, com o motor que está no disco.
 
 ## A página do quadro
 
@@ -156,3 +156,23 @@ Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rod
 ### O que falta nos projetos
 
 - O desenho na tela: a janela já mostra o nome novo no cartão, porque a página acha o nome pela chave, mas ainda não mostra `beside`, nem o menu e o filtro.
+
+## O leitor que acompanha
+
+A primeira parte da issue #99, só no leitor: `src/board-feed.ts` ganha `--follow`. Com ele, o leitor fica aberto enquanto a entrada estiver aberta, escreve o quadro logo e de novo quando uma execução nasce, muda ou some, e escreve um sinal de vida, `{"v":1,"type":"alive","at":"<ISO>"}`, a cada 5 s. Sem argumento, nada muda. A janela ainda não usa esse modo.
+
+Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; os nove testes novos, com "critério 39", "critério 40", "critério 41", "critério 42" ou "critério 46" no nome, seis em `board-feed.test.ts` e três em `board.test.ts`, todos passaram, em cerca de 17 s; o item `testes` da caixa, com `tests/deadlines.test.ts` entre eles, com 76 casos e nenhuma falha; o item `sabotagens`, sem nada desatualizado; e os sete casos da prova do Ovenbird (`nasce-e-some`, `condutor-morre`, `parado`, `pela-metade`, `a-entrada-fecha`, `a-saida-fecha` e `uma-vez`), que deram exatamente o esperado. Não rodaram: os demais testes de `tests/board.test.ts` e `tests/board-feed.test.ts`, que não são desta parte, e `tests/app-boundary.test.ts` e `tests/tempos.test.ts`, que não estão na lista da caixa; `npm --prefix app run check`, porque a caixa não tem `app/node_modules` nem internet, e o contrato do quadro não mudou; `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado. O leitor aberto com uma execução de verdade, e a conferência com `ovenbird status`, também não foram feitos, porque a caixa não tem execuções reais.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 39 | o leitor aberto escreve o quadro logo, e de novo em até 2 s depois de uma execução nascer, mudar ou ser apagada; sem argumento, escreve uma linha e sai com 0; com outro argumento, sai com 1 e diz o primeiro que não é `--follow` | passou, no que toca o leitor | `board-feed.test.ts`: "quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudança em até 2 s (quadro, critério 40 e quadro, critério 41)", "quadro, critério 39: sem argumento, o leitor escreve uma linha e sai com 0 sem esperar a entrada; outro argumento sai com 1 e diz o primeiro que não é --follow" e "quadro, critério 39: uma pasta que some depois da lista não vira cartão ilegível, e o projeto dela não aparece"; prova `nasce-e-some` e `uma-vez` |
+| 40 | a execução cujo condutor morre, até com `kill -9`, vai para `you` em até 2 s, sem nenhum evento gravado | passou | "quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudança em até 2 s (quadro, critério 40 e quadro, critério 41)", no passo em que o condutor é morto; prova `condutor-morre` |
+| 41 | o leitor não escreve outro quadro enquanto o quadro não muda, e uma diferença só no `at` não conta; a cada 5 s escreve o sinal de vida. Não reler o que não mudou fica para a parte seguinte | passou, no que toca o leitor | `board.test.ts`: "quadro, critério 41: dois quadros que só diferem na hora de fora são iguais", "quadro, critério 41: uma coluna, a contagem de um projeto, a ordem dos cartões ou só o since mudam o quadro" e "quadro, critério 41: uma chave com undefined é igual à chave ausente"; `board-feed.test.ts`: "quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at"; prova `parado` |
+| 42 | um evento pela metade não aparece: o quadro mostra a execução como estava, e o evento entra na leitura seguinte à em que a linha se completa | passou | "quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at"; prova `pela-metade` |
+| 46 | com a entrada fechada, o leitor termina com 0 em até 2 s, sem erro; com a saída fechada, termina com 0 em até 6 s, sem erro, e a origem do git é lida uma vez só | passou | "quadro, critério 46: com a entrada fechada, o leitor aberto termina com 0 em até 2 s, sem escrever erro" e "quadro, critério 46: com a saída fechada, o leitor termina com 0 em até 6 s, sem escrever erro, e lê a origem do git uma vez só"; prova `a-entrada-fecha` e `a-saida-fecha` |
+
+### O que falta no leitor que acompanha
+
+- Não reler o que não mudou (resto do 41): o leitor ainda refaz o quadro inteiro a cada segundo, e só deixa de escrever o que é igual.
+- A janela usar este modo, com o filtro e a rolagem do 39, e o fechar da janela do 46.
+- O leitor recomeçar com o motor do disco diante de um evento que não conhece (critério 7 da spec).

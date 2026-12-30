@@ -248,6 +248,14 @@ export function board(seen: readonly Seen[], at: string): Board {
   return { v: 1, type: 'board', at, cards, projects: distinguish([...projects.values()]) };
 }
 
+/**
+ * Se dois quadros se escrevem igual, sem a hora de fora (`at`): é o que o leitor aberto compara para não escrever o mesmo de
+ * novo. Qualquer outra diferença conta, também a de um `since`.
+ */
+export function sameBoard(a: Board, b: Board): boolean {
+  return JSON.stringify({ ...a, at: '' }) === JSON.stringify({ ...b, at: '' });
+}
+
 /** Onde uma execução fica: fora do quadro (cancelada, ou entrega antiga), ou num cartão, com o texto da avaliação se é entrega. */
 type Place = 'old' | 'cancelled' | { column: Column; line?: string; review?: string; counted?: false };
 

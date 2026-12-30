@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { board, type Card, type Column, columnOf, hasFoot, originOf, type Seen } from '../src/board.ts';
+import { board, type Board, type Card, type Column, columnOf, hasFoot, originOf, sameBoard, type Seen } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import type { Compared, EventBody } from '../src/journal.ts';
 import type { Result, RunState } from '../src/state.ts';
@@ -1754,4 +1754,28 @@ test('quadro, critério 35, linha 3: o projeto desconhecido ao lado de um projet
     ['projeto desconhecido', '/srv/d'],
   ]);
   assert.equal('beside' in quadro.projects[0]!, false);
+});
+
+// Critério 41: o leitor aberto compara os quadros pelo que se escreve, sem a hora de fora.
+const CARTAO: Card = { run: 'aaaaa1', project: KEY, title: 'T aaaaa1', column: 'code' };
+const EM_VOCE: Card = { run: 'aaaaa2', project: KEY, title: 'T aaaaa2', column: 'you', wait: { question: 'Como seguir?', since: '2026-01-01T11:00:00.000Z', ago: 'há 1 h' } };
+const CONTA: Board['projects'][number] = { key: KEY, name: 'loja', cancelled: 0, old: 0 };
+const quadroCom = (over: Partial<Board>): Board => ({ v: 1, type: 'board', at: AT, cards: [CARTAO, EM_VOCE], projects: [CONTA], ...over });
+
+test('quadro, critério 41: dois quadros que só diferem na hora de fora são iguais', () => {
+  assert.equal(sameBoard(quadroCom({}), quadroCom({ at: '2026-01-01T12:00:05.000Z' })), true);
+});
+
+test('quadro, critério 41: uma coluna, a contagem de um projeto, a ordem dos cartões ou só o since mudam o quadro', () => {
+  const base = quadroCom({});
+  const colunaMudou = quadroCom({ cards: [{ ...CARTAO, column: 'you', wait: { question: 'q' } }, EM_VOCE] });
+  const cancelada = quadroCom({ projects: [{ ...CONTA, cancelled: 1 }] });
+  const trocados = quadroCom({ cards: [EM_VOCE, CARTAO] });
+  const outroSince = quadroCom({ cards: [CARTAO, { ...EM_VOCE, wait: { question: 'Como seguir?', since: '2026-01-01T10:00:00.000Z', ago: 'há 2 h' } }] });
+  assert.deepEqual([colunaMudou, cancelada, trocados, outroSince].map((other) => sameBoard(base, other)), [false, false, false, false]);
+});
+
+test('quadro, critério 41: uma chave com undefined é igual à chave ausente', () => {
+  const comVazio = quadroCom({ cards: [{ ...CARTAO, line: undefined }, EM_VOCE] });
+  assert.equal(sameBoard(quadroCom({}), comVazio), true);
 });
