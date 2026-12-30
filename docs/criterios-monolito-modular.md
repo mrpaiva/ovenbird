@@ -8,6 +8,8 @@ Parte 2, só testes. Resultado de 2026-12-30, com Node 24.18.0, num Linux de mes
 
 `tests/fixtures/f708152/` guarda três execuções inventadas, com projeto e agente falsos, que o motor do commit `f708152` gravou, e o que esse motor mostrou ao lê-las. `record.ts`, na mesma pasta, as gravou uma vez. Não se grava de novo com um motor novo: o arquivo existe para provar que ele lê o que o antigo escreveu.
 
+Uma mudança que altera de propósito o que `status`, `pending` ou o quadro mostram derruba o critério 7. Nesse caso, acerte à mão só a linha que mudou em `expected.json`, no mesmo PR, e diga nele por quê. O `runs.json` não muda nunca.
+
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 7 | `status`, `pending` e o leitor do quadro mostram das três execuções o mesmo que o motor antigo mostrou | passou | `módulos, critério 7`, em `tests/saved-runs.test.ts` |
