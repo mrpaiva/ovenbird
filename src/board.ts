@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { oneLine } from './errors.ts';
 import { type Finding, seenText } from './findings.ts';
 import { deliverStep, type Fields, type Flow, hasProof, isApproval, isDeliver, isProve, isRecord, isTerminal, own, proveStep } from './flow.ts';
@@ -6,6 +7,7 @@ import { caseLine, type CaseResult, checkLines, type CheckResult, failsWhole, ty
 import { isAdjusted } from './review.ts';
 import { CHECKS_FAILING, isAwaiting, type Result, reviewState, type RunState } from './state.ts';
 import { isExample } from './stats.ts';
+import { toSlug } from './publishing.ts';
 import type { Times } from './times.ts';
 
 /** Em que coluna do quadro uma execução está. */
@@ -56,8 +58,11 @@ export type Board = {
   type: 'board';
   at: string;
   cards: Card[];
-  /** `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. */
-  projects: { key: string; name: string; cancelled: number; old: number }[];
+  /**
+   * `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. `beside` só vem quando outro
+   * projeto tem o mesmo `name`: é o texto que distingue este do outro.
+   */
+  projects: { key: string; name: string; beside?: string; cancelled: number; old: number }[];
 };
 
 /** Como cada resultado de caso aparece no quadro. `inconclusive` e `environment` não são nem passou nem falhou. */
@@ -174,7 +179,8 @@ function backOf({ flow, state }: Seen): string | undefined {
 export type Seen = {
   run: string;
   title: string;
-  project?: { name: string; repository: string };
+  /** `origin` é o `remote.origin.url` como o git o dá; falta se não há um, ou se ele não pôde ser lido. `name` é o texto do `project.json`, ainda sem conferir. */
+  project?: { name: string; repository: string; origin?: string };
   flow?: Flow;
   state?: RunState;
   hasEvidence: boolean;
@@ -207,11 +213,12 @@ export type Seen = {
 };
 
 /**
- * Monta o quadro: um cartão por execução que está no quadro, na ordem da tela, e um projeto por chave, mesmo sem cartão. As
- * canceladas e as entregas antigas não viram cartão: contam no projeto, em `cancelled` e `old`.
+ * Monta o quadro: um cartão por execução que está no quadro, na ordem da tela, e um projeto por chave, mesmo sem cartão. Os
+ * clones da mesma origem são um projeto só. As canceladas e as entregas antigas não viram cartão: contam no projeto, em
+ * `cancelled` e `old`.
  */
 export function board(seen: readonly Seen[], at: string): Board {
-  const projects = new Map<string, { key: string; name: string; cancelled: number; old: number }>();
+  const projects = new Map<string, Named & { cancelled: number; old: number }>();
   const shown: Shown[] = [];
   for (const one of seen) {
     const project = projectOf(one.project);
@@ -240,7 +247,7 @@ export function board(seen: readonly Seen[], at: string): Board {
     }
   }
   const cards = shown.toSorted(byScreen).map(({ card }) => card);
-  return { v: 1, type: 'board', at, cards, projects: [...projects.values()] };
+  return { v: 1, type: 'board', at, cards, projects: distinguish([...projects.values()]) };
 }
 
 /** Onde uma execução fica: fora do quadro (cancelada, ou entrega antiga), ou num cartão, com o texto da avaliação se é entrega. */
@@ -350,7 +357,7 @@ type Shown = { card: Card; when: string | undefined };
 /**
  * O tempo de uma espera até o `at` do quadro, com uma unidade só, arredondada para baixo: `agora`, `há 17 min`, `há 3 h`,
  * `há 1 dia`. A escala é a de `idleText`, de `report.ts`, que diz os segundos; ele não é importado aqui, para o quadro não
- * carregar disco nem git. Uma hora no futuro também é `agora`.
+ * carregar o relatório inteiro. Uma hora no futuro também é `agora`.
  */
 function agoText(since: string, at: string): string {
   const minutes = Math.floor((Date.parse(at) - Date.parse(since)) / 60_000);
@@ -375,10 +382,123 @@ function compareWhen(a: string | undefined, b: string | undefined, newestFirst: 
   return newestFirst ? -order : order;
 }
 
-/** A chave de um projeto é o nome e a pasta do `project.json`, como em `projectKey` de `stats.ts`. Sem ele, `unknown` não coincide com nenhum. */
-function projectOf(project: Seen['project']): { key: string; name: string } {
-  if (project === undefined) return { key: 'unknown', name: 'projeto desconhecido' };
-  return { key: JSON.stringify([project.name, project.repository]), name: project.name };
+/**
+ * Um projeto como o quadro o junta: a chave, o nome, e os dois textos que o distinguem de outro de mesmo nome. `beside` é o
+ * curto; `wide` é o que entra quando o curto ainda empata. Um projeto sem `beside` é o desconhecido, ou um sem texto.
+ */
+type Named = { key: string; name: string; beside?: string; wide?: string };
+
+/**
+ * Os endereços do `remote.origin.url` que o quadro entende. O primeiro é `https`, `http`, `ssh://` ou `git://`, com ou sem
+ * usuário, senha e porta; o segundo, `file://`; o terceiro, `usuário@host:caminho`. Os outros são pastas, ou não dão para
+ * entender. Nenhum deles guarda usuário, senha nem porta.
+ */
+const WITH_SCHEME = /^(?:https?|ssh|git|git\+ssh|ssh\+git|ftps?):\/\/(?:[^/]*@)?(\[[^\]/]+\]|[^/:@[\]]+)(?::\d*)?\/(.+)$/is;
+const FILE = /^file:\/\/(?:localhost)?(\/.*)$/is;
+const WITH_HOST = /^(?:[^/:]*@)?(\[[^\]/]+\]|[^/:@[\]]+):(.+)$/s;
+/** Um protocolo, ou um programa, que o quadro não conhece: `s3://`, `ext::`. Não é pasta. */
+const UNKNOWN_SCHEME = /^[a-z][a-z\d+.-]*:(?:\/\/|:)/i;
+/** Um `:` antes de qualquer barra, sem host e caminho depois: `host:`. Não é pasta. */
+const ANY_COLON = /^[^/]*:/;
+
+/**
+ * Onde o endereço aponta: o host, se é um servidor (em minúsculas), e o caminho dele, ainda com `.git` se tiver. Uma pasta não
+ * tem host, e o caminho dela é absoluto. `undefined` para um endereço que não dá para entender.
+ */
+function addressOf(url: string, repository: string): { host?: string; where: string } | undefined {
+  const slug = toSlug(url);
+  if (slug !== undefined) return { host: 'github.com', where: slug };
+  const scheme = WITH_SCHEME.exec(url);
+  if (scheme !== null) return { host: scheme[1]!.toLowerCase(), where: decodeURIComponent(scheme[2]!) };
+  const file = FILE.exec(url);
+  if (file !== null) return { where: path.resolve(decodeURIComponent(file[1]!)) };
+  if (UNKNOWN_SCHEME.test(url)) return undefined;
+  const host = WITH_HOST.exec(url);
+  if (host !== null) return { host: host[1]!.toLowerCase(), where: host[2]! };
+  if (ANY_COLON.test(url)) return undefined;
+  return { where: path.resolve(repository, url) };
+}
+
+/**
+ * A chave, o nome e os textos de um projeto pela origem dele. Os clones da mesma origem têm a mesma chave, e o nome é a última
+ * parte do caminho, sem `.git`. Uma origem que não dá para entender, ou sem nome, é `undefined`: o projeto segue sem origem.
+ */
+export function originOf(url: string, repository: string): Named | undefined {
+  if (shownText(url) === undefined) return undefined;
+  let address: { host?: string; where: string } | undefined;
+  try {
+    address = addressOf(url, repository);
+  } catch {
+    // Um `%` mal escrito não é um endereço: conta como sem origem.
+    return undefined;
+  }
+  if (address === undefined) return undefined;
+  const parts = address.where.split('/').filter((part) => part !== '');
+  // `/srv/loja/.git` é o mesmo repositório que `/srv/loja`: o `.git` só sai do nome. `/srv/loja.git` continua outro.
+  if (parts.at(-1) === '.git') parts.pop();
+  const last = parts.pop();
+  if (last === undefined) return undefined;
+  const bare = last.replace(/\.git$/, '');
+  const name = shownText(bare);
+  if (name === undefined) return undefined;
+  if (address.host === undefined) {
+    const folder = `/${[...parts, last].join('/')}`;
+    const text = `clone de ${oneLine(folder)}`;
+    return { key: JSON.stringify({ folder }), name, beside: text, wide: text };
+  }
+  const { host } = address;
+  const shownHost = shownText(host);
+  if (shownHost === undefined) return undefined;
+  // Só o GitHub não diferencia maiúsculas no caminho; nos outros servidores, `Ana/Loja` e `ana/loja` são repositórios diferentes.
+  const place = [...parts, bare].join('/');
+  const owner = shownText(parts.join('/'));
+  return {
+    key: JSON.stringify({ host, path: host === 'github.com' ? place.toLowerCase() : place }),
+    name,
+    beside: owner ?? shownHost,
+    wide: owner === undefined ? shownHost : `${shownHost}/${owner}`,
+  };
+}
+
+/**
+ * O projeto de uma execução: pela origem, se o git deu uma que se entende; senão, pelo nome e pela pasta do `project.json`, como
+ * em `projectKey` de `stats.ts`. Sem nome, é `unknown`, que não coincide com nenhum. Um projeto sem origem mostra a pasta dele.
+ */
+function projectOf(project: Seen['project']): Named {
+  const unknown = { key: 'unknown', name: 'projeto desconhecido' };
+  if (project === undefined) return unknown;
+  const origin = project.origin === undefined ? undefined : originOf(project.origin, project.repository);
+  if (origin !== undefined) return origin;
+  const name = shownText(project.name);
+  if (name === undefined) return unknown;
+  const where = shownText(project.repository);
+  return { key: JSON.stringify([project.name, project.repository]), name, beside: where, wide: where };
+}
+
+/**
+ * Os textos que distinguem os projetos de mesmo nome. Começa pelo `beside` de cada um; o que ainda empata troca pelo `wide`, e a
+ * troca repete até nada mudar. Cada projeto troca uma vez só, então a conta termina. O `beside` sai só com outro de mesmo nome
+ * e com texto.
+ */
+function distinguish(projects: readonly (Named & { cancelled: number; old: number })[]): Board['projects'] {
+  const wide = new Set<number>();
+  const textOf = (i: number): string | undefined => (wide.has(i) ? projects[i]!.wide : projects[i]!.beside);
+  const clashes = (i: number): boolean => {
+    const text = textOf(i);
+    return text !== undefined && projects.some((other, j) => j !== i && other.name === projects[i]!.name && textOf(j) === text);
+  };
+  // Numa rodada, todos os que empatam trocam juntos: trocar um só faria o outro parecer único.
+  let changing = true;
+  while (changing) {
+    const clashing = projects.flatMap((project, i) => (!wide.has(i) && project.wide !== undefined && clashes(i) ? [i] : []));
+    clashing.forEach((i) => wide.add(i));
+    changing = clashing.length > 0;
+  }
+  return projects.map((project, i) => {
+    const text = textOf(i);
+    const sameName = projects.some((other, j) => j !== i && other.name === project.name);
+    return { key: project.key, name: project.name, ...(sameName && text !== undefined ? { beside: text } : {}), cancelled: project.cancelled, old: project.old };
+  });
 }
 
 /** A coluna de uma execução, ou `undefined` quando ela é cancelada. Uma entrega antiga sai do quadro depois, em `placeOf`. */

@@ -178,3 +178,19 @@ A quarta parte, a última só no leitor, traz o critério 30 e a ordem do 28: de
 - As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
 - Uma falha com uma execução de verdade: nenhuma estava nessa situação.
 - A fila presa por `machine.json` com erro e a espera presa por outra execução, com execuções de verdade.
+
+## Os projetos
+
+A primeira de três partes da issue #98, só no leitor: as execuções de clones do mesmo repositório viram um projeto só, pela origem no git, e dois projetos de mesmo nome ganham `beside`, o texto que os distingue. A entrega é da execução `0wuqgr`, e os três casos do ticket passaram na prova dela. No computador, os 21 projetos do quadro de verdade viraram 6, com todos os clones do Ovenbird num só. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 35 | as execuções com a mesma origem são um projeto, com o nome do último pedaço do caminho; a origem vem de `remote.origin.url` sem rede; sem origem, o nome e a pasta do `project.json`; dois projetos de mesmo nome ganham `beside`: o dono, depois o host, a pasta, ou `clone de <pasta>` | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome", "quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata", e `board-feed.test.ts`, "quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project", "quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele" |
+
+### O que falta nos projetos
+
+- O desenho na tela: o cartão já mostra o nome novo, mas a janela ainda não mostra `beside`, nem o menu e o filtro.
+
+### O que não deu para testar
+
+- Origens fora do `github.com` com projetos de verdade: aqui só há origem nele. Os testes e os casos da prova as cobrem.

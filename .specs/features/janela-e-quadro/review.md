@@ -376,3 +376,25 @@ Rodaram aqui, com Node 24.24.0 e a quinta parte já dentro: `npm run check` em `
 2026-12-30. O CI falhou duas vezes em "Minimizar minimiza" e "o quadro para em 1160 px", sem mudança no aplicativo. A página só muda de tamanho depois que o processo que desenha responde, e o teste media e clicava antes disso. Parar esse processo por 3,5 s repetiu as mesmas duas falhas; com o conserto, os dois testes passam mesmo assim. Agora o teste espera a página ter o tamanho da janela, por até 5 s, e falha se ela não chegar lá. Com a máquina carregada apareceu outra falha: o gerenciador de janelas às vezes pegava o arrasto no segundo passo, e a janela movia 40 px em vez de mais de 50. O arrasto agora tem uma pausa entre os passos. Depois disso, 60 rodadas seguidas passaram com a máquina carregada.
 
 Nenhuma conferência saiu nem ficou mais larga. Outra conversa leu a mudança e não achou nada que impeça o PR. Dois pontos dela entraram: conferir que a página chegou ao tamanho, e esperar também antes da primeira medida.
+
+## Issue #98, primeira parte: um projeto por origem
+
+2026-12-30, sobre `8394013`, entrega da execução `0wuqgr`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 35, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a quarta parte da #97 já dentro: o typecheck da raiz e de `app/`, e 288 testes, dos dois arquivos do quadro, `deadlines` e `app-boundary`. No computador, com a entrega, rodaram 300 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e, nas execuções de verdade, os projetos caíram de 21 para 6, e a leitura inteira levou 0,3 s. Dez sabotagens, uma por vez: nove derrubaram os testes, e a outra é o achado 1. A chave e os textos nunca levam usuário, senha nem porta do endereço.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste tinha uma origem na configuração global da pessoa. O código já a ignorava; agora um teste confere.
+2. **Severidade baixa, corrigido.** O comentário de `projects`, em `src/board.ts`, estava partido em dois, e o primeiro ficava sem efeito.
+3. **Severidade baixa, aceito.** Quatro formas raras de origem dão um projeto a mais, ou a origem do repositório de fora: um caminho relativo aberto por atalho simbólico; uma pasta fora do git dentro de um repositório com `:` no caminho; um `origin` com dois endereços; e um apelido de ssh na forma `ssh://git@github.com-trabalho/…`.
+
+### O que não foi conferido
+
+- Origens fora do `github.com` com projetos de verdade.
