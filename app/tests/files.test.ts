@@ -36,7 +36,9 @@ test('critério 15: a versão e a soma do Electron são as mesmas no package.jso
   const script = read('instalar-electron.sh');
   assert.equal(/^VERSION=(.+)$/m.exec(script)![1], version);
   assert.equal(/^SHA256=(.+)$/m.exec(script)![1], sums[`electron-v${version}-linux-x64.zip`]);
-  assert.match(read('apparmor/ovenbird-electron'), new RegExp(`^profile ovenbird-electron /opt/ovenbird-electron/${version.replaceAll('.', '\\.')}/electron `, 'm'));
+  const program = `/opt/ovenbird-electron/${version}/electron`;
+  const paths = read('apparmor/ovenbird-electron').match(/\/opt\/\S+/g);
+  assert.deepEqual(paths, [program, program], 'no nome do perfil e na regra');
 });
 
 test('door 2: as dependências do aplicativo têm versão exata', () => {

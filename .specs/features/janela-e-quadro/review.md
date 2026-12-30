@@ -23,6 +23,7 @@ Rodaram aqui, com Node 24.24.0: `npm run check` em `app/` (25 passam e 1 é pula
 
 1. **Severidade baixa.** A spec ainda dizia que a issue B depende da #76. Corrigido nesta revisão: a B só cria arquivos novos em `src/`.
 2. **Severidade baixa, aceito.** Em `app/instalar-electron.sh`, `desfazer` para com erro se o perfil está ativo e o arquivo dele em `/etc/apparmor.d` já foi apagado à mão. Rodar a instalação e depois `desfazer` resolve.
+3. **Severidade alta, corrigido.** O primeiro CI recusou o perfil: o AppArmor do Ubuntu 24.04 não conhece a variável `@{exec_path}`, que o do 26.04 conhece. A leitura não pegou. O caminho agora vem por extenso, e o teste da versão confere as duas linhas que o citam.
 
 ### O que não foi conferido
 
