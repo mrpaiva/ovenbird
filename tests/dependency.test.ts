@@ -7,19 +7,21 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pendingNames, standing, waitsOn } from '../src/after.ts';
 import { namesOf } from '../src/dependency.ts';
+import { acquireLock } from '../src/lock.ts';
 import { checkTicket } from '../src/intake.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, PointingRole, RunEvent, WaitsOn } from '../src/journal.ts';
 import { reasonToNotify } from '../src/notify.ts';
 import { balance, type RuntimePlan } from '../src/runtime.ts';
-import { computeState, isAwaiting, nextAction, owesWait, visitsLeft } from '../src/state.ts';
-import { currentState } from '../src/store.ts';
+import { computeState, isAwaiting, nextAction, owesWait, type RunState, startsOver, visitsLeft } from '../src/state.ts';
+import { currentState, readProject, runDir } from '../src/store.ts';
 import { readTicket } from '../src/ticket.ts';
 import { measureTimes, timeLines } from '../src/times.ts';
+import { saveWork } from '../src/ending.ts';
 import { AgentWorld, EDIT, finished } from './agents.ts';
 import { BRANCH, DeliveryWorld, promised } from './deliveries.ts';
 import { proof, proofSteps, sees } from './proofs.ts';
-import { caseText, commit, ticket } from './tickets.ts';
+import { approval, caseText, commit, ticket } from './tickets.ts';
 import { flow, kill, script, until, World } from './world.ts';
 
 /** Um fluxo com aprovação e um passo de script, como o ticket da issue 46 pede. */
@@ -1503,4 +1505,760 @@ test('issue 47, critério 2: duas execuções que se apontam pelo agente formam 
   await world.hold('bbbbbb');
   assert.equal(world.status('aaaaaa').waits_for[0].stuck, 'aaaaaa e bbbbbb esperam uma pela outra');
   assert.equal(world.status('bbbbbb').waits_for[0].stuck, 'bbbbbb e aaaaaa esperam uma pela outra');
+});
+
+// Issue 47, o recomeço: a espera que um agente aponta acaba, e o trabalho recomeça sobre a base nova.
+
+/** O fluxo que aponta: a aprovação, o preparo que copia a mudança, o planejador, o implementador e uma pergunta. */
+const POINT_FLOW = {
+  version: 1,
+  flow: 'apontar',
+  start: 'approve',
+  steps: {
+    approve: { kind: 'person', question: 'Aprova o ticket?', approves: 'ticket', next: { approved: 'prepare', change_ticket: 'approve', cancel: 'cancelled' } },
+    prepare: { kind: 'script', isolated: true, command: ['false'], next: { done: 'plan' } },
+    plan: { kind: 'agent', role: 'planner', max_visits: 1, next: { planned: 'implement', product_question: 'ask', exhausted: 'ask' } },
+    implement: { kind: 'agent', role: 'implementer', max_visits: 1, next: { done: 'delivered', blocked: 'plan', contradiction: 'ask', no_change: 'ask', exhausted: 'ask' } },
+    ask: { kind: 'person', question: 'O que fazer?', next: { continue: 'plan', change_ticket: 'approve', cancel: 'cancelled' } },
+  },
+} as unknown as Flow;
+
+/** O mesmo, com o caminho curto: a aprovação oferece `approved_short`. */
+const POINT_SHORT_FLOW = {
+  ...POINT_FLOW,
+  steps: {
+    ...(POINT_FLOW.steps as object),
+    approve: { kind: 'person', question: 'Aprova o ticket?', approves: 'ticket', next: { approved: 'prepare', approved_short: 'prepare', change_ticket: 'approve', cancel: 'cancelled' } },
+  },
+} as unknown as Flow;
+
+/** Sem passo de aprovação: o recomeço volta ao começo do fluxo. */
+const NO_APPROVAL_FLOW = {
+  version: 1,
+  flow: 'sem-aprovacao',
+  start: 'plan',
+  steps: {
+    plan: { kind: 'agent', role: 'planner', max_visits: 1, next: { planned: 'implement', product_question: 'ask', exhausted: 'ask' } },
+    implement: { kind: 'agent', role: 'implementer', max_visits: 1, next: { done: 'delivered', blocked: 'plan', contradiction: 'ask', no_change: 'ask', exhausted: 'ask' } },
+    ask: { kind: 'person', question: 'Como seguir?', next: { continue: 'plan', cancel: 'cancelled' } },
+  },
+} as unknown as Flow;
+
+/** Um plano mínimo, como o planejador grava na revisão 1. */
+const PLAN_DATA = { plan: { revision: 1, reason: '', files: [], steps: [], avoid: [], reuse: { project: '', platform: '', dependencies: '' } } };
+/** O gasto de uma visita de planejador, em US$ 0,25. */
+const SPENT = { usd: 0.25, seconds: 10, models: ['claude-teste'] };
+const APPROVED_SHORT: EventBody = { type: 'answered', step: 'approve', verdict: 'approved_short', text: '' };
+const NO_TICKET: EventBody = { type: 'run_created', project: 'loja', flow: 'sem-aprovacao', base: 'aaa', from: 'refs/heads/main' };
+/** A espera do planejador que aponta `aaaaaa` com o gasto zerado: a que uma queda escreve de novo. */
+const SAME_WAIT: EventBody = { type: 'waiting_on', step: 'plan', by: 'planner', reason: 'falta a função', on: [{ run: 'aaaaaa' }], usage: { usd: 0, seconds: 0, models: [] } };
+
+/** O fluxo completo, com a prova, o plano, a revisão e a pergunta: o que o recomeço precisa ter para apagar. */
+const PROVEN_FLOW = flow('approve', proofSteps()) as unknown as Flow;
+
+/**
+ * Uma execução com prova, plano, tentativa, decisão, defeito confirmado e um planejador que aponta `aaaaaa` no fim. Ela existe
+ * para o recomeço ter o que apagar: sem isso, os testes conferiam campos vazios que nunca foram preenchidos.
+ */
+function provenEvents(approved: EventBody = APPROVED): [number, EventBody][] {
+  const plan = { type: 'step_finished', step: 'plan', verdict: 'planned', data: { ...PLAN_DATA, decisions: ['escolhi x'] }, usage: SPENT } as EventBody;
+  return [
+    [0, CREATED], [1, ASKED], [2, approved],
+    [3, { type: 'baseline', checks: [], evidence: 'x' }],
+    [4, agentStart('write_proof', 'p1')],
+    [5, { type: 'step_finished', step: 'write_proof', verdict: 'proof_ready', data: { proof: { number: 1, cases: [], files: {} } }, usage: SPENT }],
+    [6, { type: 'step_started', step: 'prove_old', visit: 1, interrupted: false }],
+    [7, { type: 'step_finished', step: 'prove_old', verdict: 'ready', data: { side: 'old', proof: 1, cases: [] } }],
+    [8, agentStart('plan', 'p2')],
+    [9, { type: 'step_finished', step: 'plan', verdict: 'product_question', data: { stop: { reason: 'missing', tried: ['li o código'] } }, usage: SPENT }],
+    [10, { type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['continue', 'cancel'] }],
+    [11, { type: 'answered', step: 'ask_work', verdict: 'continue', text: 'faça assim' }],
+    [12, agentStart('plan', 'p3')],
+    [13, plan],
+    [14, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 'p4', tree: 't1' }],
+    [15, { type: 'step_finished', step: 'implement', verdict: 'done', data: { changed: true }, usage: SPENT }],
+    [16, { type: 'step_started', step: 'prove', visit: 1, interrupted: false, tree: 't2' }],
+    [17, { type: 'step_finished', step: 'prove', verdict: 'passed', data: { side: 'new', proof: 1, cases: [], checks: [] } }],
+    [18, { type: 'step_started', step: 'review', visit: 1, interrupted: false, session: 'p5', tree: 't2' }],
+    [19, { type: 'step_finished', step: 'review', verdict: 'defect', data: { review: { number: 1, findings: [{ id: 'r1-1', text: 'o frete sai errado', at: 'a.txt:1', command: [], expected: '0', confirmed: true }], notes: [], guards: [] } }, usage: SPENT }],
+    [20, agentStart('plan', 'p6')],
+    [21, pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta a função')],
+  ];
+}
+
+test('issue 47, critério 1, recomeço: a espera de um agente vale no meio do trabalho, e a do ticket deixa de valer depois de um passo', () => {
+  const pointing = computeState(POINT_FLOW, events([[0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')], [4, pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta')]]));
+  assert.equal(owesWait(pointing), true);
+  const started = computeState(POINT_FLOW, events([[0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')]]));
+  assert.equal(owesWait(started), false);
+});
+
+test('issue 47, critério 1, recomeço: a queda e o resumed não contam o gasto outra vez, e a espera segue com o mesmo motivo', () => {
+  const before = events([
+    [0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')], [4, pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta a função')],
+    [5, { type: 'resumed', step: 'plan', reason: 'interrupted' }],
+  ]);
+  const resumed = computeState(POINT_FLOW, before);
+  assert.equal(resumed.status, 'running');
+  assert.equal(owesWait(resumed), true);
+  const state = computeState(POINT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')], [4, pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta a função')],
+    [5, { type: 'resumed', step: 'plan', reason: 'interrupted' }], [6, SAME_WAIT],
+  ]));
+  assert.equal(state.status, 'waiting');
+  assert.deepEqual(state.awaits, { by: 'planner', reason: 'falta a função', on: [{ run: 'aaaaaa' }] });
+  assert.equal(state.usage?.usd, 0.5);
+  assert.equal(state.visits.get('plan'), 0);
+  assert.equal(owesWait(state), true);
+});
+
+test('issue 47, critério 2, recomeço: a base nova recomeça do primeiro passo depois da aprovação, sem a prova, o plano, as tentativas, as decisões nem os defeitos confirmados', () => {
+  const before = computeState(PROVEN_FLOW, events(provenEvents()));
+  // Antes do recomeço, há o que apagar: sem isso, os campos vazios depois não provariam nada.
+  assert.equal(before.proof?.proof.number, 1);
+  assert.equal(before.proof?.now?.verdict, 'passed');
+  assert.equal(before.plan?.revision, 1);
+  assert.equal(before.attempts.length, 1);
+  assert.equal(before.attempts[0]?.result?.verdict, 'done');
+  assert.equal(before.confirmed.length, 1);
+  assert.equal(before.decisions.length, 1);
+  assert.equal(before.visits.get('plan'), 2);
+  assert.notEqual(before.baseline, undefined);
+  assert.equal(before.copied, true);
+  for (const how of ['ready', 'released'] as const) {
+    const state = computeState(PROVEN_FLOW, events([...provenEvents(), [22, { type: 'wait_over', step: 'plan', how, on: [{ run: 'aaaaaa' }], base: 'bbb', found: {} }]]));
+    assert.equal(state.status, 'running', how);
+    assert.equal(state.awaits, undefined, how);
+    assert.equal(state.base, 'bbb', how);
+    assert.equal(state.current, 'write_proof', how);
+    assert.equal(state.visits.size, 0, how);
+    assert.equal(state.plan, undefined, how);
+    assert.equal(state.proof, undefined, how);
+    assert.equal(state.baseline, undefined, how);
+    assert.equal(state.attempts.length, 0, how);
+    assert.equal(state.decisions.length, 0, how);
+    assert.equal(state.confirmed.length, 0, how);
+    assert.equal(state.copied, false, how);
+    assert.deepEqual([...state.results.keys()], ['approve'], how);
+    assert.equal(state.previous?.step, 'approve', how);
+    assert.equal(state.ticket?.approved, true, how);
+    assert.deepEqual(state.answers.map(({ text }) => text), ['', 'faça assim'], how);
+    assert.equal(state.usage?.usd, 1.75, how);
+    assert.equal(state.proofs, 1, how);
+    assert.equal(state.reviews, 1, how);
+    assert.deepEqual(state.older, { version: 1, saved: true }, how);
+    assert.equal(state.released.length, how === 'released' ? 1 : 0, how);
+  }
+});
+
+test('issue 47, critério 3, recomeço: a cópia usada depois do recomeço volta a precisar ser salva quando o ticket muda', () => {
+  const over: [number, EventBody][] = [...provenEvents(), [22, { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: 'bbb', found: {} }]];
+  assert.deepEqual(computeState(PROVEN_FLOW, events(over)).older, { version: 1, saved: true });
+  // O trabalho novo escreve na cópia nova, e a pessoa troca o ticket: a marca de já salva, que era da cópia antiga, não pode valer para esta.
+  const state = computeState(PROVEN_FLOW, events([
+    ...over,
+    [23, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 'n1', tree: 't3' }],
+    [24, { type: 'step_finished', step: 'implement', verdict: 'contradiction', data: { stop: { reason: 'contradiction', tried: ['li o código'] } } }],
+    [25, { type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['continue', 'change_ticket', 'cancel'] }],
+    [26, { type: 'answered', step: 'ask_work', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'y', found: {} } }],
+    [27, ASKED], [28, APPROVED],
+  ]));
+  assert.equal(state.older?.version, 1);
+  assert.equal(state.older?.saved, undefined);
+});
+
+test('issue 47, critério 2, recomeço: a execução que passou do curto ao completo volta ao caminho que a pessoa escolheu na aprovação', () => {
+  const shortFlow = flow('approve', proofSteps({ approve: approval({ approved: 'write_proof', approved_short: 'write_proof' }) })) as unknown as Flow;
+  const before = computeState(shortFlow, events(provenEvents(APPROVED_SHORT)));
+  // O defeito confirmado tira a execução do curto: é isso que o recomeço precisa desfazer.
+  assert.equal(before.path, 'full');
+  assert.ok(before.widened);
+  const state = computeState(shortFlow, events([...provenEvents(APPROVED_SHORT), [22, { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: 'bbb', found: {} }]]));
+  assert.equal(state.path, 'short');
+  assert.equal(state.widened, undefined);
+  assert.equal(state.current, 'write_proof');
+});
+
+test('issue 47, critério 2, recomeço: approved_short mantém o caminho curto depois de o trabalho recomeçar', () => {
+  const state = computeState(POINT_SHORT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED_SHORT], [3, agentStart('plan', 's1')], [4, pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta')],
+    [5, { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: 'bbb', found: {} }],
+  ]));
+  assert.equal(state.path, 'short');
+  assert.equal(state.current, 'prepare');
+});
+
+test('issue 47, critério 2, recomeço: num fluxo sem aprovação, o recomeço volta ao começo, sem resposta anterior', () => {
+  const state = computeState(NO_APPROVAL_FLOW, events([
+    [0, NO_TICKET], [1, agentStart('plan', 's1')], [2, pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta')],
+    [3, { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: 'bbb', found: {} }],
+  ]));
+  assert.equal(state.current, 'plan');
+  assert.equal(state.previous, null);
+  assert.equal(state.started, false);
+  assert.equal(state.base, 'bbb');
+});
+
+test('issue 47, critério 2, recomeço: uma espera do ticket com base nova não recomeça nada: plano e visitas ficam', () => {
+  const state = computeState(POINT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')],
+    [4, { type: 'step_finished', step: 'plan', verdict: 'planned', data: PLAN_DATA }],
+    [5, WAITING], [6, READY],
+  ]));
+  assert.equal(state.current, 'implement');
+  assert.equal(state.plan?.revision, 1);
+  assert.equal(state.visits.get('plan'), 1);
+  assert.equal(state.base, 'bbb');
+});
+
+test('issue 47, critério 2, recomeço: uma espera de agente com a mesma base e sem erros não recomeça; roda de novo só o passo que apontou', () => {
+  const state = computeState(POINT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')],
+    [4, { type: 'step_finished', step: 'plan', verdict: 'planned', data: PLAN_DATA }],
+    [5, agentStart('implement', 's2')], [6, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta')],
+    [7, { type: 'wait_over', step: 'implement', how: 'ready', on: [{ run: 'aaaaaa' }], base: 'aaa', found: {} }],
+  ]));
+  assert.equal(state.plan?.revision, 1);
+  assert.equal(state.current, 'implement');
+  assert.equal(state.visits.get('implement'), 0);
+  assert.deepEqual(nextAction(POINT_FLOW, state), { do: 'run', step: 'implement', visit: 1, interrupted: false });
+  assert.equal(state.awaits, undefined);
+});
+
+test('issue 47, critério 2, recomeço: a regra de recomeço vale com erros mesmo com a base igual, e nunca para a espera do ticket', () => {
+  const agent = { awaits: { by: 'planner' as const, reason: 'x', on: [] }, base: 'aaa' };
+  assert.equal(startsOver({ base: 'aaa' }, { base: 'bbb' }), false);
+  assert.equal(startsOver({ ...agent, awaits: { ...agent.awaits, by: 'ticket' } }, { base: 'bbb', errors: ['x'] }), false);
+  assert.equal(startsOver(agent, { base: 'bbb' }), true);
+  assert.equal(startsOver(agent, { base: 'aaa' }), false);
+  assert.equal(startsOver(agent, { base: 'aaa', errors: ['linha 3'] }), true);
+  assert.equal(startsOver(agent, {}), false);
+});
+
+test('issue 47, critério 4, recomeço: a espera de um agente que acaba com a mesma base e com `released` roda o passo de novo, sem recomeçar', () => {
+  const state = computeState(POINT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')],
+    [4, { type: 'step_finished', step: 'plan', verdict: 'planned', data: PLAN_DATA }],
+    [5, agentStart('implement', 's2')], [6, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta')],
+    [7, { type: 'wait_over', step: 'implement', how: 'released', on: [{ run: 'aaaaaa' }], base: 'aaa', found: {} }],
+  ]));
+  assert.equal(state.released.length, 1);
+  assert.equal(state.plan?.revision, 1);
+  assert.equal(state.base, 'aaa');
+  assert.deepEqual(nextAction(POINT_FLOW, state), { do: 'run', step: 'implement', visit: 1, interrupted: false });
+});
+
+test('issue 47, critério 4, recomeço: com a mesma base, a prova, o plano, as tentativas e os defeitos ficam como estavam', () => {
+  const before = computeState(PROVEN_FLOW, events(provenEvents()));
+  assert.ok(before.proof);
+  const state = computeState(PROVEN_FLOW, events([...provenEvents(), [22, { type: 'wait_over', step: 'plan', how: 'released', on: [{ run: 'aaaaaa' }], base: 'aaa', found: {} }]]));
+  assert.deepEqual(state.proof, before.proof);
+  assert.deepEqual(state.plan, before.plan);
+  assert.deepEqual(state.attempts, before.attempts);
+  assert.deepEqual(state.confirmed, before.confirmed);
+  assert.deepEqual(state.decisions, before.decisions);
+  assert.deepEqual(state.baseline, before.baseline);
+  assert.equal(state.copied, true);
+  assert.equal(state.base, 'aaa');
+  assert.deepEqual(nextAction(PROVEN_FLOW, state), { do: 'run', step: 'plan', visit: 3, interrupted: false });
+});
+
+/** Uma execução que aponta, e as esperas: a `bbbbbb` com um preparo que falha de propósito, e os papéis e o login de mentira. */
+const POINT_RUNTIME = {
+  version: 1,
+  roles: {
+    planner: { program: 'claude-code', model: 'forte', effort: 'high' },
+    tester: { program: 'claude-code', model: 'forte', effort: 'high' },
+    implementer: { program: 'claude-code', model: 'barato', effort: 'medium' },
+  },
+  limits: { usd: 5, minutes: 60 },
+  login: '.claude',
+};
+
+/** O condutor, como `resume` o abre: um processo que recebe a pasta da execução e a trava no descritor 3. */
+const CONDUCTOR = path.join(import.meta.dirname, '..', 'src', 'conductor.ts');
+
+/** O `POINT_FLOW` com o código entregue: o `implement` que acaba leva a `deliver`, que anuncia a branch. */
+const POINT_DELIVER_FLOW = {
+  ...POINT_FLOW,
+  steps: {
+    ...(POINT_FLOW.steps as object),
+    implement: { kind: 'agent', role: 'implementer', max_visits: 1, next: { done: 'deliver', blocked: 'plan', contradiction: 'ask', no_change: 'ask', exhausted: 'ask' } },
+    deliver: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } },
+  },
+} as unknown as Flow;
+
+/** O `POINT_FLOW` com o testador antes do preparo: a prova vem da pessoa que escreve a prova, e a cópia só nasce depois dela. */
+const TESTER_FIRST_FLOW = {
+  ...POINT_FLOW,
+  steps: {
+    ...(POINT_FLOW.steps as object),
+    approve: { kind: 'person', question: 'Aprova o ticket?', approves: 'ticket', next: { approved: 'prove', change_ticket: 'approve', cancel: 'cancelled' } },
+    prove: { kind: 'agent', role: 'tester', max_visits: 1, next: { proof_ready: 'prepare', product_question: 'ask', exhausted: 'ask' } },
+  },
+} as unknown as Flow;
+
+class PointWorld extends WaitWorld {
+  /** Uma execução de `POINT_FLOW` (ou de `flow`) à espera da aprovação. O `uses` do ticket é o que o caso pede. */
+  prepared(id: string, { uses, flow: steps = POINT_FLOW, delivers = false }: { uses?: string; flow?: Flow; delivers?: boolean } = {}): void {
+    this.place(id, { title: 'Aponta', source: `${id}.md`, files: 'a.txt', uses, delivers });
+    fs.writeFileSync(this.runPath(id, 'flow', 'flow.json'), JSON.stringify(steps));
+    fs.cpSync(path.join(import.meta.dirname, '..', 'roles'), this.runPath(id, 'roles'), { recursive: true });
+    fs.writeFileSync(this.runPath(id, 'runtime.json'), JSON.stringify(POINT_RUNTIME));
+  }
+
+  /**
+   * Aprova, espera o preparo cair, e escreve à mão o que o passo `step` deixa ao apontar `aaaaaa`: o preparo visto, o
+   * `before` que vem antes, e a visita que aponta, com o gasto dela. `write` escreve `escrito antes` na cópia.
+   */
+  async point(id: string, { by = 'planner', step = 'plan', write = true, before = [] }: { by?: PointingRole; step?: string; write?: boolean; before?: EventBody[] } = {}): Promise<void> {
+    this.approve(id);
+    await until(() => this.events(id).at(-1)?.type === 'failed');
+    const tree = (this.events(id).findLast((event) => event.type === 'step_started' && (event as { step?: string }).step === 'prepare') as { tree: string }).tree;
+    if (write) fs.writeFileSync(this.runPath(id, 'worktree-1', 'a.txt'), 'escrito antes\n');
+    this.append(id, { type: 'resumed', step: 'prepare', reason: 'interrupted' });
+    this.append(id, { type: 'step_finished', step: 'prepare', verdict: 'done' });
+    for (const body of before) this.append(id, body);
+    this.append(id, { type: 'step_started', step, visit: 1, interrupted: false, session: 's9', tree });
+    this.append(id, pointed(by, step, [{ run: 'aaaaaa' }], 'falta a função que ela cria'));
+  }
+
+  /** Acrescenta um evento escrito à mão, com o `at` do último, como as esperas de teste fazem. */
+  append(id: string, body: EventBody): void {
+    const last = this.events(id).at(-1)!;
+    fs.appendFileSync(this.runPath(id, 'events.jsonl'), `${JSON.stringify({ v: 1, seq: last.seq + 1, at: last.at, ...body })}\n`);
+  }
+
+  /** O conteúdo de `worktree-1/a.txt`, sem a quebra de linha do fim, se existir. */
+  copyText(id: string, file = 'a.txt'): string | undefined {
+    const full = this.runPath(id, 'worktree-1', file);
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8').trimEnd() : undefined;
+  }
+}
+
+/** O que vem depois do último `wait_over`, com o tipo e o passo de cada evento. */
+const afterWaitOver = (world: PointWorld, id: string): string[] => {
+  const events = world.events(id);
+  const start = events.findLastIndex(({ type }) => type === 'wait_over');
+  return events.slice(start).map((event) => `${event.type}:${(event as { step?: string }).step ?? ''}`);
+};
+
+test('issue 47, critério 1, recomeço: a espera apontada segue sozinha em até 10 s depois da junção, e não ocupa vaga', async (t) => {
+  const world = new PointWorld(t).uncached();
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  assert.equal(world.slots(), 0);
+  const ms = await world.elapsed(async () => {
+    world.merge('aaaaaa');
+    await until(() => world.history('bbbbbb').includes('wait_over:plan'));
+  });
+  assert.ok(ms < 10_000, `a espera levou ${ms} ms para seguir`);
+});
+
+test('issue 47, critério 1, recomeço: uma queda na espera apontada, com resume, volta a ela com o mesmo motivo e sem gasto a mais', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  await world.crash();
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').filter(({ type }) => type === 'waiting_on').length === 3);
+  const waits = world.events('bbbbbb').filter(({ type }) => type === 'waiting_on') as { by: string; reason: string; on: unknown[]; usage: { usd: number } }[];
+  assert.deepEqual(waits.map(({ by, reason, on }) => [by, reason, on]), [0, 1, 2].map(() => ['planner', 'falta a função que ela cria', [{ run: 'aaaaaa' }]]));
+  assert.equal(waits.at(-1)!.usage.usd, 0);
+  assert.equal(world.status('bbbbbb').usage.usd, 0.5);
+});
+
+test('issue 47, critério 2, recomeço: base nova com `released` recomeça o trabalho, e guarda o código de antes', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb', { step: 'implement', before: [agentStart('plan', 's0'), { type: 'step_finished', step: 'plan', verdict: 'planned', data: PLAN_DATA }] });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:implement');
+  // A `main` anda: a base muda, e o `now` solta a espera com ela nova.
+  commit(world, { 'x.txt': 'x\n' });
+  assert.equal(world.cli('resume', 'bbbbbb', '--now').code, 0);
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  const over = world.events('bbbbbb').find(({ type }) => type === 'wait_over') as { how: string };
+  assert.equal(over.how, 'released');
+  assert.ok(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch')));
+});
+
+test('issue 47, critério 2, recomeço: o ticket que não passa na base nova volta à aprovação, com o erro, e a versão nova leva o código guardado', async (t) => {
+  const world = new PointWorld(t);
+  commit(world, { 'src/f.ts': 'export function somar() {}\n' });
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb', { uses: 'somar' });
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  commit(world, { 'src/f.ts': 'export function juntar() {}\n' });
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  assert.deepEqual(afterWaitOver(world, 'bbbbbb').slice(0, 2), ['wait_over:plan', 'asked:approve']);
+  assert.match(world.cli('status', 'bbbbbb').out, /somar não existe/);
+  const file = world.path('tickets', 'bbbbbb.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('somar', 'juntar'));
+  assert.equal(world.cli('answer', 'bbbbbb', 'change_ticket').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'asked');
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  assert.ok(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch')));
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1.patch')), false);
+});
+
+test('issue 47, critério 3, recomeço: o código guardado aplica na base antiga, e a cópia nova parte da base nova', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  const oldBase = world.events('bbbbbb')[0] as { base: string };
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  const dir = world.path('antiga');
+  world.git('worktree', 'add', '-q', '--detach', dir, oldBase.base);
+  try {
+    const applied = spawnSync('git', ['-C', dir, 'apply', world.runPath('bbbbbb', 'changes-1-espera-1.patch')], { encoding: 'utf8' });
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8').trimEnd(), 'escrito antes');
+  } finally {
+    world.git('worktree', 'remove', '--force', dir);
+  }
+  // A cópia nova nasce da base nova: tem o arquivo que a junção trouxe, e o `a.txt` do repositório, sem o texto de antes.
+  assert.equal(world.copyText('bbbbbb', 'novo.txt'), 'novo.txt');
+  assert.equal(world.copyText('bbbbbb'), 'a');
+});
+
+test('issue 47, critério 3, recomeço: sem mudança a guardar não há arquivo, e a cópia nova parte da base nova', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb', { write: false });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch')), false);
+});
+
+test('issue 47, critério 3, recomeço: uma pasta no lugar do arquivo novo impede salvar: a execução falha com copy_broken, sem evento de fim da espera', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  const blocker = world.runPath('bbbbbb', 'changes-1-espera-1.patch.new');
+  fs.mkdirSync(blocker);
+  world.merge('aaaaaa');
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed');
+  const last = world.events('bbbbbb').at(-1) as { reason: string };
+  assert.equal(last.reason, 'copy_broken');
+  assert.equal(world.events('bbbbbb').some(({ type }) => type === 'wait_over'), false);
+  assert.equal(world.copyText('bbbbbb'), 'escrito antes');
+  fs.rmSync(blocker, { recursive: true });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').includes('wait_over:plan'));
+  assert.ok(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch')));
+});
+
+test('issue 47, critério 4, recomeço: resume --now sem a base andar segue a espera sem recomeçar, e não guarda arquivo', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  // A `main` não anda: a base é a mesma, e só o `now` solta a espera, sem recomeçar nada.
+  const now = world.cli('resume', 'bbbbbb', '--now');
+  assert.equal(now.code, 0, now.err);
+  assert.match(now.out, /a execução bbbbbb vai seguir sem esperar aaaaaa/);
+  await until(() => world.history('bbbbbb').includes('wait_over:plan'));
+  const over = world.events('bbbbbb').find(({ type }) => type === 'wait_over') as { how: string; base: string };
+  assert.equal(over.how, 'released');
+  assert.equal(over.base, world.main());
+  // Depois do fim da espera, o passo que apontou roda de novo: é o segundo evento, e termina em `plan`.
+  await until(() => afterWaitOver(world, 'bbbbbb').length > 1);
+  assert.ok(afterWaitOver(world, 'bbbbbb')[1]!.endsWith(':plan'));
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch')), false);
+  assert.equal(world.copyText('bbbbbb'), 'escrito antes');
+});
+
+test('issue 47, critério 5, recomeço: cancelar durante a espera apontada guarda o código em changes.patch', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  assert.equal(world.cli('cancel', 'bbbbbb').code, 0);
+  const last = world.events('bbbbbb').at(-1) as { type: string; changes: string };
+  assert.equal(last.type, 'ended');
+  assert.equal(last.changes, 'saved');
+  assert.match(fs.readFileSync(world.runPath('bbbbbb', 'changes.patch'), 'utf8'), /\+escrito antes/);
+});
+
+test('issue 47, critério 1, recomeço: um condutor já vivo na espera apontada não grava um segundo waiting_on, e segue até o recomeço', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  // Um condutor que já está na espera: a trava vai com ele, e quem a prendeu fecha a sua cópia.
+  const lock = acquireLock(world.runPath('bbbbbb', 'lock'));
+  assert.notEqual(lock, undefined);
+  spawn(process.execPath, [CONDUCTOR, world.runPath('bbbbbb')], { env: world.env, stdio: ['ignore', 'ignore', 'ignore', lock!] }).unref();
+  fs.closeSync(lock!);
+  await until(() => world.processes().length > 0);
+  await sleep(1000);
+  assert.equal(world.events('bbbbbb').filter(({ type }) => type === 'waiting_on').length, 1);
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  assert.deepEqual(afterWaitOver(world, 'bbbbbb').slice(0, 2), ['wait_over:plan', 'step_started:prepare']);
+  assert.equal(world.events('bbbbbb').filter(({ type }) => type === 'waiting_on').length, 1);
+});
+
+test('issue 47, critério 3, recomeço: uma espera anterior que já acabou conta no número: o arquivo novo é o -espera-2, e o -espera-1 fica como estava', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  const base = (world.events('bbbbbb')[0] as { base: string }).base;
+  // Uma espera do ticket, já acabada na mesma base, vem antes da que o agente aponta.
+  await world.point('bbbbbb', {
+    before: [
+      { type: 'waiting_on', step: 'plan', by: 'ticket', reason: 'after: #25', on: [{ issue: '#25' }] },
+      { type: 'wait_over', step: 'plan', how: 'ready', on: [{ issue: '#25' }], base, found: {} },
+    ],
+  });
+  fs.writeFileSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch'), 'primeiro\n');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  assert.equal(fs.readFileSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch'), 'utf8').trimEnd(), 'primeiro');
+  assert.match(fs.readFileSync(world.runPath('bbbbbb', 'changes-1-espera-2.patch'), 'utf8'), /\+escrito antes/);
+});
+
+test('issue 47, critério 3, recomeço: uma queda depois do fim da espera, com a cópia antiga na pasta, não deixa changes-1.patch; a versão seguinte apaga a cópia', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  await world.crash();
+  // A queda: o fim da espera saiu com a base nova e com erros, e a cópia antiga ficou na pasta, sem ser apagada.
+  world.merge('aaaaaa');
+  world.append('bbbbbb', { type: 'resumed', step: 'plan', reason: 'interrupted' });
+  world.append('bbbbbb', { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: world.main(), found: {}, errors: ['linha 3: ## Scope: x'] });
+  world.append('bbbbbb', { type: 'asked', step: 'approve', question: 'Aprova o ticket?', options: ['approved', 'change_ticket', 'cancel'] });
+  assert.ok(fs.existsSync(world.runPath('bbbbbb', 'worktree-1')));
+  const file = world.path('tickets', 'bbbbbb.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('O texto está velho.', 'O texto é novo.'));
+  assert.equal(world.cli('answer', 'bbbbbb', 'change_ticket').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'asked');
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1.patch')), false);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'worktree-1')), false);
+});
+
+test('issue 47, critério 2, recomeço: com --now, a base igual e o ticket recusado, o código também é guardado, e a cópia some', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb', { flow: POINT_DELIVER_FLOW, delivers: true });
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  // Uma branch `ovenbird` no repositório faz o ticket, que anuncia a entrega, ser recusado; a base não anda.
+  world.git('branch', 'ovenbird');
+  const now = world.cli('resume', 'bbbbbb', '--now');
+  assert.equal(now.code, 0, now.err);
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  assert.deepEqual(afterWaitOver(world, 'bbbbbb').slice(0, 2), ['wait_over:plan', 'asked:approve']);
+  const over = world.events('bbbbbb').find(({ type }) => type === 'wait_over') as { how: string; base: string; errors?: string[] };
+  assert.equal(over.how, 'released');
+  assert.equal(over.base, (world.events('bbbbbb')[0] as { base: string }).base);
+  assert.match(over.errors?.[0] ?? '', /já existe uma branch chamada ovenbird/);
+  assert.match(fs.readFileSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch'), 'utf8'), /\+escrito antes/);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'worktree-1')), false);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1.patch')), false);
+});
+
+test('issue 47, critério 3, recomeço: a cópia de uma versão anterior do ticket é salva em changes-1.patch antes de a base mudar', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb', { flow: TESTER_FIRST_FLOW });
+  const base = (world.events('bbbbbb')[0] as { base: string }).base;
+  // Primeira metade: a versão 1 tem a cópia que o preparo cria, e o planejador pergunta; a pessoa troca o ticket.
+  world.append('bbbbbb', APPROVED);
+  world.append('bbbbbb', agentStart('prove', 's1'));
+  world.append('bbbbbb', { type: 'step_finished', step: 'prove', verdict: 'proof_ready', data: { proof: { number: 1, cases: [], files: {} } } });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed');
+  await until(() => world.processes().length === 0);
+  const tree = (world.events('bbbbbb').findLast((event) => event.type === 'step_started' && (event as { step?: string }).step === 'prepare') as { tree: string }).tree;
+  fs.writeFileSync(world.runPath('bbbbbb', 'worktree-1', 'a.txt'), 'escrito antes\n');
+  world.append('bbbbbb', { type: 'resumed', step: 'prepare', reason: 'interrupted' });
+  world.append('bbbbbb', { type: 'step_finished', step: 'prepare', verdict: 'done' });
+  world.append('bbbbbb', { type: 'step_started', step: 'plan', visit: 1, interrupted: false, session: 's2', tree });
+  world.append('bbbbbb', { type: 'step_finished', step: 'plan', verdict: 'product_question', data: { stop: { reason: 'missing', tried: ['li o código'] } } });
+  world.append('bbbbbb', { type: 'asked', step: 'ask', question: 'O que fazer?', options: ['continue', 'change_ticket', 'cancel'] });
+  const file = world.path('tickets', 'bbbbbb.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('O texto está velho.', 'O texto é novo.'));
+  assert.equal(world.cli('answer', 'bbbbbb', 'change_ticket').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'asked:approve' && world.processes().length === 0);
+  // Segunda metade: a versão 2 é aprovada à mão, e quem aponta é o testador, que não tem cópia nenhuma.
+  world.append('bbbbbb', APPROVED);
+  world.append('bbbbbb', agentStart('prove', 's3'));
+  world.append('bbbbbb', pointed('tester', 'prove', [{ run: 'aaaaaa' }], 'falta a função que ela cria'));
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:prove');
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'worktree-1')), true);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1.patch')), false);
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('wait_over:prove'));
+  const patch = fs.readFileSync(world.runPath('bbbbbb', 'changes-1.patch'), 'utf8');
+  assert.match(patch, /\+escrito antes/);
+  assert.doesNotMatch(patch, /novo\.txt/);
+  const dir = world.path('antiga');
+  world.git('worktree', 'add', '-q', '--detach', dir, base);
+  try {
+    const applied = spawnSync('git', ['-C', dir, 'apply', world.runPath('bbbbbb', 'changes-1.patch')], { encoding: 'utf8' });
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8').trimEnd(), 'escrito antes');
+  } finally {
+    world.git('worktree', 'remove', '--force', dir);
+  }
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'worktree-1')), false);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch')), false);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-2-espera-1.patch')), false);
+});
+
+test('issue 47, critério 3, recomeço: a mudança que ainda não foi escrita na cópia também é guardada', (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  const run = runDir(world.runPath('bbbbbb'));
+  const project = readProject(run);
+  // A mudança levada para a base nova, que ainda não foi escrita na cópia: `copied` é falso e `carried` diz a árvore dela.
+  const carried = world.git('rev-parse', 'fix/aaaaaa^{tree}');
+  const state = { copied: false, base: world.main(), carried } as RunState;
+  const target = run.waitChanges(1, 1);
+  assert.equal(fs.existsSync(target), false);
+  assert.equal(saveWork(run, state, project, target), true);
+  assert.match(fs.readFileSync(target, 'utf8'), /\+novo\.txt/);
+  const none = run.waitChanges(1, 2);
+  assert.equal(saveWork(run, { ...state, carried: undefined }, project, none), false);
+  assert.equal(fs.existsSync(none), false);
+});
+
+test('issue 47, critério 3, recomeço: uma queda entre salvar e gravar o evento repete o salvamento no mesmo arquivo', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'waiting_on:plan');
+  await world.crash();
+  // A queda deixou o arquivo salvo, sem o evento: a espera volta, e o salvamento se repete por cima dele.
+  fs.writeFileSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch'), 'salvo antes da queda\n');
+  world.merge('aaaaaa');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  const saved = fs.readFileSync(world.runPath('bbbbbb', 'changes-1-espera-1.patch'), 'utf8');
+  assert.match(saved, /\+escrito antes/);
+  assert.doesNotMatch(saved, /salvo antes da queda/);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-2.patch')), false);
+});
+
+/** Um programa na frente do verdadeiro, no `PATH` do mundo: faz `before`, em sh, e segue com o verdadeiro. */
+function inFront(world: PointWorld, name: string, before: string): void {
+  const real = process.env.PATH!.split(':').map((dir) => path.join(dir, name)).find((file) => fs.existsSync(file))!;
+  fs.writeFileSync(world.path('bin', name), `#!/bin/sh\n${before}\nexec '${real}' "$@"\n`, { mode: 0o755 });
+}
+
+test('issue 47, critério 5, recomeço: quem cancela enquanto o código é guardado também recebe o changes.patch, e a espera não acaba', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  world.merge('aaaaaa');
+  // O pedido para cancelar chega no meio do salvamento: `--full-index` só aparece quando a mudança é gravada.
+  inFront(world, 'git', `case " $* " in *" --full-index "*) : > '${world.runPath('bbbbbb', 'cancel')}';; esac`);
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'ended');
+  assert.equal((world.events('bbbbbb').at(-1) as { changes: string }).changes, 'saved');
+  assert.equal(world.history('bbbbbb').includes('wait_over:plan'), false);
+  const patch = fs.readFileSync(world.runPath('bbbbbb', 'changes.patch'), 'utf8');
+  assert.match(patch, /\+escrito antes/);
+  assert.doesNotMatch(patch, /novo\.txt/);
+});
+
+test('issue 47, critério 3, recomeço: a cópia antiga só é apagada depois de o fim da espera estar gravado', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  world.merge('aaaaaa');
+  // Quem apaga uma cópia troca o nome dela e pede a vez ao `flock`: nessa hora, o último evento fica anotado.
+  inFront(world, 'flock', `[ -e '${world.runPath('bbbbbb', 'worktree-1.apagando')}' ] && tail -n 1 '${world.runPath('bbbbbb', 'events.jsonl')}' >> '${world.path('visto')}'`);
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  const seen = fs.readFileSync(world.path('visto'), 'utf8').trim().split('\n').map((line) => (JSON.parse(line) as { type: string }).type);
+  assert.equal(seen[0], 'wait_over');
+});
+
+test('issue 47, critério 3, recomeço: a cópia que uma queda deixou não é comparada com a base nova, nem depois de outra espera na mesma base', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.failed('cccccc');
+  world.prepared('bbbbbb', { flow: TESTER_FIRST_FLOW });
+  world.append('bbbbbb', APPROVED);
+  world.append('bbbbbb', agentStart('prove', 's1'));
+  world.append('bbbbbb', { type: 'step_finished', step: 'prove', verdict: 'proof_ready', data: { proof: { number: 1, cases: [], files: {} } } });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed');
+  await until(() => world.processes().length === 0);
+  const tree = (world.events('bbbbbb').findLast((event) => event.type === 'step_started' && (event as { step?: string }).step === 'prepare') as { tree: string }).tree;
+  fs.writeFileSync(world.runPath('bbbbbb', 'worktree-1', 'a.txt'), 'escrito antes\n');
+  world.append('bbbbbb', { type: 'resumed', step: 'prepare', reason: 'interrupted' });
+  world.append('bbbbbb', { type: 'step_finished', step: 'prepare', verdict: 'done' });
+  world.append('bbbbbb', { type: 'step_started', step: 'plan', visit: 1, interrupted: false, session: 's2', tree });
+  world.append('bbbbbb', pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta a função que ela cria'));
+  // A queda: o fim da espera foi gravado com a base nova, e a cópia antiga ficou na pasta.
+  world.merge('aaaaaa');
+  world.append('bbbbbb', { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: world.main(), found: {} });
+  world.append('bbbbbb', { type: 'resumed', step: 'prove', reason: 'interrupted' });
+  // O testador não usa a cópia. Ele aponta outra, e a pessoa manda seguir na mesma base.
+  world.append('bbbbbb', agentStart('prove', 's3'));
+  world.append('bbbbbb', pointed('tester', 'prove', [{ run: 'cccccc' }], 'falta outra'));
+  const now = world.cli('resume', 'bbbbbb', '--now');
+  assert.equal(now.code, 0, now.err);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed' && world.processes().length === 0);
+  assert.equal(world.events('bbbbbb').filter(({ type }) => type === 'wait_over').length, 2);
+  assert.equal(world.copyText('bbbbbb'), 'escrito antes');
+  // A versão nova do ticket apaga a cópia, sem a comparar.
+  world.append('bbbbbb', { type: 'resumed', step: 'prove', reason: 'interrupted' });
+  world.append('bbbbbb', agentStart('prove', 's4'));
+  world.append('bbbbbb', { type: 'step_finished', step: 'prove', verdict: 'product_question', data: { stop: { reason: 'missing', tried: ['li o código'] } } });
+  world.append('bbbbbb', { type: 'asked', step: 'ask', question: 'O que fazer?', options: ['continue', 'change_ticket', 'cancel'] });
+  const file = world.path('tickets', 'bbbbbb.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('O texto está velho.', 'O texto é novo.'));
+  assert.equal(world.cli('answer', 'bbbbbb', 'change_ticket').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'asked:approve' && world.processes().length === 0);
+  world.append('bbbbbb', APPROVED);
+  world.append('bbbbbb', agentStart('prove', 's5'));
+  world.append('bbbbbb', { type: 'step_finished', step: 'prove', verdict: 'proof_ready', data: { proof: { number: 2, cases: [], files: {} } } });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed' && world.processes().length === 0);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'worktree-1')), false);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1.patch')), false);
 });

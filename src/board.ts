@@ -368,7 +368,7 @@ function runsChecks(flow: Flow, state: RunState, hasEvidence: boolean): boolean 
   return untold && state.baseline.checks.some(failsWhole);
 }
 
-/** A coluna e a frase de cada papel. Um papel novo precisa de as duas, para não ganhar uma coluna sem frase. */
+/** A coluna e a frase de cada papel. Um papel novo precisa das duas, para não ganhar uma coluna sem frase. */
 const ROLES: Record<string, { column: Column; line: (state: RunState, name: string) => string }> = {
   tester: {
     column: 'proof',

@@ -882,6 +882,11 @@ test('quadro, critério 25: prova com caso que falhou diz o primeiro, como caseL
   assert.equal(voltaDe(bodies), 'Voltou: C2: esperado 4,5, veio 4,1');
 });
 
+test('quadro, critério 25: um caso que não deu para testar, antes do que falhou, não é o motivo', () => {
+  const inconclusivo = { case: 'C1', outcome: 'inconclusive', why: 'screen' };
+  assert.equal(voltaDe([...PRIMEIRA, proved([inconclusivo, FALHOU], 'failed'), started('plan')]), 'Voltou: C2: esperado 4,5, veio 4,1');
+});
+
 test('quadro, critério 25: caso que não respondeu, e caso que passou do prazo, dizem como caseLine', () => {
   assert.equal(voltaDe([...PRIMEIRA, proved([{ case: 'C2', outcome: 'failed', why: 'silent', expected: '4,5' }], 'failed'), started('plan')]), 'Voltou: C2: esperado 4,5, não respondeu');
   const timeout = { case: 'C2', outcome: 'failed', why: 'timeout', expected: '4,5', detail: '600' };

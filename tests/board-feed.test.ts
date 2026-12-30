@@ -476,7 +476,7 @@ test('quadro, critério 7: uma execução viva com baseline sem checks vai a you
   assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [['aaaaaa', 'code', null], ['bbbbbb', 'you', false]]);
 });
 
-// Critério 23: a frase do cartão, lida do disco pelo leitor. Os casos são os de `.ovenbird/`, e as esperas usam os mesmos ajudantes.
+// Critério 23: a frase do cartão, lida do disco pelo leitor.
 const QUEUED_AGENT = { type: 'queued', step: 'plan', slot: 'agent' };
 /** Uma `machine.json` com uma vaga de agente, como o caso da fila. */
 function machineWith(world: World, agents: number): void {
@@ -697,7 +697,7 @@ const reviewStarted = (visit = 1): object => ({ type: 'step_started', step: 'rev
 const revisadoLido = (findings: object[], verdict = 'defect'): object => ({ type: 'step_finished', step: 'review', verdict, summary: 'um resumo', data: { review: { findings, notes: [], guards: [] } } });
 /** O começo de uma tentativa provada com um caso que passou, e o revisor começado. */
 const PROVADA_E_REVISTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1')], 'passed'), reviewStarted(1)];
-/** A aprovação de quem olha o cartão: a coluna e o motivo, de cada execução, em ordem de `run`. */
+/** A coluna e o motivo da volta de cada execução, em ordem de `run`. */
 const colunaEVolta = (quadro: Board): (string | null)[][] => byRun(quadro).map(({ column, back }) => [column, back ?? null]);
 /** O começo de uma tentativa que volta pela prova: a prova com C1 que passou e C2 que falhou, e o planejador começado. */
 const PROVA_QUE_VOLTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1'), failedCase('C2')]), planStarted(1)];
