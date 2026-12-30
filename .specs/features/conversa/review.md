@@ -53,3 +53,27 @@ Revisão da S6 (critérios 22 e 23, issue #70), feita por quem não escreveu o c
 - Quando o corte cai logo depois de um espaço, sai um espaço antes do `;`.
 - Um corte pode partir um emoji ao meio, como antes.
 - Um detalhe de falha vazio sai `(exit):; veja com ovenbird pending`. Só visto com um evento escrito à mão.
+
+# Revisão do critério 26 da S7
+
+Revisão da recusa numa pasta sem escrita (issue #67, parte 3), feita por quem não escreveu o código, sobre `141b4b6`.
+
+**Veredito: pronto. Nenhum defeito.**
+
+## Conferido
+
+- Só a pasta, só a trava ou só o registro fechado, em `answer`, `resume`, `resume --now`, `cancel`, `reprove`, `publish` com destino e `review recusaria`: nos 21 casos, saída 1, a frase certa e nada mudado na pasta.
+- A conferência vem antes de gravar e antes de encerrar processos largados. No código antigo, `answer change_ticket`, `resume --now` e `reprove` podiam deixar algo pela metade.
+- As recusas de antes da trava continuam as mesmas. Com a pasta aberta, a saída e o registro também.
+- 11 sabotagens em `src/cli.ts`, todas pegas.
+
+## Mudanças a saber
+
+- Com só a pasta fechada, e a trava e o registro abertos, `answer`, `resume`, `cancel` e `review recusaria` funcionavam, e agora são recusados. É o que o critério pede.
+- Repetir `aceitaria` com a pasta fechada dizia `nada mudou` em alguns casos, e agora é recusado, porque a comparação grava na pasta. Repetir `recusaria` continua dizendo `nada mudou`.
+
+## Observações sem mudança
+
+- Nenhum teste fixa a repetição de `aceitaria` com a pasta fechada, nem que um processo largado continua vivo depois da recusa.
+- O teste que fecha um lugar de cada vez só usa `review recusaria`, e não confere que nada foi gravado.
+- Só `objects/` fechada não é detectada. O critério fala da pasta, da trava e do registro.
