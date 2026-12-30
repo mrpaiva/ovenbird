@@ -7,7 +7,7 @@ import type { Report } from './reporter.ts';
 
 /** `caught` é o único bom resultado. Os outros dizem por que a sabotagem não provou nada. */
 export type Result = { kind: 'caught' | 'survived' | 'outdated' | 'not_compiled' | 'invalid_test'; detail: string };
-type TestRun = { kind: 'passed' | 'failed' | 'late' | 'not_run'; detail: string };
+export type TestRun = { kind: 'passed' | 'failed' | 'late' | 'not_run'; detail: string };
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 /** Mais que os 15 s que um teste espera por uma condição antes de desistir. */
@@ -82,7 +82,7 @@ async function sabotage(intact: string, dir: string, { edits, test, times = 1, h
   return { kind: 'survived', detail: `com o código sabotado, o teste passou ${times} vez(es)` };
 }
 
-function copyProject(root: string, target: string): void {
+export function copyProject(root: string, target: string): void {
   const skipped = ['node_modules', '.git'].map((name) => path.join(root, name));
   fs.cpSync(root, target, { recursive: true, filter: (source) => !skipped.includes(source) });
   fs.symlinkSync(fs.realpathSync(path.join(root, 'node_modules')), path.join(target, 'node_modules'));
@@ -96,7 +96,7 @@ function compileProblem(dir: string): string | undefined {
 }
 
 /** Roda um teste pelo nome. Só conta a falha do próprio teste: a do arquivo inteiro é erro de import ou de sintaxe. */
-async function runTest(dir: string, { file, name }: Sabotage['test'], seconds: number): Promise<TestRun> {
+export async function runTest(dir: string, { file, name }: Sabotage['test'], seconds: number): Promise<TestRun> {
   // As pastas que este teste cria ficam numa só dele: é por ela que se acha o que ele deixar para trás.
   const temp = fs.mkdtempSync(`${dir}-tmp-`);
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
@@ -135,6 +135,13 @@ export function killAllFrom(dir: string): void {
   }
 }
 
+/** `2/3` é a segunda de três partes. Juntas, as partes têm cada item uma vez só. */
+export function part<T>(list: readonly T[], text: string): T[] {
+  const [, number, total] = (/^(\d+)\/(\d+)$/.exec(text) ?? []).map(Number);
+  if (number === undefined || total === undefined || number < 1 || number > total) throw new Error(`parte inválida: ${text}\nescreva como 1/2`);
+  return list.filter((_, index) => index % total === number - 1);
+}
+
 function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
@@ -148,13 +155,22 @@ const TITLES: Record<Result['kind'], string> = {
 };
 
 if (import.meta.main) {
-  const wanted = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  // Sozinha: junto com nomes, não daria para saber de qual lista é a parte.
+  const share = args.length === 1 && args[0]!.startsWith('--parte=') ? args[0]!.slice('--parte='.length) : undefined;
+  const wanted = share === undefined ? args : [];
   const unknown = wanted.filter((id) => !SABOTAGES.some((sabotage) => sabotage.id === id));
   if (unknown.length > 0) {
     console.error(`sabotagem desconhecida: ${unknown.join(', ')}\nas que existem: ${SABOTAGES.map(({ id }) => id).join(', ')}`);
     process.exit(2);
   }
-  const list = SABOTAGES.filter(({ id }) => wanted.length === 0 || wanted.includes(id));
+  let list = SABOTAGES.filter(({ id }) => wanted.length === 0 || wanted.includes(id));
+  try {
+    if (share !== undefined) list = part(list, share);
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(2);
+  }
   // Sem isto, um Ctrl-C, ou um segundo durante a limpeza, deixaria cópias e processos para trás.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(1));
   let caught = 0;

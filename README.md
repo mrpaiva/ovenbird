@@ -26,7 +26,9 @@ npm link            # deixa o comando `ovenbird` disponível a partir desta past
 npm install && npm run typecheck && npm test
 ```
 
-Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega, a Regras e o Caminho curto prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`.
+Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega, a Regras e o Caminho curto prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`. O CI faz todas em cada PR.
+
+Cinco testes procuram falhas que só aparecem às vezes. `npm run repeat -- 30` roda cada um 30 vezes, e o workflow `Noite` faz isso toda madrugada. Antes de lançar uma versão, rode-o à mão, em Actions, e espere passar.
 
 Para medir se o revisor pega defeitos, `npm run revisor` confere uma lista de defeitos plantados em entregas de verdade, sem gasto, e `npm run revisor -- rodar --teto 30` faz as revisões pagas. O resultado e os limites da medida estão em [criterios-revisor.md](docs/criterios-revisor.md).
 

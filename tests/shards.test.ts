@@ -24,17 +24,17 @@ test('partes do CI: diz o arquivo que faltou, o que se repetiu, o que não exist
   ]);
 });
 
-function check(result: string, parts: Record<string, string>): { code: number | null; out: string; err: string } {
+function check(result: string, parts: Record<string, string>, sabotages = 'success'): { code: number | null; out: string; err: string } {
   const { status, stdout, stderr } = spawnSync(process.execPath, [CHECK], {
-    env: { ...process.env, RESULTADO: result, PARTES: JSON.stringify(parts) }, encoding: 'utf8',
+    env: { ...process.env, RESULTADO: result, SABOTAGENS: sabotages, PARTES: JSON.stringify(parts) }, encoding: 'utf8',
   });
   return { code: status, out: stdout, err: stderr };
 }
 
-test('partes do CI: o job final roda mesmo se uma parte falha, e recebe o resultado e as saídas de todas', () => {
+test('partes do CI: o job final roda mesmo se uma parte ou uma sabotagem falha, e recebe o resultado e as saídas de todas', () => {
   const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   const [parts, last] = workflow.split(/^  test:$/m);
-  for (const line of ['needs: partes', 'if: always()', 'run: node tests/shards/check.ts', 'RESULTADO: ${{ needs.partes.result }}', 'PARTES: ${{ toJSON(needs.partes.outputs) }}']) {
+  for (const line of ['needs: [partes, sabotagens]', 'if: always()', 'run: node tests/shards/check.ts', 'RESULTADO: ${{ needs.partes.result }}', 'SABOTAGENS: ${{ needs.sabotagens.result }}', 'PARTES: ${{ toJSON(needs.partes.outputs) }}']) {
     assert.ok(last!.includes(line), `falta no job test: ${line}`);
   }
   const numbers = /parte: \[(.+)\]/.exec(parts!)![1]!.split(', ');
@@ -52,6 +52,10 @@ test('partes do CI: o job final passa só com todas as partes boas e todos os ar
   for (const result of ['failure', 'cancelled', 'skipped']) {
     const bad = check(result, parts);
     assert.deepEqual([bad.code, bad.err], [1, `alguma parte não passou: ${result}\n`]);
+  }
+  for (const result of ['failure', 'cancelled', 'skipped']) {
+    const bad = check('success', parts, result);
+    assert.deepEqual([bad.code, bad.err], [1, `as sabotagens não passaram: ${result}\n`]);
   }
   // Uma parte que não deixou saída nenhuma, mesmo com o resultado bom.
   for (const missing of [{ ...parts, 'parte-1': '' }, { 'parte-2': parts['parte-2'] }]) {
