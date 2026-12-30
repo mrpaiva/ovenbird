@@ -156,6 +156,7 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
   await t.test('critério 16: a página só ganha os botões, e outra página não manda na janela', () => {
     assert.deepEqual(seen.exposed, { api: ['close', 'minimize', 'onMaximized', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
     assert.deepEqual(seen.stranger, [false, false, false]);
+    assert.equal((out + err).match(/recusei uma ordem para a janela que não veio dos botões dela/g)?.length, 3, 'cada ordem recusada fica dita');
   });
   await t.test('critério 12: a janela não fica menor que 960 × 600', () => {
     assert.deepEqual(seen.smallest, [960, 600]);
@@ -167,7 +168,8 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
   });
   await t.test('critério 13: a segunda abertura avisa, sai com 0 e traz a janela de volta, sem abrir outra', () => {
     assert.deepEqual(seen.second, { code: 0, stdout: 'O Ovenbird já está aberto.\n', back: true, windows: 1 });
-    assert.equal(out, '', 'a primeira abertura não diz nada');
+    // O xvfb-run do Ubuntu 24.04 junta a saída de erro à saída padrão, e por isso as duas são lidas juntas.
+    assert.doesNotMatch(out + err, /já está aberto/, 'quem diz isso é a segunda abertura, e não a primeira');
   });
 });
 

@@ -38,7 +38,7 @@ Rodaram aqui, com Node 24.24.0: `npm run check` em `app/` (25 passam e 1 é pula
 
 | Critério | Veredito | Como foi conferido |
 | --- | --- | --- |
-| 11 | passa | código lido; os cliques, só pela leitura do teste e pela tarefa `janela` do CI |
+| 11 | passa | código lido, e os testes com o mouse rodados |
 | 12, o tamanho mínimo e a rolagem do quadro | passa | o mesmo |
 | 13 | passa | o mesmo, e `app/tests/start.test.ts` rodado |
 | 16, o canal novo | passa | a página recebe três funções e um aviso, e nunca o `ipcRenderer`; o processo principal confere a janela, o quadro, o endereço e a ordem |
@@ -48,8 +48,9 @@ Rodaram aqui, com Node 24.24.0: `npm run check` em `app/`, o typecheck da raiz, 
 ### Achados
 
 1. **Severidade baixa, aceito.** Se a segunda abertura acontece antes de a primeira criar a janela, ela avisa e sai, e nada precisa vir para a frente. O resultado é o certo.
+2. **Severidade baixa, corrigido.** O teste da segunda abertura falhou no CI: ele exigia a saída padrão vazia, e o `xvfb-run` do Ubuntu 24.04 junta nela a saída de erro, com as três recusas que o próprio teste provoca. O aplicativo estava certo. O teste agora lê as duas juntas, e confere também as três recusas.
 
 ### O que não foi conferido
 
-- `npm run check:window`, pelo mesmo motivo da primeira parte.
+- Dois testes de `npm run check:window`, um da rede e um do Electron sem perfil. Eles não passam na máquina da revisão, um contêiner sem AppArmor, e passam no CI. Os de 11, 12 e 13 rodaram nela e passaram, com cliques de verdade, num Ubuntu 24.04.
 - A janela numa tela de verdade, em Wayland.
