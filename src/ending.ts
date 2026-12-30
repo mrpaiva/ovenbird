@@ -36,7 +36,9 @@ export function retireCopies(run: RunDir, state: RunState, project: Project, end
   for (const dir of whole) {
     const version = Number(dir.slice(dir.lastIndexOf('-') + 1));
     if (version >= workVersion(state)) continue;
-    if (older?.version !== version || older.carried === undefined) {
+    // Já salva no fim de uma espera, contra a base antiga: comparar agora com a base nova desfaria a mudança da outra execução.
+    const saved = older?.version === version && older.saved === true;
+    if (!saved && (older?.version !== version || older.carried === undefined)) {
       saveChanges(openCopy(run, version, state.base!, project, older?.version === version ? older.laid : undefined), run.oldChanges(version));
     }
     drop(() => dropCopy(dir, findCommonDir(project.repository)));
@@ -57,6 +59,16 @@ export function prepareCopy(run: RunDir, state: RunState, project: Project): Cop
 /** A cópia que já existe. */
 export function currentCopy(run: RunDir, state: RunState, project: Project): Copy {
   return openCopy(run, workVersion(state), state.base!, project, state.laid);
+}
+
+/**
+ * Guarda em `target` o trabalho atual, comparado com a base dele: a cópia, se há uma, ou a mudança que ainda não foi escrita nela.
+ * Devolve `false` se não há mudança. Com `proven`, a mudança precisa ser a que foi provada.
+ */
+export function saveWork(run: RunDir, state: RunState, project: Project, target: string, proven?: string): boolean {
+  if (state.copied) return saveChanges(currentCopy(run, state, project), target, proven);
+  if (proven !== undefined) throw new ChangedAfterProof();
+  return state.carried !== undefined && saveTree(run, project, state.base!, state.carried, target);
 }
 
 /** O detalhe de `changed_after_proof`, que o passo de entrega e o fim da execução podem dar. */
@@ -82,7 +94,7 @@ export function dropLeftovers(): void {
 }
 
 /** Uma cópia que não dá para apagar não muda o que já foi salvo, nem impede outra execução. */
-function dropCopies(run: RunDir, { repository }: Project, wait: boolean): void {
+export function dropCopies(run: RunDir, { repository }: Project, wait: boolean): void {
   try {
     const { whole, dropping } = listCopies(run);
     for (const dir of dropping) finishDrop(dir, findCommonDir(repository), wait);
@@ -115,12 +127,7 @@ export function endRun(run: RunDir, flow: Flow, journal: Journal, end: Terminal,
   try {
     onCopy(() => {
       retireCopies(run, state, project, true);
-      if (!state.copied) {
-        if (proven !== undefined) throw new ChangedAfterProof();
-        if (state.carried !== undefined && saveTree(run, project, state.base!, state.carried, run.changes)) result = { changes: 'saved' };
-        return;
-      }
-      if (saveChanges(currentCopy(run, state, project), run.changes, proven)) result = { changes: 'saved' };
+      if (saveWork(run, state, project, run.changes, proven)) result = { changes: 'saved' };
     });
   } catch (error) {
     if (error instanceof ChangedAfterProof) {

@@ -795,3 +795,40 @@ Nenhum achado. Os pontos menores:
 
 - A suíte inteira, que roda no CI do PR.
 - Um agente apontando de verdade: é da terceira parte.
+
+## Issue 47, segunda parte: o trabalho recomeça quando a espera acaba (critérios 26 e 28)
+
+O código foi escrito pelo Ovenbird, na execução `qdxgec`, cujo próprio revisor o devolveu uma vez, por dois testes fracos. Um agente que não escreveu o código revisou o commit c98e08c contra o ticket e a spec, e depois o conserto, em d69a53c.
+
+**Veredito: aprovado, depois de corrigir dois defeitos de gravidade baixa.** Nenhum dos dois perdia código.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | seguir sozinha em até 10 s, sem vaga, também depois de uma queda, com o gasto contado uma vez | cumprido, também com três quedas seguidas |
+| 2 | com a base nova, recomeçar do primeiro passo depois da aprovação; o ticket que não passa volta à aprovação | cumprido, também até a entrega, com o Claude de mentira |
+| 3 | guardar o código antes de a base mudar, comparado com a antiga | cumprido depois do conserto, também com `kill -9` em quatro pontos e com arquivo binário, link e renomeado na cópia |
+| 4 | `--now` com a mesma base roda só o passo que apontou | cumprido |
+| 5 | cancelar durante a espera salva o `changes.patch` | cumprido depois do conserto |
+
+O estado das execuções antigas não muda: em 238 execuções e 2.548 prefixos de eventos, ele sai igual ao da `main`.
+
+### Findings
+
+1. **Baixa, corrigido.** Depois de uma queda entre o fim da espera e a limpeza, uma segunda espera na mesma base apagava a marca de que a cópia antiga já estava salva. Com um ticket novo, saía um `changes-1.patch` que desfazia a mudança da outra execução. A marca agora fica.
+2. **Baixa, corrigido.** Quem cancelava enquanto o código era guardado recebia `changes: none`, sem `changes.patch`; o código ficava só em `changes-1-espera-1.patch`. O pedido agora é visto de novo antes de gravar o fim da espera.
+
+Os testes dos dois falham no código antigo. Dois outros cobrem o que nenhum teste pegava: apagar a cópia antes de gravar o fim da espera, e a marca de já salva numa cópia ainda em uso. O revisor sorteou 4.000 execuções em memória sobre o conserto: nenhuma perdeu código nem comparou a cópia antiga com a base nova.
+
+Os pontos menores:
+
+- Depois de um recomeço, nenhuma tela diz onde o código antigo ficou. Quem cancela em seguida vê `mudança: nenhuma`.
+- Se os testes do projeto já falhavam na base antiga e a pessoa mandou seguir, uma falha diferente na base nova não para a execução.
+- `--now` com a mesma base e o ticket recusado também recomeça. O código fica guardado no arquivo da espera.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- Disco cheio de verdade: só a falta de permissão.
+- A pausa por limite do plano depois de um recomeço: só pela leitura.
