@@ -89,8 +89,7 @@ export async function waitForOthers(
       if (!sent && state.base === undefined && state.awaits === undefined && !waiting && !unseen) return 'none';
       // Quem manda seguir solta quem falta agora, e não quem faltava quando a espera começou.
       const on = sent && now.length > 0 ? now : owed;
-      await over({ run, flow, journal, project, state, text, base: tip ?? state.base, how: sent ? 'released' : 'ready', on });
-      return 'over';
+      return over({ run, flow, journal, project, state, text, base: tip ?? state.base, how: sent ? 'released' : 'ready', on });
     }
     if (!waiting) {
       waiting = true;
@@ -124,11 +123,12 @@ export async function waitForOthers(
  * execução volta à aprovação. As cópias de antes são salvas contra a base antiga, antes de a base mudar. Se a espera de um
  * agente acaba com a base nova (ou com erros), o trabalho dela é guardado em `changes-<versão>-espera-<n>.patch`, contra a
  * base antiga, antes do evento. Uma falha ao guardar sai antes do evento, e a espera continua como estava. Depois do evento,
- * a cópia de trabalho que sobrou some, porque o trabalho já recomeça numa nova.
+ * a cópia de trabalho que sobrou some, porque o trabalho já recomeça numa nova. Quem cancela até o evento encerra a espera
+ * ainda na base antiga, com a cópia no lugar: é dela que sai o `changes.patch`.
  */
 async function over({ run, flow, journal, project, state, text, base, how, on }: {
   run: RunDir; flow: Flow; journal: Journal; project: Project; state: RunState; text: string; base: string | undefined; how: 'ready' | 'released'; on: WaitsOn[];
-}): Promise<void> {
+}): Promise<'over' | 'cancelled'> {
   const facts = await factsOf(text, flow, project, state, base);
   const body = {
     type: 'wait_over' as const, step: state.current, how, on,
@@ -143,9 +143,11 @@ async function over({ run, flow, journal, project, state, text, base, how, on }:
     retireCopies(run, state, project);
     if (restarts) keepWork(run, state, project, wait);
   });
+  if (fs.existsSync(run.cancel)) return 'cancelled';
   journal.append(body);
   fs.rmSync(run.now, { force: true });
   if (restarts) dropCopies(run, project, true);
+  return 'over';
 }
 
 /** Guarda o trabalho antes da espera que acaba. Qualquer falha vira `BrokenCopy`: o condutor a grava como `copy_broken`, sem mudar a base. */

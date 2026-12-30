@@ -13,8 +13,11 @@ const COLUMNS: readonly Column[] = ['queue', 'proof', 'code', 'check', 'you', 'd
 /** Quanto tempo uma entrega que não pede mais nada fica no quadro, contado da entrega. */
 const KEPT_MS = 7 * 86_400_000;
 
-/** `review` é o texto da avaliação, e só vem em `delivered`. */
-export type Card = { run: string; project: string; title: string; column: Column; review?: string };
+/**
+ * `review` é o texto da avaliação, e só vem em `delivered`. `counted` só vem, e é sempre falso, numa execução que não pode ser
+ * lida e tem condutor vivo: ela não está parada, e fica fora da contagem.
+ */
+export type Card = { run: string; project: string; title: string; column: Column; review?: string; counted?: false };
 export type Board = {
   v: 1;
   type: 'board';
@@ -35,6 +38,12 @@ export type Seen = {
   flow?: Flow;
   state?: RunState;
   hasEvidence: boolean;
+  /** Só numa fila de vaga: o `machine.json` não é válido, e a fila está presa. */
+  hasBadMachine?: boolean;
+  /** Só numa espera de outra execução: para cada dependência que falta, o que a pessoa precisa fazer, ou null se ela anda sozinha. */
+  awaited?: readonly (string | null)[];
+  /** Só numa execução que não pode ser lida: se há condutor vivo. */
+  isConducted?: boolean;
 };
 
 /**
@@ -61,12 +70,16 @@ export function board(seen: readonly Seen[], at: string): Board {
 }
 
 /** Onde uma execução fica: fora do quadro (cancelada, ou entrega antiga), ou num cartão, com o texto da avaliação se é entrega. */
-type Place = 'old' | 'cancelled' | { column: Column; review?: string };
+type Place = 'old' | 'cancelled' | { column: Column; review?: string; counted?: false };
 
 function placeOf(one: Seen, at: string): Place {
   const column = columnOf(one);
   if (column === undefined) return 'cancelled';
-  if (column !== 'delivered') return { column };
+  if (column !== 'delivered') {
+    // Uma execução que não pode ser lida e tem condutor vivo não está parada: fica fora da contagem.
+    const unreadable = one.flow === undefined || one.state === undefined;
+    return unreadable && one.isConducted === true ? { column, counted: false } : { column };
+  }
   try {
     const state = one.state!;
     // Sete dias exatos ainda aparecem. Uma data ilegível também mantém o cartão, porque a comparação dá falso.
@@ -102,8 +115,13 @@ function reviewText(state: RunState): string | undefined {
 /** A hora que ordena um cartão dentro da coluna. `undefined` vai ao fim da coluna. */
 function whenOf(column: Column, state: RunState | undefined): string | undefined {
   if (column === 'delivered') return state?.endedAt;
-  // Em "Sua vez", a espera conta do último evento, e só quando a execução está parada de verdade.
-  if (column === 'you') return state?.status === 'waiting' || state?.status === 'failed' ? state.lastAt : undefined;
+  // Em "Sua vez", a espera conta do último evento, e só quando a execução está parada de verdade, ou presa numa fila: o último
+  // evento de uma fila é a entrada nela (critério 30 da spec).
+  if (column === 'you') {
+    if (state === undefined) return undefined;
+    const stuck = state.status === 'waiting' || state.status === 'failed' || (state.status === 'running' && isQueued(state));
+    return stuck ? state.lastAt : undefined;
+  }
   return state?.createdAt;
 }
 
@@ -141,9 +159,11 @@ export function columnOf(one: Seen): Column | undefined {
       case 'delivered':
         return 'delivered';
       case 'waiting':
-        return isAwaiting(state) ? 'queue' : 'you';
+        // Esperar outra execução é fila, a não ser que uma dependência esteja presa: só a pessoa a solta.
+        if (!isAwaiting(state)) return 'you';
+        return one.awaited?.some((stuck) => stuck !== null) === true ? 'you' : 'queue';
       case 'running':
-        return runningColumn(flow, state, one.hasEvidence);
+        return runningColumn(flow, state, one.hasEvidence, one.hasBadMachine === true);
       default:
         // Parada, falhada ou um estado que este quadro não conhece: a pessoa precisa olhar.
         return 'you';
@@ -154,8 +174,13 @@ export function columnOf(one: Seen): Column | undefined {
   }
 }
 
-function runningColumn(flow: Flow, state: RunState, hasEvidence: boolean): Column {
-  if (state.queued !== undefined) return state.queued === 'agent' || state.queued === 'proof' ? 'queue' : 'you';
+/** Uma vaga que o quadro conhece. Uma vaga desconhecida, ou um `machine.json` inválido, deixam a fila presa. */
+function isQueued(state: RunState): boolean {
+  return state.queued === 'agent' || state.queued === 'proof';
+}
+
+function runningColumn(flow: Flow, state: RunState, hasEvidence: boolean, hasBadMachine: boolean): Column {
+  if (state.queued !== undefined) return isQueued(state) && !hasBadMachine ? 'queue' : 'you';
   // Com o próximo passo de pessoa, ou com o fim, vale a coluna do último trabalho feito.
   if (isTerminal(state.current) || own(flow.steps, state.current)?.kind === 'person') {
     const last = state.lastWork?.result.step;

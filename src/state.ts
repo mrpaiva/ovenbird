@@ -368,8 +368,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         state.released = [...state.released, ...event.on.filter((on) => !known.has(JSON.stringify(on)))];
       }
       if (event.base !== undefined && state.base !== undefined) state.base = event.base;
-      // As cópias de antes já foram salvas contra a base antiga.
-      delete state.older;
+      // As cópias de antes já foram salvas contra a base antiga. A marca de um recomeço fica: se uma queda deixou a cópia dele na pasta, ela ainda não pode ser comparada.
+      if (state.older?.saved !== true) delete state.older;
       if (restarts) startOver(flow, state);
       if (state.ticket !== undefined) {
         state.ticket.found = event.found;
