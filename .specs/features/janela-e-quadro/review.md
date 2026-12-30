@@ -288,6 +288,27 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 
 - Uma falha com uma execução de verdade.
 
+## Issue #97, terceira parte: o que prende e o que não se lê
+
+2026-12-30, sobre `961a43c`, entrega da execução `zo02da`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 29, na fila presa, na espera presa, na ilegível e no estado desconhecido, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 248 testes, dos dois arquivos do quadro, `deadlines` e `app-boundary`. No computador, com a entrega, rodaram 260 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; o leitor deu 47 cartões e 1 cancelada para 48 pastas, sem cartão de `you` sem pergunta; e uma execução ilegível, montada numa cópia, deu o mesmo erro do `ovenbird status`. Dez sabotagens, uma por vez, derrubaram os testes.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Um `flow.json` igual a `null` mostra no motivo um erro do Node, em inglês. O texto nasce em `src/store.ts`, e o `ovenbird status` mostra o mesmo.
+2. **Severidade baixa, aceito.** A última linha de `waitOf` lê o estado fora do `try`. Um estado ausente já saiu antes, no começo da função.
+
+### O que não foi conferido
+
+- A fila presa por `machine.json` com erro e a espera presa por outra execução, com execuções de verdade.
+
 ## Issue #96, quinta parte: o cartão na tela
 
 2026-12-30, sobre `f3295dd`, entrega da execução `wyiuur`. Quem revisou não construiu.
