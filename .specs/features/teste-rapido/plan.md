@@ -63,7 +63,7 @@ O rápido não basta sozinho: ele pegou 11 de 30 sabotagens sorteadas **(convers
 
 ## Shape
 
-Reusa a divisão do CI em partes, que já dá a cada uma o número dela em `PARTE`, e o `run()` do Node. As regras que mudam um resultado são funções puras, em `tests/tempos/`, que `tests/*.test.ts` alcança: a faixa de cada teste, a junção das rodadas e a escolha do que sai.
+Reusa a divisão do CI em partes, que já dá a cada uma o número dela em `PARTE`, e o `run()` do Node. As regras que mudam um resultado são funções puras, em `tests/tempos/`, que `tests/*.test.ts` alcança: a faixa de cada teste, a junção das rodadas e a escolha do que sai. `tests/tempos/tempos.ts` (new) guarda o formato de `tempos.json` e o que os três programas têm em comum.
 
 1. cada parte do CI roda os testes dela -> `tests/tempos/reporter.ts` (new) - escreve no registro uma linha por teste e o resumo da parte, com os motivos de `tests/tempos/motivos.json` (new); o resumo vai também para a página da rodada
 2. `tests/tempos/atualizar.ts` (new), que é `npm run test:tempos` - lê o registro das rodadas com o `gh`, guarda o menor tempo de cada teste em `tests/tempos/tempos.json` (new)
@@ -146,6 +146,7 @@ Quem abre uma rodada do CI vê quais testes passam de 5 s, parte por parte.
 3. IF um teste da parte falha THEN o resumo SHALL sair do mesmo jeito, com o teste que falhou contado pelo tempo dele
 4. The reporter SHALL deixar a saída do `node --test` como seria sem ele: 0 com todos os testes bons e qualquer número de lentos
    - `motivos.json`, ou, a partir da S2, `tempos.json`, falta ou não é JSON válido → o resumo diz `não li <arquivo>: <erro>` e segue sem ele
+   - sem `tempos.json`, os lentos aparecem num bloco só, como no critério 1
    - o arquivo de `GITHUB_STEP_SUMMARY` não pode ser escrito → o registro diz `não escrevi o resumo na página: <erro>`
 5. IF um arquivo tem dois testes com o mesmo nome, ou um teste dentro de outro ou de um grupo THEN o resumo SHALL terminar com uma linha para cada nome, sem reprovar: `o rápido pode deixar de fora sem contar: <arquivo>: <nome>`
 6. WHEN uma parte termina THEN o reporter SHALL ter escrito no registro uma linha por teste, `tempo {"file":"…","name":"…","ms":123}`, com `"ms":null` no pulado e `"inside":true` no teste que fica dentro de outro ou de um grupo; o grupo SHALL não ter linha nem entrar nas contagens
