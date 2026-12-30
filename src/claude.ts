@@ -92,7 +92,7 @@ const SCHEMAS: Record<Worker, Form[]> = {
         }) },
         names: { type: 'array', items: object({ name: filled, text: filled }) },
         delivery: object({ title: filled, changes: filled, check: filled }),
-        scope: object({ files: some, risk: { type: 'array', items: { type: 'string', enum: Object.keys(RISK_NAMES) } } }),
+        scope: object({ files: some, risk: { type: 'array', items: { type: 'string', enum: Object.keys(RISK_NAMES) } }, after: texts }),
       }),
     }, { changed: texts }),
     form('not_recommended', {

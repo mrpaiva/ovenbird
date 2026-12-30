@@ -7,6 +7,7 @@ import { agentArgs } from '../src/claude.ts';
 import { adviceLines, draftProblems, fitIssue, fixLines, isGrounded, readDecision, renderTicket, toDraft } from '../src/draft.ts';
 import { shellWord } from '../src/errors.ts';
 import { startProgress } from '../src/progress.ts';
+import { readRole } from '../src/roles.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { readTicket } from '../src/ticket.ts';
 import { flag, spentOut, split } from './agents.ts';
@@ -707,4 +708,78 @@ test('C24: uma recomendação que nasce depois da segunda leitura não grava tic
   assert.equal(code, 1);
   assert.ok(err.includes('não recomendo esta mudança: já está resolvido'), err);
   assert.deepEqual(world.tickets(), ['25.preparo.json']);
+});
+
+const scopeWith = (after: unknown[]): object => ({ files: ['src/total.mjs'], risk: [], after });
+
+test('issue 45, critério 1, função: `after` vai como última linha de `## Scope`, com os itens limpos e separados por vírgula', () => {
+  const text = renderTicket(toDraft({ ...DRAFT, scope: { files: ['a.ts'], risk: [], after: [' #25 ', '', 7, 'dono/loja#26'] } }));
+  assert.equal(text.trimEnd().split('\n').at(-1), '- after: #25, dono/loja#26');
+});
+
+test('issue 45, critério 1, função: sem `after`, ou com uma lista vazia, o ticket sai igual ao de hoje', () => {
+  const same = renderTicket(toDraft(DRAFT));
+  assert.equal(renderTicket(toDraft({ ...DRAFT, scope: { ...DRAFT.scope, after: [] } })), same);
+  assert.equal(same.includes('- after:'), false);
+});
+
+test('issue 45, critério 2, função: a resposta de quem escreve pede `after` como lista de textos, obrigatória', () => {
+  const args = agentArgs({ worker: 'writer', model: 'm', effort: 'low', usd: 1, session: 's', resume: false });
+  const schema = JSON.parse(args[args.indexOf('--json-schema') + 1]!);
+  const drafted = schema.properties.answer.anyOf.find((form: any) => form.properties.verdict.enum[0] === 'drafted');
+  const scope = drafted.properties.ticket.properties.scope;
+  assert.equal(scope.properties.after.type, 'array');
+  assert.equal(scope.properties.after.items.type, 'string');
+  assert.ok(scope.required.includes('after'));
+});
+
+test('issue 45, critério 3, função: o papel de quem escreve diz que `after` leva as issues de que a issue depende', () => {
+  const line = readRole('writer').split('\n').find((text) => text.startsWith('- ') && text.includes('`scope`'));
+  assert.ok(line !== undefined && line.includes('`after`'), line);
+});
+
+test('issue 45, critério 1: ovenbird ticket grava `- after:` e mostra em que pé a issue está', (t) => {
+  const world = new DraftWorld(t, { writer: [`draft({ scope: ${J(scopeWith(['#26']))} });`], reader: ['doubt();'] });
+  const { code, out, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 0, err);
+  assert.match(read(world.ticket()), /^- after: #26$/m);
+  assert.ok(out.split('\n').includes('depende de #26: nenhuma execução foi iniciada'), out);
+  assert.equal(world.cli('check', 'loja', world.ticket()).code, 0);
+});
+
+test('issue 45, critério 4: ovenbird ticket devolve um `after` que não vale a quem escreveu, e a resposta corrigida passa', (t) => {
+  const world = new DraftWorld(t, { writer: [`draft({ scope: ${J(scopeWith(['26']))} });`, `draft({ scope: ${J(scopeWith(['#26']))} });`], reader: ['doubt();'] });
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 0, err);
+  const asked = world.asked('writer');
+  assert.equal(asked.length, 2);
+  assert.equal(flag(asked[1]!, '--resume'), flag(asked[0]!, '--session-id'));
+  assert.ok(asked[1]!.prompt.includes('after precisa de uma issue, como #25, ou de uma execução que existe, e tem "26"'), asked[1]!.prompt);
+  assert.match(read(world.ticket()), /^- after: #26$/m);
+});
+
+test('issue 45, critério 4: ovenbird ticket devolve a issue do próprio ticket a quem escreveu', (t) => {
+  const world = new DraftWorld(t, { writer: [`draft({ scope: ${J(scopeWith(['#25']))} });`, `draft({ scope: ${J(scopeWith(['#26']))} });`], reader: ['doubt();'] });
+  assert.equal(world.cli('ticket', 'loja', '25').code, 0);
+  assert.ok(world.asked('writer')[1]!.prompt.includes('after aponta a issue do próprio ticket: "#25"'));
+});
+
+test('issue 45, critério 4: ovenbird ticket sem `after` que valha grava o rascunho, com o erro na saída de erro', (t) => {
+  const bad = `draft({ scope: ${J(scopeWith(['#25']))} });`;
+  const world = new DraftWorld(t, { writer: [bad, bad, bad], reader: ['doubt();'] });
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 1);
+  assert.equal(world.asked('writer').length, 3);
+  assert.match(read(world.ticket('25.rascunho.md')), /^- after: #25$/m);
+  assert.ok(err.includes('after aponta a issue do próprio ticket: "#25"'), err);
+  assert.deepEqual(world.tickets(), ['25.preparo.json', '25.rascunho.md']);
+});
+
+test('issue 45, critério 4: ovenbird ticket sem branch volta a quem escreveu a dependência que não dá para saber, e a resposta sem ela grava', (t) => {
+  const world = new DraftWorld(t, { writer: [`draft({ scope: ${J(scopeWith(['#26']))} });`, 'draft();'], reader: ['doubt();'] });
+  world.git('checkout', '-q', '--detach');
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 0, err);
+  assert.equal(world.asked('writer').length, 2);
+  assert.ok(world.asked('writer')[1]!.prompt.includes('não dá para saber quando #26 é juntada: esta execução não parte de uma branch'));
 });

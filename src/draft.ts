@@ -11,7 +11,7 @@ export type Draft = {
   cases: { id: string; criterion: string; level: string; action: string; expected: string; uses: string[]; fails_before: boolean }[];
   names: { name: string; text: string }[];
   delivery: { title: string; changes: string; check: string };
-  scope: { files: string[]; risk: string[] };
+  scope: { files: string[]; risk: string[]; after: string[] };
 };
 /** Um conserto errado que passaria em todos os casos. */
 export type WrongFix = { fix: string; passes: string };
@@ -38,7 +38,7 @@ export function toDraft(given: Given): Draft {
     })),
     names: records(given.names).map(({ name, text }) => ({ name: say(name), text: say(text) })),
     delivery: { title: say(delivery.title), changes: say(delivery.changes), check: say(delivery.check) },
-    scope: { files: texts(scope.files), risk: texts(scope.risk) },
+    scope: { files: texts(scope.files), risk: texts(scope.risk), after: texts(scope.after) },
   };
 }
 
@@ -66,7 +66,7 @@ export function renderTicket({ title, kind, problem, criteria, cases, names, del
     ].join('\n')).join('\n\n')}`,
     ...(names.length === 0 ? [] : [`## Names\n\n${names.map(({ name, text }) => field(oneLine(name), text)).join('\n')}`]),
     `## Delivery\n\n${Object.entries(delivery).map(([name, text]) => field(name, text)).join('\n')}`,
-    `## Scope\n\n${field('files', scope.files.map(oneLine).join(', '))}\n${field('risk', scope.risk.length === 0 ? 'none' : scope.risk.map(oneLine).join(', '))}`,
+    `## Scope\n\n${field('files', scope.files.map(oneLine).join(', '))}\n${field('risk', scope.risk.length === 0 ? 'none' : scope.risk.map(oneLine).join(', '))}${scope.after.length === 0 ? '' : `\n${field('after', scope.after.map(oneLine).join(', '))}`}`,
   ].join('\n\n') + '\n';
 }
 
