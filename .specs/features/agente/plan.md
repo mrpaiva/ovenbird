@@ -143,7 +143,7 @@ erDiagram
   EVENT ||--o| SESSION : "conversa do agente"
 ```
 
-New: `RuntimePlan`, `Worktree`, `Session` e `Plan`; o plano e a conversa ficam nos eventos, sem cadastro. One-way constraints: uma sessão pertence a uma visita de um passo (door 4); uma cópia pertence a uma versão do ticket (door 6).
+New: `RuntimePlan`, `Worktree`, `Session` e `Plan`; o plano e a conversa ficam nos eventos, sem cadastro. One-way constraints: uma sessão pertence a uma visita de um passo (door 4), menos a do planejador, que pode passar de uma visita a outra na mesma versão do ticket ([Plano mais barato](../plano-mais-barato/plan.md)); uma cópia pertence a uma versão do ticket (door 6).
 
 ```mermaid
 stateDiagram-v2
@@ -304,6 +304,7 @@ Nenhum limite é um veredito, e nenhum gasta tentativa.
     - o aviso traz `status: rejected` e `isUsingOverage: true` → `paid_credits`, e não `usage_limit`; até uma resposta do modelo já pode ter sido cobrada em créditos
     - nos dois casos → `visits` não muda; só `allowed_warning` → continua
 30. WHEN uma execução pausa THEN the system SHALL avisar na área de trabalho e mostrar no `status` o motivo e o comando; WHEN a pessoa executa `ovenbird resume` THEN the system SHALL liberar mais um limite igual do tipo que acabou e continuar a mesma conversa, na mesma visita
+    - o planejador que refaz um plano, parado há 55 minutos ou mais, ou com outra linha do critério 4 do [plano mais barato](../plano-mais-barato/plan.md) → a mesma visita, em outra conversa
     - `ovenbird answer` numa pausa → sai com 1 e indica `resume`; `resume` antes de o limite do plano voltar → pausa de novo, com gasto 0
     - pausada há 30 dias → continua pausada; nada retoma sozinho
 
@@ -315,7 +316,7 @@ O que já foi pago e terminou é aproveitado, e o que parou no meio continua.
 
 31. IF o condutor morreu depois de o programa gravar o resultado e antes de `step_finished` THEN `ovenbird resume` SHALL usar esse resultado sem chamar o programa
 32. IF o condutor morreu no meio de um passo `agent` THEN `ovenbird resume` SHALL continuar a mesma conversa, com a cópia como estava e sem contar nova visita
-    - conversa que não existe mais no disco → começa outra, avisando ao agente que a cópia já tem trabalho feito
+    - conversa que não existe mais no disco → começa outra, avisando ao agente que a cópia já tem trabalho feito; o mesmo vale para o planejador do critério 30, com a exceção de lá
 33. WHEN o condutor morre com `kill -9` THEN the system SHALL não deixar vivo nenhum processo das duas caixas, e `resume` SHALL recusar com 1 enquanto houver um
 34. WHEN a pessoa executa `ovenbird cancel` durante um passo `agent` THEN the system SHALL encerrar o programa, com `SIGINT` e depois à força, e os comandos, em até 5 segundos no total, gravar o gasto quando o programa o informar, e acabar como no critério 6
 35. IF parte do gasto se perdeu numa queda THEN the system SHALL mostrar o total como "ao menos", no `status` e em `usage_incomplete` no `--json`

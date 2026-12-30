@@ -63,6 +63,10 @@ export type Board = {
    * projeto tem o mesmo `name`: é o texto que distingue este do outro.
    */
   projects: { key: string; name: string; beside?: string; cancelled: number; old: number }[];
+  /** Falta quando as vagas não podem ser lidas. Com `machine.json` inválido, `problem` é o erro dele, como `readMachine` o dá. */
+  slots?: Record<Slot, { busy: number; total: number }> | { problem: string };
+  /** O gasto dos agentes desde a meia-noite da máquina, em todas as execuções. `at_least` só vem quando falta gasto; o leitor sempre escreve o campo. */
+  today?: { usd: number; at_least?: true };
 };
 
 /** Como cada resultado de caso aparece no quadro. `inconclusive` e `environment` não são nem passou nem falhou. */
@@ -213,11 +217,25 @@ export type Seen = {
 };
 
 /**
+ * As vagas como o disco as mostra: quantas entradas com dono há em cada tipo, sem o teto, e os totais; ou o `problem` do
+ * `machine.json`, quando não dá para contar.
+ */
+export type SeenSlots = { alive: Record<Slot, number>; totals: Record<Slot, number> } | { problem: string };
+
+/**
+ * O gasto de uma execução, para o `today`. `recorded` são os gastos gravados, cada um com a hora do evento que o gravou; `usd`
+ * falta quando o que foi gravado não é número. `died` são as horas em que a execução caiu. `incomplete` é a conta do `ao menos`
+ * do `status`. `written` é a última escrita, e só vem numa execução que não pode ser lida ou com um gasto que não é número.
+ */
+export type Spend = { recorded: { at: string; usd: number | undefined }[]; died: string[]; incomplete: boolean; written?: string };
+
+/**
  * Monta o quadro: um cartão por execução que está no quadro, na ordem da tela, e um projeto por chave, mesmo sem cartão. Os
  * clones da mesma origem são um projeto só. As canceladas e as entregas antigas não viram cartão: contam no projeto, em
- * `cancelled` e `old`.
+ * `cancelled` e `old`. Com `slots`, o quadro traz as vagas; sem ele, o campo não vem. Com `today`, o quadro traz o gasto de hoje; sem ele, o
+ * campo não vem.
  */
-export function board(seen: readonly Seen[], at: string): Board {
+export function board(seen: readonly Seen[], at: string, slots?: SeenSlots, today?: Board['today']): Board {
   const projects = new Map<string, Named & { cancelled: number; old: number }>();
   const shown: Shown[] = [];
   for (const one of seen) {
@@ -247,7 +265,44 @@ export function board(seen: readonly Seen[], at: string): Board {
     }
   }
   const cards = shown.toSorted(byScreen).map(({ card }) => card);
-  return { v: 1, type: 'board', at, cards, projects: distinguish([...projects.values()]) };
+  return {
+    v: 1,
+    type: 'board',
+    at,
+    cards,
+    projects: distinguish([...projects.values()]),
+    ...(slots === undefined ? {} : { slots: slotsOf(slots) }),
+    ...(today === undefined ? {} : { today }),
+  };
+}
+
+/**
+ * O gasto de hoje: a soma dos gastos gravados de `since` até `at`, em todas as execuções, arredondada a quatro casas só no total.
+ * `at_least` vem quando falta gasto: uma execução incompleta com gasto ou queda de hoje, ou uma escrita de hoje que não pode ser lida.
+ * Uma hora que não é data dá NaN, e toda comparação com NaN é falsa: não conta.
+ */
+export function todayOf(spends: readonly Spend[], since: string, at: string): NonNullable<Board['today']> {
+  const [from, to] = [Date.parse(since), Date.parse(at)];
+  const isToday = (hour: string): boolean => {
+    const time = Date.parse(hour);
+    return time >= from && time <= to;
+  };
+  const sum = spends
+    .flatMap(({ recorded }) => recorded)
+    .filter((one) => isToday(one.at))
+    .reduce((total, { usd }) => total + (usd ?? 0), 0);
+  const isShort = spends.some(({ recorded, died, incomplete, written }) => (incomplete && (recorded.some((one) => isToday(one.at)) || died.some(isToday))) || (written !== undefined && isToday(written)));
+  return { usd: Number(sum.toFixed(4)), ...(isShort ? { at_least: true as const } : {}) };
+}
+
+/**
+ * As vagas do quadro: `busy` é o que está ocupado, e não passa do total; quem espera na fila não entra na conta. Com `problem`,
+ * o quadro leva só o erro.
+ */
+function slotsOf(slots: SeenSlots): NonNullable<Board['slots']> {
+  if ('problem' in slots) return { problem: slots.problem };
+  const of = (slot: Slot): { busy: number; total: number } => ({ busy: Math.min(slots.alive[slot], slots.totals[slot]), total: slots.totals[slot] });
+  return { agent: of('agent'), proof: of('proof') };
 }
 
 /**

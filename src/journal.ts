@@ -80,7 +80,18 @@ export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'revie
 /** O tempo e o gasto do preparo de um ticket, com todas as chamadas somadas. */
 export type Prepared = { seconds: number; usd: number };
 
-export class UnreadableJournal extends Error {}
+/**
+ * O registro que não pode ser lido. `isUnknownEvent` é verdadeiro só quando a linha é um evento inteiro, na forma certa, e só o
+ * tipo dele não está em `TYPES`: é o caso de um motor mais antigo que o registro.
+ */
+export class UnreadableJournal extends Error {
+  readonly isUnknownEvent: boolean;
+
+  constructor(message: string, { isUnknownEvent = false }: { isUnknownEvent?: boolean } = {}) {
+    super(message);
+    this.isUnknownEvent = isUnknownEvent;
+  }
+}
 
 export type ParsedJournal = {
   events: RunEvent[];
@@ -106,7 +117,9 @@ export function parseJournal(content: Buffer): ParsedJournal {
     if (value === undefined) throw new UnreadableJournal(`linha ${line} de events.jsonl é ilegível`);
     const event = value as Partial<RunEvent>;
     if (event.v !== 1 || typeof event.at !== 'string' || !TYPES.includes(event.type ?? '')) {
-      throw new UnreadableJournal(`linha ${line} de events.jsonl não é um evento conhecido`);
+      const type: unknown = event.type;
+      const isUnknownEvent = event.v === 1 && typeof event.at === 'string' && event.seq === line && typeof type === 'string' && type !== '';
+      throw new UnreadableJournal(`linha ${line} de events.jsonl não é um evento conhecido`, { isUnknownEvent });
     }
     if (event.seq !== line) {
       throw new UnreadableJournal(`linha ${line} de events.jsonl tem seq ${event.seq}, e o esperado era ${line}`);

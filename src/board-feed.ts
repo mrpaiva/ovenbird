@@ -1,16 +1,16 @@
-// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura. Com `--follow`, o `events.jsonl` só é relido quando o inode, o tamanho ou a data mudam.
+// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura. Com `--follow`, o `events.jsonl` só é relido quando o inode, o tamanho ou a data mudam. Com `--follow`, um evento de tipo desconhecido faz o leitor recomeçar uma vez por execução, no mesmo processo, com o motor do disco; a origem no git é lida de novo quando ele recomeça.
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type Board, board, hasFoot, sameBoard, type Seen } from './board.ts';
+import { type Board, board, hasFoot, type Spend, sameBoard, type Seen, type SeenSlots, todayOf } from './board.ts';
 import { awaitedNow } from './dependency.ts';
-import { type Flow, isApproval, own } from './flow.ts';
+import { type Flow, isApproval, isRecord, own } from './flow.ts';
 import { isConducted } from './lock.ts';
 import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './report.ts';
 import { readBaseline } from './prover.ts';
-import { queueOf, readMachine } from './slots.ts';
+import { aliveSlots, type Machine, queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
-import { diedAt, keepEvents, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
+import { diedAt, keepEvents, lastWrite, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 import { git } from './worktree.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
@@ -184,6 +184,54 @@ function workOf(view: RunView): Pick<Seen, 'times' | 'spent'> {
   }
 }
 
+/** O gasto que um evento grava, se é um número de zero para cima; senão `undefined`, e a soma não o conta. */
+function usdOf(spent: unknown): number | undefined {
+  return isRecord(spent) && typeof spent.usd === 'number' && Number.isFinite(spent.usd) && spent.usd >= 0 ? spent.usd : undefined;
+}
+
+/**
+ * A última escrita de uma execução. Se `lastWrite` falha (por exemplo, `logs` gravado como arquivo), vale a data do `events.jsonl`;
+ * se nem ela pode ser lida, não há hora, e a execução não conta como escrita de hoje.
+ */
+function writtenOf(run: RunDir): Pick<Spend, 'written'> {
+  try {
+    return { written: new Date(lastWrite(run)).toISOString() };
+  } catch {
+    try {
+      return { written: new Date(fs.statSync(run.events).mtimeMs).toISOString() };
+    } catch {
+      return {};
+    }
+  }
+}
+
+/**
+ * O gasto de uma execução para o `today`. Uma que não pode ser lida conta como escrita pela última vez; um erro ao ler os eventos
+ * também, e o gasto já lido fica. Uma execução com um gasto que não é número também conta como escrita pela última vez.
+ * `diedNow` é a hora da queda de uma execução que caiu, como `diedAt` a dá.
+ */
+function spendOf(view: RunView, diedNow: string | undefined): Spend {
+  const { run, flow, state } = view;
+  const spend: Spend = { recorded: [], died: [], incomplete: false };
+  if (flow === undefined || state === undefined) return { ...spend, ...writtenOf(run) };
+  try {
+    for (const event of readEvents(run)) {
+      if ('usage' in event && event.usage !== undefined) spend.recorded.push({ at: event.at, usd: usdOf(event.usage) });
+      if (event.type === 'run_created' && event.prepared !== undefined) spend.recorded.push({ at: event.at, usd: usdOf(event.prepared) });
+      if ('died_at' in event && typeof event.died_at === 'string') spend.died.push(event.died_at);
+    }
+    if (diedNow !== undefined) spend.died.push(diedNow);
+    // Por último: `toUsage` pode lançar com um `usd` que é texto, e os gastos já lidos precisam estar guardados.
+    spend.incomplete = toUsage(view).usage_incomplete === true;
+  } catch {
+    return { ...spend, ...writtenOf(run) };
+  }
+  // Um gasto que não é número fica fora da soma, e uma queda sem hora não cai em nenhum dia: nos dois casos vale a última escrita.
+  const hasLostHour = state.status === 'failed' && state.reason === 'interrupted' && diedNow === undefined;
+  const hasBadAmount = spend.recorded.some(({ usd }) => usd === undefined);
+  return hasLostHour || hasBadAmount ? { ...spend, ...writtenOf(run) } : spend;
+}
+
 /**
  * Uma execução como o quadro a vê. Uma que não pode ser lida sai sem fluxo nem estado, com o condutor vivo, se há, e com o erro
  * da leitura, que vai para o cartão. O erro de `viewRun` ou o de ler a evidência é o que fica.
@@ -220,19 +268,38 @@ function look(view: RunView, views: RunView[], machineProblem: string | undefine
 }
 
 /**
+ * As vagas como o quadro as mostra. Com `machine.json` inválido, o erro dele vai no lugar delas, e a pasta nem é lida. Um erro ao
+ * ler uma vaga tira o campo inteiro, e o resto do quadro segue.
+ */
+function seenSlots(machine: Machine): SeenSlots | undefined {
+  if ('problem' in machine) return { problem: machine.problem };
+  try {
+    return { alive: aliveSlots(), totals: machine.totals };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Lê o quadro agora, com tudo o que ele mostra. Uma pasta que sumiu depois da lista não vira cartão ilegível: é conferida por
  * último, para pegar o sumiço em qualquer ponto da leitura.
  */
-function read(runs: readonly RunDir[]): Board {
-  const views = runs.map((run) => viewRun(run));
-  // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
+function read(views: RunView[]): Board {
+  // O `machine.json` é lido uma vez, para a coluna dos cartões e as vagas seguirem a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
   const machine = readMachine();
   const machineProblem = 'problem' in machine ? machine.problem : undefined;
   const seen = views.map((view) => look(view, views, machineProblem));
-  const at = new Date().toISOString();
+  // O gasto é lido antes da hora do quadro: uma escrita vista aqui nunca fica no futuro.
+  const spends = views.map((view, i) => spendOf(view, seen[i]!.diedAt));
+  const now = new Date();
+  const at = now.toISOString();
+  // Um dia pode ter 23 ou 25 horas: a meia-noite é a do relógio local, e não a de 24 horas antes.
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
   // Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
   const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
-  return board(ready.filter((_, i) => fs.existsSync(views[i]!.run.dir)), at);
+  // As pastas são conferidas uma vez só: uma que sumiu sai do quadro e do gasto de hoje juntos.
+  const exists = views.map(({ run }) => fs.existsSync(run.dir));
+  return board(ready.filter((_, i) => exists[i]), at, seenSlots(machine), todayOf(spends.filter((_, i) => exists[i]), midnight, at));
 }
 
 /** Escreve uma mensagem numa linha JSON, na saída padrão. */
@@ -244,6 +311,38 @@ function write(message: object): void {
 const READ_MS = 1000;
 /** De quanto em quanto tempo o leitor aberto escreve um sinal de vida, com mudança ou sem. */
 const ALIVE_MS = 5000;
+
+/**
+ * Os identificadores das execuções que já fizeram o leitor recomeçar, separados por vírgula. Vão ao programa novo pelo ambiente,
+ * porque o leitor não grava nada em disco.
+ */
+const RESTARTED = 'OVENBIRD_FEED_RESTARTED';
+
+/** Se o arquivo pode ser usado com este modo: existe, é um arquivo comum e o modo é permitido. */
+function isUsable(file: string, mode: number): boolean {
+  try {
+    fs.accessSync(file, mode);
+    return fs.statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Troca o programa deste processo pelo motor do disco, sem trocar a entrada nem a saída. Não há filho: dois processos dividiriam
+ * a entrada, e fechar um não fecharia o outro. Espera a saída esvaziar antes, porque `execve` não espera o que o Node ainda não
+ * escreveu. Os arquivos são conferidos antes: um `execve` que falha derruba o processo, sem dar para tratar. Se não dá para
+ * recomeçar, a função volta e o leitor segue com o motor que tem.
+ */
+async function restart(ids: readonly string[]): Promise<void> {
+  // Um laço, e não uma espera só: um sinal de vida pode entrar na fila durante a espera.
+  while (process.stdout.writableLength > 0) await new Promise<void>((resolve) => process.stdout.write('', () => resolve()));
+  // Daqui até o fim da função não há `await`: nada mais escreve na saída entre a conferência e a troca.
+  const script = process.argv[1];
+  if (process.execve === undefined || script === undefined) return;
+  if (!isUsable(process.execPath, fs.constants.R_OK | fs.constants.X_OK) || !isUsable(script, fs.constants.R_OK)) return;
+  process.execve(process.execPath, [process.execPath, ...process.execArgv, script, ...process.argv.slice(2)], { ...process.env, [RESTARTED]: ids.join(',') });
+}
 
 /**
  * O leitor aberto: escreve o quadro logo, e de novo sempre que ele muda, até a entrada fechar. Um sinal de vida sai a cada
@@ -260,18 +359,26 @@ async function follow(): Promise<void> {
   process.stdin.on('error', quit);
   // O que vem na entrada é descartado: o leitor só lê o disco.
   process.stdin.resume();
+  // Quem já fez o leitor recomeçar vem do ambiente. Um valor que não é de uma execução da lista é ignorado, e uma pasta que sumiu é
+  // esquecida: o filtro por `listRuns()` faz as duas coisas.
+  let restarted = new Set((process.env[RESTARTED] ?? '').split(','));
   // Só o leitor aberto guarda o que leu dos eventos: a lista é vista de novo a cada leitura, e quem saiu dela é esquecido.
-  const readNow = (): Board => {
+  const readNow = async (): Promise<Board> => {
     const runs = listRuns();
     keepEvents(runs);
-    return read(runs);
+    restarted = new Set(runs.map(({ id }) => id).filter((id) => restarted.has(id)));
+    const views = runs.map((run) => viewRun(run));
+    const unknown = views.filter(({ run, isUnknownEvent }) => isUnknownEvent === true && !restarted.has(run.id)).map(({ run }) => run.id);
+    // Se `restart` volta, o leitor não recomeçou: as execuções de `unknown` não entram em `restarted`, e a leitura seguinte tenta de novo.
+    if (unknown.length > 0) await restart([...restarted, ...unknown]);
+    return read(views);
   };
-  let shown = readNow();
+  let shown = await readNow();
   write(shown);
   setInterval(() => write({ v: 1, type: 'alive', at: new Date().toISOString() }), ALIVE_MS);
   for (;;) {
     await sleep(READ_MS);
-    const next = readNow();
+    const next = await readNow();
     if (!sameBoard(shown, next)) {
       shown = next;
       write(shown);
@@ -286,7 +393,7 @@ if (unexpected !== undefined) {
   process.stderr.write(`argumento inesperado: ${unexpected}\n`);
   process.exitCode = 1;
 } else if (args.length === 0) {
-  write(read(listRuns()));
+  write(read(listRuns().map((run) => viewRun(run))));
 } else {
   await follow();
 }

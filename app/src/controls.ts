@@ -8,8 +8,8 @@ export const ORDER_CHANNEL = 'window-order';
 export const MAXIMIZED_CHANNEL = 'window-maximized';
 export const READING_CHANNEL = 'reading';
 
-/** O que o leitor respondeu: o quadro, ou por que ele não veio. */
-export type Reading = { board: Board } | { error: string };
+/** O que a página mostra: um quadro, com o aviso de que ele pode estar velho, se for o caso, ou a frase que fica no lugar dele. */
+export type Reading = { board: Board; stale?: string } | { error: string };
 
 export function isOrder(value: unknown): value is Order {
   return ORDERS.some((order) => order === value);

@@ -156,3 +156,20 @@ test('issue 30, critério 4: a saída do Claude Code de verdade dá o tamanho da
   assert.equal(stream.compacted, undefined);
   assert.ok((windowOf(stream, said.model) ?? 0) >= 200_000, 'a janela vem do modelUsage');
 });
+
+test('issue 30, critério 1: uma conversa do planejador que terminou é continuada pelo Claude Code de verdade', { skip }, async (t) => {
+  const bench = new Bench(t);
+  const session = randomUUID();
+  const args = (extra: object): string[] => agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6', session, ...extra });
+  const plan = { reason: 'r', files: ['a.ts'], steps: ['um'], avoid: [], reuse, rules: [] };
+  const first = await bench.claude(args({ usd: 1 }), [structured({ answer: { verdict: 'planned', summary: '', plan } })]);
+  const second = await bench.claude(args({ resume: true, usd: 1 }), [structured({ answer: { verdict: 'planned', summary: '', plan } })]);
+  assert.equal(findMismatch(first.stream, 'planner'), undefined);
+  assert.equal(findMismatch(second.stream, 'planner'), undefined);
+  assert.equal((read(first.stream, 'planner') as { verdict: string }).verdict, 'planned');
+  assert.equal((read(second.stream, 'planner') as { verdict: string }).verdict, 'planned');
+  assert.ok(second.stream.result!.total_cost_usd! > first.stream.result!.total_cost_usd!, 'o total da conversa retomada inclui o que veio antes');
+  assert.equal(first.stream.compacted, undefined);
+  assert.equal(second.stream.compacted, undefined);
+  assert.equal((second.stream.result as { session_id?: string } | undefined)?.session_id, session);
+});

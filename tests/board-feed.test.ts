@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
-import type { Board } from '../src/board.ts';
+import { test, type TestContext } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { type Board, sameBoard } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
-import { Journal } from '../src/journal.ts';
+import { Journal, parseJournal, UnreadableJournal } from '../src/journal.ts';
 import { evidenceName } from '../src/prover.ts';
 import { needsBaseline } from '../src/proving.ts';
 import { readProject, runDir, type RunDir, viewRun } from '../src/store.ts';
@@ -90,7 +92,7 @@ const byRun = (quadro: Board): Board['cards'] => quadro.cards.toSorted((a, b) =>
 
 test('quadro, critério 3: sem execução, o leitor escreve uma linha JSON com as listas vazias, e sai com 0', (t) => {
   const quadro = feed(new World(t));
-  assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects']);
+  assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots', 'today']);
   assert.deepEqual([quadro.v, quadro.type, quadro.cards, quadro.projects], [1, 'board', [], []]);
   assert.match(quadro.at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.ok(quadro.at > AT, 'a hora é a de agora, e não a de um caso');
@@ -1443,8 +1445,8 @@ const FALHA_4 = `${JSON.stringify({ v: 1, seq: 4, at: EVENTO_AGORA, type: 'faile
  * Um leitor aberto: as linhas inteiras que ele escreve, já lidas como JSON, o que foi para a saída de erro, e o fim dele. Quem o
  * encerra, também numa falha, é o `t.after` do `World`, que mata todo processo com o `HOME` dele.
  */
-function follower(world: World) {
-  const child = spawn(process.execPath, [FEED, '--follow'], { cwd: world.home, env: world.env });
+function follower(world: World, { program = FEED, node = process.execPath }: { program?: string; node?: string } = {}) {
+  const child = spawn(node, [program, '--follow'], { cwd: world.home, env: world.env });
   const f = { child, lido: [] as Record<string, unknown>[], err: '', resto: '', codigo: null as number | null, saiu: false };
   child.stdout.setEncoding('utf8').on('data', (texto: string) => {
     const partes = (f.resto + texto).split('\n');
@@ -1519,7 +1521,7 @@ test('quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudan
   const [vivo, tempos] = await Promise.all([world.elapsed(() => until(() => f.lido.some((linha) => linha.type === 'alive'), 10)), mudancas()]);
   assert.ok(vivo >= 4000 && vivo <= 6000, `o sinal de vida saiu em ${vivo} ms`);
   for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
-  for (const quadro of quadrosDe(f)) assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects']);
+  for (const quadro of quadrosDe(f)) assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots', 'today']);
 });
 
 test('quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at', async (t) => {
@@ -1833,4 +1835,654 @@ test('quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até
   assert.ok(virada >= 7000 && virada <= 10_000, `a virada do tempo levou ${virada} ms`);
   for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
   for (const card of ultimo(f).cards) assert.ok(card.wait?.question !== LEITURA && card.wait?.question !== ANDA, `${card.run} diz ${card.wait?.question}`);
+});
+
+// Quadro, critério 7: o leitor aberto recomeça com o motor do disco diante de um evento de tipo que ele não conhece. O motor
+// antigo é uma cópia de `src/` sem `slot_granted` na lista de tipos; o motor atualizado é o `journal.ts` original.
+
+/** Uma cópia do motor sem o tipo `slot_granted`, como um motor mais antigo que o registro. Devolve o `board-feed.ts` dela. */
+function motorAntigo(world: World): string {
+  fs.cpSync(path.join(import.meta.dirname, '..', 'src'), world.path('motor', 'src'), { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, '..', 'package.json'), world.path('motor', 'package.json'));
+  const journal = world.path('motor', 'src', 'journal.ts');
+  const texto = fs.readFileSync(journal, 'utf8');
+  const linha = texto.split('\n').find((line) => line.startsWith('const TYPES')) ?? '';
+  assert.equal(linha.split("'slot_granted', ").length, 2, "o texto 'slot_granted', aparece uma vez na lista TYPES");
+  fs.writeFileSync(journal, texto.replace(linha, linha.replace("'slot_granted', ", '')));
+  return world.path('motor', 'src', 'board-feed.ts');
+}
+
+/** O motor do disco passa a conhecer `slot_granted`: a cópia recebe o `journal.ts` original, trocado por `rename`. */
+function atualizaMotor(world: World): void {
+  fs.copyFileSync(path.join(import.meta.dirname, '..', 'src', 'journal.ts'), world.path('journal.novo'));
+  fs.renameSync(world.path('journal.novo'), world.path('motor', 'src', 'journal.ts'));
+}
+
+/** Um evento `slot_granted` de `plan`, o tipo que o motor antigo não conhece, com a quebra no fim. */
+const NOVO_4 = `${JSON.stringify({ v: 1, seq: 4, at: EVENTO_AGORA, type: 'slot_granted', step: 'plan', slot: 'agent' })}\n`;
+
+/** Os eventos de uma execução, como o caminho do arquivo. */
+const eventosDe = (world: World, id: string): string => path.join(dirOf(world, id), 'events.jsonl');
+
+/**
+ * Conta as vezes que um processo Node nasce neste mundo: um módulo em `NODE_OPTIONS` acrescenta um byte a `aberturas` antes de
+ * qualquer programa. Enquanto o arquivo `segura` existe na pasta do mundo, o processo que nasce já foi contado, mas espera, antes
+ * de carregar o programa. Devolve a leitura do tamanho, que é 0 enquanto o arquivo não existe.
+ */
+function contaAberturas(world: World): () => number {
+  const modulo = world.path('conta.mjs');
+  const arquivo = world.path('aberturas');
+  const segura = world.path('segura');
+  fs.writeFileSync(
+    modulo,
+    `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(arquivo)}, 'x');\nwhile (fs.existsSync(${JSON.stringify(segura)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);\n`,
+  );
+  world.env.NODE_OPTIONS = `--import=${modulo}`;
+  return () => (fs.existsSync(arquivo) ? fs.statSync(arquivo).size : 0);
+}
+
+test('quadro, critério 7: só um evento inteiro de tipo desconhecido leva o dado no erro, e o texto não muda', () => {
+  const linha = (seq: number, corpo: object): string => `${JSON.stringify({ v: 1, seq, at: AT, ...corpo })}\n`;
+  const inicio = linha(1, { type: 'run_created', project: 'loja', flow: 'f' });
+  const erro = (texto: string): unknown => {
+    try {
+      parseJournal(Buffer.from(texto));
+      return undefined;
+    } catch (error) {
+      return error;
+    }
+  };
+
+  const desconhecido = erro(inicio + linha(2, { type: 'novidade' }));
+  assert.ok(desconhecido instanceof UnreadableJournal);
+  assert.equal(desconhecido.isUnknownEvent, true);
+  assert.equal(desconhecido.message, 'linha 2 de events.jsonl não é um evento conhecido');
+
+  const outros: [string, string][] = [
+    ['uma linha do meio que não é JSON', `${inicio}lixo\n${linha(3, { type: 'ended', state: 'cancelled' })}`],
+    ['seq errado com tipo conhecido', inicio + linha(3, { type: 'ended', state: 'cancelled' })],
+    ['seq errado com tipo desconhecido', inicio + linha(3, { type: 'novidade' })],
+    ['v 2', inicio + linha(2, { v: 2, type: 'novidade' })],
+    ['linha sem type', inicio + linha(2, { type: undefined })],
+    ['type vazio', inicio + linha(2, { type: '' })],
+    ['linha sem at', `${inicio}${JSON.stringify({ v: 1, seq: 2, type: 'novidade' })}\n`],
+  ];
+  for (const [nome, texto] of outros) {
+    const e = erro(texto);
+    assert.ok(e instanceof UnreadableJournal, nome);
+    assert.equal(e.isUnknownEvent, false, nome);
+  }
+
+  // O evento novo chegando pela metade, com ou sem a quebra, não é erro: é a última linha, e sai em `torn`.
+  const novo = linha(2, { type: 'slot_granted', step: 'plan', slot: 'agent' }).slice(0, -1);
+  for (const texto of [novo, novo.slice(0, 20), `${novo.slice(0, 20)}\n`]) {
+    const { events, torn } = parseJournal(Buffer.from(inicio + texto));
+    assert.equal(events.length, 1, texto);
+    assert.equal(torn, texto.replace(/\n$/, ''), texto);
+  }
+});
+
+test('quadro, critério 7: diante de um evento desconhecido, o leitor aberto recomeça no mesmo processo com o motor do disco, e nenhuma linha se perde', async (t) => {
+  const world = new World(t).uncached();
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  // A `aaaaa2` tem um caminho de projeto de 500.000 letras: o quadro com ela passa do que a saída segura. Ela começa fora de `runs`.
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA, repository: `/${'x'.repeat(500_000)}` });
+  const fora = world.path('fora');
+  fs.mkdirSync(fora);
+  fs.renameSync(dirOf(world, 'aaaaa2'), path.join(fora, 'aaaaa2'));
+  const f = follower(world, { program: motor });
+  await until(() => quadrosDe(f).length >= 1, 10);
+  assert.equal(aberturas(), 1);
+
+  // O leitor para de ler a saída: o quadro grande fica preso no meio. O motor muda e a `aaaaa1` ganha o evento novo.
+  f.child.stdout.pause();
+  fs.renameSync(path.join(fora, 'aaaaa2'), dirOf(world, 'aaaaa2'));
+  await until(() => f.child.stdout.readableLength > 1000, 10);
+  atualizaMotor(world);
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await sleep(2500);
+  assert.equal(aberturas(), 1, 'o leitor não recomeça antes de a saída esvaziar');
+
+  f.child.stdout.resume();
+  await until(() => aberturas() === 2 && quadrosDe(f).length >= 3, 10);
+  const quadros = quadrosDe(f);
+  assert.deepEqual(colunas(quadros[0]!), [['aaaaa1', 'code']]);
+  assert.deepEqual(colunas(quadros[1]!), [['aaaaa1', 'code'], ['aaaaa2', 'code']]);
+  assert.deepEqual(colunas(quadros[2]!), [['aaaaa1', 'code'], ['aaaaa2', 'code']]);
+  assert.ok(sameBoard(quadros[1]!, quadros[2]!), 'o quadro igual ao anterior sai de novo, depois de recomeçar');
+  assert.equal(f.resto, '');
+  assert.equal(f.err, '');
+  assert.equal(f.saiu, false);
+  assert.deepEqual(world.processes('board-feed.ts'), [f.child.pid]);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
+});
+
+test('quadro, critério 7: o leitor recomeça uma vez só por execução, esquece a que sumiu, e a entrada que fecha enquanto ele recomeça o termina em até 2 s', async (t) => {
+  const world = new World(t).uncached();
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  // Uma linha que não é JSON não faz recomeçar; uma linha pela metade também não.
+  await execution(world, 'aaaaa3', { flow: from('plan'), registro: 'lixo\nlixo\n', at: EVENTO_AGORA });
+  await execution(world, 'aaaaa4', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  fs.appendFileSync(eventosDe(world, 'aaaaa4'), NOVO_4.slice(0, -1));
+  const antes1 = fs.readFileSync(eventosDe(world, 'aaaaa1'));
+  world.env.OVENBIRD_FEED_RESTARTED = 'lixo,../aaaaa1,AAAAA1,zzzzz9';
+  const f = follower(world, { program: motor });
+  await until(() => quadrosDe(f).length >= 1, 10);
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'code']]);
+  assert.equal(aberturas(), 1);
+
+  // Um evento desconhecido em `aaaaa1`: o leitor recomeça uma vez, e a `aaaaa1` segue ilegível com o motor antigo.
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'code']]);
+  assert.equal(aberturas(), 2);
+  assert.equal(quadrosDe(f).length, 2);
+  assert.ok(fs.readFileSync(`/proc/${f.child.pid}/environ`, 'utf8').split('\0').includes('OVENBIRD_FEED_RESTARTED=aaaaa1'));
+  await until(() => f.lido.some((linha) => linha.type === 'alive'), 10);
+  assert.equal(aberturas(), 2);
+  assert.equal(quadrosDe(f).length, 2);
+  assert.equal(f.saiu, false);
+
+  // A linha que faltava em `aaaaa4` a torna desconhecida: recomeça de novo, porque ela não foi recomeçada.
+  fs.appendFileSync(eventosDe(world, 'aaaaa4'), '\n');
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+  assert.equal(aberturas(), 3);
+
+  // Uma execução que some e volta é esquecida: ao voltar, com o evento desconhecido, recomeça outra vez.
+  const pasta1 = dirOf(world, 'aaaaa1');
+  const fora1 = world.path('fora-aaaaa1');
+  fs.renameSync(pasta1, fora1);
+  await until(() => ultimo(f).cards.every(({ run }) => run !== 'aaaaa1'), 10);
+  fs.renameSync(fora1, pasta1);
+  await until(() => aberturas() === 4, 10);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+
+  // Voltando a ser lida sem o evento desconhecido, e recebendo-o de novo, a execução já foi recomeçada: não recomeça de novo.
+  fs.writeFileSync(eventosDe(world, 'aaaaa1'), antes1);
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+  assert.equal(aberturas(), 4);
+
+  // Por fim, a `aaaaa2` recebe o evento novo, e o programa novo fica seguro antes de carregar o leitor, para a entrada fechar com o recomeço no meio.
+  const segura = world.path('segura');
+  fs.writeFileSync(segura, '');
+  const quadrosAntes = quadrosDe(f).length;
+  fs.appendFileSync(eventosDe(world, 'aaaaa2'), NOVO_4);
+  await until(() => aberturas() === 5, 10);
+  assert.equal(quadrosDe(f).length, quadrosAntes, 'a entrada fecha antes do primeiro quadro do programa novo');
+  const saiu = await world.elapsed(async () => {
+    await new Promise<void>((resolve) => f.child.stdin.end(() => resolve()));
+    fs.rmSync(segura);
+    await until(() => f.saiu, 5);
+  });
+  assert.ok(saiu <= 2000, `a entrada fechou, e o leitor saiu em ${saiu} ms`);
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+});
+
+test('quadro, critério 7: sem execve, sem o Node ou sem o script no disco, o leitor segue com o motor que tem', async (t) => {
+  const world = new World(t).uncached();
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  const node = world.path('node-do-caso');
+  fs.copyFileSync(process.execPath, node, fs.constants.COPYFILE_FICLONE);
+  const f = follower(world, { program: motor, node });
+  await until(() => quadrosDe(f).length >= 1, 10);
+
+  // Sem o Node no caminho que ele sabe: o leitor não recomeça, e mostra a execução em `you`.
+  fs.renameSync(node, world.path('node-longe'));
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code']]);
+  assert.equal(aberturas(), 1);
+  assert.equal(f.saiu, false);
+  fs.renameSync(world.path('node-longe'), node);
+  await until(() => aberturas() === 2, 10);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code']]);
+
+  // Sem o script: uma pasta no lugar dele, e o leitor segue sem recomeçar, mesmo com outra execução desconhecida.
+  fs.renameSync(motor, world.path('script-longe.ts'));
+  fs.mkdirSync(motor);
+  fs.appendFileSync(eventosDe(world, 'aaaaa2'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
+  assert.equal(aberturas(), 2);
+  fs.rmSync(motor, { recursive: true });
+  fs.renameSync(world.path('script-longe.ts'), motor);
+  await until(() => aberturas() === 3, 10);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+
+  // Sem `process.execve`, um segundo leitor abre com as duas execuções em `you`, e não recomeça.
+  const semExecve = world.path('sem-execve.mjs');
+  fs.writeFileSync(semExecve, 'process.execve = undefined;\n');
+  world.env.NODE_OPTIONS = `${world.env.NODE_OPTIONS} --import=${semExecve}`;
+  const antes = aberturas();
+  const g = follower(world, { program: motor });
+  await until(() => quadrosDe(g).length >= 1, 10);
+  assert.deepEqual(colunas(quadrosDe(g)[0]!), [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
+  assert.equal(aberturas(), antes + 1);
+  await sleep(1500);
+  assert.equal(g.saiu, false);
+  g.child.stdin.end();
+  await until(() => g.saiu, 5);
+});
+
+test('quadro, critério 7: sem --follow, o leitor não recomeça diante de um evento desconhecido', async (t) => {
+  const world = new World(t);
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  world.program = motor;
+  const { code, out, err } = world.cli();
+  assert.equal(code, 0, err);
+  assert.equal(out.split('\n').length, 2, 'uma linha só, terminada em quebra');
+  assert.deepEqual(colunas(JSON.parse(out) as Board), [['aaaaa1', 'you']]);
+  assert.equal(aberturas(), 1);
+});
+
+test('quadro, critério 7: aberto diante de um evento desconhecido, o leitor recomeça antes do primeiro quadro', async (t) => {
+  const world = new World(t);
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  const f = follower(world, { program: motor });
+  await until(() => quadrosDe(f).length >= 1, 10);
+  assert.equal(aberturas(), 2);
+  assert.deepEqual(colunas(quadrosDe(f)[0]!), [['aaaaa1', 'you']]);
+  assert.equal(quadrosDe(f).length, 1);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
+});
+
+// Critérios 47 e 48: as vagas no quadro, lidas do disco pelo leitor. Uma entrada é o arquivo vazio na pasta do tipo; com dono, um
+// `flock` vivo a prende até o caso acabar.
+
+/** Cria uma entrada na pasta das vagas do tipo; com `dono`, a trava fica presa por um processo. Devolve o caminho do arquivo. */
+async function entrada(world: World, tipo: 'agent' | 'proof', nome: string, dono: boolean): Promise<string> {
+  const dir = world.path('.local', 'state', 'ovenbird', 'slots', tipo);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, nome);
+  fs.writeFileSync(file, '');
+  if (dono) await hold(world, file);
+  return file;
+}
+
+/** A pasta das vagas, para pôr um arquivo no lugar de um tipo. */
+const pastaDeVagas = (world: World): string => world.path('.local', 'state', 'ovenbird', 'slots');
+/** O erro de um `machine.json` com `slots.agent` igual a 0, como o leitor o escreve. */
+const problemaAgente = (world: World): string => `${world.path('.config', 'ovenbird', 'machine.json')}: slots.agent precisa ser um inteiro de 1 a 10, e é 0`;
+
+test('quadro, critério 47: as vagas ocupadas contam as entradas com dono, até o total, e o leitor não mexe no disco', async (t) => {
+  const world = new World(t);
+  machineWith(world, 2);
+  await entrada(world, 'agent', '000000001-aaaaa1', false);
+  await entrada(world, 'agent', '000000002-aaaaa2', true);
+  await entrada(world, 'agent', '000000003-aaaaa3', true);
+  await entrada(world, 'agent', '000000004-aaaaa4', true);
+  await entrada(world, 'proof', '000000001-aaaaa5', true);
+  const antes = snapshot(world);
+  const quadro = feed(world);
+  assert.equal(JSON.stringify(quadro.slots), '{"agent":{"busy":2,"total":2},"proof":{"busy":1,"total":2}}');
+  assert.deepEqual(snapshot(world), antes, 'a entrada sem dono fica no disco, e nada é escrito');
+  assert.equal(fs.readdirSync(path.join(pastaDeVagas(world), 'agent')).length, 4);
+});
+
+test('quadro, critério 47: uma entrada sem dono não conta, mesmo com vaga livre sobrando', async (t) => {
+  const world = new World(t);
+  await entrada(world, 'agent', '000000001-aaaaa1', false);
+  await entrada(world, 'agent', '000000002-aaaaa2', true);
+  await entrada(world, 'agent', '000000003-aaaaa3', true);
+  // Uma entrada que some entre a lista e a leitura é igual a um link para o que não existe: não tem dono, e não é erro.
+  fs.symlinkSync(world.path('nada'), path.join(pastaDeVagas(world), 'agent', '000000004-aaaaa4'));
+  assert.deepEqual(feed(world).slots, { agent: { busy: 2, total: 3 }, proof: { busy: 0, total: 2 } });
+});
+
+test('quadro, critério 47: sem a pasta das vagas e sem machine.json, o quadro tem 0 de 3 e 0 de 2, e .local não é criada', (t) => {
+  const world = new World(t);
+  assert.deepEqual(feed(world).slots, { agent: { busy: 0, total: 3 }, proof: { busy: 0, total: 2 } });
+  assert.equal(fs.existsSync(world.path('.local')), false);
+});
+
+test('quadro, critério 47: uma entrada com dono que não é de execução conta como vaga, e não vira cartão', async (t) => {
+  const world = new World(t);
+  await entrada(world, 'agent', '000000001-ticket1', true);
+  const quadro = feed(world);
+  assert.deepEqual(quadro.cards, []);
+  assert.deepEqual(quadro.slots, { agent: { busy: 1, total: 3 }, proof: { busy: 0, total: 2 } });
+});
+
+test('quadro, critério 47: com slots/agent como arquivo, o leitor sai com 0, sem slots, e o cartão aparece', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  fs.mkdirSync(pastaDeVagas(world), { recursive: true });
+  fs.writeFileSync(path.join(pastaDeVagas(world), 'agent'), '');
+  const quadro = feed(world);
+  assert.equal('slots' in quadro, false);
+  assert.deepEqual(byRun(quadro).map(({ run, column }) => [run, column]), [['aaaaa1', 'code']]);
+});
+
+test('quadro, critério 47: com slots/proof como arquivo e uma entrada de agent com dono, não há slots, e o cartão aparece', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  await entrada(world, 'agent', '000000001-aaaaa9', true);
+  fs.writeFileSync(path.join(pastaDeVagas(world), 'proof'), '');
+  const quadro = feed(world);
+  assert.equal('slots' in quadro, false);
+  assert.deepEqual(byRun(quadro).map(({ run }) => run), ['aaaaa1']);
+});
+
+test('quadro, critério 47: uma entrada que é um link para ela mesma (ELOOP) tira o campo slots, e o cartão aparece', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  const dir = path.join(pastaDeVagas(world), 'agent');
+  fs.mkdirSync(dir, { recursive: true });
+  const link = path.join(dir, '000000001-aaaaa9');
+  fs.symlinkSync(link, link);
+  const quadro = feed(world);
+  assert.equal('slots' in quadro, false);
+  assert.deepEqual(byRun(quadro).map(({ run }) => run), ['aaaaa1']);
+});
+
+test('quadro, critério 48: com machine.json inválido, slots é o problema, e o cartão segue em code', async (t) => {
+  const world = new World(t);
+  machineWith(world, 0);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  const quadro = feed(world);
+  assert.deepEqual(quadro.slots, { problem: problemaAgente(world) });
+  assert.deepEqual(byRun(quadro).map(({ run, column }) => [run, column]), [['aaaaa1', 'code']]);
+});
+
+test('quadro, critério 48: com machine.json inválido e slots/agent como arquivo, vale o problema', (t) => {
+  const world = new World(t);
+  machineWith(world, 0);
+  fs.mkdirSync(pastaDeVagas(world), { recursive: true });
+  fs.writeFileSync(path.join(pastaDeVagas(world), 'agent'), '');
+  assert.deepEqual(feed(world).slots, { problem: problemaAgente(world) });
+});
+
+test('quadro, critério 47 e quadro, critério 48: o leitor aberto mostra cada mudança das vagas em até 2 s', async (t) => {
+  const world = new World(t).uncached();
+  machineWith(world, 3);
+  const primeira = await entrada(world, 'agent', '000000001-aaaaa1', true);
+  await entrada(world, 'agent', '000000002-aaaaa2', true);
+  const f = follower(world);
+  const vagas = (): string => JSON.stringify(quadrosDe(f).at(-1)?.slots);
+  await until(() => vagas() === JSON.stringify({ agent: { busy: 2, total: 3 }, proof: { busy: 0, total: 2 } }), 10);
+  // Cada mudança tem o seu prazo, da ação até o quadro com o novo número.
+  const mede = (acao: () => void, esperado: unknown): Promise<number> =>
+    world.elapsed(async () => {
+      acao();
+      await until(() => vagas() === JSON.stringify(esperado), 10);
+    });
+  const tempos = [
+    await mede(() => prendedores(world, primeira).forEach((pid) => kill(pid)), { agent: { busy: 1, total: 3 }, proof: { busy: 0, total: 2 } }),
+    await mede(() => machineWith(world, 1), { agent: { busy: 1, total: 1 }, proof: { busy: 0, total: 2 } }),
+    await mede(() => machineWith(world, 0), { problem: problemaAgente(world) }),
+  ];
+  for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
+});
+
+// Quadro, critérios 49 e 50: o fuso põe `AT` ao meio-dia, e a meia-noite é a hora cheia de `AT` menos 12 horas (sem ler o relógio).
+/** O início do passo de `plan`, com a sessão que o motor grava. */
+const INICIO = { type: 'step_started', step: 'plan', visit: 1, interrupted: false, session: 's' };
+const TZ_49 = `XXX${new Date(AT).getUTCHours() - 12}`;
+const HOJE_49 = ago(60);
+const ONTEM_49 = ago(20 * 60);
+const MEIA_NOITE_49 = new Date(Math.floor(new Date(AT).valueOf() / 3_600_000) * 3_600_000 - 12 * 3_600_000).toISOString();
+
+/** Um mundo no fuso dos casos de hoje. */
+function mundoAoMeioDia(t: TestContext): World {
+  const world = new World(t);
+  world.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  world.env.TZ = TZ_49;
+  return world;
+}
+
+/** Um passo de `plan` que gastou `usd` na hora `at`, como o motor grava o gasto de um agente. */
+const gastou = (at: string, usd: number | string, usage: object = {}): object => ({ at, type: 'step_finished', step: 'plan', verdict: 'planned', data: {}, usage: { usd, seconds: 60, models: ['m'], cycles: 1, ...usage } });
+/** O fim de uma execução, entregue ou cancelada, na hora `at`. */
+const fim = (at: string, state = 'delivered'): object => ({ at, type: 'ended', state });
+
+test('quadro, critério 49: a soma de hoje pega quatro execuções, uma cancelada, e deixa de fora o gasto de ontem', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1.25), fim(HOJE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, created: { prepared: { seconds: 60, usd: 0.25 } }, events: [BASE, INICIO, gastou(HOJE_49, 0.5), fim(HOJE_49, 'cancelled')] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, gastou(ONTEM_49, 4), fim(ONTEM_49)] });
+  await execution(world, 'aaaaa4', { flow: from('plan'), live: false, at: ONTEM_49, created: { prepared: { seconds: 60, usd: 0.25 } }, events: [BASE, INICIO, gastou(HOJE_49, 2), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 4 });
+});
+
+test('quadro, critério 49: uma entrega aceita com mais de 7 dias fica fora do quadro, e o gasto de hoje dela conta', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const velha = ago(8 * DIA);
+  await execution(world, 'aaaaa1', { flow: from('deliver'), live: false, at: velha, created: { at: HOJE_49, prepared: { seconds: 60, usd: 2 } }, events: entregue({ type: 'reviewed', result: 'accepted', text: '', compared: { files: ['a.txt'] } }) });
+  const quadro = feed(world);
+  assert.deepEqual(quadro.cards, []);
+  assert.equal(quadro.projects[0]!.old, 1, 'a entrega está em old');
+  assert.deepEqual(quadro.today, { usd: 2 });
+});
+
+test('quadro, critério 49: o preparo do ticket conta no dia do run_created, e duas execuções com o mesmo preparo somam as duas', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const preparo = { seconds: 60, usd: 0.5 };
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, created: { prepared: preparo }, events: [BASE, fim(HOJE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, created: { prepared: preparo }, events: [BASE, fim(HOJE_49)] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, at: ONTEM_49, created: { prepared: { seconds: 60, usd: 3 } }, events: [BASE, fim(ONTEM_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1 });
+});
+
+test('quadro, critério 49: o gasto na meia-noite exata conta; um milissegundo antes, uma hora futura e uma hora que não é data não contam', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const umMsAntes = new Date(new Date(MEIA_NOITE_49).valueOf() - 1).toISOString();
+  const futuro = ago(-60);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: MEIA_NOITE_49, events: [BASE, INICIO, gastou(MEIA_NOITE_49, 1), fim(MEIA_NOITE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, events: [BASE, INICIO, gastou(umMsAntes, 4), fim(HOJE_49)] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, events: [BASE, INICIO, gastou(futuro, 8), fim(HOJE_49)] });
+  await execution(world, 'aaaaa4', { flow: from('plan'), live: false, events: [BASE, INICIO, gastou('x', 16), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1 });
+});
+
+test('quadro, critério 49: uma execução de dois dias conta só o gasto de hoje', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('plan'),
+    live: false,
+    at: ONTEM_49,
+    events: [
+      BASE,
+      INICIO,
+      gastou(ONTEM_49, 3),
+      { at: HOJE_49, type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's2' },
+      { at: HOJE_49, type: 'step_finished', step: 'implement', verdict: 'done', data: {}, usage: { usd: 0.5, seconds: 60, models: ['m'], cycles: 1 } },
+      fim(HOJE_49),
+    ],
+  });
+  assert.deepEqual(feed(world).today, { usd: 0.5 });
+});
+
+test('quadro, critério 49: sem execução, o gasto de hoje é zero', (t) => {
+  assert.deepEqual(feed(mundoAoMeioDia(t)).today, { usd: 0 });
+});
+
+test('quadro, critério 49: o session_usd, que é um total da conversa, não entra na soma', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1, { session_usd: 50 }), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1 });
+});
+
+test('quadro, critério 49: a soma sai com quatro casas', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 0.00004), fim(HOJE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 0.00004), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 0.0001 });
+});
+
+test('quadro, critério 49: a meia-noite é a do relógio local em dias de 23 e de 25 horas', async (t) => {
+  // Em Nova York, 8 de março tem 23 horas e 1 de novembro tem 25: a meia-noite é 05:00 UTC e 04:00 UTC.
+  const dias: [string, string][] = [
+    ['2026-03-08T16:00:00.000Z', '2026-03-08T05:00:00.000Z'],
+    ['2026-11-01T17:00:00.000Z', '2026-11-01T04:00:00.000Z'],
+  ];
+  for (const [agora, meia] of dias) {
+    const world = new World(t);
+    // Um módulo que põe a hora fixa no lugar do relógio do leitor: só a criação da data sem argumento muda.
+    const relogio = world.path('relogio.mjs');
+    fs.writeFileSync(relogio, `const Real = Date;\nglobalThis.Date = class extends Real {\n  constructor(...args) {\n    super(...(args.length === 0 ? [${JSON.stringify(agora)}] : args));\n  }\n};\n`);
+    world.env.TZ = 'America/New_York';
+    world.env.NODE_OPTIONS = `--import=${pathToFileURL(relogio).href}`;
+    const umMsAntes = new Date(new Date(meia).valueOf() - 1).toISOString();
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: meia, events: [BASE, INICIO, gastou(meia, 1), fim(meia)] });
+    await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: umMsAntes, events: [BASE, INICIO, gastou(umMsAntes, 4), fim(umMsAntes)] });
+    assert.deepEqual(feed(world).today, { usd: 1 }, `o dia de ${meia}`);
+  }
+});
+
+test('quadro, critério 50: um gasto incompleto de hoje dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1, { incomplete: true }), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1, at_least: true });
+});
+
+test('quadro, critério 50: o mesmo gasto incompleto de ontem não dá at_least, e não entra na soma', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, gastou(ONTEM_49, 1, { incomplete: true }), fim(ONTEM_49)] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma execução viva, com o passo aberto e sem gasto, dá zero e não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), at: HOJE_49, events: [BASE, INICIO] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: um arquivo de eventos ilegível escrito agora dá at_least, e com a data de 20 horas atrás não', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), registro: 'lixo\nlixo\n' });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+  fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda sem condutor escrita agora dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: uma queda sem condutor com a última escrita de 20 horas atrás não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO] });
+  fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda já retomada, com o died_at de hoje num `resumed`, dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const retomada = { at: HOJE_49, type: 'resumed', step: 'plan', reason: 'interrupted', died_at: HOJE_49 };
+  await execution(world, 'aaaaa1', { flow: from('plan'), at: ONTEM_49, events: [BASE, INICIO, retomada, { at: HOJE_49, type: 'step_started', step: 'plan', visit: 2, interrupted: true, session: 's' }] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: uma queda já retomada, com o died_at de ontem num `resumed`, não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const retomada = { at: ONTEM_49, type: 'resumed', step: 'plan', reason: 'interrupted', died_at: ONTEM_49 };
+  await execution(world, 'aaaaa1', { flow: from('plan'), at: ONTEM_49, events: [BASE, INICIO, retomada, { at: ONTEM_49, type: 'step_started', step: 'plan', visit: 2, interrupted: true, session: 's' }] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda cancelada, com o died_at de hoje num `ended`, dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, { at: HOJE_49, type: 'ended', state: 'cancelled', died_at: HOJE_49 }] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: uma queda cancelada, com o died_at de ontem num `ended`, não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, { at: ONTEM_49, type: 'ended', state: 'cancelled', died_at: ONTEM_49 }] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: um gasto zero, incompleto e de hoje, dá at_least com zero', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 0, { incomplete: true }), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: um usd que é texto, ao lado de um gasto bom de hoje, dá só o bom na soma e at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const implementou = { at: HOJE_49, type: 'step_finished', step: 'implement', verdict: 'done', data: {}, usage: { usd: 1, seconds: 60, models: ['m'], cycles: 1 } };
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 'x'), { at: HOJE_49, type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's2' }, implementou, fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1, at_least: true });
+});
+
+test('quadro, critério 50: o mesmo usd que é texto, com os eventos e o arquivo de ontem, não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, gastou(ONTEM_49, 'x'), fim(ONTEM_49)] });
+  fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+// Os gastos que não são número, em `prepared` ou em `usage`, com a soma que sobra deles. Um `usd` ausente sai do JSON.
+const NAO_NUMERO_49: [string, object, object, number][] = [
+  ['preparo em texto', { prepared: { seconds: 60, usd: 'x' } }, {}, 1],
+  ['preparo nulo', { prepared: { seconds: 60, usd: null } }, {}, 1],
+  ['preparo sem usd', { prepared: { seconds: 60 } }, {}, 1],
+  ['gasto nulo', {}, { usd: null }, 0],
+  ['gasto sem usd', {}, { usd: undefined }, 0],
+  ['gasto em texto', {}, { usd: 'x' }, 0],
+];
+
+test('quadro, critério 50: um preparo ou um gasto que não é número, numa execução escrita hoje, não entra na soma e dá at_least', async (t) => {
+  for (const [nome, created, gasto, soma] of NAO_NUMERO_49) {
+    const world = mundoAoMeioDia(t);
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, created, events: [BASE, INICIO, gastou(HOJE_49, 1, gasto), fim(HOJE_49)] });
+    assert.deepEqual(feed(world).today, { usd: soma, at_least: true }, nome);
+  }
+});
+
+test('quadro, critério 50: um preparo ou um gasto que não é número conta pela última escrita da execução, e não pela hora do evento', async (t) => {
+  for (const [nome, created, gasto] of NAO_NUMERO_49) {
+    const world = mundoAoMeioDia(t);
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, created, events: [BASE, INICIO, gastou(ONTEM_49, 1, gasto), fim(ONTEM_49)] });
+    assert.deepEqual(feed(world).today, { usd: 0, at_least: true }, nome);
+    fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+    assert.deepEqual(feed(world).today, { usd: 0 }, nome);
+  }
+});
+
+test('quadro, critério 50: uma execução que caiu com `logs` gravado como arquivo não derruba o quadro, e a vizinha entregue conta', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO] });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'logs'), 'x');
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 2), fim(HOJE_49)] });
+  const quadro = feed(world);
+  assert.equal(quadro.today?.at_least, true);
+  assert.equal(quadro.today?.usd, 2);
+});
+
+test('quadro, critério 50: um gasto infinito ou negativo não entra na soma e dá at_least', async (t) => {
+  for (const usd of ['1e999', '-3']) {
+    const world = mundoAoMeioDia(t);
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1234.5), fim(HOJE_49)] });
+    await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 2), fim(HOJE_49)] });
+    // Escrito à mão no arquivo: `JSON.stringify` faria do infinito um nulo.
+    const eventos = fs.readFileSync(eventosDe(world, 'aaaaa1'), 'utf8');
+    assert.ok(eventos.includes('"usd":1234.5'));
+    fs.writeFileSync(eventosDe(world, 'aaaaa1'), eventos.replace('"usd":1234.5', `"usd":${usd}`));
+    assert.deepEqual(feed(world).today, { usd: 2, at_least: true }, usd);
+  }
 });

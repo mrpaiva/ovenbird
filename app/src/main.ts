@@ -3,9 +3,10 @@ import path from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, session } from 'electron';
 import { isOrder, MAXIMIZED_CHANNEL, ORDER_CHANNEL, type Reading, READING_CHANNEL } from './controls.ts';
 import { find, HEADERS, isOurs, PAGE, type PackageFile, SCHEME, typeOf } from './package.ts';
-import { NODE_VARIABLE, readBoard } from './reader.ts';
+import { followBoard, NODE_VARIABLE } from './reader.ts';
 import { initialSize, MINIMUM } from './size.ts';
 import type { Notice } from './start.ts';
+import { watch } from './watch.ts';
 
 // Antes de tudo: com outro nome, o cache do Chromium cairia na pasta de configuração do motor.
 app.setPath('userData', path.join(app.getPath('appData'), 'ovenbird-app'));
@@ -73,7 +74,7 @@ function obey(window: BrowserWindow): void {
   window.webContents.on('did-finish-load', tell);
 }
 
-/** Lê as execuções e manda a resposta à página, uma vez. A página pode ficar pronta antes ou depois dela. */
+/** Acompanha as execuções e manda à página o que ela mostra. Uma página que fica pronta depois recebe o último estado. */
 function showBoard(window: BrowserWindow): void {
   const node = process.env[NODE_VARIABLE];
   if (node === undefined) throw new Error('falta saber qual é o Node da pessoa. Abra com npm start, em app/');
@@ -86,8 +87,9 @@ function showBoard(window: BrowserWindow): void {
     loaded = true;
     tell();
   });
-  const stop = readBoard(node, path.join(__dirname, '../../src/board-feed.ts'), process.env, (answer) => {
-    reading = answer;
+  const script = path.join(__dirname, '../../src/board-feed.ts');
+  const stop = watch((hear) => followBoard(node, script, process.env, hear), (next) => {
+    reading = next;
     tell();
   });
   window.on('closed', stop);

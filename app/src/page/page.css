@@ -233,6 +233,16 @@ nav .list {
   scrollbar-color: var(--support) transparent;
 }
 
+/* O pé do menu: as vagas e o gasto ficam presos no fim; só a lista de projetos encolhe e rola. */
+nav footer {
+  flex: none;
+  margin-top: auto;
+  padding: 0 20px 8px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 main {
   display: flex;
   flex-direction: column;
@@ -242,6 +252,16 @@ main {
   border-radius: 10px;
   background: var(--panel);
   overflow: hidden;
+}
+
+/* O aviso de quadro velho. Sem texto, não ocupa lugar; com ele, empurra o resto para baixo. */
+.stale:not(:empty) {
+  flex: none;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--card-edge);
+  background: var(--tab);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 /* O caminho: `Quadro`, a setinha e o que está à vista. */
@@ -318,6 +338,8 @@ h1 span:first-of-type {
   min-height: 0;
   padding: 0 12px;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--support) transparent;
 }
 
 .board {
