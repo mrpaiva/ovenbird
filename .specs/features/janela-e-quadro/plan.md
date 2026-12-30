@@ -6,7 +6,7 @@
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 0, high: 6, todos aceitos - a caixa da prova não deixa o Chromium isolar as páginas, e a #77 não abriria esta janela (Q9); um leitor antigo mostraria como parada uma execução viva de um motor mais novo, e agora ele recomeça e a separa das paradas (7, 28, 50); com `machine.json` inválido, quem está na fila só anda com a pessoa, e vai para "Sua vez" (4, 29, 48); em Wayland, a janela pode não vir para a frente, e o comando agora diz que ela já está aberta (13); o perfil do AppArmor vale para um caminho, e cada clone teria o seu Electron, então ele fica numa pasta fixa (15, Q2); cada clone virava um projeto no filtro, e agora o que junta é o repositório de origem (33, 35, Q10)
 
-Escrita sobre a `main` em `fed67ab`. É a fatia 1 das nove do plano da interface. Vem depois das ondas 2 e 3 da fatia Paralelo e da issue #76 (monólito modular), menos a issue A, que não usa código do motor e anda antes. A prova de tela (#77) vem logo depois e usa esta janela. O que depende de código que ainda não existe está marcado com a issue.
+Escrita sobre a `main` em `fed67ab`. É a fatia 1 das nove do plano da interface. Vem depois das ondas 2 e 3 da fatia Paralelo e da issue #76 (monólito modular), menos as issues A e B, que só criam arquivos novos e andam antes da #76. A prova de tela (#77) vem logo depois e usa esta janela. O que depende de código que ainda não existe está marcado com a issue.
 
 ## Problem
 
@@ -76,7 +76,7 @@ flowchart TD
     F -->|mão única| G["7. page (door 2): filtro e desenho"]
 ```
 
-Os nomes `board` e `board-feed` são do motor, e a pasta deles é a que a #76 definir. O leitor é um processo à parte porque `src/launch.ts` abre o condutor com `process.execPath`: dentro do Electron, esse programa seria o Electron. Esta fatia não abre condutor, mas a fatia 4 vai abrir pelo mesmo caminho.
+Os nomes `board` e `board-feed` são do motor, em `src/board.ts` e `src/board-feed.ts`, até a #76 definir a pasta deles. O leitor é um processo à parte porque `src/launch.ts` abre o condutor com `process.execPath`: dentro do Electron, esse programa seria o Electron. Esta fatia não abre condutor, mas a fatia 4 vai abrir pelo mesmo caminho.
 
 **Changes underneath**
 
@@ -369,7 +369,7 @@ O tamanho mira até US$ 5 e 45 min cada. A base são as 24 execuções desta má
 | Issue | Critérios | Depende de | Fora da caixa |
 | --- | --- | --- | --- |
 | A. A pasta do aplicativo: janela vazia e isolada, CI e `AGENTS.md` | 11 a 16, 20, 21 | Q11 | tudo: instalar o Electron usa a rede, e o perfil pede a senha de administrador. **É feita numa sessão, e não pelo Ovenbird** |
-| B. O motor põe cada execução numa coluna, e o leitor escreve o quadro uma vez | 3 a 7, 18 | #39, #46, #76 | nada |
+| B. O motor põe cada execução numa coluna, e o leitor escreve o quadro uma vez | 3 a 7, 18 | #39, #46 | nada |
 | C. A janela mostra o quadro | 1, 2, 8, 9, 10, 17, 19 | A, B | abrir com o Electron, e comparar com as telas |
 | D. O cartão conta o que acontece | 22 a 27 | C | olhar o cartão |
 | E. "Sua vez" | 28 a 32 | C | olhar o cartão |
@@ -378,7 +378,7 @@ O tamanho mira até US$ 5 e 45 min cada. A base são as 24 execuções desta má
 | H. A janela diz quando o quadro está velho | 43 a 45 | C, G | matar o leitor com a janela aberta |
 | I. Vagas e gasto de hoje | 47 a 50 | F, G | nada |
 
-- A issue A não depende da #76: `app/` é pasta nova e não importa valor de `src/`.
+- As issues A e B não dependem da #76: a A cria a pasta `app/`, que não importa valor de `src/`, e a B só cria arquivos novos em `src/`. A B sai em três partes, com um PR para cada.
 - A parte do critério 7 em que o leitor recomeça fica na G, e a que lê a origem no git, do 35, na F.
 - As paradas e a espera pelos testes do projeto passam por três issues: a coluna (3) fica na B, a frase (23) na D, e os textos da parada (29) na E.
 - D, E e F mexem na mesma página: uma de cada vez. G pode andar junto com qualquer uma delas.
