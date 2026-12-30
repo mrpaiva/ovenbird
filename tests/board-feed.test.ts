@@ -394,3 +394,84 @@ test('quadro, critério 6: as contas saem por projeto, e cartões mais contas s�
   assert.equal(pastas, 5);
   assert.equal(quadro.cards.length + quadro.projects.reduce((soma, { old, cancelled }) => soma + old + cancelled, 0), pastas);
 });
+
+/** A `aaaaa1`, em espera de outras execuções, como o ticket a grava: a base e a branch de partida vêm do repositório. */
+async function waiting(world: World, base: string, reason: string, on: object[]): Promise<void> {
+  await execution(world, 'aaaaa1', {
+    flow: from('write_proof'),
+    created: { base, from: 'refs/heads/main' },
+    events: [{ type: 'waiting_on', step: 'write_proof', by: 'ticket', reason, on }],
+  });
+}
+
+test('quadro, critério 4: uma fila de vaga vai a you só quando o machine.json não é válido', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, { type: 'queued', step: 'plan', slot: 'agent' }] });
+  const machine = world.path('.config', 'ovenbird', 'machine.json');
+  const column = (): string => feed(world).cards[0]!.column;
+  assert.equal(column(), 'queue', 'sem machine.json, valem os padrões');
+  fs.mkdirSync(path.dirname(machine), { recursive: true });
+  fs.writeFileSync(machine, '{"version":1,"slots":{"agent":2}}\n');
+  assert.equal(column(), 'queue', 'com um total válido, a fila segue');
+  fs.writeFileSync(machine, '{"version":1,"slots":{"agent":0}}\n');
+  assert.equal(column(), 'you', 'um total de 0 é inválido: a fila está presa');
+  fs.writeFileSync(machine, 'isto não é json\n');
+  const before = snapshot(world);
+  assert.equal(column(), 'you', 'um arquivo que não é JSON também prende a fila');
+  assert.deepEqual(snapshot(world), before, 'o leitor só lê o machine.json');
+});
+
+test('quadro, critério 4: esperar outra execução viva fica em queue, e esperar uma cancelada, sem condutor, vai a you', async (t) => {
+  const viva = new World(t);
+  const base = repository(viva);
+  await execution(viva, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')] });
+  await waiting(viva, base, 'after: aaaaa2', [{ run: 'aaaaa2' }]);
+  assert.deepEqual(byRun(feed(viva)).map(({ run, column }) => [run, column]), [['aaaaa1', 'queue'], ['aaaaa2', 'code']]);
+
+  const cancelada = new World(t);
+  const other = repository(cancelada);
+  await execution(cancelada, 'aaaaa2', { flow: from('plan'), live: false, events: [CANCELLED] });
+  await waiting(cancelada, other, 'after: aaaaa2', [{ run: 'aaaaa2' }]);
+  assert.deepEqual(byRun(feed(cancelada)).map(({ run, column }) => [run, column]), [['aaaaa1', 'you']]);
+});
+
+test('quadro, critério 4: esperar duas, uma viva e outra cancelada, vai a you', async (t) => {
+  const world = new World(t);
+  const base = repository(world);
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, events: [CANCELLED] });
+  await waiting(world, base, 'after: aaaaa2, aaaaa3', [{ run: 'aaaaa2' }, { run: 'aaaaa3' }]);
+  assert.deepEqual(byRun(feed(world)).map(({ run, column }) => [run, column]), [['aaaaa1', 'you'], ['aaaaa2', 'code']]);
+});
+
+test('quadro, critério 4: um erro ao conferir uma dependência deixa a execução em you, sem counted, e outra execução segue em code', async (t) => {
+  const world = new World(t);
+  const base = repository(world);
+  // Um item `null` faz a conferência lançar um erro: a execução precisa ficar em `you`, e o quadro segue.
+  await waiting(world, base, 'after: ?', [null as unknown as object]);
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')] });
+  const quadro = feed(world);
+  assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [['aaaaa1', 'you', null], ['aaaaa2', 'code', null]]);
+});
+
+test('quadro, critério 7: uma ilegível viva fica em you com counted igual a false, uma sem condutor fica sem a chave, e as duas vão ao fim', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), registro: 'lixo\nlixo\n' });
+  await execution(world, 'aaaaa2', { flow: from('plan'), registro: 'lixo\nlixo\n', live: false });
+  await execution(world, 'aaaaa3', { flow: from('approve'), live: false, events: [ASKED] });
+  const quadro = feed(world);
+  assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [
+    ['aaaaa1', 'you', false],
+    ['aaaaa2', 'you', null],
+    ['aaaaa3', 'you', null],
+  ]);
+  assert.deepEqual(quadro.cards.map(({ run }) => run), ['aaaaa3', 'aaaaa1', 'aaaaa2'], 'a pergunta vem antes das ilegíveis');
+});
+
+test('quadro, critério 7: uma execução viva com baseline sem checks vai a you com counted igual a false, e as outras continuam', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaaa', { flow: from('plan'), events: [BASE, started('plan')] });
+  await execution(world, 'bbbbbb', { flow: from('plan'), events: [{ type: 'baseline', evidence: 'x' }] });
+  const quadro = feed(world);
+  assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [['aaaaaa', 'code', null], ['bbbbbb', 'you', false]]);
+});

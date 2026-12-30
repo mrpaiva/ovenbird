@@ -1,5 +1,20 @@
 # Revisão da fatia Janela e quadro
 
+## Issue #94, terceira parte: o que está preso e o que não pode ser lido
+
+2026-12-30, sobre `6b7524e`, a entrega da execução `ncnka5`, já junta com a `main`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR, depois do acerto abaixo.
+
+| Critério do ticket | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1, a fila e a dependência presas | passa | código lido contra `readMachine` e `awaitedNow`; testes rodados; sabotagens |
+| 2, a ilegível com condutor vivo e o estado desconhecido | passa | código lido, testes rodados, sabotagens |
+
+### Achados
+
+1. **Severidade baixa, corrigido.** A tabela de critérios dizia que os testes desta parte ainda não tinham rodado.
+
 ## Issue #95, primeira parte: a página do quadro
 
 2026-12-30, sobre `e02d4fa`, a entrega da execução `irazkc`. Quem revisou não construiu.
