@@ -183,6 +183,7 @@ test('R7, R9: as instruções dizem o que nunca vira pergunta', () => {
 
 const LIMITS = 'A caixa dos comandos não tem internet, não deixa abrir outra caixa e não guarda /tmp nem /out de um comando para o outro: o que um comando grava ali só se lê nele mesmo.';
 const SUITE = 'Se uma regra do repositório pede a suíte inteira ou outro teste que não está nessa lista nem foi escrito por você, não rode: escreva em decisions o comando que falta rodar fora da caixa.';
+const LINKED = 'Dos testes do projeto, rode só os ligados à mudança, juntos num comando: os que ela criou ou mudou, os que usam um arquivo que ela mudou e os que provam um comportamento que você suspeita que quebrou. Se forem muitos, fique com os mais próximos da mudança. Não rode a suíte inteira, nem aos poucos, mesmo que uma regra do repositório a peça: a prova já rodou os itens de `Testes do projeto que rodam na caixa`, e o resto roda fora dela. Se a caixa não deixa um teste ligado rodar, não escreva um substituto para o programa que falta: escreva em `notes` o comando que falta rodar fora da caixa. Se nenhum ficou sem rodar, não escreva nada sobre isso.';
 const NO_REPEAT = 'O código de saída de cada item já diz se ele passou. Rode um item de novo só depois de mudar um arquivo, e tire do mesmo comando o que quiser ver do resultado.';
 const SHOW_REPORT = "s=$?; echo \"testes: $(grep -o '<testcase' /out/junit.xml | wc -l)\"; grep -B 1 -A 8 -E '<(failure|error)[ />]' /out/junit.xml | head -n 100 | cut -c1-500; exit $s";
 const times = (text: string, phrase: string): number => text.split(phrase).length - 1;
@@ -201,6 +202,7 @@ test('issues 29 e 32, critérios 1, 2 e 3: os checks do project.json e os limite
     assert.equal(part(prompt, 'Testes do projeto que rodam na caixa'), "```dado\n- tipos: node tipos.mjs\n- testes: node 'confere a.mjs'\n```", role);
     assert.equal(times(split(prompt).outside, LIMITS), 1, role);
     assert.equal(times(prompt, SUITE), role === 'implementer' ? 1 : 0, role);
+    assert.equal(times(prompt, LINKED), role === 'reviewer' ? 1 : 0, role);
   }
 });
 
