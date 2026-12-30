@@ -1,4 +1,4 @@
-import { execFile, type ExecFileException } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import type { Board, Column, Mark } from '../../src/board.ts';
 import type { Reading } from './controls.ts';
 
@@ -7,6 +7,9 @@ export const NODE_VARIABLE = 'OVENBIRD_APP_NODE';
 
 /** O quadro inteiro vem numa linha. Passar disto é defeito do leitor, e não um quadro grande. */
 const MAX_BYTES = 64 * 1024 * 1024;
+/** Do que o leitor escreve de erro, só o fim é guardado: ele fica aberto por horas. */
+const MAX_ERROR = 64 * 1024;
+const NEWLINE = 0x0a;
 
 const COLUMNS: Record<Column, true> = { queue: true, proof: true, code: true, check: true, you: true, delivered: true };
 const MARKS: Record<Mark, true> = { passed: true, failed: true, unknown: true };
@@ -40,18 +43,42 @@ function isProject(value: unknown): boolean {
   return isRecord(value) && isText(value.key) && isText(value.name) && isMissingOrText(value.beside) && Number.isInteger(value.cancelled) && Number.isInteger(value.old);
 }
 
-/** O quadro que o leitor escreveu, ou nada se a saída não é exatamente uma linha com ele. */
-export function understand(out: string): Board | undefined {
-  if (out.indexOf('\n') !== out.length - 1) return undefined;
+/** O que uma linha do leitor diz: um quadro, ou só que ele está vivo. Nada, se a janela não a entende. */
+export function understand(line: string): { board: Board } | 'alive' | undefined {
   let value: unknown;
   try {
-    value = JSON.parse(out);
+    value = JSON.parse(line);
   } catch {
     return undefined;
   }
-  const isBoard = isRecord(value) && value.v === 1 && value.type === 'board' && isText(value.at)
-    && Array.isArray(value.cards) && value.cards.every(isCard) && Array.isArray(value.projects) && value.projects.every(isProject);
-  return isBoard ? value as Board : undefined;
+  if (!isRecord(value) || value.v !== 1 || !isText(value.at)) return undefined;
+  if (value.type === 'alive') return 'alive';
+  const isBoard = value.type === 'board' && Array.isArray(value.cards) && value.cards.every(isCard) && Array.isArray(value.projects) && value.projects.every(isProject);
+  return isBoard ? { board: value as Board } : undefined;
+}
+
+/**
+ * Junta os pedaços que chegam e entrega cada linha inteira. Corta nos bytes, e não no texto: um caractere de mais de um byte pode
+ * vir dividido em dois pedaços. Uma linha maior que `max` bytes vai para `tooLong`, sem esperar o fim dela.
+ */
+export function splitLines(max: number, tell: (line: string) => void, tooLong: () => void): (chunk: Buffer) => void {
+  let parts: Buffer[] = [];
+  let size = 0;
+  return (chunk) => {
+    for (let from = 0; from < chunk.length;) {
+      const end = chunk.indexOf(NEWLINE, from);
+      const part = chunk.subarray(from, end === -1 ? undefined : end);
+      size += part.length;
+      if (size > max) return tooLong();
+      parts.push(part);
+      if (end === -1) return;
+      const line = Buffer.concat(parts).toString('utf8');
+      parts = [];
+      size = 0;
+      tell(line);
+      from = end + 1;
+    }
+  };
 }
 
 /** O ambiente do leitor: o da janela, menos o que muda o Node, que poderia carregar outro código ou escrever em arquivos. */
@@ -59,24 +86,46 @@ export function readerEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('NODE_')));
 }
 
-/** Por que o leitor falhou. Num erro que ninguém tratou, o Node escreve a mensagem no meio, entre o código e a pilha. */
-function reason(error: ExecFileException, stderr: string): string {
-  if (typeof error.code === 'string') return error.message;
+/** Por que o leitor terminou. Num erro que ninguém tratou, o Node escreve a mensagem no meio, entre o código e a pilha. */
+function reason(ended: string, stderr: string): string {
   const lines = stderr.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !/^Node\.js v\d/.test(line));
   const said = lines.map((line) => /^(?:Uncaught )?\w*Error(?: \[\w+\])?: (.+)$/.exec(line)?.[1]).find((text) => text !== undefined) ?? lines.at(-1);
-  return (said ?? `o leitor terminou com ${error.signal ?? `o código ${error.code}`}, sem dizer por quê`).replace(/\.+$/, '');
+  return (said ?? `o leitor terminou com ${ended}, sem dizer por quê`).replace(/\.+$/, '');
 }
 
 /**
- * Abre o leitor do quadro, `src/board-feed.ts`, com o Node da pessoa, e conta o que ele respondeu, uma vez. Com `process.execPath`
- * quem o abriria seria o Electron. Devolve como encerrá-lo antes da resposta.
+ * Abre o leitor do quadro, `src/board-feed.ts`, com o Node da pessoa, e conta cada quadro que ele manda, até ele terminar. Com
+ * `process.execPath` quem o abriria seria o Electron. A entrada dele fica aberta enquanto a janela existe: se a janela morre, ela
+ * fecha, e o leitor termina sozinho. O erro é contado uma vez, e é a última coisa que `tell` recebe. Devolve como encerrar o leitor,
+ * sem contar mais nada.
  */
-export function readBoard(node: string, script: string, env: NodeJS.ProcessEnv, tell: (reading: Reading) => void): () => void {
-  const child = execFile(node, [script], { env: readerEnvironment(env), maxBuffer: MAX_BYTES }, (error, stdout, stderr) => {
-    if (error !== null) return tell({ error: reason(error, stderr) });
-    const board = understand(stdout);
-    tell(board === undefined ? { error: 'a resposta do leitor não foi entendida' } : { board });
+export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv, tell: (reading: Reading) => void): () => void {
+  const child = spawn(node, [script, '--follow'], { env: readerEnvironment(env), stdio: 'pipe' });
+  let isOver = false;
+  let stderr = '';
+  const stop = (): void => {
+    isOver = true;
+    child.stdin.end();
+    child.kill();
+  };
+  const fail = (error: string): void => {
+    if (isOver) return;
+    stop();
+    tell({ error });
+  };
+  const strange = (): void => fail('a resposta do leitor não foi entendida');
+  const read = splitLines(MAX_BYTES, (line) => {
+    if (isOver) return;
+    const said = understand(line);
+    if (said === undefined) strange();
+    else if (said !== 'alive') tell(said);
+  }, strange);
+  child.stdin.on('error', () => {});
+  child.stdout.on('data', (chunk: Buffer) => {
+    if (!isOver) read(chunk);
   });
-  child.stdin?.on('error', () => {}).end();
-  return () => void child.kill();
+  child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr = (stderr + text).slice(-MAX_ERROR)));
+  child.on('error', ({ message }) => fail(message));
+  child.on('close', (code, signal) => fail(reason(signal ?? `o código ${code}`, stderr)));
+  return stop;
 }

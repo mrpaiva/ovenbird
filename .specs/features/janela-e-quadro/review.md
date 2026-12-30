@@ -557,3 +557,26 @@ Rodaram aqui, com Node 24.24.0 e a terceira parte da #99 já dentro: o typecheck
 ### O que não foi conferido
 
 - Um `ovenbird ticket` de verdade ocupando uma vaga.
+
+## Issue #99, quarta parte: a janela acompanha
+
+2026-12-30, sobre `337e6d2`, feita em sessão. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 13, 39, 40 e 46, na janela | passa | código lido contra a spec, e quatro rodadas no Electron de verdade: cada mudança apareceu em até 1,1 s |
+
+Rodaram aqui, com Node 24.24.0 e a `main` com a #101 dentro: o typecheck da raiz e `npm run check` em `app/` (130 testes, um pulado), e `npm run check:window` (53 testes: 48 passaram, dois foram pulados e três falharam, os três porque a nuvem não tem IPv6 nem o perfil do AppArmor). No computador, com a entrega, rodaram `npm run check` (130), `check:window` (53) e 21 testes da raiz, sem nenhum pulado. Doze sabotagens em `app/src/reader.ts`, uma por vez: onze derrubaram os testes, e a outra é o achado 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O teste do 46 contava como vivo um processo que já terminou e ainda não foi recolhido. Num contêiner, onde o processo 1 não recolhe ninguém, ele falhava sempre.
+2. **Severidade baixa, aceito.** Nenhum teste confere que só o fim do que o leitor escreve de erro é guardado. É proteção de memória, e não muda o que a pessoa vê.
+3. **Severidade baixa, aceito.** Sem a linha que encerra o leitor quando a janela fecha, nenhum teste falha: o aplicativo termina junto, e a entrada que fecha já encerra o leitor.
+
+### O que não foi conferido
+
+- O leitor que troca de programa no mesmo processo, com a janela aberta. Um quadro repetido, que é o que a janela recebe nesse caso, foi testado.
+- A janela aberta por horas: foram 10 min.

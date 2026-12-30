@@ -18,6 +18,7 @@ const PROBE = path.join(APP, 'tests/probe.cjs');
 const CONTROLS = path.join(APP, 'tests/probe-controls.cjs');
 const BOARD = path.join(APP, 'tests/probe-board.cjs');
 const FILTER = path.join(APP, 'tests/probe-filter.cjs');
+const FOLLOW = path.join(APP, 'tests/probe-follow.cjs');
 /** Sem a variável, é o de /opt, com o perfil. No CI ela não existe, e nada é pulado. */
 const OTHER = process.env.OVENBIRD_APP_ELECTRON;
 const USED = OTHER === undefined ? ELECTRON : path.resolve(OTHER);
@@ -191,6 +192,8 @@ function processes(): Process[] {
   return fs.readdirSync('/proc').filter((name) => /^\d+$/.test(name)).flatMap((name) => {
     try {
       const status = fs.readFileSync(`/proc/${name}/status`, 'utf8');
+      // Já terminou, e só falta alguém recolher: num contêiner, o processo 1 pode nunca fazer isso.
+      if (/^State:\s*Z/m.test(status)) return [];
       return [{ pid: Number(name), parent: Number(/^PPid:\s*(\d+)/m.exec(status)![1]), command: fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0') }];
     } catch {
       return []; // Terminou no meio da leitura.
@@ -219,8 +222,8 @@ function connections(pid: number): string[] {
 }
 
 /** Abre a janela e espera a página dela existir. */
-async function opened(t: TestContext, command: string[], home = folder(t)): Promise<{ screen: ChildProcess; starter: Process; electron: Process[] }> {
-  const screen = onScreen('1920x1080', command, person(home));
+async function opened(t: TestContext, command: string[], home = folder(t), extra: Record<string, string> = {}): Promise<{ screen: ChildProcess; starter: Process; electron: Process[] }> {
+  const screen = onScreen('1920x1080', command, person(home, extra));
   t.after(() => descendants(screen.pid!).concat({ pid: screen.pid!, parent: 0, command: [] }).forEach(({ pid }) => {
     try {
       process.kill(pid, 'SIGKILL');
@@ -516,4 +519,149 @@ test('critério 19: fechar a janela com o leitor ainda lendo encerra o leitor', 
   process.kill(starter.pid, 'SIGTERM');
   await until(() => processes().some(({ pid }) => pid === reader.pid) ? undefined : true, 'o leitor terminar');
   assert.equal((await ended).code, 0);
+});
+
+/** Os leitores vivos de uma pasta pessoal, de quem quer que sejam filhos. */
+function readersOf(home: string): number[] {
+  return processes().filter(({ command }) => command[1] === FEED).map(({ pid }) => pid).filter((pid) => {
+    try {
+      return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`HOME=${home}`);
+    } catch {
+      return false; // Terminou no meio da leitura.
+    }
+  });
+}
+
+/** O prazo da spec, e o que a janela pode levar para desenhar, em milissegundos. */
+const [CHANGE, DRAW] = [2000, 500];
+
+test('critérios 13, 39, 40 e 46: com a janela aberta, o quadro acompanha as execuções sem perder o que a pessoa fez, e nenhum leitor sobra', { timeout: 90_000 }, async (t) => {
+  const home = folder(t);
+  const dir = folder(t);
+  // O bastante para rolar o quadro, a coluna, o menu e as abas numa janela de 960 × 600.
+  for (let i = 0; i < 12; i++) writeRun(home, `loja${String(i).padStart(2, '0')}`, { project: 'loja', title: `Loja ${i}` });
+  for (let i = 0; i < 25; i++) writeRun(home, `outr${String(i).padStart(2, '0')}`, { project: `outro ${String(i).padStart(2, '0')}` });
+  const [moving, dying, still] = ['andaa1', 'morre1', 'ficaa1'].map((id) => writeRun(home, id, { project: 'loja', title: id, events: CODING })) as [string, string, string];
+  await conduct(t, moving);
+  const dead = await conduct(t, dying);
+  const alive = await conduct(t, still);
+
+  const { screen, starter, electron } = await opened(t, [process.execPath, OPEN, USED, FOLLOW], home, { PROBE_DIR: dir });
+  let asked = 0;
+  const ask = async (request: { page?: string; size?: [number, number]; close?: true }): Promise<unknown> => {
+    const answer = path.join(dir, `resposta-${asked}.json`);
+    fs.writeFileSync(path.join(dir, `novo-${asked}`), JSON.stringify(request));
+    fs.renameSync(path.join(dir, `novo-${asked}`), path.join(dir, `pedido-${asked++}.json`));
+    await until(() => fs.existsSync(answer) || undefined, 'a janela responder');
+    const said = JSON.parse(fs.readFileSync(answer, 'utf8')) as { value?: unknown; error?: string } | null;
+    assert.equal(said?.error, undefined);
+    return said?.value;
+  };
+  const inPage = (page: string): Promise<unknown> => ask({ page });
+  /** Quanto a página levou, desde `since`, para mostrar o que `code` diz. Quem olha a hora é a página. */
+  const shows = async (code: string, since: number): Promise<number> =>
+    await inPage(`new Promise((done) => { const look = () => (${code}) ? done(Date.now()) : Date.now() > ${since + 10_000} ? done(Infinity) : setTimeout(look, 10); look(); })`) as number - since;
+  /** A coluna em que está o cartão com este título, ou nada. */
+  const laneOf = (title: string): string => `[...document.querySelectorAll('h3')].find((h) => h.textContent === '${title}')?.closest('section').className`;
+  const inTime = (ms: number, what: string): void => {
+    t.diagnostic(`${what}: ${ms} ms`);
+    assert.ok(ms <= CHANGE + DRAW, `${what}: ${ms} ms`);
+  };
+
+  await ask({ size: [960, 600] });
+  assert.ok(await shows(`innerWidth === 960 && ${laneOf('ficaa1')} === 'code'`, Date.now()) < 10_000, 'o primeiro quadro não veio');
+  // O que a pessoa fez: escolheu um projeto, rolou tudo, pôs o foco num item do menu e selecionou o comando de um cartão.
+  await inPage(`(() => {
+    const at = (selector) => document.querySelector(selector);
+    [...document.querySelectorAll('nav .list button')].find((b) => b.textContent.startsWith('loja')).click();
+    return new Promise((done) => setTimeout(() => {
+      at('.scroll').scrollLeft = 200; at('.you .cards').scrollTop = 300; at('nav .list').scrollTop = 120; at('.tabs').scrollLeft = 90;
+      at('nav .list button').focus({ preventScroll: true });
+      const lane = at('.you .cards').getBoundingClientRect();
+      window.card = [...document.querySelectorAll('.you article')].find((one) => one.getBoundingClientRect().top >= lane.top);
+      getSelection().selectAllChildren(window.card.querySelector('code'));
+      window.kept = [window.card, ...document.querySelectorAll('section, nav, nav .list button, .tabs button, .code article')].filter((one) => !one.textContent.includes('andaa1') && !one.textContent.includes('morre1') || one.tagName !== 'ARTICLE');
+      setTimeout(done, 200);
+    }, 200));
+  })()`);
+  const look = (): Promise<unknown> => inPage(`(() => {
+    const at = (selector) => document.querySelector(selector);
+    return {
+      chosen: at('[aria-pressed="true"] .label').textContent, heading: at('h1').textContent,
+      scrolls: [at('.scroll').scrollLeft, at('nav .list').scrollTop, at('.tabs').scrollLeft], cardTop: Math.round(window.card.getBoundingClientRect().top),
+      isColumnScrolled: at('.you .cards').scrollTop > 0,
+      focus: document.activeElement.textContent, selected: String(getSelection()), recreated: window.kept.filter((one) => !one.isConnected).length, kept: window.kept.length > 40,
+    };
+  })()`);
+  const before = await look() as Record<string, unknown>;
+  assert.deepEqual([before.chosen, before.heading, before.scrolls, before.isColumnScrolled, before.kept], ['loja', 'Quadroloja', [200, 120, 90], true, true]);
+  assert.match(before.selected as string, /^ovenbird status loja\d\d$/);
+
+  await t.test('critério 39: uma execução nasce, muda de coluna e some, cada mudança em até 2 s', async () => {
+    let since = Date.now();
+    const born = writeRun(home, 'nasce1', { project: 'loja', title: 'Nasceu' });
+    inTime(await shows(`${laneOf('Nasceu')} === 'you'`, since), 'nasce');
+    assert.equal(await inPage(laneOf('andaa1')), 'code');
+    since = Date.now();
+    fs.writeFileSync(path.join(moving, 'events.jsonl'), lines([...CODING, ...DELIVERED]));
+    inTime(await shows(`${laneOf('andaa1')} === 'delivered'`, since), 'muda de coluna');
+    since = Date.now();
+    fs.rmSync(born, { recursive: true });
+    inTime(await shows(`${laneOf('Nasceu')} === undefined`, since), 'some');
+  });
+  await t.test('critério 40: o condutor morto com kill -9 leva a execução a Sua vez em até 2 s, sem evento novo', async () => {
+    assert.equal(await inPage(laneOf('morre1')), 'code');
+    const events = fs.readFileSync(path.join(dying, 'events.jsonl'), 'utf8');
+    const since = Date.now();
+    process.kill(-dead.pid!, 'SIGKILL');
+    inTime(await shows(`${laneOf('morre1')} === 'you'`, since), 'condutor morto');
+    assert.equal(fs.readFileSync(path.join(dying, 'events.jsonl'), 'utf8'), events);
+  });
+  await t.test('critério 39: depois de quatro quadros, o filtro, as rolagens, o foco, a seleção e os elementos são os mesmos', async () => {
+    assert.deepEqual(await look(), before);
+  });
+  await t.test('critério 13: abrir de novo não abre outro leitor', async () => {
+    const [reader, ...others] = readersOf(home);
+    assert.ok(reader !== undefined && others.length === 0, 'tem de haver um leitor, e só um');
+    // Na mesma tela da primeira, ou a segunda nem chegaria à trava.
+    const { DISPLAY, XAUTHORITY } = Object.fromEntries(fs.readFileSync(`/proc/${electron[0]!.pid}/environ`, 'utf8').split('\0').map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]));
+    const second = spawn(process.execPath, [OPEN, USED, APP], { cwd: APP, env: person(home, { DISPLAY: DISPLAY!, XAUTHORITY: XAUTHORITY! }), stdio: ['ignore', 'pipe', 'pipe'] });
+    const ended = finish(second);
+    let most = 0;
+    while (second.exitCode === null && second.signalCode === null) {
+      most = Math.max(most, readersOf(home).length);
+      await sleep(20);
+    }
+    const { code, out } = await ended;
+    assert.deepEqual([code, out, most, readersOf(home)], [0, 'O Ovenbird já está aberto.\n', 1, [reader]]);
+  });
+  await t.test('critério 46: fechar a janela encerra o leitor em até 2 s, e nenhum processo nem execução sofre', async () => {
+    const files = snapshot(path.join(home, '.local'));
+    const tree = descendants(starter.pid).map(({ pid }) => pid);
+    assert.ok(tree.length > 2);
+    const ended = finish(screen);
+    const since = Date.now();
+    process.kill(starter.pid, 'SIGTERM');
+    await until(() => readersOf(home).length === 0 || undefined, 'o leitor terminar');
+    assert.ok(Date.now() - since <= 2000, `${Date.now() - since} ms`);
+    assert.equal((await ended).code, 0);
+    assert.deepEqual(processes().filter(({ pid }) => tree.includes(pid)), []);
+    assert.deepEqual(snapshot(path.join(home, '.local')), files);
+    assert.deepEqual([alive.exitCode, alive.signalCode, isConducted(still)], [null, null, true]);
+  });
+});
+
+test('critério 46: o aplicativo morto com kill -9 encerra o leitor em até 2 s', { timeout: 60_000 }, async (t) => {
+  const home = folder(t);
+  writeRun(home, 'aaaaa1');
+  const { screen, electron } = await opened(t, [process.execPath, OPEN, USED, APP], home);
+  const ended = finish(screen);
+  await until(() => readersOf(home).length === 1 || undefined, 'o leitor abrir');
+  // Um leitor que ainda está lendo só vê a entrada fechar depois: o primeiro quadro precisa ter saído.
+  await sleep(1000);
+  const since = Date.now();
+  process.kill(electron[0]!.pid, 'SIGKILL');
+  await until(() => readersOf(home).length === 0 || undefined, 'o leitor terminar');
+  assert.ok(Date.now() - since <= 2000, `${Date.now() - since} ms`);
+  await ended;
 });

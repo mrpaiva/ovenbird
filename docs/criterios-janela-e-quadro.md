@@ -86,7 +86,7 @@ A página também foi desenhada no Chromium com um quadro de exemplo, no claro e
 
 ## O leitor na janela
 
-A segunda parte da issue #95: a janela abre `src/board-feed.ts` e mostra o quadro. O leitor escreve uma linha e sai; por isso o quadro é o de quando a janela abriu.
+A segunda parte da issue #95: a janela abre `src/board-feed.ts` e mostra o quadro. Nesta parte o leitor escrevia uma linha e saía; desde a issue #99 ele fica aberto, e a janela [acompanha](#o-leitor-que-acompanha).
 
 Resultado de 2026-12-30, com Node 24.18.0 e Electron 45.8.2, num Ubuntu 26.04 de mesa. Rodaram `npm run check` em `app/` (64 testes), `npm run check:window` (35), o typecheck e, na raiz, 301 testes, com os três arquivos fixos do `AGENTS.md`: nenhum pulado. A suíte inteira roda no CI.
 
@@ -193,7 +193,7 @@ A terceira parte traz o filtro por projeto e o menu que recolhe. Foi feita em se
 | 34 | um projeto escolhido, no menu ou nas abas, deixa só os cartões, as contagens e o pé dele, marcado nos dois lugares e com o nome no cabeçalho; "Todos" e "Quadro" voltam a todos, "Sua vez" também traz a coluna para a vista, e ao abrir é sempre "Todos" | passou, com o mouse e com o teclado | `board-page.test.ts`, "critério 34", e na janela, "critérios 18, 31, 34, 36 e 37" |
 | 31 | com um projeto escolhido sem ninguém em "Sua vez", o texto diz "deste projeto" | passou | os mesmos, "critério 31" |
 | 36 | o botão recolhe o menu, dá o espaço ao quadro e vira "Mostrar o menu lateral", com o foco nele e o filtro como estava | passou, com cliques de verdade na barra | os mesmos, "critério 36" |
-| 37 | o projeto escolhido que fica sem cartão, ou some da lista, continua escolhido, com 0 e as colunas vazias | passou; o quadro novo foi mandado pelo teste, porque a janela ainda lê uma vez só | os mesmos, "critério 37" |
+| 37 | o projeto escolhido que fica sem cartão, ou some da lista, continua escolhido, com 0 e as colunas vazias | passou; neste teste, quem manda o quadro novo é o próprio teste | os mesmos, "critério 37" |
 | 18 | filtrar e recolher não mudam nenhum arquivo das execuções, nem gravam a escolha | passou | na janela, "critério 18" |
 | 38 | no menu só há os botões que funcionam, sem link nem campo, e a página não cita o que ainda não funciona | passou | `board-page.test.ts`, "critério 38: no menu só há botões, sem link nem campo, e a página não cita o que ainda não funciona" |
 | 35 | as execuções com a mesma origem são um projeto, com o nome do último pedaço do caminho; a origem vem de `remote.origin.url` sem rede; sem origem, o nome e a pasta do `project.json`; dois projetos de mesmo nome ganham `beside`: o dono, depois o host, a pasta, ou `clone de <pasta>` | passou | `board.test.ts`, "quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome", "quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata", e `board-feed.test.ts`, "quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project", "quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele", e, no desenho, `board-page.test.ts`, "critério 35: o projeto com beside sai como loja (ana) no menu, no cartão e no title de Sua vez, e sem beside, com '' ou com '\n' não tem parênteses" |
@@ -211,11 +211,13 @@ A terceira parte traz o filtro por projeto e o menu que recolhe. Foi feita em se
 
 ## O leitor que acompanha
 
-A primeira de quatro partes da issue #99, só no leitor: com `--follow`, ele fica aberto enquanto a entrada estiver aberta, escreve o quadro logo e de novo quando uma execução nasce, muda ou some, e manda um sinal de vida a cada 5 s. A janela ainda não usa esse modo. A entrega é da execução `75fa40`, e os sete casos do ticket passaram na prova dela. No computador, 30 s com as execuções de verdade deram o primeiro quadro em 0,3 s, outro quadro só quando algo mudou, e o fim em 18 ms. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+A primeira de quatro partes da issue #99, só no leitor: com `--follow`, ele fica aberto enquanto a entrada estiver aberta, escreve o quadro logo e de novo quando uma execução nasce, muda ou some, e manda um sinal de vida a cada 5 s. A entrega é da execução `75fa40`, e os sete casos do ticket passaram na prova dela. No computador, 30 s com as execuções de verdade deram o primeiro quadro em 0,3 s, outro quadro só quando algo mudou, e o fim em 18 ms. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
 A segunda parte, da execução `lbqn33`, só relê o `events.jsonl` que mudou: o leitor aberto guarda na memória o que leu, e compara o inode, o tamanho e a data. Os quatro casos do ticket passaram na prova dela. No computador, em 30 s com as execuções de verdade, o leitor gastou 1,26 s de processador, contra 2,15 s antes, e 164 MB de memória, contra 229 MB.
 
 A terceira parte, da execução `0arufh`, faz o leitor aberto recomeçar quando acha um evento de tipo que não conhece: ele troca de programa no mesmo processo, com `process.execve`, e passa a usar o motor que está no disco. Cada execução só o faz recomeçar uma vez. Os três casos do ticket passaram na prova dela. No computador, com o motor atualizado no disco, uma execução ilegível voltou a aparecer certa em 0,9 s, com o mesmo número de processo.
+
+A quarta parte é a da janela, feita em sessão, porque a prova pede o Electron: o processo principal abre o leitor com `--follow`, lê a saída dele linha a linha e manda cada quadro à página. A entrada do leitor fica aberta enquanto a janela existe, e é por ela que ele termina se o aplicativo morre. Se o leitor termina ou manda uma linha que a janela não entende, ela diz por quê, uma vez; tentar de novo é da issue #100. Com a janela aberta por 10 min sobre as execuções de verdade, cerca de 60 cartões, os processos dela gastaram 0,3 s de processador e não cresceram; o leitor gastou 28 s, perto de 5% de um núcleo, e a memória dele foi de 117 a 218 MB.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -225,15 +227,19 @@ A terceira parte, da execução `0arufh`, faz o leitor aberto recomeçar quando 
 | 41 | enquanto nada muda, não relê nenhum arquivo de eventos nem escreve outro quadro, e a hora do quadro não conta como mudança; o que muda fora dos eventos aparece em até 2 s; o sinal de vida sai a cada 5 s | passou, no que toca o leitor | `board.test.ts`, os três com "quadro, critério 41", e `board-feed.test.ts`, "quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at", "quadro, critério 41: o leitor aberto só relê a execução cujo inode, tamanho ou data mudou, e tenta de novo a que não abriu" e "quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até 2 s o condutor que morre, a fila, o machine.json, a dependência que entra na partida e o tempo que anda" |
 | 42 | um evento pela metade não aparece, e entra na leitura seguinte à em que a linha se completa | passou, no que toca o leitor | o mesmo teste de `board-feed.test.ts` do 41 |
 | 46 | com a entrada fechada, o leitor termina com 0 em até 2 s; com só a saída fechada, em até 6 s; nos dois, sem erro | passou, no que toca o leitor | `board-feed.test.ts`, os dois com "quadro, critério 46" |
+| 39 | na janela, uma execução que nasce, muda de coluna ou some aparece em até 2 s, sem perder o projeto escolhido, a rolagem do quadro, da coluna, do menu e das abas, o foco nem o texto selecionado; uma linha em pedaços, com caractere partido, é lida inteira | passou, em até 1 s | janela, "critérios 13, 39, 40 e 46", e `reader.test.ts`, "critério 39" |
+| 40 | na janela, a execução cujo condutor morre com `kill -9` vai para "Sua vez" em até 2 s | passou, em 1 s | janela, o mesmo teste |
+| 46 | fechar a janela, ou matar o aplicativo com `kill -9`, encerra o leitor em até 2 s, sem deixar processo nem mexer nas execuções | passou | janela, "critério 46", e `reader.test.ts`, "critério 46" |
+| 13 | abrir de novo com a janela aberta não abre outro leitor | passou | janela, "critérios 13, 39, 40 e 46" |
 
 ### O que falta no leitor que acompanha
 
-- A janela usar este modo, com o filtro e a rolagem do 39, e o fechar da janela do 46.
 - Reabrir o leitor que terminou, como quando o motor do disco não abre no meio de uma atualização: é da issue #100.
 
 ### O que não deu para testar
 
-- O leitor aberto por horas: foram medidos 30 s.
+- A janela e o leitor abertos por horas: foram medidos 10 min.
+- Uma seleção ou um foco num cartão que muda de lugar: o elemento é o mesmo, mas o Chromium pode desfazê-los ao movê-lo.
 
 ## O rodapé
 
