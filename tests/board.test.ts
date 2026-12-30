@@ -671,3 +671,193 @@ test('quadro, critério 23: a chave line falta em delivered, em pergunta, em fal
   const stuck = { ...seenOf('aaaaa7', from('write_proof'), [WAITING]), awaited: [null, 'a execução aaaaa9 foi cancelada'] };
   assert.equal('line' in board([stuck], AT).cards[0]!, false);
 });
+
+// Critério 24: as linhas de casos no cartão, no código de hoje e em cada tentativa provada.
+const CASE = (id: string, outcome: string): { case: string; outcome: string } => ({ case: id, outcome });
+/** Um passo que começa numa visita; a prova do código novo leva a `tree`. */
+const visita = (name: string, n: number, more: object = {}): EventBody => ev({ type: 'step_started', step: name, visit: n, interrupted: false, ...more });
+/** O fim de `prove` com um `data` qualquer, para ver o que o cartão faz com ele. */
+const checkWith = (data: unknown, verdict = 'failed'): EventBody => ev({ type: 'step_finished', step: 'prove', verdict, data });
+/** A prova do código novo, com os casos dela. */
+const proved = (cases: unknown, verdict = 'failed', more: object = {}): EventBody => checkWith({ side: 'new', proof: 1, cases, checks: [], ...more }, verdict);
+/** A prova do código de hoje. */
+const provedOld = (cases: unknown): EventBody => ev({ type: 'step_finished', step: 'prove_old', verdict: 'ready', data: { side: 'old', proof: 1, cases } });
+/** Do começo até o planejador começado, com a prova do código de hoje já gravada. */
+const today = (cases: unknown[] = [CASE('C1', 'failed'), CASE('C2', 'passed'), CASE('C3', 'inconclusive')]): EventBody[] => [
+  BASE,
+  started('write_proof'),
+  PROOF_READY,
+  started('prove_old'),
+  provedOld(cases),
+  started('plan'),
+];
+/** Uma tentativa, do plano terminado até a prova dela, com `tree` igual a `t<n>`. Quem a começa é o `plan` da visita `n`. */
+const attempt = (n: number, cases: unknown, verdict: string, more: object = {}): EventBody[] => [
+  finished('plan', 'planned'),
+  visita('implement', n),
+  finished('implement', 'done'),
+  visita('prove', n, { tree: `t${n}` }),
+  proved(cases, verdict, more),
+];
+/** As linhas de casos da execução que sai destes eventos, ou `undefined` quando o cartão não as tem. */
+const linhas = (bodies: EventBody[], flow = from('write_proof'), ticket?: typeof TICKET): Card['rows'] => board([seenOf('aaaaa1', flow, bodies, {}, ticket)], AT).cards[0]!.rows;
+const rotulos = (rows: Card['rows']): string[] | undefined => rows?.map(({ label }) => label);
+
+test('quadro, critério 24: antes da primeira tentativa provada há uma linha só, Hoje, na ordem gravada e com os quatro resultados', () => {
+  const cases = [CASE('C2', 'passed'), CASE('C1', 'failed'), CASE('C4', 'inconclusive'), CASE('C3', 'environment')];
+  assert.deepEqual(linhas(today(cases)), [
+    {
+      label: 'Hoje',
+      cases: [
+        { id: 'C2', mark: 'passed' },
+        { id: 'C1', mark: 'failed' },
+        { id: 'C4', mark: 'unknown' },
+        { id: 'C3', mark: 'unknown' },
+      ],
+    },
+  ]);
+});
+
+test('quadro, critério 24: duas tentativas provadas dão 1ª e 2ª, sem Hoje', () => {
+  const rows = linhas([
+    ...today(),
+    ...attempt(1, [CASE('C1', 'failed'), CASE('C2', 'passed')], 'failed'),
+    visita('plan', 2),
+    ...attempt(2, [CASE('C1', 'passed'), CASE('C2', 'passed')], 'passed'),
+  ]);
+  assert.deepEqual(rows, [
+    {
+      label: '1ª',
+      cases: [
+        { id: 'C1', mark: 'failed' },
+        { id: 'C2', mark: 'passed' },
+      ],
+    },
+    {
+      label: '2ª',
+      cases: [
+        { id: 'C1', mark: 'passed' },
+        { id: 'C2', mark: 'passed' },
+      ],
+    },
+  ]);
+});
+
+test('quadro, critério 24: tentativa que cai antes da prova não tem linha, Hoje continua até a próxima ser provada, e a seguinte é 2ª', () => {
+  const blocked = [...today(), finished('plan', 'planned'), visita('implement', 1), finished('implement', 'blocked'), visita('plan', 2)];
+  assert.deepEqual(rotulos(linhas(blocked)), ['Hoje']);
+  const second = [finished('plan', 'planned'), visita('implement', 2), finished('implement', 'done'), visita('prove', 2, { tree: 't2' }), proved([CASE('C1', 'passed')], 'passed')];
+  assert.deepEqual(rotulos(linhas([...blocked, ...second])), ['2ª']);
+});
+
+test('quadro, critério 24: a mesma tentativa provada duas vezes tem uma linha, com o último resultado', () => {
+  const rows = linhas([
+    ...today(),
+    ...attempt(1, [CASE('C1', 'inconclusive')], 'inconclusive'),
+    ev({ type: 'asked', step: 'ask_unproven', question: 'Aceita assim?', options: [] }),
+    ev({ type: 'answered', step: 'ask_unproven', verdict: 'recheck', text: '' }),
+    visita('prove', 2, { tree: 't1' }),
+    proved([CASE('C1', 'passed')], 'passed'),
+  ]);
+  assert.deepEqual(rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'passed' }] }]);
+});
+
+test('quadro, critério 24: sem prova, em plan e em script comum, a chave rows não existe', () => {
+  assert.equal('rows' in board([seenOf('aaaaa1', from('plan'), [BASE, started('plan')])], AT).cards[0]!, false);
+  assert.equal('rows' in board([seenOf('aaaaa2', LINT_ONLY, [BASE, started('lint')])], AT).cards[0]!, false);
+});
+
+test('quadro, critério 24: com as linhas, a execução em check tem rows; com asked em ask_work vai a you, e sem a chave', () => {
+  const proven = [...today(), ...attempt(1, [CASE('C1', 'failed')], 'repeated')];
+  const check = board([seenOf('aaaaa1', from('write_proof'), proven)], AT).cards[0]!;
+  assert.equal(check.column, 'check');
+  assert.deepEqual(check.rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'failed' }] }]);
+  const asked = [...proven, ev({ type: 'asked', step: 'ask_work', question: 'Como seguir?', options: [] })];
+  const you = board([seenOf('aaaaa1', from('write_proof'), asked)], AT).cards[0]!;
+  assert.equal(you.column, 'you');
+  assert.equal('rows' in you, false);
+  const failedAgain = board([seenOf('aaaaa1', from('write_proof'), [...today(), ...attempt(1, [CASE('C1', 'failed')], 'failed'), visita('plan', 2)])], AT).cards[0]!;
+  assert.equal(failedAgain.column, 'code');
+  assert.deepEqual(failedAgain.rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'failed' }] }]);
+  assert.equal('rows' in board([{ run: 'aaaaa4', title: 'T aaaaa4', hasEvidence: false }], AT).cards[0]!, false);
+});
+
+test('quadro, critério 24: as linhas seguem na fila de uma vaga e em delivered', () => {
+  const queued = board([seenOf('aaaaa1', from('write_proof'), [...today(), ...attempt(1, [CASE('C1', 'failed')], 'failed'), QUEUED_AGENT])], AT).cards[0]!;
+  assert.equal(queued.column, 'queue');
+  assert.deepEqual(queued.rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'failed' }] }]);
+  const done = board([seenOf('aaaaa1', from('write_proof'), [...today(), ...attempt(1, [CASE('C1', 'passed')], 'passed'), DELIVERED])], SHOWN).cards[0]!;
+  assert.equal(done.column, 'delivered');
+  assert.deepEqual(done.rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'passed' }] }]);
+});
+
+test('quadro, critério 24: uma prova que não rodou nenhum caso não faz linha: Hoje continua, e a seguinte é 2ª', () => {
+  const nothing = [...today(), ...attempt(1, [], 'failed', { why: 'unchanged' })];
+  assert.deepEqual(rotulos(linhas(nothing)), ['Hoje']);
+  assert.deepEqual(rotulos(linhas([...nothing, visita('plan', 2), ...attempt(2, [CASE('C1', 'failed')], 'failed')])), ['2ª']);
+});
+
+test('quadro, critério 24: prove_old sem caso não deixa a chave rows', () => {
+  assert.equal('rows' in board([seenOf('aaaaa1', from('write_proof'), today([]))], AT).cards[0]!, false);
+});
+
+test('quadro, critério 24: aprovar outra versão do ticket recomeça as linhas', () => {
+  const approved = ev({ type: 'answered', step: 'approve', verdict: 'approved', text: '' });
+  const changed = ev({ type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'y', found: {} } });
+  const first = [approved, started('write_proof'), PROOF_READY, started('prove_old'), provedOld([CASE('C1', 'failed')]), started('plan'), ...attempt(1, [CASE('C1', 'failed')], 'failed')];
+  assert.deepEqual(rotulos(linhas(first, from('approve'), TICKET)), ['1ª']);
+  const again = [...first, changed, approved, started('write_proof')];
+  assert.equal(linhas(again, from('approve'), TICKET), undefined);
+  const newProof = [...again, PROOF_READY, started('prove_old'), provedOld([CASE('C5', 'passed')]), started('plan')];
+  assert.deepEqual(linhas(newProof, from('approve'), TICKET), [{ label: 'Hoje', cases: [{ id: 'C5', mark: 'passed' }] }]);
+});
+
+test('quadro, critério 24: um fluxo sem prova não tem linhas, mesmo com um script com casos bem formados', () => {
+  const bodies = [
+    BASE,
+    started('lint'),
+    finished('lint', 'done'),
+    started('implement'),
+    finished('implement', 'done'),
+    started('depois'),
+    ev({ type: 'step_finished', step: 'depois', verdict: 'done', data: { cases: [CASE('C1', 'passed')] } }),
+  ];
+  const card = board([seenOf('aaaaa1', LINT_IMPL, bodies)], AT).cards[0]!;
+  assert.equal(card.column, 'check');
+  assert.equal('rows' in card, false);
+});
+
+test('quadro, critério 24: um data de prova fora da forma não derruba o quadro nem faz linha, e o cartão bem formado mantém as dele', () => {
+  const bad: unknown[] = [
+    undefined,
+    'x',
+    {},
+    [null],
+    ['C1'],
+    [{ outcome: 'passed' }],
+    [{ case: 1, outcome: 'passed' }],
+    [{ case: 'C1' }],
+    [{ case: 'C1', outcome: 'weird' }],
+    [{ case: 'C1', outcome: 'constructor' }],
+    [CASE('C1', 'passed'), CASE('C2', 'weird')],
+  ];
+  const bodiesOf = (data: EventBody): EventBody[] => [BASE, started('implement'), finished('implement', 'done'), visita('prove', 1, { tree: 't1' }), data, started('plan')];
+  for (const cases of bad) {
+    const card = board([seenOf('aaaaa1', from('implement'), bodiesOf(proved(cases)))], AT).cards[0]!;
+    assert.equal(card.column, 'code', JSON.stringify(cases));
+    assert.equal('rows' in card, false, JSON.stringify(cases));
+  }
+  for (const data of ['x', []]) {
+    const card = board([seenOf('aaaaa1', from('implement'), bodiesOf(checkWith(data)))], AT).cards[0]!;
+    assert.equal('rows' in card, false, JSON.stringify(data));
+  }
+  const good = seenOf('bbbbb2', from('implement'), bodiesOf(proved([CASE('C1', 'failed')])));
+  const pair = board([seenOf('aaaaa1', from('implement'), bodiesOf(proved([CASE('C1', 'passed'), CASE('C2', 'weird')]))), good], AT).cards;
+  assert.equal('rows' in pair[0]!, false);
+  assert.equal(pair[1]!.run, 'bbbbb2');
+  assert.deepEqual(pair[1]!.rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'failed' }] }]);
+});
+
+test('quadro, critério 24: um prove_old com cases que não são lista não faz Hoje', () => {
+  assert.equal('rows' in board([seenOf('aaaaa1', from('write_proof'), today('x' as unknown as unknown[]))], AT).cards[0]!, false);
+});
