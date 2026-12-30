@@ -204,7 +204,10 @@ async function review(id: string, request: ReviewRequest): Promise<void> {
   const { run, state } = readable(id);
   if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
   // Só um aceite novo é comparado: com um registro contra a entrega, o aceite nem entra.
-  const compared = request.verb === 'aceitaria' && state.review.items.length === 0 ? compareDelivery(run, readProject(run), state) : undefined;
+  // A comparação grava objetos do git na pasta da execução, antes da trava: por isso a conferência vem antes dela.
+  const compares = request.verb === 'aceitaria' && state.review.items.length === 0;
+  if (compares) checkWritable(run);
+  const compared = compares ? compareDelivery(run, readProject(run), state) : undefined;
   if (!fits(id, state.review, request, compared)) {
     console.log('nada mudou');
     return;
@@ -495,6 +498,7 @@ async function resumeNow(id: string): Promise<void> {
   const { run, flow } = readable(id);
   const first = computeState(flow, readEvents(run));
   if (first.awaits === undefined || isTerminal(first.status)) throw new Refused(`a execução ${id} não espera outra execução`);
+  checkWritable(run);
   const since = first.lastSeq;
   const deadline = performance.now() + RESUME_NOW_SECONDS * 1000;
   let asked = false;
@@ -536,6 +540,7 @@ async function cancel(id: string): Promise<void> {
   if (isTerminal(state.status)) throw new Refused(`a execução ${id} já terminou: ${state.status}`);
 
   const died = diedAt(run, state);
+  checkWritable(run);
   // Ter a trava prova que não há condutor nem passo vivo. Enquanto ela tem dono, é ele quem encerra.
   const lock = await acquireIdle(run.lock, CANCEL_SECONDS, () => fs.writeFileSync(run.cancel, ''));
   if (lock === undefined) {
@@ -575,6 +580,28 @@ async function reprove(id: string): Promise<void> {
   console.log(`a execução ${id} vai ser provada na ${name} de hoje (${shortId(base)})`);
 }
 
+const UNWRITABLE: Record<string, string> = {
+  EACCES: 'sem permissão de escrita',
+  EPERM: 'sem permissão de escrita',
+  EROFS: 'o disco é só de leitura',
+};
+
+/**
+ * Confere que a pasta, a trava e o registro aceitam escrita. Só confere: não cria nem muda arquivo. Vem antes de
+ * qualquer gravação e antes de `acquireIdle`, que encerra processos largados.
+ */
+function checkWritable(run: RunDir): void {
+  for (const file of [run.dir, run.lock, run.events]) {
+    try {
+      fs.accessSync(file, fs.constants.W_OK);
+    } catch (error) {
+      const { code = '' } = error as NodeJS.ErrnoException;
+      if (code === 'ENOENT') continue;
+      throw new Refused(`não consigo gravar na pasta da execução ${run.id}: ${UNWRITABLE[code] ?? code}; rode num terminal comum`);
+    }
+  }
+}
+
 /**
  * Pega a trava de uma execução parada. A decisão foi tomada sobre `seen`; se algo aconteceu desde então,
  * recusa, para uma resposta atrasada não cair na pergunta seguinte.
@@ -584,6 +611,7 @@ async function takeOver(run: RunDir, seen: RunState): Promise<{ lock: number; jo
   // Um evento no futuro só quer dizer que o relógio da máquina foi atrasado.
   const stoppedAt = Date.parse(seen.writtenAt);
   if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);
+  checkWritable(run);
   // Um condutor que acabou de parar pode levar um instante para soltar a trava.
   const lock = await acquireIdle(run.lock, 1);
   if (lock === undefined) throw new Refused(`a execução ${run.id} já tem um condutor ou passo vivo`);
