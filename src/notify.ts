@@ -18,6 +18,8 @@ export function reasonToNotify(flow: Flow, state: RunState): string | undefined 
       }
       return `parou no passo ${state.current} (${state.reason}): ${state.detail}`;
     case 'delivered':
+      // Desistir de uma nova prova não é terminar: a entrega de antes continua como estava.
+      if (state.abandoned === true) return undefined;
       return `terminou (delivered)${state.delivery === undefined ? '' : `: ${state.delivery.branch}`}`;
     default:
       return undefined;

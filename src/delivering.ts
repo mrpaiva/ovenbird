@@ -49,7 +49,7 @@ type Ended = { verdict: 'done' | 'base_changed' | 'conflict'; summary: string; d
 /** Quantas vezes a prova é refeita porque a base andou, em cada versão do ticket. Depois disso, a pessoa decide. */
 const MAX_MOVES = 2;
 /** Quantas vezes os testes do projeto são tentados num mesmo commit da base que não os roda. */
-const MAX_TRIES = 2;
+export const MAX_TRIES = 2;
 
 function deliver({ run, flow, journal, project, kind, cases, promise }: DeliveryWork, copy: Copy, state: RunState, tree: string, step: string): Ended {
   const { repository } = project;
@@ -62,28 +62,24 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   const language = deliveryLanguage(promise, commits);
   const contents: Contents = { tree, parent: base, message: commitMessage(promise, facts, language) };
   // Uma tentativa que caiu pode ter chegado a criar a branch. Se ela é esta mesma entrega, está pronta.
-  const ready = state.branches.find(({ branch, commit }) => tipOf(repository, `refs/heads/${branch}`) === commit && isSame(repository, commit, contents));
+  // Uma branch de uma entrega reaberta nunca é reaproveitada: é da entrega de antes.
+  const ready = state.branches.find(({ branch, commit, reopened }) => reopened !== true && tipOf(repository, `refs/heads/${branch}`) === commit && isSame(repository, commit, contents));
   const commit = ready?.commit ?? createCommit(copy, repository, contents);
   const { tip, tree: merged, ...moved }: Partial<Move> = (state.from === undefined ? undefined : findMove(copy, repository, state.from, base, commit)) ?? {};
   // Uma branch que já nasceu é entregue como está, e uma base que sumiu não tem onde provar.
   const provesAgain = own(flow.steps, step)!.next.base_changed !== undefined && ready === undefined && tip !== undefined && state.asIs !== tree;
   if (provesAgain) {
     const name = shortName(state.from!);
-    const ask = (summary: string): Ended => ({ verdict: 'conflict', summary });
-    if (moved.conflicts === undefined || merged === undefined && moved.conflicts.length === 0) return ask(`não deu para conferir se a mudança entra em ${name}`);
-    if (moved.conflicts.length > 0) return ask(`a mudança dá conflito com ${name} em ${conflictText(moved.conflicts)}`);
-    if (merged === treeOf(repository, tip!)) return ask(`a ${name} já tem esta mudança, e não sobrou nada para provar nela`);
-    if (hasEntry(repository, tip!, PROOF_DIR)) return ask(`a ${name} agora tem ${PROOF_DIR}, que é o lugar da prova`);
-    if (!isWhole(copy, merged!)) return ask(`não deu para conferir se a mudança entra em ${name}: falta aqui o conteúdo de arquivos dela, num clone parcial`);
-    if (state.broken?.base === tip && state.broken!.times >= MAX_TRIES) return ask(`os testes do projeto não rodam na ${name}, no commit ${shortId(tip!)}`);
-    const lost = lostIn(copy, tip!, merged!, run.stage);
-    if (lost.length > 0) return ask(`a mudança não entra inteira em ${name}: ela perderia ${conflictText(lost)}`);
-    if (state.moves >= MAX_MOVES) return ask(`a ${name} andou de novo depois de duas provas refeitas`);
+    const blocked = blockedMove(copy, run.stage, name, { tip: tip!, conflicts: moved.conflicts, tree: merged }, state.broken?.base === tip && state.broken!.times >= MAX_TRIES);
+    if (blocked !== undefined) return blocked;
+    if (state.moves >= MAX_MOVES) return { verdict: 'conflict', summary: `a ${name} andou de novo depois de duas provas refeitas` };
     return { verdict: 'base_changed', summary: `a ${name} andou, e a prova roda de novo em ${shortId(tip!)}`, data: { base: tip!, tree: merged! } };
   }
   const wanted = plannedBranch({ run: run.id, kind, promise, ...(state.prefixes === undefined ? {} : { prefixes: state.prefixes }) });
+  // Um nome que já foi de uma entrega reaberta não volta, nem se a pessoa apagou a branch: o `publish` acharia o PR antigo por ele.
+  const past = new Set(state.branches.filter(({ reopened, abandoned }) => reopened === true || abandoned === true).map(({ branch }) => branch));
   let branch = ready?.branch ?? wanted;
-  for (let n = 2; ready === undefined && isTaken(repository, branch); n++) branch = `${wanted}-${n}`;
+  for (let n = 2; (ready === undefined && isTaken(repository, branch)) || past.has(branch); n++) branch = `${wanted}-${n}`;
   const files = readChanged(copy, project, base, tree, start);
   const made = {
     branch, commit, base,
@@ -104,6 +100,24 @@ function deliver({ run, flow, journal, project, kind, cases, promise }: Delivery
   journal.append({ type: 'branching', step, branch, commit, base });
   createBranch(copy, repository, branch, commit, base);
   return done;
+}
+
+/**
+ * O que impede juntar a mudança com a base de hoje, e o resultado que a execução dá. Nada, se pode seguir. Não escreve nada:
+ * é a mesma conta para a entrega e para `reprove`.
+ */
+export function blockedMove(copy: Copy, stage: string, name: string, { tip, conflicts, tree: merged }: { tip: string; conflicts?: string[]; tree?: string }, broken = false): Ended | undefined {
+  const ask = (summary: string): Ended => ({ verdict: 'conflict', summary });
+  const repository = copy.repository;
+  if (conflicts === undefined || merged === undefined && conflicts.length === 0) return ask(`não deu para conferir se a mudança entra em ${name}`);
+  if (conflicts.length > 0) return ask(`a mudança dá conflito com ${name} em ${conflictText(conflicts)}`);
+  if (merged === treeOf(repository, tip)) return ask(`a ${name} já tem esta mudança, e não sobrou nada para provar nela`);
+  if (hasEntry(repository, tip, PROOF_DIR)) return ask(`a ${name} agora tem ${PROOF_DIR}, que é o lugar da prova`);
+  if (!isWhole(copy, merged!)) return ask(`não deu para conferir se a mudança entra em ${name}: falta aqui o conteúdo de arquivos dela, num clone parcial`);
+  if (broken) return ask(`os testes do projeto não rodam na ${name}, no commit ${shortId(tip)}`);
+  const lost = lostIn(copy, tip, merged!, stage);
+  if (lost.length > 0) return ask(`a mudança não entra inteira em ${name}: ela perderia ${conflictText(lost)}`);
+  return undefined;
 }
 
 function filteredText(run: RunDir, repository: string, { file, filter }: { file: string; filter: string }): string {

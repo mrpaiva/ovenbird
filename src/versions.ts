@@ -71,7 +71,7 @@ export function readIfThere(file: string): string | undefined {
 }
 
 /** Só volta depois que o texto está em disco com este nome. Quem chama tem a trava da execução. */
-export function saveVersion(file: string, text: string): void {
+export function saveVersion(file: string, text: string | Buffer): void {
   const draft = `${file}.new`;
   const fd = fs.openSync(draft, 'w');
   try {

@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve; e os critérios 10 a 13, pela [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), o limite do plano que para as outras execuções. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts`, `node --test tests/one-slot.test.ts` e `node --test tests/plan-limit.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve; os critérios 10 a 13, pela [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), o limite do plano que para as outras execuções; e os critérios 3 e 16 a 20, pela [issue 44](https://github.com/mrpaiva/ovenbird/issues/44), provar de novo uma entrega. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts`, `node --test tests/one-slot.test.ts`, `node --test tests/plan-limit.test.ts` e `node --test tests/reprove.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -9,6 +9,21 @@ Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 
 | 9 | criar e apagar uma cópia no mesmo repositório é um de cada vez | passou | `copies-at-once.test.ts`: os 11 testes com `issue 38, critério N`, N de 1 a 6 |
 
 Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério 1 tem cinco testes: os dois sentidos de espera, com a pasta do git direta e por link, a janela ao apagar, e a trava que não pode ser usada.
+
+## Issue 44: provar de novo uma entrega
+
+Testes desta issue: `node --test tests/reprove.test.ts`, com `issue 44, critério N` no nome. A tabela usa os números do ticket, de 1 a 6.
+
+Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa: os 35 testes passaram. Os dez casos da prova, escritos antes do código, passaram na execução que construiu a issue.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | o `status` e o `publish` dizem `para provar na main de hoje: ovenbird reprove <execução>`, e a linha some se a branch de partida não existe mais | passou | critério 1; caso `oferece` |
+| 2 | `reprove` junta, prova de novo, chama o revisor e entrega, sem chamar quem prova, planeja ou implementa enquanto a prova passa; o gasto conta no mesmo limite | passou | critério 2; casos `reabre` e `prova-de-novo` |
+| 3 | as recusas de `reprove`, sem gravar evento | passou: uma recusa por teste | critério 3; casos `recusas` e `sem-onde-provar` |
+| 4 | `machine.json` inválido recusa `reprove` antes de gravar | passou | critério 4; caso `maquina-invalida` |
+| 5 | a entrega nova sai em outra branch, a antiga fica listada, e nenhuma tentativa a toma | passou | critério 5; casos `segunda-entrega` e `avaliacao-nova` |
+| 6 | cancelar volta à entrega de antes, com textos, patch, avaliação, PRs e branches, também depois de os textos novos serem gravados; se a queda foi no meio do `cancel`, `resume` recusa e manda terminar o `cancel` | passou | critério 6; casos `abandona` e `de-novo` |
 
 ## Issue 41: o limite do plano para todas
 
@@ -170,6 +185,8 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
 - Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 - O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
+- Os pontos menores do `reprove`, achados na revisão da issue 44, estão na [issue 131](https://github.com/mrpaiva/ovenbird/issues/131).
+- Um defeito registrado na primeira entrega sai das medidas quando a segunda nasce sem avaliação: a avaliação não vale para a nova prova, e as medidas contam só a segunda.
 - Um `git worktree` rodado à mão pela pessoa não passa pela trava, e pode colidir com a limpeza.
 - Um git que sobrevive ao `kill -9` da execução segue rodando sem a trava, e quem vem depois não espera por ele. Se ele registra a cópia no instante em que outra execução apaga a última, essa outra falha com `ENOTEMPTY` e deixa um `worktree-N.apagando`. A tentativa seguinte limpa tudo. Já era assim antes da trava.
 - `ovenbird cancel` não é atendido enquanto se espera a trava de um repositório.

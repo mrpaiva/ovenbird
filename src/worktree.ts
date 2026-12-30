@@ -223,6 +223,14 @@ function describeCopy(run: RunDir, version: number, base: string, project: Proje
   };
 }
 
+/**
+ * Só para juntar e conferir uma mudança entre os objetos da execução, sem cópia de trabalho. Nada pode chamar `freeze`,
+ * `clean` ou `layTree` com ela: `dir` é o repositório da pessoa, e ninguém deve escrever ali por esta via.
+ */
+export function openObjects(run: RunDir, project: Project, base: string): Copy {
+  return { ...describeCopy(run, 1, base, project), ...openStore(run, project), dir: project.repository };
+}
+
 /** A pasta que o git guarda para esta cópia, achada pelo lado do repositório: o `.git` da cópia não é de confiança. */
 function findGitDir(commonDir: string, dir: string): string | undefined {
   const root = path.join(commonDir, 'worktrees');

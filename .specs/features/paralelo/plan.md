@@ -233,7 +233,7 @@ Saída 0: feito. Saída 1: recusado, com o motivo no stderr. Saída 2: argumento
     - a branch de partida que não existe mais → `atenção: a velha, de onde esta entrega partiu, não existe mais; não dá para saber se esta prova ainda vale`
     - na lista do `status`, uma linha por entrega: `aviso: <execução>: a main andou depois da prova desta entrega`, `aviso: <execução>: a main foi reescrita depois da prova desta entrega` ou `aviso: <execução>: a velha, de onde esta entrega partiu, não existe mais`
     - se o git não consegue conferir a entrega: `atenção: não deu para conferir se esta prova ainda vale: <motivo>`, e a lista não a cita
-    - depois de qualquer uma → `para provar na main de hoje: ovenbird reprove <execução>`; esta linha só aparece quando a [issue 44](https://github.com/mrpaiva/ovenbird/issues/44) existir no programa
+    - depois de qualquer uma, na linha seguinte, quando a base andou ou foi reescrita → `para provar na main de hoje: ovenbird reprove <execução>`; ela não aparece se a branch de partida não existe mais
     - a branch comparada é a do clone daquela execução, neste computador: o que foi juntado no GitHub conta depois que a pessoa a atualiza, e o README diz isso; um clone atrasado continua a avisar de entregas já juntadas no GitHub ([issue 88](https://github.com/mrpaiva/ovenbird/issues/88))
     - entrega já juntada → nenhuma dessas linhas
 
@@ -301,6 +301,10 @@ Pedido do dono do projeto em 2026-12-28. Continuar sozinha aqui não contradiz a
     - já juntada → `esta entrega já está na main`
     - recusada → `você recusou esta entrega`
     - conflito → `a mudança dá conflito com main em src/a.ts; junte você mesmo, ou rode o ticket outra vez`
+    - sem branch de partida → `esta entrega não partiu de uma branch, e não há uma base de hoje para provar`
+    - a branch de partida sumiu → `a main, de onde esta entrega partiu, não existe mais`
+    - o fluxo não tem `base_changed` no passo que entrega → `o fluxo da execução <id> não refaz a prova: o passo deliver não tem base_changed em next`
+    - o que o passo de entrega já recusa ao trocar de base, como uma base com a pasta da prova, também recusa aqui, com o mesmo texto
 19. WHEN a nova prova termina em entrega THEN the system SHALL criar outra branch, sem tocar na antiga, e `publish` abre outro PR
     - `feature/x` existe → `feature/x-2`; o `status` mostra `branch anterior: feature/x`
     - se havia PR → `o PR <url> é da entrega anterior; feche-o se este o substitui`

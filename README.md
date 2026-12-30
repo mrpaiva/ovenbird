@@ -49,7 +49,8 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird pending [--json]` | mostra, de todos os projetos, tudo o que espera você, com o mais urgente primeiro; só lê |
 | `ovenbird answer <execução> <resposta> [texto]` | responde à pergunta pendente |
 | `ovenbird resume <execução>` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual |
-| `ovenbird cancel <execução>` | encerra uma execução que não terminou |
+| `ovenbird cancel <execução>` | encerra uma execução que não terminou; numa entrega reaberta, volta à entrega de antes |
+| `ovenbird reprove <execução>` | prova de novo uma entrega cuja base andou, na base de hoje; a entrega de antes continua até a nova sair |
 | `ovenbird review <execução> <avaliação> ...` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
 | `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
@@ -254,7 +255,9 @@ Com um passo `deliver` no fim do fluxo, a mudança provada vira uma branch nova 
 
 **Se a base andou** enquanto a execução trabalhava, a mudança vai para a base nova e tudo é provado de novo ali: os casos, os testes do projeto e a revisão, que gasta mais uma chamada do modelo dela. Isso acontece até duas vezes. Na terceira, ou se há conflito, a execução pergunta. Para só receber um aviso, tire `base_changed`, `conflict` e o passo `ask_base`. A base é a branch como está no seu repositório: o Ovenbird não busca nada na rede.
 
-**Se a base andou depois da entrega,** o `status` e o `publish` dizem quantos commits ela andou, se mexeu nos mesmos arquivos desta entrega, e se outras entregas não juntadas mudam os mesmos arquivos. É só aviso. A branch comparada é a deste computador: o que foi juntado no GitHub conta depois de atualizá-la com `git pull`. Apagar a branch de uma entrega tira os avisos dela.
+**Se a base andou depois da entrega,** o `status` e o `publish` dizem quantos commits ela andou, se mexeu nos mesmos arquivos desta entrega, e se outras entregas não juntadas mudam os mesmos arquivos. É só aviso. A branch comparada é a deste computador: o que foi juntado no GitHub conta depois de atualizá-la com `git pull`. Apagar a branch de uma entrega tira os avisos dela. Logo abaixo, o aviso traz `para provar na main de hoje: ovenbird reprove <execução>`.
+
+**`reprove` refaz a prova de uma entrega na base de hoje.** Ele junta a mudança com a base, prova de novo, chama o revisor e cria outra branch, com o nome da anterior seguido de `-2`, sem pagar de novo o plano nem a implementação. A entrega de antes continua no repositório, com a branch, os textos e a avaliação, até a nova sair. `cancel` numa nova prova volta a ela. O PR antigo continua aberto: quem o fecha é você. Se a mudança dá conflito com a base, ou a base já tem a mudança, `reprove` recusa e diz o que fazer; ele não resolve conflito.
 
 **O PR** só existe se você pedir. Primeiro sem destino, para ver o que iria:
 
@@ -377,7 +380,7 @@ Cada passo espera a sua vez numa vaga. Por padrão, 3 chamadas de modelo e 2 pas
 
 A vaga de agente vale para cada chamada de modelo, com os comandos que ele roda, também a de `ovenbird ticket`. O revisor a devolve antes de pedir a de prova para os seus programas. Os testes do projeto na base, a prova, e um passo de script ocupam vaga de prova. Perguntar, entregar e encerrar não ocupam nenhuma. Quem espera uma vaga não ocupa outra: duas execuções com revisor não travam uma à outra.
 
-Aumentar um total vale para quem já espera, em até 2 s. Diminuir não interrompe quem já roda: quem espera, ou chega depois, conta o total novo. Um `machine.json` inválido faz `run`, `answer`, `resume` e `ticket` recusarem com o caminho e o campo, sem gravar nada; `status`, `check`, `cancel` e `review` continuam funcionando. O `status` mostra quem espera, com `running (agent_slot)` ou `running (proof_slot)`, e no detalhe a linha `esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`. Uma execução que cai, é cancelada ou para à espera da pessoa não segura a fila. `answer` e `resume` a colocam no fim da fila.
+Aumentar um total vale para quem já espera, em até 2 s. Diminuir não interrompe quem já roda: quem espera, ou chega depois, conta o total novo. Um `machine.json` inválido faz `run`, `answer`, `resume`, `reprove` e `ticket` recusarem com o caminho e o campo, sem gravar nada; `status`, `check`, `cancel` e `review` continuam funcionando. O `status` mostra quem espera, com `running (agent_slot)` ou `running (proof_slot)`, e no detalhe a linha `esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`. Uma execução que cai, é cancelada ou para à espera da pessoa não segura a fila. `answer` e `resume` a colocam no fim da fila.
 
 A fila não conta no tempo dos passos, no limite de tempo dos agentes, no prazo da prova nem no teto do `ovenbird ticket`. O `status` mostra o tempo dela separado, na linha do total: `  total: 15 min 54 s, fora 4 min na fila e 41 min esperando você`; em `--json`, é `times.queued`, em segundos, ausente quando não houve fila, ou quando ela durou menos de meio segundo.
 
@@ -433,7 +436,7 @@ Se não dá para comparar, o aceite conta do mesmo jeito, e o `stats` lista a en
 
 A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<projeto>/`; ao lado de cada ticket, `25.preparo.json` guarda quanto ele custou, o que você respondeu e a recomendação, se houve uma. As conversas do `ticket` ficam em `~/.local/state/ovenbird/tickets/`.
 
-O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`.
+O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`. Numa entrega reaberta com `reprove`, `deliveries/<n>/` guarda a `entrega.md`, o `pr.md` e o `changes.patch` da entrega que foi reaberta, de número `n`.
 
 | Arquivo | Papel |
 | --- | --- |
@@ -480,6 +483,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
 | `src/worktree.ts`, `src/ending.ts` | a cópia de trabalho e a mudança que sai dela |
 | `src/delivery.ts` | o que a entrega diz: o nome da branch, a mensagem do commit, o texto, o que ficou sem prova e o que pede atenção; funções puras |
+| `src/reprove.ts` | confere se uma entrega pode ser provada de novo na base de hoje, e diz por que não pode |
 | `src/delivering.ts`, `src/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou |
 | `src/delivery-report.ts` | o que o `status` diz da entrega |
 | `src/habits.ts` | o jeito de um repositório: que arquivos são regra, a língua, o formato dos commits e o nome das branches; funções puras |
@@ -500,6 +504,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 - Dentro de um contêiner, `/proc/locks` pode não mostrar a trava, e o `status` mostraria uma execução viva como interrompida. O programa foi feito para rodar direto na máquina.
 
 - O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
+- Uma versão antiga do Ovenbird não lê uma execução reaberta com `reprove`: o evento `reopened` é novo.
+- O código escrito numa nova prova que a pessoa abandonou não é guardado: o `changes.patch` é o da entrega que vale. O Ovenbird também não apaga a branch dela, e o `status` mostra o comando para isso.
 - Uma versão antiga do Ovenbird não lê uma execução que esperou uma vaga: os eventos `queued` e `slot_granted` são novos.
 - Quem espera uma vaga não grava nada. Se o condutor cai na fila, quase todo o tempo dela aparece como `esperando você`.
 - Uma queda bem no meio da renovação do login do Claude, que é rara, obriga a entrar de novo. É o mesmo que acontece numa sessão comum.

@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), a da [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) e a da [issue 44](https://github.com/mrpaiva/ovenbird/issues/44).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -625,3 +625,42 @@ O código foi escrito pelo Ovenbird, na execução `0jhyk4`. Um agente que não 
 - O aviso de limite do Claude de verdade.
 - Dois condutores batendo no limite no mesmo instante.
 - A suíte inteira, que roda no CI do PR.
+
+## Issue 44: provar de novo uma entrega (critérios 3 e 16 a 20)
+
+O código foi escrito pelo Ovenbird, na execução `q7vebd`, com ajustes à mão depois: a conferência do `reprove` só com a trava da execução, um teste corrigido e dois novos. Um agente que não escreveu o código revisou o commit 6fa425c contra o ticket.
+
+**Veredito: aprovado.** Um defeito raro foi confirmado, e corrigido antes do PR.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | o `status` e o `publish` dizem o comando depois do aviso da base | cumprido |
+| 2 | `reprove` junta, prova de novo, revisa e entrega | cumprido |
+| 3 | as recusas, sem gravar evento | cumprido; parte delas o revisor só conferiu pela leitura, e todas têm teste no projeto |
+| 4 | `machine.json` inválido recusa antes de gravar | cumprido; o revisor só conferiu pela leitura, e há teste no projeto |
+| 5 | a entrega nova sai em outra branch | cumprido |
+| 6 | cancelar volta à entrega de antes | cumprido, com o defeito abaixo corrigido |
+
+- O ticket pedia a conferência antes da trava e outra com ela. Ficou só a segunda: a primeira escrevia nos objetos da execução, que outro condutor podia estar usando. A revisão aceitou.
+
+### Findings
+
+#### 1. Uma queda no meio do `cancel` misturava as duas entregas
+
+- **Severidade:** baixa. Só com a entrega nova já escrita, e a queda entre a volta dos textos antigos e o evento.
+- **Onde:** `cancelReopened`, em `src/ending.ts`, e `resume`, em `src/cli.ts`.
+- **Sonda:** nessa queda, rodar `resume` em vez de repetir o `cancel`.
+- **Devolveu:** a segunda branch saía com a `entrega.md` e o `pr.md` da primeira, sem aviso.
+- **Destino:** corrigido. `resume` recusa e manda terminar com `ovenbird cancel`. O teste falha no código antigo.
+
+#### 2. Pontos menores
+
+- **Severidade:** baixa. São cinco, e nenhum impede o uso.
+- **Destino:** [issue 131](https://github.com/mrpaiva/ovenbird/issues/131).
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- `reprove` com o Claude de verdade.

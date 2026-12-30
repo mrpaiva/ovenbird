@@ -295,6 +295,11 @@ export function baseLine(moved: Moved, from: string, common: readonly string[]):
   return common.length === 0 ? `${andou}em outros arquivos` : `${andou}e mexeu em ${someNames(common, 3)}, que esta entrega também muda`;
 }
 
+/** Como provar de novo quando a base andou. Ela só some quando a branch de partida não existe mais. */
+export function reproveLine(id: string, from: string): string {
+  return `para provar na ${oneLine(shortName(from))} de hoje: ovenbird reprove ${id}`;
+}
+
 /** A linha da base que andou, para a lista de execuções: uma por entrega. */
 export function baseWarning(id: string, moved: Moved, from: string): string {
   const name = oneLine(shortName(from));
@@ -321,6 +326,7 @@ export function deliveryWarnings(id: string, repository: string, state: RunState
       if (moved !== undefined && delivery.from !== undefined) {
         const common = moved.how === 'ahead' && tip !== undefined ? commonFiles(files, comparison.changedFiles(here, { ...delivery, commit: tip })) : [];
         lines.push(baseLine(moved, delivery.from, common));
+        if (moved.how !== 'gone') lines.push(reproveLine(id, delivery.from));
       }
       for (const run of (attempt(listRuns) ?? []).filter((run) => run.id !== id).sort(byId)) {
         const line = crossingLine(comparison, here, start, files, run);

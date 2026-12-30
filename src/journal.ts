@@ -42,6 +42,8 @@ export type EventBody =
   /** `died_at`: a última escrita em disco de um condutor que caiu, porque a queda não deixa evento. O mesmo em `ended`, se a pessoa cancelou em vez de retomar. */
   | { type: 'resumed'; step: string; reason: string; died_at?: string }
   | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage; died_at?: string }
+  /** A pessoa pediu para provar a entrega de novo. `base` é o commit de hoje; `tree`, a mudança já junta com ele, que fica nos objetos da execução. */
+  | { type: 'reopened'; step: string; base: string; tree: string }
   /** O que a pessoa achou da entrega. Vem depois de `ended`, e não muda nada da execução. */
   | { type: 'reviewed'; result: 'accepted'; text: string; compared?: Compared }
   /** Uma recusa, ou um defeito achado depois do aceite: abre um item. `commit` é o do repositório nessa hora. */
@@ -56,7 +58,7 @@ export type RunEvent = Base & EventBody;
 /** O que se viu ao comparar a entrega com o que foi provado, e não a conclusão. */
 export type Compared = { files: string[] } | { problem: string };
 
-const TYPES = ['run_created', 'baseline', 'queued', 'slot_granted', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
+const TYPES = ['run_created', 'baseline', 'queued', 'slot_granted', 'probing', 'step_started', 'step_finished', 'branching', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reopened', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
 export const AFTER_END: readonly string[] = ['reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 

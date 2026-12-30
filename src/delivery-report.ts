@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { tipOf } from './branch.ts';
 import { countOpen, movedText, type OpenCount, openSummary, shortId, shortName } from './delivery.ts';
 import { readFacts } from './delivering.ts';
@@ -13,7 +14,7 @@ import { sha256 } from './versions.ts';
 import { BrokenCopy } from './worktree.ts';
 
 /** Uma branch que a execução criou, e se ela ainda existe. `null` quando não deu para conferir. */
-type Seen = { branch: string; exists: boolean | null; old?: true };
+type Seen = { branch: string; exists: boolean | null; old?: true; abandoned?: true };
 export type DeliveryInfo = Partial<Delivery> & {
   /** Só numa entrega. */
   exists?: boolean | null;
@@ -26,6 +27,8 @@ export type DeliveryInfo = Partial<Delivery> & {
   others?: Seen[];
   /** Os PRs que a pessoa abriu com ela, um por repositório. */
   pull_requests?: { repository: string; into: string; url: string }[];
+  /** O que a entrega de antes deixou, numa entrega reaberta: os PRs dela, e os textos que a pessoa editou. */
+  earlier?: { pull_requests: string[]; edited_texts: string[] };
 };
 
 const MAX_ATTENTION = 20;
@@ -43,18 +46,31 @@ function seen(repository: string, branch: string): Seen {
 export function toDeliveryInfo(run: RunDir, flow: Flow, project: Project, state: RunState, cases: Case[] | undefined): DeliveryInfo | undefined {
   const delivery = state.status === 'delivered' ? state.delivery : undefined;
   // Enquanto o passo anda, a branch anunciada é só um plano.
-  const others = state.status === 'running' ? [] : state.branches.filter(({ branch }) => branch !== delivery?.branch).map(({ branch, old }) => ({ ...seen(project.repository, branch), ...(old ? { old } : {}) })).filter(({ exists }) => exists !== false);
+  const others = state.status === 'running' ? [] : state.branches.filter(({ branch }) => branch !== delivery?.branch).map(({ branch, old, reopened, abandoned }) => ({
+    ...seen(project.repository, branch), ...(old || reopened ? { old: true as const } : {}), ...(abandoned ? { abandoned: true as const } : {}),
+  })).filter(({ exists }) => exists !== false);
   const more = others.length === 0 ? {} : { others };
   if (delivery === undefined) return others.length === 0 ? undefined : more;
   const { pending, ...rest } = delivery;
+  const earlier = earlierInfo(run, state);
   return {
     ...rest, exists: seen(project.repository, delivery.branch).exists, text: run.delivery,
     ...(delivery.pull_text === undefined ? {} : { pull_path: run.pull }),
     // Quem já mexeu no arquivo sabe o que completou.
     ...(pending === undefined || !isUntouched(run.pull, delivery.pull_text) ? {} : { pending }),
     ...(cases === undefined ? {} : { unproven: countOpen(readFacts(run, flow, project, state, cases)) }),
-    ...(state.published.length === 0 ? {} : { pull_requests: state.published }), ...more,
+    ...(state.published.length === 0 ? {} : { pull_requests: state.published }), ...(earlier === undefined ? {} : { earlier }), ...more,
   };
+}
+
+/** Os PRs e os textos editados da entrega que a reabertura deixou para trás. Nada, se não há o que mostrar. */
+function earlierInfo(run: RunDir, state: RunState): DeliveryInfo['earlier'] {
+  const pull_requests = [...new Set(state.earlier.flatMap(({ published }) => published.map(({ url }) => url)))];
+  const edited_texts = state.earlier.flatMap(({ delivery }, index) => {
+    const file = path.join(run.deliveries(index + 1), path.basename(run.pull));
+    return delivery.pull_text !== undefined && fs.existsSync(file) && !isUntouched(file, delivery.pull_text) ? [file] : [];
+  });
+  return pull_requests.length === 0 && edited_texts.length === 0 ? undefined : { pull_requests, edited_texts };
 }
 
 function isUntouched(file: string, saved: string | undefined): boolean {
@@ -79,6 +95,10 @@ export function deliveryLines(run: string, { repository }: Project, state: RunSt
     );
   }
   for (const other of others) {
+    if (other.abandoned === true && other.exists === true) {
+      lines.push(`branch: ${other.branch}, criada numa nova prova que foi abandonada; para apagar: ${at} branch -D ${other.branch}`);
+      continue;
+    }
     const isPrevious = state.status !== 'cancelled' && (other.old === true || branch !== undefined);
     const end = other.exists === null ? unsure
       : state.status === 'cancelled' ? `, criada antes do cancelamento; para apagar: ${at} branch -D ${other.branch}`
@@ -95,6 +115,8 @@ export function summaryLines(info: DeliveryInfo): string[] {
   const moved = movedText(info as Delivery);
   const marks = attention.map(({ file, why }) => `${oneLine(file)}: ${why}`);
   return [
+    ...(info.earlier?.pull_requests ?? []).map((url) => `o PR ${url} é da entrega anterior; feche-o se este o substitui`),
+    ...(info.earlier?.edited_texts ?? []).map((file) => `o texto do PR da entrega anterior, com o que você editou, está em ${file}`),
     `texto da entrega: ${text}`,
     `sem prova: ${unproven === undefined ? 'veja o texto da entrega; a cópia do ticket mudou, e não dá para contar' : openSummary(unproven)}`,
     ...(pull === undefined ? [] : [`texto do PR: ${pull}`]),

@@ -69,8 +69,8 @@ export type PathChoice = 'short' | 'full';
 
 /** Uma branch anunciada antes de ser criada: ela pode não existir. */
 export type Announced = { branch: string; commit: string; base: string };
-/** `old`: a cópia mudou depois dela, e outra entrega vem no lugar. */
-type Made = Announced & { old?: true };
+/** `old`: a cópia mudou depois dela, e outra entrega vem no lugar. `reopened`: é de antes de uma reabertura, e nenhuma tentativa a aproveita. `abandoned`: nasceu numa nova prova que a pessoa abandonou. */
+type Made = Announced & { old?: true; reopened?: true; abandoned?: true };
 /** O que o passo de entrega deixou no repositório da pessoa. `from` é a branch de onde a execução partiu. */
 export type Delivery = Announced & {
   from?: string; moved?: Moved; attention: Attention[];
@@ -109,6 +109,8 @@ export type Review = {
   items: Item[];
 };
 export type ReviewState = 'unreviewed' | 'accepted' | 'defective' | 'refused';
+/** Uma entrega que já foi reaberta: a de antes, e os PRs e textos que ela tinha. A posição é o número da pasta em `deliveries/`. */
+export type Earlier = { delivery: Delivery; published: RunState['published'] };
 
 export type RunState = {
   project: string;
@@ -146,7 +148,7 @@ export type RunState = {
   /** A mudança com que a cópia de agora nasceu, se a base mudou nesta versão do ticket. */
   laid?: string;
   /** De onde a última troca de base saiu, enquanto os testes do projeto não rodaram na base nova. */
-  before?: { step: string; base: string; tree: string; laid?: string; baseline?: RunState['baseline'] };
+  before?: { step: string; base: string; tree: string; laid?: string; baseline?: RunState['baseline']; copied: boolean };
   /** Um commit da base em que os testes do projeto não rodaram, e quantas vezes isso já foi visto. */
   broken?: { base: string; times: number };
   /** O trabalho da última versão trocada do ticket. Com `carried`, a mudança ainda não tinha sido escrita na cópia. */
@@ -226,6 +228,12 @@ export type RunState = {
   review: Review;
   /** Os PRs abertos com a entrega, um por repositório. */
   published: { repository: string; into: string; url: string }[];
+  /** As entregas que já foram reabertas, da primeira à última. */
+  earlier: Earlier[];
+  /** Como a execução estava antes de ser reaberta: se a nova prova for abandonada, é para cá que ela volta. */
+  reopened?: RunState;
+  /** A última nova prova foi abandonada, e continua valendo a entrega de antes. */
+  abandoned?: true;
   lastSeq: number;
   /** Último evento da própria execução. Uma avaliação não conta: ela não mexe na ordem da lista. */
   lastAt: string;
@@ -262,6 +270,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     confirmed: [],
     branches: [],
     published: [],
+    earlier: [],
     moves: 0,
     limited: false,
     spender: 'probe',
@@ -435,8 +444,16 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       delete state.detail;
       delete state.resetsAt;
       return;
+    case 'reopened':
+      reopen(flow, state, event);
+      return;
     case 'ended':
       addUsage(state, event.usage);
+      if (event.state === 'cancelled' && state.reopened !== undefined) {
+        giveUp(state, state.reopened);
+        return;
+      }
+      delete state.reopened;
       state.status = event.state;
       state.endedAt = event.at;
       if (event.changes !== undefined) {
@@ -559,7 +576,12 @@ function noteDelivery(state: RunState, { step, verdict, data }: Result): void {
   if (verdict === 'done') state.delivery = (data as { delivery: Delivery }).delivery;
   if (verdict !== 'base_changed') return;
   const { base, tree } = data as { base: string; tree: string };
-  state.before = { step, base: state.base!, tree: state.proof!.now!.tree!, laid: state.laid, baseline: state.baseline };
+  moveBase(state, step, base, tree);
+}
+
+/** A base nova em que a mudança já provada vai ser escrita de novo. A cópia de antes fica para trás, se havia uma. */
+function moveBase(state: RunState, step: string, base: string, tree: string): void {
+  state.before = { step, base: state.base!, tree: state.proof!.now!.tree!, laid: state.laid, baseline: state.baseline, copied: state.copied };
   state.base = base;
   state.carried = tree;
   state.laid = tree;
@@ -568,15 +590,64 @@ function noteDelivery(state: RunState, { step, verdict, data }: Result): void {
   delete state.baseline;
 }
 
+/**
+ * Pede para provar a entrega de novo na base de hoje. A entrega de antes sai do estado, e volta com `giveUp` se a nova
+ * prova for abandonada. A nova prova recomeça com as voltas de base e os limites de visita zerados, como numa resposta.
+ */
+function reopen(flow: Flow, state: RunState, { step, base, tree }: { step: string; base: string; tree: string }): void {
+  if (state.status !== 'delivered' || state.delivery === undefined) throw new UnreadableJournal('reabrir uma execução que não está entregue');
+  delete state.abandoned;
+  const before = structuredClone(state);
+  state.earlier.push({ delivery: state.delivery, published: state.published });
+  for (const made of state.branches) made.reopened = true;
+  state.published = [];
+  state.review = { items: [] };
+  delete state.delivery;
+  delete state.endedAt;
+  delete state.changes;
+  delete state.broken;
+  delete state.asIs;
+  state.copied = false;
+  moveBase(state, step, base, tree);
+  state.moves = 0;
+  const result: Result = { step, verdict: 'base_changed', summary: '', data: { base, tree } };
+  finish(state, result);
+  delete state.rejected;
+  delete state.untold;
+  state.lastWork = { result, answers: [] };
+  grantExtraVisits(flow, state);
+  const target = destination(flow, step, 'base_changed');
+  state.current = follow(flow, state, target);
+  state.limited = state.current !== target;
+  state.status = 'running';
+  state.reopened = before;
+}
+
+/**
+ * A nova prova foi abandonada: a execução volta a ser a entrega de antes, com a avaliação, os PRs e os textos dela. Só
+ * fica de novo o que a pessoa fez depois: o gasto, as provas e as revisões já feitas, e as paradas, que foram ditas.
+ * As branches da nova prova continuam listadas, marcadas como abandonadas.
+ */
+function giveUp(state: RunState, before: RunState): void {
+  const { usage, sessions, grants, proofs, reviews, stops, branches } = state;
+  for (const key of Object.keys(state) as (keyof RunState)[]) delete state[key];
+  Object.assign(state, before);
+  const known = new Set(before.branches.map(({ branch }) => branch));
+  state.branches = [...before.branches, ...branches.filter(({ branch }) => !known.has(branch)).map((made) => ({ ...made, abandoned: true as const }))];
+  if (usage !== undefined) state.usage = usage;
+  Object.assign(state, { sessions, grants, proofs, reviews, stops, abandoned: true as const });
+}
+
 /** Volta para a base em que a mudança foi provada, para tentar a entrega outra vez. */
-function goBack(state: RunState, { step, base, tree, laid, baseline }: NonNullable<RunState['before']>): void {
+function goBack(state: RunState, { step, base, tree, laid, baseline, copied }: NonNullable<RunState['before']>): void {
   state.broken = { base: state.base!, times: state.broken?.base === state.base ? state.broken!.times + 1 : 1 };
   // A prova não chegou a ser refeita.
-  state.moves--;
+  state.moves = Math.max(0, state.moves - 1);
   state.current = step;
   state.started = false;
   state.base = base;
-  if (state.carried !== undefined) {
+  // Numa entrega reaberta a cópia de antes já foi apagada: só fica a de antes quando ela existia.
+  if (state.carried !== undefined && copied) {
     // Ninguém trocou a cópia ainda: a de antes está lá, com o que foi provado.
     state.copied = true;
     delete state.carried;
