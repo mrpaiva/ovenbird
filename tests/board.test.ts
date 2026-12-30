@@ -1246,7 +1246,7 @@ test('quadro, critério 29: cada etapa aparece pelo papel ou pela prova, e nunca
   assert.equal(waitOf29(quebrado)!.question, 'O limite de gasto acabou no meio de pla n. Continuo?', 'o nome com quebra sai numa linha só');
 });
 
-test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, limite conhecido ou estado legível', () => {
+test('quadro, critério 29: sem `wait` fora de você; em você, a parada sem regra própria tem a pergunta de motivo desconhecido, e a espera presa tem a sua', () => {
   const fora: Seen[] = [
     planning({ limits: LIMITS, queued: 'agent' } as Partial<Seen>),
     patch(planning({}), { status: 'waiting', reason: 'dependency' }),
@@ -1254,8 +1254,6 @@ test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, l
     seenOf('aaaaa3', from('plan'), [BASE, started('plan'), ev({ type: 'ended', state: 'delivered' })]),
     seenOf('aaaaa5', from('plan'), [BASE, started('plan'), ev({ type: 'step_started', step: 'plan', visit: 1, interrupted: true })]),
     patch(seenOf('aaaaa6', from('plan'), [BASE, started('plan')]), { status: 'running', queued: 'agent' }),
-    patch(seenOf('aaaaa7', from('plan'), [BASE, started('plan')]), { status: 'weird' as RunState['status'] }),
-    { run: 'aaaaa8', title: 'T aaaaa8', hasEvidence: false },
   ];
   for (const seen of fora) assert.equal('wait' in board([seen], AT).cards[0]!, false, seen.run);
   const falhou = { ...seenOf('aaaaa4', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y' })], { limits: LIMITS }), failedStep: 'plan' };
@@ -1263,17 +1261,20 @@ test('quadro, critério 29: sem `wait` fora de você, e em você sem pergunta, l
   const estranho = seenOf('aaaaa9', from('plan'), [BASE, started('plan'), PAUSE('plan', 'estranho')], { limits: LIMITS });
   const card = board([estranho], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.equal('wait' in card, false, 'um motivo desconhecido não tem pergunta');
+  assert.deepEqual(card.wait, { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'estranho' }, 'um motivo desconhecido tem a pergunta, com o motivo gravado');
   const presa = patch(seenOf('aaaaa10', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency' });
-  assert.equal('wait' in board([{ ...presa, awaited: ['falta'] }], AT).cards[0]!, false, 'espera presa não tem pergunta');
+  assert.deepEqual(waitOf29({ ...presa, awaited: ['falta'] }), { question: 'A espera por outra execução precisa de você.', why: 'falta' }, 'espera presa tem a sua pergunta');
+  const estado = patch(seenOf('aaaaa7', from('plan'), [BASE, started('plan')]), { status: 'weird' as RunState['status'] });
+  assert.deepEqual(waitOf29(estado), { question: 'A execução parou por um motivo que esta janela não conhece.' }, 'estado que não se conhece, sem motivo');
+  assert.deepEqual(waitOf29({ run: 'aaaaa8', title: 'T aaaaa8', hasEvidence: false }), { question: 'Não consigo ler esta execução.' }, 'execução sem fluxo nem estado');
 });
 
-test('quadro, critério 29: um fluxo com pergunta que não é texto não derruba o quadro, e o cartão vizinho mantém o dele', () => {
+test('quadro, critério 29: um fluxo com pergunta que não é texto não derruba o quadro, e cai no motivo desconhecido; o cartão vizinho mantém a sua pergunta', () => {
   const ruim: Flow = { ...from('ask_work'), steps: { ...EXEMPLO.steps, ask_work: { ...EXEMPLO.steps.ask_work!, question: 5 } as unknown as Step } };
   const cards = board([seenOf('aaaaa1', ruim, [ASK('ask_work')]), seenOf('aaaaa2', from('ask_work'), [ASK('ask_work')])], AT).cards;
   assert.equal(cards.length, 2);
   assert.equal(cards[0]!.column, 'you');
-  assert.equal('wait' in cards[0]!, false, 'sem pergunta, sem espera');
+  assert.deepEqual(cards[0]!.wait, { question: 'A execução parou por um motivo que esta janela não conhece.' }, 'sem pergunta, o motivo desconhecido, sem motivo gravado');
   assert.deepEqual(cards[1]!.wait, { question: 'Como seguir?' });
 });
 
@@ -1359,10 +1360,10 @@ test('quadro, critério 29: falha por mudança depois da prova diz em, e nunca a
   assert.deepEqual(waitOf29({ ...naProva, failedStep: 'prove' }), { question: 'A execução falhou em Provar a mudança.', why: 'y' }, 'a volta põe o passo atual sem começar');
 });
 
-test('quadro, critério 29: falha sem o passo gravado não tem espera', () => {
+test('quadro, critério 29: falha sem o passo gravado cai no motivo desconhecido, com o motivo gravado', () => {
   const card = board([falhada(planning({}), undefined)], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.equal('wait' in card, false, 'sem etapa, sem pergunta');
+  assert.deepEqual(card.wait, { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'x' }, 'sem etapa, a pergunta de motivo desconhecido');
 });
 
 test('quadro, critério 29: falha com detalhe vazio, ou só de espaços e quebras, não tem motivo', () => {
@@ -1373,4 +1374,122 @@ test('quadro, critério 29: falha com detalhe vazio, ou só de espaços e quebra
 
 test('quadro, critério 29: falha com quebra de linha e controle no detalhe sai numa linha, com o controle escrito', () => {
   assert.deepEqual(waitOf29(falhada(planning({}), 'plan', { detail: 'linha um\n\u202ea' })), { question: 'A execução falhou em Planejar.', why: 'linha um <U+202E>a' });
+});
+
+// Critério 29: o que prende uma execução em `you`, e por que ela não se lê. Função pura, com datas fixas.
+const FILA = 'A fila parou: machine.json tem um erro.';
+const ERRO_MACHINE = 'machine.json: não é um JSON válido: x';
+const DESCONHECIDO = 'A execução parou por um motivo que esta janela não conhece.';
+const ESPERA = 'A espera por outra execução precisa de você.';
+const LEITURA = 'Não consigo ler esta execução.';
+const ANDA = 'Esta execução anda, mas a janela não consegue lê-la. Atualize o Ovenbird e abra de novo.';
+/** Uma execução na fila de uma vaga, em `write_proof` sem começar: o `machine.json` e a vaga vêm de `rest`. */
+const presa = (slot: string, rest: Partial<Seen> = {}): Seen => ({ ...patch(seenOf('aaaaa1', from('write_proof'), []), { queued: slot as RunState['queued'] }), ...rest });
+/** Uma execução que não pode ser lida, com o erro da leitura. */
+const ilegivel = (rest: Partial<Seen> = {}): Seen => ({ run: 'aaaaa1', title: 'T aaaaa1', hasEvidence: false, problem: 'linha 1 de events.jsonl é ilegível', ...rest });
+
+test('quadro, critério 29, linha 1: fila presa por machine.json inválido diz a pergunta e o erro, em vaga de agente e de prova', () => {
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true, machineProblem: ERRO_MACHINE })), { question: FILA, why: ERRO_MACHINE });
+  assert.deepEqual(waitOf29(presa('proof', { hasBadMachine: true, machineProblem: ERRO_MACHINE })), { question: FILA, why: ERRO_MACHINE });
+});
+
+test('quadro, critério 29, linha 1: fila presa sem o erro, ou com ele só de espaços e quebras, sai só com a pergunta', () => {
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true })), { question: FILA });
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true, machineProblem: ' \n\t ' })), { question: FILA }, 'texto vazio conta como ausente');
+});
+
+test('quadro, critério 29, linha 1: o erro da fila sai numa linha, com a direção do texto escrita pelo código', () => {
+  assert.deepEqual(waitOf29(presa('agent', { hasBadMachine: true, machineProblem: 'machine.json:\nx\u202ey' })), { question: FILA, why: 'machine.json: x<U+202E>y' });
+});
+
+test('quadro, critério 29, linha 1: vaga que o quadro não conhece, com machine.json inválido, tem a mesma pergunta; com ele bom, cai na regra da parada', () => {
+  assert.deepEqual(waitOf29(presa('gpu', { hasBadMachine: true, machineProblem: ERRO_MACHINE })), { question: FILA, why: ERRO_MACHINE });
+  assert.deepEqual(waitOf29(presa('gpu', { hasBadMachine: false })), { question: DESCONHECIDO }, 'uma vaga sem regra própria não tem motivo gravado');
+});
+
+test('quadro, critério 29, linha 1: com machine.json bom, a vaga de agente fica em fila e sem wait', () => {
+  const card = board([presa('agent', { hasBadMachine: false })], AT).cards[0]!;
+  assert.equal(card.column, 'queue');
+  assert.equal('wait' in card, false, 'fila que anda não tem pergunta');
+});
+
+test('quadro, critério 29, linha 1: uma queda numa execução presa na fila segue com a frase da queda', () => {
+  assert.deepEqual(waitOf29(caiu(presa('agent', { hasBadMachine: true, machineProblem: ERRO_MACHINE }))), { question: QUEDA, why: 'O Ovenbird caiu antes de Escrever a prova.' });
+});
+
+test('quadro, critério 29, linha 2: espera presa diz a pergunta e o primeiro texto que não é nulo', () => {
+  const esperando = seenOf('aaaaa4', from('write_proof'), [WAITING]);
+  assert.deepEqual(waitOf29({ ...esperando, awaited: [null, 'a execução aaaaa3 foi cancelada', 'outra'] }), { question: ESPERA, why: 'a execução aaaaa3 foi cancelada' });
+  assert.deepEqual(waitOf29({ ...esperando, awaited: [' \n ', 'outra'] }), { question: ESPERA, why: 'outra' }, 'um texto vazio conta como ausente, e vale o próximo');
+  assert.deepEqual(waitOf29({ ...esperando, awaited: [' \n '] }), { question: ESPERA }, 'só texto vazio, sem motivo');
+  assert.deepEqual(waitOf29({ ...esperando, awaited: ['linha um\n\u202eb'] }), { question: ESPERA, why: 'linha um <U+202E>b' });
+});
+
+test('quadro, critério 29, linha 2: espera que anda sozinha fica em fila, sem wait', () => {
+  const card = board([{ ...seenOf('aaaaa4', from('write_proof'), [WAITING]), awaited: [null] }], AT).cards[0]!;
+  assert.equal(card.column, 'queue');
+  assert.equal('wait' in card, false, 'uma espera que anda não tem pergunta');
+});
+
+test('quadro, critério 29, linha 3: execução que não pode ser lida diz a pergunta e o erro, e o condutor vivo troca a pergunta', () => {
+  assert.deepEqual(waitOf29(ilegivel()), { question: LEITURA, why: 'linha 1 de events.jsonl é ilegível' });
+  assert.deepEqual(waitOf29(ilegivel({ isConducted: false })), { question: LEITURA, why: 'linha 1 de events.jsonl é ilegível' });
+  assert.deepEqual(waitOf29(ilegivel({ isConducted: true })), { question: ANDA, why: 'linha 1 de events.jsonl é ilegível' });
+});
+
+test('quadro, critério 29, linha 3: a execução que não pode ser lida fica fora da contagem só com condutor vivo', () => {
+  assert.equal(board([ilegivel({ isConducted: true })], AT).cards[0]!.counted, false);
+  assert.equal('counted' in board([ilegivel({ isConducted: false })], AT).cards[0]!, false);
+  assert.equal('counted' in board([ilegivel()], AT).cards[0]!, false);
+});
+
+test('quadro, critério 29, linha 3: sem erro da leitura, ou com ele vazio ou só de espaços, a pergunta sai sem motivo', () => {
+  assert.deepEqual(waitOf29(ilegivel({ problem: undefined })), { question: LEITURA });
+  assert.deepEqual(waitOf29(ilegivel({ problem: '' })), { question: LEITURA });
+  assert.deepEqual(waitOf29(ilegivel({ problem: ' \n\t ' })), { question: LEITURA });
+});
+
+test('quadro, critério 29, linha 3: o erro da leitura sai numa linha, com a direção do texto escrita pelo código', () => {
+  assert.deepEqual(waitOf29(ilegivel({ problem: 'linha 1\n\u202eb' })), { question: LEITURA, why: 'linha 1 <U+202E>b' });
+});
+
+test('quadro, critério 29, linha 4: uma pausa de motivo que a janela não conhece tem a pergunta, com o motivo gravado', () => {
+  assert.deepEqual(waitOf29(seenOf('aaaaa1', from('plan'), [BASE, started('plan'), PAUSE('plan', 'lua_cheia')])), { question: DESCONHECIDO, why: 'lua_cheia' });
+});
+
+test('quadro, critério 29, linha 4: um estado que não se conhece leva o motivo gravado, e sem motivo sai só a pergunta', () => {
+  assert.deepEqual(waitOf29(patch(planning({}), { status: 'weird' as RunState['status'], reason: 'r' })), { question: DESCONHECIDO, why: 'r' });
+  assert.deepEqual(waitOf29(patch(planning({}), { status: 'weird' as RunState['status'], reason: undefined })), { question: DESCONHECIDO });
+  assert.deepEqual(waitOf29(patch(planning({}), { status: 'weird' as RunState['status'], reason: '  \n ' })), { question: DESCONHECIDO }, 'motivo só de espaços não tem why');
+});
+
+test('quadro, critério 29, linha 4: papel, tipo de passo, lado da prova ou fluxo sem passos que não se conhecem ficam em você, com a pergunta e sem motivo', () => {
+  const com = (step: object): Seen => seenOf('aaaaa1', { ...from('plan'), steps: { plan: step as Step } }, [BASE, started('plan')]);
+  const desconhecidos = [
+    com({ kind: 'agent', role: 'juiz', next: { done: 'delivered' } }),
+    com({ kind: 'nova', next: { done: 'delivered' } }),
+    com({ kind: 'prove', prove: 'lado', next: { done: 'delivered' } }),
+    { ...planning({}), flow: { ...from('plan'), steps: {} } },
+  ];
+  for (const seen of desconhecidos) {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', seen.run);
+    assert.deepEqual(card.wait, { question: DESCONHECIDO }, seen.run);
+  }
+});
+
+test('quadro, critério 29, linha 4: vaga que o quadro não conhece, com machine.json bom, fica em você sem motivo', () => {
+  assert.deepEqual(waitOf29(patch(planning({}), { queued: 'gpu' as RunState['queued'] })), { question: DESCONHECIDO });
+});
+
+test('quadro, critério 29, linha 4: entrega que não se confere fica em você com a pergunta e sem motivo, mesmo com reason; a vizinha segue entregue, sem wait', () => {
+  const estranha = delivered('aaaaa1', acceptedWith({ files: [1] } as unknown as Compared));
+  for (const seen of [estranha, patch(estranha, { reason: 'r' })]) {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you');
+    assert.deepEqual(card.wait, { question: DESCONHECIDO });
+  }
+  const vizinha = board([delivered('aaaaa2', acceptedWith({ files: ['a.txt'] }))], AT).cards[0]!;
+  assert.equal(vizinha.column, 'delivered');
+  assert.equal('wait' in vizinha, false);
 });

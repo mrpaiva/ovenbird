@@ -45,7 +45,7 @@ export type Card = {
   back?: string;
   /** O tempo de trabalho e o gasto dos agentes, como no `status`. Falta em `you` e antes da primeira etapa. */
   foot?: string;
-  /** Só vem em `you`: numa pergunta, numa aprovação, num limite, numa queda ou numa falha. Nas outras paradas, falta. */
+  /** Só vem em `you`, em todo cartão de lá: a pergunta do que a pessoa resolve, e o motivo quando há. Falta nas outras colunas. */
   wait?: Wait;
 };
 export type Board = {
@@ -177,6 +177,8 @@ export type Seen = {
   hasEvidence: boolean;
   /** Só numa fila de vaga: o `machine.json` não é válido, e a fila está presa. */
   hasBadMachine?: boolean;
+  /** Só numa fila de vaga com `machine.json` inválido: o erro dele, como `readMachine` o dá, com o caminho na frente. */
+  machineProblem?: string;
   /** Só numa espera de outra execução: para cada dependência que falta, o que a pessoa precisa fazer, ou null se ela anda sozinha. */
   awaited?: readonly (string | null)[];
   /** Só numa espera de outra execução: o título do cartão da primeira que falta, ou o identificador dela. Falta se ela não tem execução. */
@@ -185,6 +187,8 @@ export type Seen = {
   position?: number;
   /** Só numa execução que não pode ser lida: se há condutor vivo. */
   isConducted?: boolean;
+  /** Só numa execução que não pode ser lida: o erro da leitura, como `viewRun` o dá. */
+  problem?: string;
   /** Só numa execução que falhou por outro motivo que a queda: o passo gravado no último `failed`. Falta se não pôde ser lido. */
   failedStep?: string;
   /** O tempo por etapa, como o `status`. Falta em `you`, fora do quadro e quando não pôde ser lido. */
@@ -560,22 +564,48 @@ function failedWait(flow: Flow, state: RunState, failedStep: string | undefined)
   return why === undefined ? { question } : { question, why };
 }
 
+/** A espera com a pergunta e, quando há texto de fora que não fica vazio depois de `oneLine`, o motivo. */
+function waitWith(question: string, why: unknown): Wait {
+  const text = shownText(why);
+  return text === undefined ? { question } : { question, why: text };
+}
+
 /**
- * A espera de um cartão em `you`: uma pergunta de passo de pessoa, um limite, uma queda ou uma falha. Um fluxo ou um estado que
- * não dá para ler só tira o `wait`: o quadro e o cartão seguem.
+ * A espera de uma execução que tem fluxo e estado, pela regra da parada. `undefined` quando a regra não cobre a parada: quem
+ * chama dá a pergunta de um motivo que a janela não conhece.
  */
-function waitOf(one: Seen, at: string): Wait | undefined {
-  const { flow, state } = one;
-  if (flow === undefined || state === undefined) return undefined;
-  try {
-    if (state.status === 'failed') {
+function knownWait(one: Seen, flow: Flow, state: RunState, at: string): Wait | undefined {
+  switch (state.status) {
+    case 'failed':
       return state.reason === 'interrupted' ? diedWait(flow, state, one.hasEvidence) : failedWait(flow, state, one.failedStep);
-    }
-    if (state.status !== 'waiting') return undefined;
-    return state.reason === undefined ? questionWait(flow, state, one.cases) : limitWait(flow, state, one.limits, at);
-  } catch {
-    return undefined;
+    case 'waiting':
+      if (isAwaiting(state)) return waitWith('A espera por outra execução precisa de você.', one.awaited?.map((stuck) => shownText(stuck)).find((text) => text !== undefined));
+      return state.reason === undefined ? questionWait(flow, state, one.cases) : limitWait(flow, state, one.limits, at);
+    case 'running':
+      return state.queued !== undefined && one.hasBadMachine === true ? waitWith('A fila parou: machine.json tem um erro.', one.machineProblem) : undefined;
+    default:
+      return undefined;
   }
+}
+
+/**
+ * A espera de um cartão em `you`. Sem fluxo ou estado, a execução não pôde ser lida: a pergunta diz isso, e o motivo é o erro da
+ * leitura. Com os dois, a regra da parada; uma parada que ela não cobre ganha a pergunta de motivo desconhecido, com o motivo
+ * gravado. Um erro dentro da regra conta como não coberta, e o cartão segue.
+ */
+function waitOf(one: Seen, at: string): Wait {
+  const { flow, state } = one;
+  if (flow === undefined || state === undefined) {
+    const question = one.isConducted === true ? 'Esta execução anda, mas a janela não consegue lê-la. Atualize o Ovenbird e abra de novo.' : 'Não consigo ler esta execução.';
+    return waitWith(question, one.problem);
+  }
+  let known: Wait | undefined;
+  try {
+    known = knownWait(one, flow, state, at);
+  } catch {
+    known = undefined;
+  }
+  return known ?? waitWith('A execução parou por um motivo que esta janela não conhece.', state.status === 'delivered' ? undefined : state.reason);
 }
 
 /** Como a frase chama a mudança: `mudança` sem tentativa, e a tentativa atual com ela. */

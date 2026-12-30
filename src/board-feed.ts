@@ -44,7 +44,7 @@ function hasEvidence(run: RunDir, state: RunState): boolean {
 
 /**
  * O passo gravado no último `failed` de uma execução que falhou por outro motivo que a queda. Um erro ao ler os eventos, ou um
- * `failed` sem passo, deixa a falha sem etapa: o cartão sai sem `wait`.
+ * `failed` sem passo, deixa a falha sem etapa: o cartão sai com a pergunta de um motivo que a janela não conhece.
  */
 function failedStepOf(run: RunDir, state: RunState): Pick<Seen, 'failedStep'> {
   if (state.status !== 'failed' || state.reason === 'interrupted') return {};
@@ -136,11 +136,15 @@ function workOf(view: RunView): Pick<Seen, 'times' | 'spent'> {
   }
 }
 
-/** Uma execução como o quadro a vê. Uma que não pode ser lida sai sem fluxo nem estado, e com o condutor vivo, se há. */
-function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
+/**
+ * Uma execução como o quadro a vê. Uma que não pode ser lida sai sem fluxo nem estado, com o condutor vivo, se há, e com o erro
+ * da leitura, que vai para o cartão. O erro de `viewRun` ou o de ler a evidência é o que fica.
+ */
+function look(view: RunView, views: RunView[], machineProblem: string | undefined): Seen {
   const { run } = view;
   const project = projectOf(run);
   const title = titleOf(view);
+  let problem = view.problem;
   try {
     const { flow, state } = view;
     if (flow !== undefined && state !== undefined) {
@@ -151,23 +155,26 @@ function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
         flow,
         state,
         hasEvidence: hasEvidence(run, state),
-        hasBadMachine,
+        hasBadMachine: machineProblem !== undefined,
+        ...(machineProblem === undefined ? {} : { machineProblem }),
         position: positionOf(run, state),
         ...awaitedOf(run, state, views),
         ...askedOf(run, flow, state),
         ...failedStepOf(run, state),
       };
     }
-  } catch {
-    // Uma evidência que não pode ser lida deixa a execução em `you`, e não derruba o quadro.
+  } catch (error) {
+    // Uma evidência que não pode ser lida deixa a execução em `you`, e não derruba o quadro; o erro vai para o cartão.
+    problem = (error as Error).message;
   }
-  return { run: run.id, title, project, hasEvidence: false, isConducted: conductedOf(run) };
+  return { run: run.id, title, project, hasEvidence: false, isConducted: conductedOf(run), ...(problem === undefined ? {} : { problem }) };
 }
 
 const views = listRuns().map((run) => viewRun(run));
 // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
-const hasBadMachine = 'problem' in readMachine();
-const seen = views.map((view) => look(view, views, hasBadMachine));
+const machine = readMachine();
+const machineProblem = 'problem' in machine ? machine.problem : undefined;
+const seen = views.map((view) => look(view, views, machineProblem));
 const at = new Date().toISOString();
 // Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
 const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
