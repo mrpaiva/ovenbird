@@ -11,7 +11,7 @@ import { type Outcome, runScript } from './runner.ts';
 import { commandBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
-import { takeSlot } from './slots.ts';
+import { takeStepSlot } from './slots.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
 import { BrokenCopy, type Copy, discard, exportDeliverable, lockedPaths, onCopy } from './worktree.ts';
@@ -62,13 +62,13 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       // Antes de cada agente e de cada prova, porque a evidência dos testes do projeto pode ter sido apagada.
       const checksBase = hasProof(flow) && (step.kind === 'agent' || isProve(step))
         && needsBaseline({ run, flow, journal, project, approved: approved! }, state);
-      // Os testes da base usam vaga de prova, e só quando o projeto tem algum; o passo de agente pede a sua depois.
+      // Os testes da base usam vaga de prova, e só quando o projeto tem algum. O passo de agente não pede vaga aqui:
+      // `runAgent` pede a de agente em volta de cada modelo, e a de prova do revisor em `checkFindings` e `recheck`.
       const slot = checksBase ? (project.checks !== undefined && project.checks.length > 0 ? 'proof' : undefined)
-        : isDeliver(step) ? undefined
-        : step.kind === 'agent' ? 'agent'
+        : isDeliver(step) || step.kind === 'agent' ? undefined
         : 'proof';
       if (slot !== undefined) {
-        release = await takeSlot(run, slot, (type) => journal.append({ type, step: action.step, slot }));
+        release = await takeStepSlot(run, journal, action.step, slot);
         if (release === undefined) continue;
         state = computeState(flow, journal.events);
       }

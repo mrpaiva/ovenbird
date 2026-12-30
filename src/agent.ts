@@ -15,6 +15,7 @@ import { findProgram } from './preflight.ts';
 import { type CaseProgram, type Proof, PROOF_DIR, proofProblems, REVIEW_DIR } from './proof.ts';
 import { type Briefing, writeContinue, writePrompt } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
+import { takeStepSlot } from './slots.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
@@ -92,67 +93,75 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   }
   writeBoxFiles(run.box);
   fs.mkdirSync(run.sessions, { recursive: true });
-  let probes: Usage | undefined;
-  if (!state.probed) {
-    const { outcome, usage } = await probeModels(work, action.step, state, left);
+  // A vaga de agente vale do pedido mínimo até o modelo terminar. Ela é devolvida antes de `conclude`, que pode pedir a de prova: quem espera uma vaga não ocupa outra.
+  const release = await takeStepSlot(run, journal, action.step, 'agent');
+  if (release === undefined) return undefined;
+  try {
+    let probes: Usage | undefined;
+    if (!state.probed) {
+      const { outcome, usage } = await probeModels(work, action.step, state, left);
+      if (outcome.kind === 'cancelled') return usage;
+      if (outcome.kind !== 'verdict') {
+        recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage);
+        return undefined;
+      }
+      probes = usage;
+      left.usd = Math.max(0, Number((left.usd - usage.usd).toFixed(4)));
+      left.seconds = Math.max(0, left.seconds - usage.seconds);
+      spentOut = limitReached(runtime, state, left);
+      if (spentOut !== undefined) {
+        recordStop(journal, action.step, spentOut, usage);
+        return undefined;
+      }
+    }
+    // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
+    const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, action.interrupted, session !== undefined));
+    const socket = path.join(run.box, 'run.sock');
+    const box = openProgram(work, { work: mounted, ...(writes(worker) ? { writable: true, socket } : {}) });
+    if (typeof box === 'string') {
+      recordStop(journal, action.step, { kind: 'failed', reason: 'agent_broken', detail: box }, probes);
+      return undefined;
+    }
+    const resume = session !== undefined && hasSession(run.sessions, session);
+    const id = resume ? session : randomUUID();
+    const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
+      lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
+      ...(rejected === undefined ? {} : { rejected }),
+      ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree) })),
+    });
+    const { seq } = journal.append({
+      type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
+      ...(tree === undefined ? {} : { tree }), ...withUsage(probes),
+    });
+    const { readonly = {}, tools = [] } = work.project;
+    const commands = writes(worker)
+      ? await serveCommands({
+          socketPath: socket, logPath: run.commandsLog(seq, action.step), lockPath: run.lock,
+          box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools, ...(state.proof === undefined && worker !== 'tester' ? {} : { out: 'empty' as const }) }),
+        })
+      : undefined;
+    const finished = await runClaude({
+      box,
+      args: agentArgs({ worker, model, effort, usd: left.usd, session: id, resume }),
+      prompt,
+      streamPath: run.stream(seq, action.step),
+      logPath: run.log(seq, action.step),
+      lockPath: run.lock,
+      cwd: run.dir,
+      seconds: left.seconds,
+      isCancelled: () => fs.existsSync(run.cancel),
+      worker,
+    }).finally(() => commands?.close());
+    release();
+    const usage = measure(finished, resume ? counted : 0);
+    const outcome = readOutcome(finished, worker);
     if (outcome.kind === 'cancelled') return usage;
-    if (outcome.kind !== 'verdict') {
-      recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage);
-      return undefined;
-    }
-    probes = usage;
-    left.usd = Math.max(0, Number((left.usd - usage.usd).toFixed(4)));
-    left.seconds = Math.max(0, left.seconds - usage.seconds);
-    spentOut = limitReached(runtime, state, left);
-    if (spentOut !== undefined) {
-      recordStop(journal, action.step, spentOut, usage);
-      return undefined;
-    }
-  }
-  // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
-  const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, action.interrupted, session !== undefined));
-  const socket = path.join(run.box, 'run.sock');
-  const box = openProgram(work, { work: mounted, ...(writes(worker) ? { writable: true, socket } : {}) });
-  if (typeof box === 'string') {
-    recordStop(journal, action.step, { kind: 'failed', reason: 'agent_broken', detail: box }, probes);
+    if (outcome.kind === 'verdict') return await conclude(work, state, action.step, worker, id, outcome, usage, tree ?? '', seq);
+    recordStop(journal, action.step, outcome, usage);
     return undefined;
+  } finally {
+    release();
   }
-  const resume = session !== undefined && hasSession(run.sessions, session);
-  const id = resume ? session : randomUUID();
-  const prompt = resume ? writeContinue(instructions, rejected) : writePrompt(instructions, {
-    lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
-    ...(rejected === undefined ? {} : { rejected }),
-    ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, tree) })),
-  });
-  const { seq } = journal.append({
-    type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
-    ...(tree === undefined ? {} : { tree }), ...withUsage(probes),
-  });
-  const { readonly = {}, tools = [] } = work.project;
-  const commands = writes(worker)
-    ? await serveCommands({
-        socketPath: socket, logPath: run.commandsLog(seq, action.step), lockPath: run.lock,
-        box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools, ...(state.proof === undefined && worker !== 'tester' ? {} : { out: 'empty' as const }) }),
-      })
-    : undefined;
-  const finished = await runClaude({
-    box,
-    args: agentArgs({ worker, model, effort, usd: left.usd, session: id, resume }),
-    prompt,
-    streamPath: run.stream(seq, action.step),
-    logPath: run.log(seq, action.step),
-    lockPath: run.lock,
-    cwd: run.dir,
-    seconds: left.seconds,
-    isCancelled: () => fs.existsSync(run.cancel),
-    worker,
-  }).finally(() => commands?.close());
-  const usage = measure(finished, resume ? counted : 0);
-  const outcome = readOutcome(finished, worker);
-  if (outcome.kind === 'cancelled') return usage;
-  if (outcome.kind === 'verdict') return conclude(work, state, action.step, worker, id, outcome, usage, tree ?? '', seq);
-  recordStop(journal, action.step, outcome, usage);
-  return undefined;
 }
 
 type Folder = {
@@ -253,7 +262,18 @@ function openBench({ run, project, flow, copy }: AgentWork): Bench {
  * Roda de novo os defeitos já confirmados. Se algum continua lá, responde por conta própria: nenhum modelo precisa
  * dizer outra vez o que o Ovenbird consegue ver.
  */
-async function recheck(work: AgentWork, state: RunState, { step, visit, interrupted }: Action & { do: 'run' }): Promise<'fixed' | 'stopped'> {
+async function recheck(work: AgentWork, state: RunState, action: Action & { do: 'run' }): Promise<'fixed' | 'stopped'> {
+  // A vaga de prova é pedida antes de `step_started`, e devolvida antes de `runAgent` pedir a de agente.
+  const release = await takeStepSlot(work.run, work.journal, action.step, 'proof');
+  if (release === undefined) return 'stopped';
+  try {
+    return await rechecking(work, state, action);
+  } finally {
+    release();
+  }
+}
+
+async function rechecking(work: AgentWork, state: RunState, { step, visit, interrupted }: Action & { do: 'run' }): Promise<'fixed' | 'stopped'> {
   const { run, journal, copy } = work;
   const tree = onCopy(() => freeze(copy!));
   const { seq } = journal.append({ type: 'step_started', step, visit, interrupted, tree });
@@ -312,18 +332,22 @@ function layStage({ run }: AgentWork, { proof }: RunState, number: number, files
 
 /** Guarda os programas do revisor e roda cada um nos dois códigos: só o que o Ovenbird vê bloqueia. */
 async function checkFindings(work: AgentWork, state: RunState, { findings, notes, guards, rules: given }: Reviewed, tree: string, seq: number, step: string, usage: Usage | undefined): Promise<{ verdict: string; summary: string; failure?: string; review: ReviewResult }> {
-  const { run, approved, project, copy } = work;
+  const { run, journal, approved, project, copy } = work;
   const number = state.reviews + 1;
   const { files, problems } = onCopy(() => keepFiles(run.desk, 'review', run.findings(number)));
-  const stage = layStage(work, state, number, files);
-  if (typeof stage === 'object') throw new AlteredProof(stage.altered);
   const criteria = approved.criteria.map(({ id }) => id);
-  const before = treeOf(project.repository, state.base!);
+  const checks = findings.map((given) => findingProblem(given, criteria, files));
+  // Só os achados que rodam programas pedem a vaga de prova. Sem nenhum, não há o que ocupar.
+  const release = checks.some((problem) => problem === undefined) ? await takeStepSlot(run, journal, step, 'proof') : (): void => {};
+  if (release === undefined) throw new Cancelled();
   const checked: Finding[] = [];
   try {
+    const stage = layStage(work, state, number, files);
+    if (typeof stage === 'object') throw new AlteredProof(stage.altered);
+    const before = treeOf(project.repository, state.base!);
     for (const [i, given] of findings.entries()) {
       const id = `r${number}-${i + 1}`;
-      const problem = findingProblem(given, criteria, files);
+      const problem = checks[i];
       if (problem !== undefined) {
         checked.push({ ...given, id, confirmed: false, reason: problem });
         continue;
@@ -335,6 +359,7 @@ async function checkFindings(work: AgentWork, state: RunState, { findings, notes
     }
   } finally {
     discard(run.stage);
+    release();
   }
   const lost = problems.map((problem) => `o Ovenbird não guardou tudo o que o revisor deixou: ${problem}`);
   const start = onCopy(() => readTree(project.repository, state.base!));

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { oneLine, Refused } from './errors.ts';
 import { checkFields, isRecord, version } from './flow.ts';
-import type { Slot } from './journal.ts';
+import type { Journal, Slot } from './journal.ts';
 import { acquireLock, isLocked } from './lock.ts';
 import { runsRoot, type RunDir } from './store.ts';
 
@@ -90,12 +90,16 @@ function entriesOf(slot: Slot): string[] {
 /** Uma vaga é um arquivo travado pelo processo que a tem: o nome traz a ordem de chegada e a execução. */
 type Entry = { name: string; file: string; fd: number | undefined };
 
-function enter(slot: Slot, id: string): Entry {
+/** Cria a entrada da vez. `undefined` só se um sinal matou o `flock` que a travaria: aí o arquivo é apagado. */
+function enter(slot: Slot, id: string): Entry | undefined {
   const last = entriesOf(slot).at(-1);
   const name = `${String((last === undefined ? 0 : Number(last.slice(0, 9))) + 1).padStart(9, '0')}-${id}`;
   const file = path.join(slotDir(slot), name);
   const fd = acquireLock(file);
-  if (fd === undefined) throw new Error(`não consegui criar a vaga em ${file}`);
+  if (fd === undefined) {
+    fs.rmSync(file, { force: true });
+    return undefined;
+  }
   return { name, file, fd };
 }
 
@@ -129,17 +133,22 @@ function countAhead(slot: Slot, name: string, total: number): number {
 }
 
 /**
- * Espera a vez de um passo numa vaga. Devolve a função que a solta, ou `undefined` se a execução foi cancelada antes.
- * `record` grava `queued` na primeira espera e `slot_granted` quando a vaga é dada depois dela.
+ * Espera a vez de um passo numa vaga. Devolve a função que a solta, ou `undefined` se foi cancelada antes.
+ * `notice` avisa `queued` na primeira espera e `slot_granted` quando a vaga é dada depois dela.
+ * Quem espera não ocupa outra vaga: a entrada é apagada assim que a espera é cancelada.
  */
-export async function takeSlot(run: RunDir, slot: Slot, record: (type: 'queued' | 'slot_granted') => void): Promise<(() => void) | undefined> {
+export async function takeSlot(
+  { id, isCancelled }: { id: string; isCancelled: () => boolean },
+  slot: Slot,
+  notice: (type: 'queued' | 'slot_granted') => void,
+): Promise<(() => void) | undefined> {
   fs.mkdirSync(slotDir(slot), { recursive: true, mode: 0o700 });
   const lock = path.join(slotsRoot(), 'lock');
   let entry: Entry | undefined;
   let waited = false;
   try {
     for (;;) {
-      if (fs.existsSync(run.cancel)) {
+      if (isCancelled()) {
         if (entry !== undefined) drop(entry);
         return undefined;
       }
@@ -150,23 +159,24 @@ export async function takeSlot(run: RunDir, slot: Slot, record: (type: 'queued' 
       }
       let turn = false;
       try {
-        entry ??= enter(slot, run.id);
-        const machine = readMachine();
-        turn = 'totals' in machine && countAhead(slot, entry.name, machine.totals[slot]) < machine.totals[slot];
+        entry ??= enter(slot, id);
+        if (entry !== undefined) {
+          const machine = readMachine();
+          turn = 'totals' in machine && countAhead(slot, entry.name, machine.totals[slot]) < machine.totals[slot];
+        }
       } finally {
         fs.closeSync(fd);
       }
+      // O Node só entrega um sinal quando o laço de eventos roda: sem esta pausa, um Ctrl+C dado durante o flock ainda abriria o modelo.
+      await sleep(10);
+      if (isCancelled() || entry === undefined) continue;
       if (turn) {
-        if (fs.existsSync(run.cancel)) {
-          drop(entry!);
-          return undefined;
-        }
-        if (waited) record('slot_granted');
-        const granted = entry!;
+        if (waited) notice('slot_granted');
+        const granted = entry;
         return () => drop(granted);
       }
       if (!waited) {
-        record('queued');
+        notice('queued');
         waited = true;
       }
       await sleep(300);
@@ -177,9 +187,21 @@ export async function takeSlot(run: RunDir, slot: Slot, record: (type: 'queued' 
   }
 }
 
+/** Pede a vaga de um passo da execução e grava a espera no diário. Devolve a função que a solta, ou `undefined` se cancelada. */
+export function takeStepSlot(run: RunDir, journal: Journal, step: string, slot: Slot): Promise<(() => void) | undefined> {
+  return takeSlot({ id: run.id, isCancelled: () => fs.existsSync(run.cancel) }, slot, (type) => journal.append({ type, step, slot }));
+}
+
 /** A conta da posição: `ahead` são as vivas antes da própria, `alive` todas as vivas, e a vaga conta até `total`. */
 export function placeOf(ahead: number, alive: number, total: number): { position: number; busy: number } {
   return { position: Math.max(1, ahead + 1 - total), busy: Math.min(total, alive) };
+}
+
+/** O que a linha `esperando:` diz: a vaga, a posição e as ocupadas; ou o que impede a conta. Serve ao `status` e ao `ticket`. */
+export function queueText(queue: Queue): string {
+  if ('problem' in queue) return oneLine(queue.problem);
+  const slot = queue.slot === 'agent' ? 'vaga de agente' : 'vaga de prova';
+  return `${slot}, ${queue.position}ª na fila (${queue.busy} de ${queue.total} ocupadas)`;
 }
 
 /** Quem espera numa vaga, para o `status`: só lê, sem apagar nada e sem tentar a trava. */

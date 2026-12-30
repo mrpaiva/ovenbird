@@ -16,7 +16,7 @@ import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
 import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
-import { type Queue, queueOf } from './slots.ts';
+import { type Queue, queueOf, queueText } from './slots.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
 import { type Dependency, dependencyLines, describeAfter } from './after.ts';
@@ -710,13 +710,6 @@ function indented(text: string, spaces: number): string {
 
 function stateText(row: Row): string {
   return row.reason === undefined ? row.state : `${row.state} (${row.reason})`;
-}
-
-/** O que a linha `esperando:` diz: a vaga, a posição e as ocupadas; ou o que impede a conta. */
-function queueText(queue: Queue): string {
-  if ('problem' in queue) return oneLine(queue.problem);
-  const slot = queue.slot === 'agent' ? 'vaga de agente' : 'vaga de prova';
-  return `${slot}, ${queue.position}ª na fila (${queue.busy} de ${queue.total} ocupadas)`;
 }
 
 function idleText({ idle_seconds: seconds }: Pick<Row, 'idle_seconds'>): string {
