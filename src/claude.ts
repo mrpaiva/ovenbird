@@ -131,10 +131,14 @@ function formsOffered(worker: Worker, decided: boolean): object {
   return schema(SCHEMAS[worker].filter(({ properties }) => verdicts.includes(properties.verdict.enum[0]!)));
 }
 
+/** A pergunta de quem pode esperar: `waits_for` é opcional, e só a pergunta o traz. */
 function stopForm(asks: boolean): object {
   return {
     type: 'object',
-    properties: { ...(asks ? { reason: { type: 'string', enum: Object.keys(STOP_REASONS) } } : {}), tried: some },
+    properties: {
+      ...(asks ? { reason: { type: 'string', enum: Object.keys(STOP_REASONS) } } : {}), tried: some,
+      ...(asks ? { waits_for: object({ run: filled, why: filled }) } : {}),
+    },
     required: [...(asks ? ['reason'] : []), 'tried'],
   };
 }
@@ -369,7 +373,9 @@ function lastLine(file: string): string {
 export type Reviewed = { findings: GivenFinding[]; notes: string[]; guards: Guard[]; rules: ReviewedRule[] };
 
 export type AgentOutcome =
-  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed; draft?: Draft; changed?: string[]; question?: string; advice?: Advice; wrong?: WrongFix[] }
+  | { kind: 'verdict'; verdict: string; failure?: string; summary: string; plan?: Omit<Plan, 'revision'>; stop?: Halt; decisions?: string[]; cases?: CaseProgram[]; review?: Reviewed; draft?: Draft; changed?: string[]; question?: string; advice?: Advice; wrong?: WrongFix[];
+    /** A execução que a pergunta diz esperar, e o motivo numa linha. Só vem numa pergunta. */
+    waits?: { run: string; why: string } }
   | { kind: 'cancelled' }
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
@@ -416,12 +422,15 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
     return invalid(`veredito ${JSON.stringify(verdict) ?? 'ausente'}; o papel ${worker} responde ${allowed.join(', ')}`);
   }
   const asks = ASKING.includes(verdict);
-  const { reason: cause, tried } = (stop ?? {}) as Record<string, unknown>;
+  const { reason: cause, tried, waits_for: waitsFor } = (stop ?? {}) as Record<string, unknown>;
   if (asks && !isReason(cause)) {
     return invalid(`motivo ${JSON.stringify(cause) ?? 'ausente'} em stop.reason; ${verdict} só vale por um destes: ${Object.keys(STOP_REASONS).join(', ')}`);
   }
   const attempts = isTexts(tried) ? tried.filter((item) => item.trim() !== '') : [];
   if ((asks || verdict === 'blocked') && attempts.length === 0) return invalid(`${verdict} não diz o que já foi tentado (stop.tried)`);
+  // Quem pergunta pode apontar a execução de que depende. Sem `run` e `why` preenchidos, a resposta inteira é recusada.
+  const waits = asks && waitsFor !== undefined ? readWaits(waitsFor) : undefined;
+  if (asks && waitsFor !== undefined && waits === undefined) return invalid(WAITS_INVALID);
   if (!isTexts(decisions)) return invalid('decisions precisa ser uma lista de textos');
   const taken = decisions.filter((item) => item.trim() !== '');
   const outcome = {
@@ -429,6 +438,7 @@ function readAnswer({ structured_output: given, result }: Result, worker: Worker
     ...(typeof failure === 'string' && failure !== '' ? { failure } : {}),
     ...(asks ? { stop: { reason: cause as StopReason, tried: attempts } } : verdict === 'blocked' ? { stop: { tried: attempts } } : {}),
     ...(taken.length === 0 ? {} : { decisions: taken }),
+    ...(waits === undefined ? {} : { waits }),
   };
   if (verdict === 'proof_ready') {
     const cases = readCases((value as Record<string, unknown>).cases);
@@ -504,6 +514,18 @@ function readReviewed({ findings, notes = [], guards = [], rules = [] }: Record<
 }
 
 const say = (part: unknown): string => (typeof part === 'string' ? part : '');
+
+/** A recusa de um `waits_for` que não traz a execução e o motivo. Uma só frase, para o resumo e para a pessoa. */
+const WAITS_INVALID = 'stop.waits_for precisa do nome de uma execução, em run, e do motivo, em why';
+
+/** O apontado, com `run` e `why` numa linha cada. `undefined` se um dos dois fica vazio, ou se o campo não é um objeto. */
+function readWaits(value: unknown): { run: string; why: string } | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const { run, why } = value as Record<string, unknown>;
+  const found = oneLine(say(run));
+  const reason = oneLine(say(why));
+  return found === '' || reason === '' ? undefined : { run: found, why: reason };
+}
 
 function isRecords(value: unknown): value is Record<string, unknown>[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item));

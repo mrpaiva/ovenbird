@@ -35,3 +35,34 @@ Quem revisou releu esses acertos, rodou `tests/tempos.test.ts` (20 de 20) e refe
 ## O que a revisão não conferiu
 
 A suíte inteira, o comando na máquina do GitHub e a página da rodada. O CI do PR cobre os dois primeiros; a página depende de uma pessoa.
+
+## S2 a S4, critérios 9 a 25
+
+Feita em 2026-12-30 por outro agente, que não escreveu o código, com ensaios próprios e um `gh` falso. Dos 17 critérios, 16 passaram; o 20 passou em parte. Ele refez `tempos.json` com os registros das três rodadas: 1.736 testes, nenhuma diferença.
+
+### Defeitos confirmados, os dois corrigidos
+
+| # | Critério | O que acontecia | Correção | Teste |
+| --- | --- | --- | --- | --- |
+| 1 | 20 | Um erro que chega depois do fim do teste, como uma promessa solta, saía só como `'test failed'`. O sinal e o código de saída também não apareciam. | O rápido mostra o aviso do Node, o sinal e o código, e o nome virou `o arquivo falhou fora de um teste`. | `critério 20: o que falha fora de um teste...` |
+| 2 | 21 | Um teste `todo` que falha contava como passou. | O `todo` tem linha própria, e não conta como passou nem como falha. | `critério 21: um teste por fazer...` |
+
+### Testes que não protegiam
+
+De 46 alterações de propósito, 5 passaram. Três ganharam teste: o aviso de ouvintes, que só aparecia em máquina com 12 CPUs ou mais, a falha do próprio grupo e o `todo`. Ficaram duas:
+
+- gravar direto em `tempos.json`, em vez de trocar o arquivo: só uma queda no meio mostraria a diferença;
+- o desempate de duas rodadas com a mesma data, que não muda nada na prática.
+
+### O que ficou como está
+
+- `process.exit(0)` no meio de um arquivo esconde o que não rodou, até uma falha anterior. O `node --test` faz igual.
+- Um teste que nunca termina segura o rápido, que não diz qual é.
+- Encerrar só o processo do rápido com SIGINT pode deixar o arquivo de teste rodando.
+- Teste novo dentro de um grupo roda, mas não entra na conta dos sem tempo.
+
+### O que a revisão não conferiu
+
+A suíte inteira, as sabotagens do projeto, a página da rodada no GitHub, os outros testes que leem `AGENTS.md`, README ou `package.json`, as medidas de tempo feitas em outra máquina e os 37 estragos contados em [criterios-teste-rapido.md](../../../docs/criterios-teste-rapido.md).
+
+Quem revisou releu as correções e repetiu os ensaios: nada errado.

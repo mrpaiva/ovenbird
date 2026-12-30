@@ -128,3 +128,162 @@ Rodaram aqui, com Node 24.24.0: `npm run check` em `app/`, o typecheck da raiz, 
 
 - Dois testes de `npm run check:window`, um da rede e um do Electron sem perfil. Eles não passam na máquina da revisão, um contêiner sem AppArmor, e passam no CI. Os de 11, 12 e 13 rodaram nela e passaram, com cliques de verdade, num Ubuntu 24.04.
 - A janela numa tela de verdade, em Wayland.
+
+## Issue #95, segunda parte: o leitor na janela
+
+2026-12-30, sobre `eb70c6d`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1 | passa | código lido e testes rodados, na janela também: 60 execuções em 327 ms |
+| 8 | passa | o mesmo, sem execução; a frase "Lendo as execuções…" apareceu com o leitor preso |
+| 10 | passa | o tema trocado com a janela aberta, no teste |
+| 16 | passa, menos a rede do leitor | o ambiente e o Node do leitor lidos no código e testados; a rede só foi conferida no computador e no CI |
+| 18 e 19 | passa | testes rodados, com a janela fechada e com `kill -9` |
+
+Rodaram aqui, com Node 24.24.0: `npm run check` em `app/` (63 passam e 1 é pulado, porque a revisão rodou como administrador), o typecheck da raiz, `tests/app-boundary.test.ts`, `tests/deadlines.test.ts` e `npm run check:window` (30 passam, 3 falham e 2 são pulados). Cinco sabotagens, uma por vez, derrubaram os testes: ignorar o erro do leitor, aceitar coluna herdada do objeto, deixar passar as variáveis do Node, não fechar a entrada do leitor e mostrar o erro sem limpar.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** A spec só tinha a frase de erro com "Tentando de novo.", que é da issue #99. Agora ela diz como a frase fica até lá.
+2. **Severidade baixa, corrigido.** O documento dizia que só a alça da barra de rolagem aparece. A setinha da ponta também aparece.
+3. **Para a issue #96.** A janela aceita campos do cartão que ela ainda não conhece, sem conferir o tipo. Quando a página desenhar esses campos, `app/src/reader.ts` precisa conferi-los.
+
+### O que não foi conferido
+
+- Os três testes de janela que falham na máquina da revisão, um contêiner sem AppArmor e sem IPv6: os dois que olham a rede e o do Electron sem perfil. No computador passaram.
+- A janela numa tela de verdade.
+
+## Issue #96, primeira parte: a frase do cartão
+
+2026-12-30, sobre `2c1a15f`, entrega da execução `rqj8xm`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 23, no que toca o leitor | passa | código lido linha a linha contra a tabela da spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0: o typecheck e 120 testes, dos dois arquivos do quadro, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`. Nove sabotagens, uma por vez, derrubaram os testes: a prova e a tentativa na frase do testador, a conta da tentativa antes e depois de começar, o número do plano refeito, a limpeza do título e do nome do passo, a conta de "e mais N", a base nova, o identificador no lugar do título e a primeira dependência que falta.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O documento dizia que parte dos testes não rodou, um comentário citava uma pasta que não fica no projeto, e o README não dizia que `src/board.ts` decide a frase.
+2. **Severidade baixa, aceito.** O `machine.json` é lido uma vez para a coluna e outra para a posição na fila. Se ficar inválido entre as duas, a frase sai sem a posição, e a leitura seguinte acerta.
+
+### O que não foi conferido
+
+- As frases de fila e de espera com uma execução de verdade.
+
+## Issue #96, segunda parte: os casos de cada tentativa
+
+2026-12-30, sobre `a66d1a0`, entrega da execução `v9rp2u`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 24, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 139 testes, dos dois arquivos do quadro, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`. No computador, com a entrega, rodaram 152 testes da raiz e `npm run check` em `app/`, sem nenhum pulado, e a última linha das 34 entregas de verdade bateu com o `ovenbird status`. Oito sabotagens, uma por vez, derrubaram os testes: o fluxo sem prova, o número da tentativa, a prova sem caso, `rows` em `you`, um resultado herdado do objeto, `inconclusive` como falha, `Hoje` junto das tentativas e um caso fora da forma tirado da lista.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Se uma tentativa provada é provada de novo numa base nova e nenhum caso roda, a linha dela some, e `Hoje` pode voltar. É o que a spec diz, e vale o último resultado.
+2. **Severidade baixa, corrigido, de antes desta entrega.** O CI falhou em `tests/called-at.test.ts`, da issue 18: o teste reescrevia `events.jsonl` no lugar, e o programa, já aberto, o leu vazio. Aberta de propósito a pausa entre esvaziar e escrever, o teste falha com a mesma mensagem. Agora ele troca o arquivo de uma vez.
+
+### O que não foi conferido
+
+- Um caso que falhou numa tentativa de verdade: todas as que estão no computador passaram. Só os testes cobrem isso.
+
+## Issue #96, terceira parte: o motivo da volta
+
+2026-12-30, sobre `2b47a38`, entrega da execução `sb5qsi`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 25, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 219 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `p8-review` e `p10-review`. No computador, com a entrega, rodaram 231 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado. Dez sabotagens, uma por vez: nove derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste punha um caso que não deu para testar antes do que falhou. Trocar "falhou" por "não passou" na busca do motivo não derrubava nada, e o cartão perderia o motivo. Entrou um teste.
+2. **Severidade baixa, aceito.** Se a pessoa aceita entregar com um defeito da revisão e a entrega recomeça numa base nova, o cartão volta a mostrar aquele "Voltou" fora do passo de entrega, até a revisão dar outro resultado. É o que a spec diz.
+3. **Severidade baixa, aceito.** Num fluxo com dois revisores que devolvem, vale o primeiro no `flow.json`, e não o último que devolveu. O fluxo de exemplo tem um só.
+4. **Severidade baixa, aceito.** Dois testes de `board-feed.test.ts` montam as mesmas três execuções. Um poderia sair.
+5. **Para a parte que desenha o cartão.** Sem defeito confirmado, o motivo é a primeira linha do resumo do revisor, e pode ter centenas de caracteres. O desenho precisa caber isso.
+
+### O que não foi conferido
+
+- Uma volta pela prova numa execução de verdade.
+
+## Issue #96, quarta parte: o tempo e o gasto
+
+2026-12-30, sobre `3a3e67c`, entrega da execução `fvfghw`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 26, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 208 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `c1-times` e `t5-status`. No computador, com a entrega, rodaram 368 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e o tempo e o gasto de 40 cartões de verdade bateram com o `ovenbird status`. Dez sabotagens, uma por vez: nove derrubaram os testes, e a outra é o achado 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Uma queda com menos de um minuto de trabalho escrevia "ao menos menos de 1 min", a soma ao pé da letra de duas regras da spec. Agora escreve "menos de 1 min", e a spec diz isso.
+2. **Severidade baixa, aceito.** Ler o tempo de todas as execuções, e não só das que têm pé, não derruba nenhum teste: o quadro sai igual, e só o trabalho aumenta.
+3. **Severidade baixa, aceito.** O leitor lê os eventos de cada cartão três vezes. O resultado está certo, e a issue #99 trata das leituras repetidas.
+
+### O que não foi conferido
+
+- "ao menos" com uma execução de verdade.
+
+## Issue #97, primeira parte: a pergunta e o limite
+
+2026-12-30, sobre `10566ff`, entrega da execução `hqzelc`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 29, nas seis primeiras linhas da tabela, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 224 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `c1-times` e `t5-status`. No computador, com a entrega, rodaram 236 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e as duas execuções paradas de verdade deram a mesma parada e o mesmo limite do `ovenbird status`. Dez sabotagens, uma por vez: oito derrubaram os testes, e as outras duas são o achado 1.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Duas conferências são repetidas, e tirar uma delas não muda o quadro: a coluna, antes de montar a espera, e o motivo da parada, antes de contar os casos do ticket.
+2. **Severidade baixa, corrigido.** A spec não dizia o texto de um ticket lido sem nenhum caso. Agora diz: "O ticket está pronto. Aprova?".
+3. **Severidade baixa, aceito.** Uma hora de volta como "amanhã 5", que só um `events.jsonl` alterado à mão traz, seria lida como data. O motor sempre grava a hora em ISO.
+
+### O que não foi conferido
+
+- As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade.
+
+## Issue #97, segunda parte: a queda e a falha
+
+2026-12-30, sobre `7b45f2d`, entrega da execução `xkne62`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 29, na queda, nos testes do projeto, na outra falha e na falha ao encerrar, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 248 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `c1-times` e `t5-status`. No computador, com a entrega, rodaram 238 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e uma queda montada em três cópias de uma execução de verdade deu o mesmo que o `ovenbird status`. Dez sabotagens, uma por vez: oito derrubaram os testes, e as outras duas são os achados 1 e 2.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste tinha uma falha gravada num passo com outro passo atual, ainda sem começar. O código já acertava; agora o teste também confere.
+2. **Severidade baixa, aceito.** A leitura do passo gravado pula a queda, e quem monta a espera também a separa. Tirar a primeira conferência só faria ler à toa.
+3. **Severidade baixa, corrigido.** A spec não dizia o texto da mudança alterada depois da prova. Agora diz: sempre "em <etapa>".
+
+### O que não foi conferido
+
+- Uma falha com uma execução de verdade.
