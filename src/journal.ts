@@ -41,8 +41,8 @@ export type EventBody =
   | { type: 'branching'; step: string; branch: string; commit: string; base: string }
   /** A execução espera outra, que o ticket cita em `after`. `on` são as que faltam; `reason`, o texto do ticket. */
   | { type: 'waiting_on'; step: string; by: 'ticket'; reason: string; on: WaitsOn[] }
-  /** Um agente apontou que a execução espera outras: `reason` é o motivo dele, e `usage` é o gasto da visita que apontou. A visita não conta como tentativa. */
-  | { type: 'waiting_on'; step: string; by: PointingRole; reason: string; on: WaitsOn[]; usage: Usage }
+  /** Um agente apontou que a execução espera outras: `reason` é o motivo dele, e `usage` é o gasto da visita que apontou. A visita não conta como tentativa; `changed`, se quem implementa mudou o código, e `decisions` são o que ela deixou. */
+  | { type: 'waiting_on'; step: string; by: PointingRole; reason: string; on: WaitsOn[]; usage: Usage; changed?: true; decisions?: string[] }
   /** Acabou a espera: `ready` quando as dependências já estão na branch, `released` quando a pessoa mandou seguir. `base` é a ponta da partida. */
   | { type: 'wait_over'; step: string; how: 'ready' | 'released'; on: WaitsOn[]; base?: string; found: Record<string, string>; errors?: string[] }
   | { type: 'asked'; step: string; question: string; options: string[] }

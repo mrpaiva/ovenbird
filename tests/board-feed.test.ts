@@ -477,7 +477,7 @@ test('quadro, critério 7: uma execução viva com baseline sem checks vai a you
   assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [['aaaaaa', 'code', null], ['bbbbbb', 'you', false]]);
 });
 
-// Critério 23: a frase do cartão, lida do disco pelo leitor. Os casos são os de `.ovenbird/`, e as esperas usam os mesmos ajudantes.
+// Critério 23: a frase do cartão, lida do disco pelo leitor.
 const QUEUED_AGENT = { type: 'queued', step: 'plan', slot: 'agent' };
 /** Uma `machine.json` com uma vaga de agente, como o caso da fila. */
 function machineWith(world: World, agents: number): void {
@@ -698,7 +698,7 @@ const reviewStarted = (visit = 1): object => ({ type: 'step_started', step: 'rev
 const revisadoLido = (findings: object[], verdict = 'defect'): object => ({ type: 'step_finished', step: 'review', verdict, summary: 'um resumo', data: { review: { findings, notes: [], guards: [] } } });
 /** O começo de uma tentativa provada com um caso que passou, e o revisor começado. */
 const PROVADA_E_REVISTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1')], 'passed'), reviewStarted(1)];
-/** A aprovação de quem olha o cartão: a coluna e o motivo, de cada execução, em ordem de `run`. */
+/** A coluna e o motivo da volta de cada execução, em ordem de `run`. */
 const colunaEVolta = (quadro: Board): (string | null)[][] => byRun(quadro).map(({ column, back }) => [column, back ?? null]);
 /** O começo de uma tentativa que volta pela prova: a prova com C1 que passou e C2 que falhou, e o planejador começado. */
 const PROVA_QUE_VOLTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1'), failedCase('C2')]), planStarted(1)];
@@ -970,7 +970,7 @@ test('quadro, critério 29: a aprovação conta os casos do ticket aprovado, e s
   await execution(world, 'aaaaa1', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
   fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'ticket.md'), texto);
   await execution(world, 'aaaaa2', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
-  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2', ), 'ticket.md'), `${texto}\nalterado\n`);
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2'), 'ticket.md'), `${texto}\nalterado\n`);
   await execution(world, 'aaaaa3', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
   fs.rmSync(path.join(dirOf(world, 'aaaaa3'), 'ticket.md'));
   assert.deepEqual(esperas(feed(world)), [['O ticket está pronto, com 2 casos. Aprova?', null], ['O ticket está pronto. Aprova?', null], ['O ticket está pronto. Aprova?', null]]);
