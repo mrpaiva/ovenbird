@@ -353,7 +353,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       return;
     case 'waiting_on':
       // A visita que um agente gastou para apontar não conta como tentativa: sai da conta, e o gasto fica.
-      if (event.by !== 'ticket') dropVisit(flow, state, event.step, event.usage);
+      if (event.by !== 'ticket') dropVisit(flow, state, event);
       state.status = 'waiting';
       state.reason = 'dependency';
       state.awaits = { by: event.by, reason: event.reason, on: event.on };
@@ -772,8 +772,9 @@ function startAgent(flow: Flow, state: RunState, event: RunEvent & { type: 'step
 /**
  * Um agente apontou a espera no lugar de terminar a visita: ela sai da conta de `max_visits` e das tentativas, e o gasto
  * fica. A chave com 0 permanece, porque `canStopAt` a usa para saber que um agente já rodou e foi pago.
+ * O código que ela mudou e as decisões dela também ficam: com a mesma base, o trabalho segue dali.
  */
-function dropVisit(flow: Flow, state: RunState, step: string, usage: Usage): void {
+function dropVisit(flow: Flow, state: RunState, { step, usage, changed, decisions = [] }: RunEvent & { type: 'waiting_on'; by: PointingRole }): void {
   addUsage(state, usage);
   state.unread = false;
   delete state.rejected;
@@ -781,6 +782,8 @@ function dropVisit(flow: Flow, state: RunState, step: string, usage: Usage): voi
   if (!state.started) return;
   state.visits.set(step, visitsOf(state, step) - 1);
   if (roleOf(flow, step) === 'implementer') state.attempts.pop();
+  if (changed === true) state.touched = true;
+  for (const text of decisions) state.decisions.push({ step, text });
   state.started = false;
 }
 

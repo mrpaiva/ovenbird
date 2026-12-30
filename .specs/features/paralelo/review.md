@@ -832,3 +832,36 @@ Os pontos menores:
 - A suíte inteira, que roda no CI do PR.
 - Disco cheio de verdade: só a falta de permissão.
 - A pausa por limite do plano depois de um recomeço: só pela leitura.
+
+## Issue 47, terceira parte: um agente aponta de qual execução depende (critério 24)
+
+O código foi escrito pelo Ovenbird, na execução `pftdkh`, cujo próprio revisor não confirmou defeito. Um agente que não escreveu o código revisou o commit d91bc25 contra o ticket e a spec, e depois o conserto, em 1ef8dd9.
+
+**Veredito: aprovado, depois de corrigir dois pontos.** O que os critérios pedem estava certo em todos os casos provados.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | aceitar `stop.waits_for` na pergunta dos três papéis, e recusar um incompleto | cumprido |
+| 2 | gravar a espera no lugar da pergunta, com o gasto da visita | cumprido, também com squash, com a branch apagada, com a pasta da outra sumida e depois de `kill -9` |
+| 3 | levar a pergunta à pessoa, com o motivo, quando não dá para esperar | cumprido: os oito motivos, com o texto exato, também com nomes malformados |
+
+### Findings
+
+1. **Média, corrigido.** O teste de quem escreve a prova olhava a pasta de trabalho logo depois do evento, mas o código só a apaga em seguida. Ele falhou numa de nove rodadas. O código estava certo; o teste agora espera.
+2. **Baixa, corrigido.** A espera de quem implementa perdia o aviso de que o código mudou depois da revisão e as decisões da visita, no `status` e na conversa seguinte com a mesma base. O `waiting_on` agora leva `changed` e `decisions`.
+
+Entraram também testes para quatro erros que nenhum pegava: a outra recusada e já juntada quando o agente aponta, a ordem entre `já está na main` e `você mandou seguir sem ela`, o nome da branch de partida na linha, e a pasta temporária da conferência.
+
+Os pontos menores:
+
+- `done` sem mais mudança, depois de `--now` com a mesma base, vira `no_change`, mesmo com código já escrito. Já era assim depois de uma pergunta respondida com `continue`.
+- `stop.waits_for` num veredito que não pergunta é ignorado em silêncio.
+- O nome da execução não tem limite de tamanho: um muito longo vai inteiro para o resumo.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- O formato da resposta com o Claude de verdade.
+- Um agente que aponta durante um `reprove`, ou no caminho curto.
