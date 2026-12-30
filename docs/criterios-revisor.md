@@ -17,6 +17,8 @@ As duas respostas do dono do projeto estão em `tests/revisor/respostas.ts`, dad
 
 **O resultado vale para o commit medido, 697cfc3.** A `main` entrou na branch depois da rodada, e a medida não foi refeita. O que entrou mudou quem escreve o ticket. A instrução, a chamada e o texto do revisor ficaram iguais, comparados sem chamar modelo. Uma mudança futura em qualquer um deles pede outra medida.
 
+**A instrução do revisor mudou depois da medida**, em 30/12/2026: ele roda só os testes ligados à mudança, e não repete a suíte inteira. O motivo: na issue 41, a segunda revisão levou 35 minutos rodando os testes antigos, um arquivo por vez, com um substituto para a caixa que ele não pode abrir. A nota abaixo é a da instrução de antes, e a medida não foi refeita.
+
 A rodada aprovada já foi usada. Outra gasta de novo e precisa de outro sim do dono do projeto. O gasto desta continua contando no teto de US$ 30, e o que sobra não paga uma rodada inteira: com os mesmos custos, a segunda pararia no meio, e o resultado incompleto dela entraria no lugar deste.
 
 ## Resultado
