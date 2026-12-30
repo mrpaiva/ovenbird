@@ -174,6 +174,8 @@ export type RunView = {
   /** Ausente quando os arquivos da execução não podem ser lidos. */
   state?: RunState;
   problem?: string;
+  /** Só com problem: o que impede a leitura é um evento de tipo que este motor não conhece. */
+  isUnknownEvent?: true;
 };
 
 /** Estado atual da execução, só com leitura. */
@@ -186,7 +188,7 @@ export function viewRun(run: RunDir): RunView {
     return { run, title: currentTitle(run, state), flow, state };
   } catch (error) {
     // Uma execução com arquivos estragados não pode esconder as outras do `status`.
-    return { run, title, problem: (error as Error).message };
+    return { run, title, problem: (error as Error).message, ...(error instanceof UnreadableJournal && error.isUnknownEvent ? { isUnknownEvent: true as const } : {}) };
   }
 }
 
