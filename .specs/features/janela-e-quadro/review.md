@@ -128,3 +128,24 @@ Rodaram aqui, com Node 24.24.0: `npm run check` em `app/`, o typecheck da raiz, 
 
 - Dois testes de `npm run check:window`, um da rede e um do Electron sem perfil. Eles não passam na máquina da revisão, um contêiner sem AppArmor, e passam no CI. Os de 11, 12 e 13 rodaram nela e passaram, com cliques de verdade, num Ubuntu 24.04.
 - A janela numa tela de verdade, em Wayland.
+
+## Issue #96, primeira parte: a frase do cartão
+
+2026-12-30, sobre `2c1a15f`, entrega da execução `rqj8xm`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 23, no que toca o leitor | passa | código lido linha a linha contra a tabela da spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0: o typecheck e 120 testes, dos dois arquivos do quadro, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`. Nove sabotagens, uma por vez, derrubaram os testes: a prova e a tentativa na frase do testador, a conta da tentativa antes e depois de começar, o número do plano refeito, a limpeza do título e do nome do passo, a conta de "e mais N", a base nova, o identificador no lugar do título e a primeira dependência que falta.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O documento dizia que parte dos testes não rodou, um comentário citava uma pasta que não fica no projeto, e o README não dizia que `src/board.ts` decide a frase.
+2. **Severidade baixa, aceito.** O `machine.json` é lido uma vez para a coluna e outra para a posição na fila. Se ficar inválido entre as duas, a frase sai sem a posição, e a leitura seguinte acerta.
+
+### O que não foi conferido
+
+- As frases de fila e de espera com uma execução de verdade.

@@ -87,9 +87,9 @@ A página também foi desenhada no Chromium com um quadro de exemplo, no claro e
 
 ## O cartão
 
-A primeira de cinco partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela ainda não mostra a frase. Esta parte cobre o critério 23 da spec, no que toca o leitor.
+A primeira de seis partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela ainda não mostra a frase. Esta parte cobre o critério 23 da spec, no que toca o leitor.
 
-Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts`, só os testes com "critério 23" no nome (17, todos passaram); `tests/board-feed.test.ts`, só os com "critério 23" no nome (8, todos passaram); e os sete casos da prova do Ovenbird, que deram exatamente o esperado. Não rodaram: os demais testes de `tests/board.test.ts` e `tests/board-feed.test.ts`, `tests/deadlines.test.ts`, `tests/app-boundary.test.ts`, `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts` e `npm --prefix app run check`. A caixa não tem `app/node_modules` e não tem internet. Esses rodam no computador de quem entrega, e a suíte inteira roda no CI.
+Resultado de 2026-12-30. A entrega é da execução `rqj8xm`, e os sete casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram o typecheck, 133 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56): nenhum pulado. A suíte inteira roda no CI.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -101,3 +101,7 @@ Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rod
 - O motivo da volta (25).
 - O tempo e o custo (26).
 - O desenho na tela (22 e 27): a janela ainda não mostra a frase.
+
+### O que não deu para testar
+
+- As frases de fila e de espera com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
