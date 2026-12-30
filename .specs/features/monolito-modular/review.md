@@ -18,6 +18,7 @@ Revisado: `b41e1fa`, da execução `f2q5cf`, sobre `7e3d4dd`, em 2026-12-30, e d
 ### Achados
 
 - **Acertado.** `notify` está inteiro em `conductor` no mapa, e a tabela da spec o divide com `system`. Só assim a conta dá 24 antes da parte 7. A spec agora diz isso no critério 3.
+- **Acertado.** O nome de um teste trazia o número 24, e cada parte que tira exceções teria de renomeá-lo. Agora ele não traz o número.
 - **Aceito.** Se `src/relay.ts` importar um arquivo do motor, este teste não acusa. Hoje ele não importa nenhum, e o critério 22, na parte 23, passa a vigiar.
 - **Aceito.** Um texto como `import(nome)` fora de uma linha de comentário é acusado mesmo sem ser código. Erra para o lado seguro, e nenhum arquivo cai nisso.
 

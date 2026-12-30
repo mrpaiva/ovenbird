@@ -232,7 +232,7 @@ test('módulos, critérios 1 e 2: a busca acha os imports que a regra precisa ve
   }
 });
 
-test('módulos, critério 3: a lista de exceções tem no máximo 24 pares, e nenhum repetido', () => {
+test('módulos, critério 3: a lista de exceções não passa do máximo, e nenhum par se repete', () => {
   assert.ok(EXCEPTIONS.length <= MAX_EXCEPTIONS, `a lista tem ${EXCEPTIONS.length} pares, e o máximo é ${MAX_EXCEPTIONS}`);
   assert.equal(new Set(EXCEPTIONS.map((pair) => JSON.stringify(pair))).size, EXCEPTIONS.length);
 });
