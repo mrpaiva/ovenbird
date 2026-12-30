@@ -23,16 +23,20 @@ async function until(happened) {
 app.on('browser-window-created', (_, window) => {
   if (BrowserWindow.getAllWindows().length > 1) return;
   window.webContents.once('did-finish-load', async () => {
+    /** @type {Record<string, unknown>} */
+    const seen = { followed: true };
     /** @param {string} code */
     const inPage = (code) => window.webContents.executeJavaScript(code);
     /** @type {() => Promise<string[]>} */
     const names = () => inPage(`[...document.querySelectorAll('header button')].map((b) => b.getAttribute('aria-label'))`);
     /**
      * Espera a página ter o tamanho da janela. Ela só muda de tamanho depois que o processo que desenha responde, e no CI isso já
-     * levou mais de 1 s: o clique caía fora do botão, e a medida era a da janela maximizada. Se ela nunca chega lá, o teste falha
-     * na medida ou no clique.
+     * levou mais de 1 s: o clique caía fora do botão, e a medida era a da janela maximizada. Se ela não chega lá em 5 s,
+     * `followed` conta ao teste.
      */
-    const settle = () => until(async () => String(await inPage('[innerWidth, innerHeight]')) === String(window.getContentSize()));
+    const settle = async () => {
+      if (!await until(async () => String(await inPage('[innerWidth, innerHeight]')) === String(window.getContentSize()))) seen.followed = false;
+    };
     /** @param {string} name */
     const click = async (name) => {
       await settle();
@@ -52,8 +56,7 @@ app.on('browser-window-created', (_, window) => {
 
     await until(() => window.isVisible());
     await sleep(500);
-    /** @type {Record<string, unknown>} */
-    const seen = {};
+    await settle();
     seen.names = await names();
     seen.bar = await inPage(`(() => {
       const { width, height } = document.querySelector('header').getBoundingClientRect();
