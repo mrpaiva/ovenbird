@@ -622,6 +622,8 @@ async function conclude(
     journal.append({
       type: 'waiting_on', step, by: worker, reason: waits.why, on: [{ run: waits.run }],
       usage: usage ?? { usd: 0, seconds: 0, models: [], incomplete: true },
+      ...(kept.changed === undefined ? {} : { changed: kept.changed }),
+      ...(decisions === undefined ? {} : { decisions }),
     });
     // Depois do evento, como a pasta do testador se solta nas outras saídas.
     if (worker === 'tester') discard(run.desk);
