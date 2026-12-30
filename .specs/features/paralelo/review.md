@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42) e a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -305,3 +305,85 @@ O código foi escrito pelo Ovenbird, na execução `9llkur`, cujo próprio revis
 - Versões do git além da 2.43 e da 2.53.
 - Um repositório SHA-256, e submódulos.
 - Execuções que mudam durante a leitura.
+
+## Issue 45: o ticket diz de que depende (critério 22, primeira parte)
+
+O código foi escrito pelo Ovenbird, na execução `blivnn`, cujo próprio revisor não confirmou defeito na última volta. Esta revisão é outra: um agente que não escreveu o código conferiu o commit 9b20a63 contra o ticket, e depois leu a correção três vezes. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com ressalvas.** Os achados 1 a 3 foram corrigidos à mão antes do PR. Os outros não bloqueiam a entrega.
+
+A primeira versão da correção recusava o ticket por causa de uma execução de outro repositório, já apagado. A revisão achou, e isso foi acertado antes do commit.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | mostra uma linha por dependência, na ordem do ticket, com o texto da tabela | cumprido |
+| 2 | diz `já está na <branch>` quando a entrega já está na branch de partida | cumprido |
+| 3 | a execução de uma issue é a mais nova, não cancelada, do mesmo repositório, pelo nome do arquivo | cumprido, depois da correção do achado 1 |
+| 4 | recusa o item que não é uma issue nem uma execução daqui, o de outro repositório e a issue do próprio ticket | cumprido, depois da correção do achado 2 |
+| 5 | recusa quando não dá para saber quando a dependência é juntada | cumprido |
+| 6 | confere `after` em qualquer fluxo | cumprido |
+| 7 | mostra as mesmas linhas no `status` da aprovação, com o estado de agora | cumprido |
+| 8 | confere o `after` de um ticket novo, e recusa sem gravar a versão | cumprido |
+| 9 | não avisa de arquivos em comum com o que está em `after` | cumprido |
+| 10 | sem `after`, segue como antes | cumprido |
+
+### Findings
+
+#### 1. Uma dependência já juntada sumia com o clone apagado
+
+- **Severidade:** média-baixa.
+- **Onde:** `sameRepo`, em `src/after.ts`.
+- **Sonda:** uma entrega feita em outro clone, já na `main`, e a pasta desse clone apagada.
+- **Devolveu:** `nenhuma execução foi iniciada`, no lugar de `já está na main`.
+- **Destino:** corrigido antes do PR, com teste.
+
+#### 2. Um `after` escrito de outro jeito passava calado
+
+- **Severidade:** média-baixa.
+- **Onde:** `strayAfter`, em `src/ticket.ts`.
+- **Sonda:** num fluxo sem caminho curto, `- after #25` e outras seis formas, como `- **after**: #25` e `1. after: #25`.
+- **Devolveu:** nenhum aviso e nenhuma linha de dependência.
+- **Destino:** corrigido antes do PR, com teste.
+
+#### 3. O nome da branch de partida ia cru para a tela
+
+- **Severidade:** baixa.
+- **Onde:** `describe`, em `src/after.ts`.
+- **Sonda:** uma branch de partida com um caractere de controle no nome.
+- **Devolveu:** o caractere, sem limpeza, na linha da dependência.
+- **Destino:** corrigido antes do PR, com teste.
+
+#### 4. Um `after` num bloco cercado é lido
+
+- **Severidade:** baixa.
+- **Onde:** `readFields`, em `src/ticket.ts`.
+- **Sonda:** `- after: x` dentro de um bloco de código, em `## Scope`.
+- **Devolveu:** a recusa de um ticket que só mostra um exemplo. `files` e `risk` já eram lidos assim.
+- **Destino:** [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
+
+#### 5. Um registro alterado à mão recusa o ticket
+
+- **Severidade:** baixa.
+- **Onde:** `latestOf`, em `src/after.ts`.
+- **Sonda:** o `events.jsonl` de uma execução qualquer com `source` numérico. Só acontece com o JSON alterado à mão.
+- **Devolveu:** a recusa de um ticket com `after: #25`.
+- **Destino:** [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
+
+#### 6. Faltavam testes
+
+- **Severidade:** baixa. Só nos testes.
+- **Onde:** `tests/after.test.ts`.
+- **Sonda:** pela leitura.
+- **Devolveu:** nenhum teste cobria a recusa do critério 5 na resposta com um ticket novo, nem outros casos de borda.
+- **Destino:** o da resposta entrou antes do PR; o resto está na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
+
+### Tempo
+
+Com 40 entregas, o `check` levou 2,9 s antes e 3,0 s agora. O `status` da aprovação levou 0,22 s e, com `after`, 0,57 s.
+
+### O que não foi conferido
+
+- Fluxos com agente.
+- O envio de verdade ao GitHub.

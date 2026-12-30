@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; e os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts` e `node --test tests/outdated-proof.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e a primeira parte do critério 22, pela [issue 45](https://github.com/mrpaiva/ovenbird/issues/45), o `after` do ticket. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts` e `node --test tests/after.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -62,6 +62,27 @@ O tempo, em execuções de verdade, com 22 entregas no computador: o `status` fo
 
 Não há teste ainda para: `from` igual a `refs/remotes/origin/main`, caminho de repositório com espaço, entrega sem `from`, a lista de 3 e 4 arquivos fora de `status`, o `status --json` sem as linhas novas, a linha `não deu para comparar com a entrega da execução <id>`, e o git espião que conta os comandos. Está na [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 
+## Issue 45: o ticket diz de que depende
+
+Primeira parte do critério 22, em `.specs/features/paralelo/plan.md`.
+
+Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.421 testes: os 1.382 que já estavam na `main` e 39 desta issue, todos com `issue 45, critério N` no nome. `npm run typecheck` passou sem erro, e as 124 sabotagens foram pegas; nenhuma delas é do código desta issue.
+
+Os 10 casos do ticket passam na prova do Ovenbird, e estão também entre os testes de comando. Depois da entrega, a revisão achou três defeitos, corrigidos à mão antes do PR, com 8 testes: uma dependência já juntada que sumia quando o clone dela era apagado, um `after` escrito de outro jeito que passava sem aviso, e o nome da branch de partida que ia sem limpeza para a tela.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | o ticket aponta de que depende, e a linha de cada item, na ordem do ticket | passou | `after.test.ts`: `issue 45, critério 1` (em-que-pe; um item repetido; entrega de outro clone; o nome da branch de partida vai limpo para a tela) |
+| 2 | juntada pela branch de partida | passou | `issue 45, critério 2` (ja-na-main; entrega recusada e branch apagada, já juntadas; a pasta do repositório dela apagada) |
+| 3 | a execução que conta para uma issue é a mais nova, do mesmo repositório | passou | `issue 45, critério 3` (a-mais-nova; o nome do arquivo; execução de outro repositório, com a pasta e sem ela) |
+| 4 | item que não dá para seguir é recusado, sem criar a execução | passou | `issue 45, critério 4` (recusa; issue de outro repositório depois de mesmo número; `after` escrito de um jeito que a leitura não pega; issue solta abaixo dele; um erro só por linha) |
+| 5 | não dá para saber quando é juntada: recusa com 1 | passou | `issue 45, critério 5` (sem-branch; base que não é branch; execução ilegível) |
+| 6 | vale em qualquer fluxo, também sem aprovação | passou | `issue 45, critério 6` (qualquer-fluxo; sem `files` nem `risk`; `after` que a leitura não pega, pelo comando) |
+| 7 | o `status` da aprovação e o `status --json` com `after` | passou | `issue 45, critério 7` (na-aprovacao; execução apagada depois de achada) |
+| 8 | ticket novo recusado sem gravar a versão | passou | `issue 45, critério 8` (ticket-novo; `after` que aponta a própria execução; dependência que não dá para saber quando é juntada) |
+| 9 | a execução que o ticket põe em `after` não gera aviso de arquivo | passou | `issue 45, critério 9`; caso `sem-aviso-de-arquivo` |
+| 10 | ticket sem `after` segue como hoje | passou | `issue 45, critério 10`; caso `nao-muda-o-resto` |
+
 ## O que não deu para testar
 
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
@@ -72,13 +93,17 @@ Não há teste ainda para: `from` igual a `refs/remotes/origin/main`, caminho de
 - Uma execução inteira que começa com outro repositório ocupado: os testes chamam a limpeza como o condutor a chama, e não pelos passos dele.
 - Uma entrega ajustada, juntada com squash e sem a linha `Ovenbird-Run` no commit: pode não ser reconhecida, e o aviso dela segue até a branch ser apagada ou a entrega recusada.
 - O envio de verdade ao GitHub: o teste do `publish` com destino para no login do `gh`.
+- O `after` num fluxo com agente: nenhum teste confere as linhas dele ali.
 
 ## O que se sabe que falta
 
+- Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
 - Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 - O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
 - Um `git worktree` rodado à mão pela pessoa não passa pela trava, e pode colidir com a limpeza.
 - Um git que sobrevive ao `kill -9` da execução segue rodando sem a trava, e quem vem depois não espera por ele. Se ele registra a cópia no instante em que outra execução apaga a última, essa outra falha com `ENOTEMPTY` e deixa um `worktree-N.apagando`. A tentativa seguinte limpa tudo. Já era assim antes da trava.
 - `ovenbird cancel` não é atendido enquanto se espera a trava de um repositório.
 - A limpeza não tira o que já foi gravado como `unsaved`.
+- Uma entrega feita em outro clone e juntada aqui sem a linha `Ovenbird-Run` no commit aparece como ainda não juntada. Ler os objetos do outro clone é da issue #46.
+- A execução ainda não espera pela dependência, e a tela não diz que espera: a issue #46. O `ovenbird ticket` escrever `after` sozinho fica para outro ticket.
 - Se `.git/worktrees` não aceita escrita quando uma cópia é apagada, um registro vazio pode ficar nela, e a limpeza não o acha mais. Nada da pessoa se perde. Já era assim antes da issue 50.

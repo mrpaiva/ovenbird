@@ -357,6 +357,8 @@ Isto confere tudo sem começar nada e sem gastar:
 ovenbird check project.json ticket.md
 ```
 
+Com `- after: #25` em `## Scope`, `check`, `run` e a aprovação mostram em que pé está cada dependência, e uma que não existe é recusada. A execução ainda não espera por ela. Juntada, aqui, é estar na branch de partida deste computador; a dependência não gera o aviso de arquivos em comum.
+
 `check` e `run` avisam quando outra execução, ou uma entrega ainda não juntada, mexe num arquivo previsto no `## Scope` do ticket. Clones do mesmo repositório do GitHub contam como um só. É só um aviso: a execução começa do mesmo jeito. Uma execução parada ou falhada avisa até ser cancelada com `ovenbird cancel <execução>`.
 
 Comece por um ticket pequeno e leia o código da branch. Com o Claude de verdade, o caminho até `delivered` foi visto em 2026-12-26 no exemplo da Prova e no da Entrega, que chegou até a branch, por US$ 0,31 cada um; e em 2026-12-28 em tickets do próprio Ovenbird, como a execução do [caminho curto](docs/criterios-caminho-curto.md#a-primeira-execução-pelo-caminho-curto). Os dois exemplos e a execução do caminho curto não mostraram plano refeito, prova recusada nem limite estourado. O PR e a base que anda no meio da execução só foram testados com programas de mentira.
@@ -429,6 +431,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
 | `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
 | `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
+| `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está e se já foi juntada, só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |

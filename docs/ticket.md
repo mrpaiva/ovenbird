@@ -122,6 +122,9 @@ A seção vai para o PR como você a escreveu: um `@nome` avisa a pessoa, e um `
 | --- | --- |
 | `files` | os arquivos que a mudança deve tocar, separados por vírgula, com o caminho a partir da raiz do repositório, inclusive os que ainda não existem e os de teste |
 | `risk` | `none`, ou uma lista de `login`, `permission`, `money`, `data` e `dependency` |
+| `after` | opcional: de que este trabalho depende, separado por vírgulas. Cada item é uma issue deste repositório, `#25` ou `dono/repo#25`, ou o nome de uma execução |
+
+`after` é conferido em qualquer fluxo, também no que não aprova o ticket. Uma issue é a execução mais nova, não cancelada, cujo ticket se chama `25.md` ou `25-2.md`; um ticket com outro nome se aponta pelo nome da execução. A execução ainda não espera pela dependência: `check`, `run` e a aprovação só mostram em que pé ela está. Uma execução de um fluxo sem aprovação não guarda o nome do ticket: aponte-a pelo nome.
 
 Os arquivos não são um limite: se a mudança toca outro, ela segue pelo caminho completo. Na dúvida sobre o risco, declare: ele só escolhe o caminho.
 

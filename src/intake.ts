@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { branchBehind, gitVersion, missingIdentity, tipOf } from './branch.ts';
+import { type Dependency, findAfter } from './after.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, offersShort, own, type Project } from './flow.ts';
 import { type Prefixes, writtenRules } from './habits.ts';
@@ -45,6 +46,8 @@ export type Request = {
   prefixes?: Prefixes;
   /** O jeito do repositório e como a entrega vai sair, para a pessoa ver antes de gastar. */
   habits?: string[];
+  /** De que o ticket depende, com o que se vê agora. Só quando o ticket tem `after`. */
+  after?: Dependency[];
 };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -88,11 +91,18 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
   const request: Request = { project, flow, flowText, flowFiles: listFlowFiles(path.dirname(project.flow)), ticket, ...work };
+  // O `after` é conferido em qualquer fluxo, também no que não aprova o ticket nem confere o resto de `## Scope`.
+  const { after, afterErrors } = readTicket(ticket);
+  const found = findAfter(after, { project, base: work.base, from: work.from, source: path.resolve(ticketPath) });
+  if (!approval && [...afterErrors, ...found.errors].length > 0) throw new Refused(...[...afterErrors, ...found.errors].map((error) => `ticket: ${error}`));
+  let prefixes: Prefixes | undefined;
   if (approval) {
-    const prefixes = work.base === undefined || deliverStep(flow) === undefined ? undefined : readPrefixes(project.repository, work.base);
-    request.version = { ...(await checkTicket(ticket, 1, project.repository, flow, work.base, prefixes)), source: path.resolve(ticketPath) };
-    if (work.base !== undefined && Object.values(flow.steps).some(({ kind }) => kind === 'agent')) Object.assign(request, describeHabits(request, work.base, prefixes));
+    prefixes = work.base === undefined || deliverStep(flow) === undefined ? undefined : readPrefixes(project.repository, work.base);
+    request.version = { ...(await checkTicket(ticket, 1, project.repository, flow, work.base, prefixes, false, found.errors)), source: path.resolve(ticketPath) };
   }
+  if (found.unknown.length > 0) throw new Refused(...found.unknown);
+  if (after !== undefined) request.after = found.dependencies;
+  if (approval && work.base !== undefined && Object.values(flow.steps).some(({ kind }) => kind === 'agent')) Object.assign(request, describeHabits(request, work.base, prefixes));
   return request;
 }
 
@@ -239,13 +249,18 @@ async function findPrograms({ checks = [], readonly = {}, tools = [], repository
 }
 
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
-export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string, prefixes?: Prefixes): Promise<{ text: string; version: TicketVersion }> {
+export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string, prefixes?: Prefixes, from?: string): Promise<{ text: string; version: TicketVersion }> {
   const text = readTicketFile(ticket.source);
   if (isSameTicket(text, ticket, readCopy(run, ticket))) {
     throw new Refused(`o ticket não mudou desde a versão ${ticket.version}; edite o arquivo antes de responder: ${ticket.source}`);
   }
   try {
-    return { text, version: await checkTicket(text, ticket.version + 1, readProject(run).repository, flow, base, prefixes) };
+    // Uma dependência que não dá para seguir recusa a versão nova, sem gravá-la: o que vale é o que a pessoa escreveu agora.
+    const { after } = readTicket(text);
+    const found = findAfter(after, { project: readProject(run), base, from, source: ticket.source, run: run.id });
+    const version = await checkTicket(text, ticket.version + 1, readProject(run).repository, flow, base, prefixes, false, found.errors);
+    if (found.unknown.length > 0) throw new Refused(...found.unknown);
+    return { text, version };
   } catch (error) {
     if (error instanceof Refused) throw new Refused(error.message, `corrija o arquivo e responda de novo: ${ticket.source}`);
     throw error;
@@ -256,9 +271,10 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
  * Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. O que um modelo escreveu (`generated`) traz
  * sempre as seções que a pessoa precisa ver, e nenhuma que a aprovação não mostre.
  */
-export async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes, generated = false): Promise<TicketVersion> {
-  const { ticket, errors, promise, promiseErrors, scopeErrors, others } = readTicket(text, privateDirs(repository));
-  if (generated || offersShort(flow)) errors.push(...scopeErrors);
+export async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes, generated = false, wrong: readonly string[] = []): Promise<TicketVersion> {
+  const { ticket, errors, promise, promiseErrors, scopeErrors, afterErrors, others } = readTicket(text, privateDirs(repository));
+  // `wrong` são as recusas de `after` que quem chama já achou: elas valem em qualquer fluxo.
+  errors.push(...(generated || offersShort(flow) ? scopeErrors : afterErrors), ...wrong);
   if (generated || deliverStep(flow) !== undefined) errors.push(...promiseErrors);
   if (generated) errors.push(...others.map((name) => `um ticket gerado não pode ter a seção ${name}: só ## Problem e as que a conferência lê`));
   const taken = deliverStep(flow) === undefined || errors.length > 0 ? undefined : takenStart(repository, ticket.kind, promise, prefixes);
