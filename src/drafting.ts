@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { measure } from './agent.ts';
 import { dependencyLines, findAfter } from './after.ts';
-import { type AgentOutcome, agentArgs, readOutcome, runClaude, type Worker } from './claude.ts';
+import { type AgentOutcome, agentArgs, type Finished, readOutcome, runClaude, type Worker } from './claude.ts';
 import { findProject } from './configured.ts';
 import {
   adviceLines, type Advice, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk, toAdvice,
@@ -26,6 +26,7 @@ import type { RuntimePlan } from './runtime.ts';
 import { programBox, writeBoxFiles } from './sandbox.ts';
 import { suggestionLine } from './short-path.ts';
 import { runDir, type RunDir } from './store.ts';
+import { queueOf, queueText, requireMachine, takeSlot } from './slots.ts';
 import { readTicket } from './ticket.ts';
 import { duration } from './times.ts';
 import { sha256 } from './versions.ts';
@@ -103,10 +104,15 @@ class Desk {
   readonly #plan: TicketPlan;
   readonly #login: string;
   readonly #started = performance.now();
+  /** Milissegundos na fila de vagas: ficam fora do tempo do preparo, do teto e da linha `preparo:`. */
+  #queued = 0;
+  /** O nome da etapa aberta, para reabri-la quando a vaga chega. */
+  #stageName = '';
   readonly #counted = new Map<string, number>();
   #calls = 0;
   #isCancelled = false;
   readonly #progress: Progress;
+  readonly #say: Say;
   /** A pessoa já mandou escrever: quem escreve não recomenda mais que nada mude. */
   readonly #decided: boolean;
   readonly #stop = (): void => {
@@ -119,11 +125,12 @@ class Desk {
     this.#progress.end();
   };
 
-  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string, progress: Progress, decided: boolean) {
+  constructor(run: RunDir, project: Project, base: string, plan: TicketPlan, login: string, progress: Progress, decided: boolean, say: Say) {
     this.run = run;
     this.#plan = plan;
     this.#login = login;
     this.#progress = progress;
+    this.#say = say;
     this.#decided = decided;
     for (const dir of [run.logs, run.sessions]) fs.mkdirSync(dir, { recursive: true });
     writeBoxFiles(run.box);
@@ -134,13 +141,14 @@ class Desk {
     for (const signal of SIGNALS) process.on(signal, this.#stop);
   }
 
-  /** Segundos desde o começo, e não só os dos modelos: é o que a pessoa espera. */
+  /** Segundos desde o começo, e não só os dos modelos: é o que a pessoa espera. A fila de vagas fica de fora. */
   seconds(): number {
-    return (performance.now() - this.#started) / 1000;
+    return (performance.now() - this.#started - this.#queued) / 1000;
   }
 
   /** Abre a etapa no andamento, se a pessoa não interrompeu; depois de uma interrupção, nenhuma etapa nova aparece. */
   stage(name: string): void {
+    this.#stageName = name;
     if (!this.#isCancelled) this.#progress.stage(name);
   }
 
@@ -153,11 +161,31 @@ class Desk {
     if (program === undefined) return { kind: 'failed', reason: 'agent_broken', detail: 'o programa claude não está mais no PATH' };
     const { run } = this;
     const seq = ++this.#calls;
-    const finished = await runClaude({
-      box: programBox({ boxDir: run.box, program, login: this.#login, sessions: run.sessions, work: { dir: run.desk, locked: [] } }),
-      args: agentArgs({ worker: worker satisfies Worker, model, effort, usd: left.usd, session, resume, decided: this.#decided }), prompt, worker,
-      streamPath: run.stream(seq, worker), logPath: run.log(seq, worker), lockPath: run.lock, cwd: run.dir, seconds: left.seconds, isCancelled: () => this.#isCancelled,
+    // Uma vaga de agente vale para esta chamada de modelo. Quem espera mostra a posição uma vez, e a etapa volta quando a vaga chega.
+    const since = performance.now();
+    let waited = false;
+    const release = await takeSlot({ id: run.id, isCancelled: () => this.#isCancelled }, 'agent', (type) => {
+      if (type === 'queued') {
+        waited = true;
+        this.#progress.end();
+        const queue = queueOf('agent', run.id);
+        if (queue !== undefined) this.#say(`esperando: ${queueText(queue)}`);
+      } else this.stage(this.#stageName);
+    }).finally(() => {
+      if (waited) this.#queued += performance.now() - since;
     });
+    if (release === undefined) return { kind: 'cancelled' };
+    // A vaga volta também se montar a caixa ou os argumentos lançarem: nenhuma saída pode segurá-la.
+    let finished: Finished;
+    try {
+      finished = await runClaude({
+        box: programBox({ boxDir: run.box, program, login: this.#login, sessions: run.sessions, work: { dir: run.desk, locked: [] } }),
+        args: agentArgs({ worker: worker satisfies Worker, model, effort, usd: left.usd, session, resume, decided: this.#decided }), prompt, worker,
+        streamPath: run.stream(seq, worker), logPath: run.log(seq, worker), lockPath: run.lock, cwd: run.dir, seconds: left.seconds, isCancelled: () => this.#isCancelled,
+      });
+    } finally {
+      release();
+    }
     const usage = measure(finished, this.#counted.get(session) ?? 0);
     if (usage === undefined) this.spent.isWhole = false;
     else {
@@ -224,6 +252,7 @@ class Writer {
 
 /** Da issue ao ticket conferido. É o único comando que gasta antes da aprovação, e nunca começa uma execução. */
 export async function draftTicket(given: string, issueGiven: string, text: string | undefined, say: Say): Promise<void> {
+  requireMachine();
   const projectPath = findProject(given);
   const { project, flow, work: { base, runtime, from } } = await loadProject(projectPath);
   if (approvalStep(flow) === undefined || base === undefined || runtime === undefined) throw new Refused('para escrever um ticket, o fluxo precisa ter aprovação do ticket e um passo agent');
@@ -298,7 +327,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   fs.mkdirSync(dir, { recursive: true });
   const run = runDir(fs.mkdtempSync(path.join(root, `${ref.key}-`)));
-  const desk = new Desk(run, project, base, plan, login!, progress, isDecided(memo.talk));
+  const desk = new Desk(run, project, base, plan, login!, progress, isDecided(memo.talk), say);
   const before = memo.prepared;
   // Antes da primeira chamada e depois de cada uma: uma queda não perde a resposta da pessoa nem o que já foi pago.
   const keep = (): void => {

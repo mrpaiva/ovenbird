@@ -1,10 +1,10 @@
 # Onda: várias issues com uma aprovação só
 
-**Approved**: 2026-12-30 - user: "Aprovar e publicar a spec", em resposta a "Aprova a spec da onda, com as entregas juntadas numa branch própria?"
+**Approved**: 2026-12-30 - user: "Aprovar e publicar a spec", em resposta a "Aprova a spec da onda, com as entregas juntadas numa branch própria?"; e 2026-12-30 - user: "Aprovar e publicar", em resposta a "Aprova pôr a regra de mudança pequena do Akita na spec da onda?" (critérios 52 e 53)
 **Settled mid-build:** none
 **Review:** pendente
 **Fix pass:** pendente
-**Break the plan:** round 1 - critical: 1, high: 7, todos aceitos - crítico: uma entrega que caiu com a branch já criada voltaria sem nova prova, e o avanço apagaria a entrega de outra; agora quem avança é a própria execução, com a trava, conferindo que a ponta está contida nela (17). Altos: uma queda curta da rede pararia tudo (21); nada dizia em que fluxo o `auditor` entra (door 7, 12, 36); "Approved: pendente" passaria por aprovada (12); a conferência de risco é por nomes, e não uma garantia (29); um commit da pessoa na branch da onda a travaria para sempre (18); a onda reescreveria um ticket que a pessoa já leu (23); o conserto da auditoria quebraria a regra de um item por parte (41, door 3). Depois da rodada, o dono do projeto trocou "sem limite" por "limite opcional": a S1, o critério 23 e a resposta `more` não passaram por ela
+**Break the plan:** round 1 - critical: 1, high: 7, todos aceitos - crítico: uma entrega que caiu com a branch já criada voltaria sem nova prova, e o avanço apagaria a entrega de outra; agora quem avança é a própria execução, com a trava, conferindo que a ponta está contida nela (17). Altos: uma queda curta da rede pararia tudo (21); nada dizia em que fluxo o `auditor` entra (door 7, 12, 36); "Approved: pendente" passaria por aprovada (12); a conferência de risco é por nomes, e não uma garantia (29); um commit da pessoa na branch da onda a travaria para sempre (18); a onda reescreveria um ticket que a pessoa já leu (23); o conserto da auditoria quebraria a regra de um item por parte (41, door 3). Depois da rodada, o dono do projeto trocou "sem limite" por "limite opcional": a S1, os critérios 23, 52 e 53 e a resposta `more` não passaram por ela
 
 As decisões do dono do projeto, e as cinco recomendações que ele aceitou, estão em [Answers](#answers). Código lido em `de14e2c`.
 
@@ -106,9 +106,9 @@ flowchart TD
 | motivo novo `choice` (muda o que a pessoa recebe), fácil de desfazer | decide pela mais fácil de desfazer, e vai para o resumo |
 | `choice` difícil de desfazer, ou que tira, adia ou troca um critério | de lado: é decisão de produto |
 | `ticket_conflict`, `contradiction`; `not_reproduced` | refaz o ticket uma vez por parte, sem zerar as tentativas; depois, de lado. Ticket que a pessoa entregou nunca é refeito: de lado |
-| `ask_proof`, `ask_work` por tentativas esgotadas ou falha repetida | de lado |
+| `ask_proof`, `ask_work` por tentativas esgotadas ou falha repetida | pergunta uma vez se a mudança é pequena e de escopo único (critério 53): se não é, divide; senão, de lado |
 | `ask_proof`, `ask_unproven` por `environment` ou `inconclusive` | confere de novo uma vez; depois, de lado. Nunca aceita |
-| `ask_review`, mesmo defeito duas vezes | de lado, com o programa que mostra o defeito |
+| `ask_review`, mesmo defeito duas vezes | a mesma pergunta; senão, de lado, com o programa que mostra o defeito |
 | `ask_base`, conflito com a branch da onda | recomeça da ponta de hoje, uma vez por issue; depois, de lado |
 | o planejador responde `split` | confere e divide (critérios 31 a 35) |
 | escrita do ticket: `open_question` | como `choice` ou `missing` |
@@ -132,6 +132,7 @@ flowchart TD
 | chamada parada ou sem fim | 15 min sem linha nova; 400 usos de ferramenta | novo; o máximo visto foi 600 s e 105 rodadas |
 | retomada técnica | 3 por execução | novo |
 | ticket refeito | 1 por parte | novo |
+| a pergunta sobre o tamanho, numa parte que travou | 1 por parte | novo |
 | partes de uma issue | 4 no fim, e cada divisão só reparte itens | novo |
 | recomeço por conflito | 1 por issue | novo |
 
@@ -143,8 +144,8 @@ Hoje, uma chamada cortada por limite **não** conta como tentativa: ela repete n
 | --- | --- | --- |
 | Uma execução fora da onda: 2 provas, 3 planos, 3 códigos, 5 revisões | 13 | 24,47 |
 | Uma execução na onda: mais 5 segundas revisões e 3 retomadas, ao preço do plano | 21 | 42,79 |
-| Uma parte: mais dois tickets de 5 chamadas, a US$ 1,50 cada | 31 | 45,79 |
-| Uma issue: 4 partes finais, 3 divididas no meio e 1 recomeço | 248 | 366,32 |
+| Uma parte: mais dois tickets de 5 chamadas, a US$ 1,50 cada, e a pergunta do critério 53, ao preço do plano | 32 | 48,63 |
+| Uma issue: 4 partes finais, 3 divididas no meio e 1 recomeço | 256 | 389,04 |
 | A onda, uma vez: auditoria e uma parte de conserto | 32 | 47,75 |
 
 O comum fica longe disso: as execuções de verdade gastaram de US$ 0,82 a 10,38, com 4 a 10 chamadas. **O risco é este:** uma issue ruim gasta mais do plano antes de ser largada, e pode acabar com o limite de uso que as outras dividem.
@@ -237,10 +238,10 @@ A onda fica `running`, `waiting (usage_limit)`, `failed (<motivo>)`, `finished`,
 | Evidência vale, relato não | só o que o condutor viu rodar bloqueia ou aprova; o resto vai para o resumo |
 | O teste precisa morder | cada caso ainda falha no código antigo e passa no novo |
 | Corrija a classe | o defeito volta ao planejador, e não a quem escreveu a linha |
-| Mudança pequena, sempre publicável | cada entrega entra provada sobre as anteriores: a onda pode parar em qualquer ponto |
+| Mudança pequena, sempre publicável | antes do código, o modelo forte julga se a mudança é pequena, de escopo único e preserva o que funciona, e divide se não for (52); cada entrega entra provada sobre as anteriores: a onda pode parar em qualquer ponto |
 | Quem julga não executa | a segunda revisão e a auditoria são outra conversa, com outro papel |
 | Pare só por motivo da lista | a tabela acima fecha a lista |
-| Três tentativas e pare | três planos por execução; depois, de lado |
+| Três tentativas e pare | três planos por execução; depois, a pergunta sobre o tamanho (53); depois, de lado |
 | Pesquise antes | não muda: é regra do planejador |
 | Todo erro vira regra ou teste | o programa que mostra o defeito volta como teste do conserto. **Lacuna:** nada transforma uma parte largada em regra; isso é D8, fora daqui |
 | O conhecimento mora no projeto | **lacuna:** os eventos ficam na máquina; o corpo do PR leva decisões, notas e o que ficou de lado |
@@ -413,6 +414,18 @@ Depende da S4. A decisão de dividir é dele; conferir e executar é do código.
     - uma parte pode ser dividida de novo; com um item só, não
 35. IF a divisão não passa THEN the system SHALL devolvê-la ao modelo com o erro, contando como tentativa
     - tirar, adiar ou trocar um item não é divisão: é `choice`, e fica de lado
+52. WHEN a onda escreve o ticket de uma parte THEN the system SHALL exigir de quem escreve, antes de qualquer código, três respostas com o motivo: a mudança é pequena? tem um escopo só? preserva o que já funciona?
+    - três "sim" → segue
+    - não é pequena, ou tem mais de um escopo → a resposta é `split` (critérios 32 a 35)
+    - o ticket traz trabalho vizinho, refatoração de oportunidade ou algo novo que ninguém usa ainda → esse trabalho sai do ticket, nas mesmas voltas de escrita
+    - mudar o que a spec manda mudar não fere "preserva"; mudar outra coisa que hoje funciona, sim → sai do ticket
+    - não é pequena, mas tem um item só ou a issue já tem 4 partes → segue inteira, e o resumo diz o motivo
+    - nenhum número de casos, linhas ou arquivos decide. O código confere só que as três respostas e os motivos vieram, e quem lê desconfiado (28) recebe as respostas e pode contestá-las
+    - um ticket que a pessoa entregou não passa por aqui: ela já o leu
+53. IF uma parte ficaria de lado por falta de avanço THEN the system SHALL fazer antes as três perguntas a quem planeja, uma vez por parte, com a evidência da falha
+    - algum "não" que pede divisão → divide, e as partes partem da ponta de hoje, com tentativas próprias
+    - três "sim", ou não dá para dividir → de lado, com as respostas junto da evidência
+    - falta de avanço é tentativa esgotada, falha repetida ou o mesmo defeito duas vezes. Falha técnica, decisão da pessoa, risco não previsto e limite não passam por esta pergunta
 
 ### S6: Uma segunda revisão antes de entrar (P1)
 
@@ -426,7 +439,7 @@ Depende da S2. O papel novo se chama `auditor`.
 37. WHEN o `auditor` aponta defeitos THEN the system SHALL rodar o programa de cada um, e só o que falhar diante do condutor volta ao planejador
     - o caso da issue 45: a primeira revisão passa, a segunda mostra dois defeitos → conserta, prova, as duas revisões de novo, e entra, sem nenhuma pergunta
 38. WHEN um conserto termina THEN the system SHALL rodar de novo os programas dos defeitos já confirmados, antes de pagar outra revisão
-39. IF o mesmo defeito volta duas vezes seguidas, ou acabam os três planos, THEN the system SHALL pôr a parte de lado, com o programa e o que ele imprimiu
+39. IF o mesmo defeito volta duas vezes seguidas, ou acabam os três planos, THEN the system SHALL seguir o critério 53 e, se não divide, pôr a parte de lado, com o programa e o que ele imprimiu
     - notas e testes que faltam não voltam nem param: vão para o resumo
 
 ### S7: O fim da onda (P1)
@@ -477,11 +490,11 @@ Depende da issue 41 e da Q3. Este limite é do plano da pessoa, e não um orçam
 | 3 | Tabela de paradas e retomada sozinha | 21-26 | 2 |
 | 4 | Segunda revisão | 36-39 | 2 |
 | 5 | Ticket a partir da spec | 27-30 | 3, 4 |
-| 6 | Divisão | 31-35 | 5 |
+| 6 | Divisão, e a pergunta sobre o tamanho | 31-35, 52, 53 | 5 |
 | 7 | Auditoria, resumo, avaliação e publicação | 40-48 | 3, 4 |
 | 8 | Limite de uso do plano | 49-51 | 2 e a issue 41 |
 
-**A 1 pode sair primeiro e já resolve a parada da issue 40**, depois que a pessoa apagar `limits` do `claude.json` do projeto. Até a 4 existir, uma onda anda só com o revisor de hoje. O `auditor` é também quem aponta risco no critério 29, e por isso a 5 depende dela. Até a 7 existir, a pessoa publica a branch da onda à mão.
+**A 1 pode sair primeiro e já resolve a parada da issue 40**, depois que a pessoa apagar `limits` do `claude.json` do projeto. Até a 4 existir, uma onda anda só com o revisor de hoje. O `auditor` é também quem aponta risco no critério 29, e por isso a 5 depende dela. Até a 6 existir, uma parte que travou vai direto para o lado. Até a 7 existir, a pessoa publica a branch da onda à mão.
 
 Da terceira onda do Paralelo, só a issue 41 é necessária, e só para a 8. A 44 (`reprove`) não é, porque a segunda revisão vem antes da entrega. A 46 e a 47 também não, porque quem espera é o condutor da onda; elas continuam úteis fora dela.
 
@@ -542,6 +555,8 @@ As frases são do dono do projeto, em 30/12/2026. As quatro primeiras chegaram c
 - Q4, como a onda conta nas dez entregas: "Aprovar e publicar a spec" - uma onda, uma entrega; criterion 45. Não escolhida: cada entrega contar
 - Q5, as leituras e os números novos: "Aprovar e publicar a spec" - valem, e mudam com os dados das primeiras ondas; criteria 1, 5, 6, 8, 21, 23, 34, 36. Não escolhida: no máximo 2 partes por issue, que baixaria o pior caso de 248 para 124 chamadas
 
+- Tamanho de uma mudança, depois da aprovação: "Sobre a issue ruim eu penso que aqui cabem as regras de tamanho do Akita. Lembra disso? Ele usa nos projetos opensource dele" e "Quando me referi a tamanho não era tamanho fixo em si. Era exatamente o "Small, scoped, behavior-preserving changes"" - criteria 52, 53. Como aplicar a frase é leitura do Claude: perguntar antes do código, e de novo quando a issue trava
+
 ## Differences from the source
 
 None - o pedido não traz tela nem desenho a seguir
@@ -553,4 +568,5 @@ None - o pedido não traz tela nem desenho a seguir
 - Issue 108, a tela de ajustes, lida em 30/12/2026 - binding - vai ler e gravar os campos da door 1; os critérios 11 e 12 dela pedem o mesmo
 - [visao.md](../../../docs/visao.md), [design.md](../../../docs/design.md) e [AGENTS.md](../../../AGENTS.md) - binding - decisões D1 a D9 e as regras do repositório
 - Specs [Paralelo](../paralelo/plan.md), [Entrega](../entrega/plan.md), [Caminho curto](../caminho-curto/plan.md) e [Conversa](../conversa/plan.md) - binding - o que já foi aprovado e o que esta mudaria
+- [AGENTS.md do ai-memory](https://github.com/akitaonrails/ai-memory/blob/main/AGENTS.md), lido em 2026-12-30 - binding - "Small, scoped, behavior-preserving changes. No adjacent feature work, no opportunistic refactors, no speculative abstractions or new public surface without a shipped caller, persisted data, or an explicit requirement."
 - Registros de 24 execuções na máquina do dono do projeto, só leitura, em 30/12/2026 - binding - gastos, silêncios e paradas citados

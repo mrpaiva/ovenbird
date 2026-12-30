@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts` e `node --test tests/c5-ticket.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts` e `node --test tests/one-slot.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -9,6 +9,21 @@ Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 
 | 9 | criar e apagar uma cópia no mesmo repositório é um de cada vez | passou | `copies-at-once.test.ts`: os 11 testes com `issue 38, critério N`, N de 1 a 6 |
 
 Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério 1 tem cinco testes: os dois sentidos de espera, com a pasta do git direta e por link, a janela ao apagar, e a trava que não pode ser usada.
+
+## Issue 40: uma vaga de cada vez, e o ticket na fila
+
+Critérios 1, 3, 4, 6 e 7 de `.specs/features/paralelo/plan.md`. A tabela usa os números do ticket, de 1 a 4.
+
+Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.463 testes: os 1.438 que já estavam na `main` e 25 desta issue, todos com `issue 40, critério N` no nome. `npm run typecheck` passou sem erro, e as 124 sabotagens foram pegas; nenhuma delas é deste código.
+
+O código foi escrito pelo Ovenbird, na execução `wogvyb`, que parou no teto de gasto antes de entregar. Quatro acertos foram feitos à mão: `ovenbird run` recusa começar sem a trava da execução, dois testes novos comparavam a coisa errada, e um teste antigo da fatia Agente falhava às vezes. Os 11 casos do ticket passam na prova do Ovenbird, e também na versão final, mas não ficam no repositório.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | cada chamada de modelo espera uma vaga de agente e a devolve no fim; os programas do revisor ocupam vaga de prova; quem espera uma vaga não ocupa outra | passou | `one-slot.test.ts`: `issue 40, critério 1` (8 testes, entre eles o das duas execuções com revisor e 1 vaga de cada tipo); caso `ticket-segue` |
+| 2 | `machine.json` inválido recusa `ovenbird ticket` com 1, antes de gravar ou gastar | passou | `one-slot.test.ts`: `issue 40, critério 2`; caso `ticket-recusa` |
+| 3 | `ovenbird ticket` diz a posição uma vez por espera, e sai da fila com Ctrl+C, sem chamar modelo | passou | `one-slot.test.ts`: `issue 40, critério 3` (4 testes, um deles num terminal); casos `ticket-espera` e `ticket-sem-fila` |
+| 4 | a fila fica fora do tempo dos passos, do limite dos agentes, do prazo da prova e do teto do `ovenbird ticket`, e aparece separada na linha do total e em `times.queued` | passou | `one-slot.test.ts`: `issue 40, critério 4` (12 testes); casos `ticket-teto`, `tempo-na-fila`, `fila-no-meio`, `fila-cancelada`, `queda-na-fila`, `fila-agora` e `sem-fila` |
 
 ## Issue 39: cada passo espera a vez dele
 
@@ -130,7 +145,7 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 
 ## O que se sabe que falta
 
-- Da issue 40: trocar de vaga no meio da revisão, pôr `ovenbird ticket` na fila, e separar o tempo de espera do tempo do passo.
+- Da issue 40: a queda do condutor na fila não grava nada nela, então quase todo o tempo dessa espera aparece como `esperando você`. Está no README, em Limites conhecidos. Outros achados pequenos estão na [issue 107](https://github.com/mrpaiva/ovenbird/issues/107).
 - As vagas da issue 39 têm poucos testes no projeto: a queda do condutor, a execução parada e outros comportamentos só foram vistos na prova e na revisão. A pasta das vagas estragada derruba a execução sem dizer por quê. Tudo na [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
 - Uma dependência pode sair do ticket sem aviso quando quem escreve a tira numa volta, e há outros achados da segunda parte da issue 45: [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
