@@ -280,19 +280,26 @@ function countCycle(stream: Stream, { tool_use_id: id, is_error: failed }: Recor
   }
 }
 
+/** O nome do modelo sem a janela pedida, como em `opus[1m]`. */
+const bareName = (name: string): string => name.replace(/\[.*\]$/, '');
+
 /** O nome pedido pode vir com o tamanho do contexto, e o que respondeu, com a data da versão. */
 function isSameModel(answered: string, asked: string): boolean {
-  const name = asked.replace(/\[.*\]$/, '');
+  const name = bareName(asked);
   return answered.startsWith(name) || name.startsWith(answered);
 }
 
-/** A janela do modelo que respondeu, pelo `modelUsage` que a saída trouxe no fim. Sem nenhuma, `undefined`. */
+/**
+ * A janela do modelo que respondeu, pelo `modelUsage` que a saída trouxe no fim. Sem nenhuma, `undefined`. O nome igual
+ * vale antes do parecido: `claude-opus-5` também é o começo de `claude-opus-5-6`.
+ */
 export function windowOf(stream: Stream, model: string): number | undefined {
-  for (const [name, usage] of Object.entries(stream.result?.modelUsage ?? {})) {
+  const sizes = Object.entries(stream.result?.modelUsage ?? {}).flatMap(([name, usage]) => {
     const size = (usage as { contextWindow?: unknown } | null)?.contextWindow;
-    if (isSameModel(model, name) && typeof size === 'number' && size > 0) return size;
-  }
-  return undefined;
+    return isSameModel(model, name) && typeof size === 'number' && size > 0 ? [{ name: bareName(name), size }] : [];
+  });
+  // Entre os parecidos, o nome mais comprido é o mais próximo: `claude-opus-5-6` para `claude-opus-5-6-20260101`.
+  return (sizes.find(({ name }) => name === model) ?? sizes.sort((a, b) => b.name.length - a.name.length)[0])?.size;
 }
 
 /** Lê uma saída já gravada, de um programa que terminou ou caiu. */

@@ -14,8 +14,13 @@ export type Talk =
   | { how: 'go_on'; session: string; counted: number }
   | { how: 'continue'; session: string; counted: number; trees: string[] };
 
+/** A conversa que a decisão olha: a da visita interrompida, ou a da última resposta. Quem chama lê do disco os trechos dela. */
+export function talkInQuestion(state: RunState): string | undefined {
+  return state.started ? state.session : state.replied?.session;
+}
+
 export function chooseTalk({ state, now, saved, pieces }: { state: RunState; now: number; saved: boolean; pieces: readonly (Piece | undefined)[] }): Talk {
-  const session = state.started ? state.session : state.replied?.session;
+  const session = talkInQuestion(state);
   if (session === undefined || !saved) return { how: 'new' };
   const counted = state.sessions.get(session) ?? 0;
   const replied = state.replied;

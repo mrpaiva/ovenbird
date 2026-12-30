@@ -106,7 +106,7 @@ Reusa a retomada que já existe (`--resume`, `hasSession`, o total por conversa 
 
 1. volta ao planejador -> `state` (exists) - calcula dos eventos a conversa da última resposta do planejador nesta versão do ticket, com base, prova, caminho e as árvores do começo de cada visita dela
 2. `agent` (exists) - já com a vaga, lê a saída de cada trecho: a hora da última escrita em que o modelo falou, tamanho, janela, tipo de cache e se houve resumo
-3. `planner-talk` (new) - decide: continuar, ou abrir outra e por quê
+3. `planner-talk` (new) - decide: continuar, seguir de onde parou, ou abrir outra
 4. `prompt` (exists) - escreve a mensagem de quem continua, ou o texto inteiro de hoje
 5. `claude` (exists) - chama com `--resume` ou `--session-id`, e sempre com `--autocompact 1M` para o planejador
 6. out: `step_started` com a conversa (door 1), e `measure`, em `agent`, desconta o já contado
@@ -217,8 +217,8 @@ O segundo plano de uma execução parte do que o primeiro já leu.
    - morto à força depois de o modelo responder → a mesma conversa; o total da execução vira "ao menos", como hoje, e a próxima visita do planejador abre outra
    - caiu antes de o modelo responder → a mesma conversa, com a mensagem dos critérios 2 e 3 inteira, e nunca só `Ao continuar`
    - a resposta estava completa no disco → usada sem chamar o modelo, como hoje
-   - 55 minutos ou mais desde a última escrita em que o modelo falou, ou outra linha do critério 4 → outra conversa, com o texto inteiro e o aviso `Quando a conversa se perdeu`
-   - a primeira visita do planejador, interrompida → como hoje, sem o critério 4
+   - 55 minutos ou mais desde a última escrita na saída do último trecho em que o modelo falou, ou outra linha do critério 4 → outra conversa, com o texto inteiro e o aviso `Quando a conversa se perdeu`
+   - a conversa interrompida ainda não tinha resposta, como na primeira visita do planejador → como hoje, sem o critério 4
 8. WHEN uma conversa continuada termina THEN the system SHALL somar só o que ela gastou nesta chamada, e passar como limite da chamada o saldo de hoje, se há limite
    - conversa com US$ 3,10 contados e total novo de 4,75 → soma 1,65
    - saldo de US$ 1,00 e conversa que já custou 3,10 → `--max-budget-usd 1`, e a chamada não para no começo

@@ -164,6 +164,7 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
     assert.deepEqual(seen.smallest, [960, 600]);
   });
   await t.test('critério 12: o quadro para em 1160 px e rola, com a barra e o menu parados', () => {
+    assert.equal(seen.followed, true, 'a página não chegou ao tamanho da janela em 5 s');
     // Em 1440 px sobra lugar, e ele tem a largura das telas aprovadas.
     assert.deepEqual(seen.wide, { board: 1162, scrolled: 0, header: [0, 0], nav: [0, 40], page: 0 });
     assert.deepEqual(seen.narrow, { board: 1160, scrolled: 150, header: [0, 0], nav: [0, 40], page: 0 });
@@ -341,7 +342,7 @@ test('critérios 1, 10, 18 e 19: com 60 execuções, a janela mostra o quadro de
 });
 
 test('critério 8: sem execução nenhuma, as seis colunas vazias, o ninho e "Nenhum projeto ainda"', { timeout: 60_000 }, async (t) => {
-  assert.equal((await look(folder(t))).text, 'ovenbird Nenhum projeto ainda Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
+  assert.equal((await look(folder(t))).text, 'ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
 });
 
 test('critério 1: quando o leitor falha, a janela diz por quê, e não mostra um quadro vazio', { timeout: 60_000 }, async (t) => {

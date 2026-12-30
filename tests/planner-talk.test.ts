@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { emptyStream, readLine, windowOf, type Stream } from '../src/claude.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent, Usage } from '../src/journal.ts';
-import { chooseTalk, type Piece, type Talk } from '../src/planner-talk.ts';
+import { chooseTalk, talkInQuestion, type Piece, type Talk } from '../src/planner-talk.ts';
 import { computeState, type RunState } from '../src/state.ts';
 
 // Os limites da spec aparecem como números nos testes; a constante do código não entra aqui.
@@ -213,6 +213,36 @@ test('issue 30, critério 4: a janela de outro modelo não vale para a fala', ()
   assert.deepEqual(decide(stateOf(SIMPLE), [pieceOf(lines, 240)]), { how: 'new' });
 });
 
+test('issue 30, critério 4: entre dois modelos com o mesmo começo, vale a janela do que falou, em qualquer ordem', () => {
+  const sizes = { 'claude-opus-5': MILLION, 'claude-opus-5-6[1m]': 200_000 };
+  const flipped = { 'claude-opus-5-6[1m]': 200_000, 'claude-opus-5': MILLION };
+  for (const model of ['claude-opus-5-6', 'claude-opus-5-6-20260101']) {
+    for (const windows of [sizes, flipped]) {
+      const end = { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 1, modelUsage: Object.fromEntries(Object.entries(windows).map(([name, contextWindow]) => [name, { contextWindow }])) };
+      assert.equal(decide(stateOf(SIMPLE), [pieceOf([speech(100_000, { model }), end], 240)]).how, 'continue');
+      assert.deepEqual(decide(stateOf(SIMPLE), [pieceOf([speech(100_001, { model }), end], 240)]), { how: 'new' });
+    }
+  }
+});
+
+test('issue 30, critério 4: se duas saídas da conversa dizem a janela, vale a mais nova', () => {
+  const state = stateOf([...SIMPLE, ...thinks('s1', 2, 't2'), ...plans(2), ...stops('i2', 2)]);
+  assert.deepEqual(decide(state, [bom(1500, MILLION, 240), bom(150_000, 200_000, 60)]), { how: 'new' });
+  assert.equal(decide(state, [bom(1500, 200_000, 240), bom(150_000, MILLION, 60)]).how, 'continue');
+});
+
+test('issue 30, critério 4: um ticket trocado pela pessoa abre outra conversa', () => {
+  const state = stateOf([
+    ...approved, ...thinks('s1', 1, 't1'), ...question(), ...answersAsk('change_ticket'),
+    { type: 'asked', step: 'approve', question: 'Como seguir?', options: ['approved'] },
+    { type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { ...ticket, version: 2, sha256: 'dois' } },
+    { type: 'asked', step: 'approve', question: 'Como seguir?', options: ['approved'] },
+    { type: 'answered', step: 'approve', verdict: 'approved', text: '' },
+  ]);
+  assert.equal(state.current, 'plan');
+  assert.deepEqual(decide(state, [good()]), { how: 'new' });
+});
+
 test('issue 30, critério 4: sem nenhuma fala, abre outra', () => {
   assert.deepEqual(decide(stateOf(SIMPLE), [pieceOf([ending(MILLION)], 240)]), { how: 'new' });
 });
@@ -270,11 +300,6 @@ test('issue 30, critério 4: um caminho curto que virou completo abre outra conv
   assert.deepEqual(decide({ ...short, path: 'full' }, [good()]), { how: 'new' });
 });
 
-test('issue 30, critério 4: uma conversa sem nenhuma fala abre outra', () => {
-  const bodies = [...approved, ...thinks('s1', 1, 't1'), ...plans(1), ...stops('i1', 1)];
-  assert.deepEqual(decide(stateOf(bodies), [pieceOf([ending(MILLION)], 240)]), { how: 'new' });
-});
-
 // Critério 5: resumir a conversa, ou tentar, abre outra.
 
 test('issue 30, critério 5: uma conversa que o programa começou a resumir abre outra', () => {
@@ -285,6 +310,13 @@ test('issue 30, critério 5: uma conversa que o programa começou a resumir abre
 test('issue 30, critério 5: uma conversa resumida, com o aviso de fim do resumo, abre outra', () => {
   const lines = [speech(1500), { type: 'system', subtype: 'compact_boundary' }, ending(MILLION)];
   assert.deepEqual(decide(stateOf(SIMPLE), [pieceOf(lines, 240)]), { how: 'new' });
+});
+
+test('issue 30, critério 5: um resumo no primeiro trecho abre outra, mesmo com o último bom', () => {
+  const state = stateOf([...SIMPLE, ...thinks('s1', 2, 't2'), ...plans(2), ...stops('i2', 2)]);
+  for (const event of [{ type: 'system', subtype: 'status', status: 'compacting' }, { type: 'system', subtype: 'compact_boundary' }]) {
+    assert.deepEqual(decide(state, [pieceOf([speech(1500), event, ending(MILLION)], 240), good(60)]), { how: 'new' });
+  }
 });
 
 test('issue 30, critério 5: um status sem o resumo, com status null, não conta', () => {
@@ -313,6 +345,17 @@ for (const [name, bodies, pieces, expected] of RETOMADA) {
     assert.deepEqual(decide(stateOf(bodies), pieces), expected);
   });
 }
+
+test('issue 30, critério 7: falou, caiu, voltou muda e caiu de novo: a mesma visita segue de onde parou', () => {
+  const state = stateOf([...CRASHED, ...thinks('s1', 2, 't2', true), ...resumes('interrupted')]);
+  assert.deepEqual(decide(state, [good(), good(60), mute()]), { how: 'go_on', session: 's1', counted: 1 });
+});
+
+test('issue 30, critério 7: a conversa em questão é a da visita interrompida, ou a da última resposta', () => {
+  assert.equal(talkInQuestion(stateOf(approved)), undefined);
+  assert.equal(talkInQuestion(stateOf(SIMPLE)), 's1');
+  assert.equal(talkInQuestion(stateOf([...SIMPLE, ...thinks('s5', 2, 't2'), ...pauses(1)])), 's5');
+});
 
 const SEM_RESPOSTA: [string, EventBody[], (Piece | undefined)[], boolean, Talk][] = [
   ['sem resposta ainda, com o trecho de 9.000 s: segue de onde parou', [...approved, ...thinks('s1', 1, 't1'), ...pauses(1)], [bom(900_000, MILLION, 9000)], true, { how: 'go_on', session: 's1', counted: 1 }],
