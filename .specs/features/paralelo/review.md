@@ -865,3 +865,34 @@ Os pontos menores:
 - A suíte inteira, que roda no CI do PR.
 - O formato da resposta com o Claude de verdade.
 - Um agente que aponta durante um `reprove`, ou no caminho curto.
+
+## Issue 47, quarta parte: os agentes recebem a lista das outras execuções (critérios 24 e 28)
+
+O código foi escrito pelo Ovenbird, na execução `g2abjl`, cujo próprio revisor o devolveu uma vez, por um teste que falhava com o código certo. Um agente que não escreveu o código revisou o commit 58998a8 contra o ticket e a spec.
+
+**Veredito: aprovado, sem achados.**
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | mostrar as outras execuções a quem escreve a prova, planeja e implementa, com a instrução de quando apontar uma, e à parte as que a pessoa mandou não esperar | cumprido em todas as linhas |
+
+- Toda execução da lista que um agente aponta é aceita: a lista e a conferência usam a mesma conta.
+- Nenhum título ou nome de arquivo saiu do bloco `dado`, com quebra de linha, cercas ou texto que imita uma instrução.
+- Com `--now`, na mesma base e na base nova, a conversa seguinte recebe a ordem de seguir sem a outra.
+
+### Findings
+
+Nenhum achado. Os pontos menores:
+
+- Os arquivos de cada execução da lista não têm limite: uma entrega de 20.000 arquivos levou o texto da conversa a 831 mil caracteres.
+- Uma execução que a pessoa soltou e que depois entrou na base continua na seção à parte, com a ordem de seguir sem ela.
+- Com 300 execuções canceladas, a lista leva 0,3 s antes de cada conversa. Com mais 100 juntadas por squash, sem a linha `Ovenbird-Run` no commit, leva 4,7 s.
+- De 29 erros postos de propósito, os testes sem o Claude de mentira pegaram 21, e os outros, mais 3. Faltam testes para o desempate entre duas criadas no mesmo instante, a entrega cujo commit sumiu, a entrega de outro clone e as palavras da instrução.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- Se um modelo de verdade aponta quando deve: só a primeira execução real mostra.
+- Uma execução criada ou apagada durante a leitura da lista: só pela leitura do código.
