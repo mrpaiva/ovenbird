@@ -331,6 +331,9 @@ A pessoa olha um projeto só, sem perder de vista o que espera por ela nos outro
     - sem origem, ou com a pasta apagada → o nome do `project.json`, um projeto por nome e pasta
     - dois projetos diferentes com o mesmo nome → o dono da origem, ou a pasta, ao lado: "loja (ana)"
     - a origem é lida da configuração local do git, sem rede
+    - a origem que é uma pasta da máquina vale pelo caminho inteiro, também por `file://` ou por caminho relativo à pasta do repositório
+    - o clone de uma pasta mostra ao lado `clone de <pasta>`, e a pasta sem origem, o caminho dela
+    - o host entra ao lado quando o dono não basta (`github.com/ana`) ou não existe (`servidor`)
 36. WHEN a pessoa clica em "Recolher o menu lateral" THEN the system SHALL esconder o menu e dar o espaço ao quadro; o botão vira "Mostrar o menu lateral"
 37. IF o projeto escolhido fica sem cartão THEN the system SHALL mantê-lo escolhido, com as colunas vazias, até a pessoa trocar
 38. The system SHALL não mostrar o que ainda não funciona: "Menu do aplicativo", "Voltar", "Avançar", "Buscar", "Novo pedido", "Entregas", "Conversar", "Ajustes" e "Avaliar"

@@ -816,13 +816,13 @@ test('critério 27: os textos do caso texto-inteiro chegam inteiros ao title, co
 });
 
 // critério 17
-test('critério 17: HTML, quebra de linha e \\u202e na pergunta, no motivo, na espera e no projeto saem como texto, também no title, sem elemento novo', () => {
+test('critério 17: HTML, quebra de linha e \\u202e na pergunta, no motivo, na espera, no projeto e no comando saem como texto, também no title, sem elemento novo', () => {
   const card = cardOf(draw(quadro(
-    [{ title: 't', column: 'you', run: 'r1', wait: { question: '<img src=x>\nfim', why: '<b>voltou</b>\u202e', since: '<s>', ago: '<i>há</i>\u2028 1 min' } }],
+    [{ title: 't', column: 'you', run: '<b>r1</b>\u202e', wait: { question: '<img src=x>\nfim', why: '<b>voltou</b>\u202e', since: '<s>', ago: '<i>há</i>\u2028 1 min' } }],
     [{ key: 'k1', name: '<b>loja</b>\n' }],
   )));
   assert.deepEqual(shape(card), ['article', 'div.head', 'p.ago', 'span', 'p.project', 'h3', 'p.question', 'p.why', 'p.terminal', 'code']);
-  assert.equal(visible(card), '<i>há</i> 1 min <b>loja</b> t <img src=x> fim <b>voltou</b><U+202E> No terminal: ovenbird status r1');
+  assert.equal(visible(card), '<i>há</i> 1 min <b>loja</b> t <img src=x> fim <b>voltou</b><U+202E> No terminal: ovenbird status <b>r1</b><U+202E>');
   assert.equal(titleOfTag(card, /<p class="question"[^>]*>/), '<img src=x> fim');
   assert.equal(titleOfTag(card, /<p class="why"[^>]*>/), '<b>voltou</b><U+202E>');
   assert.equal(titleOfTag(card, /<p class="project"[^>]*>/), '<b>loja</b>');
@@ -863,6 +863,8 @@ test('critério 27: a pergunta corta em 6 linhas, o motivo em 3 e o projeto em 1
   assert.equal(style('claro', '.you .question', '-webkit-line-clamp'), '6');
   assert.equal(style('claro', '.you .why', '-webkit-line-clamp'), '3');
   assert.equal(style('claro', '.you .project', '-webkit-line-clamp'), '1');
+  // Sem isto, um nome sem espaço some inteiro na primeira linha, em vez de cortar com reticências.
+  assert.equal(style('claro', '.you .project', 'word-break'), 'break-all');
   const common = '.you .project, .you .question, .you .why';
   assert.equal(style('claro', common, 'display'), '-webkit-box');
   assert.equal(style('claro', common, '-webkit-box-orient'), 'vertical');

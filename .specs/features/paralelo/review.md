@@ -896,3 +896,14 @@ Nenhum achado. Os pontos menores:
 - A suíte inteira, que roda no CI do PR.
 - Se um modelo de verdade aponta quando deve: só a primeira execução real mostra.
 - Uma execução criada ou apagada durante a leitura da lista: só pela leitura do código.
+
+## Issue 47: os testes que falhavam às vezes no CI da `main`
+
+Dois testes com `apontar` no nome falharam uma vez cada no CI da `main` (rodadas 52785372295 e 52789289980): o `resume` saiu com 1. A correção é só de teste, em `tests/dependency.test.ts`. Um agente que não a escreveu revisou o commit 3ea82b0.
+
+**Veredito: aprovado, sem achados.**
+
+- **Causa:** o teste escrevia à mão os eventos de uma visita logo após o `failed`, que o condutor grava antes de soltar a trava. Nesse meio a execução parece viva, e o `resume` a recusa. Agora o preparo espera o condutor sair.
+- **Prova:** com um atraso de 700 ms posto de propósito antes de soltar a trava, 43 dos 167 testes do arquivo falham sem a correção, e nenhum falha com ela.
+- **O Ovenbird está certo:** um `resume` logo depois de uma falha de verdade espera a trava por até 1 s.
+- Nenhuma conferência ficou mais frouxa, e o mesmo erro não apareceu em outro teste.

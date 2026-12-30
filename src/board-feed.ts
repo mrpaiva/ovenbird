@@ -1,4 +1,6 @@
 // O quadro, uma vez: lê as execuções do disco, escreve uma linha JSON na saída padrão e sai com 0. Só lê.
+import fs from 'node:fs';
+import path from 'node:path';
 import { board, hasFoot, type Seen } from './board.ts';
 import { awaitedNow } from './dependency.ts';
 import { type Flow, isApproval, own } from './flow.ts';
@@ -8,6 +10,7 @@ import { readBaseline } from './prover.ts';
 import { queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
 import { diedAt, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
+import { git } from './worktree.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
 const NO_COPY = '(ticket sem cópia)';
@@ -17,11 +20,41 @@ function titleOf(view: RunView): string {
   return view.title === NO_COPY ? '' : view.title;
 }
 
-/** O nome e a pasta do projeto, se o `project.json` pode ser lido. */
+/**
+ * Cada pasta de projeto é lida uma vez só. Também fica guardada a pasta sem origem, ou que não é do git: não se pergunta duas
+ * vezes.
+ */
+const origins = new Map<string, string | undefined>();
+
+/**
+ * O `remote.origin.url` da configuração local da pasta, sem rede. `undefined` se a pasta não tem origem, se sumiu, ou se o git
+ * não a lê. A busca do git para na pasta: uma pasta comum dentro de outro repositório não ganha a origem dele.
+ */
+function readOrigin(repository: string): string | undefined {
+  try {
+    if (!path.isAbsolute(repository)) return undefined;
+    const dir = fs.realpathSync(repository);
+    const url = git(['config', '--local', '--get', 'remote.origin.url'], { cwd: dir, ok: [0, 1], env: { GIT_CEILING_DIRECTORIES: path.dirname(dir) } }).replace(/\n$/, '');
+    return url === '' ? undefined : url;
+  } catch {
+    return undefined;
+  }
+}
+
+function originOf(repository: string): string | undefined {
+  if (!origins.has(repository)) origins.set(repository, readOrigin(repository));
+  return origins.get(repository);
+}
+
+/**
+ * O nome e a pasta do projeto, se o `project.json` pode ser lido, e a origem dele, se a pasta tem uma. Quem decide o nome que
+ * não serve é `board.ts`.
+ */
 function projectOf(run: RunDir): Seen['project'] {
   try {
     const { name, repository } = readProject(run);
-    return typeof name === 'string' && name.trim() !== '' ? { name, repository } : undefined;
+    const origin = originOf(repository);
+    return { name, repository, ...(origin === undefined ? {} : { origin }) };
   } catch {
     return undefined;
   }
