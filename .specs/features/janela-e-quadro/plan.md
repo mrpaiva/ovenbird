@@ -186,6 +186,8 @@ A pessoa abre o aplicativo e vê todas as execuções reais, cada uma na etapa e
    - magenta só no ponto, na contagem e no tempo de espera de "Sua vez" ("há 17 min") e nos pontos dos projetos que esperam a pessoa
 10. WHILE o computador está no tema claro the system SHALL usar o claro, e no escuro, o escuro; a troca vale com a janela aberta, sem reiniciar
 11. WHEN a pessoa clica em "Minimizar", "Maximizar" ou "Fechar", na barra THEN the system SHALL minimizar, maximizar ou fechar; maximizada, o botão vira "Restaurar"; arrastar a barra move a janela
+    - a página só pode dar essas três ordens, e o processo principal confere que vieram dela
+    - os desenhos dos botões são os das telas, e não ícones do Lucide, que têm outra forma; o de "Restaurar", que as telas não trazem, segue o mesmo traço
 12. The system SHALL abrir com 1440 × 900, ou o tamanho da tela se ela for menor, e não ficar menor que 960 × 600
     - o quadro nunca fica mais estreito que 1160 px: abaixo disso ele rola na horizontal, e o menu e a barra ficam parados
     - coluna mais alta que a janela rola sozinha, com o nome e a contagem à vista
@@ -371,7 +373,7 @@ O tamanho mira até US$ 5 e 45 min cada. A base são as 24 execuções desta má
 | --- | --- | --- | --- |
 | A. A pasta do aplicativo: janela vazia e isolada, CI e `AGENTS.md` | 11 a 16, 20, 21 | Q11 | tudo: instalar o Electron usa a rede, e o perfil pede a senha de administrador. **É feita numa sessão, e não pelo Ovenbird** |
 | B. O motor põe cada execução numa coluna, e o leitor escreve o quadro uma vez | 3 a 7, 18 | #39, #46 | nada |
-| C. A janela mostra o quadro | 1, 2, 8, 9, 10, 17, 19 | A, B | abrir com o Electron, e comparar com as telas |
+| C. A janela mostra o quadro | 1, 2, 8, 9, 10, 17, 19, e a rolagem das colunas do 12 | A, B | abrir com o Electron, e comparar com as telas |
 | D. O cartão conta o que acontece | 22 a 27 | C | olhar o cartão |
 | E. "Sua vez" | 28 a 32 | C | olhar o cartão |
 | F. Menu e filtro | 33 a 38 | C | olhar o menu |
@@ -380,6 +382,7 @@ O tamanho mira até US$ 5 e 45 min cada. A base são as 24 execuções desta má
 | I. Vagas e gasto de hoje | 47 a 50 | F, G | nada |
 
 - As issues A e B não dependem da #76: a A cria a pasta `app/`, que não importa valor de `src/`, e a B só cria arquivos novos em `src/`. A B sai em três partes, com um PR para cada.
+- A coluna que rola sozinha, no critério 12, só existe com as colunas, e por isso fica na C. A issue A entrega o tamanho mínimo e a rolagem do quadro.
 - A parte do critério 7 em que o leitor recomeça fica na G, e a que lê a origem no git, do 35, na F.
 - As paradas e a espera pelos testes do projeto passam por três issues: a coluna (3) fica na B, a frase (23) na D, e os textos da parada (29) na E.
 - D, E e F mexem na mesma página: uma de cada vez. G pode andar junto com qualquer uma delas.
@@ -435,9 +438,9 @@ sudo bash app/instalar-electron.sh desfazer
 | Regra nova do `AGENTS.md` e as dependências de `app/` | doors 2 e 3 | Q8 | y |
 | Onde fica o Electron | pasta fixa em `/opt`, com um perfil do AppArmor só para ela | Q2 | y |
 
-**Open questions:** Q1 a Q10 respondidas. Resta a Q11, que não trava a aprovação da spec.
+**Open questions:** nenhuma. Q1 a Q11 respondidas.
 
-- **Q11 (`blocks` o fim da issue A). O perfil do AppArmor funciona?** A tarefa `janela` do CI responde para o Ubuntu 24.04. Para o 26.04, só dá para saber depois que o dono do projeto o instalar, com o comando acima. Se o Electron não abrir isolado nem assim, a issue A para, e a escolha do Electron volta para ele.
+- **Q11, respondida. O perfil do AppArmor funciona?** Sim, nos dois: no Ubuntu 24.04, pela tarefa `janela` do CI; no 26.04, em 2026-12-30, o dono do projeto o instalou, e a janela abriu num terminal comum.
 
 ## Answers
 

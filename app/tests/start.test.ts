@@ -90,6 +90,13 @@ test('critério 15: um Electron que não dá para executar vira erro, e não esp
   assert.match(err, /^A janela não abriu: spawn .* ENOENT\n$/);
 });
 
+test('critério 13: quando o Electron diz que já há uma janela, a pessoa lê isso, e a saída é 0', (t) => {
+  // O canal com quem abriu é um socket: uma linha JSON por mensagem.
+  const notice = (text: string): string => `node -e 'process.send(${JSON.stringify(text)}, () => process.exit(0))'`;
+  assert.deepEqual(fake(t, notice('already-open')), { code: 0, out: 'O Ovenbird já está aberto.\n', err: '' });
+  assert.deepEqual(fake(t, notice('opened')), { code: 0, out: '', err: '' });
+});
+
 test('critério 15: nenhuma variável da pessoa desliga o isolamento, e o Electron só recebe a entrada', (t) => {
   const { out } = fake(t, 'echo "args: $*"; env', {
     ELECTRON_DISABLE_SANDBOX: '1', ELECTRON_RUN_AS_NODE: '1', CHROME_DEVEL_SANDBOX: '/tmp/x', NODE_OPTIONS: '--no-warnings', OVENBIRD_OUTRA: 'fica',

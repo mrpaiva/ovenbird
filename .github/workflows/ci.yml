@@ -87,7 +87,7 @@ jobs:
           [ "$(cat erro.txt)" = "O Ovenbird precisa do Node 24 ou mais novo. Este é o $(node -p process.versions.node)." ]
 
       - uses: ./.github/actions/preparar
-      - run: sudo apt-get install --yes xvfb libasound2t64 libgbm1 libgtk-3-0t64 libnss3
+      - run: sudo apt-get install --yes xvfb openbox xdotool libasound2t64 libgbm1 libgtk-3-0t64 libnss3
       - run: npm --prefix app ci
       - run: npm --prefix app run check
       - name: Instalar o Electron e o perfil, com o script da pessoa, duas vezes

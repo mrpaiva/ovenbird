@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isOrder } from '../src/controls.ts';
 import { find, HEADERS, isOurs, type PackageFile, typeOf } from '../src/package.ts';
 import { initialSize } from '../src/size.ts';
 
@@ -24,6 +25,11 @@ test('critério 16: a página não se conecta a nada nem roda código escrito no
   const policy = HEADERS['Content-Security-Policy'];
   assert.match(policy, /^default-src 'none';/);
   assert.doesNotMatch(policy, /unsafe|https?:|\*|connect-src/);
+});
+
+test('critério 11: só existem as três ordens dos botões', () => {
+  for (const order of ['minimize', 'toggleMaximize', 'close']) assert.equal(isOrder(order), true);
+  for (const other of ['destroy', 'Close', '', undefined, null, {}, ['close'], 'constructor']) assert.equal(isOrder(other), false);
 });
 
 test('critério 20: um arquivo de tipo desconhecido no pacote é recusado', () => {

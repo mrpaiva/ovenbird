@@ -5,7 +5,7 @@
 | Inter | OFL-1.1 | letra da interface, do pacote `@fontsource-variable/inter` |
 | Space Grotesk | OFL-1.1 | o nome "ovenbird", do pacote `@fontsource-variable/space-grotesk` |
 | JetBrains Mono | OFL-1.1 | comandos de terminal, do pacote `@fontsource-variable/jetbrains-mono` |
-| Lucide | ISC | ícones; entram com os botões da barra da janela |
+| Lucide | ISC | ícones; entram com o quadro. Os três botões da barra são desenhos nossos, copiados das telas aprovadas |
 | React | MIT | desenha a página |
 | Electron | MIT | a janela; o Chromium que vem nele traz as licenças em `LICENSES.chromium.html` |
 
