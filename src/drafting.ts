@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { measure } from './agent.ts';
-import { dependencyLines, findAfter } from './after.ts';
+import { dependencyLines, findAfter, namesToCome, pendingNames } from './after.ts';
+import { findNames } from './names.ts';
 import { type AgentOutcome, agentArgs, type Finished, readOutcome, runClaude, type Worker } from './claude.ts';
 import { findProject } from './configured.ts';
 import {
@@ -373,7 +374,14 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   for (const line of result.notes) say(line);
   if (file !== files.ticket) say(`aviso: ${files.ticket} apareceu enquanto este ticket era escrito, e não foi tocado`);
   say(`ticket gravado em ${file}`);
-  for (const line of dependencyLines(findAfter(readTicket(result.text).after, { project, base, from, source }).dependencies)) say(line);
+  const { ticket: drafted, after: draftedAfter } = readTicket(result.text);
+  const dependency = findAfter(draftedAfter, { project, base, from, source });
+  for (const line of dependencyLines(dependency.dependencies)) say(line);
+  // O nome que a dependência ainda vai criar não é achado agora: a linha diz quando ele é conferido.
+  if (dependency.waits.length > 0) {
+    const found = await findNames(project.repository, namesToCome(drafted, {}), base);
+    for (const line of pendingNames(drafted, found, dependency)) say(line);
+  }
   if (offersShort(flow)) say(suggestionLine(suggest(project.repository, base, result.text)));
   say(cost);
   say(`para começar: ovenbird run ${shellWord(given)} ${shellWord(file)}`);
@@ -387,9 +395,9 @@ type Subject = Checked & { issue: Issue; talk: Talk };
 /** O que falta no ticket, pelas regras do `check` e as de `after`. As dependências que não dá para saber se foram juntadas também voltam, e não são finais. */
 export async function draftErrors(text: string, { project, flow, base, from, prefixes, source }: Checked): Promise<{ errors: string[]; isFinal: boolean }> {
   const { after } = readTicket(text);
-  const { errors: wrong, unknown } = findAfter(after, { project, base, from, source });
+  const { errors: wrong, unknown, waits } = findAfter(after, { project, base, from, source });
   try {
-    await checkTicket(text, 1, project.repository, flow, base, prefixes, true, wrong);
+    await checkTicket(text, 1, project.repository, flow, base, prefixes, true, wrong, waits.length > 0);
     return { errors: unknown, isFinal: false };
   } catch (error) {
     if (!(error instanceof Refused)) throw error;

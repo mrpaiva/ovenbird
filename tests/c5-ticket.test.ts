@@ -783,3 +783,30 @@ test('issue 45, critério 4: ovenbird ticket sem branch volta a quem escreveu a 
   assert.equal(world.asked('writer').length, 2);
   assert.ok(world.asked('writer')[1]!.prompt.includes('não dá para saber quando #26 é juntada: esta execução não parte de uma branch'));
 });
+
+// Issue 46, segunda parte: um nome que a dependência ainda vai criar não recusa o ticket, e sem ela recusa como antes.
+const CALCULAR = DRAFT.cases.map((one, i) => (i === 0 ? { ...one, uses: ['calcularFrete'] } : one));
+
+test('issue 46, segunda parte, critério 1: ovenbird ticket aceita um nome que a dependência ainda vai criar, e mostra a linha depois de depende de', (t) => {
+  const world = new DraftWorld(t, { writer: [`draft({ scope: ${J({ ...DRAFT.scope, after: ['#26'] })}, cases: ${J(CALCULAR)} });`], reader: ['doubt();'] });
+  const { code, out, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 0, err);
+  const lines = out.split('\n');
+  const at = lines.indexOf('depende de #26: nenhuma execução foi iniciada');
+  assert.ok(at >= 0, out);
+  assert.ok(lines[at + 1]?.startsWith('calcularFrete ainda não existe na '), out);
+  assert.ok(lines[at + 1]?.endsWith('; será conferido quando #26 ficar pronta'), out);
+  assert.ok(lines.some((line) => line.startsWith('ticket gravado em ')), out);
+});
+
+test('issue 46, segunda parte, critério 1: ovenbird ticket sem after devolve a quem escreveu o nome que não existe, e o que sobra é o rascunho', (t) => {
+  // Um item só: o Claude de mentira repete o último, e a recusa vale nas três voltas.
+  const world = new DraftWorld(t, { writer: [`draft({ cases: ${J(CALCULAR)} });`], reader: ['doubt();'] });
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 1);
+  assert.ok(err.includes('calcularFrete não existe'), err);
+  assert.equal(world.asked('writer').length, 3);
+  assert.ok(world.asked('writer')[1]!.prompt.includes('calcularFrete não existe'));
+  // O ticket não é gravado; o rascunho fica, como nas recusas do `after`.
+  assert.deepEqual(world.tickets(), ['25.preparo.json', '25.rascunho.md']);
+});

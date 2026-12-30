@@ -5,17 +5,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { standing, waitsOn } from '../src/after.ts';
+import { pendingNames, standing, waitsOn } from '../src/after.ts';
 import { namesOf } from '../src/dependency.ts';
+import { checkTicket } from '../src/intake.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent, WaitsOn } from '../src/journal.ts';
 import { reasonToNotify } from '../src/notify.ts';
 import { computeState, isAwaiting, owesWait } from '../src/state.ts';
 import { currentState } from '../src/store.ts';
+import { readTicket } from '../src/ticket.ts';
 import { measureTimes, timeLines } from '../src/times.ts';
 import { AgentWorld, EDIT, finished } from './agents.ts';
 import { BRANCH, DeliveryWorld, promised } from './deliveries.ts';
-import { proof, sees } from './proofs.ts';
+import { proof, proofSteps, sees } from './proofs.ts';
 import { caseText, commit, ticket } from './tickets.ts';
 import { flow, kill, script, until, World } from './world.ts';
 
@@ -253,11 +255,11 @@ class WaitWorld extends World {
   }
 
   /** Uma execução entregue: a branch `fix/<id>`, com um commit que cria `file`, e os eventos até o fim. Não é juntada. */
-  delivered(id: string, file: string, options: Place = {}): void {
+  delivered(id: string, file: string, { text = `${file}\n`, tail = [], ...options }: Place & { text?: string; tail?: EventBody[] } = {}): void {
     const branch = `fix/${id}`;
     const base = this.main();
     this.git('switch', '-q', '-c', branch);
-    commit(this, { [file]: `${file}\n` });
+    commit(this, { [file]: text });
     const commitSha = this.git('rev-parse', 'HEAD');
     this.git('switch', '-q', 'main');
     this.place(id, {
@@ -270,6 +272,7 @@ class WaitWorld extends World {
         { type: 'branching', step: 'deliver', branch, commit: commitSha, base },
         { type: 'step_finished', step: 'deliver', verdict: 'done', summary: branch, data: { delivery: { branch, commit: commitSha, base, from: FROM, attention: [] } } },
         { type: 'ended', state: 'delivered' },
+        ...tail,
       ],
       ...options,
     });
@@ -529,7 +532,7 @@ test('issue 46, critério 3: a execução que espera mostra `waiting (dependency
   const total = lines.find((line) => line.startsWith('total:'))!;
   assert.equal(total.slice(total.lastIndexOf(',') + 1).trim(), 'fora 59 s esperando você e 2 h esperando outra execução');
   const json = world.status('bbbbbb');
-  assert.deepEqual(json.waits_for, [{ issue: '#25', run: 'aaaaaa', state: 'failed', by: 'ticket', reason: 'after: #25' }]);
+  assert.deepEqual(json.waits_for, [{ issue: '#25', run: 'aaaaaa', state: 'failed', by: 'ticket', reason: 'after: #25', stuck: 'a execução aaaaaa falhou em implement' }]);
   assert.equal(json.question, undefined);
   assert.ok(json.times.waiting_dependency >= 7200 && json.times.waiting_dependency < 7260, `${json.times.waiting_dependency}`);
 });
@@ -538,7 +541,7 @@ test('issue 46, critério 3: sem nenhuma execução, a linha diz que ela ainda n
   const world = new WaitWorld(t);
   await awaitingTwoHours(world);
   const json = world.status('bbbbbb');
-  assert.deepEqual(json.waits_for, [{ issue: '#25', run: null, state: null, by: 'ticket', reason: 'after: #25' }]);
+  assert.deepEqual(json.waits_for, [{ issue: '#25', run: null, state: null, by: 'ticket', reason: 'after: #25', stuck: 'nenhuma execução da #25 foi iniciada' }]);
   const lines = world.cli('status', 'bbbbbb').out.split('\n').map((line) => line.trim());
   assert.ok(lines.includes('aguardando: #25: nenhuma execução foi iniciada; continua sozinha quando ela for juntada na main'));
 });
@@ -549,7 +552,7 @@ test('issue 46, critério 3: uma dependência citada pelo nome da execução apa
   world.dependent({ after: 'aaaaaa', age: 7200, asked: 59, more: [APPROVED, waitingOn([{ run: 'aaaaaa' }], 'after: aaaaaa')] });
   await world.hold('bbbbbb');
   const json = world.status('bbbbbb');
-  assert.deepEqual(json.waits_for, [{ issue: null, run: 'aaaaaa', state: 'failed', by: 'ticket', reason: 'after: aaaaaa' }]);
+  assert.deepEqual(json.waits_for, [{ issue: null, run: 'aaaaaa', state: 'failed', by: 'ticket', reason: 'after: aaaaaa', stuck: 'a execução aaaaaa falhou em implement' }]);
 });
 
 test('issue 46, critério 3: uma execução que não existe não acaba com a espera, e diz por quê', async (t) => {
@@ -692,14 +695,14 @@ test('issue 46, critério 3: uma dependência que passa a faltar durante a esper
     'motivo: o ticket pede (after: #25)',
     'para seguir sem esperar: ovenbird resume bbbbbb --now',
   ]);
-  assert.deepEqual(world.status('bbbbbb').waits_for, [{ issue: '#25', run: 'dddddd', state: 'failed', by: 'ticket', reason: 'after: #25' }]);
+  assert.deepEqual(world.status('bbbbbb').waits_for, [{ issue: '#25', run: 'dddddd', state: 'failed', by: 'ticket', reason: 'after: #25', stuck: 'a execução dddddd falhou em implement' }]);
 });
 
 test('issue 46, critério 3: uma execução que não cria uma branch mostra o estado dela, e por que não dá para conferir', async (t) => {
   const world = new WaitWorld(t);
   world.failed('aaaaaa', { delivers: false });
   await awaitingTwoHours(world);
-  assert.deepEqual(world.status('bbbbbb').waits_for, [{ issue: '#25', run: 'aaaaaa', state: 'failed', by: 'ticket', reason: 'after: #25' }]);
+  assert.deepEqual(world.status('bbbbbb').waits_for, [{ issue: '#25', run: 'aaaaaa', state: 'failed', by: 'ticket', reason: 'after: #25', stuck: 'não deu para conferir #25: a execução aaaaaa não cria uma branch' }]);
   const lines = world.cli('status', 'bbbbbb').out.split('\n').map((line) => line.trim());
   assert.ok(lines.includes('aguardando: #25: não deu para conferir: a execução aaaaaa não cria uma branch'));
 });
@@ -953,4 +956,372 @@ test('issue 46, critério 4: change_ticket com código já feito guarda a base a
   assert.ok(world.delivered(id, 'novo.txt').includes('// base nova'));
   const over = world.events(id).findLast((event) => event.type === 'wait_over') as { base?: string } | undefined;
   assert.equal(over?.base, world.git('rev-parse', 'HEAD').trim());
+});
+
+// Issue 46, segunda parte: o nome que ainda não existe, e o que a pessoa precisa fazer quando a espera só acaba com ela.
+
+/** Um projeto e um ticket na pasta do mundo, para `check` e `run` com os caminhos dele. O fluxo é o da aprovação. */
+function projectWith(world: WaitWorld, text: string): void {
+  // Outra pasta que a do `place`: ele escreve o fluxo dele em `fluxo/`.
+  const flowFile = world.path('projeto', 'flow.json');
+  fs.mkdirSync(path.dirname(flowFile), { recursive: true });
+  fs.writeFileSync(flowFile, JSON.stringify(FLOW));
+  fs.writeFileSync(world.path('project.json'), JSON.stringify({ version: 1, name: 'loja', repository: world.path('repo'), flow: flowFile }));
+  fs.writeFileSync(world.path('ticket.md'), text);
+}
+
+const PRECISA = 'precisa de você: ';
+/** As linhas `precisa de você: ` do status, sem o começo. */
+const needs = (world: WaitWorld, id: string): string[] =>
+  world.cli('status', id).out.split('\n').map((line) => line.trim()).filter((line) => line.startsWith(PRECISA)).map((line) => line.slice(PRECISA.length));
+/** O corpo dos avisos `precisa de você: ` que a espera mandou, na ordem. */
+const warnings = (world: WaitWorld): string[] => world.notices().map((args) => args.at(-1) ?? '').filter((body) => body.startsWith(PRECISA));
+const NOBODY = 'nenhuma execução da #25 foi iniciada';
+const ENTREGA = (id: string, branch: string, dependent: string): string =>
+  `a entrega de ${id} está pronta em ${branch}; junte-a na main deste repositório, ou atualize-a, se já foi juntada no GitHub; se a main daqui já a tem: ovenbird resume ${dependent} --now`;
+
+test('issue 46, segunda parte, critério 1: uma linha por nome que ainda não existe, com a dependência e a partida', () => {
+  const { ticket } = readTicket(ticketText('Depende', { files: 'z.txt', after: '#25', uses: 'calcularFrete' }));
+  const lines = (waits: string[]): string[] => pendingNames(ticket, {}, { waits, start: 'main' });
+  assert.deepEqual(lines(['#25']), ['calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta']);
+  assert.deepEqual(lines(['#25', '#26']), ['calcularFrete ainda não existe na main; será conferido quando #25 e #26 ficarem prontas']);
+  assert.deepEqual(lines(['#25', '#26', '#27']), ['calcularFrete ainda não existe na main; será conferido quando #25, #26 e #27 ficarem prontas']);
+  assert.deepEqual(lines([]), [], 'sem espera, não há linha');
+  assert.deepEqual(pendingNames(ticket, { calcularFrete: 'src/frete.ts:1' }, { waits: ['#25'], start: 'main' }), [], 'um nome já achado não tem linha');
+  // Dois nomes, um por linha, na ordem em que os casos os usam.
+  const two = readTicket(ticketText('Depende', { files: 'z.txt', after: '#25', uses: 'calcularFrete, somarTudo' })).ticket;
+  assert.deepEqual(pendingNames(two, {}, { waits: ['#25'], start: 'main' }), [
+    'calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta',
+    'somarTudo ainda não existe na main; será conferido quando #25 ficar pronta',
+  ]);
+  // Um nome que o ticket define em ## Names não é pendente, mesmo com a dependência por juntar.
+  const defined = { cases: two.cases, names: [{ name: 'calcularFrete', text: 'função nova' }, { name: 'somarTudo', text: 'soma' }] };
+  assert.deepEqual(pendingNames(defined, {}, { waits: ['#25'], start: 'main' }), [], 'nomes definidos em ## Names não esperam nada');
+});
+
+test('issue 46, segunda parte, critério 1: um nome que dois casos usam aparece uma vez na linha', () => {
+  const text = ticketText('Depende', { files: 'z.txt', after: '#25', uses: 'calcularFrete' }).replace(
+    '- uses: calcularFrete',
+    '- uses: calcularFrete\n\n### outro caso\n\n- criterion: 1\n- level: command\n- action: ler o texto\n- expected: `novo`\n- uses: calcularFrete',
+  );
+  const { ticket } = readTicket(text);
+  assert.equal(ticket.cases.length, 2);
+  assert.deepEqual(pendingNames(ticket, {}, { waits: ['#25'], start: 'main' }), ['calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta']);
+});
+
+test('issue 46, segunda parte, critério 1: checkTicket deixa passar o nome que falta só com dependência por juntar, e recusa sem ela', async (t) => {
+  const world = new WaitWorld(t);
+  const text = ticketText('Depende', { files: 'z.txt', after: '#25', uses: 'calcularFrete' });
+  const version = await checkTicket(text, 1, world.path('repo'), FLOW, undefined, undefined, false, [], true);
+  assert.deepEqual(version.found, {});
+  await assert.rejects(checkTicket(text, 1, world.path('repo'), FLOW), /calcularFrete não existe/);
+});
+
+test('issue 46, segunda parte, critério 1: com dependência por juntar, um caso com old_code: fails que usa um nome de ## Names continua recusado', async (t) => {
+  const world = new WaitWorld(t);
+  const PROOF = flow('approve', proofSteps()) as unknown as Flow;
+  const text = (uses: string): string => `${ticket({
+    names: '- somaTudo: função nova',
+    cases: [caseText('case-1', { old_code: 'fails', uses }), caseText('case-2', { criterion: '2', uses: 'somaTudo' })].join('\n'),
+  })}\n## Scope\n\n- files: a.txt\n- risk: none\n- after: #25\n`;
+  // O nome que a dependência vai criar é aceito, até num caso com old_code: fails.
+  const version = await checkTicket(text('calcularFrete'), 1, world.path('repo'), PROOF, undefined, undefined, false, [], true);
+  assert.deepEqual(version.found, {});
+  // Um nome de ## Names não existe no código antigo: o caso que o usa com old_code: fails é recusado, com uma linha só.
+  await assert.rejects(checkTicket(text('calcularFrete, somaTudo'), 1, world.path('repo'), PROOF, undefined, undefined, false, [], true), (error: Error) =>
+    error.message.split('\n').length === 1 && error.message.includes('case-1: precisa falhar no código antigo, mas depende de somaTudo, que ainda não existe nele'));
+});
+
+test('issue 46, segunda parte, critério 1: check aceita o nome com a dependência por juntar e mostra a linha; recusa sem espera', (t) => {
+  const world = new WaitWorld(t);
+  projectWith(world, ticketText('Depende', { files: 'z.txt', after: '#25', uses: 'calcularFrete' }));
+  const waiting = world.cli('check', 'project.json', 'ticket.md');
+  assert.equal(waiting.code, 0, waiting.err);
+  const err = waiting.err.split('\n').map((line) => line.trim());
+  const at = err.indexOf('depende de #25: nenhuma execução foi iniciada');
+  assert.ok(at >= 0, waiting.err);
+  assert.equal(err[at + 1], 'calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta');
+  // Com a dependência já na main, o nome não tem onde esperar: o ticket é recusado.
+  world.delivered('aaaaaa', 'novo.txt');
+  world.merge('aaaaaa');
+  const joined = world.cli('check', 'project.json', 'ticket.md');
+  assert.equal(joined.code, 1);
+  assert.ok(joined.err.includes('calcularFrete não existe'), joined.err);
+  // Sem `after`, o mesmo nome também é recusado.
+  projectWith(world, ticketText('Depende', { files: 'z.txt', uses: 'calcularFrete' }));
+  const none = world.cli('check', 'project.json', 'ticket.md');
+  assert.equal(none.code, 1);
+  assert.ok(none.err.includes('calcularFrete não existe'), none.err);
+});
+
+test('issue 46, segunda parte, critério 1: a aprovação mostra a linha do nome logo depois de depende de', (t) => {
+  const world = new WaitWorld(t);
+  world.dependent({ uses: 'calcularFrete' });
+  const lines = world.cli('status', 'bbbbbb').out.split('\n').map((line) => line.trim());
+  const at = lines.indexOf(`depende de #25: ${NOBODY.replace('da #25 ', '')}`);
+  assert.ok(at >= 0, lines.join('\n'));
+  assert.equal(lines[at + 1], 'calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta');
+});
+
+test('issue 46, segunda parte, critério 1: change_ticket aceita o nome com uma dependência ainda por juntar', (t) => {
+  const world = new WaitWorld(t);
+  world.dependent({ uses: 'calcularFrete' });
+  fs.writeFileSync(world.path('tickets', '30.md'), ticketText('Depende', { files: 'y.txt', after: '#25', uses: 'calcularFrete' }));
+  const { code, err } = world.cli('answer', 'bbbbbb', 'change_ticket');
+  assert.equal(code, 0, err);
+  assert.equal(find(world, 'bbbbbb', 'answered')?.ticket?.version, 2);
+});
+
+test('issue 46, segunda parte, critério 1: change_ticket recusa o nome sem dependência, ou com todas já na main', (t) => {
+  const world = new WaitWorld(t);
+  // A dependência já está na main quando a execução parte: não há espera, e o nome só existe se alguém o criou.
+  world.delivered('aaaaaa', 'novo.txt');
+  world.merge('aaaaaa');
+  world.dependent({ uses: 'calcularFrete' });
+  for (const after of ['#25', undefined]) {
+    fs.writeFileSync(world.path('tickets', '30.md'), ticketText('Depende', { files: 'y.txt', after, uses: 'calcularFrete' }));
+    const before = world.events('bbbbbb').length;
+    const { code, err } = world.cli('answer', 'bbbbbb', 'change_ticket');
+    assert.equal(code, 1, `after: ${after}`);
+    assert.ok(err.includes('calcularFrete não existe'), err);
+    assert.equal(world.events('bbbbbb').length, before, 'a recusa não grava evento');
+  }
+});
+
+test('issue 46, segunda parte, critério 1: change_ticket recusa o nome se a única dependência foi solta com --now', async (t) => {
+  const world = new WaitWorld(t);
+  world.dependent({ uses: 'calcularFrete' });
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  assert.equal(world.cli('resume', 'bbbbbb', '--now').code, 0);
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  fs.writeFileSync(world.path('tickets', '30.md'), ticketText('Depende', { files: 'y.txt', after: '#25', uses: 'calcularFrete' }));
+  const { code, err } = world.cli('answer', 'bbbbbb', 'change_ticket');
+  assert.equal(code, 1);
+  assert.ok(err.includes('calcularFrete não existe'), err);
+});
+
+test('issue 46, segunda parte, critério 1: change_ticket depois da junção acha o nome na main de hoje, e a aprovação segue com wait_over', async (t) => {
+  const world = new WaitWorld(t);
+  // A dependência é juntada depois que a execução partiu, e o nome nasce na main depois da base dela: a base não o tem, a de hoje tem.
+  world.delivered('aaaaaa', 'novo.txt');
+  world.dependent({ uses: 'juntar' });
+  world.merge('aaaaaa');
+  commit(world, { 'src/f.ts': 'export function juntar() {}\n' });
+  fs.writeFileSync(world.path('tickets', '30.md'), ticketText('Depende', { files: 'y.txt', after: '#25', uses: 'juntar' }));
+  const { code, err } = world.cli('answer', 'bbbbbb', 'change_ticket');
+  assert.equal(code, 0, err);
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('step_started:implement'));
+  assert.deepEqual(world.history('bbbbbb').slice(0, 2), ['wait_over:implement', 'step_started:implement']);
+  assert.equal(find(world, 'bbbbbb', 'wait_over')?.found.juntar?.startsWith('src/f.ts'), true);
+});
+
+test('issue 46, segunda parte, critério 2: depois da junção, a espera acaba com o nome achado na base nova, e o passo segue', async (t) => {
+  const world = new WaitWorld(t);
+  world.delivered('aaaaaa', 'src/frete.ts', { text: 'export function calcularFrete() {}\n', title: 'Outra', source: '25.md' });
+  world.dependent({ uses: 'calcularFrete' });
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('step_started:implement'));
+  assert.deepEqual(world.history('bbbbbb').slice(0, 3), ['waiting_on:implement', 'wait_over:implement', 'step_started:implement']);
+  assert.ok(String(find(world, 'bbbbbb', 'wait_over')?.found.calcularFrete).startsWith('src/frete.ts'));
+});
+
+test('issue 46, segunda parte, critério 2: se o nome continua sem existir, a espera acaba na aprovação com o erro, também com resume --now', async (t) => {
+  const world = new WaitWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.dependent({ uses: 'calcularFrete' });
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('asked:approve'));
+  assert.deepEqual(world.history('bbbbbb').slice(0, 3), ['waiting_on:implement', 'wait_over:implement', 'asked:approve']);
+  assert.ok(world.cli('status', 'bbbbbb').out.includes('calcularFrete não existe'));
+  // Outra dependência, solta com --now antes de o nome existir: volta à aprovação do mesmo jeito.
+  world.place('cccccc', { title: 'Terceira', source: '31.md', after: '#27', uses: 'calcularFrete' });
+  world.approve('cccccc');
+  await until(() => world.history('cccccc').includes('waiting_on:implement'));
+  assert.equal(world.cli('resume', 'cccccc', '--now').code, 0);
+  await until(() => world.events('cccccc').at(-1)?.type === 'asked');
+  const over = find(world, 'cccccc', 'wait_over');
+  assert.equal(over?.how, 'released');
+  assert.ok(String(over?.errors?.[0]).includes('calcularFrete não existe'), JSON.stringify(over));
+});
+
+test('issue 46, segunda parte, critério 2: num fluxo sem base, o nome que não veio com a junção feita antes da aprovação volta à aprovação', async (t) => {
+  const world = new WaitWorld(t);
+  projectWith(world, ticketText('Depende', { files: 'z.txt', after: '#25', uses: 'calcularFrete' }));
+  const run = world.cli('run', 'project.json', 'ticket.md');
+  assert.equal(run.code, 0, run.err);
+  // O `run` mostra a linha do nome logo depois da dependência que ainda não foi juntada.
+  const lines = run.err.split('\n').map((line) => line.trim());
+  const at = lines.indexOf('depende de #25: nenhuma execução foi iniciada');
+  assert.ok(at >= 0, run.err);
+  assert.equal(lines[at + 1], 'calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta');
+  const id = run.out.trim();
+  await until(() => world.history(id).includes('asked:approve'));
+  await world.settled(id);
+  assert.equal(find(world, id, 'run_created')?.base, undefined, 'sem base, a execução não grava uma');
+  // A #25 é juntada antes da aprovação, mas sem o nome: a espera acaba na aprovação, com o erro.
+  world.delivered('aaaaaa', 'novo.txt');
+  world.merge('aaaaaa');
+  world.approve(id);
+  await until(() => world.history(id).includes('asked:approve'));
+  assert.deepEqual(world.history(id), ['wait_over:implement', 'asked:approve']);
+  const over = find(world, id, 'wait_over');
+  assert.equal(over?.how, 'ready');
+  assert.ok(String(over?.errors?.[0]).includes('calcularFrete não existe'), JSON.stringify(over));
+});
+
+test('issue 46, segunda parte, critério 3: uma execução parada num limite espera você, e a que não dá para conferir diz por quê', async (t) => {
+  const world = new WaitWorld(t);
+  // cccccc para num limite de gasto: é quem a pessoa precisa retomar.
+  world.place('cccccc', { title: 'Vinte e duas', source: '22.md', delivers: true, more: [APPROVED, STARTED, { type: 'paused', step: 'implement', reason: 'cost_limit', detail: 'o gasto chegou ao limite' }] });
+  // aaaaaa é a #25 que falhou sem branch: não dá para conferir a dependência.
+  world.failed('aaaaaa', { delivers: false });
+  // dddddd é citada pelo nome, e o repositório dela sumiu.
+  world.failed('dddddd', { title: 'Sumida', source: '26.md' });
+  const projectFile = world.runPath('dddddd', 'project.json');
+  const project = JSON.parse(fs.readFileSync(projectFile, 'utf8')) as { repository: string };
+  project.repository = world.path('sumiu');
+  fs.writeFileSync(projectFile, JSON.stringify(project));
+  world.dependent({
+    after: '#22, #25, dddddd', age: 7200, asked: 59,
+    more: [APPROVED, waitingOn([{ issue: '#22' }, { issue: '#25' }, { run: 'dddddd' }], 'after: #22, #25, dddddd')],
+  });
+  await world.hold('bbbbbb');
+  const expected = [
+    'a execução cccccc espera você',
+    'não deu para conferir #25: a execução aaaaaa não cria uma branch',
+    'não deu para conferir dddddd: o repositório dela não existe mais',
+  ];
+  const stuck = world.status('bbbbbb').waits_for.map((item: { stuck: string | null }) => item.stuck);
+  assert.deepEqual(stuck, expected);
+  assert.deepEqual(needs(world, 'bbbbbb'), expected);
+});
+
+test('issue 46, segunda parte, critério 3: cada motivo sai no --json e no status com a mesma frase, e null para a que anda', async (t) => {
+  const world = new WaitWorld(t);
+  world.place('aaaaaa', { title: 'Vinte e uma', source: '21.md', delivers: true, more: [APPROVED, STARTED] });
+  await world.hold('aaaaaa');
+  world.place('cccccc', { title: 'Vinte e duas', source: '22.md', delivers: true });
+  world.failed('dddddd', { title: 'Vinte e tres', source: '23.md' });
+  world.delivered('eeeeee', 'e2.txt', { title: 'Vinte e quatro', source: '24.md' });
+  world.delivered('ffffff', 'f.txt', { title: 'Vinte e cinco', source: '25.md', tail: [{ type: 'reviewed', result: 'refused', text: '' }] });
+  world.place('gggggg', { title: 'Vinte e seis', source: '26.md', delivers: true, more: [APPROVED, { type: 'ended', state: 'cancelled' }] });
+  world.dependent({
+    after: '#21, #22, #23, #24, #25, gggggg, #27', age: 7200, asked: 59,
+    more: [APPROVED, waitingOn([{ issue: '#21' }, { issue: '#22' }, { issue: '#23' }, { issue: '#24' }, { issue: '#25' }, { run: 'gggggg' }, { issue: '#27' }], 'after: #21, #22, #23, #24, #25, gggggg, #27')],
+  });
+  await world.hold('bbbbbb');
+  const stuck = world.status('bbbbbb').waits_for.map((item: { stuck: string | null }) => item.stuck);
+  assert.deepEqual(stuck, [
+    null,
+    'a execução cccccc espera você',
+    'a execução dddddd falhou em implement',
+    ENTREGA('eeeeee', 'fix/eeeeee', 'bbbbbb'),
+    'você recusou a entrega de ffffff',
+    'a execução gggggg foi cancelada',
+    'nenhuma execução da #27 foi iniciada',
+  ]);
+  assert.deepEqual(needs(world, 'bbbbbb'), stuck.filter((text) => text !== null));
+});
+
+test('issue 46, segunda parte, critério 3: um círculo de duas execuções diz o mesmo a cada uma, e o de três também', async (t) => {
+  const world = new WaitWorld(t);
+  world.place('aaaaaa', { title: 'Outra', source: '25.md', after: '#30', delivers: true, more: [APPROVED, waitingOn([{ issue: '#30' }], 'after: #30')] });
+  await world.hold('aaaaaa');
+  world.place('bbbbbb', { title: 'Trinta', source: '30.md', after: '#25', delivers: true, more: [APPROVED, waitingOn([{ issue: '#25' }], 'after: #25')] });
+  await world.hold('bbbbbb');
+  assert.equal(world.status('aaaaaa').waits_for[0].stuck, 'aaaaaa e bbbbbb esperam uma pela outra');
+  assert.equal(world.status('bbbbbb').waits_for[0].stuck, 'bbbbbb e aaaaaa esperam uma pela outra');
+  assert.deepEqual(needs(world, 'aaaaaa'), ['aaaaaa e bbbbbb esperam uma pela outra']);
+});
+
+test('issue 46, segunda parte, critério 3: um círculo de três diz o mesmo a cada uma; quem espera o círculo sem estar nele tem null, e o comando termina', async (t) => {
+  const world = new WaitWorld(t);
+  world.place('aaaaaa', { title: 'Outra', source: '25.md', after: '#30', delivers: true, more: [APPROVED, waitingOn([{ issue: '#30' }], 'after: #30')] });
+  await world.hold('aaaaaa');
+  world.place('bbbbbb', { title: 'Trinta', source: '30.md', after: 'cccccc', delivers: true, more: [APPROVED, waitingOn([{ run: 'cccccc' }], 'after: cccccc')] });
+  await world.hold('bbbbbb');
+  world.place('cccccc', { title: 'Trinta e um', source: '31.md', after: '#25', delivers: true, more: [APPROVED, waitingOn([{ issue: '#25' }], 'after: #25')] });
+  await world.hold('cccccc');
+  world.place('dddddd', { title: 'Trinta e dois', source: '32.md', after: '#25', delivers: true, more: [APPROVED, waitingOn([{ issue: '#25' }], 'after: #25')] });
+  await world.hold('dddddd');
+  const stuck = ['aaaaaa', 'bbbbbb', 'cccccc', 'dddddd'].map((id) => world.status(id).waits_for[0].stuck);
+  assert.deepEqual(stuck, [
+    'aaaaaa, bbbbbb e cccccc esperam uma pela outra',
+    'bbbbbb, cccccc e aaaaaa esperam uma pela outra',
+    'cccccc, aaaaaa e bbbbbb esperam uma pela outra',
+    null,
+  ]);
+});
+
+test('issue 46, segunda parte, critério 3: na lista, a que precisa da pessoa vem junto das que esperam a pessoa, e `pending` não a mostra', async (t) => {
+  const world = new WaitWorld(t);
+  world.place('aaaaaa', { title: 'Outra', source: '25.md', age: 900, delivers: true, more: [APPROVED, STARTED] });
+  await world.hold('aaaaaa');
+  world.place('bbbbbb', { title: 'Depende', source: '30.md', after: '#25', age: 60, delivers: true, more: [APPROVED, waitingOn([{ issue: '#25' }], 'after: #25')] });
+  await world.hold('bbbbbb');
+  world.place('cccccc', { title: 'Terceira', source: '31.md', after: '#29', age: 60, delivers: true, more: [APPROVED, waitingOn([{ issue: '#29' }], 'after: #29')] });
+  await world.hold('cccccc');
+  world.place('dddddd', { title: 'Quarta', source: '32.md', age: 300 });
+  const ids = (JSON.parse(world.cli('status', '--json').out) as { id: string }[]).map((row) => row.id);
+  assert.deepEqual(ids, ['cccccc', 'dddddd', 'bbbbbb', 'aaaaaa']);
+  const pending = JSON.parse(world.cli('pending', '--json').out) as { items: { run: string }[] };
+  assert.ok(!pending.items.some((item) => item.run === 'cccccc'), 'pending não muda: quem espera outra não entra');
+});
+
+test('issue 46, segunda parte, critério 4: avisa uma vez por motivo, com o texto do status, e de novo só quando o motivo muda', async (t) => {
+  const world = new WaitWorld(t);
+  world.dependent({ after: '#25' });
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  await until(() => warnings(world).length >= 1);
+  // A conferência é a cada 5 s: 6 s cobrem uma inteira, e o mesmo motivo não avisa de novo.
+  await sleep(6000);
+  assert.deepEqual(warnings(world), [`${PRECISA}${NOBODY}`]);
+  assert.deepEqual(world.history('bbbbbb'), ['waiting_on:implement']);
+  world.delivered('aaaaaa', 'novo.txt');
+  await until(() => warnings(world).length >= 2);
+  world.merge('aaaaaa');
+  await until(() => world.history('bbbbbb').includes('wait_over:implement'));
+  assert.deepEqual(warnings(world), [`${PRECISA}${NOBODY}`, `${PRECISA}${ENTREGA('aaaaaa', 'fix/aaaaaa', 'bbbbbb')}`]);
+});
+
+test('issue 46, segunda parte, critério 4: depois de uma queda e de resume, o condutor novo avisa o mesmo motivo outra vez', async (t) => {
+  const world = new WaitWorld(t);
+  world.dependent({ after: '#25' });
+  world.approve('bbbbbb');
+  await until(() => warnings(world).length >= 1);
+  await world.crash();
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => warnings(world).length >= 2);
+  assert.deepEqual(warnings(world), [`${PRECISA}${NOBODY}`, `${PRECISA}${NOBODY}`]);
+});
+
+test('issue 46, segunda parte, critério 4: com um aviso travado, cancel ainda sai com 0 e a espera acaba', async (t) => {
+  const world = new WaitWorld(t);
+  // O programa de aviso trava: a espera não pode ficar presa nele.
+  fs.writeFileSync(world.path('bin', 'notify-send'), '#!/bin/sh\nsleep 30\n', { mode: 0o755 });
+  world.dependent({ after: '#25' });
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  assert.equal(world.cli('cancel', 'bbbbbb').code, 0);
+  await until(() => world.status('bbbbbb').state === 'cancelled');
+});
+
+test('issue 46, segunda parte, critério 4: outra execução nova da mesma issue, já juntada, faz a espera seguir sem comando', async (t) => {
+  const world = new WaitWorld(t);
+  world.failed('aaaaaa', { age: 500 });
+  world.dependent({ after: '#25' });
+  world.approve('bbbbbb');
+  await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
+  world.delivered('cccccc', 'novo.txt', { title: 'Outra de novo', source: '25.md', age: 5 });
+  world.merge('cccccc');
+  await until(() => world.history('bbbbbb').includes('step_started:implement'));
+  assert.deepEqual(world.history('bbbbbb').slice(0, 2), ['waiting_on:implement', 'wait_over:implement']);
 });
