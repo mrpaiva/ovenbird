@@ -1,7 +1,7 @@
 # Plano mais barato
 
 **Approved**: 2026-12-30 - user: "Aprovo a spec da issue 30 com as quatro recomendações, e publicar a spec."
-**Settled mid-build:** none
+**Settled mid-build:** 2026-12-30: nos critérios 4 e 7, a hora dos 55 minutos é a da última escrita na saída em que o modelo falou, e não a da resposta do planejador; o 4 ganha a espera que o planejador apontou, a saída de um trecho que falta, e diz que a janela pode vir de qualquer saída da conversa
 **Review:** pendente
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 1, high: 4, todos aceitos - crítico: a lista de arquivos mudados olhava só o último plano, e no terceiro diria que um arquivo velho estava atual; agora ela junta tudo desde o começo da conversa, e o texto não afirma mais que o resto não mudou (2). Altos: uma resposta antiga da pessoa se perdia na conversa continuada (3); os critérios 4 e 7 se contradiziam depois de uma queda (7); a medida da S1 não contava as voltas nem os acertos (14); a medida da S2 não distingue um ganho de 13% do acaso (13, Q2). O primeiro resultado esperado da issue fica atendido só em parte, e isso passou para a Q2
@@ -104,8 +104,8 @@ O ganho esperado no primeiro plano é modesto: 13% são uns US$ 0,22 por execuç
 
 Reusa a retomada que já existe (`--resume`, `hasSession`, o total por conversa em `state.sessions`) e o `brief` de hoje. A decisão de continuar ou abrir outra é função pura, que os testes alcançam; disco e relógio ficam em `agent`.
 
-1. volta ao planejador -> `state` (exists) - calcula dos eventos a conversa da última resposta do planejador nesta versão do ticket, com hora, base, prova, caminho e as árvores do começo de cada visita dela
-2. `agent` (exists) - já com a vaga, lê a saída daquela visita: tamanho, janela, tipo de cache e se houve resumo
+1. volta ao planejador -> `state` (exists) - calcula dos eventos a conversa da última resposta do planejador nesta versão do ticket, com base, prova, caminho e as árvores do começo de cada visita dela
+2. `agent` (exists) - já com a vaga, lê a saída de cada trecho: a hora da última escrita em que o modelo falou, tamanho, janela, tipo de cache e se houve resumo
 3. `planner-talk` (new) - decide: continuar, ou abrir outra e por quê
 4. `prompt` (exists) - escreve a mensagem de quem continua, ou o texto inteiro de hoje
 5. `claude` (exists) - chama com `--resume` ou `--session-id`, e sempre com `--autocompact 1M` para o planejador
@@ -199,8 +199,10 @@ O segundo plano de uma execução parte do que o primeiro já leu.
 4. IF uma destas linhas vale THEN the system SHALL abrir outra conversa, com o texto inteiro de hoje
    | Quando | Exemplo |
    | --- | --- |
-   | a conversa não está no disco, ou a saída dela não está ou não diz tamanho e janela | arquivo apagado → outra |
-   | passaram 55 minutos da última resposta do planejador, medidos já com a vaga | 54 min 59 s → continua; 55 min → outra; 10 min mais 50 na fila → outra |
+   | a conversa não está no disco, ou falta a saída de algum trecho dela | arquivo apagado → outra |
+   | a última fala não diz o tamanho, ou nenhuma saída da conversa diz a janela do modelo que falou | a janela pode vir de qualquer saída da conversa; se nenhuma a diz → outra |
+   | passaram 55 minutos da última escrita na saída do último trecho em que o modelo falou | 54 min 59 s → continua; 55 min → outra; 10 min mais 50 na fila → outra |
+   | a última visita do planejador parou para esperar outra execução, que ele apontou | `waiting_on` de `planner` → outra |
    | a última resposta escreveu no cache de 5 minutos | `ephemeral_5m_input_tokens` maior que 0 → outra |
    | o contexto da última resposta passa da metade da janela que o programa informou | janela de 1.000.000: 500.000 → continua, 500.001 → outra; janela de 200.000: 100.001 → outra |
    | o programa resumiu a conversa, ou tentou | outra |
@@ -215,7 +217,7 @@ O segundo plano de uma execução parte do que o primeiro já leu.
    - morto à força depois de o modelo responder → a mesma conversa; o total da execução vira "ao menos", como hoje, e a próxima visita do planejador abre outra
    - caiu antes de o modelo responder → a mesma conversa, com a mensagem dos critérios 2 e 3 inteira, e nunca só `Ao continuar`
    - a resposta estava completa no disco → usada sem chamar o modelo, como hoje
-   - 55 minutos ou mais desde a última escrita na saída da visita, ou outra linha do critério 4 → outra conversa, com o texto inteiro e o aviso `Quando a conversa se perdeu`
+   - 55 minutos ou mais desde a última escrita em que o modelo falou, ou outra linha do critério 4 → outra conversa, com o texto inteiro e o aviso `Quando a conversa se perdeu`
    - a primeira visita do planejador, interrompida → como hoje, sem o critério 4
 8. WHEN uma conversa continuada termina THEN the system SHALL somar só o que ela gastou nesta chamada, e passar como limite da chamada o saldo de hoje, se há limite
    - conversa com US$ 3,10 contados e total novo de 4,75 → soma 1,65

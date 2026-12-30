@@ -196,11 +196,27 @@ export type Stream = {
   edited: boolean;
   /** Que ferramenta fez cada pedido que ainda não teve resposta. */
   asked: Map<string, string>;
+  /** A última fala do modelo, com o tamanho da conversa naquela hora. */
+  said?: Speech;
+  /** O programa resumiu a conversa, ou tentou. */
+  compacted?: true;
   result?: Result;
 };
 
+/** Uma fala do modelo: de qual modelo, quantos tokens a conversa tinha, e se escreveu no cache de 5 minutos. */
+export type Speech = { model: string; size?: number; shortCache: boolean };
+
 export function emptyStream(): Stream {
   return { models: [], overage: false, cycles: 0, edited: false, asked: new Map() };
+}
+
+/** O tamanho da conversa numa fala: a entrada, o que veio do cache, o que foi escrito nele e a saída. Sem os quatro números, não há tamanho. */
+function readSpeech(model: string, usage: Record<string, any> | undefined): Speech {
+  const sizes = [usage?.input_tokens, usage?.cache_read_input_tokens, usage?.cache_creation_input_tokens, usage?.output_tokens];
+  const shortCache = Number(usage?.cache_creation?.ephemeral_5m_input_tokens) > 0;
+  return sizes.every((n) => typeof n === 'number' && Number.isFinite(n))
+    ? { model, size: sizes.reduce<number>((sum, n) => sum + n!, 0), shortCache }
+    : { model, shortCache };
 }
 
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento conhecido não muda nada. */
@@ -221,6 +237,9 @@ export function readLine(stream: Stream, line: string): void {
     };
   } else if (event.type === 'system' && event.subtype === 'model_refusal_fallback') {
     stream.switched = String(event.fallback_model);
+  } else if (event.type === 'system' && (event.subtype === 'compact_boundary' || (event.subtype === 'status' && event.status === 'compacting'))) {
+    // Resumir falha ou dá certo: nos dois casos a conversa não pode ser continuada depois.
+    stream.compacted = true;
   } else if (event.type === 'user') {
     for (const block of blocks(event)) if (block.type === 'tool_result') countCycle(stream, block);
   } else if (event.type === 'assistant') {
@@ -228,6 +247,7 @@ export function readLine(stream: Stream, line: string): void {
     const model: unknown = event.message?.model;
     // `<synthetic>` é uma mensagem escrita pelo próprio programa, como a de um erro.
     if (typeof model !== 'string' || model.startsWith('<')) return;
+    stream.said = readSpeech(model, event.message?.usage);
     if (!stream.models.includes(model)) stream.models.push(model);
     if (stream.init !== undefined && !isSameModel(model, stream.init.model)) stream.switched ??= model;
   } else if (event.type === 'rate_limit_event') {
@@ -264,6 +284,15 @@ function countCycle(stream: Stream, { tool_use_id: id, is_error: failed }: Recor
 function isSameModel(answered: string, asked: string): boolean {
   const name = asked.replace(/\[.*\]$/, '');
   return answered.startsWith(name) || name.startsWith(answered);
+}
+
+/** A janela do modelo que respondeu, pelo `modelUsage` que a saída trouxe no fim. Sem nenhuma, `undefined`. */
+export function windowOf(stream: Stream, model: string): number | undefined {
+  for (const [name, usage] of Object.entries(stream.result?.modelUsage ?? {})) {
+    const size = (usage as { contextWindow?: unknown } | null)?.contextWindow;
+    if (isSameModel(model, name) && typeof size === 'number' && size > 0) return size;
+  }
+  return undefined;
 }
 
 /** Lê uma saída já gravada, de um programa que terminou ou caiu. */
