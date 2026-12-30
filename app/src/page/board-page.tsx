@@ -57,6 +57,15 @@ function Drawing({ column }: { column: Column }) {
   );
 }
 
+/** Um desenho de 12 × 12 px: certo, xis ou traço. Sem `className`, ele herda a cor de apoio. */
+function Sign({ mark, className }: { mark: Mark; className?: Mark }) {
+  return (
+    <svg className={className} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={MARKS[mark]} />
+    </svg>
+  );
+}
+
 /** Uma linha de casos: o rótulo, e um desenho por caso, na ordem recebida. Quem lê a tela lê o total de certos pelo `aria-label`. */
 function Cases({ label, cases }: Row) {
   const name = clean(label);
@@ -68,21 +77,18 @@ function Cases({ label, cases }: Row) {
       {cases.length > 0 && (
         <span className="marks">
           {/* A chave é o índice: nada garante que os `id` não se repitam. */}
-          {cases.map(({ mark }, index) => (
-            <svg key={index} className={mark} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d={MARKS[mark]} />
-            </svg>
-          ))}
+          {cases.map(({ mark }, index) => <Sign key={index} mark={mark} className={mark} />)}
         </span>
       )}
     </div>
   );
 }
 
-/** O que o cartão conta além do projeto e do título, na ordem: a frase, os casos, o motivo da volta e o tempo com o custo. Só vem o que existe. */
-function Details({ line, rows = [], back, foot }: Card) {
+/** O que o cartão conta além do projeto e do título, na ordem: a frase, os casos, o motivo da volta, a avaliação e o tempo com o custo. Só vem o que existe. */
+function Details({ line, rows = [], back, review, foot }: Card) {
   const phrase = clean(line ?? '');
   const reason = clean(back ?? '');
+  const rated = clean(review ?? '');
   const time = clean(foot ?? '');
   return (
     <>
@@ -93,13 +99,30 @@ function Details({ line, rows = [], back, foot }: Card) {
         </div>
       )}
       {reason !== '' && <p className="back" title={reason}>{reason}</p>}
+      {rated !== '' && (
+        <p className="review">
+          {rated.startsWith('✓') && <Sign mark="passed" />}
+          <span>{rated.replace(/^✓\s*/, '')}</span>
+        </p>
+      )}
       {time !== '' && <p>{time}</p>}
     </>
   );
 }
 
+/** O que ficou fora do quadro, somado de todos os projetos: as entregas antigas e as canceladas. Vazio quando não há nenhuma. */
+function outsideText(projects: Board['projects']): string {
+  const old = projects.reduce((sum, project) => sum + project.old, 0);
+  const cancelled = projects.reduce((sum, project) => sum + project.cancelled, 0);
+  const parts: string[] = [];
+  if (old > 0) parts.push(old === 1 ? '1 entrega antiga' : `${old} entregas antigas`);
+  if (cancelled > 0) parts.push(cancelled === 1 ? '1 cancelada' : `${cancelled} canceladas`);
+  return parts.length === 0 ? '' : `Fora do quadro: ${parts.join(' e ')}`;
+}
+
 function Lane({ column, name, cards, projects }: { column: Column; name: string; cards: Card[]; projects: Board['projects'] }) {
   const counted = cards.filter((card) => card.counted !== false).length;
+  const outside = column === 'delivered' ? outsideText(projects) : '';
   return (
     <section className={column}>
       <h2>
@@ -124,6 +147,7 @@ function Lane({ column, name, cards, projects }: { column: Column; name: string;
           ))}
         </div>
       )}
+      {outside !== '' && <p className="outside">{outside}</p>}
     </section>
   );
 }

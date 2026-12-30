@@ -199,6 +199,15 @@ h2 svg {
   scrollbar-color: var(--support) transparent;
 }
 
+/* O pé de Entregue fica parado, embaixo da lista que rola. */
+.outside {
+  flex: none;
+  padding: 8px 6px 6px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 article {
   display: grid;
   gap: 6px;
@@ -240,6 +249,16 @@ h3,
 
 .back {
   color: var(--error);
+}
+
+.review {
+  display: flex;
+  gap: 5px;
+}
+
+.review svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 /* Um caso por desenho: o rótulo tem 30 px, e 3 px separam cada coisa. Os desenhos quebram sem cortar. */
