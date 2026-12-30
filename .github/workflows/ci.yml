@@ -9,7 +9,19 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  partes:
+    name: parte ${{ matrix.parte }}
+    strategy:
+      # Uma falha não para as outras partes: a rodada mostra tudo o que quebrou.
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    # Uma saída por parte, porque a mesma saída seria sobrescrita pela última que terminasse.
+    outputs:
+      parte-1: ${{ steps.testes.outputs.parte-1 }}
+      parte-2: ${{ steps.testes.outputs.parte-2 }}
+      parte-3: ${{ steps.testes.outputs.parte-3 }}
+      parte-4: ${{ steps.testes.outputs.parte-4 }}
     # Versão fixa: a liberação do bwrap, abaixo, foi feita para o AppArmor desta.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -43,6 +55,36 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       # O Node guarda a compilação de src/ e a reusa em cada processo que os testes abrem. A pasta nasce vazia em cada rodada.
-      - run: npm test
+      # `npm test -- --test-shard=1/4` rodaria a suíte inteira, sem aviso: a opção precisa vir antes dos arquivos.
+      - name: Rodar os testes desta parte
+        id: testes
+        run: >-
+          node --test --test-shard=${{ matrix.parte }}/${{ strategy.job-total }}
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=./tests/shards/reporter.ts --test-reporter-destination="$GITHUB_OUTPUT"
+          'tests/*.test.ts'
         env:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/compilacao
+          PARTE: ${{ matrix.parte }}
+
+  # Só este diz se a suíte passou: uma parte que falha, é cancelada ou deixa um arquivo de fora o derruba.
+  # Sem o always(), uma parte que falha o deixaria pulado, e o GitHub não trata pulado como falha.
+  test:
+    needs: partes
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Conferir que as partes, juntas, rodaram a suíte inteira
+        run: node tests/shards/check.ts
+        env:
+          RESULTADO: ${{ needs.partes.result }}
+          PARTES: ${{ toJSON(needs.partes.outputs) }}
