@@ -318,7 +318,7 @@ para escrever mesmo assim: ovenbird ticket loja 25 escreva, ou ovenbird ticket l
 
 `concordo` não gasta nada, e você pode mudar de ideia: rodar sem resposta repete a recomendação. `escreva`, sozinho ou com um motivo depois de dois pontos, escreve o ticket, e naquela issue a recomendação não volta.
 
-A issue pode ser um número, do `origin`; `dono/repositório#25`; ou um arquivo. Leia o ticket antes de aprovar: a issue pode ter sido escrita por qualquer um, e é a sua aprovação que vale.
+A issue pode ser um número, do `origin`; `dono/repositório#25`; ou um arquivo. Leia o ticket antes de aprovar: a issue pode ter sido escrita por qualquer um, e é a sua aprovação que vale. Se a issue, ou um comentário dela, diz que depende de outra deste repositório, o ticket sai com `- after: #24` em `## Scope`, e a tela mostra em que pé ela está.
 
 ### Escolher o caminho
 

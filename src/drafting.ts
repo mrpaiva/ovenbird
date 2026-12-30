@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { measure } from './agent.ts';
+import { dependencyLines, findAfter } from './after.ts';
 import { type AgentOutcome, agentArgs, readOutcome, runClaude, type Worker } from './claude.ts';
 import { findProject } from './configured.ts';
 import {
@@ -25,6 +26,7 @@ import type { RuntimePlan } from './runtime.ts';
 import { programBox, writeBoxFiles } from './sandbox.ts';
 import { suggestionLine } from './short-path.ts';
 import { runDir, type RunDir } from './store.ts';
+import { readTicket } from './ticket.ts';
 import { duration } from './times.ts';
 import { sha256 } from './versions.ts';
 import { blobAt, discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
@@ -223,12 +225,14 @@ class Writer {
 /** Da issue ao ticket conferido. É o único comando que gasta antes da aprovação, e nunca começa uma execução. */
 export async function draftTicket(given: string, issueGiven: string, text: string | undefined, say: Say): Promise<void> {
   const projectPath = findProject(given);
-  const { project, flow, work: { base, runtime } } = await loadProject(projectPath);
+  const { project, flow, work: { base, runtime, from } } = await loadProject(projectPath);
   if (approvalStep(flow) === undefined || base === undefined || runtime === undefined) throw new Refused('para escrever um ticket, o fluxo precisa ter aprovação do ticket e um passo agent');
   const { ticket: plan, login } = runtime;
   if (plan === undefined) throw new Refused(`falta o campo ticket em ${project.runtime}: quem escreve (writer), quem lê (reader) e o teto (limits)`);
 
   const ref = findIssue(issueGiven, project.repository);
+  // O nome do arquivo do ticket: dele sai o número da issue, que `after` não pode apontar.
+  const source = `${ref.key}.md`;
   const dir = path.join(path.dirname(path.resolve(projectPath)), 'tickets');
   const files = filesOf(dir, ref.key);
   const command = (word: string): string => `ovenbird ticket ${shellWord(given)} ${shellWord(issueGiven)} ${word}`;
@@ -305,7 +309,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   desk.onSpent = keep;
   let result: Result;
   try {
-    result = await converse(desk, { project, flow, base, prefixes, issue, talk: memo.talk });
+    result = await converse(desk, { project, flow, base, from, prefixes, source, issue, talk: memo.talk });
   } finally {
     // A linha da etapa termina antes de qualquer aviso, recusa ou ticket que sai depois.
     progress.end();
@@ -337,25 +341,33 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   for (const line of result.notes) say(line);
   if (file !== files.ticket) say(`aviso: ${files.ticket} apareceu enquanto este ticket era escrito, e não foi tocado`);
   say(`ticket gravado em ${file}`);
+  for (const line of dependencyLines(findAfter(readTicket(result.text).after, { project, base, from, source }).dependencies)) say(line);
   if (offersShort(flow)) say(suggestionLine(suggest(project.repository, base, result.text)));
   say(cost);
   say(`para começar: ovenbird run ${shellWord(given)} ${shellWord(file)}`);
 }
 
 type Result = { text: string; notes: string[] } | { text: string; errors: string[] } | { question: string } | { advice: Advice } | Halt;
-type Subject = { project: Project; flow: Flow; base: string; prefixes: Prefixes | undefined; issue: Issue; talk: Talk };
+/** O que a conferência precisa do ticket: o projeto, o fluxo, a branch de partida, e o nome do arquivo do ticket (`source`). */
+export type Checked = { project: Project; flow: Flow; base: string; from: string | undefined; prefixes: Prefixes | undefined; source: string };
+type Subject = Checked & { issue: Issue; talk: Talk };
 
-async function converse(desk: Desk, { project, flow, base, prefixes, issue, talk }: Subject): Promise<Result> {
+/** O que falta no ticket, pelas regras do `check` e as de `after`. As dependências que não dá para saber se foram juntadas também voltam, e não são finais. */
+export async function draftErrors(text: string, { project, flow, base, from, prefixes, source }: Checked): Promise<{ errors: string[]; isFinal: boolean }> {
+  const { after } = readTicket(text);
+  const { errors: wrong, unknown } = findAfter(after, { project, base, from, source });
+  try {
+    await checkTicket(text, 1, project.repository, flow, base, prefixes, true, wrong);
+    return { errors: unknown, isFinal: false };
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return { errors: [...error.message.split('\n'), ...unknown], isFinal: error instanceof Blocked };
+  }
+}
+
+async function converse(desk: Desk, { project, flow, base, from, prefixes, source, issue, talk }: Subject): Promise<Result> {
   const { repository } = project;
-  const check: Check = async (text) => {
-    try {
-      await checkTicket(text, 1, repository, flow, base, prefixes, true);
-      return { errors: [], isFinal: false };
-    } catch (error) {
-      if (!(error instanceof Refused)) throw error;
-      return { errors: error.message.split('\n'), isFinal: error instanceof Blocked };
-    }
-  };
+  const check: Check = (text) => draftErrors(text, { project, flow, base, from, prefixes, source });
   // Um caminho que sai do projeto, ou que o git não aceita, vale como um arquivo que não existe.
   const isFile = (file: string): boolean => {
     try {

@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e a primeira parte do critério 22, pela [issue 45](https://github.com/mrpaiva/ovenbird/issues/45), o `after` do ticket. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts` e `node --test tests/after.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts` e `node --test tests/c5-ticket.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -83,6 +83,19 @@ Os 10 casos do ticket passam na prova do Ovenbird, e estão também entre os tes
 | 9 | a execução que o ticket põe em `after` não gera aviso de arquivo | passou | `issue 45, critério 9`; caso `sem-aviso-de-arquivo` |
 | 10 | ticket sem `after` segue como hoje | passou | `issue 45, critério 10`; caso `nao-muda-o-resto` |
 
+## Issue 45: o `ovenbird ticket` escreve `after`
+
+Segunda parte do critério 22, em `.specs/features/paralelo/plan.md`.
+
+Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.430 testes: os 1.421 que já estavam na `main` e 9 desta parte, todos com `issue 45, critério N` no nome. `npm run typecheck` passou sem erro, e as 124 sabotagens foram pegas; nenhuma delas é deste código. Os 5 casos do ticket passam na prova do Ovenbird.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | `after` vai como última linha de `## Scope`, com os itens limpos; sem dependência, o ticket sai igual ao de hoje | passou | `c5-ticket.test.ts`: `issue 45, critério 1` (3 testes); casos `com-dependencias`, `sem-dependencias` |
+| 2 | a resposta de quem escreve pede `after`, como lista de textos e obrigatória | passou | `c5-ticket.test.ts`: `issue 45, critério 2, função`; caso `a-resposta-pede` |
+| 3 | o papel de quem escreve diz quando `after` leva uma issue | passou | `c5-ticket.test.ts`: `issue 45, critério 3, função`; caso `quem-escreve-sabe` |
+| 4 | `after` que não vale, ou a issue do próprio ticket, volta a quem escreveu com o erro; quando as voltas acabam, o rascunho fica | passou | `c5-ticket.test.ts`: `issue 45, critério 4` (4 testes); caso `passa-pela-conferencia` |
+
 ## O que não deu para testar
 
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
@@ -94,9 +107,11 @@ Os 10 casos do ticket passam na prova do Ovenbird, e estão também entre os tes
 - Uma entrega ajustada, juntada com squash e sem a linha `Ovenbird-Run` no commit: pode não ser reconhecida, e o aviso dela segue até a branch ser apagada ou a entrega recusada.
 - O envio de verdade ao GitHub: o teste do `publish` com destino para no login do `gh`.
 - O `after` num fluxo com agente: nenhum teste confere as linhas dele ali.
+- Se o modelo reconhece uma dependência no texto da issue: isso só se vê no uso, e nenhum teste confere.
 
 ## O que se sabe que falta
 
+- Uma dependência pode sair do ticket sem aviso quando quem escreve a tira numa volta, e há outros achados da segunda parte da issue 45: [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
 - Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 - O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
@@ -105,5 +120,5 @@ Os 10 casos do ticket passam na prova do Ovenbird, e estão também entre os tes
 - `ovenbird cancel` não é atendido enquanto se espera a trava de um repositório.
 - A limpeza não tira o que já foi gravado como `unsaved`.
 - Uma entrega feita em outro clone e juntada aqui sem a linha `Ovenbird-Run` no commit aparece como ainda não juntada. Ler os objetos do outro clone é da issue #46.
-- A execução ainda não espera pela dependência, e a tela não diz que espera: a issue #46. O `ovenbird ticket` escrever `after` sozinho fica para outro ticket.
+- A execução ainda não espera pela dependência, e a tela não diz que espera: a issue #46.
 - Se `.git/worktrees` não aceita escrita quando uma cópia é apagada, um registro vazio pode ficar nela, e a limpeza não o acha mais. Nada da pessoa se perde. Já era assim antes da issue 50.

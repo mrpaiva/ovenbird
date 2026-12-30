@@ -387,3 +387,73 @@ Com 40 entregas, o `check` levou 2,9 s antes e 3,0 s agora. O `status` da aprova
 
 - Fluxos com agente.
 - O envio de verdade ao GitHub.
+
+## Issue 45, segunda parte: o `ovenbird ticket` escreve `after` (critério 22)
+
+O código foi escrito pelo Ovenbird, na execução `dsenmz`, cujo próprio revisor não confirmou defeito. Esta revisão é outra: um agente que não escreveu o código conferiu o commit bba1a8d contra o ticket, com 25 situações no comando inteiro e o Claude de mentira. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com ressalvas.** Nenhum achado bloqueia a entrega.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | `after` sai como última linha de `## Scope`, e sem dependência o ticket não muda | cumprido |
+| 2 | a resposta pede a lista, que pode ser vazia | cumprido |
+| 3 | o papel diz quando declarar uma dependência | cumprido |
+| 4 | um `after` que não vale volta a quem escreveu, dentro das voltas | cumprido, fora o caso raro do achado 3 |
+
+### Findings
+
+#### 1. Com o repositório fora de uma branch, a dependência sai sem aviso
+
+- **Severidade:** média-baixa.
+- **Onde:** `draftErrors` e `draftTicket`, em `src/drafting.ts`.
+- **Sonda:** `git checkout --detach`, e uma resposta com `after`.
+- **Devolveu:** o erro volta a quem escreve, que só resolve tirando o item. O ticket é gravado sem a dependência, e nada avisa a pessoa.
+- **Destino:** [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
+
+#### 2. Na segunda leitura, uma correção sem `after` tira a dependência
+
+- **Severidade:** média-baixa.
+- **Onde:** `converse`, em `src/drafting.ts`.
+- **Sonda:** quem escreve corrige os casos e responde sem o `after` que tinha posto.
+- **Devolveu:** o ticket sem a dependência. A tela só diz o que mudou nos casos.
+- **Destino:** [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
+
+#### 3. Com o `origin` fora do GitHub, a própria issue passa
+
+- **Severidade:** baixa.
+- **Onde:** `source`, em `src/drafting.ts`.
+- **Sonda:** `ovenbird ticket loja dono/loja#25`, e uma resposta com `after` igual a `#25`.
+- **Devolveu:** `dono-loja-25.md` gravado com `after: #25`, que aponta a própria issue.
+- **Destino:** [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
+
+#### 4. Um rascunho com a própria issue passa no `check`
+
+- **Severidade:** baixa.
+- **Onde:** `issueOf`, em `src/after.ts`.
+- **Sonda:** as voltas acabam com `after: #25`, e o `check` lê `25.rascunho.md`.
+- **Devolveu:** `válido`.
+- **Destino:** [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
+
+#### 5. Uma issue de outro repositório cita um número de lá
+
+- **Severidade:** baixa.
+- **Onde:** `roles/writer.md`.
+- **Sonda:** pela leitura: uma issue de outro repositório que diz depender da `#6`.
+- **Devolveu:** o número seria lido como o da issue 6 daqui.
+- **Destino:** [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
+
+#### 6. Os testes deixam passar mudanças erradas
+
+- **Severidade:** baixa. Só nos testes.
+- **Onde:** `tests/c5-ticket.test.ts`.
+- **Sonda:** 8 mudanças erradas no código, uma de cada vez.
+- **Devolveu:** 5 delas escapam, como exigir ao menos um item na lista.
+- **Destino:** [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
+
+### O que não foi conferido
+
+- O Claude de verdade reconhecer a dependência no texto de uma issue.
+- Ctrl+C com `after` na resposta.
