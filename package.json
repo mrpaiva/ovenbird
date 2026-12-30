@@ -13,6 +13,7 @@
   },
   "scripts": {
     "test": "node --test --test-reporter=spec 'tests/*.test.ts'",
+    "test:rapido": "node tests/tempos/rapido.ts",
     "test:tempos": "node tests/tempos/atualizar.ts",
     "typecheck": "tsc --noEmit",
     "sabotage": "node tests/sabotage/run.ts",
