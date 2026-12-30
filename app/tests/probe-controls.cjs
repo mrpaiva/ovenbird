@@ -79,9 +79,9 @@ app.on('browser-window-created', (_, window) => {
     seen.moved = window.getPosition().map((now, i) => now - /** @type {number} */ (before[i]));
 
     await click('Maximizar');
-    seen.maximized = await until(() => window.isMaximized()) && await until(async () => (await names())[1] === 'Restaurar');
+    seen.maximized = await until(() => window.isMaximized()) && await until(async () => (await names()).includes('Restaurar'));
     await click('Restaurar');
-    seen.restored = await until(() => !window.isMaximized()) && await until(async () => (await names())[1] === 'Maximizar');
+    seen.restored = await until(() => !window.isMaximized()) && await until(async () => (await names()).includes('Maximizar'));
 
     // Outra página, com o mesmo preload, não manda na janela.
     const stranger = new BrowserWindow({ show: false, webPreferences: { preload: path.join(__dirname, '../dist/preload.cjs') } });

@@ -11,6 +11,8 @@
   --text: #0d0b1e;
   --icon: #32324e;
   --hover: #d9dff6;
+  --tab: #eaeefa;
+  --tab-chosen: #d9dff4;
   --column: #eff2fc;
   --card: #ffffff;
   --card-edge: #dfe3f2;
@@ -29,6 +31,8 @@
     --text: #f0f4ff;
     --icon: #dbdfed;
     --hover: #201c3d;
+    --tab: #18162d;
+    --tab-chosen: #272346;
     --column: #110f23;
     --card: #16142a;
     --card-edge: #201e36;
@@ -82,6 +86,16 @@ header button:focus-visible {
   outline-offset: -4px;
 }
 
+/* O botão que recolhe o menu, no lugar em que as telas aprovadas o põem. O menu do aplicativo, que elas têm à esquerda dele, ainda não existe. */
+header .panel {
+  align-self: center;
+  width: 30px;
+  height: 28px;
+  margin: 0 auto 0 37px;
+  border-radius: 6px;
+  color: var(--support);
+}
+
 .brand {
   display: flex;
   flex: none;
@@ -100,6 +114,7 @@ nav img {
   font: 600 15px 'Space Grotesk Variable', sans-serif;
 }
 
+h1,
 h2,
 h3,
 p {
@@ -130,15 +145,49 @@ nav ul {
   list-style: none;
 }
 
+nav[hidden] {
+  display: none;
+}
+
+/* Sem o menu, o quadro vai até a borda, com a margem que ele já tem do outro lado. */
+nav[hidden] + main {
+  grid-column: 1 / -1;
+  margin-left: 8px;
+}
+
 nav li {
+  margin: 0 12px;
+}
+
+nav button {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   height: 28px;
-  margin: 0 12px;
   padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
   font-size: 13px;
   font-weight: 500;
+  text-align: left;
+}
+
+nav button:hover {
+  background: var(--tab);
+}
+
+nav [aria-current] {
+  background: var(--hover);
+}
+
+nav button:focus-visible,
+.tabs button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
 }
 
 nav svg {
@@ -185,6 +234,9 @@ nav .list {
 }
 
 main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   margin: 0 8px 8px 0;
   border: 1px solid var(--edge);
   border-radius: 10px;
@@ -192,9 +244,78 @@ main {
   overflow: hidden;
 }
 
+/* O caminho: `Quadro`, a setinha e o que está à vista. */
+h1 {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--card-edge);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+h1 svg {
+  flex: none;
+  color: var(--support);
+}
+
+h1 span:first-of-type {
+  color: var(--icon);
+}
+
+/* As abas rolam para o lado numa faixa de altura fixa: muitos projetos não empurram as colunas. */
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  height: 44px;
+  padding: 8px 16px 0;
+  overflow: auto hidden;
+}
+
+/* A barra fina do Chromium tem mais que os 8 px que sobram embaixo das abas. */
+.tabs::-webkit-scrollbar {
+  height: 6px;
+}
+
+.tabs::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--support);
+}
+
+.tabs button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tab);
+  color: var(--support);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tabs button:hover {
+  background: var(--tab-chosen);
+}
+
+.tabs [aria-pressed='true'] {
+  background: var(--tab-chosen);
+  color: var(--text);
+}
+
 /* O quadro não encolhe além de 1160 px: rola aqui dentro, e a barra e o menu ficam parados. */
 .scroll {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   padding: 0 12px;
   overflow-x: auto;
 }
@@ -206,11 +327,12 @@ main {
   gap: 8px;
   min-width: 1160px;
   height: 100%;
-  padding: 12px 0;
+  padding: 0 0 12px;
 }
 
 .reading {
   grid-column: 1 / -1;
+  margin-top: 12px;
   color: var(--support);
 }
 

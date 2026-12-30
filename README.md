@@ -566,7 +566,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 
 ## A janela
 
-Um aplicativo, em `app/`, mostra as execuções de todos os projetos num quadro de seis colunas, conforme a etapa de cada uma. Ele só lê, e por enquanto lê uma vez, ao abrir: para ver o que mudou, feche e abra de novo. Como instalar e abrir está em [app/README.md](app/README.md).
+Um aplicativo, em `app/`, mostra as execuções de todos os projetos num quadro de seis colunas, conforme a etapa de cada uma, ou só as de um projeto. Ele só lê, e por enquanto lê uma vez, ao abrir: para ver o que mudou, feche e abra de novo. Como instalar e abrir está em [app/README.md](app/README.md).
 
 ## Marca
 

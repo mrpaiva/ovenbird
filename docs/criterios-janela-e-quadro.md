@@ -185,15 +185,22 @@ A primeira de três partes da issue #98, só no leitor: as execuções de clones
 
 A segunda parte, na janela, traz o menu lateral: `Sua vez`, com a contagem da coluna; `Quadro`, com o total de cartões; e `Projetos`, com cada projeto que tem cartão, o número dele, em ordem alfabética, e `beside` entre parênteses quando há. Traz os critérios 33, menos o rodapé, que é da issue #101, e 38. A entrega é da execução `x51w63`. No computador, rodei `npm --prefix app run check`: 114 testes, 109 passaram, nenhum falhou e 5 foram pulados. Rodei também `npm run typecheck` na raiz, que passou, e os cinco comandos de `.ovenbird/`, que gravam a saída em `/out/observed`; quem confere a prova é o Ovenbird. Não rodou na caixa `app/tests/window.ts`, que abre o Electron: o texto novo dele, do critério 8, precisa passar no computador com `npm --prefix app run check:window` antes do merge. Também não rodou na caixa `node --test tests/deadlines.test.ts tests/app-boundary.test.ts`, que deve rodar fora dela.
 
+A terceira parte traz o filtro por projeto e o menu que recolhe: os critérios 34, 36 e 37, e do 31 o texto com um projeto escolhido. Foi feita em sessão, porque a prova pede cliques no Electron. No computador rodaram `npm --prefix app run check` e `npm --prefix app run check:window`, sem nenhum teste pulado.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 35 | as execuções com a mesma origem são um projeto, com o nome do último pedaço do caminho; a origem vem de `remote.origin.url` sem rede; sem origem, o nome e a pasta do `project.json`; dois projetos de mesmo nome ganham `beside`: o dono, depois o host, a pasta, ou `clone de <pasta>` | passou no leitor; no menu e no cartão, passou no HTML e no CSS | `board.test.ts`, "quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome", "quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata", e `board-feed.test.ts`, "quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project", "quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele", e `board-page.test.ts`, "critério 35: o projeto com beside sai como loja (ana) no menu, no cartão e no title de Sua vez, e sem beside, com '' ou com '\n' não tem parênteses" |
 | 33 | o menu mostra `Sua vez`, com a contagem da coluna, `Quadro`, com o total, e os projetos com cartão, em ordem alfabética, cada um com o número e o ponto magenta quando espera a pessoa; falta o rodapé, da issue #101 | passou no HTML e no CSS; a tela, lado a lado com a captura, só uma pessoa vê | `board-page.test.ts`, "critério 33": "o menu mostra Sua vez, Quadro, Projetos e os projetos com cartão…", "o ponto só aparece…", "os projetos vêm em ordem alfabética…", "sem projeto com cartão não há Projetos…", "as medidas e as cores do menu…", "os desenhos do menu têm 16 × 16…" e "o nome comprido corta…" |
-| 38 | o menu não tem botão, link, campo, nem cita o que ainda não funciona | passou no HTML | `board-page.test.ts`, "critério 38: nada no menu é botão, link nem campo, e ele não cita o que ainda não funciona" |
+| 34 | um projeto escolhido, no menu ou nas abas, deixa só os cartões, as contagens e o pé dele, marcado nos dois lugares e com o nome no cabeçalho; "Todos" e "Quadro" voltam a todos, "Sua vez" também traz a coluna para a vista, e ao abrir é sempre "Todos" | passou, com o mouse e com o teclado | `board-page.test.ts`, "critério 34", e na janela, "critérios 18, 31, 34, 36 e 37" |
+| 31 | com um projeto escolhido sem ninguém em "Sua vez", o texto diz "deste projeto" | passou | os mesmos, "critério 31" |
+| 36 | o botão recolhe o menu, dá o espaço ao quadro e vira "Mostrar o menu lateral", com o foco nele e o filtro como estava | passou, com cliques de verdade na barra | os mesmos, "critério 36" |
+| 37 | o projeto escolhido que fica sem cartão, ou some da lista, continua escolhido, com 0 e as colunas vazias | passou; o quadro novo foi mandado pelo teste, porque o leitor ainda lê uma vez só | os mesmos, "critério 37" |
+| 18 | filtrar e recolher não mudam nenhum arquivo das execuções, nem gravam a escolha | passou | na janela, "critério 18" |
+| 38 | no menu só há os botões que funcionam, sem link nem campo, e a página não cita o que ainda não funciona | passou no HTML | `board-page.test.ts`, "critério 38: no menu só há botões, sem link nem campo, e a página não cita o que ainda não funciona" |
 
 ### O que falta nos projetos
 
-- O filtro, as abas e o menu que recolhe (critérios 34, 36 e 37), da parte seguinte da #98, e o rodapé do menu, da #101.
+- O rodapé do menu, da #101.
 
 ### O que não deu para testar
 
@@ -201,4 +208,4 @@ A segunda parte, na janela, traz o menu lateral: `Sua vez`, com a contagem da co
 - O menu lado a lado com `.specs/features/janela-e-quadro/captures/quadro-claro.png` e `quadro-escuro.png`: só uma pessoa compara.
 - O nome inteiro ao parar o ponteiro sobre um projeto, no `title`.
 - A lista de projetos rolando numa janela baixa, com `Sua vez` e `Quadro` parados.
-- O texto novo de `app/tests/window.ts`, no critério 8 (`ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda…`): ainda não rodou.
+- As abas, o cabeçalho e o menu recolhido na tela de uma pessoa, e um leitor de tela dizendo qual projeto está marcado.
