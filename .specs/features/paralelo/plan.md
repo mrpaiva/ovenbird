@@ -246,6 +246,7 @@ Pedido do dono do projeto em 2026-12-28. Continuar sozinha aqui não contradiz a
 22. WHERE o ticket tem `after` em `## Scope` the system SHALL conferi-lo em `run` e `check`, em qualquer fluxo, e mostrar cada dependência
     - `depende de #25: execução <id> (<título>), em implement`; ou `depende de #25: nenhuma execução foi iniciada`; ou `depende de #25: já está na main`
     - uma issue é a execução mais nova, não cancelada, cujo ticket foi gravado para ela (`25.md` ou `25-2.md`), no mesmo repositório do critério 14; um ticket com outro nome é apontado pelo nome da execução
+    - a pasta do repositório da execução não existe mais → `já está na main`, se a entrega já foi juntada; senão, só se não há outra execução da issue, `nenhuma execução foi achada neste repositório; a <id> (<título>) é de um que não existe mais`; apontada pelo nome, `execução <id> (<título>), de um repositório que não existe mais`
     - `linha 12: ## Scope: after precisa de uma issue, como #25, ou de uma execução que existe, e tem "x"` → recusa, com 1; também se aponta a issue do próprio ticket
     - um nome que o ticket usa e que ainda não existe não o recusa em `run`, `check`, `ticket` nem `change_ticket`, se há dependência a esperar; a aprovação diz `calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta`
     - o fluxo não cria branch, ou a execução não parte de uma branch → recusa `after`, com 1: `não dá para saber quando #25 é juntada: <esta execução não parte de uma branch|a execução <id> não cria uma branch>`

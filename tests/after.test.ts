@@ -67,6 +67,36 @@ test('issue 45, critério 4: `after` numa segunda `## Scope` é recusado', () =>
   assert.ok(afterErrors[0]!.startsWith('linha 9:'), afterErrors[0]);
 });
 
+test('issue 45, critério 4: um `after` que a leitura não pega é recusado com a linha, e não some sem aviso', () => {
+  for (const line of ['after: #25', '- after #25', '- after dona/loja#25', '- after = #25', '- **after**: #25', '- `after`: #25', '1. after: #25', '- [ ] after: #25']) {
+    const { after, afterErrors } = readTicket(scoped('- files: a.txt', '- risk: none', line));
+    assert.equal(after, undefined, line);
+    assert.equal(afterErrors.length, 1, line);
+    assert.ok(afterErrors[0]!.startsWith('linha 6: ## Scope: after aparece uma vez só, sem recuo, como "- after: #25"'), afterErrors[0]);
+  }
+});
+
+test('issue 45, critério 4: mais uma issue solta abaixo de `after` é recusada, e o que não é issue segue', () => {
+  const lone = (...lines: string[]): string[] => readTicket(scoped(...lines)).afterErrors;
+  const refused = (number: number, line: string): string[] => [`linha ${number}: ## Scope: a continuação de after vem recuada: ${line}`];
+  assert.deepEqual(lone('- after: #25', '#26'), refused(5, '#26'));
+  assert.deepEqual(lone('- after: #25', '- #26'), refused(5, '- #26'));
+  assert.deepEqual(lone('- after: #25', '- #26, `dona/loja#27`,'), refused(5, '- #26, `dona/loja#27`,'));
+  assert.deepEqual(lone('- after: #25', '- dona/loja#26'), refused(5, '- dona/loja#26'));
+  assert.deepEqual(lone('- after: #25', '', '#26'), refused(6, '#26'));
+  assert.deepEqual(lone('- after: #25,', '  #26', '#27'), refused(6, '#27'));
+  for (const line of ['- risk: none', '  #26', '<!-- nota -->', '* outra coisa', '- #30 fica fora daqui', 'Este trabalho muda a tela.', '- after a reunião, ver com a Ana', 'After #25 is merged, remove the flag.']) {
+    assert.deepEqual(lone('- after: #25', line), [], line);
+  }
+  assert.deepEqual(lone('- after: #25', 'Este trabalho muda a tela.', '#26'), []);
+  assert.deepEqual(lone('- after: #25', '```', '- after: #26', '```', '#26'), []);
+});
+
+test('issue 45, critério 4: num fluxo que confere a seção, a linha errada de `after` tem um erro só', () => {
+  const { scopeErrors } = readTicket(scoped('- files: a.txt', '- risk: none', '- after #25'));
+  assert.equal(scopeErrors.filter((error) => error.startsWith('linha 6:')).length, 1, scopeErrors.join(' / '));
+});
+
 test('issue 45, critério 3: a issue de um nome de ticket é o número, com ou sem o sufixo', () => {
   assert.equal(issueOf('/x/25.md'), '25');
   assert.equal(issueOf('/x/25-2.md'), '25');
@@ -624,4 +654,83 @@ test('issue 45, critério 1: uma entrega feita em outro clone aparece como ainda
   assert.equal(lab.check(), here);
   lab.git('outro', ['branch', '-q', '-D', 'fix/bbbbbb']);
   assert.equal(lab.check(), 'depende de #26: execução bbbbbb (T bbbbbb), entregue, mas a branch fix/bbbbbb não existe mais/0');
+});
+
+test('issue 45, critério 2: com a pasta do repositório dela apagada, a entrega já juntada segue dita como juntada, e as outras não somem', async (t) => {
+  const lab = new Lab(new World(t));
+  t.after(() => lab.stop());
+  lab.repo('repo', 'https://github.com/dona/loja.git');
+  lab.clone('outro', 'https://github.com/dona/loja.git');
+  lab.project();
+  const b = { 'b.txt': lab.text() };
+  lab.delivery('aaaaaa', { repo: 'outro', source: '25.md', age: 100 });
+  lab.failed('eeeeee', { source: '25.md', age: 900 });
+  lab.delivery('bbbbbb', { repo: 'outro', source: '26.md', changes: b });
+  lab.failed('cccccc', { source: '27.md', age: 900 });
+  lab.failed('dddddd', { repo: 'outro', source: '27.md', age: 100 });
+  lab.cancelled('ffffff', { repo: 'outro', source: '28.md' });
+  lab.markedSquash('repo', 'aaaaaa', 'a.txt');
+  fs.rmSync(lab.path('outro'), { recursive: true });
+  lab.ticket('#25, aaaaaa, #26, bbbbbb, #27, ffffff');
+  assert.equal(lab.check(), [
+    'depende de #25: já está na main',
+    'depende de aaaaaa: já está na main',
+    'depende de #26: nenhuma execução foi achada neste repositório; a bbbbbb (T bbbbbb) é de um que não existe mais',
+    'depende de bbbbbb: execução bbbbbb (T bbbbbb), de um repositório que não existe mais',
+    'depende de #27: execução cccccc (T cccccc), falhou em implement',
+    'depende de ffffff: execução ffffff (T ffffff), cancelada', '0',
+  ].join('/'));
+});
+
+test('issue 45, critério 3: uma execução de outro repositório não conta, e apagar a pasta dele não recusa o ticket', async (t) => {
+  const lab = new Lab(new World(t));
+  t.after(() => lab.stop());
+  lab.repo('repo', 'https://github.com/dona/loja.git');
+  lab.repo('alheio', 'https://github.com/outra/coisa.git');
+  lab.project();
+  lab.run('aaaaaa', { repo: 'alheio', source: '25.md', deliver: false, then: () => [...STARTED, FINISHED, { type: 'ended', state: 'delivered' }] });
+  lab.ticket('#25');
+  assert.equal(lab.check(), 'depende de #25: nenhuma execução foi iniciada/0');
+  fs.rmSync(lab.path('alheio'), { recursive: true });
+  assert.equal(lab.check(), 'depende de #25: nenhuma execução foi achada neste repositório; a aaaaaa (T aaaaaa) é de um que não existe mais/0');
+  lab.ticket('aaaaaa');
+  assert.equal(lab.check(), 'não dá para saber quando aaaaaa é juntada: a execução aaaaaa não cria uma branch/1');
+});
+
+test('issue 45, critério 1: o nome da branch de partida vai limpo para a tela', async (t) => {
+  const lab = new Lab(new World(t));
+  t.after(() => lab.stop());
+  lab.repo();
+  lab.project();
+  lab.delivery('aaaaaa', { source: '25.md' });
+  lab.git('repo', ['checkout', '-q', '-b', 'x\u009by']);
+  lab.ticket('#25');
+  const line = lab.check();
+  assert.ok(line.includes('e ainda não está na x') && !line.includes('\u009b'), JSON.stringify(line));
+});
+
+test('issue 45, critério 6: sem aprovação, um after que a leitura não pega é recusado pelo comando', async (t) => {
+  const lab = new Lab(new World(t));
+  t.after(() => lab.stop());
+  lab.repo();
+  lab.project({ approval: false });
+  lab.ticket();
+  fs.appendFileSync(lab.path('novo.md'), '- after #25\n');
+  const run = lab.cli('run', 'project.json', 'novo.md');
+  assert.match(run.err.join('/'), /^ticket: linha \d+: ## Scope: after aparece uma vez só/);
+  assert.deepEqual([run.code, run.out.length, lab.runs()], [1, 0, 0]);
+});
+
+test('issue 45, critério 8: uma resposta com uma dependência que não dá para saber quando é juntada não grava a versão', async (t) => {
+  const lab = new Lab(new World(t));
+  t.after(() => lab.stop());
+  lab.repo();
+  lab.project();
+  lab.run('aaaaaa', { source: '25.md', deliver: false, then: () => [...STARTED, FINISHED, { type: 'ended', state: 'delivered' }] });
+  lab.ticket('#26');
+  const started = await lab.start();
+  assert.ok(started.id !== undefined, started.err.join(' / '));
+  lab.ticket('#25');
+  const answered = lab.cli('answer', started.id, 'change_ticket');
+  assert.equal([answered.code, answered.err[0], lab.statusOf(started.id).ticket?.version].join(' | '), '1 | não dá para saber quando #25 é juntada: a execução aaaaaa não cria uma branch | 1');
 });

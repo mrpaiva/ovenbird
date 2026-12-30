@@ -122,6 +122,17 @@ function unique(answers: Look[]): Look[] {
   });
 }
 
+/** A pasta do repositório da execução sumiu: não dá para conferir pelo lugar se ela é deste. */
+function isLost(run: RunDir): boolean {
+  const repository = repositoryOf(run);
+  return repository !== undefined && !folderExists(repository);
+}
+
+/** A entrega já está na branch de partida. Isso basta para a execução ser deste repositório, mesmo que a pasta dela tenha sumido. */
+function isJoined(ctx: Ctx, { run, state }: RunView): boolean {
+  return ctx.start !== undefined && state?.status === 'delivered' && state.delivery !== undefined && ctx.comparison.isIn(run.id, state.delivery, ctx.start);
+}
+
 /** O repositório da execução é este? Nem a pasta sumida nem uma que não é do git contam. */
 function sameRepo(ctx: Ctx, run: RunDir): boolean {
   const repository = repositoryOf(run);
@@ -148,41 +159,57 @@ function answer(item: string, ctx: Ctx): Look {
     named = findRun(item);
     if (named === undefined) return refuse(notFound(on), `a execução ${on} não existe mais`);
     const repository = repositoryOf(named);
-    if (repository !== undefined && !sameRepo(ctx, named)) return refuse(notFound(on), `a execução ${on} não é deste repositório`);
+    if (repository !== undefined && !isLost(named) && !sameRepo(ctx, named)) return refuse(notFound(on), `a execução ${on} não é deste repositório`);
   }
 
   if (ctx.gap !== undefined) return { on, why: ctx.gap };
   const view = named === undefined ? latestOf(ctx, digits!) : ctx.views.find(({ run }) => run.id === named!.id);
   if (view === undefined) return { on, text: 'nenhuma execução foi iniciada' };
+  if (isLost(view.run)) return (named === undefined ? undefined : endless(on, view)) ?? { on, run: view.run.id, text: lostText(view, ctx, named !== undefined) };
   return describe(on, view, ctx);
 }
 
-/** A execução que conta para a issue: a mais nova, não cancelada, do mesmo repositório, cujo ticket se chama pelo número. */
+/** O que dá para dizer de uma execução cuja pasta de repositório sumiu. Achada pela issue, ela pode ser de outro projeto: nunca recusa o ticket. */
+function lostText(view: RunView, ctx: Ctx, named: boolean): string {
+  const { run, state, title } = view;
+  if (isJoined(ctx, view)) return `já está na ${oneLine(shortName(ctx.branch!))}`;
+  if (!named) return `nenhuma execução foi achada neste repositório; a ${run.id} (${oneLine(title)}) é de um que não existe mais`;
+  return state?.status === 'cancelled' ? standing(run.id, title, state, '') : `execução ${run.id} (${oneLine(title)}), de um repositório que não existe mais`;
+}
+
+/** A execução que conta para a issue: a mais nova, não cancelada, do mesmo repositório, cujo ticket se chama pelo número. Uma de pasta sumida só passa na frente se já está na partida; senão, fica para quando não há outra. */
 function latestOf(ctx: Ctx, number: string): RunView | undefined {
-  const candidates = ctx.views.filter(({ run, state }) => run.id !== ctx.who.run && state !== undefined && state.status !== 'cancelled' && issueOf(state.ticket?.source ?? '') === number && sameRepo(ctx, run));
-  return candidates.sort((a, b) => {
+  const all = ctx.views.filter(({ run, state }) => run.id !== ctx.who.run && state !== undefined && state.status !== 'cancelled' && issueOf(state.ticket?.source ?? '') === number);
+  const sure = all.filter((view) => (isLost(view.run) ? isJoined(ctx, view) : sameRepo(ctx, view.run)));
+  return (sure.length > 0 ? sure : all.filter(({ run }) => isLost(run))).sort((a, b) => {
     const when = (b.state?.createdAt ?? '').localeCompare(a.state?.createdAt ?? '');
     return when !== 0 ? when : b.run.id.localeCompare(a.run.id);
   })[0];
 }
 
+/** A execução que nunca poderia ser dita juntada: a ilegível e a que não cria uma branch. */
+function endless(on: string, { run: { id }, state, flow, problem }: RunView): Look | undefined {
+  if (state === undefined || flow === undefined) return { on, run: id, why: `a execução ${id} não pode ser lida: ${oneLine(problem ?? '')}` };
+  if (deliverStep(flow) === undefined || (state.status === 'delivered' && state.delivery === undefined)) return { on, run: id, why: `a execução ${id} não cria uma branch` };
+  return undefined;
+}
+
 /** O que se vê de uma execução achada. A entrega só conta se a execução cria uma branch. */
 function describe(on: string, view: RunView, ctx: Ctx): Look {
-  const { run, state, flow, title, problem } = view;
+  const { run, state, title } = view;
   const id = run.id;
-  if (state === undefined || flow === undefined) return { on, run: id, why: `a execução ${id} não pode ser lida: ${oneLine(problem ?? '')}` };
-  if (deliverStep(flow) === undefined || (state.status === 'delivered' && state.delivery === undefined)) {
-    return { on, run: id, why: `a execução ${id} não cria uma branch` };
-  }
+  const refused = endless(on, view);
+  if (refused !== undefined || state === undefined) return refused!;
   const { comparison, start, branch, here } = ctx;
   if (start === undefined || branch === undefined || here === undefined) return { on, run: id, why: 'esta execução não parte de uma branch' };
+  const from = oneLine(shortName(branch));
   const delivery = state.status === 'delivered' ? state.delivery : undefined;
-  if (delivery === undefined) return { on, run: id, text: standing(id, title, state, shortName(branch)) };
+  if (delivery === undefined) return { on, run: id, text: standing(id, title, state, from) };
   // A branch mora no repositório da execução, que pode ser outro clone deste.
   const repository = repositoryOf(run);
   const place = repository === undefined ? here : comparison.placeOf(repository);
   const delivered = { joined: comparison.isIn(id, delivery, start), branchExists: comparison.branchTip(place, delivery) !== undefined };
-  return { on, run: id, text: standing(id, title, state, shortName(branch), delivered) };
+  return { on, run: id, text: standing(id, title, state, from, delivered) };
 }
 
 /** Para a aprovação e o `check`: as recusas do ticket, as dependências que não dá para saber se foram juntadas, e as linhas do que se vê. */

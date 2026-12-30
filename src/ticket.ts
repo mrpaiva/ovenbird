@@ -435,7 +435,8 @@ function readScope(lines: Line[], errors: string[]): { scope?: Scope; after?: Af
   const given = fields.get('after');
   const after = given === undefined ? undefined : { line: given.number, items: [...new Set(joinItem(given.first, given.rest).split(',').map(bareName))] };
   const afterErrors = strayAfter(lines, after?.line);
-  errors.push(...afterErrors);
+  // Num fluxo que confere o resto da seção, a mesma linha já pode ter outro erro: um basta.
+  errors.push(...afterErrors.filter((error) => !errors.some((other) => other.split(':')[0] === error.split(':')[0])));
   const withAfter = after === undefined ? {} : { after };
   if (at === undefined) return { ...withAfter, afterErrors };
   const list = (name: 'files' | 'risk'): string[] => {
@@ -460,14 +461,28 @@ function readScope(lines: Line[], errors: string[]): { scope?: Scope; after?: Af
   return { scope, ...withAfter, afterErrors };
 }
 
-/** Um `after` que a leitura não pega, como repetido, recuado, com maiúscula ou numa segunda `## Scope`: ele sumiria sem aviso. */
+/** `after` escrito de um jeito que a leitura não pega: sem o traço, com ênfase, numerado, com maiúscula, ou num item sem os dois-pontos antes de uma issue. */
+const LOOKS_AFTER = [/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ x]\]\s+)?[*_`]*after[*_`]*\s*:/i, /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ x]\]\s+)?[*_`]*after[*_`]*(?:\s*=|\s+[^\s:]*#\d)/i];
+/** Uma linha sem recuo só com mais issues, separadas por vírgula, com ou sem o traço de lista. */
+const LOOSE_ISSUE = /^(?:[-*+]\s+)?(?:`?(?:[\w.-]+\/[\w.-]+)?#\d+`?\s*(?:,\s*|$))+$/;
+
+/** Um `after` que a leitura não pega, como repetido, recuado, com maiúscula ou numa segunda `## Scope`, ou mais uma issue solta logo abaixo dele: ele sumiria sem aviso. */
 function strayAfter(lines: Line[], line: number | undefined): string[] {
   const errors: string[] = [];
   let inScope = false;
+  /** Entre o `after` lido e esta linha só há a continuação dele, linhas vazias e outras issues soltas. */
+  let open = false;
   for (const { number, text, fenced, heading } of lines) {
     if (heading !== undefined && heading.level <= 2) inScope = heading.level === 2 && heading.text.toLowerCase() === SCOPE.slice(3).toLowerCase();
-    if (!inScope || fenced || number === line) continue;
-    if (/^\s*[-*+]\s+after\s*:/i.test(text)) errors.push(`linha ${number}: ${SCOPE}: after aparece uma vez só, sem recuo, como "- after: #25": ${oneLine(text).slice(0, 80)}`);
+    if (number === line) {
+      open = true;
+      continue;
+    }
+    const refuse = (why: string): void => void errors.push(`linha ${number}: ${SCOPE}: ${why}: ${oneLine(text).slice(0, 80)}`);
+    if (!inScope || fenced) open = false;
+    else if (LOOKS_AFTER.some((form) => form.test(text))) refuse('after aparece uma vez só, sem recuo, como "- after: #25"');
+    else if (open && LOOSE_ISSUE.test(text)) refuse('a continuação de after vem recuada');
+    else if (text.trim() !== '' && !/^\s/.test(text)) open = false;
   }
   return errors;
 }
