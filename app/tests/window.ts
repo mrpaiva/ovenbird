@@ -354,7 +354,7 @@ test('critérios 1, 10, 18 e 19: com 60 execuções, a janela mostra o quadro de
 });
 
 test('critério 8: sem execução nenhuma, as seis colunas vazias, o ninho e "Nenhum projeto ainda"', { timeout: 60_000 }, async (t) => {
-  assert.equal((await look(folder(t))).text, 'ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda Quadro Todos os projetos Todos 0 Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
+  assert.equal((await look(folder(t))).text, 'ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda Agentes: 0 de 3 vagas Provas: 0 de 2 vagas US$ 0,00 hoje Quadro Todos os projetos Todos 0 Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
 });
 
 type Shown = {
@@ -384,7 +384,7 @@ test('critérios 18, 31, 34, 36 e 37: o filtro por projeto e o menu que recolhe,
   const ALL = ['Quadro Todos os projetos', ['Todos 4'], ['Quadro 4'], ['Blog 1', 'Blog 2', 'Loja entregue', 'Loja espera'], 1, 3, ['Fora do quadro: 1 cancelada']];
   const LOJA = ['Quadro loja', ['loja 2'], ['loja 2'], ['Loja entregue', 'Loja espera'], 1, 1, ['Fora do quadro: 1 cancelada']];
   const BLOG = ['Quadro blog', ['blog 2'], ['blog 2'], ['Blog 1', 'Blog 2'], 0, 2, []];
-  const MENU = 'ovenbird Sua vez 1 Quadro 4 Projetos blog 2 loja 2';
+  const MENU = 'ovenbird Sua vez 1 Quadro 4 Projetos blog 2 loja 2 Agentes: 0 de 3 vagas Provas: 0 de 2 vagas US$ 0,00 hoje';
 
   await t.test('critério 34: ao abrir, e ao abrir de novo com um projeto escolhido, o filtro é Todos', () => {
     assert.deepEqual([filtered(seen.opened!), filtered(seen.again!)], [ALL, ALL]);

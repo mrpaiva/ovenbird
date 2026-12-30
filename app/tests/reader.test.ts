@@ -240,3 +240,26 @@ test('critério 1: wait com outro tipo recusa o quadro inteiro, mesmo com um car
     assert.equal(understand(board), undefined, JSON.stringify(wait));
   }
 });
+
+test('critérios 47, 48, 49 e 50: as vagas e o gasto de hoje são aceitos sozinhos, juntos ou ausentes, e o quadro volta igual', () => {
+  const VAGAS = { agent: { busy: 2, total: 3 }, proof: { busy: 0, total: 1 } };
+  const accepted: object[] = [{}, { slots: VAGAS }, { slots: { problem: 'x' } }, { today: { usd: 0 } }, { today: { usd: 4.25 } }, { today: { usd: 1, at_least: true } }, { slots: VAGAS, today: { usd: 1.5 } }];
+  for (const extra of accepted) {
+    const board = { ...BOARD, ...extra };
+    assert.deepEqual(understand(line(board)), { board }, JSON.stringify(extra));
+  }
+});
+
+test('critérios 47, 48, 49 e 50: as vagas ou o gasto com outro tipo recusam o quadro inteiro', () => {
+  const OK = { agent: { busy: 2, total: 3 }, proof: { busy: 0, total: 1 } };
+  const slots: unknown[] = [
+    null, 'x', [], {}, { problem: 1 }, { problem: null }, { agent: OK.agent }, { proof: OK.proof },
+    { ...OK, agent: { busy: '1', total: 3 } }, { ...OK, proof: { busy: 1.5, total: 2 } }, { agent: { busy: 1 }, proof: OK.proof }, { agent: null, proof: OK.proof },
+  ];
+  const today: unknown[] = [null, 1, [], {}, { usd: '1' }, { usd: -1 }, { usd: null }, { usd: 1, at_least: false }, { usd: 1, at_least: null }, { usd: 1, at_least: 'true' }];
+  for (const value of slots) assert.equal(understand(line({ ...BOARD, slots: value })), undefined, JSON.stringify(value));
+  for (const value of today) assert.equal(understand(line({ ...BOARD, today: value })), undefined, JSON.stringify(value));
+  // Um número que passa de `Number.MAX_VALUE` vira infinito no JSON.parse, e não sai de `JSON.stringify`.
+  const infinite = line({ ...BOARD, today: { usd: 12345 } }).replace('12345', '1e999');
+  assert.equal(understand(infinite), undefined, 'usd infinito');
+});

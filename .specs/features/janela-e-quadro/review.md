@@ -627,3 +627,24 @@ Rodaram aqui, com Node 24.24.0 e a #99 e a #100 já dentro: o typecheck da raiz 
 ### O que não foi conferido
 
 - A virada da meia-noite com o leitor aberto. A conta é refeita a cada segundo, com a meia-noite do instante.
+
+## Issue #101, terceira parte: o rodapé do menu
+
+2026-12-30, sobre `a21f8a1`, entrega da execução `3fizyv`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 33 e 47 a 50, na janela | passa | código lido linha a linha contra a spec, testes rodados, e a janela vista nos dois temas, em 1440 × 900 e em 960 × 600, com 27 projetos no menu |
+
+Rodaram aqui, com Node 24.24.0 e a segunda parte dentro: o typecheck da raiz, `npm run check` em `app/` (150 testes, um pulado) e `npm run check:window` (59 testes: 54 passaram, dois foram pulados e três falharam, os três porque a nuvem não tem IPv6 nem o perfil do AppArmor). No computador, com a entrega, rodaram `npm run check` (150), `check:window` (59) e 21 testes da raiz, sem nenhum pulado; e, com as execuções de verdade, as vagas saíram iguais às do `ovenbird status`, e o gasto, igual à soma dos registros. Doze sabotagens, uma por vez: onze derrubaram os testes, e a outra só mudaria o texto com total 0, que o `machine.json` não aceita.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** No escuro, com a janela estreita, a barra de rolagem do quadro era uma faixa cinza que as telas não têm. Vinha de antes desta parte. Ganhou as cores das outras.
+2. **Severidade baixa, corrigido.** `app/README.md` não citava o rodapé.
+
+### O que não foi conferido
+
+- O texto ao parar o ponteiro, e o erro do `machine.json` na janela de verdade.

@@ -158,7 +158,32 @@ function Item({ icon, label, title, count, isWaiting = false, isChosen = false, 
 
 type Choice = { board: Board; projects: ProjectView[]; chosen?: Chosen; choose: Choose };
 
-/** O menu: `Sua vez`, `Quadro` e os projetos que têm cartão. As contagens são sempre de todos os projetos. */
+/** O que o gasto de hoje diz no `title`: é estimativa, e o trecho que roda ainda não entrou. */
+const COST = 'Gasto dos agentes, estimado a preço de API. O trecho que está rodando entra quando termina.';
+
+/**
+ * O pé do menu: as vagas e o gasto de hoje. São de todos os projetos, e não mudam com o filtro. Um dado que não veio não deixa
+ * linha; sem nenhum, não há pé. Com `problem`, as vagas viram uma linha com o erro, e a mensagem vai no `title`.
+ */
+function Footer({ slots, today }: Pick<Board, 'slots' | 'today'>) {
+  if (slots === undefined && today === undefined) return null;
+  return (
+    <footer>
+      {slots !== undefined && ('problem' in slots ? (
+        <div title={clean(slots.problem)}>Vagas: machine.json tem um erro</div>
+      ) : (
+        ([['Agentes', slots.agent], ['Provas', slots.proof]] as const).map(([name, { busy, total }]) => (
+          <div key={name}>{`${name}: ${busy} de ${total} ${total === 1 ? 'vaga' : 'vagas'}`}</div>
+        ))
+      ))}
+      {today !== undefined && (
+        <div title={COST}>{`${today.at_least === true ? 'ao menos ' : ''}US$ ${today.usd.toFixed(2).replace('.', ',')} hoje`}</div>
+      )}
+    </footer>
+  );
+}
+
+/** O menu: `Sua vez`, `Quadro`, os projetos que têm cartão e, no pé, as vagas e o gasto. As contagens são sempre de todos os projetos. */
 function Menu({ board, projects, chosen, choose, showYours }: Choice & { showYours: () => void }) {
   const waiting = waitingIn(board.cards);
   return (
@@ -178,6 +203,7 @@ function Menu({ board, projects, chosen, choose, showYours }: Choice & { showYou
           </ul>
         </>
       )}
+      <Footer slots={board.slots} today={board.today} />
     </>
   );
 }
