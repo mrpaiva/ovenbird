@@ -21,6 +21,7 @@ export type Sabotage = {
  * muda o resultado do teste.
  *
  * O defeito 5 da Fluxo era um prazo de 5 s para o aviso: `fluxo-5b` o traz de volta, e `fluxo-5`, mais forte, tira o prazo.
+ * As `conversa-` têm o número do critério da spec de conversa, e cada uma aponta para um teste de `tests/boxed-reading.test.ts`.
  */
 export const SABOTAGES: Sabotage[] = [
   {
@@ -774,5 +775,29 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'uma falha aceita na versão anterior do ticket vale para a nova',
     edits: [{ file: 'src/state.ts', find: '  delete state.toldFailing;\n', put: '' }],
     test: { file: 'tests/c6-failing.test.ts', name: 'C23: numa versão nova do ticket, a execução para de novo, mesmo que a pessoa tenha seguido na anterior' },
+  },
+  {
+    id: 'conversa-24a',
+    breaks: 'uma execução com a trava presa por outro é dada como interrompida, em vez de running',
+    edits: [{ file: 'src/store.ts', find: 'if (isHeld()) return state;', put: 'isHeld();' }],
+    test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 1: uma execução andando, sem dono à vista, aparece como running, e a que espera outra também' },
+  },
+  {
+    id: 'conversa-24b',
+    breaks: 'um leitor com a trava partilhada conta como condutor',
+    edits: [{ file: 'src/lock.ts', find: "fields[1] !== 'FLOCK' || fields[3] !== 'WRITE'", put: "fields[1] !== 'FLOCK'" }],
+    test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 2: um leitor com a trava partilhada não conta como condutor' },
+  },
+  {
+    id: 'conversa-24c',
+    breaks: 'o descritor do teste da trava fica aberto, e a trava não é solta na hora',
+    edits: [{ file: 'src/lock.ts', find: '.status === 1;\n  } finally {\n    fs.closeSync(fd);', put: '.status === 1;\n  } finally {' }],
+    test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 3: viewRun solta a trava na hora, sem sair do processo' },
+  },
+  {
+    id: 'conversa-24d',
+    breaks: 'o teste da trava roda mesmo com um dono à vista, e um bwrap largado passa a parecer um condutor de dentro da caixa',
+    edits: [{ file: 'src/lock.ts', find: 'if (isLocked(path)) return false;', put: '' }],
+    test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 2: só um bwrap largado na trava, fora da caixa, dá failed interrupted sem testar a trava' },
   },
 ];

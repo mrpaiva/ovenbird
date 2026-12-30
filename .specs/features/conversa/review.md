@@ -77,3 +77,24 @@ Revisão da recusa numa pasta sem escrita (issue #67, parte 3), feita por quem n
 - Nenhum teste fixa a repetição de `aceitaria` com a pasta fechada, nem que um processo largado continua vivo depois da recusa.
 - O teste que fecha um lugar de cada vez só usa `review recusaria`, e não confere que nada foi gravado.
 - Só `objects/` fechada não é detectada. O critério fala da pasta, da trava e do registro.
+
+# Revisão do critério 24 da S7
+
+Revisão do estado lido de dentro de uma caixa (issue #67, parte 1), feita por quem não escreveu o código, sobre `c7ab0f3`.
+
+**Veredito: pronto. Nenhum defeito.**
+
+## Conferido
+
+- Os 8 casos do ticket e os 12 testes novos passam. Com o código antigo, 6 dos 12 falham, todos no comportamento.
+- Um condutor de verdade, visto de dentro de `bwrap --unshare-pid`, aparece como `running`, também com o disco só de leitura.
+- A trava partilhada de um leitor não atrapalhou um `resume`: com o quadro aberto e dois leitores em laço, foi aceito em 12 de 12 vezes. Ele tenta por 1 s.
+- Contar só a trava `WRITE` está certo, também com um pedido em espera em `/proc/locks`.
+- De 14 consertos errados, os testes pegaram 12.
+
+## Observações sem mudança
+
+- Cada execução morta custa cerca de 3 ms por leitura, e o quadro relê a cada segundo: 20 mortas levam 65 ms, e 100, 309 ms.
+- Nenhum teste fixa o descritor 4 no teste da trava, nem o que acontece quando ela não abre para leitura.
+- O quadro ganhou o acerto, mas não tem um teste próprio dele.
+- O `stats`, citado no critério, não mostra o estado de cada execução.

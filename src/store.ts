@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
-import { isConducted } from './lock.ts';
+import { isConducted, isHeldUnseen } from './lock.ts';
 import { parseJournal, type RunEvent, UnreadableJournal } from './journal.ts';
 import type { RuntimePlan } from './runtime.ts';
 import { computeState, isAwaiting, type RunState } from './state.ts';
@@ -184,7 +184,7 @@ export function viewRun(run: RunDir): RunView {
   try {
     title = titleIfThere(run.ticket) ?? '';
     const flow = readFlow(run);
-    const state = currentState(() => isConducted(run.lock), () => readState(run, flow));
+    const state = currentState(() => isConducted(run.lock), () => readState(run, flow), () => isHeldUnseen(run.lock));
     return { run, title: currentTitle(run, state), flow, state };
   } catch (error) {
     // Uma execução com arquivos estragados não pode esconder as outras do `status`.
@@ -257,14 +257,18 @@ export function diedAt(run: RunDir, { reason }: RunState): { died_at?: string } 
  * Uma execução `running` sem condutor foi interrompida. Como a leitura dos eventos e a da trava
  * são dois instantes, só vale quando nada mudou entre duas leituras seguidas. No leitor aberto, o inode, o tamanho e a data
  * iguais bastam como segunda leitura.
+ * Antes de reler, `isHeld` testa a trava de verdade, para quando `/proc/locks` não mostra o dono (dentro de uma caixa):
+ * presa, há condutor que daqui não se vê; solta, os eventos são lidos de novo, porque ele pode ter gravado o fim e saído.
+ * A trava nunca é testada numa execução que espera a pessoa, parou ou terminou, porque a função já voltou antes.
  */
-export function currentState(isConducted: () => boolean, read: () => RunState): RunState {
+export function currentState(isConducted: () => boolean, read: () => RunState, isHeld: () => boolean = () => false): RunState {
   let lastSeq = -1;
   for (;;) {
     const conducted = isConducted();
     const state = read();
     if ((state.status !== 'running' && !isAwaiting(state)) || conducted) return state;
     if (state.lastSeq === lastSeq) return { ...state, status: 'failed', reason: 'interrupted', detail: 'o condutor morreu' };
+    if (isHeld()) return state;
     lastSeq = state.lastSeq;
   }
 }

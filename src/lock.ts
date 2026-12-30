@@ -88,7 +88,8 @@ export function killOrphans(path: string, spared: readonly number[] = []): void 
 }
 
 /**
- * Consulta `/proc/locks` sem tentar pegar a trava.
+ * Consulta `/proc/locks` sem tentar pegar a trava. Só conta a trava exclusiva (`WRITE`): a partilhada (`READ`) é de
+ * outro leitor testando, em `isHeldUnseen`.
  * O dispositivo vem do ponto de montagem porque o de `stat` difere do que o kernel mostra em btrfs.
  */
 export function isLocked(path: string): boolean {
@@ -105,10 +106,31 @@ export function isLocked(path: string): boolean {
     const inode = String(fs.fstatSync(fd, { bigint: true }).ino);
     return fs.readFileSync('/proc/locks', 'utf8').split('\n').some((line) => {
       const fields = line.trim().split(/\s+/);
-      if (fields[1] !== 'FLOCK') return false;
+      if (fields[1] !== 'FLOCK' || fields[3] !== 'WRITE') return false;
       const [lockMajor = '', lockMinor = '', lockInode] = (fields[5] ?? '').split(':');
       return lockInode === inode && parseInt(lockMajor, 16) === major && parseInt(lockMinor, 16) === minor;
     });
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
+ * Testa a trava com `flock -s -n`, para quando `/proc/locks` não mostra o dono, como dentro de uma caixa que esconde
+ * os processos. Abre só para leitura, para valer também em disco só de leitura. Fechar o descritor solta a trava de
+ * leitura. É o 4 e não o `LOCK_FD`: `holders` procura quem está no 3, e um leitor testando ali esconderia um `bwrap` largado.
+ * Só a saída 1 quer dizer presa: sem o programa, morto por sinal ou com outro código, devolve `false`.
+ */
+export function isHeldUnseen(path: string): boolean {
+  if (isLocked(path)) return false;
+  let fd: number;
+  try {
+    fd = fs.openSync(path, 'r');
+  } catch {
+    return false;
+  }
+  try {
+    return spawnSync('flock', ['-s', '-n', '4'], { stdio: ['ignore', 'ignore', 'ignore', 'ignore', fd] }).status === 1;
   } finally {
     fs.closeSync(fd);
   }
