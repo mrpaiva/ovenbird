@@ -494,6 +494,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
 | `src/agent.ts`, `src/prompt.ts`, `src/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
+| `src/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura, ainda sem uso |
 | `src/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
 | `src/junit.ts` | lê o relatório dos testes do projeto e compara o antes com o depois; funções puras |
 | `src/findings.ts` | decide se um achado do revisor bloqueia; funções puras |

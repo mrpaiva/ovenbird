@@ -26,3 +26,33 @@ Foram 20, um de cada vez, e os testes da entrega pegaram 13. Dos sete que passar
 - Uma seção que some não é anunciada: se havia outra execução no plano anterior e agora não há, a mensagem só não fala dela, e a conversa ainda lembra.
 - A lista não tem tamanho máximo: 20 mil arquivos deram uma mensagem de 389 mil caracteres.
 - Num nome com byte inválido, ele vira `�`; um espaço na ponta some.
+
+## Decidir quando continuar (critérios 1, 4, 5, 7 e 8, sem ligar)
+
+O código foi escrito pelo Ovenbird, na execução `u9igao`, em dois planos: o revisor dele achou uma comparação errada pelo número da visita, já corrigida. Esta revisão é outra: um agente que não escreveu o código conferiu o commit b8d910a contra o ticket e a spec. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com um defeito pequeno, já corrigido.**
+
+### O defeito
+
+`windowOf` usava a primeira janela de um nome parecido, mesmo com o nome exato ao lado: `claude-opus-5` também é o começo de `claude-opus-5-6`. Com as duas na mesma saída, a conversa podia continuar perto do fim da janela. Agora vale o nome igual e, entre os parecidos, o mais comprido. O teste novo falha no código de antes.
+
+### Critérios
+
+| Critério | Resultado | Prova |
+| --- | --- | --- |
+| 1: continua a última resposta do planejador | passa, só a decisão | pergunta à pessoa, segunda conversa e árvores em ordem |
+| 4: cada linha que abre outra conversa | passa | 3299 s e 3300 s; 500.000 e 500.001; 100.000 e 100.001; base, prova, caminho, versão, espera e gasto não dito |
+| 5: resumo, ou tentativa | passa | em qualquer trecho da conversa |
+| 7: visita interrompida | passa, só a decisão | retomada, conversa sem resposta e nova prova abandonada |
+| 8: gasto já contado | passa, só o valor | 3,10 e depois 4,75 dão 4,75 |
+| O resto do estado não muda | passa | `computeState` de antes e de agora iguais em 6.000 históricos sorteados |
+
+### Erros plantados
+
+Foram 23, um de cada vez, e os testes da entrega pegaram 18. Entraram testes para três dos cinco que passaram: resumo só no último trecho, visita reconhecida pelo último início e janela da saída mais velha. Os outros dois só trocam a resposta por uma que a comparação da versão do ticket já recusa.
+
+### Limites
+
+- Relógio que andou para trás, com a hora da saída no futuro: a conversa continua.
+- Se o planejador puder abrir subagentes, a fala de um deles contaria como a última. Hoje ele não pode.
