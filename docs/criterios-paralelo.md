@@ -182,19 +182,14 @@ Os casos de `.ovenbird/` abrem processos de verdade numa pasta temporária; o `s
 
 Segunda parte da issue 46: um nome que a dependência ainda vai criar, e o `precisa de você` do `status`, com o aviso uma vez por motivo.
 
-Resultado desta mudança, com a caixa de teste deste trabalho (sem `bwrap`, que é onde o agente roda): `npm run typecheck` passou; `node --test --test-name-pattern='segunda parte' tests/dependency.test.ts` deu 22 de 22. A `tests/dependency.test.ts` inteira deu 70 de 72: as 2 que falham são de agente (`change_ticket com código já feito` e `a execução que espera entrega na base nova`), e a caixa não deixa o agente isolar o processo (`bwrap: No permissions to create a new namespace`). Os itens da lista da caixa (`tests/c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `proof`, `state`) passaram: 76 casos, junto com as sabotagens em dia.
+Resultado de 2026-12-30, num Linux de mesa, na versão final. Passaram os 9 casos do ticket, os 1.107 testes ligados à mudança, em 51 arquivos, os 17 dos três arquivos fixos, e as 15 sabotagens dos arquivos mudados. `npm run typecheck` passou sem erro. A suíte inteira roda no CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 1 | um nome que ainda não existe é aceito enquanto há espera, com a linha depois de `depende de`; sem espera, ou com tudo na partida, é recusado | passou nos 10 testes de `dependency.test.ts`: `pendingNames`, `checkTicket`, `check`, a linha da aprovação, `change_ticket` (inclusive com a dependência já na main), e o caso `old_code: fails` que usa nome de `## Names`, que continua recusado. Os 2 de `c5-ticket.test.ts`, do `ovenbird ticket`, não rodaram aqui (agente em `bwrap`) | 10 testes em `dependency.test.ts`; 2 em `c5-ticket.test.ts` |
+| 1 | um nome que ainda não existe é aceito enquanto há espera, com a linha depois de `depende de`; sem espera, ou com tudo na partida, é recusado | passou nos 10 testes de `dependency.test.ts`: `pendingNames`, `checkTicket`, `check`, a linha da aprovação, `change_ticket` (inclusive com a dependência já na main), e o caso `old_code: fails` que usa nome de `## Names`, que continua recusado. Passaram também os 2 de `c5-ticket.test.ts`, do `ovenbird ticket` | 10 testes em `dependency.test.ts`; 2 em `c5-ticket.test.ts` |
 | 2 | ao acabar a espera, o nome é conferido com a base nova, e `found` diz onde; se continua sem existir, a aprovação volta com o erro, também com `resume --now` | passou | 3 testes `issue 46, segunda parte, critério 2`, com o fluxo sem base e a linha do `run` |
-| 3 | `precisa de você` por motivo no `status`, `stuck` no `--json`, círculo de duas e de três, e a que precisa da pessoa sobe na lista | passou | 5 testes `issue 46, segunda parte, critério 3`, com o limite e o que não dá para conferir |
-| 4 | um aviso por motivo, de novo depois de uma queda; `cancel` sai com um aviso travado; outra execução da mesma issue faz a espera seguir | passou | 4 testes `issue 46, segunda parte, critério 4` |
-
-Não rodou nesta caixa, e fica para fora dela:
-
-- Os 2 testes de `tests/c5-ticket.test.ts` (`issue 46, segunda parte, critério 1`), que usam o agente: `node --test --test-name-pattern='segunda parte' tests/c5-ticket.test.ts`.
-- Os casos de `.ovenbird/` (`nome-que-falta`, `precisa-de-voce`, `em-circulo` e os outros), que não estão na lista da caixa.
+| 3 | `precisa de você` por motivo no `status`, `stuck` no `--json`, círculo de duas e de três, e a que precisa da pessoa sobe na lista | passou | 7 testes `issue 46, segunda parte, critério 3`, com o limite, o que não dá para conferir, o círculo que se forma depois do começo da espera, e quem já foi solto |
+| 4 | um aviso por motivo, de novo depois de uma queda; `cancel` sai com um aviso travado; outra execução da mesma issue faz a espera seguir | passou | 5 testes `issue 46, segunda parte, critério 4`, com dois motivos ao mesmo tempo |
 
 ## O que não deu para testar
 
