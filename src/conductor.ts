@@ -6,11 +6,12 @@ import { dropLeftovers, endRun, prepareCopy } from './ending.ts';
 import { declaredVerdicts, type Flow, hasProof, isDeliver, isProve, needsCopy, own, type Project, timeoutSeconds } from './flow.ts';
 import { LOCK_FD } from './lock.ts';
 import { notify, reasonToNotify } from './notify.ts';
-import { prepareBaseline, runProof } from './proving.ts';
+import { needsBaseline, prepareBaseline, runProof } from './proving.ts';
 import { type Outcome, runScript } from './runner.ts';
 import { commandBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { computeState, nextAction, type RunState, type TicketState } from './state.ts';
 import { currentTitle, readFlow, readProject, readRuntime, type RunDir, runDir, syncRun } from './store.ts';
+import { takeSlot } from './slots.ts';
 import { type Ticket, readTicket } from './ticket.ts';
 import { copyProblem, readCopy } from './versions.ts';
 import { BrokenCopy, type Copy, discard, exportDeliverable, lockedPaths, onCopy } from './worktree.ts';
@@ -28,7 +29,7 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
   /** Gasto de um agente cancelado, que nenhum evento contou ainda. */
   let spent: Usage | undefined;
   for (;;) {
-    const state = computeState(flow, journal.events);
+    let state = computeState(flow, journal.events);
     if (state.status !== 'running') return;
     if (fs.existsSync(run.cancel)) {
       endRun(run, flow, journal, 'cancelled', spent);
@@ -54,12 +55,26 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
     }
     const { visit, interrupted } = action;
     let outcome: Outcome;
+    /** A vaga deste passo, devolvida ao fim da volta. */
+    let release: (() => void) | undefined;
     try {
       const { ticket: text, approved } = given.input;
       // Antes de cada agente e de cada prova, porque a evidência dos testes do projeto pode ter sido apagada.
-      if (hasProof(flow) && (step.kind === 'agent' || isProve(step))) {
-        if (!(await prepareBaseline({ run, flow, journal, project, approved: approved! }, state, action.step))) continue;
-        if (journal.events.length !== state.lastSeq) continue;
+      const checksBase = hasProof(flow) && (step.kind === 'agent' || isProve(step))
+        && needsBaseline({ run, flow, journal, project, approved: approved! }, state);
+      // Os testes da base usam vaga de prova, e só quando o projeto tem algum; o passo de agente pede a sua depois.
+      const slot = checksBase ? (project.checks !== undefined && project.checks.length > 0 ? 'proof' : undefined)
+        : isDeliver(step) ? undefined
+        : step.kind === 'agent' ? 'agent'
+        : 'proof';
+      if (slot !== undefined) {
+        release = await takeSlot(run, slot, (type) => journal.append({ type, step: action.step, slot }));
+        if (release === undefined) continue;
+        state = computeState(flow, journal.events);
+      }
+      if (checksBase) {
+        await prepareBaseline({ run, flow, journal, project, approved: approved! }, state, action.step);
+        continue;
       }
       if (isProve(step)) {
         // No código de partida, só interessa a cópia que já existe: antes do implementador não há o que julgar.
@@ -102,9 +117,14 @@ async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void>
       });
       if (isolated !== undefined) discard(run.deliverable);
     } catch (error) {
+      release?.();
       if (!(error instanceof BrokenCopy)) throw error;
       journal.append({ type: 'failed', step: action.step, reason: 'copy_broken', detail: error.message });
       continue;
+    } finally {
+      // Antes de gravar o resultado e de avisar: quem espera a vaga não pode ficar atrás de um condutor que já parou.
+      release?.();
+      release = undefined;
     }
     if (outcome.kind === 'verdict') {
       journal.append({ type: 'step_finished', step: action.step, ...outcome.value });

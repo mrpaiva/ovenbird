@@ -8,6 +8,9 @@ const WAIT_FOR_GO = `while (!fs.existsSync(home + '/go')) await sleep(50); reply
 
 test('30: 200 consultas durante 10 inícios não impedem nenhum, e todas mostram running', async (t) => {
   const world = new World(t).write({ flow: single(), scripts: { a: WAIT_FOR_GO } });
+  // Dez inícios de uma vez: o total de vagas de prova precisa deixar todos passarem.
+  fs.mkdirSync(world.path('.config/ovenbird'), { recursive: true });
+  fs.writeFileSync(world.path('.config/ovenbird/machine.json'), JSON.stringify({ version: 1, slots: { proof: 10 } }));
   const states = new Set<string>();
   let polls = 0;
   let starting = true;

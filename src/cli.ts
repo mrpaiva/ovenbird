@@ -19,6 +19,7 @@ import { unproven } from './proof.ts';
 import { casesIfThere, comparedText, printOverall, printPending, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { saveRoles } from './roles.ts';
+import { requireMachine } from './slots.ts';
 import { computeState, type RunState } from './state.ts';
 import { calledAt } from './process.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
@@ -124,6 +125,7 @@ async function checkRequest(projectPath: string, ticketPath: string): Promise<vo
 }
 
 async function run(projectPath: string, ticketPath: string): Promise<void> {
+  requireMachine();
   const request = await loadRequest(findProject(projectPath), ticketPath);
   const prepared = readPrepared(ticketPath);
   warn(request);
@@ -311,6 +313,7 @@ function readStats(): { projects: Stats[]; unreadable: Unreadable[]; overall: Ov
 }
 
 async function answer(id: string, verdict: string, text: string): Promise<void> {
+  requireMachine();
   const { run, flow, state } = readable(id);
   if (state.status !== 'waiting') throw new Refused(`a execução ${id} não espera resposta: está ${describe(state)}`);
   if (state.reason !== undefined) {
@@ -431,6 +434,7 @@ function checkShort(run: RunDir, { ticket, base }: RunState): void {
 }
 
 async function resume(id: string): Promise<void> {
+  requireMachine();
   const { run, state } = readable(id);
   const paused = state.status === 'waiting' && state.reason !== undefined;
   if (state.status !== 'failed' && !paused) throw new Refused(`só dá para retomar uma execução failed ou parada num limite; ${id} está ${state.status}`);

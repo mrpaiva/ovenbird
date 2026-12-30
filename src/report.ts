@@ -16,6 +16,7 @@ import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
 import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
+import { type Queue, queueOf } from './slots.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
 import { type Dependency, dependencyLines, describeAfter } from './after.ts';
@@ -120,6 +121,8 @@ type Details = Row & {
   log?: string;
   /** As respostas que carregam o texto novo do ticket. */
   ticket_changes?: string[];
+  /** Quem espera numa vaga, com a posição. Só no detalhe, e só com a execução rodando. */
+  queue?: Queue;
 };
 
 function toDetails(view: RunView): Details {
@@ -134,6 +137,7 @@ function toDetails(view: RunView): Details {
   const project = deliverStep(flow) === undefined ? undefined : readProject(run);
   const delivery = project === undefined ? undefined : toDeliveryInfo(run, flow, project, state, casesIfThere(run, state));
   const times = toTimes(run, flow, state);
+  const queue = state.status === 'running' && state.queued !== undefined ? queueOf(state.queued, run.id) : undefined;
   const row = {
     ...base,
     ...(state.path === undefined || state.ticket?.approved !== true ? {} : { path: { now: state.path, ...(state.widened === undefined ? {} : { left_short: state.widened }) } }),
@@ -146,6 +150,7 @@ function toDetails(view: RunView): Details {
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
     ...(state.status === 'delivered' ? { review: toReview(state) } : {}),
     ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
+    ...(queue === undefined ? {} : { queue }),
   };
   const step = own(flow.steps, state.current);
   if (state.status === 'waiting' && step?.kind === 'person') {
@@ -329,7 +334,7 @@ function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_inco
   const { usd, seconds, models, incomplete, byRole } = state.usage;
   const runtime = runtimeIfThere(run);
   const step = own(flow.steps, state.current);
-  const running = state.status === 'running' && state.open && step?.kind === 'agent' ? step.role : undefined;
+  const running = state.status === 'running' && state.queued === undefined && state.open && step?.kind === 'agent' ? step.role : undefined;
   return {
     usage: {
       usd: Number(usd.toFixed(4)), seconds: Math.round(seconds), models,
@@ -338,7 +343,7 @@ function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_inco
       by_role: Object.fromEntries([...byRole].map(([role, share]) => [role, { ...share, usd: Number(share.usd.toFixed(4)), seconds: Math.round(share.seconds) }])),
       ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: roleRuntime(runtime, running as Role, state.path)?.model ?? '?' }) }),
     },
-    usage_incomplete: incomplete || (state.open && state.status !== 'running'),
+    usage_incomplete: incomplete || (state.open && (state.status !== 'running' || state.queued !== undefined)),
   };
 }
 
@@ -438,6 +443,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`execução: ${row.id}`);
   console.log(`ticket: ${row.title}`);
   console.log(`estado: ${stateText(row)}`);
+  if (row.queue !== undefined) console.log(`esperando: ${queueText(row.queue)}`);
   if (row.detail) for (const [i, line] of (row.reason === CHECKS_FAILING ? row.detail.split('\n') : [row.detail]).entries()) console.log(`${i === 0 ? 'detalhe: ' : '  '}${oneLine(line)}`);
   if (row.delivery) {
     for (const line of deliveryLines(row.id, readProject(view.run), view.state!, row.delivery)) console.log(line);
@@ -704,6 +710,13 @@ function indented(text: string, spaces: number): string {
 
 function stateText(row: Row): string {
   return row.reason === undefined ? row.state : `${row.state} (${row.reason})`;
+}
+
+/** O que a linha `esperando:` diz: a vaga, a posição e as ocupadas; ou o que impede a conta. */
+function queueText(queue: Queue): string {
+  if ('problem' in queue) return oneLine(queue.problem);
+  const slot = queue.slot === 'agent' ? 'vaga de agente' : 'vaga de prova';
+  return `${slot}, ${queue.position}ª na fila (${queue.busy} de ${queue.total} ocupadas)`;
 }
 
 function idleText({ idle_seconds: seconds }: Pick<Row, 'idle_seconds'>): string {
