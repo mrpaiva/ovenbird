@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -16,7 +17,7 @@ const at = (minutes: number): string => new Date(BASE + minutes * 60_000).toISOS
 const now = (minutes: number): Date => new Date(BASE + minutes * 60_000);
 /** Um evento com a hora em minutos desde `BASE`. */
 const ev = (seq: number, minutes: number, body: EventBody): RunEvent => ({ v: 1, seq, at: at(minutes), ...body }) as RunEvent;
-const pause = (_minutes: number, model: string | undefined, extra: Partial<EventBody> = {}, reason: 'usage_limit' | 'paid_credits' = 'usage_limit'): EventBody =>
+const pause = (model: string | undefined, extra: Partial<EventBody> = {}, reason: 'usage_limit' | 'paid_credits' = 'usage_limit'): EventBody =>
   ({ type: 'paused', step: 'implement', reason, detail: 'd', ...(model === undefined ? {} : { model }), ...extra }) as EventBody;
 const reply = (models: string[]): EventBody => ({ type: 'step_finished', step: 'implement', verdict: 'done', usage: { usd: 1, seconds: 1, models } });
 const probing = (models: string[]): EventBody => ({ type: 'probing', step: 'implement', models });
@@ -27,7 +28,7 @@ const flow = {
 
 /** Uma execução com um só evento de pausa, que vale para o modelo dado. */
 const stopped = (model: string | undefined, extra: Partial<EventBody> = {}, reason: 'usage_limit' | 'paid_credits' = 'usage_limit'): PlanFacts[] =>
-  [planFacts('parada', [ev(1, 0, pause(0, model, extra, reason))])];
+  [planFacts('parada', [ev(1, 0, pause(model, extra, reason))])];
 
 test('issue 41, critério 1: a família é a palavra no nome, sem distinguir maiúsculas', () => {
   const facts = stopped('opus');
@@ -42,32 +43,32 @@ test('issue 41, critério 1: um nome sem família vale só para ele, e a respost
   const facts = stopped('modelo-x');
   assert.ok(activeStop(facts, 'modelo-x', now(5)));
   assert.equal(activeStop(facts, 'claude-opus-5-6', now(5)), undefined);
-  const answered = [planFacts('parada', [ev(1, 0, pause(0, 'modelo-x')), ev(2, 1, probing(['x'])), ev(3, 2, reply(['claude-sonnet-5-6']))])];
+  const answered = [planFacts('parada', [ev(1, 0, pause('modelo-x')), ev(2, 1, probing(['x'])), ev(3, 2, reply(['claude-sonnet-5-6']))])];
   assert.equal(activeStop(answered, 'modelo-x', now(5)), undefined);
 });
 
 test('issue 41, critério 1: crédito pago vale para toda família, até sem modelo', () => {
   const withModel = stopped('claude-sonnet-5-6', {}, 'paid_credits');
   assert.ok(activeStop(withModel, 'claude-opus-5-6', now(5)));
-  const without = [planFacts('parada', [ev(1, 0, pause(0, undefined, {}, 'paid_credits'))])];
+  const without = [planFacts('parada', [ev(1, 0, pause(undefined, {}, 'paid_credits'))])];
   assert.ok(activeStop(without, 'claude-haiku-5-5', now(5)));
 });
 
 test('issue 41, critério 1: usage_limit sem modelo, de antes desta mudança, não pausa ninguém', () => {
-  assert.equal(activeStop([planFacts('parada', [ev(1, 0, pause(0, undefined))])], 'claude-opus-5-6', now(5)), undefined);
+  assert.equal(activeStop([planFacts('parada', [ev(1, 0, pause(undefined))])], 'claude-opus-5-6', now(5)), undefined);
 });
 
 test('issue 41, critério 4: uma pausa com from_run não é uma parada nova', () => {
-  const facts = [planFacts('terce1', [ev(1, 0, pause(0, 'opus', { from_run: 'parada' }))])];
+  const facts = [planFacts('terce1', [ev(1, 0, pause('opus', { from_run: 'parada' }))])];
   assert.equal(activeStop(facts, 'opus', now(5)), undefined);
 });
 
 test('issue 41, critério 4: a parada mais recente decide, e nunca se passa para uma mais antiga', () => {
-  const older = planFacts('antiga', [ev(1, 0, pause(0, 'opus'))]);
-  const newer = planFacts('nova', [ev(1, 5, pause(5, 'opus', { resets_at: at(-60) }))]);
+  const older = planFacts('antiga', [ev(1, 0, pause('opus'))]);
+  const newer = planFacts('nova', [ev(1, 5, pause('opus', { resets_at: at(-60) }))]);
   // A mais nova já acabou (resets_at no passado): a mais antiga, que ainda não acabou, não vale.
   assert.equal(activeStop([older, newer], 'opus', now(10)), undefined);
-  const newest = planFacts('nova', [ev(1, 5, pause(5, 'opus'))]);
+  const newest = planFacts('nova', [ev(1, 5, pause('opus'))]);
   assert.equal(activeStop([older, newest], 'opus', now(10))?.run, 'nova');
 });
 
@@ -79,41 +80,41 @@ test('issue 41, critério 4: `resets_at` na hora exata já conta como de volta, 
 });
 
 test('issue 41, critério 4: uma resposta que começou depois da parada acaba com ela; uma que começou antes não', () => {
-  const sameInstant = [planFacts('parada', [ev(1, 0, probing(['opus'])), ev(2, 0, pause(0, 'opus')), ev(3, 1, reply(['claude-opus-5-6']))])];
+  const sameInstant = [planFacts('parada', [ev(1, 0, probing(['opus'])), ev(2, 0, pause('opus')), ev(3, 1, reply(['claude-opus-5-6']))])];
   assert.ok(activeStop(sameInstant, 'opus', now(5)), 'começou antes, no mesmo instante');
-  const after = [planFacts('parada', [ev(1, 0, pause(0, 'opus')), ev(2, 1, probing(['opus'])), ev(3, 2, reply(['claude-opus-5-6']))])];
+  const after = [planFacts('parada', [ev(1, 0, pause('opus')), ev(2, 1, probing(['opus'])), ev(3, 2, reply(['claude-opus-5-6']))])];
   assert.equal(activeStop(after, 'opus', now(5)), undefined);
 });
 
 test('issue 41, critério 4: um agente que falhou sem modelo nenhum responder não conta', () => {
-  const facts = [planFacts('parada', [ev(1, 0, pause(0, 'opus')), ev(2, 1, probing(['opus'])), ev(3, 2, { type: 'failed', step: 'implement', reason: 'agent_broken', detail: 'x', usage: { usd: 0, seconds: 0, models: [] } })])];
+  const facts = [planFacts('parada', [ev(1, 0, pause('opus')), ev(2, 1, probing(['opus'])), ev(3, 2, { type: 'failed', step: 'implement', reason: 'agent_broken', detail: 'x', usage: { usd: 0, seconds: 0, models: [] } })])];
   assert.ok(activeStop(facts, 'opus', now(5)));
 });
 
 test('issue 41, critério 4: o gasto de uma pausa por limite do plano não conta como resposta, e o de outra pausa conta', () => {
-  const limited = [planFacts('parada', [ev(1, 0, pause(0, 'opus')), ev(2, 1, probing(['opus'])), ev(3, 2, pause(2, 'opus', { usage: { usd: 0, seconds: 0, models: ['claude-opus-5-6'] } }))])];
+  const limited = [planFacts('parada', [ev(1, 0, pause('opus')), ev(2, 1, probing(['opus'])), ev(3, 2, pause('opus', { usage: { usd: 0, seconds: 0, models: ['claude-opus-5-6'] } }))])];
   assert.ok(activeStop(limited, 'opus', now(5)));
-  const costed = [planFacts('parada', [ev(1, 0, pause(0, 'opus')), ev(2, 1, probing(['opus'])), ev(3, 2, { type: 'paused', step: 'implement', reason: 'cost_limit', detail: 'x', usage: { usd: 0, seconds: 0, models: ['claude-opus-5-6'] } })])];
+  const costed = [planFacts('parada', [ev(1, 0, pause('opus')), ev(2, 1, probing(['opus'])), ev(3, 2, { type: 'paused', step: 'implement', reason: 'cost_limit', detail: 'x', usage: { usd: 0, seconds: 0, models: ['claude-opus-5-6'] } })])];
   assert.equal(activeStop(costed, 'opus', now(5)), undefined);
 });
 
 test('issue 41, critério 4: o `usage` do pedido mínimo em `step_started` usa a hora do `probing` anterior', () => {
-  const facts = [planFacts('parada', [ev(1, 0, pause(0, 'opus')), ev(2, 1, probing(['claude-opus-5-6'])), ev(3, 2, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, usage: { usd: 0, seconds: 0, models: ['claude-opus-5-6'] } })])];
+  const facts = [planFacts('parada', [ev(1, 0, pause('opus')), ev(2, 1, probing(['claude-opus-5-6'])), ev(3, 2, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, usage: { usd: 0, seconds: 0, models: ['claude-opus-5-6'] } })])];
   assert.equal(activeStop(facts, 'opus', now(5)), undefined);
 });
 
 test('issue 41, critério 4: uma resposta da própria execução libera, e a parada dela não a pausa', () => {
-  const facts = [planFacts('parada', [ev(1, 0, pause(0, 'opus')), ev(2, 1, probing(['opus'])), ev(3, 2, reply(['claude-opus-5-6']))])];
+  const facts = [planFacts('parada', [ev(1, 0, pause('opus')), ev(2, 1, probing(['opus'])), ev(3, 2, reply(['claude-opus-5-6']))])];
   assert.equal(activeStop(facts, 'opus', now(5), 'parada'), undefined);
-  const own = [planFacts('parada', [ev(1, 0, pause(0, 'opus'))])];
+  const own = [planFacts('parada', [ev(1, 0, pause('opus'))])];
   assert.equal(activeStop(own, 'opus', now(5), 'parada'), undefined);
 });
 
 test('issue 41, critério 4: a parada mais recente decide também quando é da própria execução, e a mais antiga, de outra, não volta a valer', () => {
-  const older = planFacts('parada', [ev(1, 0, pause(0, 'opus'))]);
+  const older = planFacts('parada', [ev(1, 0, pause('opus'))]);
   // Parou por crédito pago, a pessoa retomou, e um modelo respondeu: a parada mais recente já acabou, para todas.
   const back = planFacts('aaaaaa', [
-    ev(1, 10, pause(10, 'claude-sonnet-5-6', {}, 'paid_credits')),
+    ev(1, 10, pause('claude-sonnet-5-6', {}, 'paid_credits')),
     ev(2, 15, { type: 'resumed', step: 'implement', reason: 'paid_credits' }),
     ev(3, 16, { type: 'step_started', step: 'implement', visit: 1, interrupted: true }),
     ev(4, 20, reply(['claude-sonnet-5-6'])),
@@ -121,16 +122,24 @@ test('issue 41, critério 4: a parada mais recente decide também quando é da p
   assert.equal(activeStop([older, back], 'opus', now(40), 'bbbbbb'), undefined);
   assert.equal(activeStop([older, back], 'opus', now(40), 'aaaaaa'), undefined);
   // Uma parada de outra execução, mais nova que a dela, continua pausando.
-  const newer = planFacts('outraa', [ev(1, 30, pause(30, 'opus'))]);
+  const newer = planFacts('outraa', [ev(1, 30, pause('opus'))]);
   assert.equal(activeStop([older, back, newer], 'opus', now(40), 'aaaaaa')?.run, 'outraa');
   // Se a mais recente é dela e ainda vale, pausa as outras, e não a ela.
-  const own = planFacts('aaaaaa', [ev(1, 10, pause(10, 'opus'))]);
+  const own = planFacts('aaaaaa', [ev(1, 10, pause('opus'))]);
   assert.equal(activeStop([older, own], 'opus', now(40), 'bbbbbb')?.run, 'aaaaaa');
   assert.equal(activeStop([older, own], 'opus', now(40), 'aaaaaa'), undefined);
 });
 
+test('issue 41, critério 4: cancelar a execução que bateu no limite não muda nada', () => {
+  const cancelled = ev(2, 1, { type: 'ended', state: 'cancelled' });
+  for (const reason of ['usage_limit', 'paid_credits'] as const) {
+    const facts = [planFacts('parada', [ev(1, 0, pause('opus', {}, reason)), cancelled])];
+    assert.equal(activeStop(facts, 'opus', now(5))?.run, 'parada', reason);
+  }
+});
+
 test('issue 41, critério 4: depois de crédito pago, a resposta de qualquer família serve', () => {
-  const facts = [planFacts('parada', [ev(1, 0, pause(0, 'claude-sonnet-5-6', {}, 'paid_credits')), ev(2, 1, probing(['sonnet'])), ev(3, 2, reply(['claude-sonnet-5-6']))])];
+  const facts = [planFacts('parada', [ev(1, 0, pause('claude-sonnet-5-6', {}, 'paid_credits')), ev(2, 1, probing(['sonnet'])), ev(3, 2, reply(['claude-sonnet-5-6']))])];
   assert.equal(activeStop(facts, 'claude-opus-5-6', now(5)), undefined);
 });
 
@@ -175,9 +184,9 @@ test('issue 41, critério 7: o aviso sai com a data de volta, ou sem ela, uma li
   const world = new World(t);
   const login = path.join(world.home, '.claude');
   const { home } = world;
-  writeRun(home, 'parada', login, [line(1, -60, pause(-60, 'opus', { resets_at: '2099-01-02T03:04:05.000Z' }))]);
-  writeRun(home, 'outraa', login, [line(1, -50, pause(-50, 'claude-sonnet-5-6'))]);
-  writeRun(home, 'outro1', '/outro', [line(1, -60, pause(-60, 'claude-opus-5-6'))]);
+  writeRun(home, 'parada', login, [line(1, -60, pause('opus', { resets_at: '2099-01-02T03:04:05.000Z' }))]);
+  writeRun(home, 'outraa', login, [line(1, -50, pause('claude-sonnet-5-6'))]);
+  writeRun(home, 'outro1', '/outro', [line(1, -60, pause('claude-opus-5-6'))]);
   const warnings = (models: string[], login: string): string[] => inHome(home, () => limitWarnings(login, models, now(0)));
   assert.deepEqual(warnings(['claude-opus-5-6', 'opus'], login), ['aviso: o limite de uso do plano acabou na execução parada, e volta em: 02/01/2099, 03:04:05']);
   assert.deepEqual(warnings(['claude-opus-5-6', 'claude-sonnet-5-6'], login), [
@@ -192,9 +201,9 @@ test('issue 41, critério 6: uma execução com eventos estragados, ou sem runti
   const world = new World(t);
   const login = path.join(world.home, '.claude');
   const { home } = world;
-  writeRun(home, 'parada', login, [line(1, -60, pause(-60, 'opus'))]);
+  writeRun(home, 'parada', login, [line(1, -60, pause('opus'))]);
   writeRun(home, 'estrag', login, '{\n{\n');
-  writeRun(home, 'semrun', undefined, [line(1, -50, pause(-50, 'claude-sonnet-5-6'))]);
+  writeRun(home, 'semrun', undefined, [line(1, -50, pause('claude-sonnet-5-6'))]);
   const lines = inHome(home, () => limitWarnings(login, ['opus'], now(0)));
   assert.deepEqual(lines, ['aviso: o limite de uso do plano acabou na execução parada, e não se sabe quando volta']);
 });
@@ -255,16 +264,47 @@ test('issue 41, critério 1: com o Claude de mentira, uma bate no limite, as out
   assert.deepEqual(visits(world, b, 'implement'), [1]);
 });
 
+test('issue 41, critério 1: com o Claude de mentira, quem esperou uma vaga confere o limite outra vez, devolve a vaga e pausa', async (t) => {
+  const world = new AgentWorld(t, { runtime: MIXED });
+  const totals = world.path('.config/ovenbird/machine.json');
+  fs.mkdirSync(path.dirname(totals), { recursive: true });
+  fs.writeFileSync(totals, JSON.stringify({ version: 1, slots: { agent: 1, proof: 1 } }));
+  const slots = world.path('.local/state/ovenbird/slots/agent');
+  fs.mkdirSync(slots, { recursive: true });
+  const entry = path.join(slots, '000000001-outra1');
+  const holder = spawn('flock', ['-o', entry, 'sleep', '300'], { stdio: 'ignore', detached: true });
+  const free = (): void => {
+    try {
+      process.kill(-holder.pid!, 'SIGKILL');
+    } catch {
+      // Já foi encerrado.
+    }
+  };
+  t.after(free);
+  await until(() => fs.existsSync(entry) && spawnSync('flock', ['-n', entry, 'true']).status === 1);
+
+  const id = await world.approved();
+  await until(() => world.events(id).at(-1)?.type === 'queued');
+  // O limite só acaba agora, com a execução já na fila: a primeira conferência não tinha como ver.
+  writeRun(world.home, 'parada', world.path('.claude'), [line(1, 0, pause('sonnet'))]);
+  free();
+  await world.settled(id);
+  assert.deepEqual(world.events(id).slice(-3).map(({ type }) => type), ['queued', 'slot_granted', 'paused']);
+  assert.deepEqual(pauses(world, id), [['plan', 'usage_limit', `${HIT} na execução parada`, SONNET, 'parada', undefined]]);
+  assert.deepEqual(probed(world, id), []);
+  assert.deepEqual(fs.readdirSync(slots).filter((name) => name.endsWith(id)), []);
+});
+
 test('issue 41, critério 2: com o Claude de mentira, o pedido mínimo pula a família parada, e nem começa se ela é a do primeiro agente', async (t) => {
   const later = new AgentWorld(t, { runtime: MIXED });
-  writeRun(later.home, 'parada', later.path('.claude'), [line(1, 0, pause(0, 'opus'))]);
+  writeRun(later.home, 'parada', later.path('.claude'), [line(1, 0, pause('opus'))]);
   const id = await later.approved();
   await later.settled(id);
   assert.deepEqual(probed(later, id), [SONNET]);
   assert.deepEqual(later.story(id).slice(-4), ['probing plan', 'step_started plan', 'step_finished plan planned', 'paused implement usage_limit']);
 
   const first = new AgentWorld(t, { runtime: MIXED });
-  writeRun(first.home, 'parada', first.path('.claude'), [line(1, 0, pause(0, 'sonnet'))]);
+  writeRun(first.home, 'parada', first.path('.claude'), [line(1, 0, pause('sonnet'))]);
   const other = await first.approved();
   await first.settled(other);
   assert.deepEqual(probed(first, other), []);
@@ -312,7 +352,7 @@ test('issue 41, critério 1: com o Claude de mentira, o revisor pausa sem rodar 
   await until(() => world.calls(id, 'implementer').length === 2, 60);
   // A parada é do instante do último evento: a primeira revisão começou antes dela, e não conta como volta do limite.
   const last = world.events(id).at(-1)!;
-  writeRun(world.home, 'parada', world.path('.claude'), [JSON.stringify({ v: 1, seq: 1, at: last.at, ...pause(0, 'opus') })]);
+  writeRun(world.home, 'parada', world.path('.claude'), [JSON.stringify({ v: 1, seq: 1, at: last.at, ...pause('opus') })]);
   fs.writeFileSync(world.runPath(id, 'sessions/siga'), '');
   await world.settled(id);
   assert.deepEqual(world.story(id).slice(-2), ['step_finished prove passed', 'paused review usage_limit']);
@@ -330,8 +370,8 @@ test('issue 41, critério 1: com o Claude de mentira, o revisor pausa sem rodar 
 function limitedDraft(t: TestContext, script: Script = {}): DraftWorld {
   const world = new DraftWorld(t, script, { runtime: { ...TICKET_RUNTIME, ticket: { ...TICKET_RUNTIME.ticket, writer: role(OPUS), reader: role(SONNET) } } });
   world.env.TZ = 'UTC';
-  writeRun(world.home, 'parada', world.path('.claude'), [line(1, 0, pause(0, 'opus', { resets_at: '2099-01-02T03:04:05.000Z' }))]);
-  writeRun(world.home, 'outraa', world.path('.claude'), [line(1, 0, pause(0, 'sonnet'))]);
+  writeRun(world.home, 'parada', world.path('.claude'), [line(1, 0, pause('opus', { resets_at: '2099-01-02T03:04:05.000Z' }))]);
+  writeRun(world.home, 'outraa', world.path('.claude'), [line(1, 0, pause('sonnet'))]);
   return world;
 }
 const WARNED = [
