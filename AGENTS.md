@@ -11,7 +11,7 @@ Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
 - Leia a spec e os módulos que ela toca. O papel de cada arquivo está na tabela do README.
 - A spec deixou algo em aberto que muda o resultado? Pergunte. O texto que a pessoa lê na tela é fixado na spec, antes do teste.
 - Se a construção precisar sair da spec, corrija a spec no mesmo commit.
-- Antes da primeira etapa, anote o total de testes do último CI da `main` (`ℹ tests`, no fim do `npm test`). No CI do PR, o total é esse número mais os novos.
+- Antes da primeira etapa, anote o total de testes do último CI da `main` (o job `test` diz o total). No CI do PR, o total é esse número mais os novos.
 - Quem revisa não é quem construiu: outra pessoa ou outro agente confere cada critério, e o resultado fica em `review.md`, na pasta da fatia.
 
 ## Quando parar e perguntar
