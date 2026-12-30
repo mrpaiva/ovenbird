@@ -2342,7 +2342,7 @@ test('issue 47, critério 1, apontar: quem entrega o nome e o motivo com quebra 
 type Answer = {
   by?: PointingRole; step?: string; verdict?: string; summary?: string; waits?: unknown; before?: EventBody[];
   /** `null` para uma saída sem o gasto. */
-  cost?: number | null; write?: { file: string; text: string };
+  cost?: number | null; write?: { file: string; text: string }; decisions?: string[];
 };
 
 class AnswerWorld extends PointWorld {
@@ -2350,7 +2350,7 @@ class AnswerWorld extends PointWorld {
    * Aprova, espera o preparo cair e escreve à mão a resposta do papel `by` no passo `step`: a visita, com o `step_started`
    * e o log de saída. Quem aponta sai com `waits` como `waits_for`. `before` são os eventos entre o preparo e a visita.
    */
-  async answered(id: string, { by = 'planner', step = 'plan', verdict = 'product_question', summary = 'Falta algo.', waits = WAITING_FOR, before = [], cost = 0.5, write }: Answer = {}): Promise<void> {
+  async answered(id: string, { by = 'planner', step = 'plan', verdict = 'product_question', summary = 'Falta algo.', waits = WAITING_FOR, before = [], cost = 0.5, write, decisions }: Answer = {}): Promise<void> {
     this.approve(id);
     await until(() => this.events(id).at(-1)?.type === 'failed');
     const tree = (this.events(id).findLast((event) => event.type === 'step_started' && (event as { step?: string }).step === 'prepare') as { tree: string }).tree;
@@ -2364,7 +2364,7 @@ class AnswerWorld extends PointWorld {
     const stop = { reason: 'missing', tried: ['procurei no projeto'], ...(waits === undefined ? {} : { waits_for: waits }) };
     const lines = [
       { type: 'system', subtype: 'init', model: 'claude-opus-5-6', apiKeySource: 'none', tools, mcp_servers: by === 'planner' ? [] : [{ name: 'ovenbird', status: 'connected' }] },
-      { type: 'result', subtype: 'success', is_error: false, ...(cost === null ? {} : { total_cost_usd: cost }), modelUsage: { 'claude-opus-5-6': {} }, structured_output: { answer: { verdict, summary, stop } } },
+      { type: 'result', subtype: 'success', is_error: false, ...(cost === null ? {} : { total_cost_usd: cost }), modelUsage: { 'claude-opus-5-6': {} }, structured_output: { answer: { verdict, summary, stop, ...(decisions === undefined ? {} : { decisions }) } } },
     ];
     fs.writeFileSync(this.runPath(id, 'logs', `${seq}-${step}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
   }
@@ -2399,7 +2399,8 @@ for (const [by, step] of POINTERS_BY_STEP) {
     const wait = world.events('bbbbbb').at(-1) as Record<string, any>;
     assert.deepEqual([wait.type, wait.step, wait.by, wait.reason, wait.on, wait.usage.usd], ['waiting_on', step, by, 'falta a função que ela cria', [{ run: 'aaaaaa' }], 0.5]);
     assert.equal(sinceResume(world, 'bbbbbb').some((item) => item.startsWith('step_finished') || item.startsWith('asked')), false);
-    if (by === 'tester') assert.equal(fs.existsSync(world.runPath('bbbbbb', 'desk')), false);
+    // A pasta some depois do evento, para uma queda no meio não perder a resposta.
+    if (by === 'tester') await until(() => !fs.existsSync(world.runPath('bbbbbb', 'desk')));
   });
 }
 
@@ -2463,6 +2464,46 @@ test('issue 47, critério 2, apontar: o implementador que aponta depois de mudar
   const done = world.events('bbbbbb').find(implemented) as { verdict: string; failure?: string };
   assert.deepEqual([done.verdict, done.failure], ['blocked', 'protected_files']);
   assert.equal(world.events('bbbbbb').some(({ type }) => type === 'waiting_on'), false);
+});
+
+test('issue 47, critério 2, apontar: o código que o implementador mudou e as decisões dele não somem com a espera', async (t) => {
+  const world = new AnswerWorld(t);
+  world.failed('aaaaaa');
+  world.prepared('bbbbbb', { flow: POINT_DELIVER_FLOW, delivers: true });
+  // Só um projeto com `checks`, que prova o que muda, anota que o código mudou: é o que diz que a revisão ficou para trás.
+  const file = world.runPath('bbbbbb', 'project.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), checks: [] }));
+  await world.answered('bbbbbb', { by: 'implementer', step: 'implement', verdict: 'contradiction', before: PLANNED, write: { file: 'a.txt', text: 'escrito antes\n' }, decisions: ['decidi X'] });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)?.type === 'waiting_on');
+  const wait = world.events('bbbbbb').at(-1) as { changed?: true; decisions?: string[] };
+  assert.deepEqual([wait.changed, wait.decisions], [true, ['decidi X']]);
+  assert.match(world.cli('status', 'bbbbbb').out, /implement: decidi X/);
+});
+
+test('issue 47, critério 2, apontar: a mudança e as decisões de quem apontou valem uma vez só, e somem quando o trabalho recomeça', () => {
+  const waiting = { ...pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função'), changed: true, decisions: ['decidi X'] } as EventBody;
+  const work: [number, EventBody][] = [[0, CREATED], [1, ASKED], [2, APPROVED], [3, PLANNED[0]!], [4, PLANNED[1]!], [5, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's1', tree: 't1' }]];
+  assert.equal(computeState(POINT_FLOW, events(work)).touched, false);
+  const again: [number, EventBody][] = [...work, [6, waiting], [7, { type: 'resumed', step: 'implement', reason: 'interrupted' }], [8, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função')]];
+  const state = computeState(POINT_FLOW, events(again));
+  assert.equal(state.touched, true);
+  assert.deepEqual(state.decisions, [{ step: 'implement', text: 'decidi X' }]);
+  const over = computeState(POINT_FLOW, events([...again, [9, { type: 'wait_over', step: 'implement', how: 'ready', on: [{ run: 'aaaaaa' }], base: 'bbb', found: {} }]]));
+  assert.equal(over.touched, false);
+  assert.deepEqual(over.decisions, []);
+});
+
+test('issue 47, critério 2, apontar: outra recusada e já juntada quando o agente aponta acaba a espera na hora', async (t) => {
+  const world = new AnswerWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb', { flow: POINT_DELIVER_FLOW, delivers: true });
+  await world.answered('bbbbbb');
+  world.append('aaaaaa', { type: 'reviewed', result: 'refused', text: 'não serve' });
+  world.merge('aaaaaa');
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => sinceResume(world, 'bbbbbb').length >= 3);
+  assert.deepEqual(sinceResume(world, 'bbbbbb').slice(0, 3), ['waiting_on:plan', 'wait_over:plan', 'step_started:prepare']);
 });
 
 /** Responde `bbbbbb`, a retoma e espera o próximo passo que para: a pergunta, a falha ou a espera. */
@@ -2554,6 +2595,31 @@ test('issue 47, critério 3, apontar: mandada seguir pela issue 25, que é a out
   assert.equal(summary.split('\n').at(-1), refusedLine('aaaaaa', 'você mandou seguir sem ela'));
 });
 
+test('issue 47, critério 3, apontar: a que já está na base diz isso, mesmo que a pessoa tenha mandado seguir sem ela', async (t) => {
+  const world = new AnswerWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.merge('aaaaaa');
+  world.prepared('bbbbbb', { flow: POINT_DELIVER_FLOW, delivers: true });
+  const { summary } = await pointed3(world, { before: RELEASED([{ run: 'aaaaaa' }]) });
+  assert.equal(summary.split('\n').at(-1), refusedLine('aaaaaa', 'já está na main'));
+});
+
+test('issue 47, critério 3, apontar: a linha traz o nome da branch de partida, e a conferência não deixa pasta temporária', async (t) => {
+  const world = new AnswerWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.merge('aaaaaa');
+  world.git('branch', 'desenvolvimento');
+  world.prepared('bbbbbb', { flow: POINT_DELIVER_FLOW, delivers: true });
+  const file = world.runPath('bbbbbb', 'events.jsonl');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"from":"refs/heads/main"', '"from":"refs/heads/desenvolvimento"'));
+  world.env.TMPDIR = world.path('temporaria');
+  fs.mkdirSync(world.env.TMPDIR);
+  const { summary } = await pointed3(world);
+  assert.equal(summary.split('\n').at(-1), refusedLine('aaaaaa', 'já está na desenvolvimento'));
+  await until(() => world.processes().length === 0);
+  assert.deepEqual(fs.readdirSync(world.env.TMPDIR).filter((name) => name.startsWith('ovenbird-overlap-')), []);
+});
+
 test('issue 47, critério 3, apontar: outra recusada vai à pessoa: você a recusou', async (t) => {
   const world = new AnswerWorld(t);
   world.delivered('aaaaaa', 'novo.txt', { tail: [{ type: 'reviewed', result: 'refused', text: 'não serve' }] });
@@ -2639,7 +2705,7 @@ test('issue 47, critério 3, apontar: a resposta que aponta uma outra que dá pa
   assert.equal(summary, '');
 });
 
-// Issue 47, critério 4 (ponta a ponta, com o Claude de mentira): fora da caixa desta execução, porque abre outra.
+// Issue 47, critério 2 (ponta a ponta, com o Claude de mentira): fora da caixa desta execução, porque abre outra.
 
 test('issue 47, critério 2, apontar: a execução que aponta espera a outra, que entrega, e chega à entrega na base nova', async (t) => {
   const world = new DeliveryWorld(t);

@@ -226,16 +226,22 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
     | Situação | Frase |
     | --- | --- |
     | espera vaga (#39) | "Espera vaga de agente, Nª na fila." ou "Espera vaga de prova, Nª na fila." |
+    | espera vaga, sem dar para saber a posição | "Espera vaga de agente." ou "Espera vaga de prova." |
     | espera outra execução (#46) | "Espera a execução <título da outra>." |
+    | espera outra execução, sem título | "Espera a execução <identificador da outra>." |
+    | espera por mais de uma execução | "Espera a execução <título da primeira que falta> e mais N." |
+    | nenhuma execução falta mais, ou a que falta não tem execução | "Espera outra execução." |
     | testes do projeto no código de partida | "Rodando os testes do projeto antes de começar." |
     | os mesmos testes, numa base nova, antes de provar outra vez | "Rodando os testes do projeto na base nova." |
     | testador, primeira prova desta versão | "Escrevendo a prova. Ainda não existe código novo." |
-    | testador, outra vez | "Escrevendo a prova de novo." |
+    | testador, com uma prova ou uma tentativa nesta versão | "Escrevendo a prova de novo." |
     | prova no código antigo | "Rodando a prova no código de hoje." |
+    | prova no código novo, sem tentativa | "Rodando a prova na mudança." |
     | planejador, sem tentativa ainda | "Planejando a mudança." |
     | planejador, depois da tentativa N | "Refazendo o plano para a <N+1>ª tentativa." |
     | implementador | "Escrevendo a Nª tentativa." |
     | prova no código novo | "Rodando a prova na Nª tentativa." |
+    | revisor, sem tentativa | "O revisor relê a mudança." |
     | revisor | "O revisor relê a Nª tentativa." |
     | entrega | "Criando a branch da entrega." |
     | script | "Rodando o passo <nome do passo>." |
@@ -334,6 +340,7 @@ A pessoa deixa a janela aberta e confia no que vê.
     - 10 s exatos → sem aviso; o leitor manda sinal de vida a cada 5 s, mesmo sem mudança
 44. IF o leitor termina THEN the system SHALL mostrar o aviso do critério 43 na hora e abrir outro leitor a cada 5 s, até um responder; nunca há dois ao mesmo tempo
     - nenhum quadro chegou ainda → "Não consegui ler as execuções: <erro>. Tentando de novo."
+    - antes da issue #99, o leitor é aberto uma vez só, e a frase acaba em "<erro>."
 45. IF o leitor fala outra versão do contrato, ou manda uma linha que a janela não entende, THEN the system SHALL mostrar "A janela e o motor são de versões diferentes. Feche, rode npm run build em app/ e abra de novo.", sem quadro e sem tentar outra vez
 46. WHEN o aplicativo fecha ou morre THEN o leitor SHALL terminar em até 2 s, sem deixar processo
 
