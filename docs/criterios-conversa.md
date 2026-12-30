@@ -19,11 +19,11 @@ Os 9 casos do ticket também passaram na execução que entregou esta mudança: 
 
 ## S2: a resposta só vale para o que a pessoa viu
 
-Resultado de 2026-12-30, com Node 24, numa caixa sem internet. `node --test tests/seen.test.ts` passou com os 23 testes novos, com "issue 65" no nome. Os 23 estão em `tests/seen.test.ts`. Os casos do ticket, em `.ovenbird/`, não rodaram aqui: não são testes do projeto, e ficam para quem confere, com `node .ovenbird/<caso>.mjs`.
+Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 1.357 testes ligados à mudança também, sem nenhum pulado. Os 23 novos estão em `tests/seen.test.ts`, com "issue 65" no nome. Os 9 casos do ticket passaram na execução que entregou esta mudança.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 7 | `answer`, `review` ou `resume` com `--seen` que não é o último evento saem com 1, antes de qualquer outra recusa, sem gravar; a mudança entre a leitura e a trava também recusa | passou | 8 em `tests/seen.test.ts`, com "issue 65, critério 1" no nome, e o de `resume --now` com o condutor vivo, que é "critérios 1 e 2" |
+| 7 | `answer`, `review` ou `resume` com `--seen` que não é o último evento saem com 1, antes de qualquer outra recusa, sem gravar; a mudança entre a leitura e a trava também recusa | passou | 7 em `tests/seen.test.ts`, com "issue 65, critério 1" no nome, e o de `resume --now` com o condutor vivo, que é "critérios 1 e 2" |
 | 8 | sem `--seen`, ou com o último evento, a mesma saída e o mesmo registro de hoje | passou | 6 em `tests/seen.test.ts`, com "issue 65, critério 2" no nome, e mais o do condutor, de "critérios 1 e 2" |
 | 9 | `status <execução> --json` traz `seen` e `dir`, e a lista e o texto não mudam | passou | 4 em `tests/seen.test.ts`, com "issue 65, critério 4" no nome |
 

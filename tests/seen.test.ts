@@ -152,6 +152,10 @@ test('issue 65, critério 1: a recusa vem antes das outras, e nada muda na pasta
     ['waiting', ['resume', ID, '--seen', '1'], 1, 2],
     ['waiting', ['review', ID, 'aceitaria', '--seen', '1'], 1, 2],
     ['dependent', ['resume', ID, '--now', '--seen', '3'], 3, 4],
+    ['dependent', ['resume', ID, '--seen', '3'], 3, 4],
+    ['dependent', ['answer', ID, 'approved', '--seen', '3'], 3, 4],
+    ['failed', ['answer', ID, 'approved', '--seen', '4'], 4, 5],
+    ['failed', ['resume', ID, '--now', '--seen', '4'], 4, 5],
     ['delivered', ['review', ID, 'recusaria', 'x', '--seen', '6'], 6, 7, [{ type: 'reviewed', result: 'refused', text: 'x' }]],
   ];
   for (const [kind, args, era, now, extra] of cases) {
@@ -339,6 +343,11 @@ test('issue 65, critério 3: --seen antes da execução, ou em outro comando, sa
     ['help', '--seen', '2'],
     ['setup', ID, '--seen', '2'],
     ['run', ID, '--seen', '2'],
+    ['check', ID, '--seen'],
+    ['reprove', ID, '--seen', '2'],
+    ['stats', '--seen', '2'],
+    ['--help', '--seen', '2'],
+    ['-h', '--seen', '2'],
   ];
   for (const args of wrong) {
     const result = outcome(world, ...args);

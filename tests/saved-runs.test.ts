@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { deliverySteps, DeliveryWorld } from './deliveries.ts';
 import { FIXED, write } from './proofs.ts';
-import { HOME, SAVED, type SavedRuns, SavedWorld } from './saved.ts';
+import { SAVED, type SavedRuns, SavedWorld } from './saved.ts';
 import { approval } from './tickets.ts';
 import { CLI, script, until } from './world.ts';
 
@@ -18,14 +18,7 @@ const DOORS = ['after-crash.ts', 'board-feed.ts', 'cli.ts', 'conductor.ts', 'rel
 
 test('módulos, critério 7: status, pending e o quadro mostram das execuções antigas o mesmo que o motor antigo mostrou', async (t) => {
   const world = new SavedWorld(t).restore(saved);
-  const expected = load('expected.json') as Record<string, object>;
-  // A issue 65 pôs dois campos no `status <execução> --json`: o número do último evento e a pasta da execução. Só eles são novos.
-  for (const [name, seen] of [['waiting', 2], ['crashed', 4], ['delivered', 21]] as const) {
-    const key = `status ${name} --json`;
-    assert.ok(key in expected && !('seen' in expected[key]!) && !('dir' in expected[key]!), key);
-    expected[key] = { ...expected[key], seen, dir: `${HOME}/.local/state/ovenbird/runs/${saved.ids[name]}` };
-  }
-  assert.deepEqual(await world.readings(saved.ids, path.join(ROOT, 'src')), expected);
+  assert.deepEqual(await world.readings(saved.ids, path.join(ROOT, 'src')), load('expected.json'));
 });
 
 test('módulos, critério 8: approved leva até delivered a execução antiga que esperava', async (t) => {
