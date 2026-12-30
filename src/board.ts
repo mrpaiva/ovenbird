@@ -1,4 +1,6 @@
+import { oneLine } from './errors.ts';
 import { type Flow, hasProof, isDeliver, isProve, isTerminal, own } from './flow.ts';
+import type { Slot } from './journal.ts';
 import { failsWhole } from './proof.ts';
 import { isAdjusted } from './review.ts';
 import { isAwaiting, reviewState, type RunState } from './state.ts';
@@ -17,7 +19,16 @@ const KEPT_MS = 7 * 86_400_000;
  * `review` é o texto da avaliação, e só vem em `delivered`. `counted` só vem, e é sempre falso, numa execução que não pode ser
  * lida e tem condutor vivo: ela não está parada, e fica fora da contagem.
  */
-export type Card = { run: string; project: string; title: string; column: Column; review?: string; counted?: false };
+export type Card = {
+  run: string;
+  project: string;
+  title: string;
+  column: Column;
+  /** A frase do que a execução faz agora, ou do que ela espera. Falta em `you` e em `delivered`. */
+  line?: string;
+  review?: string;
+  counted?: false;
+};
 export type Board = {
   v: 1;
   type: 'board';
@@ -42,6 +53,10 @@ export type Seen = {
   hasBadMachine?: boolean;
   /** Só numa espera de outra execução: para cada dependência que falta, o que a pessoa precisa fazer, ou null se ela anda sozinha. */
   awaited?: readonly (string | null)[];
+  /** Só numa espera de outra execução: o título do cartão da primeira que falta, ou o identificador dela. Falta se ela não tem execução. */
+  awaitedTitle?: string;
+  /** Só numa fila de vaga: o lugar na fila, se deu para saber. */
+  position?: number;
   /** Só numa execução que não pode ser lida: se há condutor vivo. */
   isConducted?: boolean;
 };
@@ -70,15 +85,16 @@ export function board(seen: readonly Seen[], at: string): Board {
 }
 
 /** Onde uma execução fica: fora do quadro (cancelada, ou entrega antiga), ou num cartão, com o texto da avaliação se é entrega. */
-type Place = 'old' | 'cancelled' | { column: Column; review?: string; counted?: false };
+type Place = 'old' | 'cancelled' | { column: Column; line?: string; review?: string; counted?: false };
 
 function placeOf(one: Seen, at: string): Place {
-  const column = columnOf(one);
-  if (column === undefined) return 'cancelled';
+  const shows = showsOf(one);
+  if (shows === undefined) return 'cancelled';
+  const { column } = shows;
   if (column !== 'delivered') {
     // Uma execução que não pode ser lida e tem condutor vivo não está parada: fica fora da contagem.
     const unreadable = one.flow === undefined || one.state === undefined;
-    return unreadable && one.isConducted === true ? { column, counted: false } : { column };
+    return unreadable && one.isConducted === true ? { ...shows, counted: false } : shows;
   }
   try {
     const state = one.state!;
@@ -149,28 +165,37 @@ function projectOf(project: Seen['project']): { key: string; name: string } {
 
 /** A coluna de uma execução, ou `undefined` quando ela é cancelada. Uma entrega antiga sai do quadro depois, em `placeOf`. */
 export function columnOf(one: Seen): Column | undefined {
+  return showsOf(one)?.column;
+}
+
+/** Coluna e frase de uma execução, escolhidas juntas: assim não há duas contas que possam discordar. `undefined` é cancelada. */
+type Shows = { column: Column; line?: string };
+
+/** Uma execução que não pode ser lida, ou um estado que não dá para entender, vai a `you`, e não some nem derruba o quadro. */
+function showsOf(one: Seen): Shows | undefined {
   try {
     const { flow, state } = one;
     // Sem o fluxo ou o estado, a execução não pode ser lida: ela precisa da pessoa, e não some do quadro.
-    if (flow === undefined || state === undefined) return 'you';
+    if (flow === undefined || state === undefined) return { column: 'you' };
     switch (state.status) {
       case 'cancelled':
         return undefined;
       case 'delivered':
-        return 'delivered';
+        return { column: 'delivered' };
       case 'waiting':
         // Esperar outra execução é fila, a não ser que uma dependência esteja presa: só a pessoa a solta.
-        if (!isAwaiting(state)) return 'you';
-        return one.awaited?.some((stuck) => stuck !== null) === true ? 'you' : 'queue';
+        if (!isAwaiting(state)) return { column: 'you' };
+        if (one.awaited?.some((stuck) => stuck !== null) === true) return { column: 'you' };
+        return { column: 'queue', line: awaitedLine(one) };
       case 'running':
-        return runningColumn(flow, state, one.hasEvidence, one.hasBadMachine === true);
+        return runningShows(flow, state, one);
       default:
         // Parada, falhada ou um estado que este quadro não conhece: a pessoa precisa olhar.
-        return 'you';
+        return { column: 'you' };
     }
   } catch {
     // Um fluxo ou um estado que não dá para entender não pode derrubar o quadro.
-    return 'you';
+    return { column: 'you' };
   }
 }
 
@@ -179,15 +204,20 @@ function isQueued(state: RunState): boolean {
   return state.queued === 'agent' || state.queued === 'proof';
 }
 
-function runningColumn(flow: Flow, state: RunState, hasEvidence: boolean, hasBadMachine: boolean): Column {
-  if (state.queued !== undefined) return isQueued(state) && !hasBadMachine ? 'queue' : 'you';
-  // Com o próximo passo de pessoa, ou com o fim, vale a coluna do último trabalho feito.
+function runningShows(flow: Flow, state: RunState, one: Seen): Shows {
+  if (state.queued !== undefined) {
+    return isQueued(state) && one.hasBadMachine !== true ? { column: 'queue', line: queueLine(state.queued, one.position) } : { column: 'you' };
+  }
+  // Com o próximo passo de pessoa, ou com o fim, vale a coluna e a frase do último trabalho feito.
   if (isTerminal(state.current) || own(flow.steps, state.current)?.kind === 'person') {
     const last = state.lastWork?.result.step;
-    return last === undefined ? 'queue' : stepColumn(flow, state, last);
+    return last === undefined ? { column: 'queue', line: 'Começando.' } : stepShows(flow, state, last);
   }
-  if (runsChecks(flow, state, hasEvidence)) return 'proof';
-  return stepColumn(flow, state, state.current);
+  if (runsChecks(flow, state, one.hasEvidence)) {
+    const line = state.before === undefined ? 'Rodando os testes do projeto antes de começar.' : 'Rodando os testes do projeto na base nova.';
+    return { column: 'proof', line };
+  }
+  return stepShows(flow, state, state.current);
 }
 
 /**
@@ -205,13 +235,63 @@ function runsChecks(flow: Flow, state: RunState, hasEvidence: boolean): boolean 
   return untold && state.baseline.checks.some(failsWhole);
 }
 
-const ROLE_COLUMN: Record<string, Column> = { tester: 'proof', planner: 'code', implementer: 'code', reviewer: 'check' };
+/** A coluna e a frase de cada papel. Um papel novo precisa de as duas, para não ganhar uma coluna sem frase. */
+const ROLES: Record<string, { column: Column; line: (state: RunState, name: string) => string }> = {
+  tester: {
+    column: 'proof',
+    line: (state) => (state.proof === undefined && state.attempts.length === 0 ? 'Escrevendo a prova. Ainda não existe código novo.' : 'Escrevendo a prova de novo.'),
+  },
+  planner: {
+    column: 'code',
+    line: (state) => (state.attempts.length === 0 ? 'Planejando a mudança.' : `Refazendo o plano para a ${state.attempts.length + 1}ª tentativa.`),
+  },
+  implementer: {
+    column: 'code',
+    // Antes de o passo começar, a tentativa dele ainda não está em `attempts`; quando ele roda, ou é o último trabalho, já está.
+    line: (state, name) => `Escrevendo a ${state.attempts.length + (name === state.current && !state.started ? 1 : 0)}ª tentativa.`,
+  },
+  reviewer: { column: 'check', line: (state) => `O revisor relê a ${changeOf(state)}.` },
+};
+
+/** Como a frase chama a mudança: `mudança` sem tentativa, e a tentativa atual com ela. */
+function changeOf(state: RunState): string {
+  const count = state.attempts.length;
+  return count === 0 ? 'mudança' : `${count}ª tentativa`;
+}
+
+/** A frase de uma espera numa vaga. A posição só entra quando deu para saber. */
+function queueLine(slot: Slot, position?: number): string {
+  const where = slot === 'agent' ? 'Espera vaga de agente' : 'Espera vaga de prova';
+  return position === undefined ? `${where}.` : `${where}, ${position}ª na fila.`;
+}
+
+/** A frase de uma espera de outra execução: o título da primeira que falta, e quantas mais faltam. */
+function awaitedLine({ awaited, awaitedTitle }: Seen): string {
+  if (awaitedTitle === undefined || awaited === undefined || awaited.length === 0) return 'Espera outra execução.';
+  const more = awaited.length > 1 ? ` e mais ${awaited.length - 1}` : '';
+  return `Espera a execução ${oneLine(awaitedTitle)}${more}.`;
+}
+
+/** A frase do passo que a execução faz agora, ou que fez por último. Só vem junto de uma coluna que não é `you`. */
+function stepLine(flow: Flow, state: RunState, name: string): string {
+  const step = own(flow.steps, name)!;
+  if (step.kind === 'agent') return own(ROLES, step.role)!.line(state, name);
+  if (isProve(step)) return step.prove === 'old' ? 'Rodando a prova no código de hoje.' : `Rodando a prova na ${changeOf(state)}.`;
+  if (isDeliver(step)) return 'Criando a branch da entrega.';
+  return `Rodando o passo ${oneLine(name)}.`;
+}
+
+/** Coluna e frase de um passo. Quando a coluna é `you`, não há frase. */
+function stepShows(flow: Flow, state: RunState, name: string): Shows {
+  const column = stepColumn(flow, state, name);
+  return column === 'you' ? { column } : { column, line: stepLine(flow, state, name) };
+}
 
 /** A coluna de um passo pelo tipo e pelo papel dele. O nome nunca entra. */
 function stepColumn(flow: Flow, state: RunState, name: string): Column {
   const step = own(flow.steps, name);
   if (step === undefined) return 'you';
-  if (step.kind === 'agent') return own(ROLE_COLUMN, step.role) ?? 'you';
+  if (step.kind === 'agent') return own(ROLES, step.role)?.column ?? 'you';
   if (isProve(step)) {
     if (step.prove === 'old') return 'proof';
     return step.prove === 'new' ? 'check' : 'you';

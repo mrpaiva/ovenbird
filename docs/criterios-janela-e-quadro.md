@@ -84,3 +84,20 @@ A página também foi desenhada no Chromium com um quadro de exemplo, no claro e
 
 - **O critério 9 inteiro**, que só uma pessoa confere: comparar a janela com `captures/quadro-claro.png` e `captures/quadro-escuro.png`. Os testes conferem o CSS e o HTML, não o que aparece na tela.
 - **A troca de tema com a janela aberta (10)**: só dá para ver na janela. Fica para quando a segunda parte da #95 ligar o leitor.
+
+## O cartão
+
+A primeira de cinco partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela ainda não mostra a frase. Esta parte cobre o critério 23 da spec, no que toca o leitor.
+
+Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts`, só os testes com "critério 23" no nome (17, todos passaram); `tests/board-feed.test.ts`, só os com "critério 23" no nome (8, todos passaram); e os sete casos da prova do Ovenbird, que deram exatamente o esperado. Não rodaram: os demais testes de `tests/board.test.ts` e `tests/board-feed.test.ts`, `tests/deadlines.test.ts`, `tests/app-boundary.test.ts`, `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts` e `npm --prefix app run check`. A caixa não tem `app/node_modules` e não tem internet. Esses rodam no computador de quem entrega, e a suíte inteira roda no CI.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos" |
+
+### O que falta no cartão
+
+- Os casos (24): a linha de quadradinhos por prova.
+- O motivo da volta (25).
+- O tempo e o custo (26).
+- O desenho na tela (22 e 27): a janela ainda não mostra a frase.
