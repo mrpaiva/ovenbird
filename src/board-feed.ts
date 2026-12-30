@@ -1,8 +1,9 @@
 // O quadro, uma vez: lê as execuções do disco, escreve uma linha JSON na saída padrão e sai com 0. Só lê.
 import { board, hasFoot, type Seen } from './board.ts';
 import { awaitedNow } from './dependency.ts';
+import { type Flow, isApproval, own } from './flow.ts';
 import { isConducted } from './lock.ts';
-import { money, toTimes, toUsage } from './report.ts';
+import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './report.ts';
 import { readBaseline } from './prover.ts';
 import { queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
@@ -48,6 +49,27 @@ function awaitedOf(run: RunDir, state: RunState, views: RunView[]): Pick<Seen, '
   } catch (error) {
     // Um erro ao conferir não derruba o quadro: vira um item preso, e a execução fica em `you`.
     return { awaited: [`não deu para conferir: ${(error as Error).message}`] };
+  }
+}
+
+/**
+ * O que a pergunta ou o limite precisa: os limites do `runtime.json` numa parada por gasto ou tempo, e os casos do ticket numa
+ * aprovação. Um erro ao ler só tira isso do cartão: a espera segue, sem o motivo ou sem a contagem.
+ */
+function askedOf(run: RunDir, flow: Flow, state: RunState): Pick<Seen, 'cases' | 'limits'> {
+  try {
+    if (state.status !== 'waiting') return {};
+    if (state.reason === 'cost_limit' || state.reason === 'time_limit') {
+      const limits = runtimeIfThere(run)?.limits;
+      return limits === undefined ? {} : { limits: { usd: money(limits.usd), minutes: limits.minutes } };
+    }
+    if (state.reason !== undefined) return {};
+    const step = own(flow.steps, state.current);
+    if (step === undefined || !isApproval(step)) return {};
+    const cases = casesIfThere(run, state)?.length;
+    return cases === undefined ? {} : { cases };
+  } catch {
+    return {};
   }
 }
 
@@ -109,6 +131,7 @@ function look(view: RunView, views: RunView[], hasBadMachine: boolean): Seen {
         hasBadMachine,
         position: positionOf(run, state),
         ...awaitedOf(run, state, views),
+        ...askedOf(run, flow, state),
       };
     }
   } catch {

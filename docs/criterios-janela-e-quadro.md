@@ -122,14 +122,14 @@ A terceira parte, também só no leitor, traz o critério 25: o motivo da últim
 
 A quarta parte, a última só no leitor, traz o critério 26: o tempo de trabalho e o gasto. A entrega é da execução `fvfghw`, e os três casos do ticket passaram na prova dela. No computador, o tempo e o gasto de 40 cartões de verdade bateram com o `ovenbird status`. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
-A quinta parte é a primeira na tela: traz o desenho dos critérios 22 a 26, e o 27 no título e no motivo. Cada cartão fora de `Sua vez` mostra a frase, os casos, o motivo da volta, o tempo e o custo; `Sua vez` continua só com o projeto e o título. A entrega é da execução `wyiuur`, que prova os cinco casos do ticket. Na caixa, com Node 24.18.0, rodaram: `npm --prefix app run check`, com 74 testes, 0 falhas e 5 pulados (os que pedem o bwrap, que a caixa não tem), e os cinco casos de `.ovenbird/`, todos com o esperado; `npm run typecheck`, sem erro; e os 76 casos da lista de testes da raiz, 0 falhas. `npm run check:window` não rodou, porque a caixa não abre o Electron.
+A quinta parte é a primeira na tela: traz o desenho dos critérios 22 a 26, e o 27 no título e no motivo. Cada cartão fora de `Sua vez` mostra a frase, os casos, o motivo da volta, o tempo e o custo; `Sua vez` continua só com o projeto e o título. A entrega é da execução `wyiuur`, e os cinco casos do ticket passaram na prova dela. No computador, com o Electron de verdade, um motivo de 583 caracteres ocupou 3 linhas, com reticências, e doze casos quebraram em duas linhas, a segunda embaixo do primeiro desenho. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
-A sexta e última parte traz o desenho dos critérios 5 e 6: o texto da avaliação no cartão de `Entregue`, com o desenho de certo quando ele começa por `✓`, e o pé da coluna com o que ficou fora do quadro. A entrega é da execução `eyktyq`. Os dois casos do ticket dão o esperado na caixa, pelos `.ovenbird/avaliacao.mjs` e `.ovenbird/fora-do-quadro.mjs`. Na caixa rodaram: `npm --prefix app run check`, com 89 testes, 84 passaram, 0 falharam e 5 foram pulados (os de instalação, que pedem o bwrap, que a caixa não tem); `npm run typecheck`, sem erro; os 76 testes da lista da raiz, sem falha; e a checagem de sabotagens, sem nenhuma desatualizada. `npm run check:window` não rodou, porque a caixa não abre o Electron. `tests/app-boundary.test.ts` também não rodou, porque não está na lista da caixa.
+A sexta e última parte traz o desenho dos critérios 5 e 6: o texto da avaliação no cartão de `Entregue`, com o desenho de certo quando ele começa por `✓`, e o pé da coluna com o que ficou fora do quadro. A entrega é da execução `eyktyq`. Os dois casos do ticket passaram na prova dela. No computador, com o Electron de verdade e doze entregas de exemplo, a lista rolou e o pé ficou parado embaixo dela, e uma avaliação comprida quebrou em mais linhas. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 5 | a avaliação de cada entrega sai no cartão de `Entregue`, depois dos casos e antes do tempo, na cor de apoio, com o desenho de certo no `✓`; sem `review`, nada aparece | passou no HTML e no CSS; a tela não foi vista | `board-page.test.ts`, "critério 5": "o texto da avaliação sai no cartão de Entregue…", "o cartão de ✓ Aceita tem o desenho de certo…", "Falta avaliar, Aceita com ajuste…", "sem review, ou com review vazio…", e "a avaliação tem 5 px entre o desenho e o texto…" |
-| 6 | o pé de `Entregue` diz o que ficou fora do quadro, somando `old` e `cancelled` de todos os projetos, também na coluna sem cartão; sem nada fora, não aparece | passou no HTML e no CSS; a tela não foi vista | `board-page.test.ts`, "critério 6": "o pé soma as entregas antigas e as canceladas…", "o pé aparece com a coluna vazia e com cartões…", e "o pé tem padding 8px 6px 6px…" |
+| 5 | a avaliação de cada entrega sai no cartão de `Entregue`, depois dos casos e antes do tempo, na cor de apoio, com o desenho de certo no `✓`; sem `review`, nada aparece | passou, no desenho | `board-page.test.ts`, "critério 5": "o texto da avaliação sai no cartão de Entregue…", "o cartão de ✓ Aceita tem o desenho de certo…", "Falta avaliar, Aceita com ajuste…", "sem review, ou com review vazio…", e "a avaliação tem 5 px entre o desenho e o texto…" |
+| 6 | o pé de `Entregue` diz o que ficou fora do quadro, somando `old` e `cancelled` de todos os projetos, também na coluna sem cartão; sem nada fora, não aparece | passou, no desenho | `board-page.test.ts`, "critério 6": "o pé soma as entregas antigas e as canceladas…", "o pé aparece com a coluna vazia e com cartões…", e "o pé tem padding 8px 6px 6px…" |
 | 22 | fora de `Sua vez`, o cartão mostra nesta ordem o projeto, o título, a frase, os casos, o motivo, a avaliação e o tempo com o custo; o que não vem não ocupa lugar nem deixa elemento vazio; `Sua vez` mostra só o projeto e o título | passou, no desenho | `board-page.test.ts`, "critério 22": "o cartão mostra o projeto, o título, a frase, os casos, o motivo e o pé, nesta ordem, fora de Sua vez", "cada campo sozinho só põe os elementos dele, e campo vazio ou sem caso não deixa elemento", e "um cartão em Sua vez mostra só o projeto e o título, mesmo com todos os campos", e "critério 22: a avaliação vem depois do motivo da volta e antes do tempo" |
 | 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou no leitor; no desenho, passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos"; no desenho, `board-page.test.ts`, "critério 23: a frase tem 12 px, linha de 17 px, na cor de apoio nos dois temas, e não é cortada" |
 | 24 | o cartão traz os casos do código de hoje ou de cada tentativa provada, uma linha por tentativa; sem linha, a chave `rows` não existe, e uma prova que não rodou nenhum caso não faz linha | passou no leitor; no desenho, passou | `board.test.ts`, "quadro, critério 24: antes da primeira tentativa provada há uma linha só, Hoje, na ordem gravada e com os quatro resultados", e `board-feed.test.ts`, "quadro, critério 24: duas tentativas provadas saem como 1ª e 2ª, com a marca de cada caso"; no desenho, `board-page.test.ts`, "critério 24: cada linha de casos é um img com o total de certos, e o singular segue o total", "critério 24: doze casos ficam num só .marks, separado do rótulo, e quebram sem cortar", e "critério 24: a linha tem rótulo de 30 px, 16 px no mínimo, 12 px, cor de apoio, 3 px e sem margem; os desenhos quebram com 3 px" |
@@ -146,10 +146,27 @@ A sexta e última parte traz o desenho dos critérios 5 e 6: o texto da avaliaç
 - As frases de fila e de espera com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
 - Uma volta pela prova com uma execução de verdade: a da revisão foi vista numa cópia dos eventos da `sb5qsi`, e a da prova só está nos testes e nos casos da prova.
 - "ao menos", no tempo ou no gasto, com uma execução de verdade: nenhuma estava nessa situação.
-- O cartão lado a lado com `.specs/features/janela-e-quadro/captures/quadro-claro.png` e `quadro-escuro.png`: precisa da janela do Electron, que a caixa não abre.
-- As reticências na terceira linha do título ou do motivo, e o texto inteiro ao parar o ponteiro sobre eles.
-- Doze casos quebrando em mais de uma linha, com a segunda embaixo do primeiro desenho.
+- O cartão lado a lado com `.specs/features/janela-e-quadro/captures/quadro-claro.png` e `quadro-escuro.png`: só uma pessoa compara.
+- O texto inteiro ao parar o ponteiro sobre o título ou o motivo.
 - O tempo e o custo quebrando numa linha de cartão estreito.
 - Um leitor de tela lendo a linha de casos.
-- O texto da avaliação quebrando em duas linhas ao lado do desenho, e o pé de `Entregue` parado enquanto a lista rola: a caixa não abre a janela.
 - A soma dos cartões com o pé na janela, com execuções de verdade.
+
+## Sua vez
+
+A primeira de cinco partes da issue #97, só no leitor: cada cartão de `you` traz a pergunta e, quando há, o motivo da espera, no campo `wait`. A janela ainda não mostra a pergunta nem o motivo. Esta parte cobre as seis primeiras linhas da tabela do critério 29 da spec: aprovação, pergunta, limite de tempo, limite de gasto, limite do plano e crédito pago.
+
+A entrega é da execução `hqzelc`, e os sete casos do ticket passaram na prova dela. No computador, as duas execuções paradas de verdade, por limite de gasto, deram a mesma parada que o `ovenbird status`. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 29 | o cartão de `you` traz a pergunta e o motivo da espera: aprovação com a contagem dos casos, pergunta do fluxo com o resumo, e limites de tempo, de gasto, do plano e de crédito pago, com a etapa pelo papel ou pela prova | passou, no que toca o leitor, nas seis primeiras linhas da tabela | `board.test.ts`, "quadro, critério 29: aprovação diz quantos casos o ticket tem, e sem contagem diz só que está pronto", e `board-feed.test.ts`, "quadro, critério 29: as cinco paradas por limite dizem o que acabou, em que etapa, e o que libera" |
+
+### O que falta em "Sua vez"
+
+- As outras paradas da tabela do critério 29: condutor morto, testes do projeto que falham ou não rodam, outra falha, falha ao encerrar, espera que precisa da pessoa, ilegível, fila presa e estado desconhecido.
+- O desenho na tela: a janela ainda não mostra a pergunta nem o motivo.
+
+### O que não deu para testar
+
+- As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.

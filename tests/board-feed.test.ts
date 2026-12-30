@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Board } from '../src/board.ts';
-import type { Flow } from '../src/flow.ts';
+import type { Flow, Step } from '../src/flow.ts';
 import { Journal } from '../src/journal.ts';
 import { evidenceName } from '../src/prover.ts';
 import { needsBaseline } from '../src/proving.ts';
 import { readProject, runDir, type RunDir, viewRun } from '../src/store.ts';
 import { readTicket } from '../src/ticket.ts';
+import { sha256 } from '../src/versions.ts';
 import { commit } from './tickets.ts';
 import { until, World } from './world.ts';
 
@@ -931,4 +932,121 @@ test('quadro, critério 26: o pé confere com o `status`: 1 h 2 min e US$ 1,50, 
   assert.equal(status.code, 0, status.err);
   assert.match(status.out, /^ {2}total: 1 h 2 min$/m);
   assert.match(status.out, /gasto dos agentes: US\$ 1,50,/);
+});
+
+// Critério 29: a pergunta e o motivo de `Sua vez`, lidos do disco.
+const PAUSA = (step: string, reason: string, extra: object = {}): object => ({ type: 'paused', step, reason, detail: 'd', ...extra });
+const PERGUNTA = (step: string, question = 'q'): object => ({ type: 'asked', step, question, options: [] });
+const RETOMADA = (step: string, reason: string): object => ({ type: 'resumed', step, reason });
+const LIMITES = { version: 1, roles: {}, limits: { usd: 5, minutes: 45 } };
+const ENTREGA = path.join(import.meta.dirname, '..', 'examples', 'entrega', 'ticket.md');
+/** As esperas em ordem de `run`: a pergunta e o motivo de cada cartão, com `null` no que falta. */
+const esperas = (quadro: Board): (string | null)[][] => byRun(quadro).map(({ wait }) => [wait?.question ?? null, wait?.why ?? null]);
+/** O fluxo de exemplo, com `revisar` no lugar do passo `implement`, em todo o fluxo. */
+function revisado(): Flow {
+  const troca = (nome: string): string => (nome === 'implement' ? 'revisar' : nome);
+  const steps = Object.fromEntries(Object.entries(EXEMPLO.steps).map(([nome, step]) => [troca(nome), { ...step, next: Object.fromEntries(Object.entries(step.next).map(([k, v]) => [k, troca(v)])) } as Step]));
+  return { ...EXEMPLO, start: 'revisar', steps };
+}
+
+test('quadro, critério 29: as três perguntas dizem a pergunta, e o motivo só quando há resumo do último trabalho', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('approve'), events: [PERGUNTA('approve')], live: false });
+  const trabalho = [BASE, started('implement'), { type: 'step_finished', step: 'implement', verdict: 'contradiction', summary: 'um resumo' }, PERGUNTA('ask_work')];
+  await execution(world, 'aaaaa2', { flow: from('implement'), events: trabalho, live: false });
+  await execution(world, 'aaaaa3', { flow: from('implement'), events: [BASE, started('implement'), { type: 'step_finished', step: 'implement', verdict: 'contradiction' }, PERGUNTA('ask_work')], live: false });
+  assert.deepEqual(esperas(feed(world)), [['O ticket está pronto. Aprova?', null], ['Como seguir?', 'um resumo'], ['Como seguir?', null]]);
+});
+
+test('quadro, critério 29: a aprovação conta os casos do ticket aprovado, e sem cópia confiável não conta', async (t) => {
+  const world = new World(t);
+  const texto = fs.readFileSync(ENTREGA, 'utf8');
+  await execution(world, 'aaaaa1', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'ticket.md'), texto);
+  await execution(world, 'aaaaa2', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2'), 'ticket.md'), `${texto}\nalterado\n`);
+  await execution(world, 'aaaaa3', { flow: from('approve'), created: { ticket: { version: 1, sha256: sha256(texto), found: {}, source: 'x' } }, events: [PERGUNTA('approve')], live: false });
+  fs.rmSync(path.join(dirOf(world, 'aaaaa3'), 'ticket.md'));
+  assert.deepEqual(esperas(feed(world)), [['O ticket está pronto, com 2 casos. Aprova?', null], ['O ticket está pronto. Aprova?', null], ['O ticket está pronto. Aprova?', null]]);
+});
+
+test('quadro, critério 29: as cinco paradas por limite dizem o que acabou, em que etapa, e o que libera', async (t) => {
+  const world = new World(t);
+  world.env.TZ = 'UTC';
+  const parada = (id: string, reason: string, extra: object = {}): Promise<void> => execution(world, id, { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', reason, extra)], live: false });
+  await parada('aaaaa1', 'time_limit');
+  await parada('aaaaa2', 'cost_limit');
+  await parada('aaaaa3', 'usage_limit', { resets_at: '2030-01-02T03:04:00.000Z' });
+  await parada('aaaaa4', 'usage_limit');
+  await parada('aaaaa5', 'paid_credits');
+  for (const id of ['aaaaa1', 'aaaaa2', 'aaaaa3', 'aaaaa4', 'aaaaa5']) fs.writeFileSync(path.join(dirOf(world, id), 'runtime.json'), JSON.stringify(LIMITES));
+  assert.deepEqual(esperas(feed(world)), [
+    ['O tempo acabou no meio de Planejar. Continuo?', 'Continuar libera mais 45 min.'],
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', 'Continuar libera mais US$ 5,00.'],
+    ['O limite do seu plano acabou no meio de Planejar. Continuo?', 'O limite volta em 02/01, às 03:04.'],
+    ['O limite do seu plano acabou no meio de Planejar. Continuo?', null],
+    ['O limite do plano acabou, e o agente passou a usar créditos pagos. Continuo?', null],
+  ]);
+});
+
+test('quadro, critério 29: antes de começar diz antes, e depois de retomada o limite inteiro segue no motivo', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, PAUSA('plan', 'cost_limit')], live: false });
+  await execution(world, 'aaaaa2', { flow: from('implement'), events: [BASE, started('implement'), PAUSA('implement', 'cost_limit')], live: false });
+  await execution(world, 'aaaaa3', { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', 'cost_limit'), RETOMADA('plan', 'cost_limit'), PAUSA('plan', 'cost_limit')], live: false });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'runtime.json'), JSON.stringify(LIMITES));
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa3'), 'runtime.json'), JSON.stringify(LIMITES));
+  assert.deepEqual(esperas(feed(world)), [
+    ['O limite de gasto acabou antes de Planejar. Continuo?', 'Continuar libera mais US$ 5,00.'],
+    ['O limite de gasto acabou no meio de Implementar. Continuo?', null],
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', 'Continuar libera mais US$ 5,00.'],
+  ]);
+});
+
+test('quadro, critério 29: cada etapa aparece pelo tipo e pelo papel, e o implementador num passo chamado revisar segue o papel', async (t) => {
+  const world = new World(t);
+  const passos = ['write_proof', 'prove_old', 'implement', 'prove', 'review', 'deliver'];
+  for (const [i, passo] of passos.entries()) {
+    await execution(world, `aaaaa${i + 1}`, { flow: from(passo), events: [BASE, started(passo), PAUSA(passo, 'cost_limit')], live: false });
+  }
+  await execution(world, 'aaaaa7', { flow: revisado(), events: [BASE, started('revisar'), PAUSA('revisar', 'cost_limit')], live: false });
+  assert.deepEqual(esperas(feed(world)).map(([pergunta]) => pergunta), [
+    'O limite de gasto acabou no meio de Escrever a prova. Continuo?',
+    'O limite de gasto acabou no meio de Provar o código de hoje. Continuo?',
+    'O limite de gasto acabou no meio de Implementar. Continuo?',
+    'O limite de gasto acabou no meio de Provar a mudança. Continuo?',
+    'O limite de gasto acabou no meio de Revisar. Continuo?',
+    'O limite de gasto acabou no meio de Entregar. Continuo?',
+    'O limite de gasto acabou no meio de Implementar. Continuo?',
+  ]);
+});
+
+test('quadro, critério 29: um runtime.json que não é JSON, ou com limite zero, deixa a pergunta sem motivo, e a vizinha mantém o seu', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', 'cost_limit')], live: false });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', 'cost_limit')], live: false });
+  await execution(world, 'aaaaa3', { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', 'cost_limit')], live: false });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'runtime.json'), 'não é json');
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2'), 'runtime.json'), JSON.stringify({ ...LIMITES, limits: { usd: 0, minutes: 45 } }));
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa3'), 'runtime.json'), JSON.stringify(LIMITES));
+  const quadro = feed(world);
+  assert.deepEqual(esperas(quadro), [
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', null],
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', null],
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', 'Continuar libera mais US$ 5,00.'],
+  ]);
+  assert.deepEqual(byRun(quadro).map(({ column }) => column), ['you', 'you', 'you']);
+});
+
+test('quadro, critério 29: `wait` só sai no cartão de você, e não nos de código ou entregues', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan'), { type: 'ended', state: 'delivered' }], live: false });
+  await execution(world, 'aaaaa3', { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', 'cost_limit')], live: false });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa3'), 'runtime.json'), JSON.stringify(LIMITES));
+  const cards = byRun(feed(world));
+  assert.deepEqual(cards.map(({ column }) => column), ['code', 'delivered', 'you']);
+  assert.equal('wait' in cards[0]!, false);
+  assert.equal('wait' in cards[1]!, false);
+  assert.deepEqual(cards[2]!.wait, { question: 'O limite de gasto acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais US$ 5,00.' });
 });

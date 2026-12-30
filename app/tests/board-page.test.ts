@@ -718,7 +718,7 @@ test('critério 6: o pé tem padding 8px 6px 6px, 12 px, linha de 16 px, flex no
 });
 
 // critério 22
-test('critério 22: a avaliação vem depois do motivo da volta e antes do tempo, e fora de Sua vez não aparece', () => {
+test('critério 22: a avaliação vem depois do motivo da volta e antes do tempo, e em Sua vez não aparece', () => {
   const card = cardOf(draw(quadro([{ ...ORDEM, column: 'delivered', review: 'Falta avaliar' }])));
   assert.equal(visible(card), 'loja Botão some O revisor relê a 2ª tentativa. 1ª Voltou: C1: esperado 4,5, veio 4,1 Falta avaliar 5 min · US$ 0,41');
   const you = cardOf(draw(quadro([{ ...ORDEM, column: 'you', review: 'Falta avaliar' }])));
