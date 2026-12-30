@@ -6,6 +6,7 @@ import { caseLine, type CaseResult, checkLines, type CheckResult, failsWhole, ty
 import { isAdjusted } from './review.ts';
 import { isAwaiting, type Result, reviewState, type RunState } from './state.ts';
 import { isExample } from './stats.ts';
+import type { Times } from './times.ts';
 
 /** Em que coluna do quadro uma execução está. */
 export type Column = 'queue' | 'proof' | 'code' | 'check' | 'you' | 'delivered';
@@ -39,6 +40,8 @@ export type Card = {
   rows?: Row[];
   /** Por que a última tentativa voltou, da prova ou da revisão. Falta em `you`, em `delivered`, no passo de entrega e quando nada voltou. */
   back?: string;
+  /** O tempo de trabalho e o gasto dos agentes, como no `status`. Falta em `you` e antes da primeira etapa. */
+  foot?: string;
 };
 export type Board = {
   v: 1;
@@ -177,6 +180,10 @@ export type Seen = {
   position?: number;
   /** Só numa execução que não pode ser lida: se há condutor vivo. */
   isConducted?: boolean;
+  /** O tempo por etapa, como o `status`. Falta em `you`, fora do quadro e quando não pôde ser lido. */
+  times?: Times;
+  /** O gasto já escrito com duas casas e vírgula, e se ele é incompleto. Falta enquanto nenhum gasto foi gravado. */
+  spent?: { usd: string; incomplete: boolean };
 };
 
 /**
@@ -196,6 +203,7 @@ export function board(seen: readonly Seen[], at: string): Board {
     else {
       const rows = place.column === 'you' ? [] : rowsOf(one);
       const back = place.column === 'you' || place.column === 'delivered' ? undefined : backOf(one);
+      const foot = place.column === 'you' ? undefined : footOf(one);
       const card: Card = {
         run: one.run,
         project: project.key,
@@ -203,6 +211,7 @@ export function board(seen: readonly Seen[], at: string): Board {
         ...place,
         ...(rows.length === 0 ? {} : { rows }),
         ...(back === undefined ? {} : { back }),
+        ...(foot === undefined ? {} : { foot }),
       };
       shown.push({ card, when: whenOf(place.column, one.state) });
     }
@@ -213,6 +222,36 @@ export function board(seen: readonly Seen[], at: string): Board {
 
 /** Onde uma execução fica: fora do quadro (cancelada, ou entrega antiga), ou num cartão, com o texto da avaliação se é entrega. */
 type Place = 'old' | 'cancelled' | { column: Column; line?: string; review?: string; counted?: false };
+
+/**
+ * O tempo de trabalho e o gasto de um cartão: `6 min · US$ 0,22`. O tempo é o `total` do `status`, em segundos; o quadro escreve
+ * minutos para baixo. Sem nenhuma etapa, não há pé; sem gasto gravado, sai só o tempo.
+ */
+function footOf({ times, spent }: Seen): string | undefined {
+  if (times === undefined || times.stages.length === 0) return undefined;
+  const late = times.stages.some(({ at_least: atLeast }) => atLeast === true);
+  const worked = `${late ? 'ao menos ' : ''}${workedText(times.total)}`;
+  if (spent === undefined) return worked;
+  return `${worked} · ${spent.incomplete ? 'ao menos ' : ''}US$ ${spent.usd}`;
+}
+
+/** Minutos para baixo: `menos de 1 min`, `6 min`, `1 h`, `1 h 2 min`. Os segundos não entram. */
+function workedText(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return 'menos de 1 min';
+  if (minutes < 60) return `${minutes} min`;
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/**
+ * Se o cartão de uma execução tem pé. O leitor usa isto para só ler os eventos de quem vira cartão fora de `you`: uma entrega
+ * antiga, ou uma cancelada, não precisa do tempo.
+ */
+export function hasFoot(one: Seen, at: string): boolean {
+  const place = placeOf(one, at);
+  return typeof place !== 'string' && place.column !== 'you';
+}
 
 function placeOf(one: Seen, at: string): Place {
   const shows = showsOf(one);

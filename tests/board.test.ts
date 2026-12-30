@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { board, type Card, type Column, columnOf, type Seen } from '../src/board.ts';
+import { board, type Card, type Column, columnOf, hasFoot, type Seen } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import type { Compared, EventBody } from '../src/journal.ts';
 import type { Result, RunState } from '../src/state.ts';
+import type { Times } from '../src/times.ts';
 import { accepted, defect, noCase, refused, run } from './reviews.ts';
 
 // Datas fixas: a função do quadro recebe a hora por parâmetro, e este arquivo não lê relógio.
@@ -1071,4 +1072,76 @@ test('quadro, critério 25: linha 3 — uma fila de vaga de agente depois da vol
   const card = board([seenOf('aaaaa1', from('write_proof'), [...PROVADA, revisado([ACHADO]), QUEUED_AGENT])], AT).cards[0]!;
   assert.equal(card.column, 'queue');
   assert.equal(card.back, 'Voltou: esperado 10, veio 9');
+});
+
+// Critério 26: o pé do cartão, com o tempo e o gasto escritos à mão, como o `status` os daria.
+const timesOf = (seconds: number, atLeast = false): Times => ({
+  stages: [{ name: 'plan', kind: 'step', visits: 1, seconds, ...(atLeast ? { at_least: true } : {}) }],
+  total: seconds,
+  waiting: 0,
+});
+const SPENT = { usd: '0,22', incomplete: false };
+const planning = (rest: Partial<Seen>): Seen => seenOf('aaaaa1', from('plan'), [BASE, started('plan')], rest);
+const footOfSeen = (seen: Seen): string | undefined => board([seen], AT).cards[0]!.foot;
+
+test('quadro, critério 26: tempo e gasto viram o pé do cartão, com o tempo em minutos', () => {
+  assert.equal(footOfSeen(planning({ times: timesOf(360), spent: SPENT })), '6 min · US$ 0,22');
+});
+
+test('quadro, critério 26: o tempo sai em minutos para baixo, sem os segundos', () => {
+  const cases: [number, string][] = [
+    [0, 'menos de 1 min'],
+    [59, 'menos de 1 min'],
+    [60, '1 min'],
+    [119, '1 min'],
+    [3599, '59 min'],
+    [3600, '1 h'],
+    [3720, '1 h 2 min'],
+    [7200, '2 h'],
+  ];
+  for (const [seconds, text] of cases) assert.equal(footOfSeen(planning({ times: timesOf(seconds) })), text, `${seconds} s`);
+});
+
+test('quadro, critério 26: gasto incompleto vira ao menos, e sem gasto gravado sai só o tempo', () => {
+  assert.equal(footOfSeen(planning({ times: timesOf(360), spent: { usd: '0,22', incomplete: true } })), '6 min · ao menos US$ 0,22');
+  assert.equal(footOfSeen(planning({ times: timesOf(360) })), '6 min');
+});
+
+test('quadro, critério 26: uma etapa incompleta vira ao menos no tempo, e o gasto segue o seu próprio ao menos', () => {
+  assert.equal(footOfSeen(planning({ times: timesOf(360, true), spent: SPENT })), 'ao menos 6 min · US$ 0,22');
+  assert.equal(footOfSeen(planning({ times: timesOf(360, true), spent: { usd: '0,22', incomplete: true } })), 'ao menos 6 min · ao menos US$ 0,22');
+  assert.equal(footOfSeen(planning({ times: timesOf(59, true) })), 'ao menos menos de 1 min');
+});
+
+test('quadro, critério 26: sem pé em você, mesmo com tempo e gasto, e sem pé quando não há etapa', () => {
+  const data = { times: timesOf(360), spent: SPENT };
+  const question = seenOf('aaaaa2', from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }], data);
+  const failure = seenOf('aaaaa3', from('plan'), [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'y' }], data);
+  for (const seen of [question, failure]) {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you');
+    assert.equal('foot' in card, false);
+  }
+  assert.equal('foot' in board([planning({ times: { stages: [], total: 0, waiting: 0 }, spent: SPENT })], AT).cards[0]!, false, 'sem etapa, não há pé');
+  assert.equal('foot' in board([planning({ spent: SPENT })], AT).cards[0]!, false, 'sem tempo lido, não há pé');
+});
+
+test('quadro, critério 26: os mesmos dados têm pé numa execução em andamento e numa entrega', () => {
+  const data = { times: timesOf(360), spent: SPENT };
+  assert.equal(footOfSeen(planning(data)), '6 min · US$ 0,22');
+  const entregue = board([{ ...delivered('aaaaa2', accepted(3)), ...data }], SHOWN).cards[0]!;
+  assert.equal(entregue.column, 'delivered');
+  assert.equal(entregue.foot, '6 min · US$ 0,22');
+});
+
+test('quadro, critério 26: só tem pé quem vira cartão fora de você: em andamento e entrega recente sim, e o resto não', () => {
+  const data = { times: timesOf(360), spent: SPENT };
+  const cancelled = seenOf('aaaaa4', from('plan'), [{ type: 'ended', state: 'cancelled' }]);
+  const unreadable: Seen = { run: 'aaaaa5', title: 'T aaaaa5', hasEvidence: false };
+  assert.equal(hasFoot(planning(data), AT), true);
+  assert.equal(hasFoot(delivered('aaaaa2', accepted(3)), SHOWN), true);
+  assert.equal(hasFoot(seenOf('aaaaa3', from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }], data), AT), false, 'pergunta');
+  assert.equal(hasFoot({ ...cancelled, ...data }, AT), false, 'cancelada');
+  assert.equal(hasFoot(unreadable, AT), false, 'ilegível');
+  assert.equal(hasFoot(delivered('aaaaa6', accepted(3)), THIRTY_DAYS), false, 'entrega aceita antiga');
 });

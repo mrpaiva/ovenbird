@@ -186,7 +186,7 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
   return row;
 }
 
-function toTimes(run: RunDir, flow: Flow, { status, reason }: RunState): Times {
+export function toTimes(run: RunDir, flow: Flow, { status, reason }: RunState): Times {
   const events = readEvents(run);
   if (isTerminal(status)) return measureTimes(flow, events);
   if (reason === 'interrupted') return measureTimes(flow, events, { at: lastWrite(run), state: 'died' });
@@ -345,7 +345,7 @@ function toRow(view: RunView): Row {
   };
 }
 
-function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_incomplete'> {
+export function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_incomplete'> {
   if (state?.usage === undefined || flow === undefined) return {};
   const { usd, seconds, models, incomplete, byRole } = state.usage;
   const runtime = runtimeIfThere(run);
@@ -661,7 +661,7 @@ function printUsage({ usd, seconds, limits, role, model }: UsageInfo, incomplete
   if (role !== undefined) console.log(`agente em andamento: ${role}${model === undefined ? '' : `, com ${model}`}`);
 }
 
-function money(usd: number): string {
+export function money(usd: number): string {
   return usd.toFixed(2).replace('.', ',');
 }
 
