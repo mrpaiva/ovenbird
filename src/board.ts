@@ -43,7 +43,7 @@ export type Seen = {
  */
 export function board(seen: readonly Seen[], at: string): Board {
   const projects = new Map<string, { key: string; name: string; cancelled: number; old: number }>();
-  const shown: { card: Card; when: string | undefined }[] = [];
+  const shown: Shown[] = [];
   for (const one of seen) {
     const project = projectOf(one.project);
     if (!projects.has(project.key)) projects.set(project.key, { ...project, cancelled: 0, old: 0 });

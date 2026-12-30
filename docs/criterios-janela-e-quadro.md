@@ -38,11 +38,11 @@ Para saber se os testes protegem o resto, oito mudanças foram feitas em cópias
 
 A primeira parte da issue #94: o critério 3, o que o 18 pede do leitor e, do 7, a execução que não pode ser lida. A segunda parte traz os critérios 5 e 6, no que toca o leitor.
 
-Resultado da primeira parte de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram o typecheck, `tests/board.test.ts` (36 testes), `tests/board-feed.test.ts` (18) e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. A suíte inteira roda no CI. Os oito casos do ticket também passaram na prova do Ovenbird, na execução `fdktdh`.
+Resultado da primeira parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram o typecheck, `tests/board.test.ts` (36 testes), `tests/board-feed.test.ts` (18) e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. A suíte inteira roda no CI. Os oito casos do ticket também passaram na prova do Ovenbird, na execução `fdktdh`.
 
 O leitor rodou com as execuções de verdade de um computador: 33 cartões, e a coluna das três não entregues bate com o `ovenbird status`.
 
-Resultado da segunda parte, com o mesmo Node e na mesma caixa: rodaram o typecheck; `tests/board.test.ts` (50 testes, 14 deles dos critérios 5 e 6); `tests/board-feed.test.ts` (23, sendo 5 deles dos critérios 5 e 6); e `tests/deadlines.test.ts` (4), todos passando. Não rodaram aqui: os casos do ticket na prova do Ovenbird, que o leitor deve passar no computador (`.ovenbird/quadro.mjs`), e `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, porque precisam do Claude Code instalado e o CI os pula. O `npm --prefix app run check` também não rodou: a caixa não tem as dependências de `app/`, e nenhum arquivo de `app/` usa o contrato ainda.
+Resultado da segunda parte, de 2026-12-30: na entrega, rodaram no computador o typecheck, `tests/board.test.ts` (50 testes), `tests/board-feed.test.ts` (23) e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. Depois da revisão entrou mais um teste em `tests/board.test.ts`, e os dois arquivos do quadro passaram de novo. Os cinco casos do ticket passaram na prova do Ovenbird, na execução `t0gamf`. Com as execuções de verdade do mesmo computador: 35 cartões, nenhuma entrega antiga e 1 cancelada, que somam as 36 pastas.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |

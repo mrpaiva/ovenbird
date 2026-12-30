@@ -428,3 +428,14 @@ test('quadro, critério 6: cartões, entregas antigas e canceladas somam o núme
   assert.equal(quadro.projects.reduce((sum, { cancelled }) => sum + cancelled, 0), 1);
   assert.equal(quadro.cards.length + quadro.projects.reduce((sum, { cancelled, old }) => sum + cancelled + old, 0), 5);
 });
+
+test('quadro, critério 5: em Sua vez, a execução que falhou entra na ordem pela hora da falha, junto das perguntas', () => {
+  // O estado sai dos eventos, e só a hora do último é trocada.
+  const failed = seenOf('aaaaa1', from('plan'), [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'y' }]);
+  const question = seenOf('aaaaa2', from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }]);
+  const order = (failedAt: string): string[] => board([
+    patch(question, { lastAt: '2026-01-01T10:00:00.000Z' }), patch(failed, { lastAt: failedAt }),
+  ], AT).cards.map(({ run }) => run);
+  assert.deepEqual(order('2026-01-01T09:00:00.000Z'), ['aaaaa1', 'aaaaa2']);
+  assert.deepEqual(order('2026-01-01T11:00:00.000Z'), ['aaaaa2', 'aaaaa1']);
+});
