@@ -1,5 +1,23 @@
 # Revisão da fatia Janela e quadro
 
+## Issue #94, segunda parte: entregas, ordem e o que fica fora do quadro
+
+2026-12-30, sobre `23c0667`, a entrega da execução `t0gamf`, já junta com a `main`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR, depois dos dois acertos abaixo.
+
+| Critério do ticket | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1, as entregas que ficam e o texto da avaliação | passa | código lido contra `reviewState`, `isAdjusted` e `isExample`; testes rodados |
+| 2, a conta do que fica fora | passa | testes rodados, e a soma com as pastas de um computador de verdade |
+| 3, a ordem da tela | passa, com o achado 1 | código lido, testes rodados |
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste conferia a ordem de uma execução que falhou em "Sua vez": sem essa parte da regra, a suíte passava. Entrou um teste que falha sem ela.
+2. **Severidade baixa, corrigido.** A tabela de critérios dizia que os casos do ticket não tinham rodado, e citava um arquivo que não fica no projeto.
+3. **Severidade baixa, fica para a #97.** Numa execução cujo condutor morreu, a ordem conta do último evento. O critério 30 pede a última escrita do condutor, que é da issue que mostra a espera.
+
 ## Issue #94, primeira parte: o leitor e a coluna de cada execução
 
 2026-12-30, sobre `fe3bd7a`, a entrega da execução `fdktdh`, já junta com a `main` em `b306e96`. Quem revisou não construiu.
