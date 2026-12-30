@@ -140,3 +140,22 @@ A quarta parte, a última só no leitor, traz o critério 26: o tempo de trabalh
 - As frases de fila e de espera com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
 - Uma volta pela prova com uma execução de verdade: a da revisão foi vista numa cópia dos eventos da `sb5qsi`, e a da prova só está nos testes e nos casos da prova.
 - "ao menos", no tempo ou no gasto, com uma execução de verdade: nenhuma estava nessa situação.
+
+## Sua vez
+
+A primeira de cinco partes da issue #97, só no leitor: cada cartão de `you` traz a pergunta e, quando há, o motivo da espera, no campo `wait`. A janela ainda não mostra a pergunta nem o motivo. Esta parte cobre as seis primeiras linhas da tabela do critério 29 da spec: aprovação, pergunta, limite de tempo, limite de gasto, limite do plano e crédito pago.
+
+A entrega é da execução `hqzelc`, e os sete casos do ticket passaram na prova dela. No computador, as duas execuções paradas de verdade, por limite de gasto, deram a mesma parada que o `ovenbird status`. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 29 | o cartão de `you` traz a pergunta e o motivo da espera: aprovação com a contagem dos casos, pergunta do fluxo com o resumo, e limites de tempo, de gasto, do plano e de crédito pago, com a etapa pelo papel ou pela prova | passou, no que toca o leitor, nas seis primeiras linhas da tabela | `board.test.ts`, "quadro, critério 29: aprovação diz quantos casos o ticket tem, e sem contagem diz só que está pronto", e `board-feed.test.ts`, "quadro, critério 29: as cinco paradas por limite dizem o que acabou, em que etapa, e o que libera" |
+
+### O que falta em "Sua vez"
+
+- As outras paradas da tabela do critério 29: condutor morto, testes do projeto que falham ou não rodam, outra falha, falha ao encerrar, espera que precisa da pessoa, ilegível, fila presa e estado desconhecido.
+- O desenho na tela: a janela ainda não mostra a pergunta nem o motivo.
+
+### O que não deu para testar
+
+- As paradas por tempo, por limite do plano e por créditos pagos com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.

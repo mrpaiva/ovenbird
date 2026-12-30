@@ -300,6 +300,7 @@ A pessoa vê a pergunta, o motivo e há quanto tempo espera, a mais antiga prime
 
     - `<etapa>`: "Escrever a prova", "Planejar", "Implementar", "Revisar", "Provar o código de hoje", "Provar a mudança", "Entregar"; num script ou num passo de pessoa, o nome do passo
     - `<etapa>` é a do passo gravado na parada; no condutor morto, a do passo atual
+    - uma pergunta sem resumo do último trabalho, e um limite de tempo ou de gasto sem `runtime.json` que dê para ler, não têm motivo; um ticket que não dá para ler, ou sem caso nenhum, fica em "O ticket está pronto. Aprova?"
     - condutor morto com os testes do projeto rodando → "O Ovenbird caiu no meio dos testes do projeto.", sem citar o passo que esperava por eles
     - a parada veio antes de o passo começar → "antes de <etapa>" no lugar de "no meio de <etapa>" e de "em <etapa>": "O limite de gasto acabou antes de Planejar. Continuo?", "O Ovenbird caiu antes de Escrever a prova.", "A execução falhou antes de Escrever a prova."
     - `checks_broken` numa base nova, antes de entregar → a mesma pergunta; o detalhe diz o commit e que a mudança provada voltou para a base anterior

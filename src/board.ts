@@ -1,6 +1,6 @@
 import { oneLine } from './errors.ts';
 import { type Finding, seenText } from './findings.ts';
-import { deliverStep, type Fields, type Flow, hasProof, isDeliver, isProve, isRecord, isTerminal, own, proveStep } from './flow.ts';
+import { deliverStep, type Fields, type Flow, hasProof, isApproval, isDeliver, isProve, isRecord, isTerminal, own, proveStep } from './flow.ts';
 import type { Slot } from './journal.ts';
 import { caseLine, type CaseResult, checkLines, type CheckResult, failsWhole, type Outcome, shorten, UNCHANGED } from './proof.ts';
 import { isAdjusted } from './review.ts';
@@ -23,6 +23,9 @@ export type Mark = 'passed' | 'failed' | 'unknown';
 /** Uma linha do cartão: `Hoje`, ou o número de uma tentativa provada, com o resultado de cada caso na ordem em que a prova os gravou. */
 export type Row = { label: string; cases: { id: string; mark: Mark }[] };
 
+/** O que a pessoa precisa responder ou decidir: a pergunta, e o motivo, quando há um. */
+export type Wait = { question: string; why?: string };
+
 /**
  * `review` é o texto da avaliação, e só vem em `delivered`. `counted` só vem, e é sempre falso, numa execução que não pode ser
  * lida e tem condutor vivo: ela não está parada, e fica fora da contagem.
@@ -42,6 +45,8 @@ export type Card = {
   back?: string;
   /** O tempo de trabalho e o gasto dos agentes, como no `status`. Falta em `you` e antes da primeira etapa. */
   foot?: string;
+  /** Só vem em `you`, numa pergunta, numa aprovação ou num limite. Nas outras paradas, falta. */
+  wait?: Wait;
 };
 export type Board = {
   v: 1;
@@ -184,6 +189,10 @@ export type Seen = {
   times?: Times;
   /** O gasto já escrito com duas casas e vírgula, e se ele é incompleto. Falta enquanto nenhum gasto foi gravado. */
   spent?: { usd: string; incomplete: boolean };
+  /** Só numa aprovação: quantos casos o ticket tem, se deu para contar. */
+  cases?: number;
+  /** Só numa parada por gasto ou tempo: os limites inteiros do `runtime.json`, com o gasto já escrito com duas casas e vírgula. */
+  limits?: { usd: string; minutes: number };
 };
 
 /**
@@ -204,6 +213,7 @@ export function board(seen: readonly Seen[], at: string): Board {
       const rows = place.column === 'you' ? [] : rowsOf(one);
       const back = place.column === 'you' || place.column === 'delivered' ? undefined : backOf(one);
       const foot = place.column === 'you' ? undefined : footOf(one);
+      const wait = place.column === 'you' ? waitOf(one, at) : undefined;
       const card: Card = {
         run: one.run,
         project: project.key,
@@ -212,6 +222,7 @@ export function board(seen: readonly Seen[], at: string): Board {
         ...(rows.length === 0 ? {} : { rows }),
         ...(back === undefined ? {} : { back }),
         ...(foot === undefined ? {} : { foot }),
+        ...(wait === undefined ? {} : { wait }),
       };
       shown.push({ card, when: whenOf(place.column, one.state) });
     }
@@ -408,23 +419,110 @@ function runsChecks(flow: Flow, state: RunState, hasEvidence: boolean): boolean 
   return untold && state.baseline.checks.some(failsWhole);
 }
 
-/** A coluna e a frase de cada papel. Um papel novo precisa das duas, para não ganhar uma coluna sem frase. */
-const ROLES: Record<string, { column: Column; line: (state: RunState, name: string) => string }> = {
+/**
+ * A coluna, a frase e a etapa de cada papel. Um papel novo precisa das três, para não ganhar uma coluna sem frase, nem uma
+ * parada sem nome de etapa. A etapa é como a janela chama o passo numa pergunta ou num limite: nunca o nome do passo.
+ */
+const ROLES: Record<string, { column: Column; line: (state: RunState, name: string) => string; stage: string }> = {
   tester: {
     column: 'proof',
     line: (state) => (state.proof === undefined && state.attempts.length === 0 ? 'Escrevendo a prova. Ainda não existe código novo.' : 'Escrevendo a prova de novo.'),
+    stage: 'Escrever a prova',
   },
   planner: {
     column: 'code',
     line: (state) => (state.attempts.length === 0 ? 'Planejando a mudança.' : `Refazendo o plano para a ${state.attempts.length + 1}ª tentativa.`),
+    stage: 'Planejar',
   },
   implementer: {
     column: 'code',
     // Antes de o passo começar, a tentativa dele ainda não está em `attempts`; quando ele roda, ou é o último trabalho, já está.
     line: (state, name) => `Escrevendo a ${state.attempts.length + (name === state.current && !state.started ? 1 : 0)}ª tentativa.`,
+    stage: 'Implementar',
   },
-  reviewer: { column: 'check', line: (state) => `O revisor relê a ${changeOf(state)}.` },
+  reviewer: { column: 'check', line: (state) => `O revisor relê a ${changeOf(state)}.`, stage: 'Revisar' },
 };
+
+/** A etapa de uma prova: no código de hoje, ou na mudança. */
+const PROVE_STAGES: Record<string, string> = { old: 'Provar o código de hoje', new: 'Provar a mudança' };
+
+/** Um texto de fora, como uma pergunta ou um resumo: uma linha só, sem controle; vazio conta como ausente. */
+function shownText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = oneLine(value);
+  return text === '' ? undefined : text;
+}
+
+/** Como a janela chama o passo: a etapa do papel ou da prova, `Entregar`, ou o nome do passo nos outros casos e nos desconhecidos. */
+function stageOf(flow: Flow, name: string): string | undefined {
+  const step = own(flow.steps, name);
+  const stage = step?.kind === 'agent' ? own(ROLES, step.role)?.stage : step !== undefined && isProve(step) ? own(PROVE_STAGES, step.prove) : step !== undefined && isDeliver(step) ? 'Entregar' : undefined;
+  return stage ?? shownText(name);
+}
+
+/**
+ * A pergunta de um passo de pessoa, e o motivo: num passo que aprova o ticket, a contagem dos casos; nos outros, a pergunta do
+ * fluxo e o resumo do último trabalho. `undefined` quando não há pergunta que se possa escrever.
+ */
+function questionWait(flow: Flow, state: RunState, cases: number | undefined): Wait | undefined {
+  const step = own(flow.steps, state.current);
+  if (step === undefined || step.kind !== 'person') return undefined;
+  if (isApproval(step)) {
+    const count = cases === undefined || cases === 0 ? undefined : cases;
+    const question = count === undefined ? 'O ticket está pronto. Aprova?' : `O ticket está pronto, com ${count === 1 ? '1 caso' : `${count} casos`}. Aprova?`;
+    return { question };
+  }
+  const question = shownText(step.question);
+  if (question === undefined) return undefined;
+  const why = shownText(state.lastWork?.result.summary);
+  return why === undefined ? { question } : { question, why };
+}
+
+/** A data de volta de um limite, na hora do computador: `às HH:MM` no mesmo dia do quadro, e `em DD/MM, às HH:MM` nos outros. */
+function resetText(resetsAt: unknown, at: string): string | undefined {
+  if (typeof resetsAt !== 'string') return undefined;
+  const reset = new Date(resetsAt);
+  if (Number.isNaN(reset.valueOf())) return undefined;
+  const two = (n: number): string => String(n).padStart(2, '0');
+  const hour = `${two(reset.getHours())}:${two(reset.getMinutes())}`;
+  if (reset.toDateString() === new Date(at).toDateString()) return `O limite volta às ${hour}.`;
+  return `O limite volta em ${two(reset.getDate())}/${two(reset.getMonth() + 1)}, às ${hour}.`;
+}
+
+/** A pergunta de uma parada por limite, e o que ela libera: o limite inteiro do `runtime.json`, sem somar o que já foi liberado. */
+function limitWait(flow: Flow, state: RunState, limits: Seen['limits'], at: string): Wait | undefined {
+  if (state.reason === 'paid_credits') return { question: 'O limite do plano acabou, e o agente passou a usar créditos pagos. Continuo?' };
+  const stage = stageOf(flow, state.current);
+  if (stage === undefined) return undefined;
+  const where = state.started ? `no meio de ${stage}` : `antes de ${stage}`;
+  switch (state.reason) {
+    case 'time_limit':
+      return limits === undefined ? { question: `O tempo acabou ${where}. Continuo?` } : { question: `O tempo acabou ${where}. Continuo?`, why: `Continuar libera mais ${String(limits.minutes).replace('.', ',')} min.` };
+    case 'cost_limit':
+      return limits === undefined ? { question: `O limite de gasto acabou ${where}. Continuo?` } : { question: `O limite de gasto acabou ${where}. Continuo?`, why: `Continuar libera mais US$ ${limits.usd}.` };
+    case 'usage_limit': {
+      const question = `O limite do seu plano acabou ${where}. Continuo?`;
+      const why = resetText(state.resetsAt, at);
+      return why === undefined ? { question } : { question, why };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * A espera de um cartão em `you`: uma pergunta de passo de pessoa, ou um limite. Um fluxo ou um estado que não dá para ler só
+ * tira o `wait`: o quadro e o cartão seguem.
+ */
+function waitOf(one: Seen, at: string): Wait | undefined {
+  const { flow, state } = one;
+  if (flow === undefined || state === undefined || state.status !== 'waiting') return undefined;
+  try {
+    return state.reason === undefined ? questionWait(flow, state, one.cases) : limitWait(flow, state, one.limits, at);
+  } catch {
+    return undefined;
+  }
+}
 
 /** Como a frase chama a mudança: `mudança` sem tentativa, e a tentativa atual com ela. */
 function changeOf(state: RunState): string {
