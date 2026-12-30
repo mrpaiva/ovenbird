@@ -13,6 +13,9 @@ const took = (ms: number | null, name = 'um', file = 'a.test.ts'): Timed => ({ f
 const ended = (duration_ms: number, more: object = {}): TestEvent =>
   ({ type: 'test:pass', data: { name: 'um', file: path.join(ROOT, 'tests', 'a.test.ts'), nesting: 0, details: { duration_ms, type: 'test' }, ...more } }) as TestEvent;
 
+/** O que outro passo já tinha escrito na página: o reporter acrescenta, não apaga. */
+const BEFORE = 'outro passo\n';
+
 type Output = { code: number | null; out: string; page: string };
 type Options = { env?: NodeJS.ProcessEnv; reasons?: string | null; slowed?: Record<string, number>; reporter?: boolean };
 
@@ -38,7 +41,7 @@ export default async function* (events) {
 }
 `);
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(world.path(name), `import { describe, test } from 'node:test';\n${body}`);
-  fs.writeFileSync(world.path('pagina'), '');
+  fs.writeFileSync(world.path('pagina'), BEFORE);
   const { NODE_TEST_CONTEXT: _, ...clean } = process.env;
   const { status, stdout } = spawnSync(process.execPath, [
     '--test', '--test-reporter=spec', '--test-reporter-destination=spec.txt',
@@ -92,17 +95,23 @@ test('teste rápido, critério 1: o mesmo texto vai para o registro e, num bloco
     slowed: { lento: 5000.2, curto: 1 }, reasons: '{ "a.test.mjs": { "lento": "espera o prazo" } }',
   });
   const text = `${HEAD}\n1 acima de 5 s, 0 entre 2 e 5 s, 1 até 2 s, 0 pulados\n5,1 s  a.test.mjs: lento\n        motivo: espera o prazo\n`;
-  assert.deepEqual([code, summaryOf(out), page], [0, text, `\`\`\`\n${text}\`\`\`\n`]);
+  assert.deepEqual([code, summaryOf(out), page], [0, text, `${BEFORE}\`\`\`\n${text}\`\`\`\n`]);
 });
 
 test('teste rápido, critério 1: sem a página do CI, o resumo sai só no registro', (t) => {
   const { code, out, page } = report(t, { 'a.test.mjs': "test('curto', () => {});\n" }, { slowed: { curto: 1 }, env: { GITHUB_STEP_SUMMARY: '' } });
-  assert.deepEqual([code, summaryOf(out), page], [0, `${HEAD}\n0 acima de 5 s, 0 entre 2 e 5 s, 1 até 2 s, 0 pulados\n`, '']);
+  assert.deepEqual([code, summaryOf(out), page], [0, `${HEAD}\n0 acima de 5 s, 0 entre 2 e 5 s, 1 até 2 s, 0 pulados\n`, BEFORE]);
 });
 
 test('teste rápido, critério 1: um motivo em branco não conta, e um nome como constructor não acha um motivo que ninguém escreveu', () => {
   for (const tests of [[took(6000)], [took(6000, 'constructor')]]) {
     assert.equal(summary(tests, { 'a.test.ts': { um: ' ' } }, '2')[3], '        sem motivo escrito');
+  }
+});
+
+test('teste rápido, critério 1: toda quebra de linha no nome vira um espaço', () => {
+  for (const end of ['\n', '\r', '\r\n']) {
+    assert.equal(summary([took(6000, `antes${end}depois`)], {}, '2')[2], '6,0 s  a.test.ts: antes depois', JSON.stringify(end));
   }
 });
 

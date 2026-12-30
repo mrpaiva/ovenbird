@@ -82,7 +82,7 @@ function because(error: unknown): string {
   return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'o arquivo não existe' : error.message;
 }
 
-/** O tempo de cada teste no registro do CI e o resumo da parte, no registro e na página da rodada. Um erro aqui reprovaria a parte: todos viram texto. */
+/** O tempo de cada teste no registro do CI e o resumo da parte, no registro e na página da rodada. Um erro que saísse daqui reprovaria a parte, então o de ler os motivos e o de escrever a página viram texto. */
 export default async function* (events: AsyncIterable<TestEvent>): AsyncGenerator<string> {
   const tests: Timed[] = [];
   for await (const event of events) {
