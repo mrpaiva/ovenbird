@@ -1,7 +1,8 @@
-// O quadro, uma vez: lê as execuções do disco, escreve uma linha JSON na saída padrão e sai com 0. Só lê.
+// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura.
 import fs from 'node:fs';
 import path from 'node:path';
-import { board, hasFoot, type Seen } from './board.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { type Board, board, hasFoot, sameBoard, type Seen } from './board.ts';
 import { awaitedNow } from './dependency.ts';
 import { type Flow, isApproval, own } from './flow.ts';
 import { isConducted } from './lock.ts';
@@ -218,12 +219,68 @@ function look(view: RunView, views: RunView[], machineProblem: string | undefine
   return { run: run.id, title, project, hasEvidence: false, isConducted: conductedOf(run), ...(problem === undefined ? {} : { problem }) };
 }
 
-const views = listRuns().map((run) => viewRun(run));
-// O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
-const machine = readMachine();
-const machineProblem = 'problem' in machine ? machine.problem : undefined;
-const seen = views.map((view) => look(view, views, machineProblem));
-const at = new Date().toISOString();
-// Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
-const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
-process.stdout.write(`${JSON.stringify(board(ready, at))}\n`);
+/**
+ * Lê o quadro agora, com tudo o que ele mostra. Uma pasta que sumiu depois da lista não vira cartão ilegível: é conferida por
+ * último, para pegar o sumiço em qualquer ponto da leitura.
+ */
+function read(): Board {
+  const views = listRuns().map((run) => viewRun(run));
+  // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
+  const machine = readMachine();
+  const machineProblem = 'problem' in machine ? machine.problem : undefined;
+  const seen = views.map((view) => look(view, views, machineProblem));
+  const at = new Date().toISOString();
+  // Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
+  const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
+  return board(ready.filter((_, i) => fs.existsSync(views[i]!.run.dir)), at);
+}
+
+/** Escreve uma mensagem numa linha JSON, na saída padrão. */
+function write(message: object): void {
+  process.stdout.write(`${JSON.stringify(message)}\n`);
+}
+
+/** Quanto tempo o leitor aberto espera entre duas leituras, contado do fim da anterior. */
+const READ_MS = 1000;
+/** De quanto em quanto tempo o leitor aberto escreve um sinal de vida, com mudança ou sem. */
+const ALIVE_MS = 5000;
+
+/**
+ * O leitor aberto: escreve o quadro logo, e de novo sempre que ele muda, até a entrada fechar. Um sinal de vida sai a cada
+ * `ALIVE_MS`. Os ouvintes da entrada e da saída só existem aqui: sem `--follow`, o leitor não toca na entrada.
+ */
+async function follow(): Promise<void> {
+  process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+    // A saída fechada é o fim de quem lia: o leitor sai com 0, sem erro.
+    if (error.code !== 'EPIPE') throw error;
+    process.exit(0);
+  });
+  const quit = (): void => process.exit(0);
+  process.stdin.on('end', quit);
+  process.stdin.on('error', quit);
+  // O que vem na entrada é descartado: o leitor só lê o disco.
+  process.stdin.resume();
+  let shown = read();
+  write(shown);
+  setInterval(() => write({ v: 1, type: 'alive', at: new Date().toISOString() }), ALIVE_MS);
+  for (;;) {
+    await sleep(READ_MS);
+    const next = read();
+    if (!sameBoard(shown, next)) {
+      shown = next;
+      write(shown);
+    }
+  }
+}
+
+const args = process.argv.slice(2);
+// Com mais de um argumento, diz o primeiro que não é `--follow`; com `--follow` repetido, diz o segundo.
+const unexpected = args.find((arg) => arg !== '--follow') ?? args[1];
+if (unexpected !== undefined) {
+  process.stderr.write(`argumento inesperado: ${unexpected}\n`);
+  process.exitCode = 1;
+} else if (args.length === 0) {
+  write(read());
+} else {
+  await follow();
+}
