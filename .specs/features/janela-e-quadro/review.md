@@ -1,5 +1,25 @@
 # Revisão da fatia Janela e quadro
 
+## Issue #94, primeira parte: o leitor e a coluna de cada execução
+
+2026-12-30, sobre `fe3bd7a`, a entrega da execução `fdktdh`, já junta com a `main` em `b306e96`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério do ticket | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 1, uma linha com o quadro | passa | código lido e testes rodados |
+| 2, a coluna pelo tipo e pelo papel | passa | código lido contra `needsBaseline` e `canStopAt`, em `src/proving.ts`; testes rodados |
+| 3, só lê | passa | o leitor só importa funções de leitura; testes rodados |
+
+Rodaram aqui, com Node 24.24.0, o typecheck, `tests/board.test.ts`, `tests/board-feed.test.ts` e `tests/deadlines.test.ts`: 58 passam, nenhum pulado. Nove erros postos de propósito, um por vez, em `src/board.ts` e `src/board-feed.ts` derrubaram algum teste.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Um `project.json` legível com o nome em branco aparece como `projeto desconhecido`. O ticket reserva esse nome para o arquivo que não pode ser lido. Só acontece se alguém mudar o arquivo à mão, e um cartão sem nome de projeto seria pior.
+2. **Severidade baixa, fica para a #99.** O leitor confere a evidência dos testes também quando ela não muda a coluna, como num passo de pessoa. Numa leitura só não pesa; com o leitor aberto, pode pesar.
+3. **Severidade baixa, corrigido.** A tabela de critérios dizia que os testes com o Claude Code não tinham rodado. Rodaram no computador, sem nenhum pulado.
+
 ## Issue #93, primeira parte: a janela vazia e isolada
 
 2026-12-30, sobre `1a3b839`. Quem revisou não construiu: leu a spec e o diff inteiro numa cópia própria, sem ver a construção.

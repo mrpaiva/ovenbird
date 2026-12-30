@@ -30,3 +30,25 @@ Para saber se os testes protegem o resto, oito mudanças foram feitas em cópias
 
 - **O perfil do AppArmor (15).** Instalá-lo pede a senha de administrador. A primeira prova é a tarefa `janela` do CI, em Ubuntu 24.04, que confere que o Electron abre com o nome do perfil e que uma cópia dele, sem perfil, não abre. No Ubuntu 26.04, falta o dono do projeto rodar o script de [app/README.md](../app/README.md#isolamento) e o `npm start`, num terminal comum. Numa sessão do aplicativo do Claude, o Electron abre isolado mesmo sem o perfil, e isso não prova nada.
 - **A janela na tela de uma pessoa,** em Wayland, com as cores e as letras. Os testes usam uma tela virtual, em X11.
+
+## Leitor do quadro
+
+A primeira parte da issue #94: o critério 3, o que o 18 pede do leitor e, do 7, a execução que não pode ser lida.
+
+Resultado de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram o typecheck, `tests/board.test.ts` (36 testes), `tests/board-feed.test.ts` (18) e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. A suíte inteira roda no CI. Os oito casos do ticket também passaram na prova do Ovenbird, na execução `fdktdh`.
+
+O leitor rodou com as execuções de verdade de um computador: 33 cartões, e a coluna das três não entregues bate com o `ovenbird status`.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 3 | o quadro é uma linha JSON, cada execução cai na coluna do passo atual, e o leitor só lê | passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 3:" no nome: por exemplo "quadro, critério 3: sem execução, o leitor escreve uma linha JSON com as listas vazias, e sai com 0" e "quadro, critério 3: a coluna de testes do projeto diz o mesmo que needsBaseline, em execuções vivas no plan não começado" |
+| 7 | a execução que não pode ser lida fica em `you` e não esconde as outras; sem título, o identificador; sem projeto, `projeto desconhecido` | passou | `board.test.ts` e `board-feed.test.ts`: por exemplo "quadro, critério 7: um events.jsonl ilegível fica em you, com o título e o projeto dela, e as outras aparecem" |
+| 18 | o leitor não cria, não muda e não apaga nada em `.local` nem `.config` | passou | `board-feed.test.ts`: "quadro, critério 18: com execuções vivas, sem condutor e um arquivo em .config, nada em .local nem .config muda" e "quadro, critério 18: num mundo sem as pastas do Ovenbird, o leitor não as cria" |
+
+O critério 18 só entra aqui na parte do leitor.
+
+### O que falta no leitor
+
+- Segunda parte: a ordem dos cartões, as entregas antigas e o pé do quadro.
+- Terceira parte: a espera que precisa da pessoa, sem ser uma pergunta.
+- Issue #99: acompanhar mudanças, com o leitor aberto enquanto a entrada estiver aberta. Hoje ele escreve uma vez e sai.
