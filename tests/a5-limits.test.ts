@@ -63,7 +63,7 @@ test('A27, A30: limite de gasto no meio do passo pausa, e resume continua a mesm
   const text = world.cli('status', id).out;
   assert.match(text, /gasto dos agentes: US\$ 1,02 de 1,00, estimado a preço de API\n/);
   assert.match(text, new RegExp(`para continuar: ovenbird resume ${id}\\n`));
-  assert.deepEqual(world.notices().at(-1)!.slice(-1), ['parou no passo implement (cost_limit): o gasto chegou ao limite no meio do passo; para continuar, use ovenbird resume']);
+  assert.deepEqual(world.notices().at(-1)!.slice(-1), ['parou no passo implement (cost_limit): o gasto chegou ao limite no meio do passo; veja com ovenbird pending']);
 
   const refused = world.cli('answer', id, 'continue');
   assert.equal(refused.code, 1);

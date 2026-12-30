@@ -467,7 +467,7 @@ test('issue 44, critério 2: o tempo volta a contar em reopened, e o intervalo a
 });
 
 test('issue 44, critério 6: desistir não avisa que terminou', () => {
-  assert.equal(reasonToNotify(FLOW, state(delivered())), 'terminou (delivered): fix/x');
+  assert.equal(reasonToNotify(FLOW, state(delivered())), 'terminou (delivered): fix/x; veja com ovenbird pending');
   const events = reopen(delivered());
   events.push({ v: 1, seq: events.length + 1, at: at(101), type: 'ended', state: 'cancelled' } as RunEvent);
   assert.equal(reasonToNotify(FLOW, state(events)), undefined);

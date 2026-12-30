@@ -27,3 +27,29 @@ Os dois foram corrigidos nos testes, sem mudar `src/`. Cada teste novo falhou qu
 - Um título acima de 200 caracteres já sai cortado, como no `status`.
 - Um limite de tempo com fração sai com ponto.
 - O teste da trava espera 300 ms fixos.
+
+# Revisão da S6 da Conversa
+
+Revisão da S6 (critérios 22 e 23, issue #70), feita por quem não escreveu o código, sobre `1f287e6`.
+
+**Veredito: pronto. Nenhum defeito de código.**
+
+## Conferido
+
+- Execuções montadas à mão, com `src/after-crash.ts` e um `notify-send` falso, e `ovenbird pending --json` na mesma pasta: toda execução cujo aviso leva o final aparece na lista.
+- Perguntas de 451, 452, 453 e 600 letras saem com 499, 500, 500 e 500 caracteres, com o final inteiro.
+- 9 dos 12 testes novos falham no código antigo. Os outros 3 fixam o que não devia mudar.
+- Das 13 sabotagens em `src/notify.ts`, 11 foram pegas por `notice-ending` e `s4-person`. As outras duas são o primeiro item abaixo.
+
+## Achados
+
+| # | Gravidade | Critério | O que acontecia | Correção |
+| --- | --- | --- | --- | --- |
+| 1 | baixa | 22 e 23 | `docs/criterios-conversa.md`, `docs/design.md` e a spec da Entrega diziam o estado de antes. | os três, e o aviso `precisa de você` na spec da Conversa |
+
+## Observações sem mudança
+
+- Nenhum desses dois arquivos de teste cobre o escape de `<` e `>`, nem uma quebra de linha no meio do motivo.
+- Quando o corte cai logo depois de um espaço, sai um espaço antes do `;`.
+- Um corte pode partir um emoji ao meio, como antes.
+- Um detalhe de falha vazio sai `(exit):; veja com ovenbird pending`. Só visto com um evento escrito à mão.
