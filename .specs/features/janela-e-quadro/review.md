@@ -514,3 +514,25 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro, o typecheck da raiz e de `
 ### O que não foi conferido
 
 - O leitor aberto por horas.
+
+## Issue #99, terceira parte: recomeçar com o motor do disco
+
+2026-12-30, sobre `db9c99b`, entrega da execução `0arufh`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 7, a linha em que o leitor recomeça | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 366 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `tempos` e os do registro e do estado, sem falha. No computador, com a entrega, rodaram 317 testes, com os três arquivos fixos do `AGENTS.md`, mais 282 ligados a `src/journal.ts` e `src/store.ts`, os 20 de `tests/tempos` e `npm run check` em `app/` (56), sem nenhum pulado; e o recomeço de verdade, com o motor atualizado no disco. Dez sabotagens, uma por vez: todas derrubaram os testes.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** A linha de `src/board-feed.ts` no README não falava do recomeço.
+2. **Severidade baixa, aceito.** Uma execução que já fez o leitor recomeçar não o faz de novo. Se o motor só é atualizado depois, ela continua ilegível até outra execução com um evento desconhecido aparecer, ou até a janela reabrir. O ticket pede assim, para o leitor não recomeçar sem parar.
+3. **Severidade baixa, aceito.** Um motor do disco que não abre, no meio de uma atualização, derruba o leitor. A issue #100 faz a janela abrir outro.
+
+### O que não foi conferido
+
+- O leitor aberto por horas.

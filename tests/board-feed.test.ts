@@ -3,9 +3,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import type { Board } from '../src/board.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { type Board, sameBoard } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
-import { Journal } from '../src/journal.ts';
+import { Journal, parseJournal, UnreadableJournal } from '../src/journal.ts';
 import { evidenceName } from '../src/prover.ts';
 import { needsBaseline } from '../src/proving.ts';
 import { readProject, runDir, type RunDir, viewRun } from '../src/store.ts';
@@ -1443,8 +1444,8 @@ const FALHA_4 = `${JSON.stringify({ v: 1, seq: 4, at: EVENTO_AGORA, type: 'faile
  * Um leitor aberto: as linhas inteiras que ele escreve, já lidas como JSON, o que foi para a saída de erro, e o fim dele. Quem o
  * encerra, também numa falha, é o `t.after` do `World`, que mata todo processo com o `HOME` dele.
  */
-function follower(world: World) {
-  const child = spawn(process.execPath, [FEED, '--follow'], { cwd: world.home, env: world.env });
+function follower(world: World, { program = FEED, node = process.execPath }: { program?: string; node?: string } = {}) {
+  const child = spawn(node, [program, '--follow'], { cwd: world.home, env: world.env });
   const f = { child, lido: [] as Record<string, unknown>[], err: '', resto: '', codigo: null as number | null, saiu: false };
   child.stdout.setEncoding('utf8').on('data', (texto: string) => {
     const partes = (f.resto + texto).split('\n');
@@ -1833,4 +1834,273 @@ test('quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até
   assert.ok(virada >= 7000 && virada <= 10_000, `a virada do tempo levou ${virada} ms`);
   for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
   for (const card of ultimo(f).cards) assert.ok(card.wait?.question !== LEITURA && card.wait?.question !== ANDA, `${card.run} diz ${card.wait?.question}`);
+});
+
+// Quadro, critério 7: o leitor aberto recomeça com o motor do disco diante de um evento de tipo que ele não conhece. O motor
+// antigo é uma cópia de `src/` sem `slot_granted` na lista de tipos; o motor atualizado é o `journal.ts` original.
+
+/** Uma cópia do motor sem o tipo `slot_granted`, como um motor mais antigo que o registro. Devolve o `board-feed.ts` dela. */
+function motorAntigo(world: World): string {
+  fs.cpSync(path.join(import.meta.dirname, '..', 'src'), world.path('motor', 'src'), { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, '..', 'package.json'), world.path('motor', 'package.json'));
+  const journal = world.path('motor', 'src', 'journal.ts');
+  const texto = fs.readFileSync(journal, 'utf8');
+  const linha = texto.split('\n').find((line) => line.startsWith('const TYPES')) ?? '';
+  assert.equal(linha.split("'slot_granted', ").length, 2, "o texto 'slot_granted', aparece uma vez na lista TYPES");
+  fs.writeFileSync(journal, texto.replace(linha, linha.replace("'slot_granted', ", '')));
+  return world.path('motor', 'src', 'board-feed.ts');
+}
+
+/** O motor do disco passa a conhecer `slot_granted`: a cópia recebe o `journal.ts` original, trocado por `rename`. */
+function atualizaMotor(world: World): void {
+  fs.copyFileSync(path.join(import.meta.dirname, '..', 'src', 'journal.ts'), world.path('journal.novo'));
+  fs.renameSync(world.path('journal.novo'), world.path('motor', 'src', 'journal.ts'));
+}
+
+/** Um evento `slot_granted` de `plan`, o tipo que o motor antigo não conhece, com a quebra no fim. */
+const NOVO_4 = `${JSON.stringify({ v: 1, seq: 4, at: EVENTO_AGORA, type: 'slot_granted', step: 'plan', slot: 'agent' })}\n`;
+
+/** Os eventos de uma execução, como o caminho do arquivo. */
+const eventosDe = (world: World, id: string): string => path.join(dirOf(world, id), 'events.jsonl');
+
+/**
+ * Conta as vezes que um processo Node nasce neste mundo: um módulo em `NODE_OPTIONS` acrescenta um byte a `aberturas` antes de
+ * qualquer programa. Enquanto o arquivo `segura` existe na pasta do mundo, o processo que nasce já foi contado, mas espera, antes
+ * de carregar o programa. Devolve a leitura do tamanho, que é 0 enquanto o arquivo não existe.
+ */
+function contaAberturas(world: World): () => number {
+  const modulo = world.path('conta.mjs');
+  const arquivo = world.path('aberturas');
+  const segura = world.path('segura');
+  fs.writeFileSync(
+    modulo,
+    `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(arquivo)}, 'x');\nwhile (fs.existsSync(${JSON.stringify(segura)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);\n`,
+  );
+  world.env.NODE_OPTIONS = `--import=${modulo}`;
+  return () => (fs.existsSync(arquivo) ? fs.statSync(arquivo).size : 0);
+}
+
+test('quadro, critério 7: só um evento inteiro de tipo desconhecido leva o dado no erro, e o texto não muda', () => {
+  const linha = (seq: number, corpo: object): string => `${JSON.stringify({ v: 1, seq, at: AT, ...corpo })}\n`;
+  const inicio = linha(1, { type: 'run_created', project: 'loja', flow: 'f' });
+  const erro = (texto: string): unknown => {
+    try {
+      parseJournal(Buffer.from(texto));
+      return undefined;
+    } catch (error) {
+      return error;
+    }
+  };
+
+  const desconhecido = erro(inicio + linha(2, { type: 'novidade' }));
+  assert.ok(desconhecido instanceof UnreadableJournal);
+  assert.equal(desconhecido.isUnknownEvent, true);
+  assert.equal(desconhecido.message, 'linha 2 de events.jsonl não é um evento conhecido');
+
+  const outros: [string, string][] = [
+    ['uma linha do meio que não é JSON', `${inicio}lixo\n${linha(3, { type: 'ended', state: 'cancelled' })}`],
+    ['seq errado com tipo conhecido', inicio + linha(3, { type: 'ended', state: 'cancelled' })],
+    ['seq errado com tipo desconhecido', inicio + linha(3, { type: 'novidade' })],
+    ['v 2', inicio + linha(2, { v: 2, type: 'novidade' })],
+    ['linha sem type', inicio + linha(2, { type: undefined })],
+    ['type vazio', inicio + linha(2, { type: '' })],
+    ['linha sem at', `${inicio}${JSON.stringify({ v: 1, seq: 2, type: 'novidade' })}\n`],
+  ];
+  for (const [nome, texto] of outros) {
+    const e = erro(texto);
+    assert.ok(e instanceof UnreadableJournal, nome);
+    assert.equal(e.isUnknownEvent, false, nome);
+  }
+
+  // O evento novo chegando pela metade, com ou sem a quebra, não é erro: é a última linha, e sai em `torn`.
+  const novo = linha(2, { type: 'slot_granted', step: 'plan', slot: 'agent' }).slice(0, -1);
+  for (const texto of [novo, novo.slice(0, 20), `${novo.slice(0, 20)}\n`]) {
+    const { events, torn } = parseJournal(Buffer.from(inicio + texto));
+    assert.equal(events.length, 1, texto);
+    assert.equal(torn, texto.replace(/\n$/, ''), texto);
+  }
+});
+
+test('quadro, critério 7: diante de um evento desconhecido, o leitor aberto recomeça no mesmo processo com o motor do disco, e nenhuma linha se perde', async (t) => {
+  const world = new World(t).uncached();
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  // A `aaaaa2` tem um caminho de projeto de 500.000 letras: o quadro com ela passa do que a saída segura. Ela começa fora de `runs`.
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA, repository: `/${'x'.repeat(500_000)}` });
+  const fora = world.path('fora');
+  fs.mkdirSync(fora);
+  fs.renameSync(dirOf(world, 'aaaaa2'), path.join(fora, 'aaaaa2'));
+  const f = follower(world, { program: motor });
+  await until(() => quadrosDe(f).length >= 1, 10);
+  assert.equal(aberturas(), 1);
+
+  // O leitor para de ler a saída: o quadro grande fica preso no meio. O motor muda e a `aaaaa1` ganha o evento novo.
+  f.child.stdout.pause();
+  fs.renameSync(path.join(fora, 'aaaaa2'), dirOf(world, 'aaaaa2'));
+  await until(() => f.child.stdout.readableLength > 1000, 10);
+  atualizaMotor(world);
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await sleep(2500);
+  assert.equal(aberturas(), 1, 'o leitor não recomeça antes de a saída esvaziar');
+
+  f.child.stdout.resume();
+  await until(() => aberturas() === 2 && quadrosDe(f).length >= 3, 10);
+  const quadros = quadrosDe(f);
+  assert.deepEqual(colunas(quadros[0]!), [['aaaaa1', 'code']]);
+  assert.deepEqual(colunas(quadros[1]!), [['aaaaa1', 'code'], ['aaaaa2', 'code']]);
+  assert.deepEqual(colunas(quadros[2]!), [['aaaaa1', 'code'], ['aaaaa2', 'code']]);
+  assert.ok(sameBoard(quadros[1]!, quadros[2]!), 'o quadro igual ao anterior sai de novo, depois de recomeçar');
+  assert.equal(f.resto, '');
+  assert.equal(f.err, '');
+  assert.equal(f.saiu, false);
+  assert.deepEqual(world.processes('board-feed.ts'), [f.child.pid]);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
+});
+
+test('quadro, critério 7: o leitor recomeça uma vez só por execução, esquece a que sumiu, e a entrada que fecha enquanto ele recomeça o termina em até 2 s', async (t) => {
+  const world = new World(t).uncached();
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  // Uma linha que não é JSON não faz recomeçar; uma linha pela metade também não.
+  await execution(world, 'aaaaa3', { flow: from('plan'), registro: 'lixo\nlixo\n', at: EVENTO_AGORA });
+  await execution(world, 'aaaaa4', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  fs.appendFileSync(eventosDe(world, 'aaaaa4'), NOVO_4.slice(0, -1));
+  const antes1 = fs.readFileSync(eventosDe(world, 'aaaaa1'));
+  world.env.OVENBIRD_FEED_RESTARTED = 'lixo,../aaaaa1,AAAAA1,zzzzz9';
+  const f = follower(world, { program: motor });
+  await until(() => quadrosDe(f).length >= 1, 10);
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'code']]);
+  assert.equal(aberturas(), 1);
+
+  // Um evento desconhecido em `aaaaa1`: o leitor recomeça uma vez, e a `aaaaa1` segue ilegível com o motor antigo.
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'code']]);
+  assert.equal(aberturas(), 2);
+  assert.equal(quadrosDe(f).length, 2);
+  assert.ok(fs.readFileSync(`/proc/${f.child.pid}/environ`, 'utf8').split('\0').includes('OVENBIRD_FEED_RESTARTED=aaaaa1'));
+  await until(() => f.lido.some((linha) => linha.type === 'alive'), 10);
+  assert.equal(aberturas(), 2);
+  assert.equal(quadrosDe(f).length, 2);
+  assert.equal(f.saiu, false);
+
+  // A linha que faltava em `aaaaa4` a torna desconhecida: recomeça de novo, porque ela não foi recomeçada.
+  fs.appendFileSync(eventosDe(world, 'aaaaa4'), '\n');
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+  assert.equal(aberturas(), 3);
+
+  // Uma execução que some e volta é esquecida: ao voltar, com o evento desconhecido, recomeça outra vez.
+  const pasta1 = dirOf(world, 'aaaaa1');
+  const fora1 = world.path('fora-aaaaa1');
+  fs.renameSync(pasta1, fora1);
+  await until(() => ultimo(f).cards.every(({ run }) => run !== 'aaaaa1'), 10);
+  fs.renameSync(fora1, pasta1);
+  await until(() => aberturas() === 4, 10);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+
+  // Voltando a ser lida sem o evento desconhecido, e recebendo-o de novo, a execução já foi recomeçada: não recomeça de novo.
+  fs.writeFileSync(eventosDe(world, 'aaaaa1'), antes1);
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code'], ['aaaaa3', 'you'], ['aaaaa4', 'you']]);
+  assert.equal(aberturas(), 4);
+
+  // Por fim, a `aaaaa2` recebe o evento novo, e o programa novo fica seguro antes de carregar o leitor, para a entrada fechar com o recomeço no meio.
+  const segura = world.path('segura');
+  fs.writeFileSync(segura, '');
+  const quadrosAntes = quadrosDe(f).length;
+  fs.appendFileSync(eventosDe(world, 'aaaaa2'), NOVO_4);
+  await until(() => aberturas() === 5, 10);
+  assert.equal(quadrosDe(f).length, quadrosAntes, 'a entrada fecha antes do primeiro quadro do programa novo');
+  const saiu = await world.elapsed(async () => {
+    await new Promise<void>((resolve) => f.child.stdin.end(() => resolve()));
+    fs.rmSync(segura);
+    await until(() => f.saiu, 5);
+  });
+  assert.ok(saiu <= 2000, `a entrada fechou, e o leitor saiu em ${saiu} ms`);
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+});
+
+test('quadro, critério 7: sem execve, sem o Node ou sem o script no disco, o leitor segue com o motor que tem', async (t) => {
+  const world = new World(t).uncached();
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  const node = world.path('node-do-caso');
+  fs.copyFileSync(process.execPath, node, fs.constants.COPYFILE_FICLONE);
+  const f = follower(world, { program: motor, node });
+  await until(() => quadrosDe(f).length >= 1, 10);
+
+  // Sem o Node no caminho que ele sabe: o leitor não recomeça, e mostra a execução em `you`.
+  fs.renameSync(node, world.path('node-longe'));
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code']]);
+  assert.equal(aberturas(), 1);
+  assert.equal(f.saiu, false);
+  fs.renameSync(world.path('node-longe'), node);
+  await until(() => aberturas() === 2, 10);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code']]);
+
+  // Sem o script: uma pasta no lugar dele, e o leitor segue sem recomeçar, mesmo com outra execução desconhecida.
+  fs.renameSync(motor, world.path('script-longe.ts'));
+  fs.mkdirSync(motor);
+  fs.appendFileSync(eventosDe(world, 'aaaaa2'), NOVO_4);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
+  assert.equal(aberturas(), 2);
+  fs.rmSync(motor, { recursive: true });
+  fs.renameSync(world.path('script-longe.ts'), motor);
+  await until(() => aberturas() === 3, 10);
+  await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+
+  // Sem `process.execve`, um segundo leitor abre com as duas execuções em `you`, e não recomeça.
+  const semExecve = world.path('sem-execve.mjs');
+  fs.writeFileSync(semExecve, 'process.execve = undefined;\n');
+  world.env.NODE_OPTIONS = `${world.env.NODE_OPTIONS} --import=${semExecve}`;
+  const antes = aberturas();
+  const g = follower(world, { program: motor });
+  await until(() => quadrosDe(g).length >= 1, 10);
+  assert.deepEqual(colunas(quadrosDe(g)[0]!), [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
+  assert.equal(aberturas(), antes + 1);
+  await sleep(1500);
+  assert.equal(g.saiu, false);
+  g.child.stdin.end();
+  await until(() => g.saiu, 5);
+});
+
+test('quadro, critério 7: sem --follow, o leitor não recomeça diante de um evento desconhecido', async (t) => {
+  const world = new World(t);
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  world.program = motor;
+  const { code, out, err } = world.cli();
+  assert.equal(code, 0, err);
+  assert.equal(out.split('\n').length, 2, 'uma linha só, terminada em quebra');
+  assert.deepEqual(colunas(JSON.parse(out) as Board), [['aaaaa1', 'you']]);
+  assert.equal(aberturas(), 1);
+});
+
+test('quadro, critério 7: aberto diante de um evento desconhecido, o leitor recomeça antes do primeiro quadro', async (t) => {
+  const world = new World(t);
+  const aberturas = contaAberturas(world);
+  const motor = motorAntigo(world);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  fs.appendFileSync(eventosDe(world, 'aaaaa1'), NOVO_4);
+  const f = follower(world, { program: motor });
+  await until(() => quadrosDe(f).length >= 1, 10);
+  assert.equal(aberturas(), 2);
+  assert.deepEqual(colunas(quadrosDe(f)[0]!), [['aaaaa1', 'you']]);
+  assert.equal(quadrosDe(f).length, 1);
+  f.child.stdin.end();
+  await until(() => f.saiu, 5);
 });

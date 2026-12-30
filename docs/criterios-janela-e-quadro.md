@@ -36,7 +36,7 @@ Para saber se os testes protegem o resto, oito mudanças foram feitas em cópias
 
 ## Leitor do quadro
 
-A primeira parte da issue #94: o critério 3, o que o 18 pede do leitor e, do 7, a execução que não pode ser lida. A segunda parte traz os critérios 5 e 6, no que toca o leitor. A terceira parte traz o critério 4 e o resto do 7, menos a linha em que o leitor recomeça, que é da issue #99.
+A primeira parte da issue #94: o critério 3, o que o 18 pede do leitor e, do 7, a execução que não pode ser lida. A segunda parte traz os critérios 5 e 6, no que toca o leitor. A terceira parte traz o critério 4 e o resto do 7, menos a linha em que o leitor recomeça, que está em "O leitor que acompanha".
 
 Resultado da primeira parte, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram o typecheck, `tests/board.test.ts` (36 testes), `tests/board-feed.test.ts` (18) e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. A suíte inteira roda no CI. Os oito casos do ticket também passaram na prova do Ovenbird, na execução `fdktdh`.
 
@@ -52,14 +52,14 @@ Resultado da terceira parte, de 2026-12-30: na entrega, rodaram no computador o 
 | 4 | parada, fila presa por `machine.json` inválido e dependência que só a pessoa resolve ficam em `you`; a espera de uma execução que anda segue em `queue` | passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 4:" no nome: por exemplo "quadro, critério 4: uma fila de vaga com machine.json inválido vai a you, e sem o problema segue em queue" e "quadro, critério 4: esperar duas, uma viva e outra cancelada, vai a you" |
 | 5 | a entrega fica em `delivered` por 7 dias, ou enquanto não foi avaliada ou tem recusa ou defeito sem caso; o cartão traz o texto da avaliação; cada coluna tem a sua ordem | passou no leitor; o desenho está em "O cartão", abaixo | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 5:" no nome: por exemplo "quadro, critério 5: uma entrega aceita aparece em 7 dias exatos, e sai 1 ms depois, contada em old" e "quadro, critério 5: as oito execuções do caso ordem saem na ordem da tela" |
 | 6 | o que ficou fora do quadro é contado em cada projeto, `old` e `cancelled`, também quando é 0; cartões mais contas são as pastas de execução | passou no leitor; o desenho está em "O cartão", abaixo | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 6:" no nome: por exemplo "quadro, critério 6: cada projeto conta as suas entregas antigas e canceladas; um sem nada fora sai com 0 e 0" |
-| 7 | a execução que não pode ser lida fica em `you` e não esconde as outras; com condutor vivo, `counted` falso e no fim da coluna; sem título, o identificador; sem projeto, `projeto desconhecido`; estado desconhecido vai a `you`; falta a linha em que o leitor recomeça, na #99 | passou, menos a linha da #99 | `board.test.ts` e `board-feed.test.ts`: por exemplo "quadro, critério 7: um events.jsonl ilegível fica em you, com o título e o projeto dela, e as outras aparecem" e, da terceira parte, "quadro, critério 7: uma ilegível viva fica em you com counted igual a false, uma sem condutor fica sem a chave, e as duas vão ao fim" |
+| 7 | a execução que não pode ser lida fica em `you` e não esconde as outras; com condutor vivo, `counted` falso e no fim da coluna; sem título, o identificador; sem projeto, `projeto desconhecido`; estado desconhecido vai a `you` | passou; o recomeço do leitor está em "O leitor que acompanha" | `board.test.ts` e `board-feed.test.ts`: por exemplo "quadro, critério 7: um events.jsonl ilegível fica em you, com o título e o projeto dela, e as outras aparecem" e, da terceira parte, "quadro, critério 7: uma ilegível viva fica em you com counted igual a false, uma sem condutor fica sem a chave, e as duas vão ao fim" |
 | 18 | o leitor não cria, não muda e não apaga nada em `.local` nem `.config` | passou | `board-feed.test.ts`: "quadro, critério 18: com execuções vivas, sem condutor e um arquivo em .config, nada em .local nem .config muda" e "quadro, critério 18: num mundo sem as pastas do Ovenbird, o leitor não as cria" |
 
 O critério 18 só entra aqui na parte do leitor.
 
 ### O que falta no leitor
 
-- Issue #99: o que falta dela está em "O que falta no leitor que acompanha", no fim. Também a linha do critério 7: diante de um evento desconhecido, o leitor recomeça uma vez, com o motor que está no disco.
+- Issue #99: o que falta dela está em "O que falta no leitor que acompanha", no fim.
 
 ## A página do quadro
 
@@ -215,8 +215,11 @@ A primeira de quatro partes da issue #99, só no leitor: com `--follow`, ele fic
 
 A segunda parte, da execução `lbqn33`, só relê o `events.jsonl` que mudou: o leitor aberto guarda na memória o que leu, e compara o inode, o tamanho e a data. Os quatro casos do ticket passaram na prova dela. No computador, em 30 s com as execuções de verdade, o leitor gastou 1,26 s de processador, contra 2,15 s antes, e 164 MB de memória, contra 229 MB.
 
+A terceira parte, da execução `0arufh`, faz o leitor aberto recomeçar quando acha um evento de tipo que não conhece: ele troca de programa no mesmo processo, com `process.execve`, e passa a usar o motor que está no disco. Cada execução só o faz recomeçar uma vez. Os três casos do ticket passaram na prova dela. No computador, com o motor atualizado no disco, uma execução ilegível voltou a aparecer certa em 0,9 s, com o mesmo número de processo.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
+| 7 | um evento de tipo que o motor não conhece faz o leitor aberto recomeçar, uma vez por execução, com o motor do disco e a mesma entrada e saída; um registro estragado de outro jeito não faz; sem o Node ou o script no disco, ele segue com o motor que tem | passou | `board-feed.test.ts`, os seis testes entre "quadro, critério 7: só um evento inteiro de tipo desconhecido leva o dado no erro, e o texto não muda" e "quadro, critério 7: aberto diante de um evento desconhecido, o leitor recomeça antes do primeiro quadro" |
 | 39 | o leitor escreve outro quadro em até 2 s depois de uma execução nascer, mudar ou ser apagada; sem argumento, escreve uma vez e sai; outro argumento é recusado | passou, no que toca o leitor | `board-feed.test.ts`, os três com "quadro, critério 39" no começo do nome |
 | 40 | a execução cujo condutor morre, até com `kill -9`, vai para `you` em até 2 s, sem nenhum evento gravado | passou, no que toca o leitor | "quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudança em até 2 s (quadro, critério 40 e quadro, critério 41)" |
 | 41 | enquanto nada muda, não relê nenhum arquivo de eventos nem escreve outro quadro, e a hora do quadro não conta como mudança; o que muda fora dos eventos aparece em até 2 s; o sinal de vida sai a cada 5 s | passou, no que toca o leitor | `board.test.ts`, os três com "quadro, critério 41", e `board-feed.test.ts`, "quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at", "quadro, critério 41: o leitor aberto só relê a execução cujo inode, tamanho ou data mudou, e tenta de novo a que não abriu" e "quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até 2 s o condutor que morre, a fila, o machine.json, a dependência que entra na partida e o tempo que anda" |
@@ -226,7 +229,7 @@ A segunda parte, da execução `lbqn33`, só relê o `events.jsonl` que mudou: o
 ### O que falta no leitor que acompanha
 
 - A janela usar este modo, com o filtro e a rolagem do 39, e o fechar da janela do 46.
-- O leitor recomeçar com o motor do disco diante de um evento que não conhece (critério 7).
+- Reabrir o leitor que terminou, como quando o motor do disco não abre no meio de uma atualização: é da issue #100.
 
 ### O que não deu para testar
 
