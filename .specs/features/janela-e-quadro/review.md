@@ -444,6 +444,32 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e `npm
 
 - O menu com as execuções de verdade, e o corte de um nome comprido na tela.
 
+## Issue #98, terceira parte: o filtro e o menu que recolhe
+
+2026-12-30, sobre `ada27be`, feita em sessão, sem execução do Ovenbird. Quem revisou não construiu, menos a espera do achado 1.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 31, com um projeto escolhido | passa | código lido linha a linha contra a spec, e testes rodados |
+| 34, 36 e 37 | passa | idem, com cliques e teclas de verdade no Electron |
+| 18, ao filtrar | passa | idem |
+
+Rodaram aqui, com Node 24.24.0 e a segunda parte já dentro: o typecheck da raiz e `npm run check` em `app/`, com 125 testes e 1 pulado; e `npm run check:window`, com 46, em que só falharam 3 casos que a nuvem não consegue rodar, dois por falta de IPv6 e um por falta do perfil do AppArmor. O teste do filtro rodou 12 vezes, dez delas com os quatro processadores ocupados, e mais 5 depois do achado 1, sem falha. No computador, com a entrega, rodaram `npm run check` (125) e `npm run check:window` (46), sem nenhum pulado, 20 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `board.test.ts` (189). Dez sabotagens, uma por vez: todas derrubaram os testes.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O teste do filtro esperava 200 ms depois de cada clique ou tecla, e uma máquina lenta podia passar disso. Agora ele espera a página dizer que recebeu.
+2. **Severidade baixa, aceito.** Os itens do menu e as abas mudam de fundo sob o ponteiro, o que as telas não mostram. São botões, e o teste do critério 2 só aceita isso neles.
+3. **Severidade baixa, aceito.** O botão que recolhe o menu está no lugar das telas, com um espaço vazio à esquerda, onde elas têm o menu do aplicativo, que ainda não existe.
+4. **Severidade baixa, corrigido, e anterior a esta parte.** No CI do PR, o arrasto do critério 11 não moveu a janela: ela abriu antes de o gerenciador de janelas do teste estar de pé. Atrasar o `openbox` em 1,5 s repetiu a mesma falha, 3 vezes em 3. Agora o teste só abre a janela depois que ele responde: com o atraso de 1,5 s e de 4 s, 8 rodadas sem falha.
+
+### O que não foi conferido
+
+- O filtro com o quadro mudando sozinho: o quadro novo foi mandado pelo teste.
+- Um leitor de tela, e a janela em Wayland.
+
 ## Issue #99, primeira parte: o leitor que acompanha
 
 2026-12-30, sobre `8394013`, entrega da execução `75fa40`. Quem revisou não construiu.
