@@ -508,3 +508,28 @@ test('issue 30, critério 3: com a mudança grande demais, vai o texto que diz i
   const text = writeReturn(INSTRUCTIONS, { ...MINIMAL, diff: { text: 'MUDANCA', cut: true } }, ['src/a.ts']);
   assert.equal(sectionOf(text, 'O que já mudou na pasta de trabalho'), `# O que já mudou na pasta de trabalho\n\nGRANDE\n\n${FENCE}dado\nMUDANCA\n${FENCE}\n`);
 });
+
+test('issue 30, critério 2: a lista sai em ordem alfabética mesmo quando o primeiro par muda o último nome', (t) => {
+  const { copy, tree } = repository(t);
+  const one = tree({ 'a.ts': '1', 'z.ts': '1' });
+  const two = tree({ 'a.ts': '1', 'z.ts': '2' });
+  const three = tree({ 'a.ts': '2', 'z.ts': '2' });
+  assert.deepEqual(changedAlong(copy, [one, two, three]), ['a.ts', 'z.ts']);
+});
+
+test('issue 30, critério 3: com regras mudadas demais para caber, a mensagem diz que vão só os nomes', () => {
+  const text = writeReturn(INSTRUCTIONS, { ...MINIMAL, ruleDiff: { text: '- AGENTS.md', cut: true } }, []);
+  assert.match(sectionOf(text, 'Regras que a mudança altera'), /A diferença é grande demais, e aqui vão só os nomes\n\n```dado\n- AGENTS\.md\n```/);
+});
+
+test('issue 30, critério 3: o que já foi tentado e o que a pessoa respondeu depois do último passo saem em O que aconteceu por último', () => {
+  const lastWork: Briefing['lastWork'] = { ...FULL.lastWork!, answers: [{ step: 'ask', verdict: 'continue', text: 'RESPOSTA-DEPOIS', at }], halt: { tried: ['JA-TENTADO'] } };
+  const part = sectionOf(writeReturn(INSTRUCTIONS, { ...FULL, lastWork }, []), 'O que aconteceu por último');
+  assert.match(part, /O que já foi tentado:\n- JA-TENTADO/);
+  assert.match(part, /RESPOSTA-DEPOIS/);
+});
+
+test('issue 30, critério 3: um plano pronto não é o que aconteceu por último, e aprovar sem texto não é resposta', () => {
+  const quiet: Briefing = { ...MINIMAL, answers: [{ step: 'approve', verdict: 'approved', text: '', at }], lastWork: { result: { step: 'plan', verdict: 'planned', summary: 'PLANEJOU', data: null }, answers: [] } };
+  for (const text of [writePrompt(INSTRUCTIONS, quiet), writeReturn(INSTRUCTIONS, quiet, [])]) assert.doesNotMatch(text, /PLANEJOU|Respostas da pessoa/);
+});
