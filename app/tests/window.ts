@@ -485,7 +485,13 @@ test('critérios 1, 8 e 16: enquanto o leitor lê, a janela diz isso, e ele é o
   assert.deepEqual(connections(reader.pid), []);
   assert.doesNotMatch(fs.readFileSync(`/proc/${reader.pid}/environ`, 'utf8'), /(^|\0)NODE_/);
 
-  fs.writeFileSync(events, lines([{ type: 'asked', step: 'approve', question: 'q', options: [] }]));
+  // Quem já abriu a fila recebe os eventos por ela. Daí em diante há um arquivo comum no lugar, porque o leitor abre os eventos de novo.
+  const asked = lines([{ type: 'asked', step: 'approve', question: 'q', options: [] }]);
+  const queue = fs.openSync(events, 'w');
+  fs.writeFileSync(`${events}.novo`, asked);
+  fs.renameSync(`${events}.novo`, events);
+  fs.writeSync(queue, asked);
+  fs.closeSync(queue);
   const { code, err } = await ended;
   assert.equal(code, 0, err);
   assert.deepEqual((JSON.parse(fs.readFileSync(file, 'utf8')) as Seen).titles, ['T aaaaa1']);

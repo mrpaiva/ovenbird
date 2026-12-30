@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { board, type Board, type Card, type Column, columnOf, hasFoot, originOf, sameBoard, type Seen } from '../src/board.ts';
+import { board, type Board, type Card, type Column, columnOf, hasFoot, originOf, sameBoard, type Seen, type Spend, todayOf } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import type { Compared, EventBody } from '../src/journal.ts';
 import type { Result, RunState } from '../src/state.ts';
@@ -1814,4 +1814,79 @@ test('quadro, critério 41: uma coluna, a contagem de um projeto, a ordem dos ca
 test('quadro, critério 41: uma chave com undefined é igual à chave ausente', () => {
   const comVazio = quadroCom({ cards: [{ ...CARTAO, line: undefined }, EM_VOCE] });
   assert.equal(sameBoard(quadroCom({}), comVazio), true);
+});
+
+// O dia de hoje, nas horas do quadro (`AT`): a meia-noite local é `MEIA`, e um minuto antes dela é de ontem.
+const MEIA = '2026-01-01T03:00:00.000Z';
+const ANTES = '2026-01-01T02:59:59.999Z';
+const DEPOIS = '2026-01-01T12:00:00.001Z';
+const DIA = '2026-01-01T10:00:00.000Z';
+const gasto = (at: string, usd: number | undefined): Spend['recorded'][number] => ({ at, usd });
+const semGasto: Spend = { recorded: [], died: [], incomplete: false };
+
+test('quadro, critério 49: o gasto de hoje soma os gastos de todas as execuções e de cada uma, de meia-noite até o quadro', () => {
+  const spends: Spend[] = [
+    { ...semGasto, recorded: [gasto(DIA, 2.5), gasto(MEIA, 1)] },
+    { ...semGasto, recorded: [gasto(ANTES, 100), gasto(DEPOIS, 100), gasto(AT, 0.25), gasto('lixo', 100)] },
+    { ...semGasto, recorded: [gasto('2025-12-31T10:00:00.000Z', 100)] },
+  ];
+  assert.deepEqual(todayOf(spends, MEIA, AT), { usd: 3.75 });
+});
+
+test('quadro, critério 49: a meia-noite exata conta, e um milissegundo antes dela não; o quadro na hora dele conta, um milissegundo depois não', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(MEIA, 1)] }], MEIA, AT), { usd: 1 });
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(ANTES, 1)] }], MEIA, AT), { usd: 0 });
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(AT, 1)] }], MEIA, AT), { usd: 1 });
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DEPOIS, 1)] }], MEIA, AT), { usd: 0 });
+});
+
+test('quadro, critério 49: uma hora que não é data não conta, e a comparação com NaN dá falso', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto('ontem à tarde', 1)] }], MEIA, AT), { usd: 0 });
+});
+
+test('quadro, critério 49: sem gasto nenhum, o gasto de hoje é zero e não traz at_least', () => {
+  assert.deepEqual(todayOf([], MEIA, AT), { usd: 0 });
+  assert.deepEqual(todayOf([semGasto], MEIA, AT), { usd: 0 });
+  assert.equal('at_least' in todayOf([semGasto], MEIA, AT), false);
+});
+
+test('quadro, critério 49: a soma é arredondada a quatro casas só no total', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, 0.00004), gasto(DIA, 0.00004)] }], MEIA, AT), { usd: 0.0001 });
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, 0.1), gasto(DIA, 0.2)] }], MEIA, AT), { usd: 0.3 });
+});
+
+test('quadro, critério 49: o quadro traz `today` quando o leitor o passa, e não traz a chave sem ele', () => {
+  assert.deepEqual(board([], AT, undefined, { usd: 2 }).today, { usd: 2 });
+  assert.equal('today' in board([], AT), false);
+});
+
+test('quadro, critério 49: `sameBoard` dá falso quando só `today` muda', () => {
+  assert.equal(sameBoard(board([], AT, undefined, { usd: 1 }), board([], AT, undefined, { usd: 2 })), false);
+  assert.equal(sameBoard(board([], AT, undefined, { usd: 1 }), board([], AT, undefined, { usd: 1 })), true);
+});
+
+test('quadro, critério 50: um gasto incompleto de hoje dá at_least, também com valor 0; o de ontem não dá', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, 1)], incomplete: true }], MEIA, AT), { usd: 1, at_least: true });
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, 0)], incomplete: true }], MEIA, AT), { usd: 0, at_least: true });
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(ANTES, 1)], incomplete: true }], MEIA, AT), { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda de hoje com gasto incompleto dá at_least, mesmo sem gasto de hoje; uma queda de ontem não', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, died: [DIA], incomplete: true }], MEIA, AT), { usd: 0, at_least: true });
+  assert.deepEqual(todayOf([{ ...semGasto, died: [ANTES], incomplete: true }], MEIA, AT), { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda de hoje sem gasto incompleto não dá at_least', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, died: [DIA] }], MEIA, AT), { usd: 0 });
+});
+
+test('quadro, critério 50: uma escrita de hoje que não pode ser lida dá at_least; de ontem e do futuro não', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, written: DIA }], MEIA, AT), { usd: 0, at_least: true });
+  assert.deepEqual(todayOf([{ ...semGasto, written: ANTES }], MEIA, AT), { usd: 0 });
+  assert.deepEqual(todayOf([{ ...semGasto, written: DEPOIS }], MEIA, AT), { usd: 0 });
+});
+
+test('quadro, critério 50: um gasto com usd que não é número não entra na soma, e os outros da mesma execução entram', () => {
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, undefined), gasto(DIA, 2)] }], MEIA, AT), { usd: 2 });
+  assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, undefined)], written: DIA }], MEIA, AT), { usd: 0, at_least: true });
 });

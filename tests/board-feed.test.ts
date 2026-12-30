@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { type Board, sameBoard } from '../src/board.ts';
 import type { Flow, Step } from '../src/flow.ts';
 import { Journal, parseJournal, UnreadableJournal } from '../src/journal.ts';
@@ -91,7 +92,7 @@ const byRun = (quadro: Board): Board['cards'] => quadro.cards.toSorted((a, b) =>
 
 test('quadro, critério 3: sem execução, o leitor escreve uma linha JSON com as listas vazias, e sai com 0', (t) => {
   const quadro = feed(new World(t));
-  assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots']);
+  assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots', 'today']);
   assert.deepEqual([quadro.v, quadro.type, quadro.cards, quadro.projects], [1, 'board', [], []]);
   assert.match(quadro.at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
   assert.ok(quadro.at > AT, 'a hora é a de agora, e não a de um caso');
@@ -1520,7 +1521,7 @@ test('quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudan
   const [vivo, tempos] = await Promise.all([world.elapsed(() => until(() => f.lido.some((linha) => linha.type === 'alive'), 10)), mudancas()]);
   assert.ok(vivo >= 4000 && vivo <= 6000, `o sinal de vida saiu em ${vivo} ms`);
   for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
-  for (const quadro of quadrosDe(f)) assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots']);
+  for (const quadro of quadrosDe(f)) assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects', 'slots', 'today']);
 });
 
 test('quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at', async (t) => {
@@ -2233,4 +2234,255 @@ test('quadro, critério 47 e quadro, critério 48: o leitor aberto mostra cada m
   for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
   f.child.stdin.end();
   await until(() => f.saiu, 5);
+});
+
+// Quadro, critérios 49 e 50: o fuso põe `AT` ao meio-dia, e a meia-noite é a hora cheia de `AT` menos 12 horas (sem ler o relógio).
+/** O início do passo de `plan`, com a sessão que o motor grava. */
+const INICIO = { type: 'step_started', step: 'plan', visit: 1, interrupted: false, session: 's' };
+const TZ_49 = `XXX${new Date(AT).getUTCHours() - 12}`;
+const HOJE_49 = ago(60);
+const ONTEM_49 = ago(20 * 60);
+const MEIA_NOITE_49 = new Date(Math.floor(new Date(AT).valueOf() / 3_600_000) * 3_600_000 - 12 * 3_600_000).toISOString();
+
+/** Um mundo no fuso dos casos de hoje. */
+function mundoAoMeioDia(t: TestContext): World {
+  const world = new World(t);
+  world.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  world.env.TZ = TZ_49;
+  return world;
+}
+
+/** Um passo de `plan` que gastou `usd` na hora `at`, como o motor grava o gasto de um agente. */
+const gastou = (at: string, usd: number | string, usage: object = {}): object => ({ at, type: 'step_finished', step: 'plan', verdict: 'planned', data: {}, usage: { usd, seconds: 60, models: ['m'], cycles: 1, ...usage } });
+/** O fim de uma execução, entregue ou cancelada, na hora `at`. */
+const fim = (at: string, state = 'delivered'): object => ({ at, type: 'ended', state });
+
+test('quadro, critério 49: a soma de hoje pega quatro execuções, uma cancelada, e deixa de fora o gasto de ontem', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1.25), fim(HOJE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, created: { prepared: { seconds: 60, usd: 0.25 } }, events: [BASE, INICIO, gastou(HOJE_49, 0.5), fim(HOJE_49, 'cancelled')] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, gastou(ONTEM_49, 4), fim(ONTEM_49)] });
+  await execution(world, 'aaaaa4', { flow: from('plan'), live: false, at: ONTEM_49, created: { prepared: { seconds: 60, usd: 0.25 } }, events: [BASE, INICIO, gastou(HOJE_49, 2), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 4 });
+});
+
+test('quadro, critério 49: uma entrega aceita com mais de 7 dias fica fora do quadro, e o gasto de hoje dela conta', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const velha = ago(8 * DIA);
+  await execution(world, 'aaaaa1', { flow: from('deliver'), live: false, at: velha, created: { at: HOJE_49, prepared: { seconds: 60, usd: 2 } }, events: entregue({ type: 'reviewed', result: 'accepted', text: '', compared: { files: ['a.txt'] } }) });
+  const quadro = feed(world);
+  assert.deepEqual(quadro.cards, []);
+  assert.equal(quadro.projects[0]!.old, 1, 'a entrega está em old');
+  assert.deepEqual(quadro.today, { usd: 2 });
+});
+
+test('quadro, critério 49: o preparo do ticket conta no dia do run_created, e duas execuções com o mesmo preparo somam as duas', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const preparo = { seconds: 60, usd: 0.5 };
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, created: { prepared: preparo }, events: [BASE, fim(HOJE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, created: { prepared: preparo }, events: [BASE, fim(HOJE_49)] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, at: ONTEM_49, created: { prepared: { seconds: 60, usd: 3 } }, events: [BASE, fim(ONTEM_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1 });
+});
+
+test('quadro, critério 49: o gasto na meia-noite exata conta; um milissegundo antes, uma hora futura e uma hora que não é data não contam', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const umMsAntes = new Date(new Date(MEIA_NOITE_49).valueOf() - 1).toISOString();
+  const futuro = ago(-60);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: MEIA_NOITE_49, events: [BASE, INICIO, gastou(MEIA_NOITE_49, 1), fim(MEIA_NOITE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, events: [BASE, INICIO, gastou(umMsAntes, 4), fim(HOJE_49)] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, events: [BASE, INICIO, gastou(futuro, 8), fim(HOJE_49)] });
+  await execution(world, 'aaaaa4', { flow: from('plan'), live: false, events: [BASE, INICIO, gastou('x', 16), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1 });
+});
+
+test('quadro, critério 49: uma execução de dois dias conta só o gasto de hoje', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', {
+    flow: from('plan'),
+    live: false,
+    at: ONTEM_49,
+    events: [
+      BASE,
+      INICIO,
+      gastou(ONTEM_49, 3),
+      { at: HOJE_49, type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's2' },
+      { at: HOJE_49, type: 'step_finished', step: 'implement', verdict: 'done', data: {}, usage: { usd: 0.5, seconds: 60, models: ['m'], cycles: 1 } },
+      fim(HOJE_49),
+    ],
+  });
+  assert.deepEqual(feed(world).today, { usd: 0.5 });
+});
+
+test('quadro, critério 49: sem execução, o gasto de hoje é zero', (t) => {
+  assert.deepEqual(feed(mundoAoMeioDia(t)).today, { usd: 0 });
+});
+
+test('quadro, critério 49: o session_usd, que é um total da conversa, não entra na soma', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1, { session_usd: 50 }), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1 });
+});
+
+test('quadro, critério 49: a soma sai com quatro casas', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 0.00004), fim(HOJE_49)] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 0.00004), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 0.0001 });
+});
+
+test('quadro, critério 49: a meia-noite é a do relógio local em dias de 23 e de 25 horas', async (t) => {
+  // Em Nova York, 8 de março tem 23 horas e 1 de novembro tem 25: a meia-noite é 05:00 UTC e 04:00 UTC.
+  const dias: [string, string][] = [
+    ['2026-03-08T16:00:00.000Z', '2026-03-08T05:00:00.000Z'],
+    ['2026-11-01T17:00:00.000Z', '2026-11-01T04:00:00.000Z'],
+  ];
+  for (const [agora, meia] of dias) {
+    const world = new World(t);
+    // Um módulo que põe a hora fixa no lugar do relógio do leitor: só a criação da data sem argumento muda.
+    const relogio = world.path('relogio.mjs');
+    fs.writeFileSync(relogio, `const Real = Date;\nglobalThis.Date = class extends Real {\n  constructor(...args) {\n    super(...(args.length === 0 ? [${JSON.stringify(agora)}] : args));\n  }\n};\n`);
+    world.env.TZ = 'America/New_York';
+    world.env.NODE_OPTIONS = `--import=${pathToFileURL(relogio).href}`;
+    const umMsAntes = new Date(new Date(meia).valueOf() - 1).toISOString();
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: meia, events: [BASE, INICIO, gastou(meia, 1), fim(meia)] });
+    await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: umMsAntes, events: [BASE, INICIO, gastou(umMsAntes, 4), fim(umMsAntes)] });
+    assert.deepEqual(feed(world).today, { usd: 1 }, `o dia de ${meia}`);
+  }
+});
+
+test('quadro, critério 50: um gasto incompleto de hoje dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1, { incomplete: true }), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1, at_least: true });
+});
+
+test('quadro, critério 50: o mesmo gasto incompleto de ontem não dá at_least, e não entra na soma', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, gastou(ONTEM_49, 1, { incomplete: true }), fim(ONTEM_49)] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma execução viva, com o passo aberto e sem gasto, dá zero e não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), at: HOJE_49, events: [BASE, INICIO] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: um arquivo de eventos ilegível escrito agora dá at_least, e com a data de 20 horas atrás não', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), registro: 'lixo\nlixo\n' });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+  fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda sem condutor escrita agora dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: uma queda sem condutor com a última escrita de 20 horas atrás não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO] });
+  fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda já retomada, com o died_at de hoje num `resumed`, dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const retomada = { at: HOJE_49, type: 'resumed', step: 'plan', reason: 'interrupted', died_at: HOJE_49 };
+  await execution(world, 'aaaaa1', { flow: from('plan'), at: ONTEM_49, events: [BASE, INICIO, retomada, { at: HOJE_49, type: 'step_started', step: 'plan', visit: 2, interrupted: true, session: 's' }] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: uma queda já retomada, com o died_at de ontem num `resumed`, não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const retomada = { at: ONTEM_49, type: 'resumed', step: 'plan', reason: 'interrupted', died_at: ONTEM_49 };
+  await execution(world, 'aaaaa1', { flow: from('plan'), at: ONTEM_49, events: [BASE, INICIO, retomada, { at: ONTEM_49, type: 'step_started', step: 'plan', visit: 2, interrupted: true, session: 's' }] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: uma queda cancelada, com o died_at de hoje num `ended`, dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, { at: HOJE_49, type: 'ended', state: 'cancelled', died_at: HOJE_49 }] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: uma queda cancelada, com o died_at de ontem num `ended`, não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, { at: ONTEM_49, type: 'ended', state: 'cancelled', died_at: ONTEM_49 }] });
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+test('quadro, critério 50: um gasto zero, incompleto e de hoje, dá at_least com zero', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 0, { incomplete: true }), fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 0, at_least: true });
+});
+
+test('quadro, critério 50: um usd que é texto, ao lado de um gasto bom de hoje, dá só o bom na soma e at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  const implementou = { at: HOJE_49, type: 'step_finished', step: 'implement', verdict: 'done', data: {}, usage: { usd: 1, seconds: 60, models: ['m'], cycles: 1 } };
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 'x'), { at: HOJE_49, type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's2' }, implementou, fim(HOJE_49)] });
+  assert.deepEqual(feed(world).today, { usd: 1, at_least: true });
+});
+
+test('quadro, critério 50: o mesmo usd que é texto, com os eventos e o arquivo de ontem, não dá at_least', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, events: [BASE, INICIO, gastou(ONTEM_49, 'x'), fim(ONTEM_49)] });
+  fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+  assert.deepEqual(feed(world).today, { usd: 0 });
+});
+
+// Os gastos que não são número, em `prepared` ou em `usage`, com a soma que sobra deles. Um `usd` ausente sai do JSON.
+const NAO_NUMERO_49: [string, object, object, number][] = [
+  ['preparo em texto', { prepared: { seconds: 60, usd: 'x' } }, {}, 1],
+  ['preparo nulo', { prepared: { seconds: 60, usd: null } }, {}, 1],
+  ['preparo sem usd', { prepared: { seconds: 60 } }, {}, 1],
+  ['gasto nulo', {}, { usd: null }, 0],
+  ['gasto sem usd', {}, { usd: undefined }, 0],
+  ['gasto em texto', {}, { usd: 'x' }, 0],
+];
+
+test('quadro, critério 50: um preparo ou um gasto que não é número, numa execução escrita hoje, não entra na soma e dá at_least', async (t) => {
+  for (const [nome, created, gasto, soma] of NAO_NUMERO_49) {
+    const world = mundoAoMeioDia(t);
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, created, events: [BASE, INICIO, gastou(HOJE_49, 1, gasto), fim(HOJE_49)] });
+    assert.deepEqual(feed(world).today, { usd: soma, at_least: true }, nome);
+  }
+});
+
+test('quadro, critério 50: um preparo ou um gasto que não é número conta pela última escrita da execução, e não pela hora do evento', async (t) => {
+  for (const [nome, created, gasto] of NAO_NUMERO_49) {
+    const world = mundoAoMeioDia(t);
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: ONTEM_49, created, events: [BASE, INICIO, gastou(ONTEM_49, 1, gasto), fim(ONTEM_49)] });
+    assert.deepEqual(feed(world).today, { usd: 0, at_least: true }, nome);
+    fs.utimesSync(eventosDe(world, 'aaaaa1'), ha(20 * 60), ha(20 * 60));
+    assert.deepEqual(feed(world).today, { usd: 0 }, nome);
+  }
+});
+
+test('quadro, critério 50: uma execução que caiu com `logs` gravado como arquivo não derruba o quadro, e a vizinha entregue conta', async (t) => {
+  const world = mundoAoMeioDia(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO] });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa1'), 'logs'), 'x');
+  await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 2), fim(HOJE_49)] });
+  const quadro = feed(world);
+  assert.equal(quadro.today?.at_least, true);
+  assert.equal(quadro.today?.usd, 2);
+});
+
+test('quadro, critério 50: um gasto infinito ou negativo não entra na soma e dá at_least', async (t) => {
+  for (const usd of ['1e999', '-3']) {
+    const world = mundoAoMeioDia(t);
+    await execution(world, 'aaaaa1', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 1234.5), fim(HOJE_49)] });
+    await execution(world, 'aaaaa2', { flow: from('plan'), live: false, at: HOJE_49, events: [BASE, INICIO, gastou(HOJE_49, 2), fim(HOJE_49)] });
+    // Escrito à mão no arquivo: `JSON.stringify` faria do infinito um nulo.
+    const eventos = fs.readFileSync(eventosDe(world, 'aaaaa1'), 'utf8');
+    assert.ok(eventos.includes('"usd":1234.5'));
+    fs.writeFileSync(eventosDe(world, 'aaaaa1'), eventos.replace('"usd":1234.5', `"usd":${usd}`));
+    assert.deepEqual(feed(world).today, { usd: 2, at_least: true }, usd);
+  }
 });

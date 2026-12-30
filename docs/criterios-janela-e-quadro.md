@@ -263,15 +263,18 @@ A issue #100: a janela diz quando o quadro pode estar velho, e tenta de novo qua
 
 A primeira de três partes da issue #101, só no leitor: o quadro traz o campo `slots`, com as vagas ocupadas e o total de agente e de prova. A janela ainda não o mostra. A entrega é da execução `7lbntm`, e os quatro casos do ticket passaram na prova dela. No computador, com duas execuções andando, as vagas saíram iguais ao que `ovenbird status` mostrava. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
+A segunda parte, da execução `rh64m9`, traz o campo `today`, com o gasto dos agentes desde a meia-noite da máquina, em todas as execuções, e `at_least` quando falta gasto na conta. A janela também ainda não o mostra. Os cinco casos do ticket passaram na prova dela. No computador, com as execuções de verdade, o total saiu igual à soma dos registros feita por outro caminho.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 47 | uma vaga conta quando tem dono vivo, até o total; sem a pasta, 0 de 3 e 0 de 2; um `ovenbird ticket` que usa uma vaga conta; se as vagas não podem ser lidas, `slots` não vem, e o resto do quadro segue | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 47" no nome |
 | 48 | com `machine.json` inválido, o erro dele vai no lugar das vagas, e os cartões seguem | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 48" no nome |
+| 49 | o gasto de hoje soma o que foi gravado desde a meia-noite local, também nas canceladas e nas que estão fora do quadro; o preparo do ticket conta no dia em que a execução nasceu; a meia-noite vale também em dias de 23 e de 25 horas | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 49" no nome |
+| 50 | falta gasto quando uma execução com gasto ou queda de hoje está incompleta, quando uma ilegível foi escrita hoje, ou quando um gasto gravado não é um número de zero para cima; o passo que está rodando não conta | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 50" no nome |
 
 ### O que falta no rodapé
 
-- O gasto de hoje, o campo `today` do quadro (critérios 49 e 50).
-- A janela mostrar os dois.
+- A janela mostrar as vagas e o gasto de hoje (critérios 47 a 50).
 
 ### O que não deu para testar
 
