@@ -5,7 +5,8 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { World } from './world.ts';
 
-const TEMPOS = path.join(import.meta.dirname, 'tempos');
+const ROOT = path.dirname(import.meta.dirname);
+const TEMPOS = path.join(ROOT, 'tests', 'tempos');
 const LAST = 'Isto não é a suíte inteira. Antes do PR, rode os testes ligados à mudança.';
 const out = (slow: number, skipped: number): string => `ficaram de fora: até ${slow} acima de 0,3 s e até ${skipped} que o CI pula, pelos tempos de 2026-12-30`;
 const untimed = (count: number): string => `rodaram sem tempo guardado: ${count}. Para medir: npm run test:tempos`;
@@ -154,4 +155,35 @@ test('teste rápido, critério 22: tempos que faltam ou não servem são recusad
 test('teste rápido, critério 22: um argumento é recusado com saída 2, sem rodar teste', (t) => {
   const { code, ran, out: text, err } = quick(t, { 'a.test.ts': says('um') }, {}, { args: ['tests/a.test.ts'] });
   assert.deepEqual([code, ran, text, err], [2, [], '', 'test:rapido não recebe argumentos; para rodar um arquivo: node --test <arquivo>\n']);
+});
+
+/** As linhas de uma seção de um documento da raiz do projeto. */
+const section = (file: string, title: string): string[] => {
+  const lines = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n');
+  const start = lines.indexOf(title);
+  assert.notEqual(start, -1, `${file} não tem a seção ${title}`);
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '));
+  return lines.slice(start + 1, end === -1 ? undefined : end);
+};
+
+test('teste rápido, critérios 23 e 24: o AGENTS.md traz os dois itens da spec, cada um no seu lugar', () => {
+  const plan = fs.readFileSync(path.join(ROOT, '.specs/features/teste-rapido/plan.md'), 'utf8');
+  const [cycles, goal, ...more] = [...plan.matchAll(/^ *> (- \*\*.*)$/gm)].map((match) => match[1]);
+  assert.match(cycles!, /^- \*\*São dois ciclos/);
+  assert.match(goal!, /^- \*\*A meta é até 2 s por teste/);
+  assert.deepEqual(more, []);
+
+  assert.equal(section('AGENTS.md', '## Antes de entregar').find((line) => line.startsWith('- ')), cycles);
+  assert.ok(section('AGENTS.md', '## Testes').includes(goal!));
+});
+
+test('teste rápido, critério 25: package.json, README e AGENTS.md usam o mesmo nome', () => {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(scripts['test:rapido'], 'node tests/tempos/rapido.ts');
+  assert.equal(scripts['test:tempos'], 'node tests/tempos/atualizar.ts');
+
+  const readme = section('README.md', '## O que a máquina precisa ter');
+  const suite = readme.findIndex((line) => line.startsWith('O `npm test` roda a suíte inteira.'));
+  assert.match(readme.slice(suite).join('\n'), /^.*\n\n- `npm run test:rapido` .*\n- `npm run test:tempos` /);
+  assert.match(section('AGENTS.md', '## Antes de entregar').join('\n'), /`npm run test:rapido`/);
 });

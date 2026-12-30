@@ -1,6 +1,10 @@
 # Os critérios da fatia Teste rápido
 
-Estão aqui os critérios 1 a 8 da [spec](../.specs/features/teste-rapido/plan.md), a S1: o CI mostra os testes lentos e registra o tempo de cada um. Os outros, do 9 ao 25, ficam para o segundo PR, que precisa de 3 rodadas da `main` com estes tempos.
+Estão aqui os 25 critérios da [spec](../.specs/features/teste-rapido/plan.md). A S1 entrou no primeiro PR: o CI mostra os testes lentos e registra o tempo de cada um. A S2, a S3 e a S4 vão no segundo, que precisou de 3 rodadas da `main` com estes tempos.
+
+O segundo PR traz 45 testes novos. A `main` tinha 1.736 na rodada 52774730623, a mais nova que o arquivo de tempos leu: o total esperado no CI é 1.781, mais os que entraram na `main` depois dela.
+
+## S1: o CI mostra os testes lentos
 
 Resultado de 2026-12-30, com Node 24.18.0, num Linux de mesa. Rodaram `npm run typecheck`, os 20 testes novos, os três arquivos fixos do `AGENTS.md` e `shards.test.ts`. A suíte inteira roda no CI: a `main` tinha 1.468 testes na rodada 52700357498, e devem ser 1.488.
 
@@ -52,6 +56,16 @@ Os testes estão em `tests/rapido.test.ts` e abrem o comando de verdade, numa pa
 | 22 | tempos que não servem e argumento são recusados, sem rodar teste | passou | `critério 22` (2 testes) |
 
 A rodada de verdade mostrou o que os testes de brinquedo não mostravam: com mais de 10 arquivos abertos, o Node avisava de um vazamento que não existe. O comando tira o limite que causa o aviso, e um teste do critério 18 confere que a saída de erro fica vazia.
+
+## S4: a regra dos dois ciclos
+
+Os testes estão em `tests/rapido.test.ts`. O texto esperado sai da spec, e não de uma cópia no teste.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 23 | "Antes de entregar" começa pelos dois ciclos | passou; nenhuma linha do `AGENTS.md` saiu | `critérios 23 e 24` |
+| 24 | "Testes" traz a meta de 2 s | passou | `critérios 23 e 24` |
+| 25 | o README explica os dois comandos, e o nome é o mesmo em todo lugar | passou | `critério 25` |
 
 ## Um aviso do Node que não é defeito
 
