@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Reading } from '../src/controls.ts';
+import type { News } from '../src/news.ts';
 import { followBoard, readerEnvironment, splitLines, understand } from '../src/reader.ts';
 import { REPOSITORY, writeRun } from './runs.ts';
 
@@ -21,7 +21,7 @@ function folder(t: TestContext): string {
 }
 
 /** Abre um leitor escrito pelo teste, ou o de verdade, e devolve a primeira coisa que ele diz. */
-function read(t: TestContext, script: string, env: NodeJS.ProcessEnv = process.env, node = process.execPath): Promise<Reading> {
+function read(t: TestContext, script: string, env: NodeJS.ProcessEnv = process.env, node = process.execPath): Promise<News> {
   return new Promise((resolve) => {
     // Um leitor que não termina prenderia o teste para sempre.
     t.after(followBoard(node, script, env, resolve));
@@ -40,7 +40,7 @@ test('critério 1: o leitor de verdade, com o Node da pessoa, traz as execuçõe
   writeRun(home, 'aaaaa2', { project: 'blog', title: 'Outro' });
   const { XDG_STATE_HOME: _, XDG_CONFIG_HOME: __, ...env } = process.env;
   const reading = await read(t, FEED, { ...env, HOME: home });
-  assert.ok('board' in reading, JSON.stringify(reading));
+  assert.ok(typeof reading === 'object' && 'board' in reading, JSON.stringify(reading));
   assert.deepEqual(reading.board.cards.map(({ run, title, column }) => [run, title, column]).sort(), [['aaaaa1', 'T aaaaa1', 'you'], ['aaaaa2', 'Outro', 'you']]);
   assert.deepEqual(reading.board.projects.map(({ name }) => name).sort(), ['blog', 'loja']);
 });
@@ -69,20 +69,20 @@ test('critério 1: uma linha que não é um quadro inteiro é recusada', () => {
 });
 
 test('critério 1: o leitor que não abre, sai com erro ou responde outra coisa diz por quê, e não vira um quadro vazio', async (t) => {
-  assert.deepEqual(await read(t, FEED, process.env, '/nao/existe/node'), { error: 'spawn /nao/existe/node ENOENT' });
+  assert.deepEqual(await read(t, FEED, process.env, '/nao/existe/node'), { ended: 'spawn /nao/existe/node ENOENT' });
   const good = `process.stdout.write(${JSON.stringify(line(BOARD))});`;
-  const cases: [string, string][] = [
+  const cases: [string, string | undefined][] = [
     ['throw new Error("EACCES: sem permissão.");', 'EACCES: sem permissão'],
     ['throw new TypeError("quebrou");', 'quebrou'],
     ['console.error("uma coisa"); console.error("outra"); process.exitCode = 3;', 'outra'],
     ['process.exitCode = 3;', 'o leitor terminou com o código 3, sem dizer por quê'],
     ['process.kill(process.pid, "SIGKILL");', 'o leitor terminou com SIGKILL, sem dizer por quê'],
-    ['console.log("oi");', 'a resposta do leitor não foi entendida'],
+    ['console.log("oi");', undefined],
     ['', 'o leitor terminou com o código 0, sem dizer por quê'],
     // Uma linha que não acabou não é uma resposta, mesmo com o quadro inteiro nela.
     [`process.stdout.write(${JSON.stringify(JSON.stringify(BOARD))});`, 'o leitor terminou com o código 0, sem dizer por quê'],
   ];
-  for (const [code, error] of cases) assert.deepEqual(await read(t, script(t, code)), { error }, code);
+  for (const [code, ended] of cases) assert.deepEqual(await read(t, script(t, code)), ended === undefined ? 'strange' : { ended }, code);
   assert.deepEqual(await read(t, script(t, good)), { board: BOARD });
 });
 
@@ -95,9 +95,9 @@ test('critério 1: o leitor não herda variável que mude o Node, e recebe o res
 });
 
 /** Abre um leitor escrito pelo teste e guarda tudo o que ele diz. */
-function follow(t: TestContext, code: string): { said: Reading[]; stop: () => void; until: (count: number) => Promise<void> } {
-  const said: Reading[] = [];
-  const stop = followBoard(process.execPath, script(t, code), process.env, (reading) => said.push(reading));
+function follow(t: TestContext, code: string): { said: News[]; stop: () => void; until: (count: number) => Promise<void> } {
+  const said: News[] = [];
+  const stop = followBoard(process.execPath, script(t, code), process.env, (news) => said.push(news));
   t.after(stop);
   const until = async (count: number): Promise<void> => {
     for (let i = 0; i < 500 && said.length < count; i++) await sleep(20);
@@ -109,13 +109,13 @@ const OTHER = { ...BOARD, cards: [{ ...CARD, title: 'ação 🐦' }] };
 const ALIVE = { v: 1, type: 'alive', at: '2026-01-01T12:00:05.000Z' };
 const say = (text: string): string => `process.stdout.write(${JSON.stringify(text)});`;
 
-test('critério 39: cada quadro é contado na hora, o sinal de vida não vira nada, e o fim do leitor é contado uma vez, por último', { timeout: 20_000 }, async (t) => {
+test('critério 39: cada quadro é contado na hora, o sinal de vida também, e o fim do leitor é contado uma vez, por último', { timeout: 20_000 }, async (t) => {
   const { said, until } = follow(t, `${say(line(BOARD) + line(ALIVE) + line(OTHER) + line(OTHER))} process.stdin.resume(); setTimeout(() => { ${say(line(ALIVE))} process.exit(3); }, 1000);`);
-  await until(3);
-  assert.deepEqual(said, [{ board: BOARD }, { board: OTHER }, { board: OTHER }]);
   await until(4);
+  assert.deepEqual(said, [{ board: BOARD }, 'alive', { board: OTHER }, { board: OTHER }]);
+  await until(6);
   await sleep(200);
-  assert.deepEqual(said.slice(3), [{ error: 'o leitor terminou com o código 3, sem dizer por quê' }]);
+  assert.deepEqual(said.slice(4), ['alive', { ended: 'o leitor terminou com o código 3, sem dizer por quê' }]);
 });
 
 test('critério 39: uma linha que chega byte a byte, com caracteres de mais de um byte, é lida inteira', () => {
@@ -144,7 +144,7 @@ test('critério 1: depois de uma linha que a janela não entende, o leitor é en
   for (let i = 0; i < 250 && !fs.existsSync(ended); i++) await sleep(20);
   assert.ok(fs.existsSync(ended), 'o leitor continuou vivo');
   await sleep(200);
-  assert.deepEqual(said, [{ board: BOARD }, { error: 'a resposta do leitor não foi entendida' }]);
+  assert.deepEqual(said, [{ board: BOARD }, 'strange']);
 });
 
 test('critério 46: a entrada do leitor fica aberta, fecha quando quem o abriu o encerra, e depois disso nada é contado', { timeout: 20_000 }, async (t) => {
@@ -167,7 +167,9 @@ test('critério 39: o leitor de verdade conta uma execução que nasce e uma que
   writeRun(home, 'aaaaa1');
   const { XDG_STATE_HOME: _, XDG_CONFIG_HOME: __, ...env } = process.env;
   const seen: string[] = [];
-  t.after(followBoard(process.execPath, FEED, { ...env, HOME: home }, (reading) => seen.push('board' in reading ? reading.board.cards.map(({ run }) => run).sort().join() : reading.error)));
+  t.after(followBoard(process.execPath, FEED, { ...env, HOME: home }, (news) => {
+    if (news !== 'alive') seen.push(typeof news === 'object' && 'board' in news ? news.board.cards.map(({ run }) => run).sort().join() : JSON.stringify(news));
+  }));
   const until = async (want: string): Promise<void> => {
     for (let i = 0; i < 500 && seen.at(-1) !== want; i++) await sleep(20);
     assert.equal(seen.at(-1), want);

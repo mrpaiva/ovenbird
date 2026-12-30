@@ -21,7 +21,7 @@ await build({
     contents: `
       import { renderToStaticMarkup } from 'react-dom/server';
       import { BoardPage, BoardView } from './src/page/board-page.tsx';
-      export const draw = (board, error) => renderToStaticMarkup(<BoardPage board={board} error={error} />);
+      export const draw = (board, error, stale) => renderToStaticMarkup(<BoardPage board={board} error={error} stale={stale} />);
       export const drawChosen = (board, chosen, isMenuHidden) => renderToStaticMarkup(<BoardView board={board} chosen={chosen} isMenuHidden={isMenuHidden} choose={() => {}} />);`,
     resolveDir: APP, sourcefile: 'case.tsx', loader: 'tsx',
   },
@@ -29,7 +29,7 @@ await build({
   loader: { '.png': 'file', '.woff2': 'dataurl', '.css': 'empty' }, logLevel: 'silent',
 });
 const { draw, drawChosen } = requireFrom(outfile) as {
-  draw: (board: unknown, error?: string) => string;
+  draw: (board: unknown, error?: string, stale?: string) => string;
   drawChosen: (board: unknown, chosen?: Chosen, isMenuHidden?: boolean) => string;
 };
 
@@ -474,10 +474,17 @@ test('critério 12: o nome e a contagem ficam fora de .cards, antes da lista', (
 });
 
 test('critérios 1 e 17: o erro do leitor aparece como texto, limpo, no lugar do quadro', () => {
-  const html = draw(undefined, 'uma\n<b>coisa</b> \u202Eoutra');
-  assert.equal(visible(html), 'ovenbird Não consegui ler as execuções: uma <b>coisa</b> <U+202E>outra.');
+  const html = draw(undefined, 'Não li: uma\n<b>coisa</b> \u202Eoutra. Tentando de novo.');
+  assert.equal(visible(html), 'ovenbird Não li: uma <b>coisa</b> <U+202E>outra. Tentando de novo.');
   assert.equal(lanes(html).length, 0);
   assert.doesNotMatch(html, /<b>/);
+});
+
+test('critério 43: o aviso de quadro velho fica no alto, antes do quadro inteiro, num lugar que o leitor de tela anuncia e que existe também sem aviso', () => {
+  const html = draw(SEIS, undefined, 'Sem notícias.');
+  assert.ok(html.includes('<main><div class="stale" role="status">Sem notícias.</div><h1>'));
+  assert.equal(lanes(html).length, 6);
+  assert.ok(draw(SEIS).includes('<main><div class="stale" role="status"></div><h1>'));
 });
 
 // critério 22

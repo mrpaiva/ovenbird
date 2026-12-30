@@ -94,7 +94,7 @@ Resultado de 2026-12-30, com Node 24.18.0 e Electron 45.8.2, num Ubuntu 26.04 de
 | --- | --- | --- | --- |
 | 1 | a janela mostra as execuções de todos os projetos, cada uma na coluna dela, também quando a página chega depois do quadro | passou | `critério 1`, em `app/tests/window.ts` e em `app/tests/reader.test.ts` |
 | 1 | com 60 execuções, de 40 KB de eventos cada, o quadro aparece em até 2 s depois de a janela abrir | passou: 169 a 330 ms em três medidas | janela |
-| 1 | se o leitor não abre, sai com erro ou responde outra coisa, a janela diz "Não consegui ler as execuções: <erro>.", e não mostra um quadro vazio | passou; tentar de novo e a mensagem de versões diferentes são das issues #99 e #100 | `reader.test.ts`, `board-page.test.ts` e janela |
+| 1 | se o leitor não abre, sai com erro ou responde outra coisa, a janela diz "Não consegui ler as execuções: <erro>.", e não mostra um quadro vazio | passou; a frase de hoje, que tenta de novo, e a de versões diferentes estão em [O quadro velho](#o-quadro-velho) | `reader.test.ts`, `board-page.test.ts` e janela |
 | 8 | enquanto o leitor lê, "Lendo as execuções…"; sem execução, as seis colunas vazias, o ninho e "Nenhum projeto ainda" | passou, com um leitor preso de propósito | janela |
 | 10 | o quadro troca de cores com a janela aberta | passou com o tema trocado pelo Electron | janela |
 | 16 | o leitor é o Node da pessoa, não herda variável que mude o Node e, vivo, não está ligado à rede; a página não ganha ordem nova | passou | `critério 16`, na janela e em `reader.test.ts` |
@@ -217,7 +217,7 @@ A segunda parte, da execução `lbqn33`, só relê o `events.jsonl` que mudou: o
 
 A terceira parte, da execução `0arufh`, faz o leitor aberto recomeçar quando acha um evento de tipo que não conhece: ele troca de programa no mesmo processo, com `process.execve`, e passa a usar o motor que está no disco. Cada execução só o faz recomeçar uma vez. Os três casos do ticket passaram na prova dela. No computador, com o motor atualizado no disco, uma execução ilegível voltou a aparecer certa em 0,9 s, com o mesmo número de processo.
 
-A quarta parte é a da janela, feita em sessão, porque a prova pede o Electron: o processo principal abre o leitor com `--follow`, lê a saída dele linha a linha e manda cada quadro à página. A entrada do leitor fica aberta enquanto a janela existe, e é por ela que ele termina se o aplicativo morre. Se o leitor termina ou manda uma linha que a janela não entende, ela diz por quê, uma vez; tentar de novo é da issue #100. Com a janela aberta por 10 min sobre as execuções de verdade, cerca de 60 cartões, os processos dela gastaram 0,3 s de processador e não cresceram; o leitor gastou 28 s, perto de 5% de um núcleo, e a memória dele foi de 117 a 218 MB.
+A quarta parte é a da janela, feita em sessão, porque a prova pede o Electron: o processo principal abre o leitor com `--follow`, lê a saída dele linha a linha e manda cada quadro à página. A entrada do leitor fica aberta enquanto a janela existe, e é por ela que ele termina se o aplicativo morre. Se o leitor termina ou manda uma linha que a janela não entende, ela diz por quê; [tentar de novo](#o-quadro-velho) é da issue #100. Com a janela aberta por 10 min sobre as execuções de verdade, cerca de 60 cartões, os processos dela gastaram 0,3 s de processador e não cresceram; o leitor gastou 28 s, perto de 5% de um núcleo, e a memória dele foi de 117 a 218 MB.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
@@ -234,9 +234,27 @@ A quarta parte é a da janela, feita em sessão, porque a prova pede o Electron:
 
 ### O que falta no leitor que acompanha
 
-- Reabrir o leitor que terminou, como quando o motor do disco não abre no meio de uma atualização: é da issue #100.
+- Reabrir o leitor que terminou, como quando o motor do disco não abre no meio de uma atualização: é da issue #100, [logo abaixo](#o-quadro-velho).
 
 ### O que não deu para testar
 
 - A janela e o leitor abertos por horas: foram medidos 10 min.
 - Uma seleção ou um foco num cartão que muda de lugar: o elemento é o mesmo, mas o Chromium pode desfazê-los ao movê-lo.
+
+## O quadro velho
+
+A issue #100: a janela diz quando o quadro pode estar velho, e tenta de novo quando o leitor termina. O que ela mostra sai de uma função pura, `app/src/news.ts`, a partir do que chegou do leitor e da hora de cada notícia; `app/src/watch.ts` guarda os relógios e abre outro leitor depois do fim do anterior. Nada em `src/` mudou.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 43 | com mais de 10 s sem notícia, o quadro fica, e no alto aparece "Sem notícias do Ovenbird desde HH:MM. O quadro pode estar velho."; com 10 s exatos, não; a primeira notícia o tira; mudar a hora do computador não o cria nem esconde; ele empurra o quadro, sem cobrir nada nem tirar o foco | passou | `news.test.ts`, `watch.test.ts` e `board-page.test.ts`, "critério 43", e na janela, "critérios 43, 44 e 46" |
+| 43 | um leitor preso, vivo e calado, só traz o aviso: não é morto nem trocado | passou, 16 s calado | janela, "critérios 43, 44 e 46" |
+| 44 | o leitor que termina traz o aviso na hora, e outro abre 5 s depois de cada fim, até um responder; nunca há dois | passou | `news.test.ts`, "critério 44", `watch.test.ts`, "critérios 44 e 45", e na janela, "critérios 43, 44 e 46": cada leitor anota, ao abrir, se outro ainda vive |
+| 44 | sem nenhum quadro, "Não consegui ler as execuções: <erro>. Tentando de novo.", no lugar dele | passou | `news.test.ts`, "critério 44", e na janela, "critério 1: quando o leitor falha" e "critérios 44 e 45" |
+| 45 | outra versão do contrato, ou uma linha que a janela não entende, tira o quadro, diz "A janela e o motor são de versões diferentes. Feche, rode npm run build em app/ e abra de novo.", encerra o leitor e não abre outro; morrer no meio de uma linha não conta | passou | `news.test.ts`, "critério 45", `reader.test.ts`, "critério 1", e na janela, "critérios 44 e 45" |
+| 46 | fechar a janela cancela a tentativa marcada | passou | `watch.test.ts`, "critérios 44 e 45", e na janela, "critério 46" |
+
+### O que não deu para testar
+
+- O computador que dorme e acorda: o aviso pode aparecer por um instante, até o próximo sinal de vida.
+- A leitura do aviso por um leitor de tela de verdade. O teste confere o `role="status"` e que o foco não muda.
