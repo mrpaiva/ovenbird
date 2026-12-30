@@ -690,3 +690,105 @@ test('quadro, critério 24: um data com cases que não são lista sai sem rows, 
   assert.equal('rows' in bad!, false);
   assert.deepEqual(good!.rows, [{ label: '1ª', cases: [{ id: 'C1', mark: 'failed' }] }]);
 });
+
+// Critério 25: o leitor escreve o motivo da volta em cada cartão, e o campo falta onde o quadro não o mostra.
+const ACHADO_LIDO = { id: 'R1', text: 't', at: 'a.ts:1', command: ['x'], expected: '10', observed: '9', confirmed: true };
+const reviewStarted = (visit = 1): object => ({ type: 'step_started', step: 'review', visit, interrupted: false });
+const revisadoLido = (findings: object[], verdict = 'defect'): object => ({ type: 'step_finished', step: 'review', verdict, summary: 'um resumo', data: { review: { findings, notes: [], guards: [] } } });
+/** O começo de uma tentativa provada com um caso que passou, e o revisor começado. */
+const PROVADA_E_REVISTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1')], 'passed'), reviewStarted(1)];
+/** A coluna e o motivo da volta de cada execução, em ordem de `run`. */
+const colunaEVolta = (quadro: Board): (string | null)[][] => byRun(quadro).map(({ column, back }) => [column, back ?? null]);
+/** O começo de uma tentativa que volta pela prova: a prova com C1 que passou e C2 que falhou, e o planejador começado. */
+const PROVA_QUE_VOLTA: object[] = [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), provedWith([passedCase('C1'), failedCase('C2')]), planStarted(1)];
+
+test('quadro, critério 25: a prova que voltou escreve no cartão o primeiro caso que falhou, com o esperado e o visto', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: PROVA_QUE_VOLTA });
+  assert.deepEqual(byRun(feed(world))[0]!.back, 'Voltou: C2: esperado 4,5, veio 4,1');
+});
+
+test('quadro, critério 25: duas execuções que voltaram pela revisão, uma com achado e outra sem, escrevem o motivo de cada uma', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [...PROVADA_E_REVISTA, revisadoLido([ACHADO_LIDO]), planStarted(1)] });
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), events: [...PROVADA_E_REVISTA, revisadoLido([]), planStarted(1)] });
+  assert.deepEqual(byRun(feed(world)).map(({ back }) => back), ['Voltou: esperado 10, veio 9', 'Voltou: um resumo']);
+});
+
+test('quadro, critério 25: a prova que passa tira o motivo da prova, e a revisão segue com o seu até dar outro resultado', async (t) => {
+  const world = new World(t);
+  const nova = (n: number, cases: object[], verdict: string): object[] => [
+    { type: 'step_started', step: 'plan', visit: n, interrupted: false },
+    finished('plan', 'planned'),
+    { type: 'step_started', step: 'implement', visit: n, interrupted: false },
+    finished('implement', 'done'),
+    proveStarted(`t${n}`, n),
+    provedWith(cases, verdict),
+  ];
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [...PROVADA_E_REVISTA, revisadoLido([ACHADO_LIDO]), ...nova(2, [failedCase('C2')], 'failed'), planStarted(2)] });
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), events: [...PROVADA_E_REVISTA, revisadoLido([ACHADO_LIDO]), ...nova(2, [passedCase('C1')], 'passed'), reviewStarted(2)] });
+  await execution(world, 'aaaaa3', { flow: from('write_proof'), events: [...PROVADA_E_REVISTA, revisadoLido([ACHADO_LIDO]), ...nova(2, [passedCase('C1')], 'passed'), reviewStarted(2), revisadoLido([], 'clean')] });
+  assert.deepEqual(colunaEVolta(feed(world)), [
+    ['code', 'Voltou: C2: esperado 4,5, veio 4,1'],
+    ['check', 'Voltou: esperado 10, veio 9'],
+    ['check', null],
+  ]);
+});
+
+test('quadro, critério 25: a parada em pergunta do plano some o motivo, e a execução que para antes da pergunta o mantém', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: PROVA_QUE_VOLTA });
+  const asked = [finished('plan', 'product_question'), { type: 'asked', step: 'ask_work', question: 'q', options: [] }];
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), events: [...PROVA_QUE_VOLTA, ...asked] });
+  assert.deepEqual(colunaEVolta(feed(world)), [
+    ['code', 'Voltou: C2: esperado 4,5, veio 4,1'],
+    ['you', null],
+  ]);
+});
+
+test('quadro, critério 25: a prova sem caso que falhou diz o motivo da primeira linha de checks; sem motivo gravado é só Voltou', async (t) => {
+  const world = new World(t);
+  const check = { check: 'npm test', outcome: 'failed', exit: 1, worse: ['a', 'b'], missing: [], unclear: [] };
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), withData('prove', 'failed', { side: 'new', proof: 1, cases: [], checks: [check] }), planStarted(1)] });
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), events: [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), withData('prove', 'failed', { side: 'new', proof: 1, cases: [], checks: [] }), planStarted(1)] });
+  assert.deepEqual(byRun(feed(world)).map(({ back }) => back), ['Voltou: npm test: pioraram 2: a, b', 'Voltou']);
+});
+
+test('quadro, critério 25: prova que não mudou nada diz que nada mudou em relação ao código antigo', async (t) => {
+  const world = new World(t);
+  const semMudanca = withData('prove', 'failed', { side: 'new', proof: 1, cases: [], checks: [], why: 'unchanged' });
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), semMudanca, planStarted(1)] });
+  assert.deepEqual(byRun(feed(world)).map(({ back }) => back), ['Voltou: nada mudou em relação ao código antigo']);
+});
+
+test('quadro, critério 25: uma execução com data fora da forma não derruba o leitor, e a ao lado mantém o seu motivo', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [BASE, started('implement'), finished('implement', 'done'), proveStarted('t1'), withData('prove', 'failed', { cases: 'x' }), planStarted(1)] });
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), events: PROVA_QUE_VOLTA });
+  const quadro = feed(world);
+  assert.deepEqual(byRun(quadro).map(({ run, back }) => [run, back]), [
+    ['aaaaa1', 'Voltou'],
+    ['aaaaa2', 'Voltou: C2: esperado 4,5, veio 4,1'],
+  ]);
+});
+
+test('quadro, critério 25: ate-aprovar: a prova que volta, a revisão que volta, e a revisão limpa que tira o motivo', async (t) => {
+  const world = new World(t);
+  const base = [...PROVADA_E_REVISTA, revisadoLido([ACHADO_LIDO])];
+  const segunda = (cases: object[], verdict: string, n = 2): object[] => [
+    { type: 'step_started', step: 'plan', visit: n, interrupted: false },
+    finished('plan', 'planned'),
+    { type: 'step_started', step: 'implement', visit: n, interrupted: false },
+    finished('implement', 'done'),
+    proveStarted(`t${n}`, n),
+    provedWith(cases, verdict),
+  ];
+  await execution(world, 'aaaaa1', { flow: from('write_proof'), events: [...base, ...segunda([failedCase('C2')], 'failed'), planStarted(2)] });
+  await execution(world, 'aaaaa2', { flow: from('write_proof'), events: [...base, ...segunda([passedCase('C1')], 'passed'), reviewStarted(2)] });
+  await execution(world, 'aaaaa3', { flow: from('write_proof'), events: [...base, ...segunda([passedCase('C1')], 'passed'), reviewStarted(2), revisadoLido([], 'clean')] });
+  assert.deepEqual(colunaEVolta(feed(world)), [
+    ['code', 'Voltou: C2: esperado 4,5, veio 4,1'],
+    ['check', 'Voltou: esperado 10, veio 9'],
+    ['check', null],
+  ]);
+});

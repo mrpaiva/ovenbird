@@ -197,3 +197,27 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 ### O que não foi conferido
 
 - Um caso que falhou numa tentativa de verdade: todas as que estão no computador passaram. Só os testes cobrem isso.
+
+## Issue #96, terceira parte: o motivo da volta
+
+2026-12-30, sobre `2b47a38`, entrega da execução `sb5qsi`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 25, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 219 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `p8-review` e `p10-review`. No computador, com a entrega, rodaram 231 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado. Dez sabotagens, uma por vez: nove derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste punha um caso que não deu para testar antes do que falhou. Trocar "falhou" por "não passou" na busca do motivo não derrubava nada, e o cartão perderia o motivo. Entrou um teste.
+2. **Severidade baixa, aceito.** Se a pessoa aceita entregar com um defeito da revisão e a entrega recomeça numa base nova, o cartão volta a mostrar aquele "Voltou" fora do passo de entrega, até a revisão dar outro resultado. É o que a spec diz.
+3. **Severidade baixa, aceito.** Num fluxo com dois revisores que devolvem, vale o primeiro no `flow.json`, e não o último que devolveu. O fluxo de exemplo tem um só.
+4. **Severidade baixa, aceito.** Dois testes de `board-feed.test.ts` montam as mesmas três execuções. Um poderia sair.
+5. **Para a parte que desenha o cartão.** Sem defeito confirmado, o motivo é a primeira linha do resumo do revisor, e pode ter centenas de caracteres. O desenho precisa caber isso.
+
+### O que não foi conferido
+
+- Uma volta pela prova numa execução de verdade.

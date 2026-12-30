@@ -119,18 +119,21 @@ Resultado de 2026-12-30. A entrega é da execução `rqj8xm`, e os sete casos do
 
 A segunda parte, também só no leitor, traz o critério 24: os casos do código de hoje e de cada tentativa provada. A entrega é da execução `v9rp2u`, e os cinco casos do ticket passaram na prova dela. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
+A terceira parte, também só no leitor, traz o critério 25: o motivo da última volta, da prova ou da revisão. A entrega é da execução `sb5qsi`, e os quatro casos do ticket passaram na prova dela. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos" |
 | 24 | o cartão traz os casos do código de hoje ou de cada tentativa provada, uma linha por tentativa; sem linha, a chave `rows` não existe, e uma prova que não rodou nenhum caso não faz linha | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 24: antes da primeira tentativa provada há uma linha só, Hoje, na ordem gravada e com os quatro resultados", e `board-feed.test.ts`, "quadro, critério 24: duas tentativas provadas saem como 1ª e 2ª, com a marca de cada caso" |
+| 25 | o cartão traz "Voltou: <motivo>" até a mesma etapa dar outro resultado; some em `you`, em `delivered` e no passo de entrega; a prova e a revisão dão o primeiro caso ou achado, e sem motivo gravado, só "Voltou" | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 25: prova com caso que falhou diz o primeiro, como caseLine", e `board-feed.test.ts`, "quadro, critério 25: ate-aprovar: a prova que volta, a revisão que volta, e a revisão limpa que tira o motivo" |
 
 ### O que falta no cartão
 
 - O desenho dos casos (24): a linha de quadradinhos por prova.
-- O motivo da volta (25).
 - O tempo e o custo (26).
-- O desenho na tela (22 e 27): a janela ainda não mostra a frase nem os casos.
+- O desenho na tela (22 e 27): a janela ainda não mostra a frase, os casos nem o motivo da volta.
 
 ### O que não deu para testar
 
 - As frases de fila e de espera com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.
+- Uma volta pela prova com uma execução de verdade: a da revisão foi vista numa cópia dos eventos da `sb5qsi`, e a da prova só está nos testes e nos casos da prova.
