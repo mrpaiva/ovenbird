@@ -392,6 +392,7 @@ test('critério 9: as medidas da barra, do menu, das colunas, dos cartões, das 
 
 test('critério 9: o quadro rola na horizontal, e a lista de cada coluna rola sozinha', () => {
   assert.equal(style('claro', '.scroll', 'overflow-x'), 'auto');
+  assert.equal(style('claro', '.scroll', 'scrollbar-color'), '#5d5f7b transparent');
   assert.equal(CLARO.get('.cards')?.get('overflow-y'), 'auto');
   assert.equal(CLARO.get('.cards')?.get('scrollbar-width'), 'thin');
   assert.equal(CLARO.get('.cards')?.get('scrollbar-color'), 'var(--support) transparent');

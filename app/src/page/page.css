@@ -338,6 +338,8 @@ h1 span:first-of-type {
   min-height: 0;
   padding: 0 12px;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--support) transparent;
 }
 
 .board {
