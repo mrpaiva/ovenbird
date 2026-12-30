@@ -2162,3 +2162,87 @@ test('issue 47, critério 3, recomeço: uma queda entre salvar e gravar o evento
   assert.doesNotMatch(saved, /salvo antes da queda/);
   assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1-espera-2.patch')), false);
 });
+
+/** Um programa na frente do verdadeiro, no `PATH` do mundo: faz `before`, em sh, e segue com o verdadeiro. */
+function inFront(world: PointWorld, name: string, before: string): void {
+  const real = process.env.PATH!.split(':').map((dir) => path.join(dir, name)).find((file) => fs.existsSync(file))!;
+  fs.writeFileSync(world.path('bin', name), `#!/bin/sh\n${before}\nexec '${real}' "$@"\n`, { mode: 0o755 });
+}
+
+test('issue 47, critério 5, recomeço: quem cancela enquanto o código é guardado também recebe o changes.patch, e a espera não acaba', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  world.merge('aaaaaa');
+  // O pedido para cancelar chega no meio do salvamento: `--full-index` só aparece quando a mudança é gravada.
+  inFront(world, 'git', `case " $* " in *" --full-index "*) : > '${world.runPath('bbbbbb', 'cancel')}';; esac`);
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'ended');
+  assert.equal((world.events('bbbbbb').at(-1) as { changes: string }).changes, 'saved');
+  assert.equal(world.history('bbbbbb').includes('wait_over:plan'), false);
+  const patch = fs.readFileSync(world.runPath('bbbbbb', 'changes.patch'), 'utf8');
+  assert.match(patch, /\+escrito antes/);
+  assert.doesNotMatch(patch, /novo\.txt/);
+});
+
+test('issue 47, critério 3, recomeço: a cópia antiga só é apagada depois de o fim da espera estar gravado', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.prepared('bbbbbb');
+  await world.point('bbbbbb');
+  world.merge('aaaaaa');
+  // Quem apaga uma cópia troca o nome dela e pede a vez ao `flock`: nessa hora, o último evento fica anotado.
+  inFront(world, 'flock', `[ -e '${world.runPath('bbbbbb', 'worktree-1.apagando')}' ] && tail -n 1 '${world.runPath('bbbbbb', 'events.jsonl')}' >> '${world.path('visto')}'`);
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.history('bbbbbb').includes('step_started:prepare'));
+  const seen = fs.readFileSync(world.path('visto'), 'utf8').trim().split('\n').map((line) => (JSON.parse(line) as { type: string }).type);
+  assert.equal(seen[0], 'wait_over');
+});
+
+test('issue 47, critério 3, recomeço: a cópia que uma queda deixou não é comparada com a base nova, nem depois de outra espera na mesma base', async (t) => {
+  const world = new PointWorld(t);
+  world.delivered('aaaaaa', 'novo.txt');
+  world.failed('cccccc');
+  world.prepared('bbbbbb', { flow: TESTER_FIRST_FLOW });
+  world.append('bbbbbb', APPROVED);
+  world.append('bbbbbb', agentStart('prove', 's1'));
+  world.append('bbbbbb', { type: 'step_finished', step: 'prove', verdict: 'proof_ready', data: { proof: { number: 1, cases: [], files: {} } } });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed');
+  await until(() => world.processes().length === 0);
+  const tree = (world.events('bbbbbb').findLast((event) => event.type === 'step_started' && (event as { step?: string }).step === 'prepare') as { tree: string }).tree;
+  fs.writeFileSync(world.runPath('bbbbbb', 'worktree-1', 'a.txt'), 'escrito antes\n');
+  world.append('bbbbbb', { type: 'resumed', step: 'prepare', reason: 'interrupted' });
+  world.append('bbbbbb', { type: 'step_finished', step: 'prepare', verdict: 'done' });
+  world.append('bbbbbb', { type: 'step_started', step: 'plan', visit: 1, interrupted: false, session: 's2', tree });
+  world.append('bbbbbb', pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta a função que ela cria'));
+  // A queda: o fim da espera foi gravado com a base nova, e a cópia antiga ficou na pasta.
+  world.merge('aaaaaa');
+  world.append('bbbbbb', { type: 'wait_over', step: 'plan', how: 'ready', on: [{ run: 'aaaaaa' }], base: world.main(), found: {} });
+  world.append('bbbbbb', { type: 'resumed', step: 'prove', reason: 'interrupted' });
+  // O testador não usa a cópia. Ele aponta outra, e a pessoa manda seguir na mesma base.
+  world.append('bbbbbb', agentStart('prove', 's3'));
+  world.append('bbbbbb', pointed('tester', 'prove', [{ run: 'cccccc' }], 'falta outra'));
+  const now = world.cli('resume', 'bbbbbb', '--now');
+  assert.equal(now.code, 0, now.err);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed' && world.processes().length === 0);
+  assert.equal(world.events('bbbbbb').filter(({ type }) => type === 'wait_over').length, 2);
+  assert.equal(world.copyText('bbbbbb'), 'escrito antes');
+  // A versão nova do ticket apaga a cópia, sem a comparar.
+  world.append('bbbbbb', { type: 'resumed', step: 'prove', reason: 'interrupted' });
+  world.append('bbbbbb', agentStart('prove', 's4'));
+  world.append('bbbbbb', { type: 'step_finished', step: 'prove', verdict: 'product_question', data: { stop: { reason: 'missing', tried: ['li o código'] } } });
+  world.append('bbbbbb', { type: 'asked', step: 'ask', question: 'O que fazer?', options: ['continue', 'change_ticket', 'cancel'] });
+  const file = world.path('tickets', 'bbbbbb.md');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('O texto está velho.', 'O texto é novo.'));
+  assert.equal(world.cli('answer', 'bbbbbb', 'change_ticket').code, 0);
+  await until(() => world.history('bbbbbb').at(-1) === 'asked:approve' && world.processes().length === 0);
+  world.append('bbbbbb', APPROVED);
+  world.append('bbbbbb', agentStart('prove', 's5'));
+  world.append('bbbbbb', { type: 'step_finished', step: 'prove', verdict: 'proof_ready', data: { proof: { number: 2, cases: [], files: {} } } });
+  assert.equal(world.cli('resume', 'bbbbbb').code, 0);
+  await until(() => world.events('bbbbbb').at(-1)!.type === 'failed' && world.processes().length === 0);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'worktree-1')), false);
+  assert.equal(fs.existsSync(world.runPath('bbbbbb', 'changes-1.patch')), false);
+});
