@@ -35,7 +35,14 @@ export async function repeat(
     const queue = Array.from({ length: times }, () => list).flat();
     // Tantos de cada vez quantos arquivos o `node --test` rodaria: a disputa pela máquina ajuda a falha a aparecer.
     const workers = Array.from({ length: Math.max(1, os.availableParallelism() - 1) }, async () => {
-      for (let next = queue.shift(); next !== undefined; next = queue.shift()) report(next, await runTest(copy, next, seconds));
+      for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+        try {
+          report(next, await runTest(copy, next, seconds));
+        } catch (error) {
+          queue.length = 0;
+          throw error;
+        }
+      }
     });
     // Se um quebra, os outros terminam antes da limpeza. Senão, criariam pastas de novo depois dela.
     const broken = (await Promise.allSettled(workers)).find((worker) => worker.status === 'rejected');
