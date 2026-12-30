@@ -180,3 +180,28 @@ Terceira parte da #99, a linha 7 do critério: com `--follow`, o leitor que acha
 
 - A janela usar este modo, com o filtro e a rolagem do 39, e o fechar da janela do 46.
 - Um motor do disco que não abre, no meio de uma atualização, derruba o leitor; é aceito, e a janela o reabre na issue #100.
+
+## O rodapé
+
+A primeira parte da issue #101, só no leitor: `src/board-feed.ts` escreve o campo `slots` do quadro, com as vagas ocupadas e o total de agente e de prova. Uma entrada conta quando tem dono vivo, até o total; uma sem dono não conta. Com `machine.json` inválido, `slots` é o erro dele, e os cartões seguem. Se as vagas não podem ser lidas por outro motivo, `slots` não vem. A janela ainda não mostra nada disso.
+
+Resultado, de 2026-12-30, com Node 24.18.0, num Linux de caixa sem internet. Rodaram: o typecheck, sem erro; `tests/board.test.ts` e `tests/board-feed.test.ts` inteiros, com 195 e 116 casos, todos passaram, entre eles os quatro novos de `board.test.ts` e os dez de `board-feed.test.ts`; numa mesma rodada, esses dois mais `tests/slots.test.ts`, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`, com 326 casos e nenhuma falha; o item `testes` da caixa, com 76 casos e nenhuma falha; o item `sabotagens`, sem nada desatualizado; e os quatro casos da prova (`ocupadas`, `nenhuma`, `arquivo-invalido` e `sem-ler`), que deram exatamente o esperado. Com o teto de `busy` tirado de propósito, o teste de 47 que compara as três faixas falha; a mudança foi desfeita.
+
+Não rodaram, e por quê:
+- `tests/a3-claude.test.ts`: os 7 casos foram pulados, porque não há `claude` instalado na caixa. Fora dela: `node --test tests/a3-claude.test.ts`.
+- `tests/a7-tickets.test.ts`: 5 falharam e 1 foi pulado, por limite da caixa: o `bwrap` não cria o namespace aqui, e não há `claude`. A falha não vem desta mudança, mas o arquivo não está verde na caixa. Fora dela: `node --test tests/a7-tickets.test.ts`.
+- `npm --prefix app run check`: a caixa não tem `app/node_modules` nem internet para instalá-lo. O contrato do quadro ganhou o campo `slots`, então este passo é preciso no computador, antes do merge.
+- Uma execução de verdade com o leitor: a caixa não tem execuções reais. Fora dela, com uma execução andando: `node src/board-feed.ts < /dev/null`, e confira `slots`.
+- O total de testes do último CI da `main`: a caixa não tem internet para consultar; quem abrir o PR confere.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 47 | o quadro traz `slots`, com `busy` e `total` de agente e de prova, na ordem `agent` e `proof`; uma entrada conta quando tem dono vivo, até o total, e uma sem dono não conta; sem a pasta, 0 de 3 e 0 de 2; um `ovenbird ticket` que usa uma vaga conta; uma vaga que não pode ser lida tira `slots` inteiro e deixa o resto | passou, no que toca o leitor | `board.test.ts`: "quadro, critério 47: as vagas contam as entradas com dono até o total, abaixo, igual e acima dele; busy não passa do total", "quadro, critério 47: sem o argumento das vagas, o quadro não traz o campo slots" e "quadro, critério 47: sameBoard dá falso quando só o busy de uma vaga muda"; `board-feed.test.ts`: "quadro, critério 47: as vagas ocupadas contam as entradas com dono, até o total, e o leitor não mexe no disco", "quadro, critério 47: uma entrada sem dono não conta, mesmo com vaga livre sobrando", "quadro, critério 47: sem a pasta das vagas e sem machine.json, o quadro tem 0 de 3 e 0 de 2, e .local não é criada", "quadro, critério 47: uma entrada com dono que não é de execução conta como vaga, e não vira cartão", "quadro, critério 47: com slots/agent como arquivo, o leitor sai com 0, sem slots, e o cartão aparece", "quadro, critério 47: com slots/proof como arquivo e uma entrada de agent com dono, não há slots, e o cartão aparece", "quadro, critério 47: uma entrada que é um link para ela mesma (ELOOP) tira o campo slots, e o cartão aparece" e "quadro, critério 47 e quadro, critério 48: o leitor aberto mostra cada mudança das vagas em até 2 s"; provas `ocupadas`, `nenhuma` e `sem-ler` |
+| 48 | com `machine.json` inválido, `slots` é `{"problem":"<mensagem do motor>"}`, com o erro como `readMachine` o dá, e os cartões seguem | passou, no que toca o leitor | `board.test.ts`: "quadro, critério 48: com machine.json inválido, slots é só o problema, e os cartões seguem"; `board-feed.test.ts`: "quadro, critério 48: com machine.json inválido, slots é o problema, e o cartão segue em code", "quadro, critério 48: com machine.json inválido e slots/agent como arquivo, vale o problema" e "quadro, critério 47 e quadro, critério 48: o leitor aberto mostra cada mudança das vagas em até 2 s"; prova `arquivo-invalido` |
+
+Também mudaram as duas listas de campos do quadro, em "quadro, critério 3: sem execução..." e no teste do critério 39, que agora esperam `slots`. Nenhum outro teste existente mudou.
+
+### O que falta no rodapé
+
+- A janela: a linha de vagas de agente e de prova, com `busy` de `total` (critério 47), e o erro do `machine.json` no lugar delas (critério 48).
+- O gasto de hoje, o campo `today` do quadro: é o que falta dos critérios 49 e 50.
