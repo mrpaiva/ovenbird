@@ -1,0 +1,588 @@
+{
+  "status": [
+    "execução  estado                passo    último evento  ticket",
+    "s09wu9    waiting               approve  há 2 dias      O frete de 100 reais é cobrado",
+    "zfd3cz    failed (interrupted)  second   há 2 dias      Três passos sem agente",
+    "bp9558    delivered             deliver  há 2 dias      O frete de 100 reais é cobrado",
+    ""
+  ],
+  "status --json": [
+    {
+      "id": "s09wu9",
+      "title": "O frete de 100 reais é cobrado",
+      "state": "waiting",
+      "step": "approve",
+      "last_event_at": "2026-12-30T22:36:49.737Z",
+      "idle_seconds": 0,
+      "ticket": {
+        "version": 1,
+        "approved": false,
+        "path": "<casa>/.local/state/ovenbird/runs/s09wu9/ticket.md",
+        "source": "<casa>/ticket.md",
+        "source_state": "same"
+      }
+    },
+    {
+      "id": "zfd3cz",
+      "title": "Três passos sem agente",
+      "state": "failed",
+      "reason": "interrupted",
+      "detail": "o condutor morreu",
+      "step": "second",
+      "last_event_at": "2026-12-30T22:36:50.249Z",
+      "idle_seconds": 0
+    },
+    {
+      "id": "bp9558",
+      "title": "O frete de 100 reais é cobrado",
+      "state": "delivered",
+      "step": "deliver",
+      "last_event_at": "2026-12-30T22:36:48.884Z",
+      "idle_seconds": 0,
+      "ticket": {
+        "version": 1,
+        "approved": true,
+        "path": "<casa>/.local/state/ovenbird/runs/bp9558/ticket.md",
+        "source": "<casa>/ticket.md"
+      },
+      "delivery": {
+        "branch": "ovenbird/bp9558-frete-gratis-a-partir-de-r-100",
+        "commit": "cf4fc9232ef671eebf16c24da6d30c3857890b53",
+        "base": "66d4ad936faced03815053181c8776df8c28f3db",
+        "from": "refs/heads/main",
+        "attention": [],
+        "pull_text": "efe03f1b431ea6a3d159bc51285baba21c0ef15cc9c58503af7fac61d3b8d36f"
+      },
+      "changes": {
+        "state": "saved",
+        "path": "<casa>/.local/state/ovenbird/runs/bp9558/changes.patch"
+      },
+      "usage": {
+        "usd": 1.75,
+        "seconds": 2,
+        "models": [
+          "provador",
+          "forte",
+          "barato",
+          "olhador"
+        ],
+        "limits": {
+          "usd": 5,
+          "minutes": 60
+        },
+        "estimate": true,
+        "by_role": {
+          "probe": {
+            "usd": 0,
+            "seconds": 0
+          },
+          "tester": {
+            "usd": 0,
+            "seconds": 0,
+            "cycles": 0
+          },
+          "planner": {
+            "usd": 0.5,
+            "seconds": 0,
+            "cycles": 0
+          },
+          "implementer": {
+            "usd": 0.25,
+            "seconds": 2,
+            "cycles": 0
+          },
+          "reviewer": {
+            "usd": 1,
+            "seconds": 0,
+            "cycles": 0
+          }
+        }
+      },
+      "usage_incomplete": false
+    }
+  ],
+  "pending --json": {
+    "items": [
+      {
+        "run": "zfd3cz",
+        "project": "demo",
+        "repository": "<casa>/repo",
+        "title": "Três passos sem agente",
+        "kind": "failure",
+        "step": "second",
+        "text": "interrupted: o condutor morreu",
+        "since": "2026-12-30T22:36:50.249Z",
+        "waiting_seconds": 0,
+        "seen": 4
+      },
+      {
+        "run": "s09wu9",
+        "project": "demo",
+        "repository": "<casa>/repo",
+        "title": "O frete de 100 reais é cobrado",
+        "kind": "approval",
+        "step": "approve",
+        "text": "Aprova o ticket e o roteiro?",
+        "options": [
+          "approved",
+          "change_ticket",
+          "cancel"
+        ],
+        "since": "2026-12-30T22:36:49.737Z",
+        "waiting_seconds": 0,
+        "seen": 2
+      }
+    ],
+    "examples_unreviewed": 1,
+    "unreadable": [],
+    "boxed": false
+  },
+  "board-feed": {
+    "v": 1,
+    "type": "board",
+    "at": "<agora>",
+    "cards": [
+      {
+        "run": "s09wu9",
+        "project": "[\"demo\",\"<casa>/repo\"]",
+        "title": "O frete de 100 reais é cobrado",
+        "column": "you",
+        "wait": {
+          "question": "O ticket está pronto, com 2 casos. Aprova?",
+          "since": "2026-12-30T22:36:49.737Z",
+          "ago": "há 2 dias"
+        }
+      },
+      {
+        "run": "zfd3cz",
+        "project": "[\"demo\",\"<casa>/repo\"]",
+        "title": "Três passos sem agente",
+        "column": "you",
+        "wait": {
+          "question": "A execução parou sem terminar. Retomo?",
+          "why": "O Ovenbird caiu no meio de second.",
+          "since": "2026-12-30T22:36:50.249Z",
+          "ago": "há 2 dias"
+        }
+      },
+      {
+        "run": "bp9558",
+        "project": "[\"demo\",\"<casa>/repo\"]",
+        "title": "O frete de 100 reais é cobrado",
+        "column": "delivered",
+        "rows": [
+          {
+            "label": "1ª",
+            "cases": [
+              {
+                "id": "case-1",
+                "mark": "passed"
+              },
+              {
+                "id": "case-2",
+                "mark": "passed"
+              }
+            ]
+          }
+        ],
+        "foot": "menos de 1 min · US$ 1,75"
+      }
+    ],
+    "projects": [
+      {
+        "key": "[\"demo\",\"<casa>/repo\"]",
+        "name": "demo",
+        "cancelled": 0,
+        "old": 0
+      }
+    ],
+    "slots": {
+      "agent": {
+        "busy": 0,
+        "total": 3
+      },
+      "proof": {
+        "busy": 0,
+        "total": 2
+      }
+    },
+    "today": {
+      "usd": 0
+    }
+  },
+  "status waiting": [
+    "execução: s09wu9",
+    "ticket: O frete de 100 reais é cobrado",
+    "estado: waiting",
+    "passo: approve",
+    "último evento: há 2 dias",
+    "versão do ticket: 1 (espera aprovação): <casa>/.local/state/ovenbird/runs/s09wu9/ticket.md",
+    "tipo: defect",
+    "problema: Texto livre.",
+    "o que você vai receber: Frete grátis a partir de R$ 100",
+    "o que muda para quem usa: Quem compra exatamente R$ 100 deixa de pagar os R$ 15 de frete.",
+    "como conferir à mão: abra o carrinho com R$ 100, e o frete aparece como `R$ 0,00`.",
+    "  1. Repita com R$ 99,99: continua `R$ 15,00`.",
+    "regras do repositório: nenhum arquivo de regras; vale o costume do código",
+    "commits do repositório: não reconheci o idioma, sem um formato comum",
+    "branch da entrega: ovenbird/s09wu9-frete-gratis-a-partir-de-r-100",
+    "texto do PR: em português, sem modelo",
+    "",
+    "critério 1: WHEN o total é 100 THEN the system SHALL cobrar frete `0`",
+    "  case-1 (api)",
+    "    ação: chamar `frete(100)`",
+    "    esperado: devolve `0`",
+    "    usa: nada interno",
+    "    código antigo: precisa falhar",
+    "",
+    "critério 2: The system SHALL cobrar frete `15` abaixo disso",
+    "  case-2 (api)",
+    "    ação: chamar `frete(50)`",
+    "    esperado: devolve `15`",
+    "    usa: nada interno",
+    "",
+    "pergunta: Aprova o ticket e o roteiro?",
+    "passo anterior: (nenhum)",
+    "respostas possíveis: approved, change_ticket, cancel",
+    "para responder: ovenbird answer s09wu9 <resposta> [texto]",
+    "para mudar o ticket: edite <casa>/ticket.md e rode ovenbird answer s09wu9 change_ticket",
+    ""
+  ],
+  "status waiting --json": {
+    "id": "s09wu9",
+    "title": "O frete de 100 reais é cobrado",
+    "state": "waiting",
+    "step": "approve",
+    "last_event_at": "2026-12-30T22:36:49.737Z",
+    "idle_seconds": 0,
+    "ticket": {
+      "version": 1,
+      "approved": false,
+      "path": "<casa>/.local/state/ovenbird/runs/s09wu9/ticket.md",
+      "source": "<casa>/ticket.md",
+      "source_state": "same",
+      "kind": "defect",
+      "criteria": [
+        {
+          "id": "1",
+          "text": "WHEN o total é 100 THEN the system SHALL cobrar frete `0`"
+        },
+        {
+          "id": "2",
+          "text": "The system SHALL cobrar frete `15` abaixo disso"
+        }
+      ],
+      "cases": [
+        {
+          "id": "case-1",
+          "criterion": "1",
+          "level": "api",
+          "action": "chamar `frete(100)`",
+          "expected": "devolve `0`",
+          "uses": [],
+          "old_code": "fails"
+        },
+        {
+          "id": "case-2",
+          "criterion": "2",
+          "level": "api",
+          "action": "chamar `frete(50)`",
+          "expected": "devolve `15`",
+          "uses": []
+        }
+      ],
+      "names": [],
+      "found": {},
+      "delivery": {
+        "title": "Frete grátis a partir de R$ 100",
+        "changes": "Quem compra exatamente R$ 100 deixa de pagar os R$ 15 de frete.",
+        "check": "abra o carrinho com R$ 100, e o frete aparece como `R$ 0,00`.\n1. Repita com R$ 99,99: continua `R$ 15,00`."
+      },
+      "problem_text": "Texto livre."
+    },
+    "repository_rules": {
+      "files": [],
+      "commits": {
+        "language": null,
+        "conventional": false
+      },
+      "branch": "ovenbird/s09wu9-frete-gratis-a-partir-de-r-100",
+      "pull_request": {
+        "language": "pt",
+        "template": null
+      }
+    },
+    "question": "Aprova o ticket e o roteiro?",
+    "options": [
+      "approved",
+      "change_ticket",
+      "cancel"
+    ],
+    "previous": null,
+    "ticket_changes": [
+      "change_ticket"
+    ]
+  },
+  "status crashed": [
+    "execução: zfd3cz",
+    "ticket: Três passos sem agente",
+    "estado: failed (interrupted)",
+    "detalhe: o condutor morreu",
+    "passo: second",
+    "último evento: há 2 dias",
+    "log do passo: <casa>/.local/state/ovenbird/runs/zfd3cz/logs/4-second.log",
+    "tempo por etapa:",
+    "  first: 0 s",
+    "  second: ao menos 0 s",
+    "  total: ao menos 0 s",
+    ""
+  ],
+  "status crashed --json": {
+    "id": "zfd3cz",
+    "title": "Três passos sem agente",
+    "state": "failed",
+    "reason": "interrupted",
+    "detail": "o condutor morreu",
+    "step": "second",
+    "last_event_at": "2026-12-30T22:36:50.249Z",
+    "idle_seconds": 0,
+    "times": {
+      "stages": [
+        {
+          "name": "first",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0
+        },
+        {
+          "name": "second",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0,
+          "at_least": true
+        }
+      ],
+      "total": 0,
+      "waiting": 0
+    },
+    "log": "<casa>/.local/state/ovenbird/runs/zfd3cz/logs/4-second.log"
+  },
+  "status delivered": [
+    "execução: bp9558",
+    "ticket: O frete de 100 reais é cobrado",
+    "estado: delivered",
+    "branch: ovenbird/bp9558-frete-gratis-a-partir-de-r-100, com 1 commit sobre main 66d4ad936fac",
+    "para ver: git -C <casa>/repo show ovenbird/bp9558-frete-gratis-a-partir-de-r-100",
+    "para juntar: git -C <casa>/repo switch main && git -C <casa>/repo merge ovenbird/bp9558-frete-gratis-a-partir-de-r-100",
+    "texto da entrega: <casa>/.local/state/ovenbird/runs/bp9558/entrega.md",
+    "sem prova: 1 item, no texto da entrega",
+    "texto do PR: <casa>/.local/state/ovenbird/runs/bp9558/pr.md",
+    "passo: deliver",
+    "último evento: há 2 dias",
+    "gasto dos agentes: US$ 1,75 de 5,00, estimado a preço de API",
+    "tempo dos agentes: 0,0 de 60 min",
+    "tempo por etapa:",
+    "  testes do projeto, antes de começar: 0 s",
+    "  write_proof: 0 s",
+    "  prove_old: 0 s",
+    "  plan: 0 s",
+    "  implement: 2 s",
+    "  prove: 0 s",
+    "  review: 0 s",
+    "  deliver: 0 s",
+    "  total: 2 s",
+    "mudança: <casa>/.local/state/ovenbird/runs/bp9558/changes.patch",
+    "versão do ticket: 1 (aprovada): <casa>/.local/state/ovenbird/runs/bp9558/ticket.md",
+    "prova 1, escrita antes do código:",
+    "- case-1: passou: esperado `0`; antes da mudança veio `15`",
+    "- case-1: o ticket diz \"devolve `0`\"",
+    "- case-2: passou: esperado `15`; antes da mudança já passava",
+    "- case-2: o ticket diz \"devolve `15`\"",
+    "testes do projeto: nenhum configurado",
+    "evidência: <casa>/.local/state/ovenbird/runs/bp9558/evidence/14",
+    "revisão: nenhum defeito confirmado",
+    "avaliação: não avaliada",
+    "para avaliar: ovenbird review bp9558 aceitaria, ou recusaria <motivo>",
+    ""
+  ],
+  "status delivered --json": {
+    "id": "bp9558",
+    "title": "O frete de 100 reais é cobrado",
+    "state": "delivered",
+    "step": "deliver",
+    "last_event_at": "2026-12-30T22:36:48.884Z",
+    "idle_seconds": 0,
+    "ticket": {
+      "version": 1,
+      "approved": true,
+      "path": "<casa>/.local/state/ovenbird/runs/bp9558/ticket.md",
+      "source": "<casa>/ticket.md"
+    },
+    "delivery": {
+      "branch": "ovenbird/bp9558-frete-gratis-a-partir-de-r-100",
+      "commit": "cf4fc9232ef671eebf16c24da6d30c3857890b53",
+      "base": "66d4ad936faced03815053181c8776df8c28f3db",
+      "from": "refs/heads/main",
+      "attention": [],
+      "pull_text": "efe03f1b431ea6a3d159bc51285baba21c0ef15cc9c58503af7fac61d3b8d36f",
+      "exists": true,
+      "text": "<casa>/.local/state/ovenbird/runs/bp9558/entrega.md",
+      "pull_path": "<casa>/.local/state/ovenbird/runs/bp9558/pr.md",
+      "unproven": {
+        "items": 1,
+        "exit_only": 0,
+        "checks": 0
+      }
+    },
+    "changes": {
+      "state": "saved",
+      "path": "<casa>/.local/state/ovenbird/runs/bp9558/changes.patch"
+    },
+    "usage": {
+      "usd": 1.75,
+      "seconds": 2,
+      "models": [
+        "provador",
+        "forte",
+        "barato",
+        "olhador"
+      ],
+      "limits": {
+        "usd": 5,
+        "minutes": 60
+      },
+      "estimate": true,
+      "by_role": {
+        "probe": {
+          "usd": 0,
+          "seconds": 0
+        },
+        "tester": {
+          "usd": 0,
+          "seconds": 0,
+          "cycles": 0
+        },
+        "planner": {
+          "usd": 0.5,
+          "seconds": 0,
+          "cycles": 0
+        },
+        "implementer": {
+          "usd": 0.25,
+          "seconds": 2,
+          "cycles": 0
+        },
+        "reviewer": {
+          "usd": 1,
+          "seconds": 0,
+          "cycles": 0
+        }
+      }
+    },
+    "usage_incomplete": false,
+    "times": {
+      "stages": [
+        {
+          "name": "(checks)",
+          "kind": "checks",
+          "visits": 1,
+          "seconds": 0
+        },
+        {
+          "name": "write_proof",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0
+        },
+        {
+          "name": "prove_old",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0
+        },
+        {
+          "name": "plan",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0
+        },
+        {
+          "name": "implement",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 2
+        },
+        {
+          "name": "prove",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0
+        },
+        {
+          "name": "review",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0
+        },
+        {
+          "name": "deliver",
+          "kind": "step",
+          "visits": 1,
+          "seconds": 0
+        }
+      ],
+      "total": 2,
+      "waiting": 0
+    },
+    "proof": {
+      "number": 1,
+      "late": false,
+      "notices": [],
+      "side": "new",
+      "verdict": "passed",
+      "cases": [
+        {
+          "case": "case-1",
+          "outcome": "passed",
+          "expected": "0",
+          "observed": "0",
+          "ticket_expected": "devolve `0`",
+          "before": {
+            "case": "case-1",
+            "outcome": "failed",
+            "why": "different",
+            "expected": "0",
+            "observed": "15"
+          }
+        },
+        {
+          "case": "case-2",
+          "outcome": "passed",
+          "expected": "15",
+          "observed": "15",
+          "ticket_expected": "devolve `15`",
+          "before": {
+            "case": "case-2",
+            "outcome": "passed",
+            "expected": "15",
+            "observed": "15"
+          }
+        }
+      ],
+      "checks": [],
+      "evidence": "<casa>/.local/state/ovenbird/runs/bp9558/evidence/14"
+    },
+    "reviewer": {
+      "state": "clean",
+      "findings": [],
+      "notes": [],
+      "guards": []
+    },
+    "review": {
+      "state": "unreviewed",
+      "number": null,
+      "text": "",
+      "items": []
+    }
+  }
+}
