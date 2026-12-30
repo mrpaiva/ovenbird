@@ -304,6 +304,7 @@ O que precisa de alguém para avançar.
 | [Caminho curto](../.specs/features/caminho-curto/plan.md) | da issue ao ticket num comando, e modelos mais rápidos para o que é pequeno e sem risco | construída; medida com o Claude de verdade [uma vez](criterios-caminho-curto.md#a-primeira-execução-pelo-caminho-curto) |
 | [Conversa](../.specs/features/conversa/plan.md) | a pessoa vê tudo o que espera o seu retorno num comando só, e responde sem decorar nada | em construção; a S1 (`ovenbird pending`) está [pronta](criterios-conversa.md) |
 | [Janela e quadro](../.specs/features/janela-e-quadro/plan.md) | a pessoa vê num aplicativo, sem digitar nada, em que etapa está cada execução e qual espera por ela | spec aprovada; a construção espera a fatia Paralelo e a issue #76 |
+| [Plano mais barato](../.specs/features/plano-mais-barato/plan.md) | o planejador que refaz um plano continua a conversa, em vez de reler o projeto | spec aprovada; a leitura menor no primeiro plano ficou para depois |
 | [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; a primeira issue, o limite opcional, não depende da onda |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
