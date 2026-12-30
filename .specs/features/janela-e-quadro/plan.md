@@ -252,6 +252,7 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
 24. The system SHALL mostrar uma linha de quadradinhos por prova, com um por caso, na ordem do ticket: ✓ passou, ✕ falhou, – não deu para testar
     - antes da primeira tentativa provada, uma linha "Hoje", com o código antigo; depois, uma linha por tentativa provada, "1ª", "2ª"…, sem "Hoje"
     - tentativa que caiu antes da prova não tem linha, e a seguinte mantém o número dela
+    - uma prova que não rodou nenhum caso não faz linha: a tentativa seguinte mantém o número dela, e "Hoje" continua até a primeira tentativa que tiver linha
     - 12 casos quebram em mais de uma linha, sem cortar; para leitor de tela: "1ª: 2 de 3 casos certos"
     - aprovar outra versão do ticket recomeça as linhas
 25. WHEN uma tentativa volta THEN the system SHALL mostrar "Voltou: <motivo>", até a mesma etapa aprovar outra tentativa, ou a execução parar ou terminar

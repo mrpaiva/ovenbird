@@ -176,3 +176,24 @@ Rodaram aqui, com Node 24.24.0: o typecheck e 120 testes, dos dois arquivos do q
 ### O que não foi conferido
 
 - As frases de fila e de espera com uma execução de verdade.
+
+## Issue #96, segunda parte: os casos de cada tentativa
+
+2026-12-30, sobre `a66d1a0`, entrega da execução `v9rp2u`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 24, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 139 testes, dos dois arquivos do quadro, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`. No computador, com a entrega, rodaram 152 testes da raiz e `npm run check` em `app/`, sem nenhum pulado, e a última linha das 34 entregas de verdade bateu com o `ovenbird status`. Oito sabotagens, uma por vez, derrubaram os testes: o fluxo sem prova, o número da tentativa, a prova sem caso, `rows` em `you`, um resultado herdado do objeto, `inconclusive` como falha, `Hoje` junto das tentativas e um caso fora da forma tirado da lista.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Se uma tentativa provada é provada de novo numa base nova e nenhum caso roda, a linha dela some, e `Hoje` pode voltar. É o que a spec diz, e vale o último resultado.
+2. **Severidade baixa, corrigido, de antes desta entrega.** O CI falhou em `tests/called-at.test.ts`, da issue 18: o teste reescrevia `events.jsonl` no lugar, e o programa, já aberto, o leu vazio. Aberta de propósito a pausa entre esvaziar e escrever, o teste falha com a mesma mensagem. Agora ele troca o arquivo de uma vez.
+
+### O que não foi conferido
+
+- Um caso que falhou numa tentativa de verdade: todas as que estão no computador passaram. Só os testes cobrem isso.

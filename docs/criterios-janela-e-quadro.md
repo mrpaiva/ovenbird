@@ -117,16 +117,19 @@ A primeira de seis partes da issue #96, só no leitor: cada cartão traz a frase
 
 Resultado de 2026-12-30. A entrega é da execução `rqj8xm`, e os sete casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram o typecheck, 133 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56): nenhum pulado. A suíte inteira roda no CI.
 
+A segunda parte, também só no leitor, traz o critério 24: os casos do código de hoje e de cada tentativa provada. A entrega é da execução `v9rp2u`, e os cinco casos do ticket passaram na prova dela. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos" |
+| 24 | o cartão traz os casos do código de hoje ou de cada tentativa provada, uma linha por tentativa; sem linha, a chave `rows` não existe, e uma prova que não rodou nenhum caso não faz linha | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 24: antes da primeira tentativa provada há uma linha só, Hoje, na ordem gravada e com os quatro resultados", e `board-feed.test.ts`, "quadro, critério 24: duas tentativas provadas saem como 1ª e 2ª, com a marca de cada caso" |
 
 ### O que falta no cartão
 
-- Os casos (24): a linha de quadradinhos por prova.
+- O desenho dos casos (24): a linha de quadradinhos por prova.
 - O motivo da volta (25).
 - O tempo e o custo (26).
-- O desenho na tela (22 e 27): a janela ainda não mostra a frase.
+- O desenho na tela (22 e 27): a janela ainda não mostra a frase nem os casos.
 
 ### O que não deu para testar
 
