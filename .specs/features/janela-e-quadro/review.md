@@ -492,3 +492,25 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 ### O que não foi conferido
 
 - O leitor aberto por horas.
+
+## Issue #99, segunda parte: só relê o que mudou
+
+2026-12-30, sobre `12aef62`, entrega da execução `lbqn33`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 41, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro, o typecheck da raiz e de `app/` e os testes que o PR diz. No computador, com a entrega, rodaram 311 testes, com os três arquivos fixos do `AGENTS.md`, os dois do quadro e `app-boundary`, mais 197 ligados a `src/store.ts`, e `npm run check` em `app/` (56), sem nenhum pulado. O leitor ficou aberto por 30 s nas execuções de verdade: 1,26 s de processador, contra 2,15 s na primeira parte. Nove sabotagens, uma por vez: seis derrubaram os testes, uma é o achado 1, e as outras duas não mudam nada que se veja. Fora do leitor aberto, `readEvents` faz o mesmo de antes.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O registro estragado do teste contava como incompleto, e não como ilegível, então nada provava que um ilegível também fica guardado. Agora ele tem linhas estragadas no meio, e o teste falha sem isso.
+2. **Severidade baixa, corrigido.** O teste do tempo que anda dava 1,5 s para o texto novo aparecer, e o critério dá 2 s. Numa máquina ocupada, ele falharia sem defeito.
+3. **Severidade baixa, aceito.** Quem espera outra execução muda a data do próprio arquivo o tempo todo, e é relido a cada segundo. A spec agora diz isso.
+
+### O que não foi conferido
+
+- O leitor aberto por horas.

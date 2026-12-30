@@ -213,17 +213,18 @@ A terceira parte traz o filtro por projeto e o menu que recolhe. Foi feita em se
 
 A primeira de quatro partes da issue #99, só no leitor: com `--follow`, ele fica aberto enquanto a entrada estiver aberta, escreve o quadro logo e de novo quando uma execução nasce, muda ou some, e manda um sinal de vida a cada 5 s. A janela ainda não usa esse modo. A entrega é da execução `75fa40`, e os sete casos do ticket passaram na prova dela. No computador, 30 s com as execuções de verdade deram o primeiro quadro em 0,3 s, outro quadro só quando algo mudou, e o fim em 18 ms. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
+A segunda parte, da execução `lbqn33`, só relê o `events.jsonl` que mudou: o leitor aberto guarda na memória o que leu, e compara o inode, o tamanho e a data. Os quatro casos do ticket passaram na prova dela. No computador, em 30 s com as execuções de verdade, o leitor gastou 1,26 s de processador, contra 2,15 s antes, e 164 MB de memória, contra 229 MB.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 39 | o leitor escreve outro quadro em até 2 s depois de uma execução nascer, mudar ou ser apagada; sem argumento, escreve uma vez e sai; outro argumento é recusado | passou, no que toca o leitor | `board-feed.test.ts`, os três com "quadro, critério 39" no começo do nome |
 | 40 | a execução cujo condutor morre, até com `kill -9`, vai para `you` em até 2 s, sem nenhum evento gravado | passou, no que toca o leitor | "quadro, critério 39: o leitor aberto escreve o quadro logo e a cada mudança em até 2 s (quadro, critério 40 e quadro, critério 41)" |
-| 41 | enquanto nada muda, não escreve outro quadro, e a hora do quadro não conta como mudança; o sinal de vida sai a cada 5 s | passou, menos não reler o que não mudou | `board.test.ts`, os três com "quadro, critério 41", e `board-feed.test.ts`, "quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at" |
+| 41 | enquanto nada muda, não relê nenhum arquivo de eventos nem escreve outro quadro, e a hora do quadro não conta como mudança; o que muda fora dos eventos aparece em até 2 s; o sinal de vida sai a cada 5 s | passou, no que toca o leitor | `board.test.ts`, os três com "quadro, critério 41", e `board-feed.test.ts`, "quadro, critério 41 e quadro, critério 42: uma linha pela metade não mostra o evento novo, e o sinal de vida só tem v, type e at", "quadro, critério 41: o leitor aberto só relê a execução cujo inode, tamanho ou data mudou, e tenta de novo a que não abriu" e "quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até 2 s o condutor que morre, a fila, o machine.json, a dependência que entra na partida e o tempo que anda" |
 | 42 | um evento pela metade não aparece, e entra na leitura seguinte à em que a linha se completa | passou, no que toca o leitor | o mesmo teste de `board-feed.test.ts` do 41 |
 | 46 | com a entrada fechada, o leitor termina com 0 em até 2 s; com só a saída fechada, em até 6 s; nos dois, sem erro | passou, no que toca o leitor | `board-feed.test.ts`, os dois com "quadro, critério 46" |
 
 ### O que falta no leitor que acompanha
 
-- Não reler o que não mudou (resto do 41): hoje ele refaz o quadro inteiro a cada segundo, com cerca de 7% de um núcleo.
 - A janela usar este modo, com o filtro e a rolagem do 39, e o fechar da janela do 46.
 - O leitor recomeçar com o motor do disco diante de um evento que não conhece (critério 7).
 

@@ -1619,3 +1619,218 @@ test('quadro, critério 39: uma pasta que some depois da lista não vira cartão
   assert.deepEqual(quadro.cards.map(({ run }) => run), ['aaaaa1']);
   assert.deepEqual(quadro.projects.map(({ name }) => name), ['loja']);
 });
+
+// Critério 41: o leitor aberto relê um events.jsonl só quando o inode, o tamanho ou a data mudam, e tenta de novo o que não abriu.
+/** O inode, o tamanho e a data em nanossegundos de um arquivo, numa linha: é o que o leitor aberto compara. */
+function marca(file: string): string {
+  const { ino, size, mtimeNs } = fs.statSync(file, { bigint: true });
+  return `${ino} ${size} ${mtimeNs}`;
+}
+
+/** Um texto do mesmo tamanho do arquivo: `x` em todos os bytes, menos a quebra de linha do fim. */
+const xs = (file: string): string => `${'x'.repeat(Number(fs.statSync(file).size) - 1)}\n`;
+
+/** Troca o conteúdo de um arquivo e devolve a ele a data que tinha, até o nanossegundo. */
+function comDataDe(world: World, file: string, troca: () => void): void {
+  const copia = world.path('data-copia');
+  const cp = spawnSync('cp', ['-p', file, copia], { env: world.env, encoding: 'utf8' });
+  assert.equal(cp.status, 0, cp.stderr);
+  troca();
+  const touch = spawnSync('touch', ['-r', copia, file], { env: world.env, encoding: 'utf8' });
+  assert.equal(touch.status, 0, touch.stderr);
+}
+
+/** Troca o conteúdo sem mudar o inode, o tamanho nem a data: a troca não deixa rastro para o leitor aberto. */
+function semRastro(world: World, file: string, texto: string): void {
+  const antes = marca(file);
+  comDataDe(world, file, () => fs.writeFileSync(file, texto));
+  assert.equal(marca(file), antes, 'a troca deixou rastro');
+}
+
+/** Põe a data de um arquivo, em nanossegundos, com `touch`. */
+function mudaDataPara(file: string, ns: bigint): void {
+  const touch = spawnSync('touch', ['-d', `@${ns / 1_000_000_000n}.${String(ns % 1_000_000_000n).padStart(9, '0')}`, file], { encoding: 'utf8' });
+  assert.equal(touch.status, 0, touch.stderr);
+}
+
+/** Para o leitor aberto enquanto `troca` mexe nos arquivos, para ele não ler no meio da troca. Ele volta ao fim, mesmo se a troca falha. */
+async function parado(f: Follower, troca: () => void): Promise<void> {
+  const pid = f.child.pid!;
+  f.child.kill('SIGSTOP');
+  try {
+    await until(() => /^State:\s+T/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8')));
+    troca();
+  } finally {
+    f.child.kill('SIGCONT');
+  }
+}
+
+/** O último quadro que o leitor aberto escreveu, e o cartão de uma execução nele. */
+const ultimo = (f: Follower): Board => quadrosDe(f).at(-1)!;
+const cartaoDe = (quadro: Board, id: string): Board['cards'][number] | undefined => quadro.cards.find(({ run }) => run === id);
+
+/** Os processos que prendem a trava de uma execução: o `flock` e o `sleep` que ele abriu. */
+function prendedores(world: World, lock: string): number[] {
+  const pids = world.processes(lock);
+  return [...pids, ...pids.flatMap((pid) => fs.readFileSync(`/proc/${pid}/task/${pid}/children`, 'utf8').trim().split(/\s+/).filter(Boolean).map(Number))];
+}
+
+test('quadro, critério 41: o leitor aberto só relê a execução cujo inode, tamanho ou data mudou, e tenta de novo a que não abriu', async (t) => {
+  const world = new World(t);
+  const eventos = (id: string): string => path.join(dirOf(world, id), 'events.jsonl');
+  await execution(world, 'aaaaa1', { flow: from('plan'), at: EVENTO_AGORA, events: [BASE, { ...started('plan'), session: 's' }, { ...finished('plan', 'planned'), usage: GASTO }, started('implement')] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), at: EVENTO_AGORA, events: [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'd' }] });
+  for (const id of ['aaaaa3', 'aaaaa4', 'aaaaa5', 'aaaaa6', 'aaaaa7']) await execution(world, id, { flow: from('plan'), at: EVENTO_AGORA, events: [BASE, started('plan')] });
+  // aaaaa3 começa com `x` em vez do registro: o texto bom fica guardado para trocar de volta depois.
+  const valido = fs.readFileSync(eventos('aaaaa3'), 'utf8');
+  // As quebras de linha ficam: uma linha estragada que não é a última torna o registro ilegível, e não só incompleto.
+  fs.writeFileSync(eventos('aaaaa3'), valido.replace(/[^\n]/g, 'x'));
+  // aaaaa5 não pode ser aberto enquanto a marca `barrado` existe: o módulo faz `readFileSync` dar EACCES para ele.
+  fs.writeFileSync(world.path('barra.mjs'), [
+    "import fs from 'node:fs';",
+    'const lerArquivo = fs.readFileSync;',
+    'fs.readFileSync = function (file, ...resto) {',
+    "  if (String(file).endsWith('/aaaaa5/events.jsonl') && fs.existsSync(process.env.HOME + '/barrado')) {",
+    "    throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });",
+    '  }',
+    '  return lerArquivo.call(fs, file, ...resto);',
+    '};',
+  ].join('\n'));
+  fs.writeFileSync(world.path('barrado'), '');
+  world.env.NODE_OPTIONS = `--import ${world.path('barra.mjs')}`;
+  const f = follower(world);
+  delete world.env.NODE_OPTIONS;
+  await until(() => quadrosDe(f).length >= 1, 10);
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'you'], ['aaaaa3', 'you'], ['aaaaa4', 'code'], ['aaaaa5', 'you'], ['aaaaa6', 'code'], ['aaaaa7', 'code']]);
+  const primeiro = ultimo(f);
+  assert.equal(cartaoDe(primeiro, 'aaaaa1')?.foot, 'menos de 1 min · US$ 0,22');
+  assert.equal(cartaoDe(primeiro, 'aaaaa2')?.wait?.question, 'A execução falhou em Planejar.');
+  assert.equal(cartaoDe(primeiro, 'aaaaa3')?.wait?.question, ANDA);
+
+  // A cópia de aaaaa6 é feita agora: mesmo tamanho e mesma data, com outro inode. Fica fora de `runs` até a troca.
+  const dir6 = dirOf(world, 'aaaaa6');
+  const fora6 = world.path('fora-aaaaa6');
+  fs.cpSync(dir6, fora6, { recursive: true });
+  const copia6 = path.join(fora6, 'events.jsonl');
+  fs.writeFileSync(copia6, xs(copia6));
+  const touch = spawnSync('touch', ['-r', eventos('aaaaa6'), copia6], { encoding: 'utf8' });
+  assert.equal(touch.status, 0, touch.stderr);
+  const original6 = fs.statSync(eventos('aaaaa6'), { bigint: true });
+  const copia = fs.statSync(copia6, { bigint: true });
+  assert.equal(copia.size, original6.size);
+  assert.equal(copia.mtimeNs, original6.mtimeNs);
+  assert.notEqual(copia.ino, original6.ino);
+
+  await parado(f, () => {
+    // Sem rastro: o leitor aberto segue com o que já leu.
+    semRastro(world, eventos('aaaaa1'), xs(eventos('aaaaa1')));
+    semRastro(world, eventos('aaaaa2'), xs(eventos('aaaaa2')));
+    semRastro(world, eventos('aaaaa3'), valido);
+    // Só o tamanho muda: a data volta à de antes.
+    comDataDe(world, eventos('aaaaa4'), () => fs.appendFileSync(eventos('aaaaa4'), FALHA_4));
+    // Só o inode muda: a pasta de aaaaa6 é trocada pela cópia.
+    fs.rmSync(dir6, { recursive: true, force: true });
+    fs.renameSync(fora6, dir6);
+    // Só a data muda: o tamanho é o mesmo, e a data é a antiga mais 1 ns.
+    const antes7 = fs.statSync(eventos('aaaaa7'), { bigint: true });
+    fs.writeFileSync(eventos('aaaaa7'), xs(eventos('aaaaa7')));
+    mudaDataPara(eventos('aaaaa7'), antes7.mtimeNs + 1n);
+    const depois7 = fs.statSync(eventos('aaaaa7'), { bigint: true });
+    assert.equal(depois7.ino, antes7.ino);
+    assert.equal(depois7.size, antes7.size);
+    assert.equal(depois7.mtimeNs, antes7.mtimeNs + 1n);
+  });
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'you'], ['aaaaa3', 'you'], ['aaaaa4', 'you'], ['aaaaa5', 'you'], ['aaaaa6', 'you'], ['aaaaa7', 'you']]);
+  const depois = ultimo(f);
+  assert.equal(cartaoDe(depois, 'aaaaa4')?.wait?.question, 'A execução falhou em Planejar.');
+  assert.equal(cartaoDe(depois, 'aaaaa6')?.wait?.question, LEITURA);
+  assert.equal(cartaoDe(depois, 'aaaaa7')?.wait?.question, ANDA);
+  for (const quadro of quadrosDe(f)) {
+    for (const id of ['aaaaa1', 'aaaaa2', 'aaaaa3']) assert.deepEqual(cartaoDe(quadro, id), cartaoDe(primeiro, id), `o cartão de ${id} mudou sem a execução mudar`);
+  }
+
+  // aaaaa5 volta a ser lida: a falha de abrir não ficou guardada, e a marca do arquivo não mudou.
+  const marca5 = marca(eventos('aaaaa5'));
+  fs.rmSync(world.path('barrado'));
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'you'], ['aaaaa3', 'you'], ['aaaaa4', 'you'], ['aaaaa5', 'code'], ['aaaaa6', 'you'], ['aaaaa7', 'you']]);
+  assert.equal(marca(eventos('aaaaa5')), marca5, 'a marca de aaaaa5 mudou');
+
+  // Quem sai da lista é esquecido: aaaaa1 sai, e quando volta, com o mesmo `x`, é lida de novo.
+  const fora1 = world.path('fora-aaaaa1');
+  fs.renameSync(dirOf(world, 'aaaaa1'), fora1);
+  await until(() => cartaoDe(ultimo(f), 'aaaaa1') === undefined, 10);
+  fs.renameSync(fora1, dirOf(world, 'aaaaa1'));
+  await until(() => cartaoDe(ultimo(f), 'aaaaa1')?.wait?.question === ANDA, 10);
+  assert.equal(cartaoDe(ultimo(f), 'aaaaa1')?.column, 'you');
+});
+
+test('quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até 2 s o condutor que morre, a fila, o machine.json, a dependência que entra na partida e o tempo que anda', async (t) => {
+  const world = new World(t).uncached();
+  const base = repository(world);
+  const eventos = (id: string): string => path.join(dirOf(world, id), 'events.jsonl');
+  const git = (...args: string[]): string => {
+    const result = spawnSync('git', ['-C', world.path('repo'), ...args], { env: world.env, encoding: 'utf8' });
+    if (result.status !== 0) throw new Error(result.stderr);
+    return result.stdout.trim();
+  };
+  // Um commit na `fix/aaaaa4` que ainda não está na `main`: a `main` só anda na quarta mudança.
+  git('checkout', '-q', '-b', 'fix/aaaaa4');
+  commit(world, { 'entrega.txt': 'y\n' });
+  const sha = git('rev-parse', 'HEAD');
+  git('checkout', '-q', 'main');
+
+  machineWith(world, 1);
+  const slots = world.path('.local', 'state', 'ovenbird', 'slots', 'agent');
+  fs.mkdirSync(slots, { recursive: true });
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')], at: EVENTO_AGORA });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, QUEUED_AGENT], at: EVENTO_AGORA });
+  for (const name of ['000000001-bbbbb1', '000000002-bbbbb2', '000000003-aaaaa2']) await hold(world, path.join(slots, name));
+  await execution(world, 'aaaaa3', {
+    flow: from('write_proof'),
+    created: { base, from: 'refs/heads/main' },
+    events: [{ type: 'waiting_on', step: 'write_proof', by: 'ticket', reason: 'after: aaaaa4', on: [{ run: 'aaaaa4' }] }],
+    at: EVENTO_AGORA,
+  });
+  await execution(world, 'aaaaa4', {
+    flow: from('deliver'),
+    live: false,
+    at: EVENTO_AGORA,
+    events: [BASE, started('deliver'), withData('deliver', 'done', { delivery: { branch: 'fix/aaaaa4', commit: sha, base, from: 'refs/heads/main', attention: [] } }), { type: 'ended', state: 'delivered' }],
+  });
+
+  const f = follower(world);
+  await until(() => quadrosDe(f).length >= 1, 10);
+  await atColumns(f, [['aaaaa1', 'code'], ['aaaaa2', 'queue'], ['aaaaa3', 'you'], ['aaaaa4', 'delivered']]);
+  const primeiro = ultimo(f);
+  assert.equal(cartaoDe(primeiro, 'aaaaa2')?.line, 'Espera vaga de agente, 2ª na fila.');
+  const slotBbbbb1 = path.join(slots, '000000001-bbbbb1');
+  const lockAaaaa1 = path.join(dirOf(world, 'aaaaa1'), 'lock');
+  const cartao = (id: string): Board['cards'][number] | undefined => cartaoDe(ultimo(f), id);
+  const pe5 = new Date(new Date(primeiro.at).valueOf() - 52_000).toISOString();
+
+  // Cada mudança tem o seu prazo, da ação até o quadro. A virada do tempo do cartão de aaaaa5 corre ao lado delas.
+  const passo = (acao: () => void, pronto: () => boolean): Promise<number> =>
+    world.elapsed(async () => {
+      acao();
+      await until(pronto, 10);
+    });
+  const mudancas = async (): Promise<number[]> => {
+    await execution(world, 'aaaaa5', { flow: from('plan'), events: [BASE, started('plan')], at: pe5 });
+    await until(() => cartao('aaaaa5')?.foot === 'menos de 1 min', 10);
+    await parado(f, () => {
+      for (const id of ['aaaaa1', 'aaaaa2', 'aaaaa3', 'aaaaa4', 'aaaaa5']) semRastro(world, eventos(id), xs(eventos(id)));
+      assert.equal(cartao('aaaaa5')?.foot, 'menos de 1 min', 'o tempo do cartão andou com o leitor parado');
+    });
+    const tempos: number[] = [];
+    tempos.push(await passo(() => prendedores(world, lockAaaaa1).forEach(kill), () => cartao('aaaaa1')?.column === 'you' && cartao('aaaaa1')?.wait?.question === QUEDA));
+    tempos.push(await passo(() => prendedores(world, slotBbbbb1).forEach(kill), () => cartao('aaaaa2')?.line === 'Espera vaga de agente, 1ª na fila.'));
+    tempos.push(await passo(() => fs.writeFileSync(world.path('.config', 'ovenbird', 'machine.json'), '{"version":1,"slots":{"agent":0}}'), () => cartao('aaaaa2')?.column === 'you' && cartao('aaaaa2')?.wait?.question === FILA));
+    tempos.push(await passo(() => git('merge', '-q', '--ff-only', 'fix/aaaaa4'), () => cartao('aaaaa3')?.column === 'queue'));
+    return tempos;
+  };
+  const [virada, tempos] = await Promise.all([world.elapsed(() => until(() => cartao('aaaaa5')?.foot === '1 min', 20)), mudancas()]);
+  // O minuto vira 8 s depois do primeiro quadro, e o critério dá 2 s para o texto novo aparecer.
+  assert.ok(virada >= 7000 && virada <= 10_000, `a virada do tempo levou ${virada} ms`);
+  for (const tempo of tempos) assert.ok(tempo <= 2000, `uma mudança levou ${tempo} ms`);
+  for (const card of ultimo(f).cards) assert.ok(card.wait?.question !== LEITURA && card.wait?.question !== ANDA, `${card.run} diz ${card.wait?.question}`);
+});

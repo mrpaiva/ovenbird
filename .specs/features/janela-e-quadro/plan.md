@@ -347,7 +347,8 @@ A pessoa deixa a janela aberta e confia no que vê.
 39. WHEN uma execução nasce, muda ou é apagada THEN the system SHALL mostrar a mudança em até 2 s, sem a pessoa fazer nada, e sem perder o filtro nem a rolagem
 40. IF o condutor de uma execução morre, até com `kill -9`, THEN the system SHALL levá-la a "Sua vez" em até 2 s, embora nenhum evento seja gravado
 41. WHILE nada muda the system SHALL não reler nenhum arquivo de eventos, e só mandar outro quadro quando um texto de tempo ou um lugar na fila mudar
-    - 60 execuções lidas; os `events.jsonl` ficam sem permissão de leitura, com tamanho e data iguais → em 10 s, nenhuma vira ilegível; uma delas muda → só ela é relida
+    - 60 execuções lidas; os `events.jsonl` ficam estragados, com o inode, o tamanho e a data iguais → em 10 s, nenhuma vira ilegível; uma delas muda → só ela é relida
+    - uma execução que espera outra muda a data do próprio arquivo o tempo todo, e por isso é relida a cada leitura
 42. IF um evento está pela metade no momento da leitura THEN the system SHALL mostrar a execução como estava, e completá-la na leitura seguinte
 43. IF a janela passa mais de 10 s sem notícia do leitor THEN the system SHALL manter o quadro e mostrar no alto "Sem notícias do Ovenbird desde HH:MM. O quadro pode estar velho."; o aviso some na primeira notícia
     - 10 s exatos → sem aviso; o leitor manda sinal de vida a cada 5 s, mesmo sem mudança
