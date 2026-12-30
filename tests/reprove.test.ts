@@ -11,7 +11,7 @@ import { computeState, reviewState, type RunState } from '../src/state.ts';
 import { sha256 } from '../src/versions.ts';
 import { agent } from './agents.ts';
 import { BRANCH, DeliveryWorld, DIE, movingSteps } from './deliveries.ts';
-import { assertState, done, proof, read, STRAIGHT } from './proofs.ts';
+import { assertState, done, proof, PROOF_RUNTIME, read, review, STRAIGHT } from './proofs.ts';
 import { ALONE } from './tickets.ts';
 import { flow, person, script, World } from './world.ts';
 
@@ -434,6 +434,21 @@ test('issue 44, critério 6: cancelar a nova prova volta à entrega de antes, co
   assert.equal(world.events('aaaaaa').filter((event) => event.type === 'reopened').length, 2);
 });
 
+test('issue 44, critério 6: depois de desistir, `caso` compara com o patch da entrega que vale', async (t) => {
+  const bench = new Bench(t);
+  const { world } = bench;
+  bench.delivery('aaaaaa', { review: 'accepted', changes: { 'a.txt': 'novo\n', 'caso.txt': 'da entrega\n' } });
+  bench.advance();
+  assert.equal(world.cli('reprove', 'aaaaaa').code, 0);
+  await world.settled('aaaaaa');
+  fs.writeFileSync(world.runPath('aaaaaa', 'changes.patch'), 'da prova nova\n');
+  assert.equal(world.cli('cancel', 'aaaaaa').code, 0);
+  const item = /#(\d+)/.exec(world.cli('review', 'aaaaaa', 'defeito', 'o texto some').out)![1]!;
+  bench.commit({ 'caso.txt': 'da entrega\n' }, 'o caso da entrega');
+  const lines = world.cli('review', 'aaaaaa', 'caso', item, 'caso.txt').out.split('\n');
+  assert.deepEqual(lines.slice(0, 2), [`caso de #${item}: caso.txt`, `atenção: caso.txt é o mesmo que a entrega escreveu, ou não mudou depois do registro de #${item}; confira se ele falha sem a correção`]);
+});
+
 // --- Critério 5 e 6: funções puras, o tempo e o aviso ---
 
 test('issue 44, critério 2: o tempo volta a contar em reopened, e o intervalo até ele não é de ninguém', () => {
@@ -493,7 +508,7 @@ test('issue 44, critério 2: uma prova nova que falha volta ao implementador, e 
   const priced = (test: string): string => `import { GRATIS } from './gratis.mjs';\n\n\n\nexport const frete = (total) => (total ${test} 100 ? GRATIS : 15);\n`;
   const world = new DeliveryWorld(t, {
     steps: movingSteps(), files: { 'src/total.mjs': priced('>'), 'src/gratis.mjs': 'export const GRATIS = 0;\n' },
-    script: { tester: [proof({ 'case-2': undefined as unknown as string })], planner: ['plan();', 'plan();'], implementer: [done(priced('>=')), done(priced('>=').replace('GRATIS :', '0 :'))] },
+    script: { tester: [proof()], planner: ['plan();', 'plan();'], implementer: [done(priced('>=')), done(priced('>=').replace('GRATIS :', '0 :'))] },
   });
   const id = await shipped(world);
   world.advance({ 'src/gratis.mjs': 'export const GRATIS = 1;\n' });
@@ -501,6 +516,23 @@ test('issue 44, critério 2: uma prova nova que falha volta ao implementador, e 
   const last = world.verdicts(id);
   assert.deepEqual(last.slice(last.lastIndexOf('prove_old ready_changed')), ['prove_old ready_changed', 'prove failed', 'plan planned', 'implement done', 'prove passed', 'review skipped', 'deliver done']);
   assert.deepEqual([world.calls(id, 'tester').length, world.calls(id, 'planner').length, world.calls(id, 'implementer').length], [1, 2, 2]);
+});
+
+test('issue 44, critério 2: o gasto da nova prova conta no limite da mesma execução, e sem saldo ela pausa', async (t) => {
+  const world = new DeliveryWorld(t, {
+    steps: movingSteps(), project: { review: true }, runtime: { ...PROOF_RUNTIME, limits: { usd: 1, minutes: 60 } },
+    script: { reviewer: [`spend(1.25); ${review()}`, `spend(0.25); ${review()}`] },
+  });
+  const id = await shipped(world);
+  world.advance({ 'andou.txt': '1\n' });
+  const paused = await again(world, id);
+  assertState(paused, 'waiting', 'cost_limit', 'review');
+  assert.equal(paused.usage.usd, 1.25);
+  assert.equal(world.calls(id, 'reviewer').length, 1);
+  assert.equal(world.cli('resume', id).code, 0);
+  const end = await world.settled(id);
+  assertState(end, 'delivered');
+  assert.deepEqual([end.usage.usd, end.usage.limits.usd, end.delivery.branch], [1.5, 2, `${BRANCH(id)}-2`]);
 });
 
 test('issue 44, critério 6: queda depois de os textos novos serem gravados volta à entrega de antes', async (t) => {

@@ -490,16 +490,14 @@ function keptDelivery({ delivery }: RunState): void {
 
 /**
  * Refaz a prova de uma entrega na base de hoje. A entrega de antes fica no repositório, e volta se a nova prova for
- * cancelada. Antes de gravar, confere de novo com a trava na mão: a base pode ter andado enquanto isso.
+ * cancelada. Só confere com a trava na mão: a conta escreve nos objetos da execução, que outro condutor pode estar usando.
  */
 async function reprove(id: string): Promise<void> {
   requireMachine();
   const { run, flow, state } = readable(id);
   if (state.status !== 'delivered') throw new Refused(`só dá para refazer a prova de uma entrega; a execução ${id} está ${describe(state)}`);
-  const project = readProject(run);
-  planReopening(run, flow, project, state);
   const { lock, journal } = await takeOver(run, state);
-  const { step, base, tree, name } = planReopening(run, flow, project, state);
+  const { step, base, tree, name } = planReopening(run, flow, readProject(run), state);
   keepDelivery(run, state.earlier.length + 1);
   journal.append({ type: 'reopened', step, base, tree });
   relaunch(run, lock);

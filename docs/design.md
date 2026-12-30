@@ -137,6 +137,7 @@ stateDiagram-v2
   running --> delivered: provado, ou aceito sem prova
   running --> failed: a própria fábrica quebrou
   failed --> running: retomar
+  delivered --> running: provar de novo na base de hoje
   delivered --> [*]
   cancelled --> [*]
 ```
