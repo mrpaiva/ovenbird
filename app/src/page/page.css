@@ -244,6 +244,16 @@ main {
   overflow: hidden;
 }
 
+/* O aviso de quadro velho. Sem texto, não ocupa lugar; com ele, empurra o resto para baixo. */
+.stale:not(:empty) {
+  flex: none;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--card-edge);
+  background: var(--tab);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 /* O caminho: `Quadro`, a setinha e o que está à vista. */
 h1 {
   display: flex;

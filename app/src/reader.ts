@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { Board, Column, Mark } from '../../src/board.ts';
-import type { Reading } from './controls.ts';
+import type { News } from './news.ts';
 
 /** Diz ao Electron qual é o Node da pessoa. Quem a escreve é `start`, por cima de qualquer valor que já exista. */
 export const NODE_VARIABLE = 'OVENBIRD_APP_NODE';
@@ -94,12 +94,12 @@ function reason(ended: string, stderr: string): string {
 }
 
 /**
- * Abre o leitor do quadro, `src/board-feed.ts`, com o Node da pessoa, e conta cada quadro que ele manda, até ele terminar. Com
+ * Abre o leitor do quadro, `src/board-feed.ts`, com o Node da pessoa, e conta cada notícia dele, até ele terminar. Com
  * `process.execPath` quem o abriria seria o Electron. A entrada dele fica aberta enquanto a janela existe: se a janela morre, ela
- * fecha, e o leitor termina sozinho. O erro é contado uma vez, e é a última coisa que `tell` recebe. Devolve como encerrar o leitor,
- * sem contar mais nada.
+ * fecha, e o leitor termina sozinho. O fim dele, ou uma linha que a janela não entende, é contado uma vez, e é a última notícia.
+ * Devolve como encerrar o leitor, sem contar mais nada.
  */
-export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv, tell: (reading: Reading) => void): () => void {
+export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv, tell: (news: News) => void): () => void {
   const child = spawn(node, [script, '--follow'], { env: readerEnvironment(env), stdio: 'pipe' });
   let isOver = false;
   let stderr = '';
@@ -108,24 +108,24 @@ export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv
     child.stdin.end();
     child.kill();
   };
-  const fail = (error: string): void => {
+  const finish = (last: News): void => {
     if (isOver) return;
     stop();
-    tell({ error });
+    tell(last);
   };
-  const strange = (): void => fail('a resposta do leitor não foi entendida');
+  const strange = (): void => finish('strange');
   const read = splitLines(MAX_BYTES, (line) => {
     if (isOver) return;
     const said = understand(line);
     if (said === undefined) strange();
-    else if (said !== 'alive') tell(said);
+    else tell(said);
   }, strange);
   child.stdin.on('error', () => {});
   child.stdout.on('data', (chunk: Buffer) => {
     if (!isOver) read(chunk);
   });
   child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr = (stderr + text).slice(-MAX_ERROR)));
-  child.on('error', ({ message }) => fail(message));
-  child.on('close', (code, signal) => fail(reason(signal ?? `o código ${code}`, stderr)));
+  child.on('error', ({ message }) => finish({ ended: message }));
+  child.on('close', (code, signal) => finish({ ended: reason(signal ?? `o código ${code}`, stderr) }));
   return stop;
 }

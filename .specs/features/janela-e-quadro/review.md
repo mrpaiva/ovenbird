@@ -580,3 +580,26 @@ Rodaram aqui, com Node 24.24.0 e a `main` com a #101 dentro: o typecheck da raiz
 
 - O leitor que troca de programa no mesmo processo, com a janela aberta. Um quadro repetido, que é o que a janela recebe nesse caso, foi testado.
 - A janela aberta por horas: foram 10 min.
+
+## Issue #100: o quadro velho
+
+2026-12-30, sobre `08b82d8`, feita em sessão. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 43, 44, 45 e 46 | passa | código lido contra a spec, e os casos no Electron de verdade, com o leitor falso preso, morto, de volta e de outra versão |
+
+Rodaram aqui, com Node 24.24.0 e a quarta parte da #99 dentro: o typecheck da raiz, `npm run check` em `app/` (139 testes, um pulado) e `npm run check:window` (59 testes: 54 passaram, dois foram pulados e três falharam, os três porque a nuvem não tem IPv6 nem o perfil do AppArmor). No computador, com a entrega, rodaram `npm run check` (139), `check:window` (59) e 21 testes da raiz, sem nenhum pulado. Onze sabotagens, uma por vez, em `news.ts`, `watch.ts` e na página, contra os testes que não abrem a janela: sete derrubaram algum, uma é o achado 1 e as outras são o achado 3.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** O aviso podia trazer a hora do fim do leitor, e não a da última notícia, e nenhum teste via: as duas caíam no mesmo minuto.
+2. **Severidade baixa, corrigido.** O teste do 44 trocava o modo do leitor falso assim que ele anotava que abriu, e às vezes antes de ele ler o modo. Agora espera ele terminar.
+3. **Severidade baixa, aceito.** Três sabotagens não derrubam os testes sem janela. A do intervalo em que a janela volta a olhar o silêncio é vista só no Electron. A do sinal de vida sem quadro não muda nada na tela. A que deixa o relógio do silêncio correr depois de a janela fechar também não: o aplicativo termina junto.
+
+### O que não foi conferido
+
+- O computador que dorme e acorda.
+- Um leitor de tela de verdade.

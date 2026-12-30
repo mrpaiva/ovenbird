@@ -444,7 +444,7 @@ test('critério 1: quando o leitor falha, a janela diz por quê, e não mostra u
   fs.mkdirSync(path.dirname(runsOf(home)), { recursive: true });
   fs.writeFileSync(runsOf(home), '');
   const { text, lanes } = await look(home);
-  assert.deepEqual([text, lanes], [`ovenbird Não consegui ler as execuções: ENOTDIR: not a directory, scandir '${runsOf(home)}'.`, []]);
+  assert.deepEqual([text, lanes], [`ovenbird Não consegui ler as execuções: ENOTDIR: not a directory, scandir '${runsOf(home)}'. Tentando de novo.`, []]);
 });
 
 /** Espera acontecer por até 20 s, e devolve o que `find` achou. */
@@ -532,6 +532,21 @@ function readersOf(home: string): number[] {
   });
 }
 
+type Request = { page?: string; size?: [number, number]; close?: true };
+/** Como pedir algo à janela aberta com `probe-follow.cjs`, um pedido por vez. */
+function asker(dir: string): (request: Request) => Promise<unknown> {
+  let asked = 0;
+  return async (request) => {
+    const answer = path.join(dir, `resposta-${asked}.json`);
+    fs.writeFileSync(path.join(dir, `novo-${asked}`), JSON.stringify(request));
+    fs.renameSync(path.join(dir, `novo-${asked}`), path.join(dir, `pedido-${asked++}.json`));
+    await until(() => fs.existsSync(answer) || undefined, 'a janela responder');
+    const said = JSON.parse(fs.readFileSync(answer, 'utf8')) as { value?: unknown; error?: string } | null;
+    assert.equal(said?.error, undefined);
+    return said?.value;
+  };
+}
+
 /** O prazo da spec, e o que a janela pode levar para desenhar, em milissegundos. */
 const [CHANGE, DRAW] = [2000, 500];
 
@@ -547,16 +562,7 @@ test('critérios 13, 39, 40 e 46: com a janela aberta, o quadro acompanha as exe
   const alive = await conduct(t, still);
 
   const { screen, starter, electron } = await opened(t, [process.execPath, OPEN, USED, FOLLOW], home, { PROBE_DIR: dir });
-  let asked = 0;
-  const ask = async (request: { page?: string; size?: [number, number]; close?: true }): Promise<unknown> => {
-    const answer = path.join(dir, `resposta-${asked}.json`);
-    fs.writeFileSync(path.join(dir, `novo-${asked}`), JSON.stringify(request));
-    fs.renameSync(path.join(dir, `novo-${asked}`), path.join(dir, `pedido-${asked++}.json`));
-    await until(() => fs.existsSync(answer) || undefined, 'a janela responder');
-    const said = JSON.parse(fs.readFileSync(answer, 'utf8')) as { value?: unknown; error?: string } | null;
-    assert.equal(said?.error, undefined);
-    return said?.value;
-  };
+  const ask = asker(dir);
   const inPage = (page: string): Promise<unknown> => ask({ page });
   /** Quanto a página levou, desde `since`, para mostrar o que `code` diz. Quem olha a hora é a página. */
   const shows = async (code: string, since: number): Promise<number> =>
@@ -664,4 +670,116 @@ test('critério 46: o aplicativo morto com kill -9 encerra o leitor em até 2 s'
   await until(() => readersOf(home).length === 0 || undefined, 'o leitor terminar');
   assert.ok(Date.now() - since <= 2000, `${Date.now() - since} ms`);
   await ended;
+});
+
+/** Abre uma cópia da janela com o leitor falso no lugar do de verdade. A janela procura o leitor ao lado dela, e nenhuma variável o troca. */
+async function withFake(t: TestContext, first: string) {
+  const root = folder(t);
+  const [app, src, dir] = ['app', 'src', 'pedidos'].map((name) => path.join(root, name)) as [string, string, string];
+  for (const made of [path.join(app, 'tests'), src, dir]) fs.mkdirSync(made, { recursive: true });
+  fs.cpSync(path.join(APP, 'dist'), path.join(app, 'dist'), { recursive: true });
+  fs.copyFileSync(path.join(APP, 'package.json'), path.join(app, 'package.json'));
+  fs.copyFileSync(FOLLOW, path.join(app, 'tests/probe-follow.cjs'));
+  fs.copyFileSync(path.join(APP, 'tests/fake-feed.ts'), path.join(src, 'board-feed.ts'));
+  const turn = (mode: string): void => {
+    fs.writeFileSync(path.join(src, 'novo'), mode);
+    fs.renameSync(path.join(src, 'novo'), path.join(src, 'modo'));
+  };
+  turn(first);
+  const { screen, starter } = await opened(t, [process.execPath, OPEN, USED, path.join(app, 'tests/probe-follow.cjs')], folder(t), { PROBE_DIR: dir });
+  const ask = asker(dir);
+  /** O aviso, a frase no lugar do quadro e os cartões, como estão na tela. */
+  const look = (): Promise<unknown> => ask({ page: `[document.querySelector('.stale').innerText, document.querySelector('.reading')?.innerText ?? '', [...document.querySelectorAll('h3')].map((h) => h.textContent).join()]` });
+  /** Espera a tela ficar assim e devolve a hora em que ficou, pelo relógio da página. */
+  const until20s = async (code: string): Promise<number> =>
+    await ask({ page: `new Promise((done, fail) => { const end = Date.now() + 20000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? fail(new Error(document.body.innerText)) : setTimeout(look, 10); look(); })` }) as number;
+  /** Uma linha por leitor aberto: a hora, e quantos outros viviam. */
+  const openings = (): { pid: number; at: number; others: number }[] => fs.readFileSync(path.join(src, 'aberturas'), 'utf8').trimEnd().split('\n').map((line) => {
+    const [pid, at, others] = line.split(' ').map(Number) as [number, number, number];
+    return { pid, at, others };
+  });
+  const living = (): number[] => {
+    const alive = new Set(processes().map(({ pid }) => pid));
+    return openings().map(({ pid }) => pid).filter((pid) => alive.has(pid));
+  };
+  const close = async (): Promise<void> => {
+    const ended = finish(screen);
+    process.kill(starter.pid, 'SIGTERM');
+    assert.equal((await ended).code, 0);
+    assert.deepEqual(living(), []);
+  };
+  return { ask, look, until: until20s, turn, openings, living, close };
+}
+const HAS_NOTICE = `document.querySelector('.stale').innerText !== ''`;
+const NOTICE = /^Sem notícias do Ovenbird desde \d\d:\d\d\. O quadro pode estar velho\.$/;
+
+// Passa de 5 s pelo que prova: 10 s sem notícia, e 5 s entre um leitor e outro.
+test('critérios 43, 44 e 46: o aviso aparece com o leitor preso ou morto e some na primeira notícia, sem haver dois leitores', { timeout: 90_000 }, async (t) => {
+  const fake = await withFake(t, 'vivo');
+  await fake.until(`document.querySelector('h3')?.textContent === 'Leitor 1'`);
+
+  await t.test('critério 43: o leitor preso deixa o quadro e, depois de 10 s, o aviso no alto; ele não é morto nem trocado', async () => {
+    const box = `[...document.querySelectorAll('.stale, h1, .scroll')].map((e) => { const { top, bottom } = e.getBoundingClientRect(); return [Math.round(top), Math.round(bottom)]; })`;
+    assert.equal(await fake.ask({ page: `document.querySelector('.stale').getBoundingClientRect().height` }), 0);
+    await fake.ask({ page: `document.querySelector('nav button').focus()` });
+    const since = Date.now();
+    fake.turn('calado');
+    const took = await fake.until(HAS_NOTICE) - since;
+    // A última notícia pode ter saído até 1 s antes de o leitor se calar.
+    assert.ok(took > 8900 && took < 10_600, `${took} ms`);
+    const [notice, , titles] = await fake.look() as string[];
+    assert.match(notice!, NOTICE);
+    assert.equal(titles, 'Leitor 1');
+    const [stale, heading, scroll] = await fake.ask({ page: box }) as [number, number][];
+    assert.ok(stale![1] > stale![0] && stale![1] === heading![0] && heading![1] <= scroll![0], 'o aviso empurra, e não cobre');
+    assert.equal(await fake.ask({ page: `document.activeElement === document.querySelector('nav button')` }), true, 'o aviso tirou o foco');
+    await sleep(6000);
+    assert.deepEqual([fake.openings().length, fake.living().length], [1, 1]);
+  });
+  await t.test('critério 43: a primeira notícia tira o aviso', async () => {
+    fake.turn('vivo');
+    await fake.until(`!(${HAS_NOTICE})`);
+    assert.deepEqual(await fake.look(), ['', '', 'Leitor 1']);
+  });
+  await t.test('critério 44: o leitor que termina mostra o aviso na hora, e outro abre a cada 5 s, até um responder', async () => {
+    const since = Date.now();
+    fake.turn('morre');
+    const took = await fake.until(HAS_NOTICE) - since;
+    assert.ok(took < 1000, `${took} ms`);
+    assert.match((await fake.look() as string[])[0]!, NOTICE);
+    // O terceiro precisa ter morrido: ele lê o modo logo depois de anotar que abriu.
+    await until(() => fake.openings().length === 3 && fake.living().length === 0 || undefined, 'a segunda tentativa');
+    fake.turn('vivo');
+    await fake.until(`document.querySelector('h3')?.textContent === 'Leitor 4'`);
+    assert.deepEqual(await fake.look(), ['', '', 'Leitor 4']);
+    const openings = fake.openings();
+    assert.deepEqual(openings.map(({ others }) => others), [0, 0, 0, 0], 'havia outro leitor vivo quando um abriu');
+    for (const [before, after] of [[openings[1]!, openings[2]!], [openings[2]!, openings[3]!]] as const) assert.ok(after.at - before.at >= 5000 && after.at - before.at < 6500, `${after.at - before.at} ms`);
+    assert.equal(fake.living().length, 1);
+  });
+  await t.test('critério 46: fechar com o aviso na tela não deixa leitor, e nenhum nasce depois', async () => {
+    fake.turn('morre');
+    await fake.until(HAS_NOTICE);
+    const count = fake.openings().length;
+    await fake.close();
+    await sleep(5500);
+    assert.equal(fake.openings().length, count);
+  });
+});
+
+test('critérios 44 e 45: sem nenhum quadro, a janela diz o erro e tenta de novo; com um leitor de outra versão, diz o que fazer e para', { timeout: 90_000 }, async (t) => {
+  const fake = await withFake(t, 'morre');
+  await fake.until(`document.querySelector('.reading')?.innerText.startsWith('Não')`);
+  assert.deepEqual(await fake.look(), ['', 'Não consegui ler as execuções: EACCES: sem permissão. Tentando de novo.', '']);
+  fake.turn('vivo');
+  await fake.until(`document.querySelector('h3')?.textContent === 'Leitor 2'`);
+  fake.turn('versao');
+  await fake.until(`document.querySelector('.reading') !== null`);
+  assert.deepEqual(await fake.look(), ['', 'A janela e o motor são de versões diferentes. Feche, rode npm run build em app/ e abra de novo.', '']);
+  await until(() => fake.living().length === 0 || undefined, 'o leitor de outra versão terminar');
+  fake.turn('vivo');
+  await sleep(6000);
+  assert.deepEqual(fake.openings().map(({ others }) => others), [0, 0]);
+  assert.deepEqual((await fake.look() as string[])[2], '');
+  await fake.close();
 });
