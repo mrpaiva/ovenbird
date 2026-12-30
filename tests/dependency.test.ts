@@ -804,7 +804,7 @@ test('issue 46, critério 5: queda na espera mostra `failed (interrupted)`, e re
   const json = world.status('bbbbbb');
   assert.equal(json.state, 'failed');
   assert.equal(json.reason, 'interrupted');
-  await until(() => (world.notices().at(-1)?.at(-1) ?? '').endsWith('parou no passo implement (interrupted): o condutor morreu'));
+  await until(() => (world.notices().at(-1)?.at(-1) ?? '').endsWith('parou no passo implement (interrupted): o condutor morreu; veja com ovenbird pending'));
   assert.equal(world.cli('resume', 'bbbbbb').code, 0);
   await until(() => world.history('bbbbbb').includes('waiting_on:implement'));
   assert.ok(!world.history('bbbbbb').includes('wait_over:implement'));
