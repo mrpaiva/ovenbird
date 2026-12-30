@@ -714,3 +714,54 @@ A revisão também sondou a base que anda durante a espera, duas dependências n
 - A máquina que reinicia no meio da espera, e o Claude de verdade.
 - `reprove` de verdade numa dependência: a revisão escreveu os eventos à mão.
 - O caminho curto aprovado cujos arquivos passam a ser de risco na base nova.
+
+## Issue 46, segunda parte: quando a espera precisa da pessoa (critérios 22 e 27)
+
+O código foi escrito pelo Ovenbird, na execução `l082ec`, cujo próprio revisor não confirmou defeito. À mão entraram duas frases da documentação e a correção do achado 1. Um agente que não escreveu o código revisou o commit fdfd2e3 contra o ticket e a spec, e depois conferiu a correção, no commit 3702707.
+
+**Veredito: corrigir antes; depois da correção, aprovado.**
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | aceitar um nome que a dependência ainda vai criar, e recusar sem espera | cumprido |
+| 2 | conferir o nome quando a espera acaba, também com `resume --now` | cumprido |
+| 3 | `precisa de você` e o motivo, no `status`, no `--json` e na lista | cumprido, com o achado 1 corrigido |
+| 4 | avisar uma vez por motivo, e seguir a execução nova da mesma issue | cumprido, fora o caso raro do achado 2 |
+
+A revisão não achou caminho em que um nome que falta chegue ao trabalho sem conferência. Com o `notify-send` travado e 7 motivos, `cancel` levou 1,5 s, `resume --now`, 1,8 s, e a continuação, 6,0 s. Sem `after`, a saída de 7 comandos é igual à da `main`.
+
+### Findings
+
+#### 1. O círculo aparecia em só uma das execuções
+
+- **Severidade:** média.
+- **Onde:** `circleOf`, em `src/after.ts`, seguia a lista gravada no começo da espera. A espera conta também uma issue já juntada que ganha outra execução.
+- **Sonda:** `bbbbbb` com `after: #25, #26` começa a esperar com a #25 já juntada; depois começa outra execução da #25, que espera `bbbbbb`.
+- **Devolveu:** `bbbbbb` mostrava o círculo, e a outra, `stuck: null`, sem aviso.
+- **Destino:** corrigido. A busca usa o `after` do ticket, menos o que a pessoa soltou. O teste falha no código antigo, e o mesmo revisor conferiu com condutores de verdade.
+
+#### 2. Num fluxo sem aprovação, o aviso pode dizer algo que o `status` não mostra
+
+- **Severidade:** baixa.
+- **Onde:** `missingOf`, em `src/dependency.ts`, usa a lista do começo da espera quando não há ticket aprovado.
+- **Sonda:** num fluxo sem aprovação, a #25 já juntada ganha outra execução durante a espera.
+- **Devolveu:** o aviso cita o círculo, e o `status` só mostra a #26. A espera em si está certa.
+- **Destino:** aceito por enquanto.
+
+#### 3. Pontos menores
+
+- **Severidade:** baixa. Nenhum impede o uso.
+- Com 200 execuções, 40 delas esperando, a lista do `status` leva de 4,0 a 5,1 s, contra 1,5 a 1,8 s na `main`. Com 12 esperando, de 3,4 a 3,7 s, contra 2,1 a 2,2 s. O `status` de uma execução não mudou.
+- Se a branch de uma entrega foi apagada, o `status` diz que ela não existe mais e, na linha seguinte, manda juntá-la.
+- Uma execução ilegível, procurada pela issue, aparece como `nenhuma execução foi iniciada`. A busca já era assim.
+- Com a cópia do ticket estragada, o círculo do achado 1 ainda aparece em só uma ponta.
+- De 13 erros postos de propósito no código, os testes pegaram 8. Um dos outros 5, o aviso repetido com dois motivos, ganhou teste.
+
+### O que não foi conferido
+
+- A suíte inteira, que roda no CI do PR.
+- O `notify-send` e o Claude de verdade.
+- `reprove` numa dependência: só pela leitura.
+- O caminho curto num fluxo completo, com agente.

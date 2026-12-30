@@ -20,7 +20,7 @@ import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
 import { type Queue, queueOf, queueText } from './slots.ts';
 import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
-import { type Dependency, dependencyLines, describeAfter } from './after.ts';
+import { type Dependency, dependencyLines, describeAfter, pendingNames } from './after.ts';
 import { measureTimes, timeLines, type Times } from './times.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { BrokenCopy, listCopies } from './worktree.ts';
@@ -49,6 +49,8 @@ type TicketInfo = {
   after?: Dependency[];
   /** Seções que vão aos agentes e que nada aqui mostra. */
   other_sections?: string[];
+  /** Os nomes que o ticket usa e que ainda não existem, com a dependência que os traz. Só enquanto a espera dura. */
+  pending_names?: string[];
 } & Partial<Ticket>;
 
 type Row = {
@@ -281,11 +283,15 @@ function withContents(run: RunDir, flow: Flow, state: RunState, info: TicketInfo
   const hidden = [...others, ...(delivers || !sections.includes('delivery') ? [] : ['## Delivery']), ...(scoped || !sections.includes('scope') ? [] : ['## Scope'])];
   const { base, prefixes } = state;
   const hasAgent = Object.values(flow.steps).some(({ kind }) => kind === 'agent');
+  const described = after === undefined ? undefined : describeAfter(after, { project: readProject(run), base: state.base, from: state.from, source: ticket.source, run: run.id }, state.released);
+  // Os nomes que ainda não existem só se mostram enquanto a espera dura, e com um ticket que passa.
+  const pending = described === undefined || ticket.errors !== undefined ? [] : pendingNames(contents, ticket.found, described);
   return {
     ticket: {
       ...info, ...contents, found: ticket.found, ...(delivers ? { delivery: promise } : {}),
       ...(problem === undefined ? {} : { problem_text: problem }), ...(scope === undefined || !scoped ? {} : { scope }), ...(hidden.length === 0 ? {} : { other_sections: hidden }),
-      ...(after === undefined ? {} : { after: describeAfter(after, { project: readProject(run), base: state.base, from: state.from, source: ticket.source, run: run.id }) }),
+      ...(described === undefined ? {} : { after: described.dependencies }),
+      ...(pending.length === 0 ? {} : { pending_names: pending }),
     },
     ...(base === undefined || !offersShort(flow) ? {} : suggestedIfReadable(run, base, copy.text)),
     ...(base === undefined || !hasAgent ? {} : { repository_rules: habitsIfReadable(run, base, delivers ? { run: run.id, kind: contents.kind, promise, ...(prefixes === undefined ? {} : { prefixes }) } : undefined) }),
@@ -373,14 +379,23 @@ function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
   }
 }
 
-/** Primeiro as que esperam pela pessoa, depois as que esperam outra execução, depois as outras; em cada grupo, da mais recente para a mais antiga. */
-function byUrgency(a: Row, b: Row): number {
-  const group = (row: Row): number => (row.state === 'waiting' && row.reason !== 'dependency' ? 0 : isAwaiting({ status: row.state, reason: row.reason }) ? 1 : 2);
-  return group(a) - group(b) || (b.last_event_at ?? '').localeCompare(a.last_event_at ?? '');
+/** As que esperam outra execução e têm um motivo que a pessoa precisa resolver: vêm junto das que esperam a pessoa. */
+function stuckRuns(views: RunView[]): Set<string> {
+  return new Set(views.flatMap((view) => {
+    const { state } = view;
+    if (state === undefined || !isAwaiting(state)) return [];
+    return awaitedNow(view.run, readProject(view.run), state, views).waits_for.some(({ stuck }) => stuck !== null) ? [view.run.id] : [];
+  }));
+}
+
+/** Primeiro as que esperam pela pessoa, ou um motivo dela, depois as que esperam outra execução, depois as outras; em cada grupo, da mais recente para a mais antiga. */
+function byUrgency(stuck: ReadonlySet<string>): (a: Row, b: Row) => number {
+  const group = (row: Row): number => (row.state === 'waiting' && row.reason !== 'dependency') || stuck.has(row.id) ? 0 : isAwaiting({ status: row.state, reason: row.reason }) ? 1 : 2;
+  return (a, b) => group(a) - group(b) || (b.last_event_at ?? '').localeCompare(a.last_event_at ?? '');
 }
 
 export function printRuns(views: RunView[], json: boolean): void {
-  const rows = views.map(toRow).sort(byUrgency);
+  const rows = views.map(toRow).sort(byUrgency(stuckRuns(views)));
   if (json) {
     console.log(JSON.stringify(rows, null, rows.length ? 2 : 0));
     return;
@@ -678,6 +693,7 @@ function printTicket(ticket: TicketInfo, rules: readonly string[]): void {
     console.log(`risco que o ticket declara: ${ticket.scope.risk.map((risk) => RISK_NAMES[risk]).join(', ') || 'nenhum'}`);
   }
   for (const line of dependencyLines(ticket.after ?? [])) console.log(line);
+  for (const line of ticket.pending_names ?? []) console.log(line);
   if (ticket.other_sections !== undefined) console.log(`também vai aos agentes, e está só no arquivo: ${ticket.other_sections.map(oneLine).join(', ')}`);
   if (delivery !== undefined) {
     console.log(`o que você vai receber: ${indented(delivery.title, 2)}`);

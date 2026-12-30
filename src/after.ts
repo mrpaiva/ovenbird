@@ -3,12 +3,14 @@ import path from 'node:path';
 import { branchBehind } from './branch.ts';
 import { shortName } from './delivery.ts';
 import { oneLine } from './errors.ts';
-import { deliverStep, isTerminal, type Project } from './flow.ts';
+import { deliverStep, isTerminal, own, type Project } from './flow.ts';
 import type { WaitsOn } from './journal.ts';
 import { attempt, Comparison, folderExists, isSamePlace, type Place, repositoryOf, type Target } from './overlap.ts';
 import { isAwaiting, type RunState, reviewState } from './state.ts';
 import { findRun, listRuns, type RunDir, type RunView, viewRun } from './store.ts';
-import type { After } from './ticket.ts';
+import { joinItems } from './times.ts';
+import { type After, readTicket, type Ticket } from './ticket.ts';
+import { readCopy } from './versions.ts';
 import { BrokenCopy, onCopy } from './worktree.ts';
 
 /** Um item de `after` com o que se sabe dele: a issue ou o nome da execução como o ticket o escreve, a execução achada e em que pé ela está. */
@@ -17,11 +19,11 @@ export type Dependency = { on: string; run?: string; text: string };
 /** Quem depende: o projeto, a branch de onde o trabalho parte, e a issue ou execução que é dona do ticket. */
 export type Who = { project: Pick<Project, 'repository' | 'base'>; base?: string; from?: string; source: string; run?: string };
 
-/** O resultado de um item: o texto do que se vê, o motivo de não dar para saber, ou a recusa do ticket. `joined` é se a entrega já está na partida. */
-type Look = { on: string; run?: string; text?: string; why?: string; refusal?: string; joined?: boolean; state?: RunState['status'] };
+/** O resultado de um item: o texto do que se vê, o motivo de não dar para saber, ou a recusa do ticket. `joined` é se a entrega já está na partida. `stuck` é o que a pessoa precisa fazer, se a espera só acaba com ela. */
+type Look = { on: string; run?: string; text?: string; why?: string; refusal?: string; joined?: boolean; state?: RunState['status']; stuck?: string };
 
-/** Um item conferido: o que se vê dele, se a entrega já está na partida, e se deu para conferir. `state` é o da execução achada. */
-export type Checked = { on: string; run?: string; text: string; joined: boolean; known: boolean; state?: RunState['status'] };
+/** Um item conferido: o que se vê dele, se a entrega já está na partida, e se deu para conferir. `state` é o da execução achada. `stuck` é o que a pessoa precisa fazer para a espera acabar, ou null se ela anda sozinha. */
+export type Checked = { on: string; run?: string; text: string; joined: boolean; known: boolean; state?: RunState['status']; stuck: string | null };
 
 /** Uma issue como `#25` ou `dono/repo#25`. O número nunca começa com zero. */
 const ISSUE = /^(?:([\w.-]+\/[\w.-]+)?#)([1-9]\d*)$/;
@@ -37,9 +39,38 @@ export function waitsOn(item: string): WaitsOn {
   return digits === undefined ? { run: item } : { issue: `#${digits}` };
 }
 
+/** A chave de um item de `waiting_on` ou `wait_over`, para não repetir um. */
+export const keyOf = (on: WaitsOn): string => JSON.stringify(on);
+
+/** Os itens de `after` que ainda faltam esperar: sem repetidos, e sem os que a pessoa já mandou seguir. */
+export function waitingFor(text: string, released: readonly WaitsOn[]): string[] {
+  const after = readTicket(text).after;
+  if (after === undefined) return [];
+  const seen = new Set(released.map(keyOf));
+  const names: string[] = [];
+  for (const item of after.items) {
+    const key = keyOf(waitsOn(item));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(item);
+  }
+  return names;
+}
+
+/** Quem uma execução espera agora, como a espera dela conta: uma já juntada no começo volta a contar se outra execução da mesma issue começa. Sem uma cópia boa do ticket, só quem o `waiting_on` citou. */
+function awaitedBy(run: RunDir, state: RunState): WaitsOn[] {
+  const copy = state.ticket === undefined ? undefined : readCopy(run, state.ticket);
+  return copy?.state === 'ok' ? waitingFor(copy.text, state.released).map(waitsOn) : (state.awaits?.on ?? []);
+}
+
 /** As linhas `depende de <item>: <em que pé está>`, uma por item. */
 export function dependencyLines(list: readonly Dependency[]): string[] {
   return list.map(({ on, text }) => `depende de ${on}: ${text}`);
+}
+
+/** O passo em que a execução está, ou em que parou, já curto para uma linha. */
+export function stepOf(state: RunState): string {
+  return oneLine(isTerminal(state.current) ? (state.previous?.step ?? '-') : state.current);
 }
 
 /**
@@ -48,7 +79,7 @@ export function dependencyLines(list: readonly Dependency[]): string[] {
  */
 export function standing(id: string, title: string, state: RunState, start: string, delivered?: { joined: boolean; branchExists: boolean }): string {
   const name = `execução ${id} (${oneLine(title)})`;
-  const step = oneLine(isTerminal(state.current) ? (state.previous?.step ?? '-') : state.current);
+  const step = stepOf(state);
   // Quem espera outra execução não espera a pessoa: a outra é que diz quando ela segue.
   if (isAwaiting(state)) return `${name}, espera outra execução`;
   if (state.status === 'running') return `${name}, em ${step}`;
@@ -82,9 +113,10 @@ const notFound = (on: string): string => `after precisa de uma issue, como #25, 
 
 /**
  * Os itens na ordem do ticket. Uma leitura que o git não faz vira o motivo do item, e o resto segue. `at` é a ponta da
- * partida a comparar; sem ele, a ponta é lida uma vez, agora, e volta em `tip` para quem precisa dela.
+ * partida a comparar; sem ele, a ponta é lida uma vez, agora, e volta em `tip` para quem precisa dela. `known` são as
+ * execuções já lidas: sem elas, são lidas aqui.
  */
-function look(items: readonly string[], who: Who, at?: string): Looked {
+function look(items: readonly string[], who: Who, at?: string, known?: RunView[]): Looked {
   const comparison = new Comparison();
   try {
     const { repository } = who.project;
@@ -102,7 +134,7 @@ function look(items: readonly string[], who: Who, at?: string): Looked {
           : tip === undefined
             ? `a ${oneLine(shortName(branch))} não existe mais`
             : undefined;
-    const views = (attempt(listRuns) ?? []).map((run) => viewRun(run));
+    const views = known ?? (attempt(listRuns) ?? []).map((run) => viewRun(run));
     const ctx: Ctx = {
       comparison,
       who,
@@ -186,14 +218,19 @@ function answer(item: string, ctx: Ctx): Look {
 
   if (ctx.gap !== undefined) return { on, why: ctx.gap };
   const view = named === undefined ? latestOf(ctx, digits!) : ctx.views.find(({ run }) => run.id === named!.id);
-  if (view === undefined) return { on, text: 'nenhuma execução foi iniciada', joined: false };
+  if (view === undefined) {
+    return { on, text: 'nenhuma execução foi iniciada', joined: false, ...(digits === undefined ? {} : { stuck: `nenhuma execução da #${digits} foi iniciada` }) };
+  }
   if (isLost(view.run)) {
-    return (named === undefined ? undefined : endless(on, view)) ?? {
+    const refused = named === undefined ? undefined : endless(on, view);
+    if (refused !== undefined) return refused;
+    return {
       on,
       run: view.run.id,
       text: lostText(view, ctx, named !== undefined),
       joined: isJoined(ctx, view),
       ...(view.state === undefined ? {} : { state: view.state.status }),
+      stuck: lostStuck(view, on, digits),
     };
   }
   return describe(on, view, ctx);
@@ -207,14 +244,63 @@ function lostText(view: RunView, ctx: Ctx, named: boolean): string {
   return state?.status === 'cancelled' ? standing(run.id, title, state, '') : `execução ${run.id} (${oneLine(title)}), de um repositório que não existe mais`;
 }
 
-/** A execução que conta para a issue: a mais nova, não cancelada, do mesmo repositório, cujo ticket se chama pelo número. Uma de pasta sumida só passa na frente se já está na partida; senão, fica para quando não há outra. */
-function latestOf(ctx: Ctx, number: string): RunView | undefined {
-  const all = ctx.views.filter(({ run, state }) => run.id !== ctx.who.run && state !== undefined && state.status !== 'cancelled' && issueOf(state.ticket?.source ?? '') === number);
+/** O que a pessoa precisa de uma execução cuja pasta sumiu: achada pela issue, diz só que nenhuma foi iniciada; pelo nome, diz se foi cancelada, ou que não dá para conferir. */
+function lostStuck(view: RunView, on: string, digits: string | undefined): string {
+  if (digits !== undefined) return `nenhuma execução da #${digits} foi iniciada`;
+  return view.state?.status === 'cancelled' ? `a execução ${view.run.id} foi cancelada` : `não deu para conferir ${on}: o repositório dela não existe mais`;
+}
+
+/** A execução que conta para a issue: a mais nova, não cancelada, do mesmo repositório, cujo ticket se chama pelo número. Uma de pasta sumida só passa na frente se já está na partida; senão, fica para quando não há outra. `except` é a execução que não conta: a que pergunta. */
+function latestOf(ctx: Ctx, number: string, except: string | undefined = ctx.who.run): RunView | undefined {
+  const all = ctx.views.filter(({ run, state }) => run.id !== except && state !== undefined && state.status !== 'cancelled' && issueOf(state.ticket?.source ?? '') === number);
   const sure = all.filter((view) => (isLost(view.run) ? isJoined(ctx, view) : sameRepo(ctx, view.run)));
   return (sure.length > 0 ? sure : all.filter(({ run }) => isLost(run))).sort((a, b) => {
     const when = (b.state?.createdAt ?? '').localeCompare(a.state?.createdAt ?? '');
     return when !== 0 ? when : b.run.id.localeCompare(a.run.id);
   })[0];
+}
+
+/**
+ * Quem espera quem, a partir de `first`, até voltar a `me`: a lista começa por `me`, e segue pelas execuções que esperam outra.
+ * Uma busca em largura, com as já vistas de fora, para um círculo de que `me` não faz parte não prender a conta.
+ */
+function circleOf(first: RunView, me: string, ctx: Ctx): string[] | undefined {
+  const seen = new Set<string>([first.run.id]);
+  const queue: RunView[][] = [[first]];
+  for (const cycle of queue) {
+    const end = cycle.at(-1)!;
+    if (end.state === undefined || !isAwaiting(end.state)) continue;
+    for (const on of awaitedBy(end.run, end.state)) {
+      const next = 'run' in on ? ctx.views.find(({ run }) => run.id === on.run) : latestOf(ctx, on.issue.slice(1), end.run.id);
+      if (next === undefined) continue;
+      if (next.run.id === me) return [me, ...cycle.map(({ run }) => run.id)];
+      if (seen.has(next.run.id)) continue;
+      seen.add(next.run.id);
+      queue.push([...cycle, next]);
+    }
+  }
+  return undefined;
+}
+
+/** O que a pessoa precisa fazer para `me` deixar de esperar esta execução, ou nada, se a outra anda sozinha. `from` é a branch de partida, já curta. */
+function stuckOf(view: RunView, ctx: Ctx, from: string): string | undefined {
+  const me = ctx.who.run;
+  const { run, state } = view;
+  if (me === undefined || state === undefined) return undefined;
+  const id = run.id;
+  if (isAwaiting(state)) {
+    const cycle = circleOf(view, me, ctx);
+    return cycle === undefined ? undefined : `${joinItems(cycle)} esperam uma pela outra`;
+  }
+  if (state.status === 'waiting') return `a execução ${id} espera você`;
+  if (state.status === 'failed') return `a execução ${id} falhou em ${stepOf(state)}`;
+  if (state.status === 'cancelled') return `a execução ${id} foi cancelada`;
+  if (state.status === 'delivered') {
+    if (reviewState(state.review) === 'refused') return `você recusou a entrega de ${id}`;
+    const branch = oneLine(state.delivery?.branch ?? '');
+    return `a entrega de ${id} está pronta em ${branch}; junte-a na ${from} deste repositório, ou atualize-a, se já foi juntada no GitHub; se a ${from} daqui já a tem: ovenbird resume ${me} --now`;
+  }
+  return undefined;
 }
 
 /** A execução que nunca poderia ser dita juntada: a ilegível e a que não cria uma branch. */
@@ -233,40 +319,70 @@ function describe(on: string, view: RunView, ctx: Ctx): Look {
   const { comparison, start, branch, here } = ctx;
   if (start === undefined || branch === undefined || here === undefined) return { on, run: id, why: 'esta execução não parte de uma branch' };
   const from = oneLine(shortName(branch));
+  const stuck = stuckOf(view, ctx, from);
+  const pending = stuck === undefined ? {} : { stuck };
   const delivery = state.status === 'delivered' ? state.delivery : undefined;
-  if (delivery === undefined) return { on, run: id, text: standing(id, title, state, from), joined: false, state: state.status };
+  if (delivery === undefined) return { on, run: id, text: standing(id, title, state, from), joined: false, state: state.status, ...pending };
   // A branch mora no repositório da execução, que pode ser outro clone deste.
   const repository = repositoryOf(run);
   const place = repository === undefined ? here : comparison.placeOf(repository);
   const delivered = { joined: comparison.isIn(id, delivery, start), branchExists: comparison.branchTip(place, delivery) !== undefined };
-  return { on, run: id, text: standing(id, title, state, from, delivered), joined: delivered.joined, state: state.status };
+  return { on, run: id, text: standing(id, title, state, from, delivered), joined: delivered.joined, state: state.status, ...pending };
 }
 
-/** Para a aprovação e o `check`: as recusas do ticket, as dependências que não dá para saber se foram juntadas, e as linhas do que se vê. */
-export function findAfter(after: After | undefined, who: Who): { errors: string[]; unknown: string[]; dependencies: Dependency[] } {
-  if (after === undefined) return { errors: [], unknown: [], dependencies: [] };
-  const answers = look(after.items, who).answers;
+/** Os itens que a espera ainda precisa: os que se veem e não estão na partida, menos os que a pessoa mandou seguir. */
+function waitsIn(answers: readonly Look[], released: readonly WaitsOn[]): string[] {
+  const skipped = new Set(released.map(keyOf));
+  return answers.flatMap(({ on, text, joined }) => (text === undefined || joined === true || skipped.has(keyOf(waitsOn(on))) ? [] : [on]));
+}
+
+/** Para a aprovação e o `check`: as recusas do ticket, as dependências que não dá para saber se foram juntadas, as linhas do que se vê, e as que a espera ainda precisa. */
+export function findAfter(after: After | undefined, who: Who, released: readonly WaitsOn[] = []): { errors: string[]; unknown: string[]; dependencies: Dependency[]; waits: string[]; start?: string; tip?: string } {
+  if (after === undefined) return { errors: [], unknown: [], dependencies: [], waits: [] };
+  const { answers, tip, start } = look(after.items, who);
   return {
     errors: answers.flatMap(({ refusal }) => (refusal === undefined ? [] : [`linha ${after.line}: ## Scope: ${refusal}`])),
     unknown: answers.flatMap(({ on, refusal, why }) => (refusal === undefined && why !== undefined ? [`não dá para saber quando ${on} é juntada: ${why}`] : [])),
     dependencies: answers.flatMap(({ on, run, text }) => (text === undefined ? [] : [{ on, ...(run === undefined ? {} : { run }), text }])),
+    waits: waitsIn(answers, released),
+    ...(start === undefined ? {} : { start }),
+    ...(tip === undefined ? {} : { tip }),
   };
 }
 
-/** Para o `status` da aprovação: um item por dependência, com o que se vê agora, ou o motivo de não dar para conferir. */
-export function describeAfter(after: After, who: Who): Dependency[] {
-  return look(after.items, who).answers.map(({ on, run, text, why, refusal }) => {
-    const shown = text ?? `não deu para conferir: ${why ?? refusal ?? ''}`;
-    return { on, ...(run === undefined ? {} : { run }), text: shown };
-  });
+/** Para o `status` da aprovação: um item por dependência, com o que se vê agora, ou o motivo de não dar para conferir; e as que a espera ainda precisa. */
+export function describeAfter(after: After, who: Who, released: readonly WaitsOn[] = []): { dependencies: Dependency[]; waits: string[]; start?: string } {
+  const { answers, start } = look(after.items, who);
+  return {
+    dependencies: answers.map(({ on, run, text, why, refusal }) => {
+      const shown = text ?? `não deu para conferir: ${why ?? refusal ?? ''}`;
+      return { on, ...(run === undefined ? {} : { run }), text: shown };
+    }),
+    waits: waitsIn(answers, released),
+    ...(start === undefined ? {} : { start }),
+  };
+}
+
+/** Os nomes que um caso usa e que nem o ticket define nem `found` tem: são os que ainda vão existir. Sem repetidos, na ordem dos casos. */
+export function namesToCome({ cases, names }: Pick<Ticket, 'cases' | 'names'>, found: Record<string, string>): string[] {
+  const defined = new Set(names.map(({ name }) => name));
+  return [...new Set(cases.flatMap(({ uses }) => uses))].filter((name) => !defined.has(name) && own(found, name) === undefined);
+}
+
+/** Uma linha por nome que ainda não existe, enquanto a espera dura: de que dependência ele depende, e quando é conferido. Sem espera, não há linha. */
+export function pendingNames(ticket: Pick<Ticket, 'cases' | 'names'>, found: Record<string, string>, { waits, start }: { waits: readonly string[]; start?: string }): string[] {
+  if (waits.length === 0) return [];
+  const when = waits.length === 1 ? `quando ${oneLine(waits[0]!)} ficar pronta` : `quando ${joinItems(waits.map((on) => oneLine(on)))} ficarem prontas`;
+  return namesToCome(ticket, found).map((name) => `${oneLine(name)} ainda não existe na ${oneLine(start ?? 'branch de partida')}; será conferido ${when}`);
 }
 
 /**
  * Confere uma lista de itens com a partida: de cada um, o que se vê e se a entrega já está nela. `at` é a ponta a comparar;
- * sem ele, a de agora. `tip` é a ponta que foi comparada, e `start`, o nome curto da branch de partida.
+ * sem ele, a de agora. `tip` é a ponta que foi comparada, e `start`, o nome curto da branch de partida. `known` são as
+ * execuções já lidas, para quem confere muitos itens de uma vez.
  */
-export function checkAfter(items: readonly string[], who: Who, at?: string): { tip?: string; start?: string; items: Checked[] } {
-  const { answers, tip, start } = look(items, who, at);
+export function checkAfter(items: readonly string[], who: Who, at?: string, known?: RunView[]): { tip?: string; start?: string; items: Checked[] } {
+  const { answers, tip, start } = look(items, who, at, known);
   return {
     ...(tip === undefined ? {} : { tip }),
     ...(start === undefined ? {} : { start }),
@@ -274,8 +390,11 @@ export function checkAfter(items: readonly string[], who: Who, at?: string): { t
   };
 }
 
-function checked({ on, run, text, why, refusal, joined, state }: Look): Checked {
+function checked({ on, run, text, why, refusal, joined, state, stuck }: Look): Checked {
   const base = { on, ...(run === undefined ? {} : { run }), ...(state === undefined ? {} : { state }) };
-  if (text === undefined) return { ...base, text: `não deu para conferir: ${why ?? refusal ?? ''}`, joined: false, known: false };
-  return { ...base, text, joined: joined === true, known: true };
+  if (text === undefined) {
+    const reason = why ?? refusal ?? '';
+    return { ...base, text: `não deu para conferir: ${reason}`, joined: false, known: false, stuck: `não deu para conferir ${on}: ${reason}` };
+  }
+  return { ...base, text, joined: joined === true, known: true, stuck: joined === true ? null : (stuck ?? null) };
 }

@@ -131,7 +131,7 @@ export function duration(seconds: number): string {
 }
 
 /** Dois itens se juntam com ` e `; três ou mais, com vírgula e ` e ` antes do último. */
-function joinItems(items: readonly string[]): string {
+export function joinItems(items: readonly string[]): string {
   return items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`;
 }
 

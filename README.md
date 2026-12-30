@@ -364,7 +364,19 @@ Isto confere tudo sem começar nada e sem gastar:
 ovenbird check project.json ticket.md
 ```
 
-Com `- after: #25` em `## Scope`, `check`, `run` e a aprovação mostram em que pé está cada dependência, e uma que não existe é recusada. Depois da aprovação, a execução espera por ela, sem ocupar vaga nem gastar, e segue sozinha quando ela é juntada na branch de partida (em até 10 s). `ovenbird status` mostra `waiting (dependency)` com de quem ela espera; `ovenbird resume <execução> --now` manda seguir sem esperar. Se o ticket não passa mais na base nova, a aprovação volta a pedir a sua resposta, e o `status` mostra o motivo; se ele era do repositório, e não do ticket, `change_ticket` aceita o mesmo texto depois do conserto, e o confere com a branch de partida de agora. Se outra execução de uma issue já juntada começa durante a espera, ela também passa a ser esperada. O tempo da espera aparece como `times.waiting_dependency` e fica fora do total. Juntada, aqui, é estar na branch de partida deste computador; a dependência não gera o aviso de arquivos em comum.
+Com `- after: #25` em `## Scope`, `check`, `run` e a aprovação mostram em que pé está cada dependência, e uma que não existe é recusada. Um nome que a dependência ainda vai criar, como `calcularFrete` em `uses`, é aceito enquanto ela não está na branch de partida: a linha `calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta` aparece depois de `depende de`, e o nome é conferido quando a espera acaba. Depois da aprovação, a execução espera por ela, sem ocupar vaga nem gastar, e segue sozinha quando ela é juntada na branch de partida (em até 10 s). `ovenbird status` mostra `waiting (dependency)` com de quem ela espera; `ovenbird resume <execução> --now` manda seguir sem esperar. Se o ticket não passa mais na base nova, a aprovação volta a pedir a sua resposta, e o `status` mostra o motivo; se ele era do repositório, e não do ticket, `change_ticket` aceita o mesmo texto depois do conserto, e o confere com a branch de partida de agora. Se outra execução de uma issue já juntada começa durante a espera, ela também passa a ser esperada. O tempo da espera aparece como `times.waiting_dependency` e fica fora do total. Juntada, aqui, é estar na branch de partida deste computador; a dependência não gera o aviso de arquivos em comum.
+
+Quando a espera só acaba com a pessoa, `ovenbird status` diz `precisa de você: <motivo>` logo abaixo da linha da dependência, e o mesmo texto sai como aviso, uma vez por motivo (de novo depois de uma queda do condutor). O que fazer em cada caso:
+
+| `precisa de você: …` | o que fazer |
+| --- | --- |
+| `a execução <id> espera você` | responder a pergunta dela com `ovenbird answer <id> <resposta>` ou, se ela parou num limite, retomar com `ovenbird resume <id>` |
+| `a execução <id> falhou em <passo>` | ver a falha com `ovenbird status <id>`, e retomar com `ovenbird resume <id>` |
+| `você recusou a entrega de <id>` ou `nenhuma execução da #25 foi iniciada` | iniciar outra execução da mesma issue; a espera segue por ela, sem comando |
+| `a execução <id> foi cancelada`, ou qualquer motivo de uma dependência citada pelo nome da execução, e não pela issue, que não vai mais ser juntada | `ovenbird resume <execução> --now`, ou cancelar e corrigir o ticket: a espera por um nome não passa para outra execução |
+| `a entrega de <id> está pronta em <branch>; …` | juntar a branch na branch de partida deste repositório, ou atualizá-la se já foi juntada no GitHub; para seguir sem ela: `ovenbird resume <execução> --now` |
+| `<a>, <b> e <c> esperam uma pela outra` | soltar uma das execuções do círculo com `ovenbird resume <execução> --now` |
+| `não deu para conferir <item>: <motivo>` | resolver o motivo que o `status` mostra, e a conferência volta sozinha |
 
 `check` e `run` avisam quando outra execução, ou uma entrega ainda não juntada, mexe num arquivo previsto no `## Scope` do ticket. Clones do mesmo repositório do GitHub contam como um só. É só um aviso: a execução começa do mesmo jeito. Uma execução parada ou falhada avisa até ser cancelada com `ovenbird cancel <execução>`.
 
@@ -454,8 +466,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
 | `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
 | `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
-| `src/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s e atende `resume --now` |
-| `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está e se já foi juntada, só lendo o git e as execuções |
+| `src/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s, avisa `precisa de você` uma vez por motivo e atende `resume --now` |
+| `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está, se já foi juntada, o que a pessoa precisa fazer (`precisa de você`) e os nomes que ainda não existem; só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |

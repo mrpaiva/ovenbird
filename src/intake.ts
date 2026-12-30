@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { branchBehind, gitVersion, missingIdentity, tipOf } from './branch.ts';
-import { type Dependency, findAfter } from './after.ts';
+import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from './after.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, offersShort, own, type Project } from './flow.ts';
 import { type Prefixes, writtenRules } from './habits.ts';
 import { habitsLines, habitWarnings, type Planned, plannedBranch, toHabitsInfo } from './habits-report.ts';
-import type { TicketVersion } from './journal.ts';
+import type { TicketVersion, WaitsOn } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine, findMissing } from './preflight.ts';
 import { PROOF_DIR } from './proof.ts';
@@ -48,6 +48,8 @@ export type Request = {
   habits?: string[];
   /** De que o ticket depende, com o que se vê agora. Só quando o ticket tem `after`. */
   after?: Dependency[];
+  /** Os nomes que o ticket usa e que ainda não existem, com a dependência que os traz. Só quando a espera tem o que esperar. */
+  pendingNames?: string[];
 };
 
 export function loadFlow(flowPath: string): { flow: Flow; text: string } {
@@ -98,7 +100,10 @@ export async function loadRequest(projectPath: string, ticketPath: string): Prom
   let prefixes: Prefixes | undefined;
   if (approval) {
     prefixes = work.base === undefined || deliverStep(flow) === undefined ? undefined : readPrefixes(project.repository, work.base);
-    request.version = { ...(await checkTicket(ticket, 1, project.repository, flow, work.base, prefixes, false, found.errors)), source: path.resolve(ticketPath) };
+    // Com dependência por juntar, um nome que ela ainda vai criar não recusa o ticket: é conferido quando a espera acabar.
+    request.version = { ...(await checkTicket(ticket, 1, project.repository, flow, work.base, prefixes, false, found.errors, found.waits.length > 0)), source: path.resolve(ticketPath) };
+    const pending = pendingNames(readTicket(ticket).ticket, request.version.found, found);
+    if (pending.length > 0) request.pendingNames = pending;
   }
   if (found.unknown.length > 0) throw new Refused(...found.unknown);
   if (after !== undefined) request.after = found.dependencies;
@@ -249,7 +254,7 @@ async function findPrograms({ checks = [], readonly = {}, tools = [], repository
 }
 
 /** Lê de novo o original do ticket, para a resposta que quer mudá-lo. Recusa se ele não serve de versão nova. */
-export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string, prefixes?: Prefixes, from?: string): Promise<{ text: string; version: TicketVersion }> {
+export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketState, base?: string, prefixes?: Prefixes, from?: string, released: readonly WaitsOn[] = []): Promise<{ text: string; version: TicketVersion }> {
   const text = readTicketFile(ticket.source);
   // Com erros da base nova, o mesmo texto pode passar agora: o que impedia pode ter sido o repositório, e não o ticket.
   if (ticket.errors === undefined && isSameTicket(text, ticket, readCopy(run, ticket))) {
@@ -258,8 +263,14 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
   try {
     // Uma dependência que não dá para seguir recusa a versão nova, sem gravá-la: o que vale é o que a pessoa escreveu agora.
     const { after } = readTicket(text);
-    const found = findAfter(after, { project: readProject(run), base, from, source: ticket.source, run: run.id });
-    const version = await checkTicket(text, ticket.version + 1, readProject(run).repository, flow, base, prefixes, false, found.errors);
+    const who = { project: readProject(run), base, from, source: ticket.source, run: run.id };
+    const found = findAfter(after, who, released);
+    // Se a dependência já está na partida de hoje, e não na base da execução, a aprovação parte da de hoje: é nela que o nome é conferido.
+    const skipped = new Set(released.map(keyOf));
+    const owed = (after?.items ?? []).filter((item) => !skipped.has(keyOf(waitsOn(item))));
+    const onlyTodays = base !== undefined && found.tip !== undefined && found.tip !== base && found.waits.length === 0 && owed.length > 0 && checkAfter(owed, who, base).items.some(({ joined }) => !joined);
+    const checkedAt = onlyTodays ? found.tip : base;
+    const version = await checkTicket(text, ticket.version + 1, readProject(run).repository, flow, checkedAt, prefixes, false, found.errors, found.waits.length > 0);
     if (found.unknown.length > 0) throw new Refused(...found.unknown);
     return { text, version };
   } catch (error) {
@@ -272,7 +283,7 @@ export async function loadNextVersion(run: RunDir, flow: Flow, ticket: TicketSta
  * Confere um ticket que vai à aprovação e devolve o que o evento guarda dele. O que um modelo escreveu (`generated`) traz
  * sempre as seções que a pessoa precisa ver, e nenhuma que a aprovação não mostre.
  */
-export async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes, generated = false, wrong: readonly string[] = []): Promise<TicketVersion> {
+export async function checkTicket(text: string, version: number, repository: string, flow: Flow, base?: string, prefixes?: Prefixes, generated = false, wrong: readonly string[] = [], awaited = false): Promise<TicketVersion> {
   const { ticket, errors, promise, promiseErrors, scopeErrors, afterErrors, others } = readTicket(text, privateDirs(repository));
   // `wrong` são as recusas de `after` que quem chama já achou: elas valem em qualquer fluxo.
   errors.push(...(generated || offersShort(flow) ? scopeErrors : afterErrors), ...wrong);
@@ -295,6 +306,8 @@ export async function checkTicket(text: string, version: number, repository: str
   if (errors.length === 0) {
     for (const { id, uses } of ticket.cases) {
       for (const name of uses.filter((name) => wanted.has(name) && own(found, name) === undefined)) {
+        // Com uma dependência por juntar, o nome que ela cria ainda não existe aqui: a espera o confere quando acabar.
+        if (awaited) continue;
         errors.push(
           `caso ${oneLine(id)}: ${name} não existe ${base === undefined ? 'no último commit' : `no commit ${base.slice(0, 12)}`} de ${repository}; defina o nome em ## Names, ou use algo público no caso`,
         );

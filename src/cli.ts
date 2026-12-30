@@ -130,6 +130,7 @@ async function checkRequest(projectPath: string, ticketPath: string): Promise<vo
   const request = await loadRequest(findProject(projectPath), ticketPath);
   warn(request);
   warn({ warnings: dependencyLines(request.after ?? []) });
+  warn({ warnings: request.pendingNames ?? [] });
   warn({ warnings: overlapWarnings(request, ticketPath) });
   for (const line of request.habits ?? []) console.log(line);
   console.log('válido');
@@ -141,6 +142,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
   const prepared = readPrepared(ticketPath);
   warn(request);
   warn({ warnings: dependencyLines(request.after ?? []) });
+  warn({ warnings: request.pendingNames ?? [] });
   warn({ warnings: overlapWarnings(request, ticketPath) });
   const draft = draftRun();
   let started: RunDir;
@@ -409,14 +411,14 @@ function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonS
   return { unproven: cases, ...(checks.length === 0 ? {} : { unproven_checks: checks }) };
 }
 
-async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes, from }: RunState, text: string): Promise<Awaited<ReturnType<typeof loadNextVersion>> & { base?: string }> {
+async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes, from, released }: RunState, text: string): Promise<Awaited<ReturnType<typeof loadNextVersion>> & { base?: string }> {
   if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a mudar`);
   if (text.trim() !== '') {
     throw new Refused(`esta resposta não aceita texto, porque ele não passaria pela aprovação; escreva no ticket: ${ticket.source}`);
   }
   // A espera acabou numa base em que o ticket não passa: o conserto pode ser um commit de depois dela.
   const today = ticket.errors === undefined || from === undefined ? undefined : tipOf(readProject(run).repository, from);
-  const next = await loadNextVersion(run, flow, ticket, today ?? base, prefixes, from);
+  const next = await loadNextVersion(run, flow, ticket, today ?? base, prefixes, from, released);
   return today === undefined ? next : { ...next, base: today };
 }
 
