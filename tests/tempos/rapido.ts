@@ -8,8 +8,8 @@ import { timed } from './reporter.ts';
 import { FAST_MS, GOAL_MS, load, readTimes, timeOf, TIMES, type Times } from './tempos.ts';
 
 const TESTS = path.join(import.meta.dirname, '..');
-/** O que aconteceu num arquivo. `untimed` são os que rodaram sem tempo guardado, e `slow` os que passaram da meta nesta máquina. */
-type Result = { passed: number; failures: string[]; skipped: number; untimed: number; slow: number };
+/** O que aconteceu num arquivo. `todo` são os marcados como por fazer, que não contam como passou nem como falha, `untimed` são os que rodaram sem tempo guardado, e `slow` os que passaram da meta nesta máquina. */
+type Result = { passed: number; failures: string[]; skipped: number; todo: number; untimed: number; slow: number };
 
 /** Os testes de um arquivo que ficam fora do rápido: os lentos e os que o CI pula. */
 function left(times: Times, file: string): { slow: string[]; skipped: string[] } {
@@ -25,14 +25,22 @@ function exactly(name: string): RegExp {
   return new RegExp(`^${name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}$`);
 }
 
+/** Como o processo do arquivo acabou, quando o erro diz. */
+function ending(error: object): string {
+  const { exitCode, signal } = error as { exitCode?: number | null; signal?: string | null };
+  return signal ? `terminou pelo sinal ${signal}\n` : typeof exitCode === 'number' ? `saiu com ${exitCode}\n` : '';
+}
+
 /** Roda um arquivo sem os testes que ficam de fora. */
 async function runFile(file: string, times: Times): Promise<Result> {
-  const result: Result = { passed: 0, failures: [], skipped: 0, untimed: 0, slow: 0 };
+  const result: Result = { passed: 0, failures: [], skipped: 0, todo: 0, untimed: 0, slow: 0 };
   const { slow, skipped } = left(times, file);
   let printed = '';
   const events: AsyncIterable<TestEvent> = run({ files: [path.join(TESTS, file)], testSkipPatterns: [...slow, ...skipped].map(exactly) });
   for await (const event of events) {
     if (event.type === 'test:stderr') printed += event.data.message;
+    // Um erro que chega depois do fim do teste só vem aqui.
+    if (event.type === 'test:diagnostic') printed += `${event.data.message}\n`;
     if (event.type !== 'test:pass' && event.type !== 'test:fail') continue;
     const test = timed(event);
     const failed = event.type === 'test:fail' && event.data.todo === undefined;
@@ -40,8 +48,8 @@ async function runFile(file: string, times: Times): Promise<Result> {
       const error = event.data.details.error;
       // Um grupo falha junto com o teste de dentro dele, que já foi contado.
       if (event.data.details.type === 'suite' && 'failureType' in error && error.failureType === 'subtestsFailed') continue;
-      const name = path.resolve(event.data.name) === event.data.file ? 'o arquivo não rodou até o fim' : event.data.name;
-      const why = `${inspect(error.cause ?? error)}${test === undefined ? `\n${printed.trimEnd()}` : ''}`;
+      const name = path.resolve(event.data.name) === event.data.file ? 'o arquivo falhou fora de um teste' : event.data.name;
+      const why = `${inspect(error.cause ?? error)}${test === undefined ? `\n${ending(error)}${printed}`.trimEnd() : ''}`;
       result.failures.push(`falhou: ${file}: ${name}\n${why.replace(/^/gm, '    ')}`);
     }
     // Sem `test`, o evento é de um grupo, ou do arquivo em que o filtro tirou tudo.
@@ -50,7 +58,8 @@ async function runFile(file: string, times: Times): Promise<Result> {
       result.skipped++;
       continue;
     }
-    if (!failed) result.passed++;
+    if (event.data.todo !== undefined) result.todo++;
+    else if (!failed) result.passed++;
     if (!test.inside && timeOf(times, file, test.name) === undefined) result.untimed++;
     if (test.ms > GOAL_MS) result.slow++;
   }
@@ -95,6 +104,7 @@ async function quick(): Promise<void> {
   console.log([
     failed > 0 ? `rápido: ${failed} falharam, ${passed} passaram` : passed > 0 ? `rápido: ${passed} testes passaram` : 'nenhum teste rodou',
     ...line(sum((r) => r.skipped), `pulados ao rodar: ${sum((r) => r.skipped)}`),
+    ...line(sum((r) => r.todo), `por fazer (todo), sem contar como passou: ${sum((r) => r.todo)}`),
     `ficaram de fora: até ${slow} acima de 0,3 s e até ${skipped} que o CI pula, pelos tempos de ${times.measured}`,
     ...line(sum((r) => r.untimed), `rodaram sem tempo guardado: ${sum((r) => r.untimed)}. Para medir: npm run test:tempos`),
     ...line(sum((r) => r.slow), `passaram de 2 s nesta máquina: ${sum((r) => r.slow)}`),

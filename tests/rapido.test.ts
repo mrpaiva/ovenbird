@@ -81,7 +81,9 @@ test('teste rápido, critério 17: o teste sem tempo roda e é contado, mesmo nu
 
 test('teste rápido, critério 18: muitos arquivos não enchem a tela de avisos do Node', (t) => {
   const names = Array.from({ length: 12 }, (_, index) => `${index}.test.ts`);
-  const { code, err } = quick(t, Object.fromEntries(names.map((name) => [name, says(name)])), {});
+  // Com poucas CPUs, nunca haveria mais de 10 abertos, e o teste não poderia falhar.
+  const many = `--import=data:text/javascript,${encodeURIComponent('import os from "node:os"; os.availableParallelism = () => 13;')}`;
+  const { code, err } = quick(t, Object.fromEntries(names.map((name) => [name, says(name)])), {}, { env: { NODE_OPTIONS: many } });
   assert.deepEqual([code, err], [0, '']);
 });
 
@@ -128,9 +130,36 @@ test('teste rápido, critério 20: uma falha aparece com arquivo, nome e erro, e
   assert.deepEqual([code, ran], [1, ['depois', 'último']]);
   assert.match(text, /^falhou: a\.test\.ts: quebra\n {4}Error: de propósito\n/m);
   assert.match(text, /^falhou: b\.test\.ts: de dentro\n {4}Error: lá dentro\n/m);
-  assert.match(text, /^falhou: c\.test\.ts: o arquivo não rodou até o fim\n( {4}.*\n)*? {4}.*nao-existe\.mjs/m);
+  assert.match(text, /^falhou: c\.test\.ts: o arquivo falhou fora de um teste\n( {4}.*\n)*? {4}.*nao-existe\.mjs/m);
   assert.equal(text.match(/^falhou: /gm)!.length, 3);
   assert.ok(text.endsWith(`\nrápido: 3 falharam, 2 passaram\n${out(0, 0)}\n${LAST}\n`), text);
+});
+
+test('teste rápido, critério 20: o que falha fora de um teste aparece com a causa', (t) => {
+  const { code, out: text } = quick(t, {
+    'solto.test.ts': `${says('um')}Promise.reject(new Error('promessa solta'));\n`,
+    'tarde.test.ts': `${says('dois')}setTimeout(() => { throw new Error('tarde demais'); }, 50);\n`,
+    'morto.test.ts': "test('três', () => { process.kill(process.pid, 'SIGKILL'); });\n",
+    'saiu.test.ts': "test('quatro', () => { process.exit(3); });\n",
+    'grupo.test.ts': "import { after } from 'node:test';\ndescribe('grupo', () => { after(() => { throw new Error('na limpeza'); }); test('cinco', () => {}); });\n",
+  }, {});
+  assert.equal(code, 1);
+  for (const [file, name, cause] of [
+    ['solto', 'o arquivo falhou fora de um teste', 'promessa solta'], ['tarde', 'o arquivo falhou fora de um teste', 'tarde demais'],
+    ['morto', 'o arquivo falhou fora de um teste', 'terminou pelo sinal SIGKILL'], ['saiu', 'o arquivo falhou fora de um teste', 'saiu com 3'],
+    ['grupo', 'grupo', 'na limpeza'],
+  ]) assert.match(text, new RegExp(`^falhou: ${file}\\.test\\.ts: ${name}\\n( {4}.*\\n)*? {4}.*${cause}`, 'm'));
+  assert.equal(text.match(/^falhou: /gm)!.length, 5);
+  assert.doesNotMatch(text, /^ {4}(tests|pass|duration_ms) /m);
+});
+
+test('teste rápido, critério 21: um teste por fazer não conta como passou nem como falha', (t) => {
+  const body = "test('quebra', { todo: true }, () => { throw new Error('ainda não'); });\ntest('passa', { todo: 'depois' }, () => {});\n";
+  const todo = 'por fazer (todo), sem contar como passou: 2';
+  const alone = quick(t, { 'a.test.ts': body }, { 'a.test.ts': { quebra: 1, passa: 1 } });
+  assert.deepEqual([alone.code, alone.out], [1, `nenhum teste rodou\n${todo}\n${out(0, 0)}\n${LAST}\n`]);
+  const beside = quick(t, { 'a.test.ts': body + says('um') }, { 'a.test.ts': { quebra: 1, passa: 1, um: 1 } });
+  assert.deepEqual([beside.code, beside.out], [0, `rápido: 1 testes passaram\n${todo}\n${out(0, 0)}\n${LAST}\n`]);
 });
 
 test('teste rápido, critério 21: quando o filtro tira tudo, nada rodou, e isso é falha', (t) => {

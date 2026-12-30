@@ -28,7 +28,7 @@ npm install && npm run typecheck && npm test
 
 O `npm test` roda a suíte inteira. Dois comandos ajudam quem muda o código:
 
-- `npm run test:rapido` roda só os testes de até 0,3 s, para usar a cada mudança. No fim, diz quantos ficaram de fora. Ele não substitui os testes ligados à mudança, que rodam antes do PR ([AGENTS.md](AGENTS.md)).
+- `npm run test:rapido` roda só os testes de até 0,3 s e os que ainda não têm tempo guardado, para usar a cada mudança. No fim, diz quantos ficaram de fora. Ele não substitui os testes ligados à mudança, que rodam antes do PR ([AGENTS.md](AGENTS.md)).
 - `npm run test:tempos` atualiza os tempos guardados em `tests/tempos/tempos.json`, que dizem quais testes são curtos. Ele os lê das últimas rodadas do CI na `main`, com o `gh`.
 
 Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega, a Regras e o Caminho curto prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`. O CI faz todas em cada PR.

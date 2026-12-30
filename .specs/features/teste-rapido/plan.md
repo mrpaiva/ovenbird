@@ -1,9 +1,9 @@
 # Teste rápido: um ciclo curto a cada mudança, e o CI que aponta teste lento
 
 **Approved**: 2026-12-30 - user: "Aprovar e construir a 1ª parte"
-**Settled mid-build:** none
-**Review:** S1 revisada em 2026-12-30, sem defeito ([review.md](review.md)); S2 a S4 pendentes
-**Fix pass:** S1: dois testes que faltavam e duas frases; S2 a S4 pendentes
+**Settled mid-build:** dois textos do `test:rapido`, depois da revisão: a linha `por fazer (todo), sem contar como passou` (19) e o nome `o arquivo falhou fora de um teste` (20)
+**Review:** S1 e S2 a S4 revisadas em 2026-12-30 ([review.md](review.md))
+**Fix pass:** S1: dois testes que faltavam e duas frases; S2 a S4: dois defeitos do `test:rapido` e três testes que faltavam
 **Break the plan:** round 1 - cinco pontos impediam a aprovação, todos aceitos - uma revisão independente, repassada pela conversa do projeto, ensaiou o mecanismo no Node 24.24 e trouxe dez pontos; todos conferidos com testes de brinquedo ou no texto, e aceitos. Mudou: cada parte do CI escreve o próprio resumo, e o job `test` não muda (1 a 4); o filtro tira mais que o nome do arquivo de tempos, e o CI avisa (5, 16); pulados e lentos nesta máquina aparecem no fim do rápido (19); o número de fora é um máximo (19); grupo não conta como teste (6, 10); o texto dos dois blocos virou critério (15); tempo com fração sobe (1); atualização em PR próprio. Ao conferir, apareceu mais um: um reporter que quebra reprova a parte (4)
 
 Código lido em `fe1199a`. Os números marcados **(conversa)** foram medidos na conversa do projeto, numa máquina na nuvem com 4 CPUs e Node 24.24 e nas rodadas 52653855252, 52656015154, 52663094588 e 52664644492 do CI. Quem escreveu esta spec não os viu rodar.
@@ -198,10 +198,11 @@ A cada mudança, a pessoa roda só os testes curtos e sabe o que não rodou.
 17. WHEN um teste não está em `tempos.json`, e não cai no limite acima, THEN o comando SHALL rodá-lo, mesmo num arquivo em que todos os outros são lentos, e contá-lo como sem tempo
 18. The comando SHALL rodar no máximo `os.availableParallelism() - 1` arquivos ao mesmo tempo, e no mínimo 1, com a compilação guardada do Node ligada: a pasta de `NODE_COMPILE_CACHE`, se a variável existe, ou `~/.cache/ovenbird/compilacao`
     - o teste de prazo continua sem ela, porque `uncached()` tira a variável
-19. WHEN todos os que rodaram passam THEN o comando SHALL sair com 0 e terminar com o texto abaixo; as linhas `pulados ao rodar`, `rodaram sem tempo guardado` e `passaram de 2 s` só aparecem quando o número não é zero
+19. WHEN todos os que rodaram passam THEN o comando SHALL sair com 0 e terminar com o texto abaixo; as linhas `pulados ao rodar`, `por fazer (todo)`, `rodaram sem tempo guardado` e `passaram de 2 s` só aparecem quando o número não é zero
     ```
     rápido: 603 testes passaram
     pulados ao rodar: 1
+    por fazer (todo), sem contar como passou: 1
     ficaram de fora: até 834 acima de 0,3 s e até 8 que o CI pula, pelos tempos de 2026-12-30
     rodaram sem tempo guardado: 12. Para medir: npm run test:tempos
     passaram de 2 s nesta máquina: 3
@@ -209,8 +210,10 @@ A cada mudança, a pessoa roda só os testes curtos e sabe o que não rodou.
     ```
     - o tempo vem do evento do Node, arredondado como no critério 1: 2.000 ms → não conta; 2.000,1 ms → conta
 20. IF um teste falha, ou um arquivo quebra ao ser importado THEN o comando SHALL mostrar o arquivo, o nome e o erro de cada um, rodar os outros até o fim, trocar a primeira linha por `rápido: <n> falharam, <m> passaram`, manter as outras e sair com 1
+    - o arquivo falha fora de um teste (import, erro solto depois do fim, sinal, saída no meio) → o nome é `o arquivo falhou fora de um teste`, com a causa que o Node der
+    - limite do Node: um arquivo que chama `process.exit(0)` no meio esconde o que não rodou, como no `node --test`
 21. IF nenhum teste rodou de verdade THEN o comando SHALL sair com 1 e dizer `nenhum teste rodou`; o arquivo em que o filtro tirou tudo SHALL não contar como teste, e o teste pulado ao rodar SHALL não contar como passou
-    - só pulados → `nenhum teste rodou`, saída 1
+    - só pulados, ou só por fazer (`todo`) → `nenhum teste rodou`, saída 1; o por fazer não conta como passou nem como falha
 22. IF `tempos.json` falta, não é JSON válido ou tem um valor que não é inteiro a partir de 0 nem `null` THEN o comando SHALL sair com 1, sem rodar teste, com `não li tests/tempos/tempos.json: <erro>. Para refazer: npm run test:tempos`; IF recebe um argumento THEN SHALL sair com 2, com `test:rapido não recebe argumentos; para rodar um arquivo: node --test <arquivo>`
 
 ### S4: a regra dos dois ciclos (P1)

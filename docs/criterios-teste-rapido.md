@@ -2,7 +2,7 @@
 
 Estão aqui os 25 critérios da [spec](../.specs/features/teste-rapido/plan.md). A S1 entrou no primeiro PR: o CI mostra os testes lentos e registra o tempo de cada um. A S2, a S3 e a S4 vão no segundo, que precisou de 3 rodadas da `main` com estes tempos.
 
-O segundo PR traz 47 testes novos. A `main` tinha 1.736 na rodada 52774730623, a mais nova que o arquivo de tempos leu: o total esperado no CI é 1.783, mais os que entraram na `main` depois dela.
+O segundo PR traz 49 testes novos. A `main` tinha 1.736 na rodada 52774730623, a mais nova que o arquivo de tempos leu: o total esperado no CI é 1.785, mais os que entraram na `main` depois dela.
 
 ## S1: o CI mostra os testes lentos
 
@@ -58,11 +58,11 @@ Os testes estão em `tests/rapido.test.ts` e abrem o comando de verdade, numa pa
 | 17 | o teste sem tempo roda e é contado | passou | `critério 17` |
 | 18 | uma CPU fica livre, e a compilação guardada fica ligada | passou | `critério 18` |
 | 19 | o fim diz o que rodou, o que ficou de fora e que não é a suíte inteira | passou | `critério 19` (2 testes) |
-| 20 | uma falha aparece com arquivo, nome e erro, e os outros rodam até o fim | passou | `critério 20` |
-| 21 | nada rodou, ou só pulados: é falha | passou | `critério 21` (3 testes) |
+| 20 | uma falha aparece com arquivo, nome e erro, e os outros rodam até o fim | passou | `critério 20` (2 testes) |
+| 21 | nada rodou, ou só pulados: é falha | passou | `critério 21` (4 testes) |
 | 22 | tempos que não servem e argumento são recusados, sem rodar teste | passou | `critério 22` (2 testes) |
 
-A rodada de verdade mostrou o que os testes de brinquedo não mostravam: com mais de 10 arquivos abertos, o Node avisava de um vazamento que não existe. O comando tira o limite que causa o aviso, e um teste do critério 18 confere que a saída de erro fica vazia.
+A rodada de verdade mostrou o que os testes de brinquedo não mostravam: com mais de 10 arquivos abertos, o Node avisava de um vazamento que não existe. O comando tira o limite que causa o aviso, e um teste do critério 18, que finge ter 13 CPUs, confere que a saída de erro fica vazia.
 
 ## S4: a regra dos dois ciclos
 
