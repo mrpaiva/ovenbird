@@ -37,7 +37,8 @@ export type EventBody =
   /** `unproven` e `unproven_checks` são o que a pessoa aceitou sem prova: casos e testes do projeto. */
   | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; unproven?: string[]; unproven_checks?: string[] }
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
-  | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; usage?: Usage }
+  /** `model` é o modelo que ia ser chamado, só com `usage_limit` ou `paid_credits`; `from_run`, a execução que bateu no limite, só numa pausa por causa de outra. */
+  | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; model?: string; from_run?: string; usage?: Usage }
   /** `died_at`: a última escrita em disco de um condutor que caiu, porque a queda não deixa evento. O mesmo em `ended`, se a pessoa cancelou em vez de retomar. */
   | { type: 'resumed'; step: string; reason: string; died_at?: string }
   | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage; died_at?: string }

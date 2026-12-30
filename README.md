@@ -30,6 +30,8 @@ Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket a
 
 Seis testes procuram falhas que só aparecem às vezes. `npm run repeat -- 30` roda cada um 30 vezes, e o workflow `Noite` faz isso toda madrugada. Antes de lançar uma versão, rode-o à mão, em Actions, e espere passar.
 
+No CI, cada parte da suíte termina com um resumo que lista os testes acima de 5 s. Ele não reprova nada. Se um teste precisa demorar, escreva o motivo em `tests/tempos/motivos.json`: arquivo, nome do teste e motivo. Os critérios estão em [criterios-teste-rapido.md](docs/criterios-teste-rapido.md).
+
 Para medir se o revisor pega defeitos, `npm run revisor` confere uma lista de defeitos plantados em entregas de verdade, sem gasto, e `npm run revisor -- rodar --teto 30` faz as revisões pagas. O resultado e os limites da medida estão em [criterios-revisor.md](docs/criterios-revisor.md).
 
 O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcionaria, porque o Node não executa `.ts` dentro de `node_modules`.
@@ -152,9 +154,9 @@ O projeto ganha estes campos:
 
 **Quando ele pergunta.** O agente só para por um motivo desta lista: conteúdo suspeito, desvio do objetivo escrito, falta de um jeito seguro, falta de um fato que só outra pessoa tem, decisão irreversível ou pública, ticket que se contradiz, ou uma regra do repositório que contradiz o ticket. O `status` mostra a dúvida, o motivo e o que ele já tentou. O que é pequeno e fácil de desfazer ele decide, e o `status` lista as decisões. Se foi um limite que parou a execução, o `status` lista as tentativas.
 
-**O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. Todos sabem o que a caixa dos comandos não permite; os papéis da execução recebem também a lista de `checks`: o implementador é instruído a não rodar a suíte inteira se ela não está ali, e a anotar nas decisões o que falta rodar fora. O ticket, as respostas, o plano, a lista de [regras do repositório](#seguir-as-regras-do-repositório), os `checks`, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
+**O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. Todos sabem o que a caixa dos comandos não permite; os papéis da execução recebem também a lista de `checks`: o implementador é instruído a não rodar a suíte inteira se ela não está ali, e a anotar nas decisões o que falta rodar fora; o revisor, a rodar só os testes ligados à mudança, e a anotar nas observações o que falta. O ticket, as respostas, o plano, a lista de [regras do repositório](#seguir-as-regras-do-repositório), os `checks`, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
 
-**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
+**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. Quando o limite do plano acaba numa execução, as outras do mesmo login e da mesma família de modelo pausam antes de chamar um modelo, sem gastar nem perder tentativa; se foi crédito pago em uso, pausam as de qualquer família. O `status` diz em que execução o limite acabou e, se o Claude informou, quando volta. Nenhuma volta sozinha: `ovenbird resume` sempre tenta uma vez, e `ovenbird ticket` avisa antes de tentar. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
 
 **O que sai.** No fim, a mudança fica em `changes.patch`, na pasta da execução, e o `status` mostra onde. Para usá-la: `git apply <arquivo>` no seu repositório. Um fluxo com prova pode também entregá-la numa branch, como está [abaixo](#receber-a-mudança-numa-branch).
 
@@ -460,6 +462,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/journal.ts` | gravação e leitura de `events.jsonl` |
 | `src/lock.ts` | trava da execução |
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
+| `src/plan-limit.ts` | se o limite do plano que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
 | `src/process.ts` | identificar e encerrar processos |
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |

@@ -18,6 +18,7 @@ import { findIssue, readIssue } from './issue.ts';
 import type { Prefixes } from './habits.ts';
 import type { Prepared } from './journal.ts';
 import { acquireLock } from './lock.ts';
+import { limitWarnings } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
 import { type Progress, startProgress } from './progress.ts';
 import { readHabits, readPrefixes } from './repository.ts';
@@ -321,6 +322,8 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   }
   if (issue.closed) say(`aviso: a ${issue.name} está fechada`);
   if (issue.dropped > 0) say(`aviso: a ${issue.name} é grande demais, e os ${issue.dropped} comentários mais antigos ficaram de fora`);
+  // Antes de tentar: se o limite do plano acabou numa execução vizinha, a pessoa fica sabendo. Depois do aviso, tenta como antes.
+  for (const line of limitWarnings(login!, [plan.writer.model, plan.reader.model], new Date())) say(line);
   say(`teto: US$ ${money(plan.limits.usd)} e ${plan.limits.minutes} min`);
 
   const root = path.join(os.homedir(), '.local', 'state', 'ovenbird', 'tickets');

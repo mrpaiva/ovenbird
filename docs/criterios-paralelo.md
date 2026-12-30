@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts` e `node --test tests/one-slot.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; os critérios 1, 3, 4, 6 e 7, pela [issue 40](https://github.com/mrpaiva/ovenbird/issues/40), uma vaga de cada vez e o `ovenbird ticket` na fila; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve; e os critérios 10 a 13, pela [issue 41](https://github.com/mrpaiva/ovenbird/issues/41), o limite do plano que para as outras execuções. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts`, `node --test tests/c5-ticket.test.ts`, `node --test tests/one-slot.test.ts` e `node --test tests/plan-limit.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -9,6 +9,24 @@ Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 
 | 9 | criar e apagar uma cópia no mesmo repositório é um de cada vez | passou | `copies-at-once.test.ts`: os 11 testes com `issue 38, critério N`, N de 1 a 6 |
 
 Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério 1 tem cinco testes: os dois sentidos de espera, com a pasta do git direta e por link, a janela ao apagar, e a trava que não pode ser usada.
+
+## Issue 41: o limite do plano para todas
+
+Critérios 1 a 7 do ticket, que são os critérios 10 a 13 de `.specs/features/paralelo/plan.md`. A tabela usa os números do ticket.
+
+Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. `tests/plan-limit.test.ts` tem 26 testes, todos com `issue 41, critério N` no nome, e todos passaram; 8 deles usam o Claude de mentira. `npm run typecheck` passou sem erro. Os três arquivos fixos do `AGENTS.md` passaram, com 17 testes e `skipped 0`, e os testes ligados à mudança também: 638, em 31 arquivos. Das 124 sabotagens, rodaram as 11 que mexem num arquivo de `src/` mudado, e as 11 foram pegas; nenhuma é do código novo. A suíte inteira não rodou no computador: ela roda no CI do PR.
+
+O código foi escrito pelo Ovenbird, na execução `0jhyk4`, cujo revisor achou um defeito, corrigido por ela mesma. Dois testes foram acrescentados à mão depois da entrega: o da espera por uma vaga e o do cancelamento. Os 11 casos do ticket passam na prova do Ovenbird, mas não ficam no repositório.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | a primeira que bate no limite pausa as outras da mesma família e do mesmo login, sem gastar; `paid_credits` pausa toda família do login; o `status` mostra a execução e a data | passou; a tela do `status`, sem teste no projeto | `plan-limit.test.ts`: `issue 41, critério 1` (7 testes, 3 com o Claude de mentira, entre eles o de quem espera uma vaga); casos `pausa-igual`, `status-mostra`, `depois-da-fila`, `credito-pago`, `quem-nao-para` |
+| 2 | o pedido mínimo deixa de fora os modelos de uma família que se sabe parada | passou | `plan-limit.test.ts`: `issue 41, critério 2`; caso `pedido-minimo` |
+| 3 | `paused` grava `model` e, numa pausa por outra execução, `from_run` | passou | `plan-limit.test.ts`: `issue 41, critério 3`, e a sequência do critério 1; casos `pausa-igual` e `credito-pago` |
+| 4 | o limite volta com `resets_at` passado, ou com uma resposta da mesma família depois da parada; cancelar quem bateu no limite não muda nada | passou | `plan-limit.test.ts`: `issue 41, critério 4` (11 testes); casos `nao-voltou`, `voltou` |
+| 5 | `resume` tenta uma vez, mesmo com o limite parado | passou | `plan-limit.test.ts`: `issue 41, critério 5` (2 testes); caso `retomar` |
+| 6 | uma execução ilegível não para as outras | passou | `plan-limit.test.ts`: `issue 41, critério 6`; caso `execucao-estragada` |
+| 7 | o aviso do `ovenbird ticket`, antes de tentar | passou | `plan-limit.test.ts`: `issue 41, critério 7` (3 testes); caso `avisa-no-ticket` |
 
 ## Issue 40: uma vaga de cada vez, e o ticket na fila
 
@@ -131,6 +149,7 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 
 ## O que não deu para testar
 
+- O aviso de limite do plano de verdade nunca foi visto.
 - O Claude de verdade esperando uma vaga: os testes usam o Claude de mentira.
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
 - Um git anterior ao 2.41 não junta sem gravar: ali uma entrega só é reconhecida pelo commit, pela linha da execução ou pela mesma mudança.

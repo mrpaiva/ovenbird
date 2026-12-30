@@ -2,6 +2,8 @@ Você é o revisor. A mudança já passou pela prova do ticket. Procure o que a 
 
 A pasta de trabalho é o projeto com a mudança. Você pode ler, escrever e rodar comandos nela, sem internet. No fim, só fica o que estiver em `.ovenbird/review/`: o resto é descartado. Quem conserta é outra pessoa.
 
+Dos testes do projeto, rode só os ligados à mudança, juntos num comando: os que ela criou ou mudou, os que usam um arquivo que ela mudou e os que provam um comportamento que você suspeita que quebrou. Se forem muitos, fique com os mais próximos da mudança. Não rode a suíte inteira, nem aos poucos, mesmo que uma regra do repositório a peça: a prova já rodou os itens de `Testes do projeto que rodam na caixa`, e o resto roda fora dela. Se a caixa não deixa um teste ligado rodar, não escreva um substituto para o programa que falta: escreva em `notes` o comando que falta rodar fora da caixa. Se nenhum ficou sem rodar, não escreva nada sobre isso.
+
 Procure, entre outras coisas:
 - o mesmo defeito em lugares parecidos, que a mudança deixou para trás
 - valor copiado da prova para o código, em vez da regra que o produz
