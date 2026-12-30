@@ -17,6 +17,9 @@ const FEED = path.join(import.meta.dirname, '..', 'src', 'board-feed.ts');
 const EXEMPLO = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'examples', 'entrega', 'flow', 'flow.json'), 'utf8')) as Flow;
 const AT = new Date(Date.now() - 60_000).toISOString();
 const KEY = (name: string, repository: string): string => JSON.stringify([name, repository]);
+/** A hora de `minutes` minutos antes de `AT`: os eventos de um caso ficam em horas conhecidas. */
+const ago = (minutes: number): string => new Date(new Date(AT).valueOf() - minutes * 60_000).toISOString();
+const DIA = 1440;
 
 type Fixture = {
   flow?: Flow;
@@ -25,6 +28,8 @@ type Fixture = {
   name?: string;
   live?: boolean;
   registro?: string;
+  /** A hora de todos os eventos da execução. */
+  at?: string;
 };
 
 const from = (start: string): Flow => ({ ...EXEMPLO, start });
@@ -37,7 +42,7 @@ const FAIL = { check: 'npm test', junit: false, exit: 1, passed: 0, known: [], l
 const dirOf = (world: World, id: string): string => world.path('.local', 'state', 'ovenbird', 'runs', id);
 
 /** Grava uma execução à mão, como o Ovenbird a grava, e prende a trava dela enquanto o teste dura. */
-async function execution(world: World, id: string, { flow = EXEMPLO, events = [], created = {}, name = 'loja', live = true, registro }: Fixture = {}): Promise<void> {
+async function execution(world: World, id: string, { flow = EXEMPLO, events = [], created = {}, name = 'loja', live = true, registro, at = AT }: Fixture = {}): Promise<void> {
   const dir = dirOf(world, id);
   fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'ticket.md'), `# T ${id}\n`);
@@ -45,7 +50,7 @@ async function execution(world: World, id: string, { flow = EXEMPLO, events = []
   fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name, repository: world.path('repo'), flow: 'flow.json' }));
   fs.writeFileSync(path.join(dir, 'flow', 'flow.json'), JSON.stringify(flow));
   const todos = [{ type: 'run_created', project: 'loja', flow: 'f', ...created }, ...events];
-  const linhas = todos.map((evento, i) => `${JSON.stringify({ v: 1, seq: i + 1, at: AT, ...evento })}\n`).join('');
+  const linhas = todos.map((evento, i) => `${JSON.stringify({ v: 1, seq: i + 1, at, ...evento })}\n`).join('');
   fs.writeFileSync(path.join(dir, 'events.jsonl'), registro ?? linhas);
   if (live) await hold(world, path.join(dir, 'lock'));
 }
@@ -259,7 +264,7 @@ test('quadro, critério 7: um project.json ilegível deixa o projeto como projet
   await execution(world, 'aaaaaa', { flow: from('plan'), events: [BASE, started('plan')] });
   fs.writeFileSync(path.join(dirOf(world, 'aaaaaa'), 'project.json'), '{ruim');
   const quadro = feed(world);
-  assert.deepEqual(quadro.projects, [{ key: 'unknown', name: 'projeto desconhecido' }]);
+  assert.deepEqual(quadro.projects, [{ key: 'unknown', name: 'projeto desconhecido', cancelled: 0, old: 0 }]);
   assert.equal(quadro.cards[0]!.column, 'you');
 });
 
@@ -323,4 +328,69 @@ test('quadro, critério 3: uma espera com a outra execução viva fica em queue,
     events: [{ type: 'waiting_on', step: 'write_proof', by: 'ticket', reason: 'after: aaaaa3', on: [{ run: 'aaaaa3' }] }],
   });
   assert.deepEqual(byRun(feed(world)).map(({ run, column }) => [run, column]), [['aaaaa3', 'code'], ['aaaaa4', 'queue']]);
+});
+
+// Entregas: o passo de entrega acaba, e a execução fica entregue. A avaliação, se houver, vem depois do `ended`.
+const ACCEPTED = { type: 'reviewed', result: 'accepted', text: '' };
+const REFUSED = { type: 'reviewed', result: 'refused', text: 'ruim' };
+const ASKED = { type: 'asked', step: 'approve', question: 'q', options: [] };
+const CANCELLED = { type: 'ended', state: 'cancelled' };
+const entregue = (...after: object[]): object[] => [BASE, started('deliver'), finished('deliver', 'done'), { type: 'ended', state: 'delivered' }, ...after];
+
+test('quadro, critério 5: uma aceita fica até 7 dias, uma de 30 dias sem avaliação fica, e um exemplo de 30 dias sem avaliação some', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('deliver'), live: false, at: ago(10_020), events: entregue(ACCEPTED) });
+  await execution(world, 'aaaaa2', { flow: from('deliver'), live: false, at: ago(10_140), events: entregue(ACCEPTED) });
+  await execution(world, 'aaaaa3', { flow: from('deliver'), live: false, at: ago(30 * DIA), events: entregue() });
+  await execution(world, 'aaaaa4', { flow: from('deliver'), live: false, at: ago(30 * DIA), events: entregue(REFUSED) });
+  await execution(world, 'aaaaa5', { flow: from('deliver'), live: false, at: ago(30 * DIA), events: entregue(), name: 'exemplo-a', created: { project: 'exemplo-a' } });
+  assert.deepEqual(byRun(feed(world)).map(({ run, review }) => [run, review]), [
+    ['aaaaa1', '✓ Aceita'],
+    ['aaaaa3', 'Falta avaliar'],
+    ['aaaaa4', 'Recusada'],
+  ]);
+});
+
+test('quadro, critério 5: uma recusa sem caso fica, e a recusa com caso sai com 30 dias', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('deliver'), live: false, at: ago(30 * DIA), events: entregue(REFUSED) });
+  // A recusa é o registro 6: o `seq` depois de run_created, baseline, step_started, step_finished e ended.
+  await execution(world, 'aaaaa2', { flow: from('deliver'), live: false, at: ago(30 * DIA), events: entregue(REFUSED, { type: 'case_recorded', item: 6, none: 'motivo' }) });
+  assert.deepEqual(byRun(feed(world)).map(({ run }) => run), ['aaaaa1']);
+});
+
+test('quadro, critério 5: os textos da avaliação, e a de exemplo recente sem review', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('deliver'), live: false, at: ago(DIA), events: entregue({ type: 'reviewed', result: 'accepted', text: '', compared: { files: ['a.txt'] } }) });
+  await execution(world, 'aaaaa2', { flow: from('deliver'), live: false, at: ago(DIA), events: entregue(ACCEPTED, { type: 'reviewed', result: 'defect', text: 'd' }) });
+  await execution(world, 'aaaaa3', { flow: from('deliver'), live: false, at: ago(DIA), events: entregue(), name: 'exemplo-a', created: { project: 'exemplo-a' } });
+  assert.deepEqual(byRun(feed(world)).map(({ review }) => review ?? null), ['Aceita com ajuste', 'Aceita, com defeito depois', null]);
+});
+
+test('quadro, critério 5: as oito execuções do caso ordem saem na ordem da tela', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('deliver'), live: false, at: ago(120), events: entregue() });
+  await execution(world, 'aaaaa2', { flow: from('deliver'), live: false, at: ago(60), events: entregue() });
+  await execution(world, 'aaaaa3', { flow: from('approve'), at: ago(5), events: [ASKED] });
+  await execution(world, 'aaaaa4', { flow: from('approve'), at: ago(20), events: [ASKED] });
+  await execution(world, 'aaaaa5', { flow: from('plan'), at: ago(3), events: [BASE, started('plan')] });
+  await execution(world, 'aaaaa6', { flow: from('plan'), at: ago(9), events: [BASE, started('plan')] });
+  await execution(world, 'aaaaa7', { flow: from('prove_old'), at: ago(1), events: [BASE, started('prove_old')] });
+  await execution(world, 'aaaaa0', { flow: from('plan'), registro: 'lixo\nlixo\n' });
+  assert.deepEqual(feed(world).cards.map(({ run }) => run), ['aaaaa7', 'aaaaa6', 'aaaaa5', 'aaaaa4', 'aaaaa3', 'aaaaa0', 'aaaaa2', 'aaaaa1']);
+});
+
+test('quadro, critério 6: as contas saem por projeto, e cartões mais contas são as pastas de execução, com uma ilegível', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('plan')] });
+  await execution(world, 'aaaaa2', { flow: from('deliver'), live: false, at: ago(8 * DIA), events: entregue(ACCEPTED) });
+  await execution(world, 'aaaaa3', { flow: from('plan'), live: false, events: [CANCELLED] });
+  await execution(world, 'aaaaa4', { flow: from('plan'), live: false, name: 'blog', events: [CANCELLED] });
+  await execution(world, 'aaaaa5', { flow: from('plan'), registro: 'isto não é json\n' });
+  const quadro = feed(world);
+  const contas = quadro.projects.toSorted((a, b) => a.name.localeCompare(b.name)).map(({ name, old, cancelled }) => [name, old, cancelled]);
+  assert.deepEqual(contas, [['blog', 0, 1], ['loja', 1, 1]]);
+  const pastas = fs.readdirSync(world.path('.local', 'state', 'ovenbird', 'runs')).length;
+  assert.equal(pastas, 5);
+  assert.equal(quadro.cards.length + quadro.projects.reduce((soma, { old, cancelled }) => soma + old + cancelled, 0), pastas);
 });

@@ -1,12 +1,28 @@
 import { type Flow, hasProof, isDeliver, isProve, isTerminal, own } from './flow.ts';
 import { failsWhole } from './proof.ts';
-import { isAwaiting, type RunState } from './state.ts';
+import { isAdjusted } from './review.ts';
+import { isAwaiting, reviewState, type RunState } from './state.ts';
+import { isExample } from './stats.ts';
 
 /** Em que coluna do quadro uma execução está. */
 export type Column = 'queue' | 'proof' | 'code' | 'check' | 'you' | 'delivered';
 
-export type Card = { run: string; project: string; title: string; column: Column };
-export type Board = { v: 1; type: 'board'; at: string; cards: Card[]; projects: { key: string; name: string }[] };
+/** A ordem das colunas na tela. */
+const COLUMNS: readonly Column[] = ['queue', 'proof', 'code', 'check', 'you', 'delivered'];
+
+/** Quanto tempo uma entrega que não pede mais nada fica no quadro, contado da entrega. */
+const KEPT_MS = 7 * 86_400_000;
+
+/** `review` é o texto da avaliação, e só vem em `delivered`. */
+export type Card = { run: string; project: string; title: string; column: Column; review?: string };
+export type Board = {
+  v: 1;
+  type: 'board';
+  at: string;
+  cards: Card[];
+  /** `cancelled` e `old` contam o que ficou fora do quadro: as canceladas e as entregas antigas. */
+  projects: { key: string; name: string; cancelled: number; old: number }[];
+};
 
 /**
  * Uma execução como o disco a mostra. `project` falta quando o `project.json` não pôde ser lido; `flow` e `state` faltam
@@ -21,18 +37,90 @@ export type Seen = {
   hasEvidence: boolean;
 };
 
-/** Monta o quadro: um cartão por execução que não foi cancelada, e um projeto por chave, mesmo sem cartão. */
+/**
+ * Monta o quadro: um cartão por execução que está no quadro, na ordem da tela, e um projeto por chave, mesmo sem cartão. As
+ * canceladas e as entregas antigas não viram cartão: contam no projeto, em `cancelled` e `old`.
+ */
 export function board(seen: readonly Seen[], at: string): Board {
-  const projects = new Map<string, { key: string; name: string }>();
-  const cards: Card[] = [];
+  const projects = new Map<string, { key: string; name: string; cancelled: number; old: number }>();
+  const shown: { card: Card; when: string | undefined }[] = [];
   for (const one of seen) {
     const project = projectOf(one.project);
-    if (!projects.has(project.key)) projects.set(project.key, project);
-    const column = columnOf(one);
-    if (column === undefined) continue;
-    cards.push({ run: one.run, project: project.key, title: one.title === '' ? one.run : one.title, column });
+    if (!projects.has(project.key)) projects.set(project.key, { ...project, cancelled: 0, old: 0 });
+    const counts = projects.get(project.key)!;
+    const place = placeOf(one, at);
+    if (place === 'old') counts.old += 1;
+    else if (place === 'cancelled') counts.cancelled += 1;
+    else {
+      const card: Card = { run: one.run, project: project.key, title: one.title === '' ? one.run : one.title, ...place };
+      shown.push({ card, when: whenOf(place.column, one.state) });
+    }
   }
+  const cards = shown.toSorted(byScreen).map(({ card }) => card);
   return { v: 1, type: 'board', at, cards, projects: [...projects.values()] };
+}
+
+/** Onde uma execução fica: fora do quadro (cancelada, ou entrega antiga), ou num cartão, com o texto da avaliação se é entrega. */
+type Place = 'old' | 'cancelled' | { column: Column; review?: string };
+
+function placeOf(one: Seen, at: string): Place {
+  const column = columnOf(one);
+  if (column === undefined) return 'cancelled';
+  if (column !== 'delivered') return { column };
+  try {
+    const state = one.state!;
+    // Sete dias exatos ainda aparecem. Uma data ilegível também mantém o cartão, porque a comparação dá falso.
+    if (!asksMore(state) && Date.parse(at) - Date.parse(state.endedAt!) > KEPT_MS) return 'old';
+    const review = reviewText(state);
+    return review === undefined ? { column } : { column, review };
+  } catch {
+    // Uma avaliação que não dá para entender não pode derrubar o quadro nem sumir: a pessoa precisa olhar.
+    return { column: 'you' };
+  }
+}
+
+/** Uma entrega ainda pede algo: uma recusa ou um defeito sem caso, ou uma avaliação que falta fora dos exemplos. */
+function asksMore(state: RunState): boolean {
+  if (state.review.items.some(({ case: recorded }) => recorded === undefined)) return true;
+  return reviewState(state.review) === 'unreviewed' && !isExample(state.project);
+}
+
+/** O texto da avaliação de uma entrega. Um exemplo sem avaliação não tem texto. */
+function reviewText(state: RunState): string | undefined {
+  switch (reviewState(state.review)) {
+    case 'unreviewed':
+      return isExample(state.project) ? undefined : 'Falta avaliar';
+    case 'accepted':
+      return isAdjusted(state.review.accepted?.compared) ? 'Aceita com ajuste' : '✓ Aceita';
+    case 'defective':
+      return 'Aceita, com defeito depois';
+    case 'refused':
+      return 'Recusada';
+  }
+}
+
+/** A hora que ordena um cartão dentro da coluna. `undefined` vai ao fim da coluna. */
+function whenOf(column: Column, state: RunState | undefined): string | undefined {
+  if (column === 'delivered') return state?.endedAt;
+  // Em "Sua vez", a espera conta do último evento, e só quando a execução está parada de verdade.
+  if (column === 'you') return state?.status === 'waiting' || state?.status === 'failed' ? state.lastAt : undefined;
+  return state?.createdAt;
+}
+
+type Shown = { card: Card; when: string | undefined };
+
+/** A ordem da tela: pela coluna; dentro dela, pela hora, e no empate, pelo identificador. */
+function byScreen(a: Shown, b: Shown): number {
+  const byColumn = COLUMNS.indexOf(a.card.column) - COLUMNS.indexOf(b.card.column);
+  if (byColumn !== 0) return byColumn;
+  return compareWhen(a.when, b.when, a.card.column === 'delivered') || a.card.run.localeCompare(b.card.run);
+}
+
+/** Sem hora, vai ao fim. Entre horas, a mais antiga primeiro, ou a mais nova primeiro quando `newestFirst`. Como `byNewest`, de `stats.ts`. */
+function compareWhen(a: string | undefined, b: string | undefined, newestFirst: boolean): number {
+  if (a === undefined || b === undefined) return (a === undefined ? 1 : 0) - (b === undefined ? 1 : 0);
+  const order = a.localeCompare(b);
+  return newestFirst ? -order : order;
 }
 
 /** A chave de um projeto é o nome e a pasta do `project.json`, como em `projectKey` de `stats.ts`. Sem ele, `unknown` não coincide com nenhum. */
@@ -41,7 +129,7 @@ function projectOf(project: Seen['project']): { key: string; name: string } {
   return { key: JSON.stringify([project.name, project.repository]), name: project.name };
 }
 
-/** A coluna de uma execução, ou `undefined` quando ela é cancelada e não vira cartão. */
+/** A coluna de uma execução, ou `undefined` quando ela é cancelada. Uma entrega antiga sai do quadro depois, em `placeOf`. */
 export function columnOf(one: Seen): Column | undefined {
   try {
     const { flow, state } = one;
