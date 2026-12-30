@@ -304,7 +304,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
   return state;
 }
 
-/** A execução espera outra, que o ticket cita. Só o condutor dela mantém isso; sem ele, a execução está interrompida. */
+/** A execução espera outra, que o ticket cita ou um agente apontou. Só o condutor dela mantém isso; sem ele, a execução está interrompida. */
 export function isAwaiting(state: Pick<RunState, 'status' | 'reason'>): boolean {
   return state.status === 'waiting' && state.reason === 'dependency';
 }
