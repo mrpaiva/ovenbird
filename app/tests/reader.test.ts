@@ -133,3 +133,22 @@ test('critério 1: um campo novo com outro tipo recusa o quadro inteiro, mesmo c
     assert.equal(understand(board), undefined, JSON.stringify(change));
   }
 });
+
+test('critério 1: sem wait, ou com a pergunta e qualquer mistura de motivo, hora e tempo, o quadro é aceito e volta igual', () => {
+  const waits: object[] = [{ question: 'q' }, { question: 'q', why: 'w' }, { question: 'q', since: 's' }, { question: 'q', ago: 'agora' }, { question: 'q', why: 'w', since: 's', ago: 'agora' }];
+  for (const wait of waits) {
+    const board = { ...BOARD, cards: [{ ...CARD, column: 'you', wait }] };
+    assert.deepEqual(understand(line(board)), board, JSON.stringify(wait));
+  }
+  const without = { ...BOARD, cards: [{ ...CARD, column: 'you' }] };
+  assert.deepEqual(understand(line(without)), without, 'sem wait');
+});
+
+test('critério 1: wait com outro tipo recusa o quadro inteiro, mesmo com um cartão bom ao lado', () => {
+  const good = { ...CARD, column: 'you', wait: { question: 'q' } };
+  const bad: unknown[] = ['q', null, [], {}, { question: 1 }, { question: 'q', why: 1 }, { question: 'q', since: 1 }, { question: 'q', ago: null }];
+  for (const wait of bad) {
+    const board = line({ ...BOARD, cards: [good, { ...CARD, column: 'you', wait }] });
+    assert.equal(understand(board), undefined, JSON.stringify(wait));
+  }
+});

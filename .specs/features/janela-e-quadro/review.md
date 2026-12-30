@@ -331,6 +331,27 @@ Rodaram aqui, com Node 24.24.0 e a terceira parte já dentro: o typecheck da rai
 
 - A fila presa com uma execução de verdade.
 
+## Issue #97, quinta parte: "Sua vez" na tela
+
+2026-12-30, sobre `9b7b2e1`, entrega da execução `xih27w`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 27 a 30 e 32, no desenho | passa | código e CSS lidos linha a linha contra a spec e as medidas, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a primeira parte da #98 já dentro: o typecheck da raiz e `npm run check` em `app/` (103 testes, 1 pulado por falta do que a máquina não tem). No computador, com a entrega, rodaram `npm run check` (103), `npm run check:window` (35) e 20 testes da raiz, com `app-boundary` e os três arquivos fixos do `AGENTS.md`, sem nenhum pulado. Também no computador, com a janela aberta e cartões de exemplo, no claro e no escuro: os cortes com reticências, o cartão sem hora e sem motivo, e a seleção que pega só o comando. Dez sabotagens, uma por vez: oito derrubaram os testes, e as outras duas são o achado 1.
+
+### Achados
+
+1. **Severidade baixa, corrigido.** Nenhum teste via o identificador da execução com caracteres estranhos no comando, nem a quebra que faz um projeto comprido cortar com reticências. O código já acertava; agora os testes conferem os dois.
+2. **Severidade baixa, corrigido.** O documento de critérios ainda dizia que "Sua vez" mostra só o projeto e o título.
+
+### O que não foi conferido
+
+- A comparação com `captures/`, que só uma pessoa faz, e a janela com as execuções de verdade.
+
 ## Issue #96, quinta parte: o cartão na tela
 
 2026-12-30, sobre `f3295dd`, entrega da execução `wyiuur`. Quem revisou não construiu.
