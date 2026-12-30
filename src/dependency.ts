@@ -2,17 +2,16 @@
 // sozinho quando todas já estão nela. Não há processo central. O que cada item diz vem de `after.ts`.
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type Checked, checkAfter, keyOf, namesToCome, waitingFor, waitsOn, type Who } from './after.ts';
+import { awaitedNames, type Checked, checkAfter, keyOf, nameOf, namesToCome, waitingFor, waitsOn, type Who } from './after.ts';
 import { retireCopies } from './ending.ts';
 import { oneLine, Refused } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
-import type { Journal, WaitsOn } from './journal.ts';
+import type { Journal, PointingRole, WaitsOn } from './journal.ts';
 import { checkTicket } from './intake.ts';
 import { notify } from './notify.ts';
 import type { RunState } from './state.ts';
 import { currentTitle, markAlive, type RunDir, type RunView } from './store.ts';
 import { readTicket } from './ticket.ts';
-import { readCopy } from './versions.ts';
 import { onCopy } from './worktree.ts';
 
 /** De quanto em quanto tempo a espera confere a branch de partida. São 5 s para a execução seguir em até 10 s depois da junção. */
@@ -40,11 +39,9 @@ function missingNow(names: readonly string[], who: Who, at?: string, views?: Run
   return { ...rest, missing: items.filter(({ joined }) => !joined) };
 }
 
-/** A mesma conta, para quem não é o condutor. Sem uma cópia boa do ticket, só dá para olhar quem o `waiting_on` citou. */
+/** A mesma conta, para quem não é o condutor. Quem a espera vem de `awaitedNames`, a mesma regra do círculo. */
 function missingOf(run: RunDir, project: Project, state: RunState, views?: RunView[]): { start?: string; missing: Checked[] } {
-  const copy = state.ticket === undefined ? undefined : readCopy(run, state.ticket);
-  const names = copy?.state === 'ok' ? waitingFor(copy.text, state.released) : (state.awaits?.on ?? []).map(nameOf);
-  return missingNow(names, whoOf(run, project, state), undefined, views);
+  return missingNow(awaitedNames(run, state), whoOf(run, project, state), undefined, views);
 }
 
 const listOf = (missing: readonly Checked[]): WaitsOn[] => missing.map(({ on }) => waitsOn(on));
@@ -146,8 +143,6 @@ export function namesOf(on: readonly WaitsOn[]): string {
   return on.map(nameOf).join(', ');
 }
 
-const nameOf = (one: WaitsOn): string => ('issue' in one ? one.issue : one.run);
-
 /** O que `resume --now` solta agora. Se nada falta mais, é o que a espera citava. */
 export function releasedNow(run: RunDir, project: Project, state: RunState): WaitsOn[] {
   const { missing } = missingOf(run, project, state);
@@ -155,7 +150,9 @@ export function releasedNow(run: RunDir, project: Project, state: RunState): Wai
 }
 
 /** Uma dependência que ainda falta, para o `status` e para `waits_for` do `--json`. `stuck` é o que a pessoa precisa fazer, ou null se a outra anda sozinha. */
-export type WaitFor = { issue: string | null; run: string | null; state: string | null; by: 'ticket'; reason: string; stuck: string | null };
+export type WaitFor = { issue: string | null; run: string | null; state: string | null; by: 'ticket' | PointingRole; reason: string; stuck: string | null };
+/** Quem apontou a espera de um agente, como a linha do `status` o diz. */
+const WHO_POINTED: Record<PointingRole, string> = { tester: 'quem escreve a prova', planner: 'quem planeja', implementer: 'quem implementa' };
 /** O que o `status` mostra de uma espera: os itens que faltam, e as linhas que os descrevem. */
 export type Awaited = { waits_for: WaitFor[]; lines: string[] };
 
@@ -164,7 +161,8 @@ export function awaitedNow(run: RunDir, project: Project, state: RunState, views
   const awaits = state.awaits;
   if (awaits === undefined) return { waits_for: [], lines: [] };
   const { start, missing } = missingOf(run, project, state, views);
-  const reason = reasonOf(missing);
+  // A espera de um agente traz o motivo que ele escreveu; a do ticket, o `after` dele.
+  const reason = awaits.by === 'ticket' ? reasonOf(missing) : awaits.reason;
   const waits_for = missing.map((item): WaitFor => ({
     issue: issueOfWait(item),
     run: item.run ?? null,
@@ -181,7 +179,7 @@ export function awaitedNow(run: RunDir, project: Project, state: RunState, views
         oneLine(lineOf(item, start)),
         ...(item.stuck === null ? [] : [oneLine(`precisa de você: ${item.stuck}`)]),
       ]),
-      `motivo: o ticket pede (${oneLine(reason)})`,
+      awaits.by === 'ticket' ? `motivo: o ticket pede (${oneLine(reason)})` : `motivo: ${WHO_POINTED[awaits.by]} diz: ${oneLine(reason)}`,
       `para seguir sem esperar: ovenbird resume ${run.id} --now`,
     ],
   };

@@ -9,9 +9,10 @@ import { pendingNames, standing, waitsOn } from '../src/after.ts';
 import { namesOf } from '../src/dependency.ts';
 import { checkTicket } from '../src/intake.ts';
 import type { Flow } from '../src/flow.ts';
-import type { EventBody, RunEvent, WaitsOn } from '../src/journal.ts';
+import type { EventBody, PointingRole, RunEvent, WaitsOn } from '../src/journal.ts';
 import { reasonToNotify } from '../src/notify.ts';
-import { computeState, isAwaiting, owesWait } from '../src/state.ts';
+import { balance, type RuntimePlan } from '../src/runtime.ts';
+import { computeState, isAwaiting, nextAction, owesWait, visitsLeft } from '../src/state.ts';
 import { currentState } from '../src/store.ts';
 import { readTicket } from '../src/ticket.ts';
 import { measureTimes, timeLines } from '../src/times.ts';
@@ -1363,4 +1364,143 @@ test('issue 46, segunda parte, critério 4: outra execução nova da mesma issue
   world.merge('cccccc');
   await until(() => world.history('bbbbbb').includes('step_started:implement'));
   assert.deepEqual(world.history('bbbbbb').slice(0, 2), ['waiting_on:implement', 'wait_over:implement']);
+});
+
+/** Um fluxo com agentes, como o da prova: o planejador, o testador e o implementador, com os passos do ticket. */
+const AGENT_FLOW = {
+  version: 1,
+  flow: 'agentes',
+  start: 'approve',
+  steps: {
+    approve: { kind: 'person', question: 'Aprova o ticket?', approves: 'ticket', next: { approved: 'plan', change_ticket: 'approve', cancel: 'cancelled' } },
+    plan: { kind: 'agent', role: 'planner', max_visits: 1, next: { planned: 'prove', product_question: 'ask', exhausted: 'ask' } },
+    prove: { kind: 'agent', role: 'tester', max_visits: 1, next: { proof_ready: 'implement', product_question: 'ask', exhausted: 'ask' } },
+    implement: { kind: 'agent', role: 'implementer', max_visits: 2, next: { done: 'delivered', blocked: 'implement', contradiction: 'ask', no_change: 'ask', exhausted: 'ask' } },
+    ask: { kind: 'person', question: 'O que fazer?', next: { continue: 'plan', change_ticket: 'approve', cancel: 'cancelled' } },
+  },
+} as unknown as Flow;
+
+/** O `waiting_on` que um agente escreve ao apontar outra execução, com o gasto da visita: US$ 0,50 e 30 s. */
+const pointed = (by: PointingRole, step: string, on: WaitsOn[], reason: string): EventBody => ({
+  type: 'waiting_on', step, by, reason, on,
+  usage: { usd: 0.5, seconds: 30, models: ['claude-teste'], session_usd: 0.5, cycles: 1 },
+});
+
+/** O começo de uma visita de agente, com a sessão que ele abriu. */
+const agentStart = (step: string, session: string, interrupted = false): EventBody => ({ type: 'step_started', step, visit: 1, interrupted, session });
+
+/** Cada papel que aponta, com o passo dele no `AGENT_FLOW` e o `max_visits` escrito no teste. */
+const POINTERS: [PointingRole, string, number][] = [['planner', 'plan', 1], ['tester', 'prove', 1], ['implementer', 'implement', 2]];
+
+const RUNTIME = { version: 1, roles: {}, limits: { usd: 5, minutes: 60 } } as RuntimePlan;
+
+for (const [by, step, max] of POINTERS) {
+  test(`issue 47, critério 1: ${by} aponta a espera no passo ${step}, e a visita não conta como tentativa`, () => {
+    const state = computeState(AGENT_FLOW, events([[0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart(step, 's1')], [4, pointed(by, step, [{ run: 'aaaaaa' }], 'falta a função')]]));
+    assert.equal(state.status, 'waiting');
+    assert.equal(state.reason, 'dependency');
+    assert.equal(isAwaiting(state), true);
+    assert.deepEqual(state.awaits, { by, reason: 'falta a função', on: [{ run: 'aaaaaa' }] });
+    assert.equal(state.visits.get(step), 0);
+    assert.equal(state.started, false);
+    assert.equal(visitsLeft(AGENT_FLOW, state, step), max);
+  });
+}
+
+test('issue 47, critério 1: a visita apontada, interrompida e retomada antes de apontar, desconta uma vez só', () => {
+  const before = computeState(AGENT_FLOW, events([[0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')], [4, agentStart('plan', 's1', true)]]));
+  assert.equal(before.visits.get('plan'), 1);
+  const state = computeState(AGENT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED], [3, agentStart('plan', 's1')], [4, agentStart('plan', 's1', true)],
+    [5, pointed('planner', 'plan', [{ run: 'aaaaaa' }], 'falta a função')], [6, { type: 'resumed', step: 'plan', reason: 'interrupted' }],
+  ]));
+  assert.equal(state.visits.get('plan'), 0);
+  assert.deepEqual(nextAction(AGENT_FLOW, state), { do: 'run', step: 'plan', visit: 1, interrupted: false });
+});
+
+test('issue 47, critério 1: uma visita que deu blocked e outra que apontou deixam uma tentativa, e o plano gravado antes continua', () => {
+  const state = computeState(AGENT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED],
+    [3, agentStart('plan', 's1')], [4, { type: 'step_finished', step: 'plan', verdict: 'planned', data: { plan: { revision: 1 } } }],
+    [5, agentStart('prove', 's2')], [6, { type: 'step_finished', step: 'prove', verdict: 'proof_ready', data: { proof: { number: 1 } } }],
+    [7, agentStart('implement', 's3')], [8, { type: 'step_finished', step: 'implement', verdict: 'blocked', data: {} }],
+    [9, agentStart('implement', 's4')], [10, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função')],
+  ]));
+  assert.equal(state.visits.get('implement'), 1);
+  assert.equal(state.attempts.length, 1);
+  assert.equal(state.plan?.revision, 1);
+});
+
+test('issue 47, critério 1: a visita apontada entra no gasto do papel e do total, e o limite desconta só o que foi gasto', () => {
+  const usage = { usd: 0.25, seconds: 10, models: ['claude-teste'] };
+  const state = computeState(AGENT_FLOW, events([
+    [0, CREATED], [1, ASKED], [2, APPROVED],
+    [3, agentStart('plan', 's1')], [4, { type: 'step_finished', step: 'plan', verdict: 'planned', data: { plan: { revision: 1 } }, usage }],
+    [5, agentStart('implement', 's2')], [6, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função')],
+  ]));
+  assert.equal(state.usage?.usd, 0.75);
+  assert.equal(state.usage?.seconds, 40);
+  assert.equal(state.usage?.byRole.get('planner')?.usd, 0.25);
+  assert.equal(state.usage?.byRole.get('implementer')?.usd, 0.5);
+  assert.equal(state.usage?.incomplete, false);
+  assert.equal(state.open, false);
+  assert.deepEqual(balance(RUNTIME, state), { usd: 4.25, seconds: 3560 });
+});
+
+test('issue 47, critério 1: a espera do ticket continua como hoje: nenhuma visita muda, não há gasto, e ela ainda é do ticket', () => {
+  const before = computeState(AGENT_FLOW, events([[0, CREATED], [1, ASKED], [2, APPROVED]]));
+  const state = computeState(AGENT_FLOW, events([[0, CREATED], [1, ASKED], [2, APPROVED], [3, WAITING]]));
+  assert.deepEqual([...state.visits], [...before.visits]);
+  assert.equal(state.usage, undefined);
+  assert.equal(state.awaits?.by, 'ticket');
+  assert.equal(owesWait(state), true);
+});
+
+test('issue 47, critério 1: o tempo da visita apontada fica no passo dela, e a espera conta a partir do evento', () => {
+  const times = measureTimes(FLOW, events([[0, CREATED], [10, ASKED], [12, APPROVED], [14, STARTED], [44, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a função')], [104, READY]]));
+  assert.equal(times.stages.find(({ name }) => name === 'implement')?.seconds, 32);
+  assert.equal(times.waiting_dependency, 60);
+});
+
+/** Uma execução que aponta outra com `by`, à espera da aprovação e já na etapa: a mesma escrita à mão para o `status`. */
+const POINTED_BY: PointingRole[] = ['tester', 'planner', 'implementer'];
+const WHO: Record<PointingRole, string> = { tester: 'quem escreve a prova', planner: 'quem planeja', implementer: 'quem implementa' };
+
+for (const by of POINTED_BY) {
+  test(`issue 47, critério 2: a espera apontada por ${by} mostra o papel e o motivo no status e no --json`, async (t) => {
+    const world = new WaitWorld(t);
+    world.failed('aaaaaa');
+    world.place('bbbbbb', { more: [APPROVED, STARTED, pointed(by, 'implement', [{ run: 'aaaaaa' }], 'falta a função que ela cria')] });
+    await world.hold('bbbbbb');
+    const shown = world.cli('status', 'bbbbbb').out.split('\n').map((line) => line.trim()).filter((line) => ['estado', 'aguardando', 'precisa de você', 'motivo', 'para seguir'].some((start) => line.startsWith(start)));
+    assert.deepEqual(shown, [
+      'estado: waiting (dependency)',
+      'aguardando: execução aaaaaa (Outra), falhou em implement; continua sozinha quando ela for juntada na main',
+      'precisa de você: a execução aaaaaa falhou em implement',
+      `motivo: ${WHO[by]} diz: falta a função que ela cria`,
+      'para seguir sem esperar: ovenbird resume bbbbbb --now',
+    ]);
+    assert.deepEqual(world.status('bbbbbb').waits_for, [{
+      issue: null, run: 'aaaaaa', state: 'failed', by, reason: 'falta a função que ela cria', stuck: 'a execução aaaaaa falhou em implement',
+    }]);
+  });
+}
+
+test('issue 47, critério 2: o on do evento vence o after do ticket: só a execução apontada aparece em waits_for', async (t) => {
+  const world = new WaitWorld(t);
+  world.failed('aaaaaa');
+  world.failed('cccccc', { source: '31.md' });
+  world.place('bbbbbb', { after: '#25', more: [APPROVED, STARTED, pointed('planner', 'implement', [{ run: 'cccccc' }], 'falta a função')] });
+  await world.hold('bbbbbb');
+  assert.deepEqual(world.status('bbbbbb').waits_for.map((item: { run: string | null }) => item.run), ['cccccc']);
+});
+
+test('issue 47, critério 2: duas execuções que se apontam pelo agente formam o círculo, e cada uma diz o mesmo', async (t) => {
+  const world = new WaitWorld(t);
+  world.place('aaaaaa', { title: 'Outra', source: '25.md', delivers: true, more: [APPROVED, STARTED, pointed('implementer', 'implement', [{ run: 'bbbbbb' }], 'falta a outra')] });
+  world.place('bbbbbb', { title: 'Trinta', source: '30.md', delivers: true, more: [APPROVED, STARTED, pointed('implementer', 'implement', [{ run: 'aaaaaa' }], 'falta a outra')] });
+  await world.hold('aaaaaa');
+  await world.hold('bbbbbb');
+  assert.equal(world.status('aaaaaa').waits_for[0].stuck, 'aaaaaa e bbbbbb esperam uma pela outra');
+  assert.equal(world.status('bbbbbb').waits_for[0].stuck, 'bbbbbb e aaaaaa esperam uma pela outra');
 });
