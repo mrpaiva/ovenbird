@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { agentArgs, probeArgs, readOutcome, findMismatch } from '../src/claude.ts';
+import { agentArgs, probeArgs, readOutcome, findMismatch, windowOf } from '../src/claude.ts';
 import { serveCommands } from '../src/commands.ts';
 import { commandBox } from '../src/sandbox.ts';
 import { Bench, say, skip, structured, tool } from './real-claude.ts';
@@ -140,4 +140,19 @@ test('A27, A32: orçamento e conversa retomada no programa de verdade', { skip }
   const second = await bench.claude(args({ resume: true, usd: 1 }), [structured({ answer: { verdict: 'planned', summary: '', plan } })]);
   assert.equal((read(second.stream, 'planner') as { verdict: string }).verdict, 'planned');
   assert.ok(second.stream.result!.total_cost_usd! > first.stream.result!.total_cost_usd!, 'o total da conversa inclui o que veio antes');
+});
+
+test('issue 30, critério 4: a saída do Claude Code de verdade dá o tamanho da conversa e a janela do modelo', { skip }, async (t) => {
+  const bench = new Bench(t);
+  const plan = { reason: 'r', files: ['a.ts'], steps: ['um'], avoid: [], reuse, rules: [] };
+  const { stream, err } = await bench.claude(agentArgs({ ...call, worker: 'planner', model: 'claude-opus-5-6' }), [
+    structured({ answer: { verdict: 'planned', summary: '', plan } }),
+  ]);
+  const said = stream.said;
+  assert.ok(said !== undefined, err);
+  // A API de mentira diz 1.000 de entrada e de 1 a 200 de saída, sem cache.
+  assert.ok(said.size !== undefined && said.size >= 1001 && said.size <= 1200, `tamanho ${said.size}`);
+  assert.equal(said.shortCache, false);
+  assert.equal(stream.compacted, undefined);
+  assert.ok((windowOf(stream, said.model) ?? 0) >= 200_000, 'a janela vem do modelUsage');
 });

@@ -75,6 +75,8 @@ export function runDir(dir: string) {
     proven: path.join(dir, 'provada.patch'),
     /** O trabalho feito para uma versão do ticket que foi trocada. */
     oldChanges: (version: number) => path.join(dir, `changes-${version}.patch`),
+    /** O código escrito antes de uma espera que um agente apontou, comparado com a base antiga; `wait` é o número da espera na execução. */
+    waitChanges: (version: number, wait: number) => path.join(dir, `changes-${version}-espera-${wait}.patch`),
   };
 }
 

@@ -28,7 +28,7 @@ test('C23: itens que falham inteiros param a execução antes de qualquer modelo
   const shown = world.lines(id);
   assert.deepEqual(shown.slice(shown.indexOf('estado: failed (checks_failing)') + 1).slice(0, 4), [`detalhe: ${lines[0]}`, ...lines.slice(1).map((line) => `  ${line}`)]);
   assert.deepEqual([called(world, id), count(world, id, 'probing'), count(world, id, 'baseline')], [0, 0, 0]);
-  assert.match(world.notices().at(-1)!.join('\n'), /parou no passo write_proof \(checks_failing\): 3 itens de checks já falham no código antigo; veja com ovenbird status$/);
+  assert.match(world.notices().at(-1)!.join('\n'), /parou no passo write_proof \(checks_failing\): 3 itens de checks já falham no código antigo; veja com ovenbird pending$/);
 });
 
 test('C23: resume roda os itens de novo e segue até a entrega, com o aviso até o fim, e nenhuma falha dessas para outra vez', async (t) => {
