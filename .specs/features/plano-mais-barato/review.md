@@ -56,3 +56,36 @@ Foram 23, um de cada vez, e os testes da entrega pegaram 18. Entraram testes par
 
 - Relógio que andou para trás, com a hora da saída no futuro: a conversa continua.
 - Se o planejador puder abrir subagentes, a fala de um deles contaria como a última. Hoje ele não pode.
+
+## Ligar nas execuções (critérios 1 a 10)
+
+O código foi escrito pelo Ovenbird, na execução `s9ts5v`. Esta revisão é outra: um agente que não escreveu o código conferiu o commit 7e3cb87 contra o ticket e a spec, com o `bwrap` e o Claude Code de verdade. As sondas não ficaram no repositório.
+
+**Veredito: aprovado.** Nenhum defeito no código. Os testes que faltavam e os documentos foram acertados depois, e quem conferiu esses acertos foi quem os escreveu.
+
+| Critério | Resultado | Prova |
+| --- | --- | --- |
+| 1 e 10: só o planejador continua a conversa | passa | duas paradas, pergunta respondida e dois passos de planejador; os outros papéis abrem outra |
+| 2 e 3: a mensagem traz o que mudou, com a pasta como está agora | passa | arquivo mudado durante a parada, defeito da revisão e prova que falhou de novo |
+| 4 e 5: quando abre outra | passa | tempo, conversa ou saída que sumiu, árvore que falta, prova, base, vaga e resumo |
+| 6: `--autocompact 1M` só no planejador | passa | argumentos de todos os papéis, e o Claude Code de verdade |
+| 7: visita interrompida | passa | queda antes e depois de o modelo falar, limite de gasto, resposta que ficou no disco |
+| 8: soma só o gasto novo | passa | 3,10 e depois 4,75 dão 4,75 na execução, com limite de 1 na segunda chamada |
+| 9: execução antiga | passa | `comum.md` de antes, sem `roles_broken` |
+
+### Erros plantados
+
+Foram 12, um de cada vez, e os testes da entrega pegaram 8. Depois da revisão, entraram três testes e uma conferência num teste que já existia:
+
+- a saída de um só dos trechos que sumiu, lida como um resumo vazio;
+- o diff tirado da árvore do começo da visita, e não da pasta como está agora;
+- o passo atual no lugar do passo em que o trecho começou, num fluxo com dois passos de planejador;
+- a queda do condutor antes de o modelo falar, tratada como um gasto não dito de outra visita.
+
+Os quatro falham com o erro correspondente plantado.
+
+### Limites
+
+- Um arquivo mudado durante uma parada, e desfeito antes do plano seguinte, não aparece na lista.
+- Se o programa recusa sempre a conversa antes de o modelo falar (`agent_broken`), cada retomada tenta a mesma, até passarem os 55 minutos.
+- A lista não tem tamanho máximo: 20 mil arquivos deram uma mensagem de 666 mil caracteres.

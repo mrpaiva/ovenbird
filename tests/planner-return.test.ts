@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { type TestContext, test } from 'node:test';
 import { agentArgs, probeArgs } from '../src/claude.ts';
-import { AgentWorld, type Seen, EDIT, finished, flag, RUNTIME, spentOut } from './agents.ts';
+import { agent, agentSteps, AgentWorld, type Seen, EDIT, finished, flag, RUNTIME, spentOut } from './agents.ts';
 import { DeliveryWorld, movingSteps } from './deliveries.ts';
 import { assertState, done, proof, ProofWorld, review, SOURCE, sees, write } from './proofs.ts';
 import { kill, until } from './world.ts';
@@ -147,7 +147,9 @@ test('issue 30, critério 7: o planejador que não chegou a falar, numa visita p
   const [first, , third] = world.calls(id, 'planner');
   assert.equal(flag(third!, '--resume'), flag(first!, '--session-id'));
   assert.deepEqual(changedList(third!.prompt)?.sort(), ['src/c.txt', 'src/total.mjs']);
-  assert.match(third!.prompt, /# O que já mudou na pasta de trabalho/);
+  // O conteúdo também é o de agora, e não o do começo da visita: o arquivo novo está nele.
+  const shown = third!.prompt.split('# O que já mudou na pasta de trabalho')[1] ?? '';
+  assert.match(shown.split(/\n# /)[0]!, /src\/c\.txt/);
 });
 
 test('issue 30, critério 5: uma conversa que o programa resumiu não continua, e o planejador abre outra', async (t) => {
@@ -225,7 +227,7 @@ async function asked(world: AgentWorld): Promise<string> {
   return id;
 }
 
-test('issue 30, critério 2: uma visita parada que não falou, com duas paradas do implementador, volta com a lista de cada volta', async (t) => {
+test('issue 30, critério 2: a lista diz `nenhum` quando a pasta não mudou, e traz o que sumiu e o que nasceu em outra parada do implementador', async (t) => {
   const world = new AgentWorld(t);
   world.claude({
     planner: [`speak('um'); spend(1); ${PLAN('primeiro')}`, `speak('dois'); spend(1); ${PLAN('segundo')}`, `speak('tres'); spend(1); ${PLAN('terceiro')}`],
@@ -301,6 +303,42 @@ test('issue 30, critério 4: uma pergunta respondida depois de a conversa sumir 
   opensNew(first!, second!);
   assert.equal((await world.settled(id)).state, 'delivered');
   assert.equal(world.events(id).some((event) => event.type === 'failed'), false);
+});
+
+test('issue 30, critério 4: a saída de só um dos trechos que sumiu também abre outra conversa', async (t) => {
+  const world = new AgentWorld(t);
+  world.claude({
+    planner: [`speak('um'); ${PLAN('primeiro')}`, `speak('dois'); answer('product_question', { summary: 'qual cor?', stop: ${STOP} });`, `speak('tres'); ${PLAN('terceiro')}`],
+    implementer: [`${EDIT} answer('blocked', { summary: 'x', failure: 'a', stop: { tried: ['t'] } });`, `fs.writeFileSync('src/fim.txt', 'x\\n'); answer('done', { summary: 'ok' });`],
+  });
+  const id = await world.approved();
+  await world.settled(id);
+  const outputs = fs.readdirSync(world.runPath(id, 'logs')).filter((file) => file.endsWith('-plan.jsonl')).sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
+  assert.equal(outputs.length, 2);
+  fs.rmSync(world.runPath(id, 'logs', outputs[0]!));
+  await answer(world, id, 'continue', 'azul');
+  const [first, second, third] = world.calls(id, 'planner');
+  assert.equal(flag(second!, '--resume'), flag(first!, '--session-id'));
+  opensNew(first!, third!);
+});
+
+test('issue 30, critério 1: num fluxo com dois passos de planejador, o segundo continua a conversa do primeiro', async (t) => {
+  const world = new AgentWorld(t, {
+    steps: agentSteps({
+      implement: agent('implementer', { done: 'prove', contradiction: 'ask', blocked: 'replan', no_change: 'replan', exhausted: 'ask' }, { max_visits: 3 }),
+      replan: agent('planner', { planned: 'implement', product_question: 'ask' }),
+    }),
+  });
+  world.claude({
+    planner: [`speak('um'); ${PLAN('primeiro')}`, `speak('dois'); ${PLAN('segundo')}`],
+    implementer: [`${EDIT} answer('blocked', { summary: 'x', failure: 'a', stop: { tried: ['t'] } });`, `fs.writeFileSync('src/fim.txt', 'x\\n'); answer('done', { summary: 'ok' });`],
+  });
+  const id = await world.approved();
+  assert.equal((await world.settled(id)).state, 'delivered');
+  assert.equal(finished(world, id, 'replan').length, 1);
+  const [first, second] = world.calls(id, 'planner');
+  assert.equal(flag(second!, '--resume'), flag(first!, '--session-id'));
+  assert.deepEqual(changedList(second!.prompt), ['src/color.ts']);
 });
 
 test('issue 30, critério 4: uma tree que não confere com a cópia, ou que falta, abre outra conversa', async (t) => {
@@ -463,6 +501,27 @@ test('issue 30, critério 7: quando o condutor cai numa visita falando, a volta 
   assert.match(third!.prompt, /O trabalho parou no meio e voltou agora/);
   opensNew(first!, fourth!);
   assert.equal(world.status(id).usage_incomplete, true);
+  assert.match(world.cli('status', id).out, /ao menos US\$/);
+});
+
+test('issue 30, critério 7: quando o condutor cai antes de o modelo falar, a volta leva a mensagem inteira na mesma conversa, e a seguinte abre outra', async (t) => {
+  const world = new AgentWorld(t);
+  world.claude({
+    planner: [`speak('um'); ${PLAN('primeiro')}`, `await sleep(60000);`, `speak('tres'); ${PLAN('terceiro')}`, `speak('quatro'); ${PLAN('quarto')}`],
+    implementer: [`${EDIT} answer('blocked', { summary: 'x', failure: 'a', stop: { tried: ['t'] } });`, `fs.writeFileSync('src/fim.txt', 'x\\n'); answer('blocked', { summary: 'y', failure: 'b', stop: { tried: ['t'] } });`, `answer('done', { summary: 'ok' });`],
+  });
+  const id = await world.approved();
+  await until(() => world.calls(id, 'planner').length === 2);
+  kill(world.conductor());
+  await until(() => world.boxed().length === 0, 5);
+  assert.equal((await world.settled(id)).reason, 'interrupted');
+  assert.equal(world.cli('resume', id).code, 0);
+  await world.settled(id);
+  const [first, , third, fourth] = world.calls(id, 'planner');
+  assert.equal(flag(third!, '--resume'), flag(first!, '--session-id'));
+  assert.deepEqual(changedList(third!.prompt), ['src/color.ts']);
+  assert.doesNotMatch(third!.prompt, /O trabalho parou no meio e voltou agora/);
+  opensNew(first!, fourth!);
   assert.match(world.cli('status', id).out, /ao menos US\$/);
 });
 
