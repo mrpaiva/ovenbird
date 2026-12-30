@@ -97,7 +97,7 @@ Um caso com `old_code: fails` não pode citar em `uses` um nome que só vai exis
 
 **`## Names`** define os nomes que ainda não existem, um por linha: `- <nome>: <o que é>`. Um nome citado em `uses` precisa estar aqui ou no último commit do repositório do projeto. Se ele não deveria ser combinado de antemão, troque o caso por algo público, como um comando ou uma tela.
 
-Enquanto o ticket tem em `after` uma dependência que ainda não está na branch de partida, um nome citado em `uses` pode ainda não existir: ele é conferido quando a espera acaba, e o `ovenbird status` diz isso até lá.
+Enquanto o ticket tem em `after` uma dependência que ainda não está na branch de partida, um nome citado em `uses` pode ainda não existir: ele é conferido quando a espera acaba. O `check`, o `run` e o `ovenbird status` da aprovação dizem isso.
 
 A busca no repositório é por palavra inteira, fora dos arquivos `.md`: uma palavra comum pode ser achada num comentário. O `ovenbird status` mostra onde cada nome foi achado, para você conferir antes de aprovar.
 

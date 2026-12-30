@@ -372,7 +372,8 @@ Quando a espera só acaba com a pessoa, `ovenbird status` diz `precisa de você:
 | --- | --- |
 | `a execução <id> espera você` | responder a pergunta dela com `ovenbird answer <id> <resposta>` ou, se ela parou num limite, retomar com `ovenbird resume <id>` |
 | `a execução <id> falhou em <passo>` | ver a falha com `ovenbird status <id>`, e retomar com `ovenbird resume <id>` |
-| `a execução <id> foi cancelada`, `você recusou a entrega de <id>` ou `nenhuma execução da #25 foi iniciada` | iniciar outra execução da mesma issue; a espera segue por ela, sem comando |
+| `você recusou a entrega de <id>` ou `nenhuma execução da #25 foi iniciada` | iniciar outra execução da mesma issue; a espera segue por ela, sem comando |
+| `a execução <id> foi cancelada`, ou qualquer motivo de uma dependência citada pelo nome da execução, e não pela issue, que não vai mais ser juntada | `ovenbird resume <execução> --now`, ou cancelar e corrigir o ticket: a espera por um nome não passa para outra execução |
 | `a entrega de <id> está pronta em <branch>; …` | juntar a branch na branch de partida deste repositório, ou atualizá-la se já foi juntada no GitHub; para seguir sem ela: `ovenbird resume <execução> --now` |
 | `<a>, <b> e <c> esperam uma pela outra` | soltar uma das execuções do círculo com `ovenbird resume <execução> --now` |
 | `não deu para conferir <item>: <motivo>` | resolver o motivo que o `status` mostra, e a conferência volta sozinha |
