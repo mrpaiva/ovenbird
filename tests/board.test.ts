@@ -71,6 +71,35 @@ test('quadro, critério 3: a linha tem as chaves do quadro, e cada cartão tem r
   assert.deepEqual(quadro.projects, [{ key: KEY, name: 'loja', cancelled: 0, old: 0 }]);
 });
 
+test('quadro, critério 47: as vagas contam as entradas com dono até o total, abaixo, igual e acima dele; busy não passa do total', () => {
+  const abaixo = board([], AT, { alive: { agent: 2, proof: 1 }, totals: { agent: 3, proof: 2 } });
+  assert.equal(JSON.stringify(abaixo.slots), '{"agent":{"busy":2,"total":3},"proof":{"busy":1,"total":2}}');
+  const igual = board([], AT, { alive: { agent: 3, proof: 2 }, totals: { agent: 3, proof: 2 } });
+  assert.deepEqual(igual.slots, { agent: { busy: 3, total: 3 }, proof: { busy: 2, total: 2 } });
+  const acima = board([], AT, { alive: { agent: 5, proof: 4 }, totals: { agent: 3, proof: 2 } });
+  assert.deepEqual(acima.slots, { agent: { busy: 3, total: 3 }, proof: { busy: 2, total: 2 } });
+});
+
+test('quadro, critério 48: com machine.json inválido, slots é só o problema, e os cartões seguem', () => {
+  const problema = '/casa/.config/ovenbird/machine.json: slots.agent precisa ser um inteiro de 1 a 10, e é 0';
+  const quadro = board([seenOf('aaaaa1', from('plan'), [BASE, started('plan')])], AT, { problem: problema });
+  assert.deepEqual(quadro.slots, { problem: problema });
+  assert.deepEqual(quadro.cards.map(({ run, column }) => [run, column]), [['aaaaa1', 'code']]);
+});
+
+test('quadro, critério 47: sem o argumento das vagas, o quadro não traz o campo slots', () => {
+  const quadro = board([], AT);
+  assert.equal('slots' in quadro, false);
+  assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects']);
+});
+
+test('quadro, critério 47: sameBoard dá falso quando só o busy de uma vaga muda', () => {
+  const antes = board([], AT, { alive: { agent: 1, proof: 0 }, totals: { agent: 3, proof: 2 } });
+  const depois = board([], AT, { alive: { agent: 2, proof: 0 }, totals: { agent: 3, proof: 2 } });
+  assert.equal(sameBoard(antes, depois), false);
+  assert.equal(sameBoard(antes, board([], '2026-01-01T12:00:05.000Z', { alive: { agent: 1, proof: 0 }, totals: { agent: 3, proof: 2 } })), true);
+});
+
 const ROLE_CASES: [string, Column][] = [
   ['write_proof', 'proof'],
   ['prove_old', 'proof'],

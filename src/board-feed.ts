@@ -2,13 +2,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type Board, board, hasFoot, sameBoard, type Seen } from './board.ts';
+import { type Board, board, hasFoot, sameBoard, type Seen, type SeenSlots } from './board.ts';
 import { awaitedNow } from './dependency.ts';
 import { type Flow, isApproval, own } from './flow.ts';
 import { isConducted } from './lock.ts';
 import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './report.ts';
 import { readBaseline } from './prover.ts';
-import { queueOf, readMachine } from './slots.ts';
+import { aliveSlots, type Machine, queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
 import { diedAt, keepEvents, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 import { git } from './worktree.ts';
@@ -220,18 +220,31 @@ function look(view: RunView, views: RunView[], machineProblem: string | undefine
 }
 
 /**
+ * As vagas como o quadro as mostra. Com `machine.json` inválido, o erro dele vai no lugar delas, e a pasta nem é lida. Um erro ao
+ * ler uma vaga tira o campo inteiro, e o resto do quadro segue.
+ */
+function seenSlots(machine: Machine): SeenSlots | undefined {
+  if ('problem' in machine) return { problem: machine.problem };
+  try {
+    return { alive: aliveSlots(), totals: machine.totals };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Lê o quadro agora, com tudo o que ele mostra. Uma pasta que sumiu depois da lista não vira cartão ilegível: é conferida por
  * último, para pegar o sumiço em qualquer ponto da leitura.
  */
 function read(views: RunView[]): Board {
-  // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
+  // O `machine.json` é lido uma vez, para a coluna dos cartões e as vagas seguirem a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
   const machine = readMachine();
   const machineProblem = 'problem' in machine ? machine.problem : undefined;
   const seen = views.map((view) => look(view, views, machineProblem));
   const at = new Date().toISOString();
   // Só quem vira cartão fora de `you` tem o tempo lido: uma entrega antiga ou uma cancelada não precisa dele.
   const ready = seen.map((one, i) => (hasFoot(one, at) ? { ...one, ...workOf(views[i]!) } : one));
-  return board(ready.filter((_, i) => fs.existsSync(views[i]!.run.dir)), at);
+  return board(ready.filter((_, i) => fs.existsSync(views[i]!.run.dir)), at, seenSlots(machine));
 }
 
 /** Escreve uma mensagem numa linha JSON, na saída padrão. */
