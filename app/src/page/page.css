@@ -17,6 +17,8 @@
   --card-edge-you: #ccd2e6;
   --support: #5d5f7b;
   --you: #c3005f;
+  --error: #c52525;
+  --passed: #007756;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -33,6 +35,8 @@
     --card-edge-you: #2c2a46;
     --support: #9a9db4;
     --you: #ff2a85;
+    --error: #ff7c64;
+    --passed: #00ffcc;
   }
 }
 
@@ -219,6 +223,53 @@ h3 {
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
+}
+
+/* O corte em 3 linhas com reticências. O texto inteiro fica no atributo `title`. */
+h3,
+.back {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.line {
+  line-height: 17px;
+}
+
+.back {
+  color: var(--error);
+}
+
+/* Um caso por desenho: o rótulo tem 30 px, e 3 px separam cada coisa. Os desenhos quebram sem cortar. */
+.row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 3px;
+  min-height: 16px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 2px 0;
+}
+
+.marks svg {
+  flex: none;
+}
+
+.passed {
+  color: var(--passed);
+}
+
+.failed {
+  color: var(--error);
 }
 
 .empty {

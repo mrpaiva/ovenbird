@@ -287,3 +287,23 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 ### O que não foi conferido
 
 - Uma falha com uma execução de verdade.
+
+## Issue #96, quinta parte: o cartão na tela
+
+2026-12-30, sobre `f3295dd`, entrega da execução `wyiuur`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 22 a 26, no desenho, e 27, no título e no motivo | passa | código e CSS lidos linha a linha contra a spec e as medidas, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: `npm run check` em `app/` (79 testes, 1 pulado por falta do que a máquina não tem). No computador, com a entrega, rodaram `npm run check` (79) e `npm run check:window` (35), sem nenhum pulado, e 20 testes da raiz. Também no computador, com a janela aberta: um motivo de 583 caracteres ocupou 3 linhas, com reticências e o texto inteiro no `title`; doze casos quebraram em duas linhas; nenhum cartão passou da largura; e "Sua vez" não mudou. Dez sabotagens, uma por vez, derrubaram os testes: detalhes em "Sua vez", o singular pelo número de certos, "não testado" contado como certo, o `title` do motivo, a limpeza do texto, três conferências do leitor, as 3 linhas do corte e a quebra dos casos.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Um `rows` com rótulo vazio deixaria um elemento vazio no cartão. O motor nunca manda isso.
+
+### O que não foi conferido
+
+- A comparação com `captures/`, que só uma pessoa faz.
