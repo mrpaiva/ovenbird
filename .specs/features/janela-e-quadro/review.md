@@ -443,3 +443,26 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e `npm
 ### O que não foi conferido
 
 - O menu com as execuções de verdade, e o corte de um nome comprido na tela.
+
+## Issue #99, primeira parte: o leitor que acompanha
+
+2026-12-30, sobre `8394013`, entrega da execução `75fa40`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 39, 40, 42 e 46, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+| 41, menos não reler o que não mudou | passa | idem |
+
+Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `app/`, e 366 testes, dos dois arquivos do quadro, `deadlines`, `app-boundary`, `rapido` e os dois de `tempos`, sem nenhum pulado. No computador, com a entrega, rodaram 309 testes da raiz, com os três arquivos fixos do `AGENTS.md`, os 20 de `tests/tempos` e `npm run check` em `app/` (56), sem nenhum pulado; e o leitor ficou aberto por 30 s nas execuções de verdade. Doze sabotagens, uma por vez: onze derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, aceito.** Nenhum teste cobre um erro na entrada, só o fechamento dela.
+2. **Severidade baixa, aceito.** Quando uma execução espera outra, a origem no git ainda é lida a cada segundo. O quadro sai certo; é só custo.
+3. **Severidade baixa, aceito.** Também sem `--follow`, uma pasta que some durante a leitura deixa de virar cartão ilegível. O ticket pede assim.
+
+### O que não foi conferido
+
+- O leitor aberto por horas.
