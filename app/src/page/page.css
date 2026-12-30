@@ -84,6 +84,7 @@ header button:focus-visible {
 
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   height: 36px;
@@ -109,6 +110,78 @@ nav p {
   margin: 8px 18px 0;
   color: var(--support);
   font-size: 12px;
+}
+
+/* O menu: a coluna do logo e as linhas. Só a lista de projetos rola; o resto fica parado. */
+nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+nav ul {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+nav li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin: 0 12px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+nav svg {
+  flex: none;
+  color: var(--support);
+}
+
+.label {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.number {
+  flex: none;
+  color: var(--support);
+  font-size: 12px;
+}
+
+nav .projects {
+  margin: 20px 20px 6px;
+  line-height: 16px;
+}
+
+nav .list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0 0 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--support) transparent;
 }
 
 main {

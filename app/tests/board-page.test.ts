@@ -30,7 +30,7 @@ const { draw } = requireFrom(outfile) as { draw: (board: unknown, error?: string
 
 type Entry = Partial<Omit<Card, 'column' | 'counted'>> & { title: string; column: string; counted?: boolean };
 /** Um quadro como `src/board.ts` o monta. Sem `projects`, há um só, `loja`, com a chave `k1`, sem nada fora do quadro: `cancelled` e `old` são 0. */
-const quadro = (cards: Entry[], projects: { key: string; name: string; cancelled?: number; old?: number }[] = [{ key: 'k1', name: 'loja' }]) => ({
+const quadro = (cards: Entry[], projects: { key: string; name: string; beside?: string; cancelled?: number; old?: number }[] = [{ key: 'k1', name: 'loja' }]) => ({
   v: 1, type: 'board', at: '2026-01-01T12:00:00.000Z',
   cards: cards.map((card, index) => ({ run: `r${index + 1}`, project: 'k1', ...card })),
   projects: projects.map((project) => ({ cancelled: 0, old: 0, ...project })),
@@ -877,4 +877,179 @@ test('critério 32: .you code tem a fonte do CSS e a cor do texto nos dois temas
   assert.equal(style('claro', '.you code', 'color'), '#0d0b1e');
   assert.equal(style('escuro', '.you code', 'color'), '#f0f4ff');
   assert.doesNotMatch(SHEET.light + SHEET.dark, /user-select|pointer-events/);
+});
+
+// critérios 33, 35 e 38: o menu lateral
+/** O menu: o conteúdo do primeiro nav, sem a marca dele. */
+const menuOf = (html: string): string => inside(html, 'nav')[0] ?? '';
+/** Cada item do menu, na ordem, sem a marca `li`. */
+const itemsOf = (html: string): string[] => [...menuOf(html).matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, body]) => body ?? '');
+const DOT = '<span class="dot" style="color:var(--you)" aria-hidden="true"></span>';
+
+// critério 33
+test('critério 33: o menu mostra Sua vez, Quadro, Projetos e os projetos com cartão, nesta ordem, com as contagens', () => {
+  const projects = [{ key: 'k1', name: 'loja' }, { key: 'k2', name: 'Água' }, { key: 'k3', name: 'blog' }, { key: 'k4', name: 'vazio' }];
+  const html = draw(quadro([
+    { title: 't1', column: 'you', project: 'k1' },
+    { title: 't2', column: 'you', project: 'k1', counted: false },
+    { title: 't3', column: 'code', project: 'k1' },
+    { title: 't4', column: 'delivered', project: 'k2' },
+    { title: 't5', column: 'delivered', project: 'k2' },
+    { title: 't6', column: 'you', project: 'k3', counted: false },
+  ], projects));
+  assert.equal(visible(menuOf(html)), 'ovenbird Sua vez 1 Quadro 6 Projetos Água 2 blog 1 loja 3');
+  assert.equal(headOf(laneNamed(html, 'you')), 'Sua vez1');
+});
+
+// critério 33
+test('critério 33: o ponto só aparece em Sua vez com 1 ou mais e no projeto com cartão contado em you, antes do número e aria-hidden', () => {
+  const projects = [{ key: 'k1', name: 'loja' }, { key: 'k2', name: 'blog' }, { key: 'k3', name: 'ana' }];
+  const cards = (withWaiting: boolean): Entry[] => [
+    { title: 'x', column: 'you', project: 'k1', counted: false },
+    { title: 'y', column: 'code', project: 'k2' },
+    ...(withWaiting ? [{ title: 'z', column: 'you', project: 'k3' }] : []),
+  ];
+  /** Cada item: o texto, se tem ponto, se o ponto vem antes do número, e se o número é magenta. */
+  const shown = (html: string) => itemsOf(html).map((body) => [
+    visible(body),
+    body.includes(DOT),
+    body.includes('<span class="dot"') ? body.indexOf('<span class="dot"') < body.indexOf('class="number"') : true,
+    body.includes('<span class="number" style="color:var(--you)">'),
+  ]);
+  const withWaiting = draw(quadro(cards(true), projects));
+  assert.deepEqual(shown(withWaiting), [
+    ['Sua vez 1', true, true, true],
+    ['Quadro 3', false, true, false],
+    ['ana 1', true, true, false],
+    ['blog 1', false, true, false],
+    ['loja 1', false, true, false],
+  ]);
+  assert.equal(withWaiting.split(DOT).length - 1, 2, 'um ponto em Sua vez e um no projeto');
+  // Dois pontos (Sua vez e ana) e o número de Sua vez, que é o único número magenta.
+  assert.equal(menuOf(withWaiting).match(/style="color:var\(--you\)"/g)?.length, 3, 'magenta só no ponto e no número de Sua vez');
+
+  const without = draw(quadro(cards(false), projects));
+  assert.deepEqual(shown(without), [
+    ['Sua vez 0', false, true, false],
+    ['Quadro 2', false, true, false],
+    ['blog 1', false, true, false],
+    ['loja 1', false, true, false],
+  ]);
+  assert.equal(menuOf(without).includes('var(--you)'), false, 'sem Sua vez, nada de magenta no menu');
+});
+
+// critério 33
+test('critério 33: os projetos vêm em ordem alfabética do português, sem diferenciar maiúsculas nem acentos, e no empate pelo beside', () => {
+  const projects = [
+    { key: 'k1', name: 'zebra' }, { key: 'k2', name: 'Água' }, { key: 'k3', name: 'abacate' },
+    { key: 'k4', name: 'Blog' }, { key: 'k5', name: 'loja', beside: 'bia' }, { key: 'k6', name: 'loja', beside: 'ana' },
+  ];
+  const html = draw(quadro(projects.map(({ key }) => ({ title: key, column: 'queue', project: key })), projects));
+  assert.equal(visible(menuOf(html)), 'ovenbird Sua vez 0 Quadro 6 Projetos abacate 1 Água 1 Blog 1 loja (ana) 1 loja (bia) 1 zebra 1');
+});
+
+// critério 33
+test('critério 33: sem projeto com cartão não há Projetos nem lista; Nenhum projeto ainda só com projects vazia; sem quadro, ou com erro, só o logo', () => {
+  const menus = [
+    visible(menuOf(draw(quadro([], [{ key: 'k1', name: 'loja' }])))),
+    visible(menuOf(draw(quadro([], [])))),
+    visible(menuOf(draw(undefined))),
+    visible(menuOf(draw(undefined, 'x'))),
+  ];
+  assert.deepEqual(menus, ['ovenbird Sua vez 0 Quadro 0', 'ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda', 'ovenbird', 'ovenbird']);
+  assert.equal(menuOf(draw(quadro([], [{ key: 'k1', name: 'loja' }]))).includes('class="list"'), false);
+});
+
+// critério 35
+test('critério 35: o projeto com beside sai como loja (ana) no menu, no cartão e no title de Sua vez, e sem beside, com \'\' ou com \'\\n\' não tem parênteses', () => {
+  const html = draw(quadro(
+    [{ title: 'a', column: 'you', project: 'k1' }, { title: 'b', column: 'queue', project: 'k1' }],
+    [{ key: 'k1', name: 'loja', beside: 'ana' }],
+  ));
+  assert.equal(visible(menuOf(html)), 'ovenbird Sua vez 1 Quadro 2 Projetos loja (ana) 2');
+  const you = cardOf(laneNamed(html, 'you').body);
+  assert.equal(you.match(/<p class="project"[^>]*>([^<]*)<\/p>/)?.[1], 'loja (ana)');
+  assert.equal(attr(you.match(/<p class="project"[^>]*>/)?.[0] ?? '', 'title'), 'loja (ana)');
+  for (const beside of [undefined, '', '\n']) {
+    const plain = draw(quadro([{ title: 'a', column: 'queue', project: 'k1' }], [{ key: 'k1', name: 'loja', beside }]));
+    assert.equal(visible(menuOf(plain)), 'ovenbird Sua vez 0 Quadro 1 Projetos loja 1', JSON.stringify(beside));
+    assert.equal(menuOf(plain).includes('('), false, JSON.stringify(beside));
+  }
+});
+
+// critério 17
+test('critério 17: HTML, quebra de linha e \\u202e no nome e no beside saem como texto no menu, também no title, sem elemento novo', () => {
+  const html = draw(quadro([{ title: 'a', column: 'queue', project: 'k1' }], [{ key: 'k1', name: '<b>loja</b>\n', beside: '<i>ana</i>\u202e' }]));
+  const menu = menuOf(html);
+  assert.equal(visible(menu), 'ovenbird Sua vez 0 Quadro 1 Projetos <b>loja</b> (<i>ana</i><U+202E>) 1');
+  assert.deepEqual([...menu.matchAll(/<span class="label"[^>]*>/g)].map(([tag]) => attr(tag, 'title')), [undefined, undefined, '<b>loja</b> (<i>ana</i><U+202E>)']);
+  assert.deepEqual([...new Set(tagsOf(menu).map(({ tag }) => tag))].sort(), ['div', 'img', 'li', 'p', 'path', 'span', 'svg', 'ul']);
+});
+
+// critério 38
+test('critério 38: nada no menu é botão, link nem campo, e ele não cita o que ainda não funciona', () => {
+  const menu = menuOf(draw(SEIS));
+  assert.doesNotMatch(menu, /<(button|a|input|select|textarea|section|article|h2|h3)[\s>]|tabindex|role=/);
+  for (const word of ['Menu do aplicativo', 'Voltar', 'Avançar', 'Buscar', 'Novo pedido', 'Entregas', 'Conversar', 'Ajustes', 'Avaliar']) {
+    assert.equal(menu.includes(word), false, word);
+  }
+});
+
+// critério 33
+test('critério 33: as medidas e as cores do menu, no claro e no escuro', () => {
+  const MEDIDAS: [string, string, string][] = [
+    ['nav li', 'height', '28px'],
+    ['nav li', 'margin', '0 12px'],
+    ['nav li', 'padding', '0 8px'],
+    ['nav li', 'gap', '8px'],
+    ['nav li', 'font-size', '13px'],
+    ['nav li', 'font-weight', '500'],
+    ['nav ul', 'margin', '8px 0 0'],
+    ['nav ul', 'gap', '1px'],
+    ['.number', 'font-size', '12px'],
+    ['.dot', 'width', '6px'],
+    ['.dot', 'height', '6px'],
+    ['.dot', 'border-radius', '50%'],
+    ['nav .projects', 'margin', '20px 20px 6px'],
+    ['nav .projects', 'line-height', '16px'],
+    ['nav p', 'font-size', '12px'],
+  ];
+  for (const [selector, prop, expected] of MEDIDAS) {
+    assert.equal(style('claro', selector, prop), expected, `${selector} ${prop}`);
+  }
+  assert.equal(style('claro', '.dot', 'background'), 'currentColor');
+  for (const [theme, support] of [['claro', '#5d5f7b'], ['escuro', '#9a9db4']] as const) {
+    assert.equal(style(theme, 'nav svg', 'color'), support, `desenho do menu, ${theme}`);
+    assert.equal(style(theme, '.number', 'color'), support, `número do menu, ${theme}`);
+    assert.equal(style(theme, 'nav p', 'color'), support, `Projetos, ${theme}`);
+  }
+  assert.equal(fs.readFileSync(path.join(APP, 'src/page/board-page.tsx'), 'utf8').split('var(--you)').length - 1, 1);
+});
+
+// critério 33
+test('critério 33: os desenhos do menu têm 16 × 16, viewBox 0 0 24 24, traço de 2, pontas redondas e aria-hidden', () => {
+  const svgs = menuOf(draw(quadro([{ title: 'x', column: 'queue', project: 'k1' }]))).match(/<svg[\s\S]*?<\/svg>/g) ?? [];
+  assert.equal(svgs.length, 3);
+  for (const svg of svgs) {
+    assert.match(svg, /^<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="[^"]+"(?:\/>|><\/path>)<\/svg>$/);
+  }
+  assert.equal(new Set(svgs.map((svg) => /<path d="([^"]*)"/.exec(svg)?.[1])).size, 3);
+});
+
+// critério 33
+test('critério 33: o nome comprido corta com reticências e vai inteiro no title, o número nunca corta, e só a lista de projetos rola', () => {
+  const long = 'Um nome de projeto bem comprido, que não cabe na linha do menu '.repeat(4).trim();
+  const html = draw(quadro([{ title: 'x', column: 'queue', project: 'k1' }], [{ key: 'k1', name: long }]));
+  assert.deepEqual([...menuOf(html).matchAll(/<span class="label"[^>]*>/g)].map(([tag]) => attr(tag, 'title')), [undefined, undefined, long]);
+  // O escuro não redefine estas regras: o claro é o que vale nos dois temas.
+  assert.equal(style('claro', '.label', '-webkit-line-clamp'), '1');
+  assert.equal(style('claro', '.label', 'overflow'), 'hidden');
+  assert.equal(style('claro', '.label', 'min-width'), '0');
+  assert.equal(style('claro', '.number', 'flex'), 'none');
+  assert.equal(CLARO.get('.number')?.has('overflow') ?? false, false);
+  assert.equal(CLARO.get('.number')?.has('-webkit-line-clamp') ?? false, false);
+  assert.equal(CLARO.get('nav ul')?.has('overflow-y') ?? false, false);
+  assert.equal(CLARO.get('nav')?.has('overflow-y') ?? false, false);
+  assert.equal(style('claro', 'nav .list', 'overflow-y'), 'auto');
+  assert.equal(style('claro', 'nav .list', 'min-height'), '0');
 });
