@@ -1,4 +1,4 @@
-// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura.
+// O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura. Com `--follow`, o `events.jsonl` só é relido quando o inode, o tamanho ou a data mudam.
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,7 +10,7 @@ import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './report.
 import { readBaseline } from './prover.ts';
 import { queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
-import { diedAt, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
+import { diedAt, keepEvents, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 import { git } from './worktree.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
@@ -223,8 +223,8 @@ function look(view: RunView, views: RunView[], machineProblem: string | undefine
  * Lê o quadro agora, com tudo o que ele mostra. Uma pasta que sumiu depois da lista não vira cartão ilegível: é conferida por
  * último, para pegar o sumiço em qualquer ponto da leitura.
  */
-function read(): Board {
-  const views = listRuns().map((run) => viewRun(run));
+function read(runs: readonly RunDir[]): Board {
+  const views = runs.map((run) => viewRun(run));
   // O `machine.json` é lido uma vez, para a coluna de todos os cartões seguir a mesma leitura. A posição na fila lê o arquivo por conta própria, em `queueOf`.
   const machine = readMachine();
   const machineProblem = 'problem' in machine ? machine.problem : undefined;
@@ -260,12 +260,18 @@ async function follow(): Promise<void> {
   process.stdin.on('error', quit);
   // O que vem na entrada é descartado: o leitor só lê o disco.
   process.stdin.resume();
-  let shown = read();
+  // Só o leitor aberto guarda o que leu dos eventos: a lista é vista de novo a cada leitura, e quem saiu dela é esquecido.
+  const readNow = (): Board => {
+    const runs = listRuns();
+    keepEvents(runs);
+    return read(runs);
+  };
+  let shown = readNow();
   write(shown);
   setInterval(() => write({ v: 1, type: 'alive', at: new Date().toISOString() }), ALIVE_MS);
   for (;;) {
     await sleep(READ_MS);
-    const next = read();
+    const next = readNow();
     if (!sameBoard(shown, next)) {
       shown = next;
       write(shown);
@@ -280,7 +286,7 @@ if (unexpected !== undefined) {
   process.stderr.write(`argumento inesperado: ${unexpected}\n`);
   process.exitCode = 1;
 } else if (args.length === 0) {
-  write(read());
+  write(read(listRuns()));
 } else {
   await follow();
 }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import { isConducted } from './lock.ts';
-import { parseJournal, type RunEvent } from './journal.ts';
+import { parseJournal, type RunEvent, UnreadableJournal } from './journal.ts';
 import type { RuntimePlan } from './runtime.ts';
 import { computeState, isAwaiting, type RunState } from './state.ts';
 import { readIfThere } from './versions.ts';
@@ -188,8 +188,42 @@ export function viewRun(run: RunDir): RunView {
   }
 }
 
+/**
+ * O que foi lido de cada `events.jsonl`, na memória de quem liga `keepEvents` (só o leitor aberto). Nunca vai para o disco.
+ * Sem isso, cada leitura abre o arquivo de novo.
+ */
+type Kept = { ino: bigint; size: bigint; mtimeNs: bigint; events: RunEvent[] | UnreadableJournal };
+let kept: Map<string, Kept> | undefined;
+
+/** Liga a leitura guardada, ou a deixa só com as execuções de `runs`: o que era de quem saiu da lista é esquecido. */
+export function keepEvents(runs: readonly RunDir[]): void {
+  const files = new Set(runs.map(({ events }) => events));
+  kept = new Map([...(kept ?? [])].filter(([file]) => files.has(file)));
+}
+
 export function readEvents(run: RunDir): RunEvent[] {
-  return parseJournal(fs.readFileSync(run.events)).events;
+  if (kept === undefined) return parseJournal(fs.readFileSync(run.events)).events;
+  // O inode, o tamanho e a data são vistos antes de abrir. Um evento que entra entre ver e ler faz a leitura seguinte reler, e
+  // nunca some. A data de criação e o `ctime` não entram.
+  const now = fs.statSync(run.events, { bigint: true, throwIfNoEntry: false });
+  const last = kept.get(run.events);
+  if (now !== undefined && last !== undefined && last.ino === now.ino && last.size === now.size && last.mtimeNs === now.mtimeNs) {
+    if (last.events instanceof UnreadableJournal) throw last.events;
+    return last.events;
+  }
+  // Um erro ao abrir não é guardado: o arquivo é tentado de novo na leitura seguinte.
+  kept.delete(run.events);
+  const content = fs.readFileSync(run.events);
+  let events: RunEvent[] | UnreadableJournal;
+  try {
+    events = parseJournal(content).events;
+  } catch (error) {
+    if (!(error instanceof UnreadableJournal)) throw error;
+    events = error;
+  }
+  if (now !== undefined) kept.set(run.events, { ino: now.ino, size: now.size, mtimeNs: now.mtimeNs, events });
+  if (events instanceof UnreadableJournal) throw events;
+  return events;
 }
 
 function readState(run: RunDir, flow: Flow): RunState {
@@ -217,7 +251,8 @@ export function diedAt(run: RunDir, { reason }: RunState): { died_at?: string } 
 
 /**
  * Uma execução `running` sem condutor foi interrompida. Como a leitura dos eventos e a da trava
- * são dois instantes, só vale quando nada mudou entre duas leituras seguidas.
+ * são dois instantes, só vale quando nada mudou entre duas leituras seguidas. No leitor aberto, o inode, o tamanho e a data
+ * iguais bastam como segunda leitura.
  */
 export function currentState(isConducted: () => boolean, read: () => RunState): RunState {
   let lastSeq = -1;
