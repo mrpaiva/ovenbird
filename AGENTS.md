@@ -35,6 +35,7 @@ As outras paradas deste arquivo continuam valendo: skill que não pode ser ativa
 - TypeScript executado direto pelo Node 24, sem build: só sintaxe apagável (nada de `enum` nem `namespace`), imports com `.ts` e `import type` para tipos.
 - Antes de criar algo, procure solução pronta no repositório, no Node e nas dependências que já existem. Diga no PR o que achou.
 - **O motor e o aplicativo têm regras diferentes.** "Sem build" e "nenhuma dependência em execução" valem para o motor, em `src/`. O aplicativo, em `app/`, tem dependências e build próprios, importa do motor só tipos, e fala com ele por outro processo. O motivo: `src/launch.ts` abre o condutor com `process.execPath`, que dentro do Electron é o Electron.
+- **Um módulo do motor só usa os que `tests/modules.test.ts` deixa, e só pela porta `src/<módulo>/index.ts`.** Arquivo novo em `src/` entra no mapa desse teste; exceção nova pede o sim do dono do projeto. O que motivou: em 30/12/2026, 16 dos 70 arquivos formavam um ciclo só, contando os imports de tipo, e nenhum teste mostrava.
 - Nenhuma dependência em execução. Antes de propor uma de desenvolvimento, confira se o Node ou o repositório já resolvem.
 - Decisão fica em função pura (`flow.ts`, `state.ts`, `ticket.ts`). Processo, disco e relógio ficam em volta, na camada mais fina possível.
 - O estado de uma execução é sempre calculado de `events.jsonl`. Não grave o que dá para calcular.

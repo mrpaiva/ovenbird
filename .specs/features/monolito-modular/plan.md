@@ -268,14 +268,20 @@ Quem importa o que não pode vê o teste cair, com o arquivo e o que fazer. É a
 **Acceptance Criteria**
 
 1. IF um arquivo de um módulo importa um módulo que não está na lista dele THEN `tests/modules.test.ts` SHALL falhar com `<arquivo> importa <arquivo>: <módulo> não pode usar <módulo>`
-   - vale para `import`, `import type`, `import { type A }`, `export … from`, `import()` e `import` só pelo efeito
+   - vale para `import`, `import type`, `import { type A }`, `export … from`, `import()` e `import` só pelo efeito, também quando ocupam várias linhas
    - `src/state.ts` com `import type { Proof } from './proof.ts'`, fora das exceções → falha; `src/proof.ts` com `import type { Side } from './flow.ts'` → passa
-   - `import()` com um caminho que não é texto fixo → falha, porque o teste não sabe para onde ele vai
+   - `import()` com um caminho que não é texto fixo → falha com `<arquivo> tem um import() com caminho que não é texto fixo`, porque o teste não sabe para onde ele vai
+   - texto com `${}`, texto somado a outro e comentário antes do caminho também contam como não fixos
 2. IF um arquivo importa outro módulo, já numa pasta, sem ser pela porta THEN o teste SHALL falhar com `<arquivo> importa <arquivo>: use src/<módulo>/index.ts`
-   - vale para `src/` e para `app/`; um teste pode importar um arquivo de dentro
-   - dentro do módulo, um arquivo importa o vizinho direto; importar a própria porta → falha
+   - vale para `src/` e para `app/`; um teste de `tests/` pode importar um arquivo de dentro, e um de `app/tests/` segue a regra de `app/`
+   - dentro do módulo, um arquivo importa o vizinho direto; um arquivo da pasta que importa a própria porta → falha com `<arquivo> importa a porta do próprio módulo: importe o arquivo direto`
+   - um arquivo direto em `src/` pode importar a porta do próprio módulo: é o que as portas do programa vão fazer
+   - se o módulo importado nem está na lista, só a frase do critério 1 aparece
 3. The teste SHALL comparar os pares fora da regra com a lista de exceções, que começa com 24 linhas, e falhar com a exceção que falta e com a que não acontece mais
+   - a que falta sai com a frase do critério 1; a que não acontece mais, com `<arquivo> não importa mais <arquivo>: tire a exceção de tests/modules.test.ts`
+   - até a parte 7 dividir `notify`, ele conta inteiro em `conductor`, porque hoje também escreve o motivo do aviso; cada parte que tira exceções baixa junto o limite do teste
 4. IF um arquivo de `src/` não tem módulo, ou uma pasta de `src/` não está na lista THEN o teste SHALL falhar com `diga o módulo de <caminho> em tests/modules.test.ts`
+   - o caminho de uma pasta sai sem barra no fim, como `src/nova`
 5. IF a lista permite um módulo que vem depois THEN o teste SHALL falhar com `<módulo> não pode usar <módulo>, que vem depois dele`, e por isso a lista nunca tem ciclo
 6. The `AGENTS.md` SHALL trazer a regra dos módulos, e que uma exceção nova pede o sim do dono do projeto, com o motivo: em 30/12/2026, 16 dos 70 arquivos formavam um ciclo só, e nenhum teste mostrava
 
