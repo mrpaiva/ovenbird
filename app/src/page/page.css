@@ -233,6 +233,16 @@ nav .list {
   scrollbar-color: var(--support) transparent;
 }
 
+/* O pé do menu: as vagas e o gasto ficam presos no fim; só a lista de projetos encolhe e rola. */
+nav footer {
+  flex: none;
+  margin-top: auto;
+  padding: 0 20px 8px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 main {
   display: flex;
   flex-direction: column;

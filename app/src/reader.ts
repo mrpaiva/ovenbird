@@ -43,6 +43,22 @@ function isProject(value: unknown): boolean {
   return isRecord(value) && isText(value.key) && isText(value.name) && isMissingOrText(value.beside) && Number.isInteger(value.cancelled) && Number.isInteger(value.old);
 }
 
+/** Uma conta de vagas: quantas estão ocupadas e quantas existem, em números inteiros. */
+function isSlot(value: unknown): boolean {
+  return isRecord(value) && Number.isInteger(value.busy) && Number.isInteger(value.total);
+}
+
+/** As vagas são o `problem` do `machine.json`, em texto, ou as duas contas, de agente e de prova. Se `problem` existe, ele decide. */
+function isSlots(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return 'problem' in value ? isText(value.problem) : isSlot(value.agent) && isSlot(value.proof);
+}
+
+/** O gasto de hoje: um número finito e não negativo, e `at_least`, que só vem como `true`. */
+function isToday(value: unknown): boolean {
+  return isRecord(value) && typeof value.usd === 'number' && Number.isFinite(value.usd) && value.usd >= 0 && (value.at_least === undefined || value.at_least === true);
+}
+
 /** O que uma linha do leitor diz: um quadro, ou só que ele está vivo. Nada, se a janela não a entende. */
 export function understand(line: string): { board: Board } | 'alive' | undefined {
   let value: unknown;
@@ -53,7 +69,8 @@ export function understand(line: string): { board: Board } | 'alive' | undefined
   }
   if (!isRecord(value) || value.v !== 1 || !isText(value.at)) return undefined;
   if (value.type === 'alive') return 'alive';
-  const isBoard = value.type === 'board' && Array.isArray(value.cards) && value.cards.every(isCard) && Array.isArray(value.projects) && value.projects.every(isProject);
+  const isBoard = value.type === 'board' && Array.isArray(value.cards) && value.cards.every(isCard) && Array.isArray(value.projects) && value.projects.every(isProject)
+    && (value.slots === undefined || isSlots(value.slots)) && (value.today === undefined || isToday(value.today));
   return isBoard ? { board: value as Board } : undefined;
 }
 

@@ -76,7 +76,7 @@ A página também foi desenhada no Chromium com um quadro de exemplo, no claro e
 | 9 | desenhos, medidas, barra e menu, e o magenta só em "Sua vez" (cores e medidas, não o visual) | passou no que o HTML e o CSS dizem | `board-page.test.ts`, "critério 9": os desenhos, as medidas e o magenta |
 | 10 | as cores da tabela, no claro e no escuro | passou no CSS | `board-page.test.ts`, "critério 10": cada linha da tabela |
 | 12 | a grade de seis colunas, 1160 px de largura mínima, a coluna que rola sozinha com nome e contagem fixos | passou no CSS e no HTML | `board-page.test.ts`, "critério 12" e "critério 9: o quadro rola na horizontal" |
-| 17 | título e projeto com HTML saem como texto; quebras e controles viram um espaço; o que inverte a direção do texto aparece pelo código; não há `dangerouslySetInnerHTML` em `app/src/` | passou | `board-page.test.ts`, "critério 17" |
+| 17 | título e projeto com HTML saem como texto; quebras e controles viram um espaço; o que inverte a direção do texto aparece pelo código; não há `dangerouslySetInnerHTML` em `app/src/` | passou | `board-page.test.ts`, "critério 17" e, no rodapé, "critérios 17 e 48" |
 | 31 | "Sua vez" vazia mostra o ninho e os dois textos; com cartão, ou só com cartão fora da contagem, não mostra; com todos os projetos à vista, a mesma coluna | passou | `board-page.test.ts`, "critério 31" |
 
 ### O que não deu para testar
@@ -189,7 +189,7 @@ A terceira parte traz o filtro por projeto e o menu que recolhe. Foi feita em se
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 33 | o menu mostra `Sua vez`, com a contagem da coluna, `Quadro`, com o total, e os projetos com cartão, em ordem alfabética, cada um com o número e o ponto magenta quando espera a pessoa | passou, menos o rodapé, da issue #101 | `board-page.test.ts`, os sete com "critério 33" |
+| 33 | o menu mostra `Sua vez`, com a contagem da coluna, `Quadro`, com o total, e os projetos com cartão, em ordem alfabética, cada um com o número e o ponto magenta quando espera a pessoa | passou; o rodapé está em [O rodapé](#o-rodapé) | `board-page.test.ts`, os sete com "critério 33", e os dois do pé com "critério 33" |
 | 34 | um projeto escolhido, no menu ou nas abas, deixa só os cartões, as contagens e o pé dele, marcado nos dois lugares e com o nome no cabeçalho; "Todos" e "Quadro" voltam a todos, "Sua vez" também traz a coluna para a vista, e ao abrir é sempre "Todos" | passou, com o mouse e com o teclado | `board-page.test.ts`, "critério 34", e na janela, "critérios 18, 31, 34, 36 e 37" |
 | 31 | com um projeto escolhido sem ninguém em "Sua vez", o texto diz "deste projeto" | passou | os mesmos, "critério 31" |
 | 36 | o botão recolhe o menu, dá o espaço ao quadro e vira "Mostrar o menu lateral", com o foco nele e o filtro como estava | passou, com cliques de verdade na barra | os mesmos, "critério 36" |
@@ -197,10 +197,6 @@ A terceira parte traz o filtro por projeto e o menu que recolhe. Foi feita em se
 | 18 | filtrar e recolher não mudam nenhum arquivo das execuções, nem gravam a escolha | passou | na janela, "critério 18" |
 | 38 | no menu só há os botões que funcionam, sem link nem campo, e a página não cita o que ainda não funciona | passou | `board-page.test.ts`, "critério 38: no menu só há botões, sem link nem campo, e a página não cita o que ainda não funciona" |
 | 35 | as execuções com a mesma origem são um projeto, com o nome do último pedaço do caminho; a origem vem de `remote.origin.url` sem rede; sem origem, o nome e a pasta do `project.json`; dois projetos de mesmo nome ganham `beside`: o dono, depois o host, a pasta, ou `clone de <pasta>` | passou | `board.test.ts`, "quadro, critério 35, linha 1: as formas de um endereço do GitHub dão a mesma chave e o mesmo nome", "quadro, critério 35, linha 3: donos diferentes dão o dono como texto ao lado, e o host sai quando o dono empata", e `board-feed.test.ts`, "quadro, critério 35, linha 1: quatro clones da mesma origem, em formas diferentes, dão dois projetos, e os três primeiros cartões têm o mesmo project", "quadro, critério 35, linha 2: pasta que não é do git, pasta apagada, git init sem origem, .git/config ilegível e pasta comum dentro de outro repositório ficam com o nome do project.json, e sem beside; um vizinho com origem mantém a dele", e, no desenho, `board-page.test.ts`, "critério 35: o projeto com beside sai como loja (ana) no menu, no cartão e no title de Sua vez, e sem beside, com '' ou com '\n' não tem parênteses" |
-
-### O que falta nos projetos
-
-- O rodapé do menu, da #101.
 
 ### O que não deu para testar
 
@@ -261,21 +257,27 @@ A issue #100: a janela diz quando o quadro pode estar velho, e tenta de novo qua
 
 ## O rodapé
 
-A primeira de três partes da issue #101, só no leitor: o quadro traz o campo `slots`, com as vagas ocupadas e o total de agente e de prova. A janela ainda não o mostra. A entrega é da execução `7lbntm`, e os quatro casos do ticket passaram na prova dela. No computador, com duas execuções andando, as vagas saíram iguais ao que `ovenbird status` mostrava. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
+A primeira de três partes da issue #101, só no leitor: o quadro traz o campo `slots`, com as vagas ocupadas e o total de agente e de prova. A janela o mostra desde a terceira parte. A entrega é da execução `7lbntm`, e os quatro casos do ticket passaram na prova dela. No computador, com duas execuções andando, as vagas saíram iguais ao que `ovenbird status` mostrava. Os testes que rodaram na revisão estão em [review.md](../.specs/features/janela-e-quadro/review.md).
 
-A segunda parte, da execução `rh64m9`, traz o campo `today`, com o gasto dos agentes desde a meia-noite da máquina, em todas as execuções, e `at_least` quando falta gasto na conta. A janela também ainda não o mostra. Os cinco casos do ticket passaram na prova dela. No computador, com as execuções de verdade, o total saiu igual à soma dos registros feita por outro caminho.
+A segunda parte, da execução `rh64m9`, traz o campo `today`, com o gasto dos agentes desde a meia-noite da máquina, em todas as execuções, e `at_least` quando falta gasto na conta. A janela também o mostra desde a terceira parte. Os cinco casos do ticket passaram na prova dela. No computador, com as execuções de verdade, o total saiu igual à soma dos registros feita por outro caminho.
+
+A terceira parte, na janela, da execução `3fizyv`, põe o pé no menu: uma linha para cada tipo de vaga, `Agentes: 2 de 3 vagas`, e uma para o gasto de hoje, `US$ 4,25 hoje`, com `ao menos` quando falta conta. Com o `machine.json` inválido, as vagas viram uma linha com o erro, e a mensagem vai no `title`. O leitor da janela recusa o quadro com `slots` ou `today` de outro tipo. Os testes de `app/tests/board-page.test.ts` e `app/tests/reader.test.ts` passaram na caixa: `npm --prefix app run check` rodou 150 testes, com 145 passando, 0 falhando e 5 pulados (os de `install.test.ts`, que pedem o bwrap ou não rodam como administrador). Os testes do Electron, em `app/tests/window.ts`, não rodaram na caixa, porque pedem o Electron instalado e uma tela; o texto esperado de dois deles mudou.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 47 | uma vaga conta quando tem dono vivo, até o total; sem a pasta, 0 de 3 e 0 de 2; um `ovenbird ticket` que usa uma vaga conta; se as vagas não podem ser lidas, `slots` não vem, e o resto do quadro segue | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 47" no nome |
-| 48 | com `machine.json` inválido, o erro dele vai no lugar das vagas, e os cartões seguem | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 48" no nome |
-| 49 | o gasto de hoje soma o que foi gravado desde a meia-noite local, também nas canceladas e nas que estão fora do quadro; o preparo do ticket conta no dia em que a execução nasceu; a meia-noite vale também em dias de 23 e de 25 horas | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 49" no nome |
-| 50 | falta gasto quando uma execução com gasto ou queda de hoje está incompleta, quando uma ilegível foi escrita hoje, ou quando um gasto gravado não é um número de zero para cima; o passo que está rodando não conta | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 50" no nome |
+| 47 | uma vaga conta quando tem dono vivo, até o total; sem a pasta, 0 de 3 e 0 de 2; um `ovenbird ticket` que usa uma vaga conta; se as vagas não podem ser lidas, `slots` não vem, e o resto do quadro segue | passou no leitor; no desenho, passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 47" no nome; `board-page.test.ts`, "critério 47" e "critérios 47 e 49", com o texto das linhas; `reader.test.ts`, os dois com "critérios 47, 48, 49 e 50" |
+| 48 | com `machine.json` inválido, o erro dele vai no lugar das vagas, e os cartões seguem | passou no leitor; no desenho, passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 48" no nome; `board-page.test.ts`, "critérios 48 e 49" e "critérios 17 e 48"; `reader.test.ts`, os dois com "critérios 47, 48, 49 e 50" |
+| 49 | o gasto de hoje soma o que foi gravado desde a meia-noite local, também nas canceladas e nas que estão fora do quadro; o preparo do ticket conta no dia em que a execução nasceu; a meia-noite vale também em dias de 23 e de 25 horas | passou no leitor; no desenho, passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 49" no nome; `board-page.test.ts`, "critério 49", "critérios 47 e 49" e "critérios 48 e 49"; `reader.test.ts`, os dois com "critérios 47, 48, 49 e 50" |
+| 50 | falta gasto quando uma execução com gasto ou queda de hoje está incompleta, quando uma ilegível foi escrita hoje, ou quando um gasto gravado não é um número de zero para cima; o passo que está rodando não conta | passou no leitor; no desenho, passou | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 50" no nome; `board-page.test.ts`, "critério 50"; `reader.test.ts`, os dois com "critérios 47, 48, 49 e 50" |
 
 ### O que falta no rodapé
 
-- A janela mostrar as vagas e o gasto de hoje (critérios 47 a 50).
+- Rodar `npm --prefix app run check:window` fora da caixa, porque o texto esperado de dois testes mudou (o "critério 8" e o do filtro) e eles não rodaram aqui.
 
 ### O que não deu para testar
 
 - Um `ovenbird ticket` de verdade ocupando uma vaga: o teste usa uma entrada igual à dele.
+- O rodapé lado a lado com as telas aprovadas: só uma pessoa compara.
+- O texto que aparece ao parar o ponteiro sobre o gasto e sobre o erro do `machine.json`: só uma pessoa vê.
+- A lista de projetos rolando sem cobrir o rodapé, na janela de verdade.
+- As vagas e o gasto comparados com o `ovenbird status`, no computador, com as execuções de hoje.
