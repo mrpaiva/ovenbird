@@ -553,6 +553,43 @@ test('issue 44, critério 6: queda depois de os textos novos serem gravados volt
   assert.equal(world.status(id).delivery.branch, `${BRANCH(id)}-3`);
 });
 
+/** O condutor da nova prova morre com a entrega nova já gravada nos eventos, e antes do fim. */
+async function diedDelivered(t: TestContext): Promise<{ world: DeliveryWorld; id: string; saved: string[]; texts: () => string[] }> {
+  const world = new DeliveryWorld(t, { steps: movingSteps() });
+  const id = await shipped(world);
+  const texts = (): string[] => TEXTS.map((file) => read(world.runPath(id, file)));
+  const saved = texts();
+  world.advance({ 'andou.txt': '1\n' });
+  world.trap('apply', 'after', DIE);
+  assertState(await again(world, id), 'failed', 'interrupted');
+  const last = world.events(id).at(-1) as { type: string; step?: string; verdict?: string };
+  assert.deepEqual([last.type, last.step, last.verdict], ['step_finished', 'deliver', 'done']);
+  return { world, id, saved, texts };
+}
+
+test('issue 44, critério 6: queda no meio do cancel, com os textos antigos de volta: resume recusa, e cancel termina', async (t) => {
+  const { world, id, saved, texts } = await diedDelivered(t);
+  for (const file of TEXTS) fs.copyFileSync(world.runPath(id, 'deliveries', '1', file), world.runPath(id, file));
+  const before = world.events(id).length;
+  const refused = world.cli('resume', id);
+  assert.deepEqual([refused.code, refused.err.trim(), world.events(id).length], [1, `a nova prova da execução ${id} estava sendo abandonada; para terminar: ovenbird cancel ${id}`, before]);
+  assert.equal(world.cli('cancel', id).code, 0);
+  const status = world.status(id);
+  assert.deepEqual([status.state, status.delivery.branch, texts()], ['delivered', BRANCH(id), saved]);
+});
+
+test('issue 44, critério 5: queda depois da entrega nova, com os textos dela: resume entrega a segunda branch', async (t) => {
+  const { world, id, saved } = await diedDelivered(t);
+  const written = (): string[] => TEXTS.slice(0, 2).map((file) => read(world.runPath(id, file)));
+  const fresh = written();
+  assert.notEqual(fresh[0], saved[0]);
+  assert.equal(world.cli('resume', id).code, 0);
+  const status = await world.settled(id);
+  assertState(status, 'delivered');
+  assert.equal(status.delivery.branch, `${BRANCH(id)}-2`);
+  assert.deepEqual(written(), fresh);
+});
+
 test('issue 44, critério 6: cancelamento atendido pelo condutor no meio da entrega, sem perder a entrega de antes', async (t) => {
   const world = new DeliveryWorld(t, { steps: movingSteps() });
   const id = await shipped(world);

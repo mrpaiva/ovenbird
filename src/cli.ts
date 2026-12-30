@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { currentCommit, findCase } from './cases.ts';
 import { findProject, setup } from './configured.ts';
 import { draftTicket, readPrepared } from './drafting.ts';
-import { currentCopy, endRun, keepDelivery } from './ending.ts';
+import { currentCopy, endRun, isHalfAbandoned, keepDelivery } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { planReopening } from './reprove.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
@@ -445,6 +445,7 @@ async function resume(id: string): Promise<void> {
   const { run, state } = readable(id);
   const paused = state.status === 'waiting' && state.reason !== undefined;
   if (state.status !== 'failed' && !paused) throw new Refused(`só dá para retomar uma execução failed ou parada num limite; ${id} está ${state.status}`);
+  if (isHalfAbandoned(run, state)) throw new Refused(`a nova prova da execução ${id} estava sendo abandonada; para terminar: ovenbird cancel ${id}`);
   const died = diedAt(run, state);
   const { lock, journal } = await takeOver(run, state);
   journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '', ...died });

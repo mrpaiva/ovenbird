@@ -14,7 +14,7 @@ Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério
 
 Testes desta issue: `node --test tests/reprove.test.ts`, com `issue 44, critério N` no nome. A tabela usa os números do ticket, de 1 a 6.
 
-Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa: os 33 testes passaram. Os dez casos da prova, escritos antes do código, passaram na execução que construiu a issue.
+Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa: os 35 testes passaram. Os dez casos da prova, escritos antes do código, passaram na execução que construiu a issue.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Resultado de 2026-12-30, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 | 3 | as recusas de `reprove`, sem gravar evento | passou: uma recusa por teste | critério 3; casos `recusas` e `sem-onde-provar` |
 | 4 | `machine.json` inválido recusa `reprove` antes de gravar | passou | critério 4; caso `maquina-invalida` |
 | 5 | a entrega nova sai em outra branch, a antiga fica listada, e nenhuma tentativa a toma | passou | critério 5; casos `segunda-entrega` e `avaliacao-nova` |
-| 6 | cancelar volta à entrega de antes, com textos, patch, avaliação, PRs e branches, também depois de os textos novos serem gravados | passou | critério 6; casos `abandona` e `de-novo` |
+| 6 | cancelar volta à entrega de antes, com textos, patch, avaliação, PRs e branches, também depois de os textos novos serem gravados; se a queda foi no meio do `cancel`, `resume` recusa e manda terminar o `cancel` | passou | critério 6; casos `abandona` e `de-novo` |
 
 ## Issue 41: o limite do plano para todas
 
@@ -185,7 +185,7 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
 - Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
 - O aviso da issue 42 tem quatro falhas raras conhecidas, e três testes a melhorar: [issue 86](https://github.com/mrpaiva/ovenbird/issues/86).
-- Se o computador cai no meio de um `cancel` que desiste de uma nova prova já entregue, e a pessoa roda `resume` em vez de repetir o `cancel`, a entrega nova sai com a `entrega.md` e o `pr.md` da antiga. Repetir o `cancel` resolve.
+- Os pontos menores do `reprove`, achados na revisão da issue 44, estão na [issue 131](https://github.com/mrpaiva/ovenbird/issues/131).
 - Um defeito registrado na primeira entrega sai das medidas quando a segunda nasce sem avaliação: a avaliação não vale para a nova prova, e as medidas contam só a segunda.
 - Um `git worktree` rodado à mão pela pessoa não passa pela trava, e pode colidir com a limpeza.
 - Um git que sobrevive ao `kill -9` da execução segue rodando sem a trava, e quem vem depois não espera por ele. Se ele registra a cópia no instante em que outra execução apaga a última, essa outra falha com `ENOTEMPTY` e deixa um `worktree-N.apagando`. A tentativa seguinte limpa tudo. Já era assim antes da trava.

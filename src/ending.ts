@@ -5,7 +5,7 @@ import type { EventBody, Journal, Usage } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, syncRun, viewRun } from './store.ts';
-import { saveVersion } from './versions.ts';
+import { readIfThere, saveVersion } from './versions.ts';
 import { BrokenCopy, ChangedAfterProof, type Copy, createCopy, discard, dropCopy, findCommonDir, finishDrop, layTree, listCopies, onCopy, openCopy, saveChanges, saveTree } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */
@@ -172,6 +172,16 @@ function copyOrDrop(from: string, to: string): void {
     return;
   }
   saveVersion(to, fs.readFileSync(from));
+}
+
+/**
+ * A entrega nova já estava escrita, e os textos da antiga voltaram: um cancelamento caiu antes do evento. Compara a
+ * `entrega.md`, que traz o commit da base; o `pr.md` novo pode sair igual ao antigo.
+ */
+export function isHalfAbandoned(run: RunDir, { reopened, delivery, earlier }: RunState): boolean {
+  if (reopened === undefined || delivery === undefined || delivery.base === earlier.at(-1)!.delivery.base) return false;
+  const kept = readIfThere(path.join(run.deliveries(earlier.length), path.basename(run.delivery)));
+  return kept !== undefined && kept === readIfThere(run.delivery);
 }
 
 /**
