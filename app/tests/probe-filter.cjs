@@ -39,7 +39,7 @@ app.on('browser-window-created', (_, window) => {
         heading: text(document.querySelector('h1')), tabs: all('.tabs button'), pressed: all('[aria-pressed="true"]'), current: all('nav [aria-current="true"]'),
         lanes: [...document.querySelectorAll('section')].map((s) => [s.className, Number(s.querySelector('.count').textContent), s.querySelectorAll('article').length]),
         titles: all('h3').sort(), foot: all('.outside'), empty: all('.empty'), menu: text(document.querySelector('nav')),
-        focus: document.activeElement.getAttribute('aria-label') ?? text(document.activeElement), outline: getComputedStyle(document.activeElement).outlineStyle,
+        marked: getComputedStyle(document.querySelector('nav [aria-current]')).backgroundColor, focus: document.activeElement.getAttribute('aria-label') ?? text(document.activeElement), outline: getComputedStyle(document.activeElement).outlineStyle,
         nav: box('nav'), main: box('main'), strip: box('.tabs'), board: box('.board'), scrolled: document.querySelector('.scroll').scrollLeft,
       };
     })()`);

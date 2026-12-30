@@ -180,7 +180,7 @@ nav button:hover {
   background: var(--tab);
 }
 
-nav [aria-current] {
+nav button[aria-current] {
   background: var(--hover);
 }
 

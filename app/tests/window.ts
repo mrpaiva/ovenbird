@@ -348,7 +348,7 @@ test('critério 8: sem execução nenhuma, as seis colunas vazias, o ninho e "Ne
 
 type Shown = {
   heading: string; tabs: string[]; pressed: string[]; current: string[]; lanes: [string, number, number][]; titles: string[]; foot: string[]; empty: string[];
-  menu: string; focus: string; outline: string; nav: number[]; main: number[]; strip: number[]; board: number[]; scrolled: number;
+  menu: string; marked: string; focus: string; outline: string; nav: number[]; main: number[]; strip: number[]; board: number[]; scrolled: number;
 };
 type Strip = { rolls: boolean; vertical: number; chosenInView: boolean; whole: boolean; cut: boolean; page: number };
 
@@ -382,6 +382,8 @@ test('critérios 18, 31, 34, 36 e 37: o filtro por projeto e o menu que recolhe,
   await t.test('critério 34: o clique numa aba ou no menu mostra só o projeto, e o menu conta todos', () => {
     assert.deepEqual([filtered(seen.byTab!), filtered(seen.byMenu!)], [LOJA, BLOG]);
     assert.deepEqual([seen.byTab!.menu, seen.byMenu!.menu], [MENU, MENU]);
+    // Depois do clique no menu, o ponteiro ainda está em cima do item: a cor de escolhido vale mais que a do ponteiro.
+    assert.equal(seen.byMenu!.marked, seen.byTab!.marked);
   });
   await t.test('critério 34: Todos, nas abas, e Quadro, no menu, voltam a todos', () => {
     assert.deepEqual([filtered(seen.allByTab!), filtered(seen.allByMenu!)], [ALL, ALL]);

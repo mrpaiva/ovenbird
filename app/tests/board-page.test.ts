@@ -1184,6 +1184,6 @@ test('critério 34: o cabeçalho e as abas têm as medidas e as cores das telas 
     assert.equal(style(theme, 'h1', 'border-bottom'), `1px solid ${line}`);
     assert.deepEqual([style(theme, '.tabs button', 'background'), style(theme, '.tabs button', 'color')], [tab, support]);
     assert.deepEqual([style(theme, ".tabs [aria-pressed='true']", 'background'), style(theme, ".tabs [aria-pressed='true']", 'color')], [chosen, main]);
-    assert.equal(style(theme, 'nav [aria-current]', 'background'), item);
+    assert.equal(style(theme, 'nav button[aria-current]', 'background'), item);
   }
 });
