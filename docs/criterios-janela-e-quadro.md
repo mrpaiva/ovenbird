@@ -110,3 +110,24 @@ Para saber se os testes protegem o resto, dez mudanças foram feitas numa cópia
 
 - **A troca de tema pelo sistema**, na tela de uma pessoa: o teste troca o tema dentro do Electron.
 - **Matar o aplicativo com o leitor preso no meio de uma leitura.** O leitor termina sozinho assim que lê; terminar em até 2 s, sempre, é o critério 46, da issue #99.
+
+## O cartão
+
+A primeira de seis partes da issue #96, só no leitor: cada cartão traz a frase do que a execução faz agora, ou do que ela espera. A janela ainda não mostra a frase. Esta parte cobre o critério 23 da spec, no que toca o leitor.
+
+Resultado de 2026-12-30. A entrega é da execução `rqj8xm`, e os sete casos do ticket passaram na prova dela. No computador, com Node 24.18.0, rodaram o typecheck, 133 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56): nenhum pulado. A suíte inteira roda no CI.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 23 | a frase do cartão: a do passo, a da fila e a da espera; sem frase em `you` e em `delivered` | passou, no que toca o leitor | `board.test.ts` e `board-feed.test.ts`, com "quadro, critério 23:" no nome: por exemplo "quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado" e "quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos" |
+
+### O que falta no cartão
+
+- Os casos (24): a linha de quadradinhos por prova.
+- O motivo da volta (25).
+- O tempo e o custo (26).
+- O desenho na tela (22 e 27): a janela ainda não mostra a frase.
+
+### O que não deu para testar
+
+- As frases de fila e de espera com uma execução de verdade: nenhuma estava nessa situação. Só os testes e os casos da prova as cobrem.

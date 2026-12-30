@@ -475,3 +475,109 @@ test('quadro, critério 7: uma execução viva com baseline sem checks vai a you
   const quadro = feed(world);
   assert.deepEqual(byRun(quadro).map(({ run, column, counted }) => [run, column, counted ?? null]), [['aaaaaa', 'code', null], ['bbbbbb', 'you', false]]);
 });
+
+// Critério 23: a frase do cartão, lida do disco pelo leitor.
+const QUEUED_AGENT = { type: 'queued', step: 'plan', slot: 'agent' };
+/** Uma `machine.json` com uma vaga de agente, como o caso da fila. */
+function machineWith(world: World, agents: number): void {
+  fs.mkdirSync(path.dirname(world.path('.config', 'ovenbird', 'machine.json')), { recursive: true });
+  fs.writeFileSync(world.path('.config', 'ovenbird', 'machine.json'), JSON.stringify({ version: 1, slots: { agent: agents } }));
+}
+
+test('quadro, critério 23: cada passo do fluxo de exemplo diz a sua frase no cartão', async (t) => {
+  const world = new World(t);
+  const steps = ['write_proof', 'prove_old', 'plan', 'implement', 'review', 'deliver'];
+  for (const [i, step] of steps.entries()) await execution(world, `aaaaa${i + 1}`, { flow: from(step), events: [BASE, started(step)] });
+  assert.deepEqual(byRun(feed(world)).map(({ line }) => line), [
+    'Escrevendo a prova. Ainda não existe código novo.',
+    'Rodando a prova no código de hoje.',
+    'Planejando a mudança.',
+    'Escrevendo a 1ª tentativa.',
+    'O revisor relê a mudança.',
+    'Criando a branch da entrega.',
+  ]);
+});
+
+test('quadro, critério 23: a 1ª e a 2ª tentativa dizem a frase de cada passo, com a prova e o plano refeitos', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('prove'), events: [BASE, started('implement'), finished('implement', 'done'), started('prove')] });
+  await execution(world, 'aaaaa2', {
+    flow: from('plan'),
+    events: [BASE, started('implement'), finished('implement', 'done'), started('prove'), finished('prove', 'failed'), started('plan')],
+    live: true,
+  });
+  await execution(world, 'aaaaa3', {
+    flow: from('implement'),
+    events: [
+      BASE, started('implement'), finished('implement', 'done'), started('prove'), finished('prove', 'failed'),
+      started('plan'), finished('plan', 'planned'), started('implement'),
+    ],
+  });
+  assert.deepEqual(byRun(feed(world)).map(({ line }) => line), [
+    'Rodando a prova na 1ª tentativa.',
+    'Refazendo o plano para a 2ª tentativa.',
+    'Escrevendo a 2ª tentativa.',
+  ]);
+});
+
+test('quadro, critério 23: o último trabalho dá a coluna e a frase dele, junto', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, started('implement'), finished('implement', 'contradiction')] });
+  const card = byRun(feed(world))[0]!;
+  assert.deepEqual([card.column, card.line], ['code', 'Escrevendo a 1ª tentativa.']);
+});
+
+test('quadro, critério 23: com só o run_created, os testes do projeto dizem que rodam antes de começar', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('write_proof') });
+  assert.equal(byRun(feed(world))[0]!.line, 'Rodando os testes do projeto antes de começar.');
+});
+
+test('quadro, critério 23: numa vaga, a posição sai dos arquivos da vaga, e uma execução sem arquivo sai só com a espera', async (t) => {
+  const world = new World(t);
+  machineWith(world, 1);
+  const slots = world.path('.local', 'state', 'ovenbird', 'slots', 'agent');
+  fs.mkdirSync(slots, { recursive: true });
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, QUEUED_AGENT] });
+  await execution(world, 'aaaaa2', { flow: from('prove_old'), events: [BASE, { type: 'queued', step: 'prove_old', slot: 'proof' }] });
+  for (const name of ['000000001-bbbbb1', '000000002-bbbbb2', '000000003-aaaaa1']) await hold(world, path.join(slots, name));
+  const cards = byRun(feed(world));
+  assert.deepEqual(cards.map(({ column, line }) => [column, line]), [
+    ['queue', 'Espera vaga de agente, 2ª na fila.'],
+    ['queue', 'Espera vaga de prova.'],
+  ]);
+});
+
+test('quadro, critério 23: se a vaga não pode ser lida, a espera diz só a vaga, e o cartão segue em queue', async (t) => {
+  const world = new World(t);
+  machineWith(world, 1);
+  fs.mkdirSync(world.path('.local', 'state', 'ovenbird', 'slots'), { recursive: true });
+  fs.writeFileSync(world.path('.local', 'state', 'ovenbird', 'slots', 'agent'), '');
+  await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, QUEUED_AGENT] });
+  const card = byRun(feed(world))[0]!;
+  assert.deepEqual([card.column, card.line], ['queue', 'Espera vaga de agente.']);
+});
+
+test('quadro, critério 23: esperar uma execução com título diz o título; sem título, o identificador; e de duas, diz e mais 1', async (t) => {
+  const world = new World(t);
+  const base = repository(world);
+  await waiting(world, base, 'after: aaaaa2', [{ run: 'aaaaa2' }]);
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [BASE, started('plan')] });
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2'), 'ticket.md'), '# Cupom no checkout\n');
+  assert.equal(byRun(feed(world))[0]!.line, 'Espera a execução Cupom no checkout.');
+  fs.writeFileSync(path.join(dirOf(world, 'aaaaa2'), 'ticket.md'), '');
+  assert.equal(byRun(feed(world))[0]!.line, 'Espera a execução aaaaa2.');
+  await execution(world, 'aaaaa3', { flow: from('plan'), events: [BASE, started('plan')] });
+  await waiting(world, base, 'after: aaaaa2, aaaaa3', [{ run: 'aaaaa2' }, { run: 'aaaaa3' }]);
+  assert.equal(byRun(feed(world))[0]!.line, 'Espera a execução aaaaa2 e mais 1.');
+});
+
+test('quadro, critério 23: a chave line não existe em you nem em delivered, e a execução em plan tem a sua', async (t) => {
+  const world = new World(t);
+  await execution(world, 'aaaaa1', { flow: from('approve'), events: [ASKED] });
+  await execution(world, 'aaaaa2', { flow: from('plan'), events: [{ type: 'ended', state: 'delivered' }] });
+  await execution(world, 'aaaaa3', { flow: from('plan'), events: [BASE, started('plan')] });
+  const cards = byRun(feed(world));
+  assert.deepEqual(cards.map(({ run, column }) => [run, column]), [['aaaaa1', 'you'], ['aaaaa2', 'delivered'], ['aaaaa3', 'code']]);
+  assert.deepEqual(cards.map((card) => 'line' in card), [false, false, true]);
+});

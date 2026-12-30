@@ -66,7 +66,7 @@ test('quadro, critério 3: sem execução, as duas listas vêm vazias, e a hora 
 test('quadro, critério 3: a linha tem as chaves do quadro, e cada cartão tem run, project, title e column', () => {
   const quadro = board([seenOf('aaaaa1', from('plan'), [BASE, started('plan')])], AT);
   assert.deepEqual(Object.keys(quadro), ['v', 'type', 'at', 'cards', 'projects']);
-  assert.deepEqual(quadro.cards, [{ run: 'aaaaa1', project: KEY, title: 'T aaaaa1', column: 'code' }]);
+  assert.deepEqual(quadro.cards, [{ run: 'aaaaa1', project: KEY, title: 'T aaaaa1', column: 'code', line: 'Planejando a mudança.' }]);
   assert.deepEqual(quadro.projects, [{ key: KEY, name: 'loja', cancelled: 0, old: 0 }]);
 });
 
@@ -525,4 +525,149 @@ test('quadro, critério 7: a ilegível viva fica no fim da coluna you, e as outr
     ['aaaaa2', 'you', null],
     ['aaaaa1', 'you', false],
   ]);
+});
+
+// Critério 23: a frase do cartão. Cada teste põe a execução num passo e diz, por extenso, a frase que ela tem.
+const frase = (seen: Seen): string | undefined => board([seen], AT).cards[0]!.line;
+const ev = (body: object): EventBody => body as EventBody;
+/** Os dados de uma prova que já ficou pronta, como o testador a grava. */
+const PROOF_READY = ev({ type: 'step_finished', step: 'write_proof', verdict: 'proof_ready', data: { proof: { number: 1 } } });
+/** Uma tentativa do implementador que já passou pela prova e pelo plano, de volta ao plano pronto para a próxima. */
+const SECOND_TRY_READY: EventBody[] = [
+  BASE,
+  started('implement'),
+  finished('implement', 'done'),
+  started('prove'),
+  finished('prove', 'failed'),
+  started('plan'),
+  finished('plan', 'planned'),
+];
+const WITH_EVIDENCE = { hasEvidence: true };
+
+test('quadro, critério 23: testes do projeto antes de começar, com o próximo passo write_proof, plan ou implement ainda não começado', () => {
+  for (const step of ['write_proof', 'plan', 'implement']) {
+    const seen = seenOf('aaaaa1', from(step));
+    assert.deepEqual([columnOf(seen), frase(seen)], ['proof', 'Rodando os testes do projeto antes de começar.'], step);
+  }
+});
+
+test('quadro, critério 23: testes do projeto na base nova, quando o estado guarda um before', () => {
+  const seen = patch(seenOf('aaaaa1', from('plan')), { before: { step: 'deliver', base: 'x', tree: 'y', copied: false } });
+  assert.equal(frase(seen), 'Rodando os testes do projeto na base nova.');
+});
+
+test('quadro, critério 23: write_proof na primeira vez diz que ainda não existe código novo', () => {
+  assert.equal(frase(seenOf('aaaaa1', from('write_proof'), [started('write_proof')])), 'Escrevendo a prova. Ainda não existe código novo.');
+});
+
+test('quadro, critério 23: write_proof de novo depois de uma prova, com a prova que ficou pronta e um prove_old quebrado', () => {
+  const again = seenOf('aaaaa2', from('write_proof'), [
+    started('write_proof'),
+    PROOF_READY,
+    finished('prove_old', 'broken_proof'),
+    started('write_proof'),
+  ]);
+  assert.equal(frase(again), 'Escrevendo a prova de novo.');
+});
+
+test('quadro, critério 23: write_proof de novo depois de uma tentativa sem prova', () => {
+  const again = seenOf('aaaaa3', from('write_proof'), [
+    started('implement'),
+    finished('implement', 'contradiction'),
+    ev({ type: 'answered', step: 'ask_work', verdict: 'redo_proof', text: '' }),
+    started('write_proof'),
+  ]);
+  assert.equal(frase(again), 'Escrevendo a prova de novo.');
+});
+
+test('quadro, critério 23: uma nova versão do ticket aprovada zera a prova, e volta à primeira frase', () => {
+  const approved = ev({ type: 'answered', step: 'approve', verdict: 'approved', text: '' });
+  const before = [approved, started('write_proof'), PROOF_READY, finished('prove_old', 'broken_proof'), started('write_proof')];
+  const changed: EventBody[] = [
+    ev({ type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'y', found: {} } }),
+    approved,
+    started('write_proof'),
+  ];
+  assert.equal(frase(seenOf('aaaaa1', from('approve'), before, {}, TICKET)), 'Escrevendo a prova de novo.', 'sem a aprovação nova, a prova já existe');
+  assert.equal(frase(seenOf('aaaaa1', from('approve'), [...before, ...changed], {}, TICKET)), 'Escrevendo a prova. Ainda não existe código novo.');
+});
+
+test('quadro, critério 23: prove_old, prove e deliver dizem o que fazem, com e sem tentativa', () => {
+  assert.equal(frase(seenOf('aaaaa1', from('prove_old'), [BASE, started('prove_old')])), 'Rodando a prova no código de hoje.');
+  assert.equal(frase(seenOf('aaaaa2', from('prove'), [BASE, started('prove')])), 'Rodando a prova na mudança.');
+  assert.equal(frase(seenOf('aaaaa3', from('prove'), [BASE, started('implement'), finished('implement', 'done'), started('prove')])), 'Rodando a prova na 1ª tentativa.');
+  assert.equal(frase(seenOf('aaaaa4', from('deliver'))), 'Criando a branch da entrega.');
+});
+
+test('quadro, critério 23: o revisor relê a mudança sem tentativa, e a 1ª tentativa com ela', () => {
+  assert.equal(frase(seenOf('aaaaa1', from('review'), [BASE, started('review')])), 'O revisor relê a mudança.');
+  assert.equal(frase(seenOf('aaaaa2', from('review'), [BASE, started('implement'), finished('implement', 'done'), started('prove'), finished('prove', 'passed'), started('review')])), 'O revisor relê a 1ª tentativa.');
+});
+
+test('quadro, critério 23: implementador antes de começar, rodando e como último trabalho diz a mesma tentativa, na 1ª e na 2ª', () => {
+  assert.equal(frase(seenOf('aaaaa1', from('implement'), [BASE], WITH_EVIDENCE)), 'Escrevendo a 1ª tentativa.', 'antes de começar');
+  assert.equal(frase(seenOf('aaaaa2', from('implement'), [BASE, started('implement')])), 'Escrevendo a 1ª tentativa.', 'rodando');
+  assert.equal(frase(seenOf('aaaaa3', from('implement'), [BASE, started('implement'), finished('implement', 'contradiction')])), 'Escrevendo a 1ª tentativa.', 'último trabalho');
+  assert.equal(frase(seenOf('aaaaa4', from('implement'), SECOND_TRY_READY, WITH_EVIDENCE)), 'Escrevendo a 2ª tentativa.', 'antes de começar, na 2ª');
+  assert.equal(frase(seenOf('aaaaa5', from('implement'), [...SECOND_TRY_READY, started('implement')])), 'Escrevendo a 2ª tentativa.', 'rodando, na 2ª');
+  assert.equal(frase(seenOf('aaaaa6', from('implement'), [...SECOND_TRY_READY, started('implement'), finished('implement', 'contradiction')])), 'Escrevendo a 2ª tentativa.', 'último trabalho, na 2ª');
+});
+
+test('quadro, critério 23: plan com 0 tentativas planeja a mudança, e com 1 refaz o plano para a 2ª', () => {
+  assert.equal(frase(seenOf('aaaaa1', from('plan'), [BASE, started('plan')])), 'Planejando a mudança.');
+  assert.equal(frase(seenOf('aaaaa2', from('plan'), [BASE, started('implement'), finished('implement', 'blocked')], WITH_EVIDENCE)), 'Refazendo o plano para a 2ª tentativa.');
+});
+
+test('quadro, critério 23: script comum diz o nome do passo, e um nome com quebra de linha sai numa linha só', () => {
+  assert.equal(frase(seenOf('aaaaa1', LINT_ONLY, [started('lint')])), 'Rodando o passo lint.');
+  const broken: Flow = { version: 1, flow: 'x', start: 'lint\nduplo', steps: { 'lint\nduplo': { kind: 'script', command: ['true'], next: { done: 'delivered' } } } };
+  assert.equal(frase(seenOf('aaaaa2', broken)), 'Rodando o passo lint duplo.');
+});
+
+test('quadro, critério 23: próximo passo de pessoa e fim do fluxo dizem o último trabalho, e sem trabalho dizem Começando.', () => {
+  const planned = seenOf('aaaaa1', from('plan'), [started('plan'), finished('plan', 'planned')]);
+  assert.deepEqual([columnOf(patch(planned, { current: 'delivered' })), frase(patch(planned, { current: 'delivered' }))], ['code', 'Planejando a mudança.']);
+  assert.deepEqual([columnOf(patch(seenOf('aaaaa2', from('approve')), { current: 'delivered' })), frase(patch(seenOf('aaaaa2', from('approve')), { current: 'delivered' }))], ['queue', 'Começando.']);
+  assert.equal(frase(seenOf('aaaaa3', from('ask_tester'))), 'Começando.');
+});
+
+test('quadro, critério 23: fila de vaga de agente e de prova, com a posição quando deu para saber, e sem ela quando não', () => {
+  assert.equal(frase(seenOf('aaaaa1', from('plan'), [BASE, started('plan'), QUEUED_AGENT], { position: 2 })), 'Espera vaga de agente, 2ª na fila.');
+  assert.equal(frase(seenOf('aaaaa2', from('plan'), [BASE, started('plan'), QUEUED_AGENT])), 'Espera vaga de agente.');
+  const proof = [BASE, { type: 'queued', step: 'prove_old', slot: 'proof' } as EventBody];
+  assert.equal(frase(seenOf('aaaaa3', from('prove_old'), proof, { position: 2 })), 'Espera vaga de prova, 2ª na fila.');
+  assert.equal(frase(seenOf('aaaaa4', from('prove_old'), proof)), 'Espera vaga de prova.');
+});
+
+test('quadro, critério 23: espera de outra execução diz o título da primeira que falta', () => {
+  const waitingSeen = seenOf('aaaaa4', from('write_proof'), [WAITING]);
+  assert.equal(frase({ ...waitingSeen, awaited: [null], awaitedTitle: 'T aaaaa3' }), 'Espera a execução T aaaaa3.');
+  assert.equal(frase({ ...waitingSeen, awaited: [null], awaitedTitle: 'Cupom\nno\u202echeckout' }), 'Espera a execução Cupom no<U+202E>checkout.', 'uma linha só, e a direção do texto aparece pelo código');
+});
+
+test('quadro, critério 23: espera de mais de uma diz ` e mais N`, e com uma só não diz nada a mais', () => {
+  const waitingSeen = seenOf('aaaaa4', from('write_proof'), [WAITING]);
+  assert.equal(frase({ ...waitingSeen, awaited: [null, null], awaitedTitle: 'T aaaaa3' }), 'Espera a execução T aaaaa3 e mais 1.');
+  assert.equal(frase({ ...waitingSeen, awaited: [null, null, null], awaitedTitle: 'T aaaaa3' }), 'Espera a execução T aaaaa3 e mais 2.');
+});
+
+test('quadro, critério 23: sem nenhuma que falte, ou sem execução na primeira, a espera diz Espera outra execução.', () => {
+  const waitingSeen = seenOf('aaaaa4', from('write_proof'), [WAITING]);
+  assert.equal(frase({ ...waitingSeen, awaited: [], awaitedTitle: 'T aaaaa3' }), 'Espera outra execução.');
+  assert.equal(frase({ ...waitingSeen, awaited: [null] }), 'Espera outra execução.', 'sem título, o identificador não aparece');
+  assert.equal(frase({ ...waitingSeen, awaited: undefined }), 'Espera outra execução.');
+});
+
+test('quadro, critério 23: a chave line falta em delivered, em pergunta, em falha, em ilegível, em fila presa e em espera presa', () => {
+  const cards: Card[] = board([
+    seenOf('aaaaa1', from('plan'), [{ type: 'ended', state: 'delivered' }]),
+    seenOf('aaaaa2', from('approve'), [{ type: 'asked', step: 'approve', question: 'q', options: [] }]),
+    seenOf('aaaaa3', from('plan'), [BASE, started('plan'), { type: 'failed', step: 'plan', reason: 'x', detail: 'y' }]),
+    { run: 'aaaaa4', title: 'T aaaaa4', hasEvidence: false },
+    seenOf('aaaaa5', from('plan'), [BASE, started('plan'), QUEUED_AGENT], { hasBadMachine: true }),
+  ], AT).cards;
+  assert.equal(cards.length, 5);
+  for (const card of cards) assert.equal('line' in card, false, card.run);
+  const stuck = { ...seenOf('aaaaa7', from('write_proof'), [WAITING]), awaited: [null, 'a execução aaaaa9 foi cancelada'] };
+  assert.equal('line' in board([stuck], AT).cards[0]!, false);
 });
