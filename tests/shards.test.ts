@@ -9,7 +9,7 @@ import { World } from './world.ts';
 const ROOT = path.join(import.meta.dirname, '..');
 const CHECK = path.join(import.meta.dirname, 'shards', 'check.ts');
 const FILES = fs.readdirSync(import.meta.dirname).filter((name) => name.endsWith('.test.ts'));
-const ran = (file: string, tests = 1): FileRun => ({ file, tests, skipped: 0, seconds: 0 });
+const ran = (file: string, tests = 1): FileRun => ({ file, tests, skipped: 0, seconds: 7 });
 
 test('partes do CI: nada a dizer quando cada arquivo rodou uma vez, em qualquer ordem', () => {
   assert.deepEqual(problems(['a', 'b'], [ran('b'), ran('a')]), []);
@@ -31,11 +31,22 @@ function check(result: string, parts: Record<string, string>): { code: number | 
   return { code: status, out: stdout, err: stderr };
 }
 
+test('partes do CI: o job final roda mesmo se uma parte falha, e recebe o resultado e as saídas de todas', () => {
+  const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const [parts, last] = workflow.split(/^  test:$/m);
+  for (const line of ['needs: partes', 'if: always()', 'run: node tests/shards/check.ts', 'RESULTADO: ${{ needs.partes.result }}', 'PARTES: ${{ toJSON(needs.partes.outputs) }}']) {
+    assert.ok(last!.includes(line), `falta no job test: ${line}`);
+  }
+  const numbers = /parte: \[(.+)\]/.exec(parts!)![1]!.split(', ');
+  for (const n of numbers) assert.ok(parts!.includes(`parte-${n}: \${{ steps.testes.outputs.parte-${n} }}`), `falta a saída da parte ${n}`);
+});
+
 test('partes do CI: o job final passa só com todas as partes boas e todos os arquivos de tests/', () => {
   const [first, ...rest] = FILES;
   const parts = { 'parte-1': JSON.stringify([ran(first!, 2)]), 'parte-2': JSON.stringify(rest.map((file) => ran(file))) };
   const good = check('success', parts);
   assert.equal(good.code, 0, good.err);
+  assert.match(good.out, /^parte-1: 1 arquivos, 2 testes, 7 s somados$/m);
   assert.match(good.out, new RegExp(`total: ${FILES.length} de ${FILES.length} arquivos, ${FILES.length + 1} testes, 0 pulados`));
 
   for (const result of ['failure', 'cancelled', 'skipped']) {
@@ -59,14 +70,15 @@ function shard(t: TestContext, part: string): { code: number | null; line: strin
   const { status } = spawnSync(process.execPath, [
     '--test', `--test-shard=${part}/3`, `--test-reporter=${path.join(ROOT, 'tests/shards/reporter.ts')}`, '--test-reporter-destination=saida', '*.test.mjs',
   ], { cwd: world.path(), env: { ...env, PARTE: part } });
-  return { code: status, line: fs.readFileSync(world.path('saida'), 'utf8') };
+  // Os segundos variam com a máquina: aqui só importa que sejam um número.
+  return { code: status, line: fs.readFileSync(world.path('saida'), 'utf8').replace(/"seconds":\d+/g, '"seconds":N') };
 }
 
 test('partes do CI: cada parte diz os arquivos que rodou, com quantos testes, mesmo quando um falha', (t) => {
   const expected = [
-    { code: 0, line: 'parte-1=[{"file":"a.test.mjs","tests":1,"skipped":0,"seconds":0}]\n' },
-    { code: 0, line: 'parte-2=[{"file":"b.test.mjs","tests":2,"skipped":1,"seconds":0}]\n' },
-    { code: 1, line: 'parte-3=[{"file":"c.test.mjs","tests":2,"skipped":0,"seconds":0}]\n' },
+    { code: 0, line: 'parte-1=[{"file":"a.test.mjs","tests":1,"skipped":0,"seconds":N}]\n' },
+    { code: 0, line: 'parte-2=[{"file":"b.test.mjs","tests":2,"skipped":1,"seconds":N}]\n' },
+    { code: 1, line: 'parte-3=[{"file":"c.test.mjs","tests":2,"skipped":0,"seconds":N}]\n' },
   ];
   assert.deepEqual(['1', '2', '3'].map((part) => shard(t, part)), expected);
 });

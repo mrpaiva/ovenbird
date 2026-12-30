@@ -68,6 +68,7 @@ jobs:
           PARTE: ${{ matrix.parte }}
 
   # Só este diz se a suíte passou: uma parte que falha, é cancelada ou deixa um arquivo de fora o derruba.
+  # Sem o always(), uma parte que falha o deixaria pulado, e o GitHub não trata pulado como falha.
   test:
     needs: partes
     if: always()
