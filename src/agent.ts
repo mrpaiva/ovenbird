@@ -178,6 +178,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       seconds: left.seconds,
       isCancelled: () => fs.existsSync(run.cancel),
       worker,
+      activeAt: commands?.activeAt,
     }).finally(() => commands?.close());
     release();
     const usage = measure(finished, talk.how === 'new' ? 0 : talk.counted);

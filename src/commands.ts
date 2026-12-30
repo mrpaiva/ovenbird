@@ -30,11 +30,14 @@ type CommandOptions = {
 };
 
 /** Atende a ferramenta de comando do agente, no protocolo MCP, um comando por vez. */
-export async function serveCommands(options: CommandOptions): Promise<{ close: () => Promise<void> }> {
+export async function serveCommands(options: CommandOptions): Promise<{ close: () => Promise<void>; activeAt: () => number }> {
   const log = openLog(options.logPath);
   let current: Box | undefined;
   let closed = false;
   let queue: Promise<unknown> = Promise.resolve();
+  // Os pedidos sem resposta, e quando o último terminou. Quem espera atrás de outro também conta: não é silêncio.
+  let pending = 0;
+  let endedAt = -Infinity;
 
   const run = async (command: string): Promise<string> => {
     if (closed) return 'o passo já terminou';
@@ -82,9 +85,14 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
       else if (request.method !== 'tools/call') reply({});
       else if (typeof command !== 'string' || command.trim() === '') reply(content('falta o texto do comando em command', true));
       else {
+        pending++;
         queue = queue
           .then(() => run(command))
-          .then((text) => reply(content(text, false)), (error: Error) => reply(content(`não consegui rodar o comando: ${error.message}`, true)));
+          .then((text) => reply(content(text, false)), (error: Error) => reply(content(`não consegui rodar o comando: ${error.message}`, true)))
+          .finally(() => {
+            pending--;
+            endedAt = performance.now();
+          });
       }
     });
   });
@@ -102,6 +110,8 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
       await new Promise((resolve) => server.close(resolve));
       log.close();
     },
+    // Até agora, se há comando na fila ou rodando; senão, até quando o último terminou.
+    activeAt: () => (pending > 0 ? performance.now() : endedAt),
   };
 }
 

@@ -23,6 +23,8 @@ export function offered(worker: Worker, decided: boolean): readonly string[] {
 }
 
 const COMMAND_TOOL = 'mcp__ovenbird__run';
+/** A ferramenta com que o modelo entrega a resposta. Não é um uso de ferramenta para o limite. */
+const ANSWER_TOOL = 'StructuredOutput';
 const EDIT_TOOLS = ['Edit', 'Write'];
 const READ_TOOLS = ['Read', 'Glob', 'Grep'];
 /** Ferramentas oferecidas a cada papel. O planejador, e quem escreve ou lê o ticket, só leem. */
@@ -198,6 +200,8 @@ export type Stream = {
   edited: boolean;
   /** Que ferramenta fez cada pedido que ainda não teve resposta. */
   asked: Map<string, string>;
+  /** Os pedidos de ferramenta desta chamada, pelo id: um repetido na saída conta uma vez. A resposta final não é um deles. */
+  used: Set<string>;
   /** A última fala do modelo, com o tamanho da conversa naquela hora. */
   said?: Speech;
   /** O programa resumiu a conversa, ou tentou. */
@@ -209,7 +213,7 @@ export type Stream = {
 export type Speech = { model: string; size?: number; shortCache: boolean };
 
 export function emptyStream(): Stream {
-  return { models: [], overage: false, cycles: 0, edited: false, asked: new Map() };
+  return { models: [], overage: false, cycles: 0, edited: false, asked: new Map(), used: new Set() };
 }
 
 /** O tamanho da conversa numa fala: a entrada, o que veio do cache, o que foi escrito nele e a saída. Sem os quatro números, não há tamanho. */
@@ -245,7 +249,11 @@ export function readLine(stream: Stream, line: string): void {
   } else if (event.type === 'user') {
     for (const block of blocks(event)) if (block.type === 'tool_result') countCycle(stream, block);
   } else if (event.type === 'assistant') {
-    for (const block of blocks(event)) if (block.type === 'tool_use') stream.asked.set(String(block.id), String(block.name));
+    for (const block of blocks(event)) {
+      if (block.type !== 'tool_use') continue;
+      stream.asked.set(String(block.id), String(block.name));
+      if (block.name !== ANSWER_TOOL) stream.used.add(String(block.id));
+    }
     const model: unknown = event.message?.model;
     // `<synthetic>` é uma mensagem escrita pelo próprio programa, como a de um erro.
     if (typeof model !== 'string' || model.startsWith('<')) return;
@@ -319,13 +327,35 @@ export function findMismatch({ init, switched }: Stream, worker?: Worker): strin
   const servers = init.servers.map(({ name, status }) => `${name}: ${status}`).join(', ') || 'nenhum';
   const wantedServers = worker !== undefined && writes(worker) ? 'ovenbird: connected' : 'nenhum';
   if (servers !== wantedServers) return `servidores do programa: ${oneLine(servers)}; o esperado era ${wantedServers}`;
-  const wanted = worker === undefined ? [] : [...TOOLS[worker], 'StructuredOutput', ...(writes(worker) ? [COMMAND_TOOL] : [])].sort();
+  const wanted = worker === undefined ? [] : [...TOOLS[worker], ANSWER_TOOL, ...(writes(worker) ? [COMMAND_TOOL] : [])].sort();
   const given = [...init.tools].sort();
   return given.join() === wanted.join() ? undefined : `ferramentas do programa: ${oneLine(given.join(', ')) || 'nenhuma'}; o esperado era ${wanted.join(', ') || 'nenhuma'}`;
 }
 
+/** Quanto tempo a chamada pode ficar sem escrever nenhuma linha, sem comando seu rodando, antes de ser encerrada. */
+const IDLE_SECONDS = 900;
+/** Quantos usos de ferramenta uma chamada pode fazer antes de ser encerrada. */
+const MAX_TOOL_USES = 400;
+/** Os motivos de encerrar uma chamada parada ou sem fim, e o detalhe que a pessoa lê. */
+type Stall = 'agent_idle' | 'agent_endless';
+const STALLS: Record<Stall, string> = {
+  agent_idle: `o agente ficou ${IDLE_SECONDS / 60} minutos sem dar sinal`,
+  agent_endless: `o agente usou ferramentas ${MAX_TOOL_USES} vezes sem terminar`,
+};
+
+/**
+ * Por que encerrar a chamada agora, se é o caso. Com resposta já dada, nada: falta só o programa sair. `silent` é o tempo,
+ * em segundos, sem linha nova nem comando rodando; `idleSeconds` só o teste troca.
+ */
+export function findStall({ result, used }: Stream, silent: number, idleSeconds = IDLE_SECONDS): Stall | undefined {
+  if (result !== undefined) return undefined;
+  if (used.size > MAX_TOOL_USES) return 'agent_endless';
+  if (silent >= idleSeconds) return 'agent_idle';
+  return undefined;
+}
+
 /** Por que o condutor encerrou o programa antes de ele terminar. */
-export type Stop = 'cancelled' | 'time_limit' | 'paid_credits' | 'usage_limit' | { broken: string };
+export type Stop = 'cancelled' | 'time_limit' | 'paid_credits' | 'usage_limit' | Stall | { broken: string };
 export type Finished = { stream: Stream; stop?: Stop; seconds: number; problem: string };
 
 /** Tempo que o programa tem para sair sozinho depois de receber o pedido. */
@@ -340,6 +370,10 @@ export const CANCEL_GRACE_SECONDS = 3;
 export async function runClaude(options: {
   box: string[]; args: string[]; prompt: string; streamPath: string; logPath: string; lockPath: string; cwd: string;
   seconds: number; isCancelled: () => boolean; worker?: Worker;
+  /** Até quando houve um comando do agente rodando ou na fila, no relógio de `performance.now()`. Comando não é silêncio. */
+  activeAt?: () => number;
+  /** Quantos segundos sem linha encerram a chamada. Só o teste troca o padrão. */
+  idleSeconds?: number;
 }): Promise<Finished> {
   const out = fs.openSync(options.streamPath, 'w');
   const log = fs.openSync(options.logPath, 'a');
@@ -370,6 +404,12 @@ export async function runClaude(options: {
       else if (stream.overage) end('paid_credits', GRACE_SECONDS);
       else if (stream.rejected !== undefined) end('usage_limit', GRACE_SECONDS);
       else if (elapsed() >= options.seconds) end('time_limit', GRACE_SECONDS);
+      else {
+        // O silêncio começa na última linha lida, ou no fim do último comando do agente, o que for mais tarde.
+        const silent = (performance.now() - Math.max(reader.lineAt(), options.activeAt?.() ?? -Infinity)) / 1000;
+        const stall = findStall(stream, silent, options.idleSeconds);
+        if (stall !== undefined) end(stall, GRACE_SECONDS);
+      }
       if (elapsed() >= killAt) box.kill();
     }, CHECK_EVERY_MS);
     const { code, signal } = await box.closed.finally(() => clearInterval(watch));
@@ -383,21 +423,25 @@ export async function runClaude(options: {
 }
 
 /** Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez. */
-function follow(file: string): { read: () => Stream; close: () => void } {
+function follow(file: string): { read: () => Stream; lineAt: () => number; close: () => void } {
   const stream = emptyStream();
   const fd = fs.openSync(file, 'r');
   const decoder = new StringDecoder('utf8');
   const buffer = Buffer.alloc(1024 * 1024);
   let rest = '';
+  // Quando a última linha inteira chegou. Uma linha pela metade ainda não conta.
+  let lineAt = performance.now();
   return {
     read: () => {
       for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) {
         const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
         rest = lines.pop()!;
+        if (lines.length > 0) lineAt = performance.now();
         for (const line of lines) readLine(stream, line);
       }
       return stream;
     },
+    lineAt: () => lineAt,
     close: () => fs.closeSync(fd),
   };
 }
@@ -416,7 +460,7 @@ export type AgentOutcome =
     waits?: { run: string; why: string } }
   | { kind: 'cancelled' }
   | { kind: 'paused'; reason: 'cost_limit' | 'time_limit' | 'usage_limit' | 'paid_credits'; detail: string; resets_at?: string }
-  | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict'; detail: string };
+  | { kind: 'failed'; reason: 'agent_broken' | 'invalid_verdict' | Stall; detail: string };
 
 /**
  * Decide o que a conversa quer dizer. Limite nunca é veredito, e o que não é um veredito do papel nunca é aprovação.
@@ -439,10 +483,12 @@ export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker
   if (result?.subtype === 'error_max_budget_usd') return { kind: 'paused', reason: 'cost_limit', detail: 'o gasto chegou ao limite no meio do passo' };
   if (stop === 'time_limit') return { kind: 'paused', reason: 'time_limit', detail: 'o tempo dos agentes chegou ao limite no meio do passo' };
   if (typeof stop === 'object') return { kind: 'failed', reason: 'agent_broken', detail: stop.broken };
-  if (result === undefined) return { kind: 'failed', reason: 'agent_broken', detail: `o programa do agente terminou sem resultado: ${problem}` };
-  if (result.subtype === 'error_max_structured_output_retries') {
+  // Antes do `result` de erro que o programa escreve ao ser interrompido: a parada tem de aparecer como ela foi.
+  if (result?.subtype === 'error_max_structured_output_retries') {
     return { kind: 'failed', reason: 'invalid_verdict', detail: 'o modelo não respondeu no formato pedido, depois de várias tentativas' };
   }
+  if (stop === 'agent_idle' || stop === 'agent_endless') return { kind: 'failed', reason: stop, detail: STALLS[stop] };
+  if (result === undefined) return { kind: 'failed', reason: 'agent_broken', detail: `o programa do agente terminou sem resultado: ${problem}` };
   return { kind: 'failed', reason: 'agent_broken', detail: describeError(result) };
 }
 
