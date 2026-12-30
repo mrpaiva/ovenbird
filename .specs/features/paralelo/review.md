@@ -3,7 +3,7 @@ fix_pass_sha: 96ee08c6971ff643318dfd9f497baebc98d93458
 
 # Revisão da fatia Paralelo
 
-Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
+Cada issue da fatia tem a sua entrega e a sua revisão. Aqui estão a da [issue 38](https://github.com/mrpaiva/ovenbird/issues/38), a que se referem os dois commits do topo, a da [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a da [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), a da [issue 43](https://github.com/mrpaiva/ovenbird/issues/43) e a da [issue 45](https://github.com/mrpaiva/ovenbird/issues/45).
 
 ## Issue 38: cópias, uma de cada vez (critério 9)
 
@@ -457,3 +457,62 @@ O código foi escrito pelo Ovenbird, na execução `dsenmz`, cujo próprio revis
 
 - O Claude de verdade reconhecer a dependência no texto de uma issue.
 - Ctrl+C com `after` na resposta.
+
+## Issue 39: cada passo espera a vez dele (critérios 1, 2, 3, 5, 6, 8 e 21)
+
+O código foi escrito pelo Ovenbird, na execução `jnqatb`, cujo próprio revisor não confirmou defeito. Esta revisão é outra: um agente que não escreveu o código conferiu o `src/` do commit a3b05d3 contra o ticket, fora da caixa, com processos de verdade e o Claude de mentira. As sondas não ficaram no repositório.
+
+**Veredito: aprovado, com ressalvas.** Nenhum achado bloqueia a entrega. O ponto fraco são os testes: dois critérios não têm nenhum no projeto.
+
+### Critérios do ticket
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | um passo só começa com uma vaga, por ordem de chegada | cumprido: três execuções com uma vaga de cada tipo chegam ao fim, e 20 ao mesmo tempo não passam do total |
+| 2 | os totais vêm de `machine.json`, e a mudança vale para quem espera | cumprido: de 3 para 1, ninguém foi interrompido |
+| 3 | `machine.json` inválido é recusado, e quem está na fila espera o conserto | cumprido; em `resume`, só pela leitura |
+| 4 | a queda do condutor solta a vaga | cumprido: `kill -9`, também com a caixa de um agente aberta, e a próxima entrou em até 0,3 s |
+| 5 | cancelar na fila encerra em até 5 s | cumprido: 0,5 s |
+| 6 | execução parada não ocupa vaga | cumprido: pergunta, pausa por custo e falha da base |
+| 7 | o `status` mostra o que se espera e a posição | cumprido |
+
+### Findings
+
+#### 1. Faltam testes no projeto
+
+- **Severidade:** média. Só nos testes.
+- **Onde:** `tests/slots.test.ts`.
+- **Sonda:** 14 mudanças erradas no código, uma de cada vez.
+- **Devolveu:** 12 escapam, como não soltar a vaga no fim do passo e inverter a ordem de chegada. Os casos do ticket cobrem parte delas, mas não ficam no repositório.
+- **Destino:** [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
+
+#### 2. A pasta das vagas estragada derruba a execução sem dizer por quê
+
+- **Severidade:** baixa.
+- **Onde:** `takeSlot` e `queueOf`, em `src/slots.ts`.
+- **Sonda:** um arquivo no lugar de `slots`, e depois no lugar de `slots/proof`.
+- **Devolveu:** `failed (interrupted)`, com `o condutor morreu`; e um `status <execução>` que sai com 1 e só um `ENOTDIR`.
+- **Destino:** [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
+
+#### 3. `hold` não espera a trava ficar presa
+
+- **Severidade:** baixa. Só nos testes.
+- **Onde:** `tests/slots.test.ts`.
+- **Sonda:** 16 rodadas com a máquina carregada; depois, o `flock` do teste atrasado em 0,6 s.
+- **Devolveu:** nenhuma falha com carga; com o atraso, 4 dos 8 testes falham.
+- **Destino:** [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
+
+#### 4. O tempo na fila troca de linha
+
+- **Severidade:** baixa.
+- **Onde:** a espera pelos testes na base, em `src/state.ts`.
+- **Sonda:** uma execução na fila antes dos testes na base.
+- **Devolveu:** o tempo aparece em `testes do projeto` e, com a vaga dada, passa para o passo seguinte. O total está certo.
+- **Destino:** a [issue 40](https://github.com/mrpaiva/ovenbird/issues/40) separa esse tempo.
+
+### O que não foi conferido
+
+- Falta de permissão na pasta das vagas, e pastas em rede ou em contêiner.
+- Um passo de script isolado, e uma base que muda na entrega, com fila.
+- O tempo do `status` com execuções na fila.
+- O Claude de verdade esperando uma vaga.

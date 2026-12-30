@@ -373,7 +373,7 @@ Cada passo espera a sua vez numa vaga. Por padrão, 3 passos de agente e 2 de pr
 
 Um passo de agente ocupa vaga de agente do começo ao fim. Os testes do projeto na base, a prova, e um passo de script ocupam vaga de prova. Perguntar, entregar e encerrar não ocupam nenhuma. Os testes na base também ocupam vaga de prova quando um agente vem depois, e cada passo pede a vaga de novo.
 
-Aumentar um total vale para quem já espera, em até 2 s. Diminuir não interrompe quem roda: só as próximas esperas contam o total novo. Um `machine.json` inválido faz `run`, `answer` e `resume` recusarem com o caminho e o campo, sem gravar nada; `status`, `check`, `cancel` e `review` continuam funcionando. O `status` mostra quem espera, com `running (agent_slot)` ou `running (proof_slot)`, e no detalhe a linha `esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`. Uma execução que cai, é cancelada ou para à espera da pessoa não segura a fila. `answer` e `resume` a colocam no fim da fila.
+Aumentar um total vale para quem já espera, em até 2 s. Diminuir não interrompe quem já roda: quem espera, ou chega depois, conta o total novo. Um `machine.json` inválido faz `run`, `answer` e `resume` recusarem com o caminho e o campo, sem gravar nada; `status`, `check`, `cancel` e `review` continuam funcionando. O `status` mostra quem espera, com `running (agent_slot)` ou `running (proof_slot)`, e no detalhe a linha `esperando: vaga de agente, 2ª na fila (3 de 3 ocupadas)`. Uma execução que cai, é cancelada ou para à espera da pessoa não segura a fila. `answer` e `resume` a colocam no fim da fila.
 
 O tempo na fila conta no tempo do passo, mas não no limite de tempo dos agentes. `ovenbird ticket` ainda não entra na fila.
 

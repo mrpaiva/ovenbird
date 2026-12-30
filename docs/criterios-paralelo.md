@@ -1,6 +1,6 @@
 # Os critérios da fatia Paralelo
 
-Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts` e `node --test tests/c5-ticket.test.ts`.
+Estão aqui o critério 9, pela [issue 38](https://github.com/mrpaiva/ovenbird/issues/38); os critérios 1, 2, 3, 5, 6, 8 e 21, pela [issue 39](https://github.com/mrpaiva/ovenbird/issues/39), a vez de cada passo; a correção da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), a limpeza do início que não espera; o critério 14, pela [issue 42](https://github.com/mrpaiva/ovenbird/issues/42), o aviso de quem mexe nos mesmos arquivos; os critérios 15 e 16, pela [issue 43](https://github.com/mrpaiva/ovenbird/issues/43), a prova que ficou velha; e as duas partes do critério 22 que a [issue 45](https://github.com/mrpaiva/ovenbird/issues/45) cobre: o `after` do ticket, e o `ovenbird ticket` que o escreve. Para rodar: `node --test tests/copies-at-once.test.ts`, `node --test tests/slots.test.ts`, `node --test tests/busy-leftovers.test.ts`, `node --test tests/overlap.test.ts`, `node --test tests/outdated-proof.test.ts`, `node --test tests/after.test.ts` e `node --test tests/c5-ticket.test.ts`.
 
 Resultado da issue 38, de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.142 testes: os 1.131 que já estavam na `main` e 11 da issue 38.
 
@@ -12,21 +12,21 @@ Os critérios de S1 (1 a 6) estão nos testes com o número no nome. O critério
 
 ## Issue 39: cada passo espera a vez dele
 
-A issue #39 da spec `.specs/features/paralelo/plan.md`, com os sete critérios do ticket aprovado (S1 a S3, numerados de 1 a 7 aqui). Os testes estão em `tests/slots.test.ts`, com `issue 39, critério N` no nome. Para rodar: `node --test tests/slots.test.ts`.
+Critérios 1, 2, 3, 5, 6, 8 e 21 de `.specs/features/paralelo/plan.md`. A tabela usa os números do ticket, de 1 a 7.
 
-Resultado parcial, de 2026-12-29, na caixa de comandos da implementação. Rodaram 8 testes do arquivo, e todos passaram. `npm run typecheck` passou, e as sabotagens em dia também. Os testes da caixa do projeto (76) passaram.
+Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num Linux de mesa. A suíte inteira passou, com 1.438 testes: os 1.430 que já estavam na `main` e 8 desta issue, todos com `issue 39, critério N` no nome. `npm run typecheck` passou sem erro, e as 124 sabotagens foram pegas; nenhuma delas é deste código.
+
+Os 14 casos do ticket passam na prova do Ovenbird, com processos de verdade, mas não ficam no repositório. Os testes que faltam no projeto estão na [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 1 | sem vaga livre, o passo espera e grava `queued` e `slot_granted`; quem não espera não grava nenhum dos dois | passou no que cobre; falta rodar fora da caixa a ordem de chegada com três execuções, e a vaga de prova cobrindo os testes na base e a prova | `slots.test.ts`: `issue 39, critério 1` (2 testes) |
-| 2 | `machine.json` troca os totais; sem ele valem 3 e 2 | parcial: passou o total de prova 1; falta rodar fora da caixa o aumento em até 2 s e a diminuição sem interromper | `slots.test.ts`: `issue 39, critério 2` |
-| 3 | `machine.json` inválido recusa `run` com 1, com o caminho e o campo, sem gravar nada; a função que lê o arquivo cobre os textos exatos | passou para `run` e para `parseMachine`; falta rodar fora da caixa `answer` e `resume`, e o conserto na fila | `slots.test.ts`: `issue 39, critério 3` (2 testes) |
-| 4 | a queda do condutor libera a vez em até 2 s | falta rodar fora da caixa | — |
-| 5 | cancelar uma execução na fila a encerra em até 5 s, sem começar o passo | passou | `slots.test.ts`: `issue 39, critério 5` |
-| 6 | uma execução parada para a pessoa deixa a vaga, e a fila anda | falta rodar fora da caixa | — |
-| 7 | `reason` mostra `running (…_slot)`; `queueOf` dá a posição e as vagas ocupadas; falta a linha `esperando:` pelo programa | parcial: passou a conta; a linha de texto não tem teste na caixa, porque o `status` mostra `failed (interrupted)` numa execução viva aqui | `slots.test.ts`: `issue 39, critério 7` (2 testes) |
-
-Os 15 programas da prova em `.ovenbird/` (`prova-espera`, `ordem`, `recusa`, `queda`, `cancelar` e os outros) não foram rodados na caixa: não estão na lista dos testes que ela roda. Cada um pede `node .ovenbird/<caso>.mjs`, e a resposta precisa bater com o esperado no ticket.
+| 1 | sem vaga livre, o passo espera, na ordem de chegada, e grava `queued` e `slot_granted`; quem não espera não grava nenhum dos dois | passou; a ordem de chegada, sem teste no projeto | `slots.test.ts`: `issue 39, critério 1` (2 testes); casos `prova-espera`, `agente-espera`, `vaga-livre`, `ordem`, `sem-vaga` |
+| 2 | `machine.json` troca os totais; sem ele valem 3 e 2; aumentar vale em até 2 s, e diminuir não interrompe ninguém | passou; aumentar e diminuir, sem teste no projeto: diminuir só foi visto na revisão | `slots.test.ts`: `issue 39, critério 2`; casos `totais`, `aumentar` |
+| 3 | `machine.json` inválido recusa `run`, `answer` e `resume` com 1, sem gravar nada, e quem está na fila espera o conserto | passou; `answer`, `resume` e o conserto, sem teste no projeto | `slots.test.ts`: `issue 39, critério 3` (2 testes); casos `recusa`, `conserto-na-fila` |
+| 4 | a queda do condutor dá a vez a outra execução em até 2 s | passou, sem teste no projeto | caso `queda`; [issue 105](https://github.com/mrpaiva/ovenbird/issues/105) |
+| 5 | cancelar uma execução na fila a encerra em até 5 s, sem começar o passo | passou | `slots.test.ts`: `issue 39, critério 5`; caso `cancelar` |
+| 6 | uma execução parada à espera da pessoa solta a vaga, e volta para o fim da fila | passou, sem teste no projeto | caso `parada-solta`; [issue 105](https://github.com/mrpaiva/ovenbird/issues/105) |
+| 7 | o `status` mostra `running (agent_slot)` ou `running (proof_slot)`, e a linha `esperando:`, com a posição e as vagas ocupadas | passou; a linha `esperando:`, sem teste no projeto | `slots.test.ts`: `issue 39, critério 7` (2 testes); casos `status-agente`, `status-prova` |
 
 ## Issue 50: a limpeza do início não espera
 
@@ -116,6 +116,7 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 
 ## O que não deu para testar
 
+- O Claude de verdade esperando uma vaga: os testes usam o Claude de mentira.
 - O aviso da issue 42 num fluxo com agente: a suíte roda `check` e `run` nesse fluxo, mas nenhum teste confere o aviso ali.
 - Um git anterior ao 2.41 não junta sem gravar: ali uma entrega só é reconhecida pelo commit, pela linha da execução ou pela mesma mudança.
 - Duas execuções inteiras, com agentes, no mesmo repositório: os testes usam só a criação e a retirada das cópias, em processos separados.
@@ -130,7 +131,7 @@ Resultado de 2026-12-29, com Node 24.18.0, util-linux 2.41.3 e git 2.53.0, num L
 ## O que se sabe que falta
 
 - Da issue 40: trocar de vaga no meio da revisão, pôr `ovenbird ticket` na fila, e separar o tempo de espera do tempo do passo.
-
+- As vagas da issue 39 têm poucos testes no projeto: a queda do condutor, a execução parada e outros comportamentos só foram vistos na prova e na revisão. A pasta das vagas estragada derruba a execução sem dizer por quê. Tudo na [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
 - Uma dependência pode sair do ticket sem aviso quando quem escreve a tira numa volta, e há outros achados da segunda parte da issue 45: [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).
 - Num clone atrasado, os avisos da issue 43 aparecem em entregas já juntadas no GitHub: [issue 88](https://github.com/mrpaiva/ovenbird/issues/88).
