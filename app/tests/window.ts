@@ -164,6 +164,7 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
     assert.deepEqual(seen.smallest, [960, 600]);
   });
   await t.test('critério 12: o quadro para em 1160 px e rola, com a barra e o menu parados', () => {
+    assert.equal(seen.followed, true, 'a página não chegou ao tamanho da janela em 5 s');
     // Em 1440 px sobra lugar, e ele tem a largura das telas aprovadas.
     assert.deepEqual(seen.wide, { board: 1162, scrolled: 0, header: [0, 0], nav: [0, 40], page: 0 });
     assert.deepEqual(seen.narrow, { board: 1160, scrolled: 150, header: [0, 0], nav: [0, 40], page: 0 });

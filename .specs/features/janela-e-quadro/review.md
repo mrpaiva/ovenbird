@@ -348,3 +348,9 @@ Rodaram aqui, com Node 24.24.0 e a quinta parte já dentro: `npm run check` em `
 ### O que não foi conferido
 
 - O pé com as execuções de verdade.
+
+## Conserto: o teste dos botões da janela
+
+2026-12-30. O CI falhou duas vezes em "Minimizar minimiza" e "o quadro para em 1160 px", sem mudança no aplicativo. A página só muda de tamanho depois que o processo que desenha responde, e o teste media e clicava antes disso. Parar esse processo por 3,5 s repetiu as mesmas duas falhas; com o conserto, os dois testes passam mesmo assim. Agora o teste espera a página ter o tamanho da janela, por até 5 s, e falha se ela não chegar lá. Com a máquina carregada apareceu outra falha: o gerenciador de janelas às vezes pegava o arrasto no segundo passo, e a janela movia 40 px em vez de mais de 50. O arrasto agora tem uma pausa entre os passos. Depois disso, 60 rodadas seguidas passaram com a máquina carregada.
+
+Nenhuma conferência saiu nem ficou mais larga. Outra conversa leu a mudança e não achou nada que impeça o PR. Dois pontos dela entraram: conferir que a página chegou ao tamanho, e esperar também antes da primeira medida.
