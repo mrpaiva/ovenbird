@@ -26,6 +26,11 @@ npm link            # deixa o comando `ovenbird` disponível a partir desta past
 npm install && npm run typecheck && npm test
 ```
 
+O `npm test` roda a suíte inteira. Dois comandos ajudam quem muda o código:
+
+- `npm run test:rapido` roda só os testes de até 0,3 s e os que ainda não têm tempo guardado, para usar a cada mudança. No fim, diz quantos ficaram de fora. Ele não substitui os testes ligados à mudança, que rodam antes do PR ([AGENTS.md](AGENTS.md)).
+- `npm run test:tempos` atualiza os tempos guardados em `tests/tempos/tempos.json`, que dizem quais testes são curtos. Ele os lê das últimas rodadas do CI na `main`, com o `gh`.
+
 Para saber se os testes ainda protegem o que as revisões da Fluxo e da Ticket acharam e o que a Prova, a Entrega, a Regras e o Caminho curto prometem que nunca acontece, `npm run sabotage` desfaz as correções numa cópia do projeto, uma por vez, e exige que o teste de cada uma falhe. Demora alguns minutos. `npm run sabotage -- ticket-7` faz só uma, e a lista está em `tests/sabotage/list.ts`. O CI faz todas em cada PR.
 
 Seis testes procuram falhas que só aparecem às vezes. `npm run repeat -- 30` roda cada um 30 vezes, e o workflow `Noite` faz isso toda madrugada. Antes de lançar uma versão, rode-o à mão, em Actions, e espere passar.
@@ -48,7 +53,7 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird status [execução] [--json]` | lista todas, ou detalha uma, com o tempo de cada etapa |
 | `ovenbird pending [--json]` | mostra, de todos os projetos, tudo o que espera você, com o mais urgente primeiro; só lê |
 | `ovenbird answer <execução> <resposta> [texto]` | responde à pergunta pendente |
-| `ovenbird resume <execução> [--now]` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual; com `--now`, manda seguir sem esperar pelas dependências do ticket |
+| `ovenbird resume <execução> [--now]` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual; com `--now`, manda seguir sem esperar pelas dependências do ticket, e também pela que um agente apontou |
 | `ovenbird cancel <execução>` | encerra uma execução que não terminou; numa entrega reaberta, volta à entrega de antes |
 | `ovenbird reprove <execução>` | prova de novo uma entrega cuja base andou, na base de hoje; a entrega de antes continua até a nova sair |
 | `ovenbird review <execução> <avaliação> ...` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
@@ -366,6 +371,8 @@ ovenbird check project.json ticket.md
 
 Com `- after: #25` em `## Scope`, `check`, `run` e a aprovação mostram em que pé está cada dependência, e uma que não existe é recusada. Um nome que a dependência ainda vai criar, como `calcularFrete` em `uses`, é aceito enquanto ela não está na branch de partida: a linha `calcularFrete ainda não existe na main; será conferido quando #25 ficar pronta` aparece depois de `depende de`, e o nome é conferido quando a espera acaba. Depois da aprovação, a execução espera por ela, sem ocupar vaga nem gastar, e segue sozinha quando ela é juntada na branch de partida (em até 10 s). `ovenbird status` mostra `waiting (dependency)` com de quem ela espera; `ovenbird resume <execução> --now` manda seguir sem esperar. Se o ticket não passa mais na base nova, a aprovação volta a pedir a sua resposta, e o `status` mostra o motivo; se ele era do repositório, e não do ticket, `change_ticket` aceita o mesmo texto depois do conserto, e o confere com a branch de partida de agora. Se outra execução de uma issue já juntada começa durante a espera, ela também passa a ser esperada. O tempo da espera aparece como `times.waiting_dependency` e fica fora do total. Juntada, aqui, é estar na branch de partida deste computador; a dependência não gera o aviso de arquivos em comum.
 
+Uma espera que um agente aponta no meio do trabalho vale até a junção, como a do ticket. Com a base nova, o trabalho recomeça do primeiro passo depois da aprovação, sem outra aprovação: as respostas da pessoa, a aprovação e o gasto ficam, e a prova, o plano e as tentativas da base antiga deixam de valer. O código antigo fica em `changes-<versão>-espera-<n>.patch`, comparado com a base antiga. Com `--now` e a base igual, só o passo que apontou roda de novo. Nenhum agente aponta ainda: isso vem na próxima parte da issue 47, e hoje os eventos desses casos são escritos à mão nos testes.
+
 Quando a espera só acaba com a pessoa, `ovenbird status` diz `precisa de você: <motivo>` logo abaixo da linha da dependência, e o mesmo texto sai como aviso, uma vez por motivo (de novo depois de uma queda do condutor). O que fazer em cada caso:
 
 | `precisa de você: …` | o que fazer |
@@ -448,7 +455,7 @@ Se não dá para comparar, o aceite conta do mesmo jeito, e o `stats` lista a en
 
 A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<projeto>/`; ao lado de cada ticket, `25.preparo.json` guarda quanto ele custou, o que você respondeu e a recomendação, se houve uma. As conversas do `ticket` ficam em `~/.local/state/ovenbird/tickets/`.
 
-O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`. Numa entrega reaberta com `reprove`, `deliveries/<n>/` guarda a `entrega.md`, o `pr.md` e o `changes.patch` da entrega que foi reaberta, de número `n`.
+O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`. Numa entrega reaberta com `reprove`, `deliveries/<n>/` guarda a `entrega.md`, o `pr.md` e o `changes.patch` da entrega que foi reaberta, de número `n`. `changes-<versão>.patch` é o trabalho de uma versão do ticket que foi trocada; `changes-<versão>-espera-<n>.patch` é o código escrito antes de uma espera que um agente apontou, comparado com a base antiga, e `n` conta toda espera que acabou na execução. `waiting_on` e `wait_over` marcam o começo e o fim de uma espera.
 
 | Arquivo | Papel |
 | --- | --- |
@@ -466,11 +473,11 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
 | `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
 | `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
-| `src/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s, avisa `precisa de você` uma vez por motivo e atende `resume --now` |
+| `src/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s, avisa `precisa de você` uma vez por motivo e atende `resume --now`; a espera que um agente aponta também, e o fim dela guarda o código antes de recomeçar |
 | `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está, se já foi juntada, o que a pessoa precisa fazer (`precisa de você`) e os nomes que ainda não existem; só lendo o git e as execuções |
 | `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
-| `src/board.ts` | a coluna de cada execução no quadro, e os projetos; funções puras |
+| `src/board.ts` | o cartão de cada execução no quadro: a coluna, a frase, os casos, o motivo da volta, o tempo e o gasto; e os projetos; funções puras |
 | `src/board-feed.ts` | lê as execuções do disco e escreve o quadro numa linha JSON, uma vez; só lê |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
@@ -558,7 +565,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 
 ## A janela
 
-Um aplicativo, em `app/`, vai mostrar as execuções de todos os projetos numa tela que só lê. Por enquanto ele abre vazio. Como instalar e abrir está em [app/README.md](app/README.md).
+Um aplicativo, em `app/`, mostra as execuções de todos os projetos num quadro de seis colunas, conforme a etapa de cada uma. Ele só lê, e por enquanto lê uma vez, ao abrir: para ver o que mudou, feche e abra de novo. Como instalar e abrir está em [app/README.md](app/README.md).
 
 ## Marca
 

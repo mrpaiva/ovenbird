@@ -24,7 +24,10 @@ function setLastEvent(world: World, id: string, ahead = 0): void {
   const events = world.events(id);
   const at = new Date(Date.now() + ahead).toISOString();
   events.at(-1)!.at = at;
-  fs.writeFileSync(world.runPath(id, 'events.jsonl'), events.map((e) => JSON.stringify(e) + '\n').join(''));
+  // Troca o arquivo de uma vez: escrito no lugar, ele fica vazio por um instante, e o programa já aberto pode lê-lo assim.
+  const fresh = world.path('events.novo');
+  fs.writeFileSync(fresh, events.map((e) => JSON.stringify(e) + '\n').join(''));
+  fs.renameSync(fresh, world.runPath(id, 'events.jsonl'));
 }
 
 /** Chama o comando 10 vezes com o último evento 50 ms à frente, e o programa só começa depois desse evento. */

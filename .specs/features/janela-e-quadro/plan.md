@@ -265,7 +265,7 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
 26. The system SHALL mostrar no fim do cartão o tempo de trabalho e o gasto que `ovenbird status <execução>` mostra: "6 min · US$ 0,22"
     - minutos para baixo: 59 s → "menos de 1 min"; 119 s → "1 min"; 3.720 s → "1 h 2 min"; 7.200 s → "2 h"
     - gasto incompleto → "6 min · ao menos US$ 0,22"; nenhum gasto gravado ainda → só o tempo
-    - uma queda deixou o tempo de uma etapa incompleto → "ao menos 6 min · US$ 0,22"
+    - uma queda deixou o tempo de uma etapa incompleto → "ao menos 6 min · US$ 0,22"; com menos de 1 min, só "menos de 1 min"
     - antes da primeira etapa o cartão não tem pé
 27. IF um texto não cabe THEN the system SHALL cortá-lo com reticências, título e motivo em 3 linhas e pergunta em 6, e mostrar o texto inteiro ao parar o ponteiro nele
 
@@ -346,6 +346,7 @@ A pessoa deixa a janela aberta e confia no que vê.
     - 10 s exatos → sem aviso; o leitor manda sinal de vida a cada 5 s, mesmo sem mudança
 44. IF o leitor termina THEN the system SHALL mostrar o aviso do critério 43 na hora e abrir outro leitor a cada 5 s, até um responder; nunca há dois ao mesmo tempo
     - nenhum quadro chegou ainda → "Não consegui ler as execuções: <erro>. Tentando de novo."
+    - antes da issue #99, o leitor é aberto uma vez só, e a frase acaba em "<erro>."
 45. IF o leitor fala outra versão do contrato, ou manda uma linha que a janela não entende, THEN the system SHALL mostrar "A janela e o motor são de versões diferentes. Feche, rode npm run build em app/ e abra de novo.", sem quadro e sem tentar outra vez
 46. WHEN o aplicativo fecha ou morre THEN o leitor SHALL terminar em até 2 s, sem deixar processo
 

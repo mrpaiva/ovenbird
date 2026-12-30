@@ -1,15 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { TestEvent } from 'node:test/reporters';
+import { because, GOAL_MS, isObject, load, REASONS, readTimes, SLOW_MS, timeOf, TIMES, type Times } from './tempos.ts';
 
 /** Um teste que terminou. `ms` é inteiro, arredondado para cima, ou `null` no pulado. `inside` é o que fica dentro de outro ou de um grupo. */
 export type Timed = { file: string; name: string; ms: number | null; inside?: true };
 /** Por que cada teste lento precisa demorar: arquivo, nome e motivo. */
 export type Reasons = Record<string, Record<string, string>>;
-
-const GOAL_MS = 2000;
-const SLOW_MS = 5000;
-const REASONS = 'tests/tempos/motivos.json';
 
 /** O teste que o evento conta, ou nada, quando ele é de um grupo ou do arquivo inteiro. */
 export function timed({ type, data }: TestEvent): Timed | undefined {
@@ -22,27 +19,36 @@ export function timed({ type, data }: TestEvent): Timed | undefined {
   return { file: path.basename(file), name: data.name, ms, ...(data.nesting > 0 ? { inside: true } : {}) };
 }
 
-/** O resumo que a pessoa lê, uma linha por item. `unread` diz por que os motivos não foram lidos. */
-export function summary(tests: readonly Timed[], reasons: Reasons, part?: string, unread?: string): string[] {
+/**
+ * O resumo que a pessoa lê, uma linha por item. Com os tempos guardados, separa os que só passaram de 5 s nesta rodada.
+ * `unread` diz os arquivos que não foram lidos, e por quê.
+ */
+export function summary(tests: readonly Timed[], reasons: Reasons, part?: string, times?: Times, unread: readonly string[] = []): string[] {
   const ran = tests.flatMap(({ ms, ...test }) => (ms === null ? [] : [{ ...test, ms }]));
-  const slow = ran.filter(({ ms }) => ms > SLOW_MS).sort((a, b) => b.ms - a.ms);
+  const slow = ran.filter(({ ms }) => ms > SLOW_MS).sort((a, b) => b.ms - a.ms)
+    .map((test) => ({ ...test, stored: times && (timeOf(times, test.file, test.name) ?? null) }));
   const good = ran.filter(({ ms }) => ms <= GOAL_MS).length;
+  const line = ({ file, name, ms, stored }: (typeof slow)[number]): string => {
+    const before = stored === undefined ? '' : stored === null ? ' (sem tempo guardado)' : ` (menor guardado: ${seconds(stored)} s)`;
+    return `${seconds(ms)} s  ${file}: ${name}${before}`;
+  };
+  const onlyNow = slow.filter(({ stored }) => typeof stored === 'number' && stored <= SLOW_MS);
   const lines = [
     `Tempo dos testes${part ? `, parte ${part}` : ''}: meta de 2 s, aviso acima de 5 s. O aviso não reprova o CI.`,
     `${slow.length} acima de 5 s, ${ran.length - slow.length - good} entre 2 e 5 s, ${good} até 2 s, ${tests.length - ran.length} pulados`,
-    ...(unread === undefined ? [] : [`não li ${REASONS}: ${unread}`]),
-    ...slow.flatMap(({ file, name, ms }) => {
-      const reason = reasonOf(reasons, file, name);
-      return [`${seconds(ms)} s  ${file}: ${name}`, `        ${reason === '' ? 'sem motivo escrito' : `motivo: ${reason}`}`];
+    ...unread,
+    ...slow.filter((test) => !onlyNow.includes(test)).flatMap((test) => {
+      const reason = reasonOf(reasons, test.file, test.name);
+      return [line(test), `        ${reason === '' ? 'sem motivo escrito' : `motivo: ${reason}`}`];
     }),
+    ...(onlyNow.length === 0 ? [] : ['Só nesta rodada:', ...onlyNow.map(line)]),
     ...unsafe(tests).map((test) => `o rápido pode deixar de fora sem contar: ${test}`),
   ];
-  return lines.map((line) => line.replace(/\r\n|\r|\n/g, ' '));
+  return lines.map((text) => text.replace(/\r\n|\r|\n/g, ' '));
 }
 
 /** Os motivos de um texto JSON. Recusa o que não tem o formato de `Reasons`. */
 export function readReasons(text: string): Reasons {
-  const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null && !Array.isArray(value);
   const value: unknown = JSON.parse(text);
   if (!isObject(value)) throw new Error('esperava um objeto com os arquivos de teste');
   for (const [file, names] of Object.entries(value)) {
@@ -77,12 +83,7 @@ function unsafe(tests: readonly Timed[]): string[] {
   return [...found];
 }
 
-function because(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'o arquivo não existe' : error.message;
-}
-
-/** O tempo de cada teste no registro do CI e o resumo da parte, no registro e na página da rodada. Um erro que saísse daqui reprovaria a parte, então o de ler os motivos e o de escrever a página viram texto. */
+/** O tempo de cada teste no registro do CI e o resumo da parte, no registro e na página da rodada. Um erro que saísse daqui reprovaria a parte, então os de ler os motivos e os tempos e o de escrever a página viram texto. */
 export default async function* (events: AsyncIterable<TestEvent>): AsyncGenerator<string> {
   const tests: Timed[] = [];
   for await (const event of events) {
@@ -91,14 +92,11 @@ export default async function* (events: AsyncIterable<TestEvent>): AsyncGenerato
   }
   for (const test of tests) yield `tempo ${JSON.stringify(test)}\n`;
 
-  let reasons: Reasons = {};
-  let unread: string | undefined;
-  try {
-    reasons = readReasons(fs.readFileSync(path.join(import.meta.dirname, 'motivos.json'), 'utf8'));
-  } catch (error) {
-    unread = because(error);
-  }
-  const text = `${summary(tests, reasons, process.env.PARTE, unread).join('\n')}\n`;
+  const reasons = load(path.join(import.meta.dirname, 'motivos.json'), readReasons);
+  const times = load(path.join(import.meta.dirname, 'tempos.json'), readTimes);
+  const unread = [[REASONS, reasons] as const, [TIMES, times] as const].flatMap(([file, read]) => ('problem' in read ? [`não li ${file}: ${read.problem}`] : []));
+  const lines = summary(tests, 'value' in reasons ? reasons.value : {}, process.env.PARTE, 'value' in times ? times.value : undefined, unread);
+  const text = `${lines.join('\n')}\n`;
   yield text;
 
   const page = process.env.GITHUB_STEP_SUMMARY;
