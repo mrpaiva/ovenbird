@@ -19,15 +19,11 @@ Os 9 casos do ticket também passaram na execução que entregou esta mudança: 
 
 ## S6: o aviso diz onde continuar
 
-Resultado de 2026-12-30, com Node 24.18.0 neste ambiente. `npm run typecheck` passou, e o comando das sabotagens em dia também.
-
-Rodaram aqui e passaram: `tests/notice-ending.test.ts` inteiro (12 testes), os testes de `tests/reprove.test.ts` e `tests/dependency.test.ts` citados abaixo, e `tests/deadlines.test.ts` (4 testes).
-
-Não rodaram aqui, porque a caixa não deixa criar o namespace do `bwrap` e os testes que sobem um agente ou um passo falham antes da asserção: `tests/a5-limits.test.ts`, `tests/c6-failing.test.ts`, `tests/s4-person.test.ts`, e o restante de `tests/reprove.test.ts` e `tests/dependency.test.ts`. Eles ficam para o computador e o CI, com `node --test tests/a5-limits.test.ts tests/c6-failing.test.ts tests/s4-person.test.ts tests/reprove.test.ts tests/dependency.test.ts`.
+Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 329 testes ligados à mudança também, sem nenhum pulado. Os 12 novos estão em `tests/notice-ending.test.ts`. Os três casos do ticket passaram na execução que entregou esta mudança: `com-final`, `corte` e `sem-final`.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 22 | o aviso termina com `; veja com ovenbird pending`, e a entrega de projeto de exemplo continua sem ele | passou nos testes citados; ajustados, e não rodados aqui, os de `a5-limits` (linha 66), `c6-failing` (linha 31) e `s4-person` (linha 187) | 8 em `tests/notice-ending.test.ts`, os de "issue 70, critério 1" e "issue 70, critério 3"; "issue 44, critério 6: desistir não avisa que terminou" em `reprove` (linha 470); o teste de `dependency` que espera "o condutor morreu" (linha 807) |
+| 22 | o aviso termina com `; veja com ovenbird pending`, e a entrega de projeto de exemplo continua sem ele | passou | 8 em `tests/notice-ending.test.ts`, os de "issue 70, critério 1" e "issue 70, critério 3"; "issue 44, critério 6: desistir não avisa que terminou" em `reprove`; e um em cada um destes, que já fixavam o final antigo: `a5-limits` (limite de gasto), `c6-failing` (itens que falham), `dependency` (queda na espera) e `s4-person` (pergunta) |
 | 23 | o corte é em 500 e nunca alcança o final, e a conta é antes de escapar | passou | 4 em `tests/notice-ending.test.ts`: "a pergunta de 451, 452, 453 e 600 letras...", "o corte é antes de escapar `&`", "um aviso sem o final é cortado em 500, como antes", "uma pergunta com quebra de linha perde a sobra antes do final" |
 
 ## O que não deu para testar
