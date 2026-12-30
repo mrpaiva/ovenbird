@@ -1817,7 +1817,7 @@ class PointWorld extends WaitWorld {
    */
   async point(id: string, { by = 'planner', step = 'plan', write = true, before = [] }: { by?: PointingRole; step?: string; write?: boolean; before?: EventBody[] } = {}): Promise<void> {
     this.approve(id);
-    await until(() => this.events(id).at(-1)?.type === 'failed');
+    await this.dropped(id);
     const tree = (this.events(id).findLast((event) => event.type === 'step_started' && (event as { step?: string }).step === 'prepare') as { tree: string }).tree;
     if (write) fs.writeFileSync(this.runPath(id, 'worktree-1', 'a.txt'), 'escrito antes\n');
     this.append(id, { type: 'resumed', step: 'prepare', reason: 'interrupted' });
@@ -1825,6 +1825,14 @@ class PointWorld extends WaitWorld {
     for (const body of before) this.append(id, body);
     this.append(id, { type: 'step_started', step, visit: 1, interrupted: false, session: 's9', tree });
     this.append(id, pointed(by, step, [{ run: 'aaaaaa' }], 'falta a função que ela cria'));
+  }
+
+  /**
+   * Espera o preparo cair e o condutor sair. O `failed` é gravado antes de ele soltar a trava: escritos nesse meio, os
+   * eventos de uma visita em andamento passam por uma execução viva, e o `resume` a recusa.
+   */
+  async dropped(id: string): Promise<void> {
+    await until(() => this.events(id).at(-1)?.type === 'failed' && this.processes().length === 0);
   }
 
   /** Acrescenta um evento escrito à mão, com o `at` do último, como as esperas de teste fazem. */
@@ -2352,7 +2360,7 @@ class AnswerWorld extends PointWorld {
    */
   async answered(id: string, { by = 'planner', step = 'plan', verdict = 'product_question', summary = 'Falta algo.', waits = WAITING_FOR, before = [], cost = 0.5, write, decisions }: Answer = {}): Promise<void> {
     this.approve(id);
-    await until(() => this.events(id).at(-1)?.type === 'failed');
+    await this.dropped(id);
     const tree = (this.events(id).findLast((event) => event.type === 'step_started' && (event as { step?: string }).step === 'prepare') as { tree: string }).tree;
     if (write !== undefined) fs.writeFileSync(this.runPath(id, 'worktree-1', write.file), write.text);
     this.append(id, { type: 'resumed', step: 'prepare', reason: 'interrupted' });
