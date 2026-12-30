@@ -1,6 +1,6 @@
 # Os critérios da S1, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S6, o final do aviso (critérios 22 e 23), e o critério 26 da S7, a recusa quando a pasta da execução não aceita escrita. O resto da fatia não está construído.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
 
 ## S1: ovenbird pending
 
@@ -26,6 +26,14 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 | 22 | o aviso termina com `; veja com ovenbird pending`, e a entrega de projeto de exemplo continua sem ele | passou | 8 em `tests/notice-ending.test.ts`, os de "issue 70, critério 1" e "issue 70, critério 3"; "issue 44, critério 6: desistir não avisa que terminou" em `reprove`; e um em cada um destes, que já fixavam o final antigo: `a5-limits` (limite de gasto), `c6-failing` (itens que falham), `dependency` (queda na espera) e `s4-person` (pergunta) |
 | 23 | o corte é em 500 e nunca alcança o final, e a conta é antes de escapar | passou | 4 em `tests/notice-ending.test.ts`: "a pergunta de 451, 452, 453 e 600 letras...", "o corte é antes de escapar `&`", "um aviso sem o final é cortado em 500, como antes", "uma pergunta com quebra de linha perde a sobra antes do final" |
 
+## S7: o estado certo de dentro de uma caixa
+
+Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 574 testes ligados à mudança também, sem nenhum pulado. Os 12 novos estão em `tests/boxed-reading.test.ts`. Dois deles precisam de um condutor de verdade, que abre um `bwrap`, e por isso não rodam dentro da caixa da prova. Os 8 casos do ticket passaram na execução que entregou esta mudança.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 24 | de onde `/proc/locks` não mostra a trava, uma execução viva aparece como `running`, e uma morta como `failed (interrupted)`, dentro e fora da caixa | passou | 12 em `tests/boxed-reading.test.ts`, com "issue 67, critério 1", "2" e "3" no nome, que são os do ticket |
+
 ## S7: a pasta que não aceita escrita
 
 Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 545 testes ligados à mudança também, sem nenhum pulado. Os 14 novos estão em `tests/unwritable-run.test.ts`.
@@ -42,5 +50,7 @@ O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` n�
 - **A tela no terminal de uma pessoa.** Os testes conferem o texto e a ausência de ESC, e não as quebras numa janela estreita.
 - **O uso com execuções de verdade.** Os testes escrevem as execuções à mão.
 - **O aviso na tela, com o final à vista numa pergunta longa.** Os testes conferem o que chega ao `notify-send`, e não o que a área de trabalho mostra; falta uma pessoa ver.
+- **A sessão do Claude Code com o sandbox ligado.** O critério 24 foi testado com `bwrap` direto; uma pessoa ainda precisa ver a sessão real.
+- **O `stats` e o estado de cada execução.** O `stats` não mostra o estado de cada execução, então o teste dele só confere que lê e sai com 0.
 - **O sandbox do Claude Code de verdade.** Só uma pessoa consegue ver a recusa dentro dele. O teste do disco só de leitura usa `bwrap --ro-bind`, que monta o mesmo efeito.
 - **O `EPERM` de verdade.** Ele pede um arquivo imutável e root. O teste usa um módulo que devolve o erro no `fs.accessSync`.

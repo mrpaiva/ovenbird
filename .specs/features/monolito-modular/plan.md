@@ -279,6 +279,7 @@ Quem importa o que não pode vê o teste cair, com o arquivo e o que fazer. É a
    - se o módulo importado nem está na lista, só a frase do critério 1 aparece
 3. The teste SHALL comparar os pares fora da regra com a lista de exceções, que começa com 24 linhas, e falhar com a exceção que falta e com a que não acontece mais
    - a que falta sai com a frase do critério 1; a que não acontece mais, com `<arquivo> não importa mais <arquivo>: tire a exceção de tests/modules.test.ts`
+   - até a parte 7 dividir `notify`, ele conta inteiro em `conductor`, porque hoje também escreve o motivo do aviso; cada parte que tira exceções baixa junto o limite do teste
 4. IF um arquivo de `src/` não tem módulo, ou uma pasta de `src/` não está na lista THEN o teste SHALL falhar com `diga o módulo de <caminho> em tests/modules.test.ts`
    - o caminho de uma pasta sai sem barra no fim, como `src/nova`
 5. IF a lista permite um módulo que vem depois THEN o teste SHALL falhar com `<módulo> não pode usar <módulo>, que vem depois dele`, e por isso a lista nunca tem ciclo
@@ -292,7 +293,7 @@ A pessoa atualiza o Ovenbird e não perde nenhum trabalho. É a parte 2, e vale 
 
 7. WHEN `status`, `status --json`, `pending --json` e o leitor do quadro leem as três execuções gravadas por `f708152` THEN the system SHALL mostrar o mesmo que o motor de `f708152` mostrou, guardado com elas
    - as três: uma espera a aprovação do ticket, uma parou por queda e uma foi entregue
-   - só o tempo que passou e as pastas da máquina são trocados antes de comparar
+   - só o tempo que passou, as datas e as pastas da máquina são trocados antes de comparar: o teste leva a última escrita para dois dias atrás, porque o quadro muda com a idade da execução
 8. WHEN a pessoa responde `approved` à que espera THEN the system SHALL seguir até `delivered`
    - o projeto dela é recriado pelo teste, com autor e data fixos, para o commit de partida ser o gravado
 9. WHEN a pessoa dá `resume` na que parou por queda THEN the system SHALL retomar do passo gravado e terminar
