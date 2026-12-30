@@ -7,7 +7,7 @@ import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './report.
 import { readBaseline } from './prover.ts';
 import { queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
-import { listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
+import { diedAt, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
 const NO_COPY = '(ticket sem cópia)';
@@ -51,6 +51,20 @@ function failedStepOf(run: RunDir, state: RunState): Pick<Seen, 'failedStep'> {
   try {
     const failed = readEvents(run).findLast((event) => event.type === 'failed');
     return failed !== undefined && 'step' in failed && typeof failed.step === 'string' ? { failedStep: failed.step } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A hora da última escrita de uma execução que caiu, a mesma que `diedAt` dá. Só quem caiu tem essa leitura: nas outras, o
+ * último evento já é a hora. Um erro ao ler deixa valer o último evento.
+ */
+function diedOf(run: RunDir, state: RunState): Pick<Seen, 'diedAt'> {
+  if (state.status !== 'failed' || state.reason !== 'interrupted') return {};
+  try {
+    const { died_at: died } = diedAt(run, state);
+    return died === undefined ? {} : { diedAt: died };
   } catch {
     return {};
   }
@@ -161,6 +175,7 @@ function look(view: RunView, views: RunView[], machineProblem: string | undefine
         ...awaitedOf(run, state, views),
         ...askedOf(run, flow, state),
         ...failedStepOf(run, state),
+        ...diedOf(run, state),
       };
     }
   } catch (error) {

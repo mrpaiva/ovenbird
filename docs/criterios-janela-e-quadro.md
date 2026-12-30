@@ -162,13 +162,16 @@ A segunda parte, também só no leitor, traz a queda e a falha: o cartão de `yo
 
 A terceira parte, também só no leitor, traz o que prende a execução e o que não se lê: a fila presa por um `machine.json` com erro, a espera presa por outra execução, a execução ilegível e a parada que a janela não conhece. A partir dela, todo cartão de `you` tem a pergunta. A entrega é da execução `zo02da`, e os quatro casos do ticket passaram na prova dela. No computador, entre os 47 cartões de verdade, nenhum dos que estão em `you` ficou sem pergunta, e uma execução ilegível, montada numa cópia, deu o mesmo erro do `ovenbird status`.
 
+A quarta parte, a última só no leitor, traz o critério 30 e a ordem do 28: desde quando e há quanto tempo cada cartão de `you` espera. A entrega é da execução `tenitj`, e os três casos do ticket passaram na prova dela. No computador, as três execuções de verdade em `you` saíram da mais antiga à mais nova, com o mesmo tempo do `ovenbird status`.
+
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 29 | o cartão de `you` traz a pergunta e o motivo da espera: aprovação com a contagem dos casos, pergunta do fluxo com o resumo, e limites de tempo, de gasto, do plano e de crédito pago, com a etapa pelo papel ou pela prova; numa queda, o lugar em que caiu; numa falha, a etapa gravada e o detalhe; e a pergunta e o erro numa fila presa, numa espera presa, numa ilegível e numa parada desconhecida | passou, no que toca o leitor, em todas as linhas da tabela | `board.test.ts`, "quadro, critério 29: aprovação diz quantos casos o ticket tem, e sem contagem diz só que está pronto", e `board-feed.test.ts`, "quadro, critério 29: as cinco paradas por limite dizem o que acabou, em que etapa, e o que libera", "quadro, critério 29: as seis quedas do caso caiu dizem a pergunta, e em que etapa cada uma caiu" e "quadro, critério 29: as quatro falhas dizem em que etapa caíram, e o detalhe gravado, ou nada quando o detalhe está vazio"; e "quadro, critério 29, linha 4: as paradas de um mundo só dizem a sua pergunta; todo cartão de você tem espera, e o de código não tem" |
+| 30 | o cartão de `you` traz a hora em que a espera começou, `since`, e o tempo até o quadro, `ago`, numa unidade só, arredondado para baixo; numa queda, vale a última escrita da execução; numa fila presa, a entrada nela; a ilegível não tem nenhum dos dois; a coluna segue a mesma hora | passou, no que toca o leitor | `board.test.ts`, "quadro, critério 30: o tempo de espera vai de agora a dias, com a unidade certa e arredondado para baixo", e `board-feed.test.ts`, "quadro, critério 30, linha 1: numa execução que caiu, since é a data do events.jsonl, e não o último evento" e "quadro, critério 30, linha 1: a ordem de você segue o since, e uma execução que caiu entra depois da falha mais antiga" |
 
 ### O que falta em "Sua vez"
 
-- O desenho na tela: a janela ainda não mostra a pergunta nem o motivo.
+- O desenho na tela: a janela ainda não mostra a pergunta, o motivo nem o tempo de espera.
 
 ### O que não deu para testar
 

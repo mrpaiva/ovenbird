@@ -309,7 +309,7 @@ A pessoa vê a pergunta, o motivo e há quanto tempo espera, a mais antiga prime
     - `checks_broken` numa base nova, antes de entregar → a mesma pergunta; o detalhe diz o commit e que a mudança provada voltou para a base anterior
     - `checks_failing` ou `checks_broken` gravado com o passo do testador → nem a pergunta nem o motivo citam "Escrever a prova"
 30. The system SHALL mostrar a espera desde o último evento da execução: "agora", "há 17 min", "há 3 h", "há 1 dia", "há 2 dias"
-    - 59 s → "agora"; 60 s → "há 1 min"; 59 min e 59 s → "há 59 min"; 47 h → "há 1 dia"
+    - 59 s → "agora"; 60 s → "há 1 min"; 59 min e 59 s → "há 59 min"; 47 h → "há 1 dia"; uma hora no futuro → "agora"
     - condutor morto → desde a última escrita dele; ilegível → sem espera; fila presa → desde que entrou na fila
 31. IF ninguém espera a pessoa THEN the system SHALL mostrar em "Sua vez" o ninho vazio, "Nada espera você aqui" e "Quando um ticket parar para perguntar, ele aparece nesta coluna."; com um projeto escolhido, "Quando um ticket deste projeto parar para perguntar, ele aparece nesta coluna."
 32. The system SHALL terminar cada cartão de "Sua vez" com "No terminal: ovenbird status <execução>", com o comando em JetBrains Mono, que dá para selecionar e copiar, e não ter botão nem campo de resposta

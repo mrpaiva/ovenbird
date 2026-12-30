@@ -1157,7 +1157,13 @@ const ASK = (step: string, question = 'q'): EventBody => ev({ type: 'asked', ste
 const PAUSE = (step: string, reason: string): EventBody => ev({ type: 'paused', step, reason, detail: 'd' });
 const RESUMED = (step: string, reason: string): EventBody => ev({ type: 'resumed', step, reason });
 const LIMITS = { usd: '5,00', minutes: 45 };
-const waitOf29 = (seen: Seen, at = AT): Card['wait'] => board([seen], at).cards[0]!.wait;
+/** A espera sem `since` e `ago`: os dois campos têm testes próprios, do critério 30; as outras chaves seguem conferidas. */
+const semHora = (wait: Card['wait']): Card['wait'] => {
+  if (wait === undefined) return undefined;
+  const { since, ago, ...rest } = wait;
+  return rest;
+};
+const waitOf29 = (seen: Seen, at = AT): Card['wait'] => semHora(board([seen], at).cards[0]!.wait);
 /** O mesmo fluxo de exemplo, com um passo trocado de nome em todo o fluxo: a chave, o `start` e cada `next`. */
 function renamed(flow: Flow, old: string, name: string): Flow {
   const swap = (key: string): string => (key === old ? name : key);
@@ -1261,7 +1267,7 @@ test('quadro, critério 29: sem `wait` fora de você; em você, a parada sem reg
   const estranho = seenOf('aaaaa9', from('plan'), [BASE, started('plan'), PAUSE('plan', 'estranho')], { limits: LIMITS });
   const card = board([estranho], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.deepEqual(card.wait, { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'estranho' }, 'um motivo desconhecido tem a pergunta, com o motivo gravado');
+  assert.deepEqual(semHora(card.wait), { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'estranho' }, 'um motivo desconhecido tem a pergunta, com o motivo gravado');
   const presa = patch(seenOf('aaaaa10', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency' });
   assert.deepEqual(waitOf29({ ...presa, awaited: ['falta'] }), { question: 'A espera por outra execução precisa de você.', why: 'falta' }, 'espera presa tem a sua pergunta');
   const estado = patch(seenOf('aaaaa7', from('plan'), [BASE, started('plan')]), { status: 'weird' as RunState['status'] });
@@ -1274,8 +1280,8 @@ test('quadro, critério 29: um fluxo com pergunta que não é texto não derruba
   const cards = board([seenOf('aaaaa1', ruim, [ASK('ask_work')]), seenOf('aaaaa2', from('ask_work'), [ASK('ask_work')])], AT).cards;
   assert.equal(cards.length, 2);
   assert.equal(cards[0]!.column, 'you');
-  assert.deepEqual(cards[0]!.wait, { question: 'A execução parou por um motivo que esta janela não conhece.' }, 'sem pergunta, o motivo desconhecido, sem motivo gravado');
-  assert.deepEqual(cards[1]!.wait, { question: 'Como seguir?' });
+  assert.deepEqual(semHora(cards[0]!.wait), { question: 'A execução parou por um motivo que esta janela não conhece.' }, 'sem pergunta, o motivo desconhecido, sem motivo gravado');
+  assert.deepEqual(semHora(cards[1]!.wait), { question: 'Como seguir?' });
 });
 
 // Critério 29: a queda e a falha. Uma queda diz a pergunta e o lugar em que caiu; uma falha, a etapa gravada e o detalhe.
@@ -1324,7 +1330,7 @@ test('quadro, critério 29: queda sem o lugar lido só tem a pergunta, e o cart�
   const seen = caiu(seenOf('aaaaa1', from('plan'), [ev({ type: 'baseline', evidence: 'x' })], { hasEvidence: true }));
   const card = board([seen], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.deepEqual(card.wait, { question: QUEDA }, 'sem lugar, sem motivo');
+  assert.deepEqual(semHora(card.wait), { question: QUEDA }, 'sem lugar, sem motivo');
   assert.equal('why' in card.wait!, false);
 });
 
@@ -1363,7 +1369,7 @@ test('quadro, critério 29: falha por mudança depois da prova diz em, e nunca a
 test('quadro, critério 29: falha sem o passo gravado cai no motivo desconhecido, com o motivo gravado', () => {
   const card = board([falhada(planning({}), undefined)], AT).cards[0]!;
   assert.equal(card.column, 'you');
-  assert.deepEqual(card.wait, { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'x' }, 'sem etapa, a pergunta de motivo desconhecido');
+  assert.deepEqual(semHora(card.wait), { question: 'A execução parou por um motivo que esta janela não conhece.', why: 'x' }, 'sem etapa, a pergunta de motivo desconhecido');
 });
 
 test('quadro, critério 29: falha com detalhe vazio, ou só de espaços e quebras, não tem motivo', () => {
@@ -1492,4 +1498,123 @@ test('quadro, critério 29, linha 4: entrega que não se confere fica em você c
   const vizinha = board([delivered('aaaaa2', acceptedWith({ files: ['a.txt'] }))], AT).cards[0]!;
   assert.equal(vizinha.column, 'delivered');
   assert.equal('wait' in vizinha, false);
+});
+
+// Critério 30: desde quando cada cartão de você espera, e quanto tempo faz. Datas fixas: o `at` é `AT`, e `hace` volta a partir dele.
+/** A hora de `ms` milissegundos antes de `AT`, como o Ovenbird a escreve. */
+const hace = (ms: number): string => new Date(Date.UTC(2026, 0, 1, 12, 0, 0) - ms).toISOString();
+const MIN = 60_000;
+const esperaDe = (seen: Seen): Card['wait'] => board([seen], AT).cards[0]!.wait;
+
+test('quadro, critério 30: o tempo de espera vai de agora a dias, com a unidade certa e arredondado para baixo', () => {
+  const casos: [number, string][] = [
+    [-60_000, 'agora'],
+    [0, 'agora'],
+    [59_999, 'agora'],
+    [60_000, 'há 1 min'],
+    [17 * MIN + 30_000, 'há 17 min'],
+    [59 * MIN + 59_000, 'há 59 min'],
+    [60 * MIN, 'há 1 h'],
+    [12_000_000, 'há 3 h'],
+    [23 * 3_600_000 + 59 * MIN, 'há 23 h'],
+    [24 * 3_600_000, 'há 1 dia'],
+    [47 * 3_600_000 + 59 * MIN, 'há 1 dia'],
+    [48 * 3_600_000, 'há 2 dias'],
+  ];
+  for (const [ms, texto] of casos) {
+    const seen = patch(falhada(planning({}), 'plan'), { lastAt: hace(ms) });
+    assert.equal(esperaDe(seen)!.ago, texto, `${ms} ms`);
+  }
+});
+
+test('quadro, critério 30: a hora que o cartão mostra e o tempo saem juntos, e nenhum deles falta numa espera com hora', () => {
+  const seen = patch(falhada(planning({}), 'plan'), { lastAt: hace(600_000) });
+  assert.deepEqual(esperaDe(seen), { question: 'A execução falhou em Planejar.', why: 'y', since: hace(600_000), ago: 'há 10 min' });
+});
+
+test('quadro, critério 30, linha 1: pergunta, aprovação, limite, falha e espera presa trazem o último evento, e não a criação', () => {
+  const createdAt = hace(3_600_000);
+  const lastAt = hace(10 * MIN);
+  const esperas: Seen[] = [
+    patch(seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')]), { lastAt, createdAt }),
+    patch(seenOf('aaaaa2', from('plan'), [ASK('plan', 'Como seguir?')]), { lastAt, createdAt }),
+    patch(seenOf('aaaaa3', from('plan'), [BASE, started('plan'), PAUSE('plan', 'time_limit')], { limits: LIMITS }), { lastAt, createdAt }),
+    patch(falhada(planning({}), 'plan'), { lastAt, createdAt }),
+    { ...patch(seenOf('aaaaa5', from('plan'), [BASE, started('plan')]), { status: 'waiting', reason: 'dependency', lastAt, createdAt }), awaited: ['falta'] },
+  ];
+  for (const seen of esperas) {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', seen.run);
+    assert.equal(card.wait?.since, lastAt, seen.run);
+    assert.equal(card.wait?.ago, 'há 10 min', seen.run);
+  }
+});
+
+test('quadro, critério 30, linha 1: uma avaliação depois da falha não conta, e a hora é a da falha', () => {
+  const seen = seenOf('aaaaa1', from('plan'), [BASE, started('plan'), ev({ type: 'failed', step: 'plan', reason: 'x', detail: 'y', minute: 4 }), accepted(30)]);
+  assert.equal(esperaDe(seen)!.since, '2026-01-01T00:04:00.000Z');
+  assert.equal(esperaDe(seen)!.ago, 'há 11 h', 'o `at` do teste é meio-dia: às 00:04, faltam 11 h 56 min');
+});
+
+test('quadro, critério 30, linha 1: fila presa por machine.json inválido traz a hora da entrada na fila', () => {
+  const seen = patch(presa('agent', { hasBadMachine: true }), { lastAt: hace(600_000) });
+  const card = board([seen], AT).cards[0]!;
+  assert.equal(card.column, 'you');
+  assert.equal(card.wait?.since, hace(600_000));
+  assert.equal(card.wait?.ago, 'há 10 min');
+});
+
+test('quadro, critério 30, linha 1: execução que caiu usa diedAt, e sem diedAt, ou com um que não é data, usa o último evento', () => {
+  const base = patch(caiu(seenOf('aaaaa1', from('plan'), [BASE, started('plan')])), { lastAt: hace(300_000) });
+  const com = esperaDe({ ...base, diedAt: hace(10 * MIN) });
+  assert.equal(com!.since, hace(10 * MIN));
+  assert.equal(com!.ago, 'há 10 min');
+  const semHoraDeQueda = esperaDe(base);
+  assert.equal(semHoraDeQueda!.since, hace(300_000), 'sem diedAt, vale o último evento');
+  assert.equal(esperaDe({ ...base, diedAt: 'amanhã' })!.since, hace(300_000), 'um diedAt que não é data cai no último evento');
+});
+
+test('quadro, critério 30, linha 1: sem hora de espera, a execução não tem since nem ago, e segue em você', () => {
+  const semHoraDe = (seen: Seen): void => {
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', seen.run);
+    assert.equal('since' in card.wait!, false, seen.run);
+    assert.equal('ago' in card.wait!, false, seen.run);
+  };
+  const fora = (step: object): Seen => seenOf('aaaaa1', { ...from('plan'), steps: { plan: step as Step } }, [BASE, started('plan')], { lastAt: hace(60 * MIN) } as Partial<Seen>);
+  semHoraDe(ilegivel({}));
+  semHoraDe(patch(planning({}), { status: 'weird' as RunState['status'], lastAt: hace(60 * MIN) }));
+  semHoraDe(fora({ kind: 'agent', role: 'juiz', next: { done: 'delivered' } }));
+  semHoraDe(fora({ kind: 'nova', next: { done: 'delivered' } }));
+  semHoraDe(patch(planning({}), { queued: 'gpu' as RunState['queued'], lastAt: hace(60 * MIN) }));
+  semHoraDe({ ...patch(planning({}), { queued: 'gpu' as RunState['queued'], lastAt: hace(60 * MIN) }), hasBadMachine: true });
+  semHoraDe(patch(delivered('aaaaa2', acceptedWith({ files: [1] } as unknown as Compared)), { lastAt: hace(60 * MIN) }));
+});
+
+test('quadro, critério 30, linha 1: uma hora que não é data, ou um texto vazio, não tem since nem ago, e o cartão segue em você', () => {
+  for (const lastAt of ['amanhã', '']) {
+    const seen = patch(seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')]), { lastAt });
+    const card = board([seen], AT).cards[0]!;
+    assert.equal(card.column, 'you', `"${lastAt}"`);
+    assert.equal('since' in card.wait!, false, `"${lastAt}"`);
+    assert.equal('ago' in card.wait!, false, `"${lastAt}"`);
+  }
+});
+
+test('quadro, critério 30, linha 1: a hora sai como toISOString, com outro fuso ou com controle no texto, e o tempo segue dela', () => {
+  const com = (lastAt: string): Card['wait'] => esperaDe(patch(seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')]), { lastAt }));
+  assert.deepEqual(com('2026-01-01T09:00:00-02:00'), { question: 'O ticket está pronto. Aprova?', since: '2026-01-01T11:00:00.000Z', ago: 'há 1 h' });
+  assert.deepEqual(com('2026-01-01T11:00:00.000Z\n'), { question: 'O ticket está pronto. Aprova?', since: '2026-01-01T11:00:00.000Z', ago: 'há 1 h' });
+});
+
+test('quadro, critério 30, linha 1: uma espera sem hora vai ao fim de você, depois das que têm hora, e por identificador', () => {
+  const caiuAntes = { ...patch(caiu(seenOf('aaaaa1', from('plan'), [BASE, started('plan')])), { lastAt: hace(12 * 3_600_000) }), diedAt: hace(3_600_000) };
+  const falha = patch(falhada(seenOf('aaaaa2', from('plan'), [BASE, started('plan')]), 'plan'), { lastAt: hace(6 * 3_600_000) });
+  const ilegivelViva = ilegivel({ run: 'aaaaa4', title: 'T aaaaa4' });
+  const semHoraAlguma = patch(falhada(seenOf('aaaaa3', from('plan'), [BASE, started('plan')]), 'plan'), { lastAt: 'amanhã' });
+  const quadro = board([semHoraAlguma, ilegivelViva, caiuAntes, falha], AT).cards;
+  assert.deepEqual(quadro.map(({ run }) => run), ['aaaaa2', 'aaaaa1', 'aaaaa3', 'aaaaa4']);
+  const horas = quadro.map(({ wait }) => wait?.since).filter((since) => since !== undefined);
+  assert.deepEqual(horas, [...horas].sort(), 'os since mostrados seguem a ordem crescente');
+  assert.equal(horas.length, 2);
 });

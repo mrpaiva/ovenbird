@@ -309,6 +309,28 @@ Rodaram aqui, com Node 24.24.0 e a `main` já dentro: o typecheck da raiz e de `
 
 - A fila presa por `machine.json` com erro e a espera presa por outra execução, com execuções de verdade.
 
+## Issue #97, quarta parte: há quanto tempo
+
+2026-12-30, sobre `02bd039`, entrega da execução `tenitj`. Quem revisou não construiu.
+
+**Resultado:** nada impede o PR.
+
+| Critério | Veredito | Como foi conferido |
+| --- | --- | --- |
+| 30, e a ordem do 28, no que toca o leitor | passa | código lido linha a linha contra a spec, e testes rodados |
+
+Rodaram aqui, com Node 24.24.0 e a terceira parte já dentro: o typecheck da raiz e de `app/`, e 264 testes, dos dois arquivos do quadro, `deadlines` e `app-boundary`. No computador, com a entrega, rodaram 276 testes da raiz, com os três arquivos fixos do `AGENTS.md`, e `npm run check` em `app/` (56), sem nenhum pulado; e as três execuções de verdade em `you` saíram na ordem certa, com o tempo do `ovenbird status`. Dez sabotagens, uma por vez: nove derrubaram os testes, e a outra é o achado 1.
+
+### Achados
+
+1. **Severidade baixa, aceito.** O leitor só procura a hora da queda numa execução que caiu, e `diedAt` já faz a mesma conferência. Tirar a primeira não muda o quadro.
+2. **Severidade baixa, corrigido.** O nome de um teste dizia que o tempo vai até meses. Ele vai até dias, como a spec.
+3. **Severidade baixa, aceito.** Uma hora como "lixo 1", que só um `events.jsonl` alterado à mão traz, seria lida como data. É o achado 3 da primeira parte.
+
+### O que não foi conferido
+
+- A fila presa com uma execução de verdade.
+
 ## Issue #96, quinta parte: o cartão na tela
 
 2026-12-30, sobre `f3295dd`, entrega da execução `wyiuur`. Quem revisou não construiu.
