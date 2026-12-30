@@ -75,6 +75,7 @@ test('sabotagem: as partes, juntas, têm cada uma da lista uma vez só, e uma pa
   const list = [1, 2, 3, 4, 5];
   assert.deepEqual([part(list, '1/2'), part(list, '2/2'), part(list, '1/1')], [[1, 3, 5], [2, 4], list]);
   for (const text of ['0/2', '3/2', '1/0', '1', '', 'a/2', '1/2/3']) assert.throws(() => part(list, text), /^Error: parte inválida: /, text);
+  assert.throws(() => part(list, '6/6'), /^Error: parte vazia: 6\/6, numa lista de 5$/);
   const script = path.join(ROOT, 'tests', 'sabotage', 'run.ts');
   for (const args of [['--parte=3/2'], ['--parte=1/2', 'ticket-7'], ['--part=1/2']]) assert.equal(spawnSync(process.execPath, [script, ...args]).status, 2, args.join(' '));
 });

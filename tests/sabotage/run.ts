@@ -7,7 +7,7 @@ import type { Report } from './reporter.ts';
 
 /** `caught` é o único bom resultado. Os outros dizem por que a sabotagem não provou nada. */
 export type Result = { kind: 'caught' | 'survived' | 'outdated' | 'not_compiled' | 'invalid_test'; detail: string };
-export type TestRun = { kind: 'passed' | 'failed' | 'late' | 'not_run'; detail: string };
+export type TestRun = { kind: 'passed' | 'failed' | 'late' | 'not_run' | 'file_failed'; detail: string };
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 /** Mais que os 15 s que um teste espera por uma condição antes de desistir. */
@@ -113,13 +113,16 @@ export async function runTest(dir: string, { file, name }: Sabotage['test'], sec
     late = true;
     killAllFrom(temp);
   }, seconds * 1000);
-  await new Promise((resolve, reject) => child.on('error', reject).on('close', resolve)).finally(() => clearTimeout(timer));
+  const code = await new Promise((resolve, reject) => child.on('error', reject).on('close', resolve)).finally(() => clearTimeout(timer));
   if (late) return { kind: 'late', detail: `o teste não terminou em ${seconds} s` };
 
   const reports = out.split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as Report);
   const own = reports.find((report) => report.name === name && !report.skipped);
-  if (own !== undefined) return { kind: own.passed ? 'passed' : 'failed', detail: oneLine(own.message) || 'sem mensagem' };
+  if (own?.passed === false) return { kind: 'failed', detail: oneLine(own.message) || 'sem mensagem' };
   const other = reports.find(({ passed }) => !passed);
+  // Um erro que estoura depois do fim do teste não aparece no resultado dele, só no do arquivo.
+  if (own !== undefined && code === 0) return { kind: 'passed', detail: 'sem mensagem' };
+  if (own !== undefined) return { kind: 'file_failed', detail: `o teste passou, mas o arquivo falhou: ${oneLine(other?.message ?? `saiu com ${code}`)}` };
   return { kind: 'not_run', detail: other === undefined ? `nenhum teste com este nome rodou em ${file}` : `o arquivo de teste falhou: ${oneLine(other.message)}` };
 }
 
@@ -139,7 +142,9 @@ export function killAllFrom(dir: string): void {
 export function part<T>(list: readonly T[], text: string): T[] {
   const [, number, total] = (/^(\d+)\/(\d+)$/.exec(text) ?? []).map(Number);
   if (number === undefined || total === undefined || number < 1 || number > total) throw new Error(`parte inválida: ${text}\nescreva como 1/2`);
-  return list.filter((_, index) => index % total === number - 1);
+  const own = list.filter((_, index) => index % total === number - 1);
+  if (own.length === 0) throw new Error(`parte vazia: ${text}, numa lista de ${list.length}`);
+  return own;
 }
 
 function oneLine(text: string): string {

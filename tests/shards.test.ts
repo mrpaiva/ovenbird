@@ -37,8 +37,14 @@ test('partes do CI: o job final roda mesmo se uma parte ou uma sabotagem falha, 
   for (const line of ['needs: [partes, sabotagens]', 'if: always()', 'run: node tests/shards/check.ts', 'RESULTADO: ${{ needs.partes.result }}', 'SABOTAGENS: ${{ needs.sabotagens.result }}', 'PARTES: ${{ toJSON(needs.partes.outputs) }}']) {
     assert.ok(last!.includes(line), `falta no job test: ${line}`);
   }
-  const numbers = /parte: \[(.+)\]/.exec(parts!)![1]!.split(', ');
-  for (const n of numbers) assert.ok(parts!.includes(`parte-${n}: \${{ steps.testes.outputs.parte-${n} }}`), `falta a saída da parte ${n}`);
+  // As partes da matriz são de 1 a N, e o N de cada comando é o tamanho dela: uma parte a menos não passa em silêncio.
+  const [tests, sabotages] = parts!.split(/^  sabotagens:$/m);
+  const numbers = (job: string): string[] => /parte: \[(.+)\]/.exec(job)![1]!.split(', ');
+  for (const [job, option] of [[tests!, '--test-shard='], [sabotages!, '--parte=']] as const) {
+    assert.deepEqual(numbers(job), numbers(job).map((_, index) => `${index + 1}`));
+    assert.ok(job.includes(`${option}\${{ matrix.parte }}/\${{ strategy.job-total }}`), `falta ${option}`);
+  }
+  for (const n of numbers(tests!)) assert.ok(tests!.includes(`parte-${n}: \${{ steps.testes.outputs.parte-${n} }}`), `falta a saída da parte ${n}`);
 });
 
 test('partes do CI: o job final passa só com todas as partes boas e todos os arquivos de tests/', () => {

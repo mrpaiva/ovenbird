@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       vezes:
-        description: Quantas vezes rodar cada teste
+        description: Quantas vezes rodar cada teste, de 1 a 100
         default: '30'
 
 permissions:
@@ -18,7 +18,7 @@ permissions:
 jobs:
   repetir:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

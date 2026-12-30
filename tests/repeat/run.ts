@@ -12,6 +12,7 @@ export const RARE: readonly Repeated[] = [
   { file: 'tests/s5-cancel.test.ts', name: '30: consultas durante a retomada a mostram como running e não a impedem' },
   { file: 'tests/called-at.test.ts', name: 'issue 18, critério 1: resposta chamada logo depois do último evento nunca é recusada pela hora' },
   { file: 'tests/called-at.test.ts', name: 'issue 18, critério 1a: avaliação chamada logo depois do último evento nunca é recusada pela hora' },
+  { file: 'tests/s4-person.test.ts', name: '22: de duas respostas ao mesmo tempo, uma é gravada e a outra sai com 1' },
 ];
 
 /** Mais que o teste mais lento da lista leva numa máquina ocupada. */
@@ -33,27 +34,36 @@ export async function repeat(
     fs.copyFileSync(path.join(import.meta.dirname, '..', 'sabotage', 'reporter.ts'), path.join(temp, 'reporter.ts'));
     const queue = Array.from({ length: times }, () => list).flat();
     // Tantos de cada vez quantos arquivos o `node --test` rodaria: a disputa pela máquina ajuda a falha a aparecer.
-    await Promise.all(Array.from({ length: Math.max(1, os.availableParallelism() - 1) }, async () => {
+    const workers = Array.from({ length: Math.max(1, os.availableParallelism() - 1) }, async () => {
       for (let next = queue.shift(); next !== undefined; next = queue.shift()) report(next, await runTest(copy, next, seconds));
-    }));
+    });
+    // Se um quebra, os outros terminam antes da limpeza. Senão, criariam pastas de novo depois dela.
+    const broken = (await Promise.allSettled(workers)).find((worker) => worker.status === 'rejected');
+    if (broken !== undefined) throw broken.reason;
   } finally {
     process.off('exit', clean);
     clean();
   }
 }
 
+/** Roda, escreve o que não passou e quantas vezes cada um passou, e diz se todos passaram sempre. */
+export async function repeatAll(root: string, list: readonly Repeated[], times: number, write: (line: string) => void): Promise<boolean> {
+  const passed = new Map(list.map(({ name }) => [name, 0]));
+  await repeat(root, list, times, ({ name }, { kind, detail }) => {
+    if (kind === 'passed') passed.set(name, passed.get(name)! + 1);
+    else write(`NÃO PASSOU: ${name}\n  motivo: ${detail}`);
+  });
+  for (const [name, count] of passed) write(`${count} de ${times}: ${name}`);
+  return [...passed.values()].every((count) => count === times);
+}
+
 if (import.meta.main) {
   const [text = '30', ...rest] = process.argv.slice(2);
-  if (!/^[1-9]\d{0,3}$/.test(text) || rest.length > 0) {
-    console.error('diga só quantas vezes rodar cada teste, de 1 a 9999: npm run repeat -- 30');
+  // Acima de 100, a rodada da noite pode passar do limite de tempo do job.
+  if (!/^([1-9]\d?|100)$/.test(text) || rest.length > 0) {
+    console.error('diga só quantas vezes rodar cada teste, de 1 a 100: npm run repeat -- 30');
     process.exit(2);
   }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(1));
-  const passed = new Map(RARE.map(({ name }) => [name, 0]));
-  await repeat(path.join(import.meta.dirname, '..', '..'), RARE, Number(text), ({ name }, { kind, detail }) => {
-    if (kind === 'passed') passed.set(name, passed.get(name)! + 1);
-    else console.log(`NÃO PASSOU: ${name}\n  motivo: ${detail}`);
-  });
-  for (const [name, count] of passed) console.log(`${count} de ${text}: ${name}`);
-  if ([...passed.values()].some((count) => count !== Number(text))) process.exitCode = 1;
+  process.exitCode = await repeatAll(path.join(import.meta.dirname, '..', '..'), RARE, Number(text), console.log) ? 0 : 1;
 }
