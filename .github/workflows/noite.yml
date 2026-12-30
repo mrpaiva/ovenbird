@@ -1,0 +1,32 @@
+name: Noite
+
+# Não substitui nada do CI: estes testes também rodam em cada PR, uma vez. Aqui rodam muitas, para achar a falha que só aparece às vezes.
+on:
+  schedule:
+    # 3h23 em Brasília. Fora da hora cheia, quando o GitHub mais atrasa.
+    - cron: '23 6 * * *'
+  # À mão, antes de lançar uma versão ou para procurar uma falha.
+  workflow_dispatch:
+    inputs:
+      vezes:
+        description: Quantas vezes rodar cada teste, de 1 a 100
+        default: '30'
+
+permissions:
+  contents: read
+
+jobs:
+  repetir:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar
+      - run: npm run repeat -- "$VEZES"
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/compilacao
+          # Na rodada agendada não há `inputs`.
+          VEZES: ${{ inputs.vezes || '30' }}

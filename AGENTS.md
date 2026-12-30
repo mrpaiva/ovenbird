@@ -12,6 +12,7 @@ Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
 - A spec deixou algo em aberto que muda o resultado? Pergunte. O texto que a pessoa lê na tela é fixado na spec, antes do teste.
 - Se a construção precisar sair da spec, corrija a spec no mesmo commit.
 - Antes da primeira etapa, anote o total de testes do último CI da `main` (o job `test` diz o total). No CI do PR, o total é esse número mais os novos.
+- Ticket para o Ovenbird não ganha um rascunho da solução para ensaiar os casos. Bastam o `ovenbird check`, os casos que devem falhar falhando no código de hoje e a leitura de outra conversa. O que motivou: nos tickets da onda 3 do Paralelo, a solução foi escrita antes, de 89 a 280 linhas em `src/` cada, e depois o Ovenbird a escreveu de novo. O que se perde: um caso impossível de cumprir pode aparecer só na execução.
 - Quem revisa não é quem construiu: outra pessoa ou outro agente confere cada critério, e o resultado fica em `review.md`, na pasta da fatia.
 
 ## Quando parar e perguntar

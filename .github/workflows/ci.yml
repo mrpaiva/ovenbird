@@ -22,37 +22,15 @@ jobs:
       parte-2: ${{ steps.testes.outputs.parte-2 }}
       parte-3: ${{ steps.testes.outputs.parte-3 }}
       parte-4: ${{ steps.testes.outputs.parte-4 }}
-    # Versão fixa: a liberação do bwrap, abaixo, foi feita para o AppArmor desta.
+    # Versão fixa: a liberação do bwrap, em .github/actions/preparar, foi feita para o AppArmor desta.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-
-      - name: Instalar o bubblewrap
-        run: sudo apt-get update && sudo apt-get install --yes bubblewrap
-
-      # O Ubuntu 24.04 nega ao bwrap o isolamento sem administrador. A liberação vale só para o bwrap e o que ele executa.
-      - name: Liberar o isolamento para o bwrap
-        run: |
-          sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PROFILE'
-          abi <abi/4.0>,
-          profile bwrap /usr/bin/bwrap flags=(unconfined) {
-            userns,
-          }
-          PROFILE
-          sudo apparmor_parser --replace /etc/apparmor.d/bwrap
-
-      # Falha aqui, com o erro do bwrap, e não em dezenas de testes.
-      - name: Conferir o isolamento
-        run: bwrap --dev-bind / / --proc /proc --unshare-pid --die-with-parent true
-
-      - run: npm ci
+      - uses: ./.github/actions/preparar
       - run: npm run typecheck
       # O Node guarda a compilação de src/ e a reusa em cada processo que os testes abrem. A pasta nasce vazia em cada rodada.
       # `npm test -- --test-shard=1/4` rodaria a suíte inteira, sem aviso: a opção precisa vir antes dos arquivos.
@@ -68,10 +46,29 @@ jobs:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/compilacao
           PARTE: ${{ matrix.parte }}
 
-  # Só este diz se a suíte passou: uma parte que falha, é cancelada ou deixa um arquivo de fora o derruba.
+  # Desfaz cada correção da lista e exige que o teste dela falhe. Em máquinas próprias, não atrasa os testes.
+  sabotagens:
+    name: sabotagens ${{ matrix.parte }}
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/preparar
+      - run: npm run sabotage -- --parte=${{ matrix.parte }}/${{ strategy.job-total }}
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/compilacao
+
+  # Só este diz se tudo passou: uma parte que falha, é cancelada ou deixa um arquivo de fora o derruba, e uma sabotagem que escapa também.
   # Sem o always(), uma parte que falha o deixaria pulado, e o GitHub não trata pulado como falha.
   test:
-    needs: partes
+    needs: [partes, sabotagens]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -84,8 +81,9 @@ jobs:
         with:
           node-version: 24
 
-      - name: Conferir que as partes, juntas, rodaram a suíte inteira
+      - name: Conferir que as partes, juntas, rodaram a suíte inteira, e que as sabotagens foram pegas
         run: node tests/shards/check.ts
         env:
           RESULTADO: ${{ needs.partes.result }}
+          SABOTAGENS: ${{ needs.sabotagens.result }}
           PARTES: ${{ toJSON(needs.partes.outputs) }}
