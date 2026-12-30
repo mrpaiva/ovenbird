@@ -169,7 +169,7 @@ A pessoa abre o aplicativo e vê todas as execuções reais, cada uma na etapa e
    - um passo de implementador chamado `revisar` → Código; o fluxo de exemplo só com scripts → Conferência
 4. IF uma execução está parada (pergunta, aprovação, limite, falha, condutor morto, fila presa por um `machine.json` inválido, ou espera de outra execução que só acaba com a pessoa) THEN the system SHALL mostrá-la em "Sua vez"
 5. WHEN uma execução foi entregue THEN the system SHALL mostrá-la em "Entregue" enquanto não foi avaliada ou tem recusa ou defeito sem caso; depois disso, por 7 dias contados da entrega
-   - a mais recente em cima; no fim do cartão: "Falta avaliar", "✓ Aceita", "Aceita com ajuste", "Aceita, com defeito depois" ou "Recusada", sem magenta
+   - a mais recente em cima; depois dos casos e antes do tempo: "Falta avaliar", "✓ Aceita", "Aceita com ajuste", "Aceita, com defeito depois" ou "Recusada", sem magenta
    - entregue há 6 dias e 23 h e aceita → aparece; há 7 dias e 1 h e aceita → não aparece; há 30 dias sem avaliação → aparece
    - entrega de exemplo sem avaliação segue a regra dos 7 dias e não traz "Falta avaliar"
    - nas outras colunas: em "Sua vez", a que espera há mais tempo em cima, com as ilegíveis no fim; em "Na fila", "Prova", "Código" e "Conferência", a criada primeiro em cima; empate, em qualquer coluna, pelo identificador da execução
@@ -219,7 +219,7 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
 
 **Acceptance Criteria**
 
-22. The system SHALL mostrar em cada cartão fora de "Sua vez", nesta ordem: projeto, título do ticket, uma frase, os casos, o motivo da volta, tempo e custo
+22. The system SHALL mostrar em cada cartão fora de "Sua vez", nesta ordem: projeto, título do ticket, uma frase, os casos, o motivo da volta, a avaliação, tempo e custo
     - o que não existe ainda não ocupa lugar; clicar no cartão não faz nada, e ele não parece clicável
 23. WHILE uma execução está rodando the system SHALL mostrar a frase da etapa
 
@@ -300,12 +300,16 @@ A pessoa vê a pergunta, o motivo e há quanto tempo espera, a mais antiga prime
 
     - `<etapa>`: "Escrever a prova", "Planejar", "Implementar", "Revisar", "Provar o código de hoje", "Provar a mudança", "Entregar"; num script ou num passo de pessoa, o nome do passo
     - `<etapa>` é a do passo gravado na parada; no condutor morto, a do passo atual
+    - uma pergunta sem resumo do último trabalho, e um limite de tempo ou de gasto sem `runtime.json` que dê para ler, não têm motivo; um ticket que não dá para ler, ou sem caso nenhum, fica em "O ticket está pronto. Aprova?"
     - condutor morto com os testes do projeto rodando → "O Ovenbird caiu no meio dos testes do projeto.", sem citar o passo que esperava por eles
+    - condutor morto depois do fim do fluxo, sem o fim gravado → "O Ovenbird caiu ao terminar."
+    - condutor morto quando a execução esperava uma vaga ou outra execução → "O Ovenbird caiu antes de <etapa>.", e nunca a frase dos testes do projeto
     - a parada veio antes de o passo começar → "antes de <etapa>" no lugar de "no meio de <etapa>" e de "em <etapa>": "O limite de gasto acabou antes de Planejar. Continuo?", "O Ovenbird caiu antes de Escrever a prova.", "A execução falhou antes de Escrever a prova."
+    - a mudança provada foi alterada depois da prova (`changed_after_proof`) → sempre "em <etapa>", porque o passo gravado já tinha rodado
     - `checks_broken` numa base nova, antes de entregar → a mesma pergunta; o detalhe diz o commit e que a mudança provada voltou para a base anterior
     - `checks_failing` ou `checks_broken` gravado com o passo do testador → nem a pergunta nem o motivo citam "Escrever a prova"
 30. The system SHALL mostrar a espera desde o último evento da execução: "agora", "há 17 min", "há 3 h", "há 1 dia", "há 2 dias"
-    - 59 s → "agora"; 60 s → "há 1 min"; 59 min e 59 s → "há 59 min"; 47 h → "há 1 dia"
+    - 59 s → "agora"; 60 s → "há 1 min"; 59 min e 59 s → "há 59 min"; 47 h → "há 1 dia"; uma hora no futuro → "agora"
     - condutor morto → desde a última escrita dele; ilegível → sem espera; fila presa → desde que entrou na fila
 31. IF ninguém espera a pessoa THEN the system SHALL mostrar em "Sua vez" o ninho vazio, "Nada espera você aqui" e "Quando um ticket parar para perguntar, ele aparece nesta coluna."; com um projeto escolhido, "Quando um ticket deste projeto parar para perguntar, ele aparece nesta coluna."
 32. The system SHALL terminar cada cartão de "Sua vez" com "No terminal: ovenbird status <execução>", com o comando em JetBrains Mono, que dá para selecionar e copiar, e não ter botão nem campo de resposta
@@ -327,6 +331,9 @@ A pessoa olha um projeto só, sem perder de vista o que espera por ela nos outro
     - sem origem, ou com a pasta apagada → o nome do `project.json`, um projeto por nome e pasta
     - dois projetos diferentes com o mesmo nome → o dono da origem, ou a pasta, ao lado: "loja (ana)"
     - a origem é lida da configuração local do git, sem rede
+    - a origem que é uma pasta da máquina vale pelo caminho inteiro, também por `file://` ou por caminho relativo à pasta do repositório
+    - o clone de uma pasta mostra ao lado `clone de <pasta>`, e a pasta sem origem, o caminho dela
+    - o host entra ao lado quando o dono não basta (`github.com/ana`) ou não existe (`servidor`)
 36. WHEN a pessoa clica em "Recolher o menu lateral" THEN the system SHALL esconder o menu e dar o espaço ao quadro; o botão vira "Mostrar o menu lateral"
 37. IF o projeto escolhido fica sem cartão THEN the system SHALL mantê-lo escolhido, com as colunas vazias, até a pessoa trocar
 38. The system SHALL não mostrar o que ainda não funciona: "Menu do aplicativo", "Voltar", "Avançar", "Buscar", "Novo pedido", "Entregas", "Conversar", "Ajustes" e "Avaliar"

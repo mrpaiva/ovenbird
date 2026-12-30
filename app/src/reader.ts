@@ -1,5 +1,5 @@
 import { execFile, type ExecFileException } from 'node:child_process';
-import type { Board, Column } from '../../src/board.ts';
+import type { Board, Column, Mark } from '../../src/board.ts';
 import type { Reading } from './controls.ts';
 
 /** Diz ao Electron qual é o Node da pessoa. Quem a escreve é `start`, por cima de qualquer valor que já exista. */
@@ -9,13 +9,31 @@ export const NODE_VARIABLE = 'OVENBIRD_APP_NODE';
 const MAX_BYTES = 64 * 1024 * 1024;
 
 const COLUMNS: Record<Column, true> = { queue: true, proof: true, code: true, check: true, you: true, delivered: true };
+const MARKS: Record<Mark, true> = { passed: true, failed: true, unknown: true };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string';
+const isMissingOrText = (value: unknown): boolean => value === undefined || isText(value);
+
+function isCase(value: unknown): boolean {
+  return isRecord(value) && isText(value.id) && isText(value.mark) && Object.hasOwn(MARKS, value.mark);
+}
+
+function isRow(value: unknown): boolean {
+  return isRecord(value) && isText(value.label) && Array.isArray(value.cases) && value.cases.every(isCase);
+}
+
+/** A espera de `Sua vez`: a pergunta é texto, e o motivo, a hora e o tempo vêm como texto ou não vêm. */
+function isWait(value: unknown): boolean {
+  return isRecord(value) && isText(value.question) && isMissingOrText(value.why) && isMissingOrText(value.since) && isMissingOrText(value.ago);
+}
 
 function isCard(value: unknown): boolean {
   return isRecord(value) && isText(value.run) && isText(value.project) && isText(value.title) && isText(value.column) && Object.hasOwn(COLUMNS, value.column)
-    && (value.review === undefined || isText(value.review)) && (value.counted === undefined || value.counted === false);
+    && isMissingOrText(value.review) && isMissingOrText(value.line) && isMissingOrText(value.back) && isMissingOrText(value.foot)
+    && (value.rows === undefined || (Array.isArray(value.rows) && value.rows.every(isRow)))
+    && (value.wait === undefined || isWait(value.wait))
+    && (value.counted === undefined || value.counted === false);
 }
 
 function isProject(value: unknown): boolean {
