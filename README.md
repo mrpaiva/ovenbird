@@ -21,20 +21,27 @@ O Ovenbird põe agentes de IA para fazer a mudança que você pediu, prova que e
 ## O fluxo
 
 ```mermaid
-flowchart LR
-  ticket([Ticket]) --> approve{{Você aprova}}
-  approve --> write_proof[Escrever<br>a prova]
-  write_proof --> prove_old[Provar o<br>código de hoje]
-  prove_old --> plan[Planejar]
-  plan --> implement[Implementar]
-  implement --> prove[Provar<br>a mudança]
-  prove --> review[Revisar]
-  review --> deliver[Entregar]
-  deliver --> branch([Branch])
-  prove -. um caso falhou .-> plan
-  review -. achou um defeito .-> plan
+flowchart TB
+  subgraph antes [Antes de existir código novo]
+    direction LR
+    ticket([Ticket]) --> approve{{Você aprova}}
+    approve --> write_proof[Escrever a prova]
+    write_proof --> prove_old[Provar o código de hoje]
+  end
+  subgraph depois [A mudança]
+    direction LR
+    plan[Planejar] --> implement[Implementar]
+    implement --> prove[Provar a mudança]
+    prove --> review[Revisar]
+    review --> deliver[Entregar a branch]
+    prove -. um caso falhou .-> plan
+    review -. achou um defeito .-> plan
+  end
+  antes --> depois
   classDef voce fill:#FF2A85,stroke:#FF2A85,color:#0D0B1E
   classDef passo fill:#2A1B66,stroke:#6D4AD5,color:#F0F4FF
+  classDef parte fill:none,stroke:#6D4AD5
+  class antes,depois parte
   class approve voce
   class write_proof,prove_old,plan,implement,prove,review,deliver passo
 ```
