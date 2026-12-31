@@ -12,6 +12,11 @@ export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'
 export type Pause = (typeof PAUSES)[number];
 /** Em que terminou uma recusa ou um defeito: um caso novo no projeto, ou o motivo de não haver um. */
 export type CaseRecord = { file: string; commit: string } | { none: string };
+/**
+ * As palavras da pessoa, como quem rodou o comando as relatou. O cálculo do estado não as lê, e é isso que as mantém longe
+ * dos agentes e da entrega. Nada confere se a pessoa disse isso mesmo.
+ */
+export type Conversation = { said: string };
 /** Tipo de vaga: de agente ou de prova. */
 export type Slot = 'agent' | 'proof';
 
@@ -50,24 +55,24 @@ export type EventBody =
    * `unproven` e `unproven_checks` são o que a pessoa aceitou sem prova: casos e testes do projeto. `base` só vem com um
    * ticket novo no lugar de um que não passou depois da espera: é o commit de hoje, com que o novo foi conferido.
    */
-  | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; base?: string; unproven?: string[]; unproven_checks?: string[] }
+  | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; base?: string; unproven?: string[]; unproven_checks?: string[]; conversation?: Conversation }
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
   /** `model` é o modelo que ia ser chamado, só com `usage_limit`, `paid_credits` ou `free_limit`; `from_run`, a execução que bateu no limite, só numa pausa por causa de outra. */
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; model?: string; from_run?: string; usage?: Usage }
   /** `died_at`: a última escrita em disco de um condutor que caiu, porque a queda não deixa evento. O mesmo em `ended`, se a pessoa cancelou em vez de retomar. */
-  | { type: 'resumed'; step: string; reason: string; died_at?: string }
+  | { type: 'resumed'; step: string; reason: string; died_at?: string; conversation?: Conversation }
   | { type: 'ended'; state: 'delivered' | 'cancelled'; changes?: 'saved' | 'none' | 'unsaved'; detail?: string; usage?: Usage; died_at?: string }
   /** A pessoa pediu para provar a entrega de novo. `base` é o commit de hoje; `tree`, a mudança já junta com ele, que fica nos objetos da execução. */
   | { type: 'reopened'; step: string; base: string; tree: string }
   /** O que a pessoa achou da entrega. Vem depois de `ended`, e não muda nada da execução. */
-  | { type: 'reviewed'; result: 'accepted'; text: string; compared?: Compared }
+  | { type: 'reviewed'; result: 'accepted'; text: string; compared?: Compared; conversation?: Conversation }
   /** Uma recusa, ou um defeito achado depois do aceite: abre um item. `commit` é o do repositório nessa hora. */
-  | { type: 'reviewed'; result: 'refused' | 'defect'; text: string; commit?: string }
-  | ({ type: 'case_recorded'; item: number } & CaseRecord)
+  | { type: 'reviewed'; result: 'refused' | 'defect'; text: string; commit?: string; conversation?: Conversation }
+  | ({ type: 'case_recorded'; item: number; conversation?: Conversation } & CaseRecord)
   /** A pessoa abriu um PR com a entrega, ou viu que ele já existia. */
   | { type: 'published'; repository: string; into: string; url: string }
   /** O registro com este número foi um engano. */
-  | { type: 'review_withdrawn'; review: number; text: string };
+  | { type: 'review_withdrawn'; review: number; text: string; conversation?: Conversation };
 export type RunEvent = Base & EventBody;
 
 /** O que se viu ao comparar a entrega com o que foi provado, e não a conclusão. */
