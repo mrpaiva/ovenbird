@@ -48,7 +48,7 @@ De 27 sabotagens, os testes pegavam 22. Com os testes novos, pegam 26. A que sob
 - **Acertado.** Quatro sabotagens passavam: a expressão do endereço sem o fim ou com o ponto solto, a ligação ao destino que lança um erro, e o cliente que some no meio da resposta. O código estava certo, e cada caso ganhou teste.
 - **Acertado.** `docs/criterios-opencode.md` falava de arquivos que só existem na caixa da execução.
 - **Para o C2.** Se a função `log` lançar um erro, ele sobe para o condutor. O C2 deve passar a de `openLog`, que não lança nem com o disco cheio.
-- **Aceito.** A saída não limita o número de conexões, como `src/commands.ts`. Com um limite de 512 arquivos abertos, 450 conexões deixaram o condutor sem poder abrir outros até elas fecharem.
+- **Acertado depois do PR.** A saída e `src/commands.ts` não limitavam o número de conexões, e com 450 delas o condutor ficou sem arquivos para abrir. Os limites e os testes estão em [criterios-agente.md](../../../docs/criterios-agente.md#o-que-a-caixa-pode-ocupar-no-condutor).
 - **Aceito.** Se o cliente some e o destino não fecha nem manda nada, a ligação fica aberta até `close()`.
 - **Aceito.** Um pedido recusado muito grande pode perder o texto do `403` pela ponte. A recusa vale do mesmo jeito.
 - **Aceito.** Um programa morto por um sinal de tempo real (testados o 34 e o 64) sai da ponte com código 0.

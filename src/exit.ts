@@ -9,6 +9,8 @@ import { oneLine } from './errors.ts';
 const HOST = 'opencode.ai';
 const PORT = 443;
 const MAX_REQUEST_BYTES = 8192;
+/** Quantas conexões ficam abertas ao mesmo tempo. Cada uma ocupa memória do condutor, e quem as abre é um programa da caixa. */
+const MAX_CONNECTIONS = 100;
 const BLANK = Buffer.from('\r\n\r\n');
 const ESTABLISHED = 'HTTP/1.1 200 Connection Established\r\n\r\n';
 const FORBIDDEN = 'HTTP/1.1 403 Forbidden\r\n\r\n';
@@ -110,6 +112,8 @@ export async function openExit(options: ExitOptions): Promise<{ close: () => Pro
     track(client);
     serve(client);
   });
+  server.maxConnections = MAX_CONNECTIONS;
+  server.on('drop', () => options.log(`saída cheia: mais de ${MAX_CONNECTIONS} conexões abertas\n`));
   fs.rmSync(options.socketPath, { force: true });
   // O caminho de um socket não pode passar de cerca de cem letras; a partir da pasta atual ele é curto.
   await new Promise<void>((resolve, reject) => {
