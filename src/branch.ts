@@ -1,4 +1,5 @@
 import { oneLine } from './errors.ts';
+import { untyped } from './habits.ts';
 import type { Moved } from './state.ts';
 import { BrokenCopy, git, NO_NETWORK, type Store, toText } from './worktree.ts';
 
@@ -25,6 +26,26 @@ function readSignature(repository: string): Signature {
 export function gitVersion(): [number, number] | undefined {
   const [, major, minor] = /(\d+)\.(\d+)/.exec(git(['--version'], { cwd: '/' })) ?? [];
   return major === undefined ? undefined : [Number(major), Number(minor)];
+}
+
+const MAX_SLUG = 40;
+
+/**
+ * O nome da branch da entrega: o que o ticket pede, o que o repositório costuma usar, ou `ovenbird/`. O título só ajuda a
+ * reconhecê-la. A execução está sempre no nome, que assim nunca é o de outra entrega nem o de outra pessoa.
+ */
+export function branchName(run: string, title: string, { prefix, name }: { prefix?: string; name?: string } = {}): string {
+  if (name !== undefined) return `${name}-${run}`;
+  const words = (prefix === undefined ? title : untyped(title)).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  // O corte cai no fim de uma palavra, a menos que a primeira já passe do limite.
+  const slug = words.length <= MAX_SLUG ? words : words.slice(0, MAX_SLUG + 1).replace(/-[^-]*$/, '').slice(0, MAX_SLUG);
+  if (prefix === undefined) return `ovenbird/${run}${slug === '' ? '' : `-${slug}`}`;
+  return `${prefix}/${slug === '' ? '' : `${slug}-`}${run}`;
+}
+
+/** O nome que a pessoa usa para uma referência: `main`, ou `upstream/main`. */
+export function shortName(ref: string): string {
+  return ref.replace(/^refs\/(heads|remotes)\//, '');
 }
 
 /** A branch por trás de um nome, como `refs/heads/main`. Nada, se ele é um commit, uma tag ou um `HEAD` solto. */

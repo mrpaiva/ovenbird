@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
-import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, tipOf } from './branch.ts';
-import { commitMessage, conflictText, deliveryText, type Facts, readAttention, shortName, toFacts } from './delivery.ts';
+import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, shortName, tipOf } from './branch.ts';
+import { readAttention } from './attention.ts';
+import { commitMessage, conflictText, deliveryText, type Facts, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { deliveryLanguage } from './habits.ts';
-import { plannedBranch } from './habits-report.ts';
+import { plannedBranch } from './planned.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
 import { PROOF_DIR } from './paths.ts';

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { tipOf } from './branch.ts';
-import { countOpen, movedText, type OpenCount, openSummary, shortName } from './delivery.ts';
+import { shortName, tipOf } from './branch.ts';
+import { countOpen, movedText, type OpenCount, openSummary } from './delivery.ts';
 import { readFacts } from './delivering.ts';
 import { oneLine, shellWord } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
