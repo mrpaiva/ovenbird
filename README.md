@@ -142,6 +142,8 @@ Você lê a branch e diz se [aceitaria a entrega](docs/entrega.md#avaliar-uma-en
 
 ## As telas
 
+### Na janela
+
 A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Por enquanto ela só mostra: você responde no terminal.
 
 <img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, dois cartões mostram a pergunta, há quanto tempo ela espera e o comando para ver o resto" width="457">
@@ -151,6 +153,56 @@ O cartão diz por que a última tentativa voltou e quanto tempo e dinheiro a exe
 <img src="docs/imagens/projeto.webp" alt="O quadro no tema claro, só com as execuções do projeto loja" width="100%">
 
 Um clique mostra só um projeto. A janela segue o tema claro ou escuro do sistema. Como instalar e abrir está em [app/README.md](app/README.md).
+
+### No terminal
+
+O `ovenbird pending` junta, de todos os projetos, o que espera você:
+
+```text
+$ ovenbird pending
+1 item espera você
+
+p20xza  aprovação  há 5 min  loja: Compra de exatamente R$ 100 paga frete
+  Aprova o ticket e o roteiro?
+  respostas: approved, change_ticket, cancel
+  veja: ovenbird status p20xza
+```
+
+O `ovenbird status` mostra o que você está aprovando, caso a caso, e como responder. Este é o fim da tela:
+
+```text
+critério 1: WHEN a compra é de R$ 100 ou mais THEN the system SHALL cobrar frete `0`
+  case-1 (api)
+    ação: chamar `frete(100)`
+    esperado: devolve `0`
+    usa: frete (src/frete.js:1)
+    código antigo: precisa falhar
+
+critério 2: WHEN a compra é menor que R$ 100 THEN the system SHALL cobrar frete `15`
+  case-2 (api)
+    ação: chamar `frete(99.99)`
+    esperado: devolve `15`
+    usa: frete (src/frete.js:1)
+
+pergunta: Aprova o ticket e o roteiro?
+passo anterior: (nenhum)
+respostas possíveis: approved, change_ticket, cancel
+para responder: ovenbird answer p20xza <resposta> [texto]
+```
+
+## O que já funciona
+
+| Recurso | O que faz |
+| --- | --- |
+| [Várias execuções](docs/execucoes.md) | rodam ao mesmo tempo, em projetos diferentes ou no mesmo, com vagas e uma fila |
+| [Regras do repositório](docs/regras.md) | os agentes leem o `AGENTS.md`, o `CLAUDE.md` e o `CONTRIBUTING` do projeto, e a revisão confere se a mudança os segue |
+| [Limites](docs/projeto.md#usar-num-projeto-seu) | cada execução tem um teto de gasto e de tempo. Ao chegar nele, ela para e chama você |
+| [Dois caminhos](docs/projeto.md#escolher-o-caminho) | o completo, e um curto para mudança pequena e sem risco |
+| [Base que andou](docs/entrega.md#receber-a-mudança-numa-branch) | se a `main` muda no meio do trabalho, a mudança vai para a base nova e é provada de novo |
+| [Retomada](docs/comandos.md) | uma execução que falhou continua com `ovenbird resume` |
+| [Medidas](docs/entrega.md#avaliar-uma-entrega) | `ovenbird stats` mostra as entregas aceitas, as recusadas e a sequência de aceites |
+
+Nem tudo isso já rodou com o Claude de verdade: [O que está pronto](docs/situacao.md) diz o que rodou e o que só foi testado com programas de mentira.
 
 ## Instalar
 
@@ -188,7 +240,7 @@ Daí em diante o trabalho segue sozinho, e `ovenbird pending` mostra tudo o que 
 
 ## Situação
 
-É um projeto pessoal, em construção, e só roda no Linux. O que já funciona, e o que já rodou com o Claude de verdade, está em [O que está pronto](docs/situacao.md). Leia também os [limites conhecidos](docs/limites.md).
+É um projeto pessoal, em construção, e só roda no Linux. Leia os [limites conhecidos](docs/limites.md).
 
 ## Documentação
 

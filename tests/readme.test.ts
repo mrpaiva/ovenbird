@@ -1,4 +1,4 @@
-// O README mostra o fluxo, um ticket, o relatório da entrega e as colunas da janela. Estes testes falham quando o produto muda e ele fica para trás.
+// O README mostra o fluxo, um ticket, o relatório da entrega, as telas do terminal e as colunas da janela. Estes testes falham quando o produto muda e ele fica para trás.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +9,7 @@ import { deliveryText } from '../src/delivery.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody } from '../src/journal.ts';
 import { readTicket } from '../src/ticket.ts';
+import { DeliveryWorld } from './deliveries.ts';
 import { run } from './reviews.ts';
 
 const ROOT = path.dirname(import.meta.dirname);
@@ -75,4 +76,25 @@ test('README: o trecho do relatório é o que o Ovenbird escreve para esse ticke
     },
   }, { branch: 'b', commit: 'c'.repeat(40), base: 'b'.repeat(40), attention: [] });
   assert.ok(text.includes(`\n${markdown('## ')}\n## `), text);
+});
+
+test('README: as telas do terminal são as que o Ovenbird mostra para esse ticket', async (t) => {
+  const world = new DeliveryWorld(t);
+  for (const name of ['repo', 'flow']) fs.rmSync(world.path(name), { recursive: true });
+  for (const name of ['repo', 'flow', 'claude.json']) fs.cpSync(path.join(ROOT, 'examples/entrega', name), world.path(name), { recursive: true });
+  const project = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/entrega/project.json'), 'utf8')) as object;
+  fs.writeFileSync(world.path('project.json'), JSON.stringify({ ...project, name: 'loja' }));
+  fs.writeFileSync(world.path('ticket.md'), markdown('# '));
+  world.git('init', '-q', '-b', 'main');
+  world.git('config', 'user.name', 'Ana');
+  world.git('config', 'user.email', 'ana@example.com');
+  world.git('add', '.');
+  world.git('commit', '-q', '-m', 'exemplo');
+  const id = world.run();
+  await world.settled(id);
+  const screen = (...args: string[]): string => world.cli(...args).out.replaceAll(id, 'p20xza').replace(/há \d+ s/g, 'há 5 min');
+  const [pending, status] = [...README.matchAll(/```text\n([^]*?)```/g)].map(([, text]) => text!);
+  assert.equal(`$ ovenbird pending\n${screen('pending')}`, pending);
+  const seen = screen('status', id);
+  assert.ok(seen.includes(`\n\n${status}`), seen);
 });
