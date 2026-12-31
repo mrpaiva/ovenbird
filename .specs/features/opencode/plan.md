@@ -60,7 +60,7 @@ Quando isto ficar pronto, a pessoa troca duas palavras na configuração do proj
 | Recusa do servidor não vira `provider.no-route`: um 401 vira `provider.auth`, saída 1 | sandbox | 2026-12-30, provedor falso. O que o servidor de verdade responde a um modelo retirado não foi visto; por isso o critério 23 dá o mesmo conselho para toda recusa |
 | Erro 500: o programa tenta de novo sem parar, com um evento `retry` por vez | sandbox | 2026-12-30, provedor falso: ainda aberto em 25 s |
 | Sem rede nenhuma, ele pode ficar aberto **sem escrever nada** | sandbox | 2026-12-30, 2.6.7: 25 s, nenhum evento. Por isso o critério 17 olha o silêncio, e não só o `retry` |
-| `opencode models`, sem rede e sem conta, lista os modelos gratuitos que a versão conhece | sandbox | 2026-12-30, 2.6.7: 10 modelos, com o DeepSeek, em menos de 1 s. A lista vem com o programa: não diz se o modelo ainda está no ar. O teste usou `OPENCODE_DISABLE_MODELS_FETCH=1`, que a 2.6.7 lê, mas que não está nas páginas citadas aqui. Nada depende dela: sem rede, a lista é a do programa |
+| `opencode models`, sem rede e sem conta, lista os modelos gratuitos que a versão conhece | sandbox | 2026-12-30, 2.6.7: 10 modelos, com o DeepSeek, em menos de 1 s. 2026-12-31, 2.7.0, na caixa: 9 modelos, em 1,3 s. A lista vem com o programa: não diz se o modelo ainda está no ar. O teste usou `OPENCODE_DISABLE_MODELS_FETCH=1`, que a 2.6.7 lê, mas que não está nas páginas citadas aqui. Nada depende dela: sem rede, a lista é a do programa |
 | O provedor do DeepSeek gratuito não guarda os dados nem treina com eles; o do Big Pickle pode usá-los para melhorar o modelo | doc | [Zen](https://opencode.ai/docs/zen/), lido em 2026-12-30 por um resumo da página, e não pelo texto inteiro |
 | A cota gratuita: tamanho, se é por modelo, por computador ou por rede | doc | a [página do Zen](https://opencode.ai/docs/zen/) não diz. A spec não conta com nenhum valor; ver "Sem prova" |
 | A saída não diz que modelo respondeu nem que ferramentas abriram | sandbox | 2026-12-30, 2.6.7 e 2.7.0. O critério 16 diz o que entra no lugar |
@@ -178,7 +178,9 @@ Uma linha no `claude.json`, e nenhum pedido gasto para conferir.
      não achei o programa opencode no PATH; instale por https://opencode.ai
      ```
    - 2.6.6 → `o opencode é a versão 2.6.6, e a mínima é 2.6.7; atualize o opencode`; 2.6.7 → passa
+   - não diz a versão, como o aplicativo de janela, que tem o mesmo nome → `o programa opencode não diz a versão dele: <o que ele disse, ou nenhuma resposta>; instale o de terminal por https://opencode.ai`
    - o modelo não está em `opencode models` → `o opencode 2.6.7 não oferece opencode/xyz sem conta; os que ele oferece: <lista>`
+   - `opencode models` falha ou não termina → `o opencode 2.6.7 não listou os modelos: <o que ele disse, ou nenhuma resposta>`, e nenhuma linha de modelo
    - a caixa do opencode alcança a pasta pessoal ou a rede → recusa, com o texto de hoje e o nome `do opencode`
    - um plugin ou servidor plantado pelo Ovenbird numa pasta de teste roda → `o opencode 2.8.0 roda código que está dentro do projeto, e o Ovenbird não conseguiu impedir; use a versão 2.6.7 ou "claude-code"`
    - a lista de modelos e esse teste saem da mesma chamada, `opencode models`, numa caixa sem rede; nenhum pedido mínimo é feito ao modelo do opencode, em nenhum momento

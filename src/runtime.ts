@@ -168,11 +168,32 @@ export function roleRuntime({ roles, short = {} }: RuntimePlan, role: Role, path
   return (path === 'short' ? short[role] : undefined) ?? roles[role];
 }
 
+/**
+ * Os modelos do opencode que o implementer usa: no caminho completo e, com `short`, no curto. O de `roles` vem antes,
+ * e um modelo repetido aparece uma vez.
+ */
+export function opencodeModels(runtime: RuntimePlan, short: boolean): string[] {
+  const paths: PathChoice[] = short ? ['full', 'short'] : ['full'];
+  const models = paths.flatMap((path) => {
+    const given = roleRuntime(runtime, 'implementer', path);
+    return given?.program === 'opencode' ? [given.model] : [];
+  });
+  return [...new Set(models)];
+}
+
 /** Se alguma execução deste fluxo, em qualquer caminho, faria o implementer com o opencode. Só quando o fluxo usa o papel. */
 export function usesOpencode(runtime: RuntimePlan, flow: Flow, used: readonly Role[]): boolean {
-  if (!used.includes('implementer')) return false;
-  const paths: PathChoice[] = offersShort(flow) ? ['short', 'full'] : ['full'];
-  return paths.some((path) => roleRuntime(runtime, 'implementer', path)?.program === 'opencode');
+  return used.includes('implementer') && opencodeModels(runtime, offersShort(flow)).length > 0;
+}
+
+/**
+ * O aviso de que o código sai do computador, uma linha por modelo do opencode. Quem chama confere antes se o fluxo usa
+ * o papel `implementer`: um modelo que o fluxo não usa não entra.
+ */
+export function cloudWarnings(runtime: RuntimePlan, short: boolean): string[] {
+  return opencodeModels(runtime, short).map((model) => (
+    `aviso: quem escreve o código é ${oneLine(model)}, na nuvem: o ticket, o plano e o que ele ler do projeto saem deste computador para opencode.ai; o que cada modelo faz com os dados está em https://opencode.ai/docs/zen/`
+  ));
 }
 
 /** Os limites que valem agora: cada `resume` depois de uma pausa por limite libera mais um igual. */

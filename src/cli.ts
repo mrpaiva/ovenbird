@@ -227,7 +227,7 @@ async function checkRequest(projectPath: string, ticketPath: string): Promise<vo
 
 async function run(projectPath: string, ticketPath: string): Promise<void> {
   requireMachine();
-  const request = await loadRequest(findProject(projectPath), ticketPath);
+  const request = await loadRequest(findProject(projectPath), ticketPath, true);
   const prepared = readPrepared(ticketPath);
   warn(request);
   warn({ warnings: dependencyLines(request.after ?? []) });

@@ -130,3 +130,23 @@ De 13 sabotagens, os testes pegaram as 13. Com o opencode 2.7.0 de verdade e um 
 
 - **Acertado.** O motivo da recusa repetia inteiro o veredito recebido: 900 mil caracteres voltavam ao modelo e gastavam o contexto dele. Agora são no máximo 2.000.
 - **Aceito.** `answerTool` confere sempre como se a pessoa ainda não tivesse decidido nada. Para quem escreve o código não muda nada; importa se o opencode atender outros papéis.
+
+## Ticket E2: a conferência da máquina e o aviso
+
+Revisado: `a9bfcf5`, da execução `jbf6ti`, sobre `8d76a81`, em 2026-12-31, e depois com a `main` em `846a7e5`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 4 | passa | Cada linha do ticket pelo `ovenbird check`, na caixa de verdade; com o opencode 2.7.0 de terminal, `válido` |
+| 2 | 4 | passa | A lista de modelos e o código plantado saem da mesma chamada; sem a variável e as regras, o 2.7.0 roda os dois plantados |
+| 3 | 5 | passa | Uma linha por modelo, `roles` antes de `short`; `ticket`, `status`, `answer` e `resume` calados |
+| 4 | do ticket | passa | Só o `run` recusa, e nada é criado |
+| 5 | 6 | passa | Sem o opencode no fluxo, nenhuma caixa dele abre |
+
+De 22 sabotagens, os testes pegavam 19. Com os testes novos, pegam as 22.
+
+### Achados
+
+- **Acertado.** Faltavam três testes: a lista que falha e explica na saída comum; a caixa que não isola numa máquina sem o opencode; e o aviso do opencode junto com o do filtro do git. O código estava certo nos três.
+- **Acertado.** `docs/criterios-opencode.md` dizia que faltava rodar os testes que abrem a caixa. Eles rodaram, no computador e na nuvem.
+- **Aceito.** Os testes que abrem a caixa são pulados se o `bwrap` da máquina não funciona. No CI, os outros testes de caixa falhariam antes disso.
