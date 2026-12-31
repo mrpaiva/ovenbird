@@ -29,7 +29,7 @@ test('começa com a pasta temporária vazia', () => {
   assert.deepEqual(fs.readdirSync(os.tmpdir()), []);
   fs.writeFileSync(os.tmpdir() + '/resto', '');
 });
-test('tem limite de memória', () => assert.notEqual(execFileSync('bash', ['-c', 'ulimit -d'], { encoding: 'utf8' }), 'unlimited\\n'));
+test('tem limite de memória', () => assert.equal(execFileSync('bash', ['-c', 'ulimit -d'], { encoding: 'utf8' }), '1572864\\n'));
 test('pulado', { skip: true }, () => assert.equal(isOver(3), false));
 test('falha na segunda vez', () => {
   fs.appendFileSync('vezes', 'x');
@@ -168,6 +168,8 @@ test('sabotagem: cada teste roda com uma pasta temporária só dele', async (t) 
 });
 
 test('sabotagem: cada teste roda com limite de memória', async (t) => {
+  // Um computador de 6 GB: o limite é 1,5, menor que o de quem roda este teste já limitado.
+  t.mock.method(os, 'totalmem', () => 6 * 1024 ** 3);
   const { results } = await sabotage(project(t), [change('value > limit', 'value >= limit', 'tem limite de memória')]);
   assert.equal(results[0]!.kind, 'survived', results[0]!.detail);
 });
