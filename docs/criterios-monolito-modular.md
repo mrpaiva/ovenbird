@@ -127,12 +127,10 @@ O que marca uma mudança delicada (`Changed`, `ERASES_POSIX`, `ERASES_LINE`, `is
 
 Rodaram:
 
-- `npm run typecheck`: passou.
-- Os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
-- `tests/attention.test.ts`, novo: 2 testes, passaram.
-- Sabotagens em dia: passou.
+- Fora da caixa, no computador, com a `main` em `6ce21c1` junta: `npm run typecheck` e 23 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 603 testes, nenhuma falha, `skipped 0`.
+- Na revisão, também com a `main` junta: `npm run typecheck` e as quatro sabotagens que mudaram de arquivo. Os testes pegaram as quatro.
 
-Não rodaram na caixa: `tests/text.test.ts`, `tests/results.test.ts`, `tests/d1-branch.test.ts`, `tests/d3-text.test.ts`, `tests/d4-notices.test.ts`, `tests/r2-branch.test.ts`, `tests/r3-pull.test.ts` e `tests/r4-access.test.ts`, que não estão na lista da caixa. Eles importam nomes que mudaram de arquivo; por isso ficam para rodar fora dela. A suíte inteira fica para o CI.
+A suíte inteira ficou para o CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
