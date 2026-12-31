@@ -175,8 +175,12 @@ test('saída sem fim: conversa ou pasta sem permissão de leitura é como se nã
   }
   assert.deepEqual([hasSession(sessions, 'fechada'), hasSession(sessions, 'aberta')], [true, true]);
   fs.chmodSync(path.join(sessions, 'fechada'), 0);
-  t.after(() => fs.chmodSync(path.join(sessions, 'fechada'), 0o755));
-  assert.deepEqual([hasSession(sessions, 'fechada'), hasSession(sessions, 'aberta')], [false, true]);
+  try {
+    assert.deepEqual([hasSession(sessions, 'fechada'), hasSession(sessions, 'aberta')], [false, true]);
+  } finally {
+    // Sem a permissão de volta, a pasta do teste não pode ser apagada.
+    fs.chmodSync(path.join(sessions, 'fechada'), 0o755);
+  }
   fs.chmodSync(path.join(sessions, 'aberta', 'aberta.jsonl'), 0);
   assert.equal(hasSession(sessions, 'aberta'), false);
 });
