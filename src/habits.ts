@@ -1,10 +1,9 @@
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Template } from './template.ts';
+import type { Language } from './text.ts';
 import type { Promised } from './ticket.ts';
 
-/** As línguas em que o Ovenbird sabe escrever a entrega. */
-export type Language = 'en' | 'pt';
 export const LANGUAGE_NAMES: Record<Language, string> = { en: 'inglês', pt: 'português' };
 
 /** Um arquivo de um commit. `link` é para onde ele aponta, se é um link simbólico. */

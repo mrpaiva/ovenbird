@@ -5,7 +5,7 @@ import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { boxFile, killOrphans, LOCK_FD, recordStep } from './lock.ts';
 import { isOver, memoryLimit, overText } from './memory.ts';
-import { PROOF_DIR } from './proof.ts';
+import { PROOF_DIR } from './paths.ts';
 import { identify, interruptChildren, isAlive, killProcess, type ProcessId } from './process.ts';
 
 /** Onde a cópia de trabalho aparece dentro das caixas. */

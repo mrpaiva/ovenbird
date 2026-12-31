@@ -111,3 +111,65 @@ De 14 sabotagens, os testes pegavam 13. Com o teste novo, pegam as 14.
 - **Acertado.** Nenhum teste punha o opencode só no caminho completo de um fluxo que também tem o curto. O código estava certo.
 - **Acertado.** Faltava o teste da recusa junto com um erro do fluxo.
 - **Aceito.** Um erro que o Ovenbird acha antes, como um campo desconhecido no `project.json`, sai sozinho, e a recusa só depois do conserto. Já é assim com os erros do `claude.json`.
+
+## Ticket B: a resposta conferida na hora
+
+Revisado: `3ce870b`, da execução `kx6w9g`, sobre `8d76a81`, em 2026-12-31. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 12 | passa | O formato oferecido é o mesmo que o implementador recebe no Claude Code |
+| 2 | 12 | passa | Aceita na hora, também com 100 comandos esperando ou um rodando |
+| 3 | 12 | passa | O motivo volta como erro, e a resposta seguinte é aceita |
+| 4 | 11 | passa | `run` não muda; `tests/connection-limit.test.ts` passa sem mudança |
+| 5 | 16 | passa | `listed()` só vira verdadeiro com `tools/list` |
+
+De 13 sabotagens, os testes pegaram as 13. Com o opencode 2.7.0 de verdade e um provedor falso, duas respostas recusadas e uma aceita chegaram à saída como `src/opencode.ts` espera.
+
+### Achados
+
+- **Acertado.** O motivo da recusa repetia inteiro o veredito recebido: 900 mil caracteres voltavam ao modelo e gastavam o contexto dele. Agora são no máximo 2.000.
+- **Aceito.** `answerTool` confere sempre como se a pessoa ainda não tivesse decidido nada. Para quem escreve o código não muda nada; importa se o opencode atender outros papéis.
+
+## Ticket E2: a conferência da máquina e o aviso
+
+Revisado: `a9bfcf5`, da execução `jbf6ti`, sobre `8d76a81`, em 2026-12-31, e depois com a `main` em `846a7e5`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 4 | passa | Cada linha do ticket pelo `ovenbird check`, na caixa de verdade; com o opencode 2.7.0 de terminal, `válido` |
+| 2 | 4 | passa | A lista de modelos e o código plantado saem da mesma chamada; sem a variável e as regras, o 2.7.0 roda os dois plantados |
+| 3 | 5 | passa | Uma linha por modelo, `roles` antes de `short`; `ticket`, `status`, `answer` e `resume` calados |
+| 4 | do ticket | passa | Só o `run` recusa, e nada é criado |
+| 5 | 6 | passa | Sem o opencode no fluxo, nenhuma caixa dele abre |
+
+De 22 sabotagens, os testes pegavam 19. Com os testes novos, pegam as 22.
+
+### Achados
+
+- **Acertado.** Faltavam três testes: a lista que falha e explica na saída comum; a caixa que não isola numa máquina sem o opencode; e o aviso do opencode junto com o do filtro do git. O código estava certo nos três.
+- **Acertado.** `docs/criterios-opencode.md` dizia que faltava rodar os testes que abrem a caixa. Eles rodaram, no computador e na nuvem.
+- **Aceito.** Os testes que abrem a caixa são pulados se o `bwrap` da máquina não funciona. No CI, os outros testes de caixa falhariam antes disso.
+
+## Ticket F1: uma chamada do opencode
+
+Revisado: `a987d6f`, da execução `ov04pv`, sobre `8d76a81`, em 2026-12-31, e depois com a `main` em `9dc21a1`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 10 | passa | 300 KB pela entrada; a última linha sem quebra só conta se for um JSON completo; nenhum processo sobra |
+| 2 | 13 | passa | Um `SIGINT` só; quem o ignora é encerrado em 10 s, e a resposta vale |
+| 3 | 16 | passa | Os três desvios encerram, com as mesmas condições de `turnOutcome` |
+| 4 | do ticket | passa | O cancelamento vale por cima de outro motivo; o tempo não apaga a resposta |
+
+Com o opencode 2.7.0 de verdade e um provedor falso que se cala depois da resposta, a chamada terminou em 1,7 s, com `done`. Sem resposta nenhuma, terminou no limite de 8 s.
+
+De 18 sabotagens, os testes pegavam 12, e uma travava, que é o próprio defeito dela: não encerrar à força. Com os testes novos, pegam mais 4. As 2 que sobram estão abaixo.
+
+### Achados
+
+- **Acertado.** Faltavam quatro provas: um sinal só para quem demora; pedir a lista e falar entre as duas leituras de uma volta; a saída da chamada anterior não valer na seguinte; e o log dela continuar. O código estava certo nas quatro.
+- **Aceito.** Se a pessoa cancela mais de 7 s depois de a chamada já estar encerrando, o prazo que vale é o primeiro. Nenhum teste prende isso, porque esperaria os 10 s.
+- **Aceito.** Num cancelamento por cima de outro motivo, `listed` fica como estava no primeiro. Nada muda para quem usa: o cancelamento vem antes.
+- **Para outro PR.** `follow` guarda na memória uma linha que nunca termina, sem limite. Já era assim com o Claude Code, e é defeito.
+- **Para o F2.** Com o tempo esgotado e sem resposta, `turnOutcome` sozinha diz `agent_broken`. Quem chama precisa olhar `stop` antes.

@@ -11,15 +11,16 @@ import { habitsLines, habitWarnings, type Planned, plannedBranch, toHabitsInfo }
 import type { TicketVersion, WaitsOn } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine, findMissing } from './preflight.ts';
-import { PROOF_DIR } from './proof.ts';
+import { PROOF_DIR } from './paths.ts';
 import { readHabits, readPlanned, readPrefixes, readTree } from './repository.ts';
 import { type Suggestion, suggestionLine, suggestPath } from './short-path.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
-import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan, usesOpencode } from './runtime.ts';
+import { checkRoles, checkRuntime, cloudWarnings, opencodeModels, rolesInUse, type RuntimePlan, usesOpencode } from './runtime.ts';
 import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir, ticketTitle } from './store.ts';
-import { isSameTicket, readCopy, sha256 } from './versions.ts';
+import { sha256 } from './text.ts';
+import { isSameTicket, readCopy } from './versions.ts';
 import { blobAt, filtersIn, git, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
@@ -62,8 +63,11 @@ export function loadFlow(flowPath: string): { flow: Flow; text: string } {
 
 type Work = Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'>;
 
-/** O projeto e o fluxo conferidos, com o que os passos dele precisam da máquina e do repositório. */
-export async function loadProject(projectPath: string): Promise<{ project: Project; flow: Flow; flowText: string; work: Work }> {
+/**
+ * O projeto e o fluxo conferidos, com o que os passos dele precisam da máquina e do repositório. `starts` é de quem vai
+ * começar a execução: só ele recusa o que ainda não roda.
+ */
+export async function loadProject(projectPath: string, starts = false): Promise<{ project: Project; flow: Flow; flowText: string; work: Work }> {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
   if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
@@ -83,12 +87,12 @@ export async function loadProject(projectPath: string): Promise<{ project: Proje
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow) : {} };
+  return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow, starts) : {} };
 }
 
 /** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
-export async function loadRequest(projectPath: string, ticketPath: string): Promise<Request> {
-  const { project, flow, flowText, work } = await loadProject(projectPath);
+export async function loadRequest(projectPath: string, ticketPath: string, starts = false): Promise<Request> {
+  const { project, flow, flowText, work } = await loadProject(projectPath, starts);
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -131,7 +135,7 @@ export function suggest(repository: string, base: string, text: string): Suggest
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-async function prepareWork(project: Project, flow: Flow): Promise<Work> {
+async function prepareWork(project: Project, flow: Flow, starts: boolean): Promise<Work> {
   const roles = rolesInUse(flow, project);
   const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
@@ -151,8 +155,8 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
       errors.push(...problems.map((problem) => `RuntimePlan: ${problem}`));
       if (problems.length === 0) {
         runtime = given as RuntimePlan;
-        // Ainda não há como chamar o opencode: a recusa sai aqui, antes de qualquer execução ser criada.
-        if (usesOpencode(runtime, flow, roles)) errors.push('o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"');
+        // Só o `run` recusa, porque nada ainda chama o opencode para escrever: a recusa sai aqui, antes de qualquer execução ser criada.
+        if (starts && usesOpencode(runtime, flow, roles)) errors.push('o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"');
       }
     }
   }
@@ -179,13 +183,21 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
   if (runtime !== undefined) {
     runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(os.homedir(), '.claude'));
   }
-  const problems = await checkMachine(runtime);
+  // Só o opencode que algum papel usa é procurado: sem ele, a máquina não tem o que conferir.
+  const models = runtime !== undefined && usesOpencode(runtime, flow, roles) ? opencodeModels(runtime, offersShort(flow)) : [];
+  const problems = await checkMachine(runtime, models);
   if (problems.length > 0) throw new Refused(...problems);
   const missing = await findPrograms(project, base);
   if (missing.length > 0) throw new Refused(...missing);
   const from = branchBehind(project.repository, project.base ?? 'HEAD');
   const filters = deliverStep(flow) === undefined ? [] : filtersIn(project.repository, base);
-  return { base, ...(filters.length === 0 ? {} : { warnings: [filterWarning(filters)] }), ...(from === undefined ? {} : { from }), roleFiles, ...(runtime === undefined ? {} : { runtime }) };
+  const warnings = [
+    ...(runtime !== undefined && models.length > 0 ? cloudWarnings(runtime, offersShort(flow)) : []),
+    ...(filters.length === 0 ? [] : [filterWarning(filters)]),
+  ];
+  return {
+    base, ...(warnings.length === 0 ? {} : { warnings }), ...(from === undefined ? {} : { from }), roleFiles, ...(runtime === undefined ? {} : { runtime }),
+  };
 }
 
 function filterWarning(filters: string[]): string {

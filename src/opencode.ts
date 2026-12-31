@@ -167,3 +167,25 @@ export function talkId(turns: Turn[]): string | undefined {
   if (!turns.some((turn) => turn.spoke)) return undefined;
   return turns.findLast((turn) => turn.session !== undefined && SESSION.test(turn.session))?.session;
 }
+
+/** Os argumentos do programa numa conversa: nova, ou a continuada com `--session`. O pedido vai pela entrada. */
+export function opencodeArgs({ model, session }: { model: string; session?: string }): string[] {
+  return ['run', '--standalone', '--format', 'json', '--archived', '--title', 'ovenbird', '--model', model, ...(session === undefined ? [] : ['--session', session])];
+}
+
+/** Por que encerrar o programa agora: pedido pela pessoa, desvio, resposta aceita, ou tempo esgotado. */
+export type CallEnd = 'cancelled' | 'broken' | 'answered' | 'time_limit';
+
+/**
+ * Decide se a chamada encerra. As três condições de desvio são as de `turnOutcome`, na mesma ordem, para que
+ * encerrar e dar o desfecho nunca discordem. Um erro na saída não encerra: o programa sai sozinho.
+ */
+export function callEnd({ turn, listed, cancelled, seconds, limit }: {
+  turn: Turn; listed: boolean; cancelled: boolean; seconds: number; limit: number;
+}): CallEnd | undefined {
+  if (cancelled) return 'cancelled';
+  if ((turn.spoke && !listed) || turn.foreign !== undefined || turn.switched) return 'broken';
+  if (turn.answer !== undefined) return 'answered';
+  if (seconds >= limit) return 'time_limit';
+  return undefined;
+}

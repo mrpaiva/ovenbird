@@ -60,7 +60,7 @@ Quando isto ficar pronto, a pessoa troca duas palavras na configuração do proj
 | Recusa do servidor não vira `provider.no-route`: um 401 vira `provider.auth`, saída 1 | sandbox | 2026-12-30, provedor falso. O que o servidor de verdade responde a um modelo retirado não foi visto; por isso o critério 23 dá o mesmo conselho para toda recusa |
 | Erro 500: o programa tenta de novo sem parar, com um evento `retry` por vez | sandbox | 2026-12-30, provedor falso: ainda aberto em 25 s |
 | Sem rede nenhuma, ele pode ficar aberto **sem escrever nada** | sandbox | 2026-12-30, 2.6.7: 25 s, nenhum evento. Por isso o critério 17 olha o silêncio, e não só o `retry` |
-| `opencode models`, sem rede e sem conta, lista os modelos gratuitos que a versão conhece | sandbox | 2026-12-30, 2.6.7: 10 modelos, com o DeepSeek, em menos de 1 s. A lista vem com o programa: não diz se o modelo ainda está no ar. O teste usou `OPENCODE_DISABLE_MODELS_FETCH=1`, que a 2.6.7 lê, mas que não está nas páginas citadas aqui. Nada depende dela: sem rede, a lista é a do programa |
+| `opencode models`, sem rede e sem conta, lista os modelos gratuitos que a versão conhece | sandbox | 2026-12-30, 2.6.7: 10 modelos, com o DeepSeek, em menos de 1 s. 2026-12-31, 2.7.0, na caixa: 9 modelos, em 1,3 s. A lista vem com o programa: não diz se o modelo ainda está no ar. O teste usou `OPENCODE_DISABLE_MODELS_FETCH=1`, que a 2.6.7 lê, mas que não está nas páginas citadas aqui. Nada depende dela: sem rede, a lista é a do programa |
 | O provedor do DeepSeek gratuito não guarda os dados nem treina com eles; o do Big Pickle pode usá-los para melhorar o modelo | doc | [Zen](https://opencode.ai/docs/zen/), lido em 2026-12-30 por um resumo da página, e não pelo texto inteiro |
 | A cota gratuita: tamanho, se é por modelo, por computador ou por rede | doc | a [página do Zen](https://opencode.ai/docs/zen/) não diz. A spec não conta com nenhum valor; ver "Sem prova" |
 | A saída não diz que modelo respondeu nem que ferramentas abriram | sandbox | 2026-12-30, 2.6.7 e 2.7.0. O critério 16 diz o que entra no lugar |
@@ -71,7 +71,7 @@ Reusa a caixa, a ferramenta de comando, a conferência da resposta (`readAnswer`
 
 1. `ovenbird run` -> `intake` (exists) - confere o `claude.json` por `runtime` (exists, door 1) e a máquina por `preflight` (exists), e avisa que o código sai do computador
 2. `agent` (exists) - no papel `implementer`, escolhe o programa pela configuração; antes, pergunta a `plan-limit` (exists) se a cota daquele modelo acabou em outra execução
-3. `opencode` (new) - abre o programa na caixa de `sandbox` (exists, door 3), com o pedido na entrada padrão e a saída em arquivo
+3. `opencode-call` (new) - abre o programa na caixa de `sandbox` (exists, door 3), com o pedido na entrada padrão e a saída em arquivo
 4. `bridge` (new), dentro da caixa - liga o programa ao socket de saída; `exit` (new), fora - só deixa passar `opencode.ai:443`
 5. `commands` (exists) - atende `run`, como hoje, e a ferramenta nova `answer`, que confere o veredito na hora
 6. `opencode` (new) - lê os eventos e decide: veredito, cota, falha ou lembrete
@@ -81,7 +81,7 @@ Reusa a caixa, a ferramenta de comando, a conferência da resposta (`readAnswer`
 flowchart TD
   A["1. intake, runtime e preflight (exists)"] --> B["2. agent e plan-limit (exists)"]
   B -->|cota acabou em outra execução| P["7. paused free_limit (door 2); report e board mostram (exists)"]
-  B --> C["3. opencode (new): caixa sem rede"]
+  B --> C["3. opencode-call (new): caixa sem rede"]
   C <-->|HTTPS| D["4. bridge e exit (new): só opencode.ai"]
   C <-->|run e answer| E["5. commands (exists)"]
   C --> F["6. opencode (new): lê a saída"]
@@ -178,7 +178,9 @@ Uma linha no `claude.json`, e nenhum pedido gasto para conferir.
      não achei o programa opencode no PATH; instale por https://opencode.ai
      ```
    - 2.6.6 → `o opencode é a versão 2.6.6, e a mínima é 2.6.7; atualize o opencode`; 2.6.7 → passa
+   - não diz a versão, como o aplicativo de janela, que tem o mesmo nome → `o programa opencode não diz a versão dele: <o que ele disse, ou nenhuma resposta>; instale o de terminal por https://opencode.ai`
    - o modelo não está em `opencode models` → `o opencode 2.6.7 não oferece opencode/xyz sem conta; os que ele oferece: <lista>`
+   - `opencode models` falha ou não termina → `o opencode 2.6.7 não listou os modelos: <o que ele disse, ou nenhuma resposta>`, e nenhuma linha de modelo
    - a caixa do opencode alcança a pasta pessoal ou a rede → recusa, com o texto de hoje e o nome `do opencode`
    - um plugin ou servidor plantado pelo Ovenbird numa pasta de teste roda → `o opencode 2.8.0 roda código que está dentro do projeto, e o Ovenbird não conseguiu impedir; use a versão 2.6.7 ou "claude-code"`
    - a lista de modelos e esse teste saem da mesma chamada, `opencode models`, numa caixa sem rede; nenhum pedido mínimo é feito ao modelo do opencode, em nenhum momento
@@ -299,10 +301,10 @@ Esta fatia parte da S1 da 30 e entra antes da 114.
 
 Uma mudança só em cada um, um PR por ticket.
 
-- **A a D** não mudam o que a pessoa vê: cada um é provado pelo próprio módulo.
+- **A a D e o F1** não mudam o que a pessoa vê: cada um é provado pelo próprio módulo.
 - **E1** aceita a configuração e diz o que está errado nela. Do E1 ao E2, `check`, `run` e `ticket` recusam, com 1, um fluxo em que o opencode escreveria o código: `o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"`.
-- **E2** confere a máquina e avisa que o código sai do computador. Do E2 ao F, o `check` confere de verdade, e o `run` ainda recusa com o mesmo texto. O F tira essa recusa. Assim os casos de cada ticket passam pelo programa de verdade, sem uma porta só para os testes.
-- **De F a I**, o que ainda não foi construído para com `failed` e o erro como veio: nada é cobrado nem perdido. A documentação só fala do opencode no J.
+- **E2** confere a máquina e avisa que o código sai do computador. Do E2 ao F2, o `check` confere de verdade, e o `run` ainda recusa com o mesmo texto. O F2 tira essa recusa. Assim os casos de cada ticket passam pelo programa de verdade, sem uma porta só para os testes.
+- **De F2 a I**, o que ainda não foi construído para com `failed` e o erro como veio: nada é cobrado nem perdido. A documentação só fala do opencode no J.
 
 | Ticket | Entrega | Critérios | Arquivos | Depende de |
 | --- | --- | --- | --- | --- |
@@ -313,10 +315,11 @@ Uma mudança só em cada um, um PR por ticket.
 | D | o motivo `free_limit` no registro e nas telas | 21, 22 | `src/journal.ts`, `src/report.ts`, `src/board.ts`, `tests/board.test.ts` | nada |
 | E1 | aceitar a configuração e dizer o que está errado nela | 1, 2, 3 e 6 | `src/runtime.ts`, `src/intake.ts`, `src/agent.ts`, `tests/opencode-config.test.ts` | nada |
 | E2 | conferir a máquina e avisar | 4, 5 e 6 | `src/preflight.ts`, `src/runtime.ts`, `src/intake.ts`, `src/cli.ts`, `tests/opencode-check.test.ts` | E1, C2 |
-| F | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16 | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts` | A, B, E2 |
-| G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F |
-| H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F |
-| I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F |
+| F1 | uma chamada do opencode: abrir, entregar o pedido, acompanhar e encerrar | 10, 13 e 16, na parte de uma chamada só | `src/opencode.ts`, `src/opencode-call.ts`, `src/claude.ts`, `tests/opencode-call.test.ts` | A, C2 |
+| F2 | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16 | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts` | B, E2, F1 |
+| G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
+| H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F2 |
+| I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F2 |
 | J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
 
 A, B, C, D e E1 podem andar ao mesmo tempo. G, H e I mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.

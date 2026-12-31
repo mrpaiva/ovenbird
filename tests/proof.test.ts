@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type CaseResult, type CheckResult, judgeCase, judgeCheck, judgeNew, judgeOld, matchesTicket, missingCode, normalize, proofProblems, quoted } from '../src/proof.ts';
+import { type CaseResult, type CheckResult, judgeCase, judgeCheck, judgeNew, judgeOld, matchesTicket, missingCode, proofProblems, quoted } from '../src/proof.ts';
+import { normalize } from '../src/text.ts';
 import type { Case } from '../src/ticket.ts';
 
 const TERMS = [

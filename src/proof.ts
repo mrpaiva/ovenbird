@@ -3,10 +3,10 @@ import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Side } from './flow.ts';
 import { type Comparison, compareReports, countOf, type Report } from './junit.ts';
+import { PROOF_DIR } from './paths.ts';
 import type { Case, Ticket } from './ticket.ts';
+import { normalize, shorten } from './text.ts';
 
-/** Onde a prova aparece dentro da pasta de trabalho. */
-export const PROOF_DIR = '.ovenbird';
 /** Onde o revisor deixa os programas dele. */
 export const REVIEW_DIR = `${PROOF_DIR}/review`;
 
@@ -60,22 +60,6 @@ export type NewResult = {
   undone?: string[];
 };
 export type ProofVerdict = { verdict: string; summary: string; failure?: string };
-
-const MAX_SHOWN = 2000;
-
-/** O que aparece no lugar do que foi cortado. */
-export const CUT = ' [cortado]';
-
-/** Um texto que pode ser enorme, para uma linha. */
-export function shorten(text: string, limit = MAX_SHOWN): string {
-  const letters = [...oneLine(text)];
-  return letters.length > limit ? `${letters.slice(0, limit).join('')}${CUT}` : letters.join('');
-}
-
-/** O que conta como a mesma resposta: a quebra de linha no fim e o tipo do espaço não mudam o que se vê. */
-export function normalize(text: string): string {
-  return text.replace(/[\r\n]+$/, '').replace(/[\u00a0\u202f]/g, ' ');
-}
 
 /** Os trechos entre crases de um texto do ticket: o que a pessoa escreveu para ser lido ao pé da letra. */
 export function quoted(text: string): string[] {

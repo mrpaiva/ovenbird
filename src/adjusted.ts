@@ -1,4 +1,5 @@
-import { shortId, shortName } from './delivery.ts';
+import { shortName } from './delivery.ts';
+import { shortId } from './text.ts';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
 import type { Compared } from './journal.ts';

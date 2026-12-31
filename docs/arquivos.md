@@ -38,6 +38,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/lock.ts` | trava da execução |
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/plan-limit.ts` | se o limite do plano que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
+| `src/text.ts` | os textos de base: cortar, comparar, juntar nomes, encurtar um commit, o resumo sha256 e as línguas da entrega; funções puras |
+| `src/paths.ts` | o nome da pasta da prova dentro da pasta de trabalho |
 | `src/process.ts` | identificar e encerrar processos |
 | `src/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
@@ -53,6 +55,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/proof-report.ts` | o que o `status` diz da prova e da revisão |
 | `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
+| `src/opencode-call.ts` | faz uma chamada do opencode na caixa dele, acompanha a saída e o encerra na hora certa |
 | `src/answers.ts` | os formatos em que o agente responde ao preparar um ticket, e a leitura deles; funções puras |
 | `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |

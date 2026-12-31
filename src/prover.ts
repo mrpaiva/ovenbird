@@ -4,12 +4,13 @@ import { openLog } from './commands.ts';
 import { oneLine, plain } from './errors.ts';
 import type { Project, ProjectCheck, Side } from './flow.ts';
 import { countOf, readJunit, type Report } from './junit.ts';
-import { aboutCase, type BaselineCheck, type CaseResult, type CheckRan, judgeCase, PROOF_DIR, type Proof, type Ran, screenResult, shorten } from './proof.ts';
+import { PROOF_DIR } from './paths.ts';
+import { aboutCase, type BaselineCheck, type CaseResult, type CheckRan, judgeCase, type Proof, type Ran, screenResult } from './proof.ts';
 import { CHECK_EVERY_MS } from './runner.ts';
 import { commandBox, openBox, writeBoxFiles } from './sandbox.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { sha256 } from './versions.ts';
+import { sha256, shorten } from './text.ts';
 import { discard, exportTree, type Store } from './worktree.ts';
 
 export const MAX_OBSERVED_BYTES = 64 * 1024;
