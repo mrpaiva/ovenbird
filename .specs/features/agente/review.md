@@ -179,3 +179,20 @@ Feita em 2026-12-31 por um agente que não escreveu o código, em duas voltas (`
 | cem clientes que somem, com um destino que não fecha, ocupam todas as vagas da saída até `close()` | aceito e escrito na documentação |
 
 Das 14 sabotagens, os testes pegam as 14.
+
+## O que a saída de um agente pode ocupar no condutor
+
+Feita em 2026-12-31 por um agente que não escreveu o código, em três voltas. O defeito foi achado ao construir o ticket F1 da issue 171, e já existia: `follow`, em `src/claude.ts`, juntava na memória uma linha que nunca termina. Medido por quem corrigiu: com 600 MB, o código antigo levou 68 s e falhou por passar do maior texto que o Node guarda.
+
+| O que a revisão achou | Situação |
+| --- | --- |
+| uma saída contínua prendia a leitura, e o prazo e o cancelamento não eram olhados | corrigido, com teste: cada leitura para depois de 100 ms |
+| linhas curtas que não são eventos custavam 2 µs cada, e 64 MB delas levavam mais de um minuto | corrigido, com teste: a linha que não começa com `{` é recusada antes |
+| ids e nomes de modelo enormes, em linhas completas, passavam de 2 GB | corrigido, com teste: até 200 letras, 401 pedidos e 20 modelos |
+| um link para `/dev/zero` no lugar da conversa guardada prendia o condutor | corrigido, com teste: só arquivo comum, e só dentro de uma pasta |
+| um arquivo solto na pasta das conversas, ou uma conversa sem permissão de leitura, derrubava o condutor | corrigido, com teste |
+| o motivo tirado do log começava no meio de uma linha enorme, sem dizer | corrigido, com teste: `[cortado]` |
+| a saída e o log não têm limite em disco, e o fim da saída é lido de uma vez | aceito e escrito em [criterios-agente.md](../../../docs/criterios-agente.md#o-que-a-caixa-pode-ocupar-no-condutor) |
+| um log que termina com mais de 65.536 caracteres em branco dá `saiu com N` | aceito |
+
+Quem corrigiu mediu as sabotagens: os testes pegam todas, menos encurtar os 100 ms, que não faz mal.

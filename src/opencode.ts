@@ -1,7 +1,7 @@
 // O que o opencode diz na saída, uma linha de evento JSON por vez. Funções puras: quem chama é que abre o processo e lê o arquivo.
 import { oneLine } from './errors.ts';
 import { type Fields, isRecord } from './flow.ts';
-import { type AgentOutcome, emptyStream, readAnswer, readOutcome } from './claude.ts';
+import { type AgentOutcome, emptyStream, mayBeEvent, readAnswer, readOutcome } from './claude.ts';
 
 /** A ferramenta com que o modelo entrega a resposta, e a de comando, com as de edição. */
 const ANSWER_TOOL = 'ovenbird_answer';
@@ -52,6 +52,7 @@ export function emptyTurn(): Turn {
 
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento não muda nada. */
 export function readTurnLine(turn: Turn, line: string): void {
+  if (!mayBeEvent(line)) return;
   let event: unknown;
   try {
     event = JSON.parse(line);

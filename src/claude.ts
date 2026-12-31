@@ -7,6 +7,7 @@ import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, 
 import { RISK_NAMES } from './ticket.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
+import { readTail } from './prover.ts';
 import type { CaseProgram } from './proof.ts';
 import type { ReviewedRule } from './rules.ts';
 import type { GivenFinding, Guard } from './findings.ts';
@@ -225,8 +226,17 @@ function readSpeech(model: string, usage: Record<string, any> | undefined): Spee
     : { model, shortCache };
 }
 
+// O resumo de uma chamada fica na memória do condutor. O id de um pedido, o nome de uma ferramenta e o de um modelo têm
+// dezenas de letras, e um maior que isto não conta. Os pedidos param de ser guardados quando já passaram do limite de uso.
+const MAX_NAME_CHARS = 200;
+const MAX_MODELS = 20;
+
+/** Todo evento é um objeto. Recusar aqui o resto custa mil vezes menos que o erro do `JSON.parse`, e uma saída pode ter milhões de linhas assim. */
+export const mayBeEvent = (line: string): boolean => /^\s*\{/.test(line);
+
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento conhecido não muda nada. */
 export function readLine(stream: Stream, line: string): void {
+  if (!mayBeEvent(line)) return;
   let event: Record<string, any>;
   try {
     event = JSON.parse(line);
@@ -251,14 +261,16 @@ export function readLine(stream: Stream, line: string): void {
   } else if (event.type === 'assistant') {
     for (const block of blocks(event)) {
       if (block.type !== 'tool_use') continue;
-      stream.asked.set(String(block.id), String(block.name));
-      if (block.name !== ANSWER_TOOL) stream.used.add(String(block.id));
+      const [id, name] = [String(block.id), String(block.name)];
+      if (id.length > MAX_NAME_CHARS || name.length > MAX_NAME_CHARS) continue;
+      if (stream.asked.size <= MAX_TOOL_USES) stream.asked.set(id, name);
+      if (name !== ANSWER_TOOL && stream.used.size <= MAX_TOOL_USES) stream.used.add(id);
     }
     const model: unknown = event.message?.model;
     // `<synthetic>` é uma mensagem escrita pelo próprio programa, como a de um erro.
     if (typeof model !== 'string' || model.startsWith('<')) return;
     stream.said = readSpeech(model, event.message?.usage);
-    if (!stream.models.includes(model)) stream.models.push(model);
+    addModel(stream, model);
     if (stream.init !== undefined && !isSameModel(model, stream.init.model)) stream.switched ??= model;
   } else if (event.type === 'rate_limit_event') {
     const info = event.rate_limit_info ?? {};
@@ -269,8 +281,12 @@ export function readLine(stream: Stream, line: string): void {
     }
   } else if (event.type === 'result') {
     stream.result = event as unknown as Result;
-    for (const model of Object.keys(event.modelUsage ?? {})) if (!stream.models.includes(model)) stream.models.push(model);
+    for (const model of Object.keys(event.modelUsage ?? {})) addModel(stream, model);
   }
+}
+
+function addModel({ models }: Stream, model: string): void {
+  if (model.length <= MAX_NAME_CHARS && models.length < MAX_MODELS && !models.includes(model)) models.push(model);
 }
 
 function blocks(event: Record<string, any>): Record<string, unknown>[] {
@@ -314,9 +330,7 @@ export function windowOf(stream: Stream, model: string): number | undefined {
 
 /** Lê uma saída já gravada, de um programa que terminou ou caiu. */
 export function readStream(file: string): Stream {
-  const stream = emptyStream();
-  if (fs.existsSync(file)) for (const line of fs.readFileSync(file, 'utf8').split('\n')) readLine(stream, line);
-  return stream;
+  return fs.existsSync(file) ? readLines(file, emptyStream(), readLine) : emptyStream();
 }
 
 /** O programa abriu com algo diferente do pedido, ou trocou de modelo? Sem `worker`, é o pedido mínimo, que não tem ferramenta. */
@@ -415,13 +429,18 @@ export async function runClaude(options: {
     }, CHECK_EVERY_MS);
     const { code, signal } = await box.closed.finally(() => clearInterval(watch));
     const problem = exitProblem(options.logPath, { code, signal });
-    return { stream: reader.read(), ...(stop === undefined ? {} : { stop }), seconds: elapsed(), problem };
+    return { stream: reader.end(), ...(stop === undefined ? {} : { stop }), seconds: elapsed(), problem };
   } finally {
     reader.close();
     fs.closeSync(out);
     fs.closeSync(log);
   }
 }
+
+/** Uma linha maior que isto não conta: o condutor guardaria na memória, sem fim, uma saída que nunca quebra a linha. */
+const MAX_LINE_CHARS = 32 * 1024 * 1024;
+/** Uma leitura para depois deste tempo: quem escreve sem parar não prende o condutor, que ainda precisa olhar o prazo e o cancelamento. */
+const READ_MS = 100;
 
 /**
  * Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez, e junta cada linha no resumo com `add`.
@@ -433,26 +452,36 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   const decoder = new StringDecoder('utf8');
   const buffer = Buffer.alloc(1024 * 1024);
   let rest = '';
+  // A linha de agora já passou do limite: o que falta dela é jogado fora até a próxima quebra.
+  let tooLong = false;
   // Quando a última linha inteira chegou. Uma linha pela metade ainda não conta.
   let lineAt = performance.now();
-  const drain = (): void => {
-    for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) {
+  const drain = (ms: number): void => {
+    for (const until = performance.now() + ms; performance.now() < until;) {
+      const size = fs.readSync(fd, buffer);
+      if (size === 0) return;
       const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
       rest = lines.pop()!;
-      if (lines.length > 0) lineAt = performance.now();
-      for (const line of lines) add(summary, line);
+      if (lines.length > 0) {
+        lineAt = performance.now();
+        if (tooLong) lines.shift();
+        tooLong = false;
+      }
+      for (const line of lines) if (line.length <= MAX_LINE_CHARS) add(summary, line);
+      tooLong ||= rest.length > MAX_LINE_CHARS;
+      if (tooLong) rest = '';
     }
   };
   return {
     read: () => {
-      drain();
+      drain(READ_MS);
       return summary;
     },
     end: () => {
-      drain();
+      drain(Infinity);
       const last = rest + decoder.end();
       rest = '';
-      if (last !== '') add(summary, last);
+      if (last !== '' && !tooLong) add(summary, last);
       return summary;
     },
     lineAt: () => lineAt,
@@ -460,9 +489,25 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   };
 }
 
+/** Lê um arquivo inteiro que ninguém mais escreve, sem guardar mais que uma linha por vez. */
+function readLines<T>(file: string, summary: T, add: (summary: T, line: string) => void): T {
+  const reader = follow(file, summary, add);
+  try {
+    return reader.end();
+  } finally {
+    reader.close();
+  }
+}
+
+const LOG_TAIL_CHARS = 64 * 1024;
+
 function lastLine(file: string): string {
-  const lines = fs.readFileSync(file, 'utf8').split('\n').map((line) => oneLine(line)).filter((line) => line !== '');
-  return (lines.at(-1) ?? '').slice(0, 500);
+  const tail = readTail(file, LOG_TAIL_CHARS);
+  const lines = tail.split('\n').map((line) => oneLine(line));
+  const at = lines.findLastIndex((line) => line !== '');
+  // Uma linha maior que o trecho lido chega sem o começo.
+  const cut = at === 0 && [...tail].length === LOG_TAIL_CHARS ? '[cortado] ' : '';
+  return `${cut}${(lines[at] ?? '').slice(0, 500)}`;
 }
 
 /** O que o log diz do fim de um programa: a última linha, ou, com o log vazio, como ele saiu. */
@@ -667,6 +712,17 @@ export function answerTool(worker: Worker): { inputSchema: object; check: (given
 /** A conversa está no disco e já tem uma mensagem? Sem nenhuma, o programa diz que ela não existe. */
 export function hasSession(sessions: string, id: string): boolean {
   if (!fs.existsSync(sessions)) return false;
-  return fs.readdirSync(sessions).map((folder) => path.join(sessions, folder, `${id}.jsonl`))
-    .some((file) => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('"type":"user"'));
+  return fs.readdirSync(sessions, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .map((folder) => path.join(sessions, folder.name, `${id}.jsonl`))
+    .some((file) => {
+      // A caixa escreve nesta pasta: um link ou um fifo com esse nome prenderia o condutor, e ela pode tirar a permissão de
+      // ler. O que não dá para ler não serve para continuar a conversa.
+      try {
+        return fs.lstatSync(file).isFile() && readLines(file, { user: false }, (seen, line) => {
+          if (line.includes('"type":"user"')) seen.user = true;
+        }).user;
+      } catch {
+        return false;
+      }
+    });
 }

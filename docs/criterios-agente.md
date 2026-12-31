@@ -89,6 +89,19 @@ O condutor atende dois sockets que um programa de dentro da caixa abre: o da fer
 | o número do pedido, que a resposta repete | número, ou texto de até 200 caracteres | a resposta sai com ele nulo |
 | bytes que passam pela saída | o que cabe nos sockets | quem manda é segurado, nos dois sentidos |
 
+O condutor também lê os arquivos em que o programa do agente escreve (`src/claude.ts`). Sem um limite, uma saída sem fim o prendia, e uma linha sem fim o derrubava com cerca de 512 MB. Os testes estão em `tests/endless-line.test.ts`.
+
+| O que | Limite | Ao passar |
+| --- | --- | --- |
+| uma linha da saída ou da conversa guardada | 33.554.432 caracteres | a linha não conta, como a que não é um JSON inteiro; as seguintes contam |
+| uma leitura da saída, a cada volta | 100 ms, olhados a cada bloco de 1 MB; um bloco leva até cerca de 1,5 s | o resto fica para a volta seguinte, depois de olhar o prazo e o cancelamento |
+| o id de um pedido, o nome de uma ferramenta ou de um modelo | 200 caracteres | não é guardado |
+| pedidos de ferramenta guardados | 401, um a mais que o limite de uso | o seguinte não é guardado |
+| modelos que responderam | 20 | o seguinte não é guardado |
+| o fim do log, de onde sai o motivo da falha | 65.536 caracteres | uma linha maior sai sem o começo, com `[cortado]` |
+
+No disco, a saída e o log do agente não têm limite. Quando o programa termina, o que falta da saída é lido de uma vez: com gigabytes de linhas que parecem eventos, isso pode levar minutos.
+
 Uma conexão da saída cujo cliente sumiu só dá lugar a outra quando o destino fecha a parte dele, ou quando manda algo. Um servidor comum fecha ao saber do fim.
 
 ## O que não deu para testar
