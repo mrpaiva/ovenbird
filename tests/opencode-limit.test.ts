@@ -147,7 +147,7 @@ test('issue 171, parte D, critério 4: free_limit não é limite do plano do Cla
   assert.deepEqual(['usage_limit', 'paid_credits', 'free_limit', 'cost_limit', 'time_limit'].map(isPlanLimit), [true, true, false, false, false]);
 });
 
-test('issue 171, parte D, critério 4: a parada não pausa outra execução', () => {
+test('issue 171, parte D, critério 4: a parada da cota não conta como limite do plano', () => {
   const now = new Date('2026-01-01T11:00:00.000Z');
   const facts = planFacts(ID, toEvents(bodiesOf('b'.repeat(40), [STOP])));
   assert.deepEqual(facts.stops, [], 'free_limit não entra nos fatos do plano');

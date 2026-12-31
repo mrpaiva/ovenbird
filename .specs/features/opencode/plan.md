@@ -246,6 +246,7 @@ A execução diz o motivo, a hora e o que fazer, e nada do trabalho se perde.
     - a cota já tinha acabado quando a execução começou → a prova e o plano, do Claude, seguem, e a pausa vem só no implementador
 19. WHILE a cota de um modelo do opencode está esgotada numa execução the system SHALL pausar as outras antes de chamar **esse** modelo, qualquer que seja o login do Claude delas: `a cota gratuita do opencode acabou na execução <id>`
     - passou a hora, ou o mesmo modelo respondeu depois → não pausa; `opencode/big-pickle` responde → não libera o DeepSeek, nem é barrado por ele
+    - sem a hora de volta, a parada vale até o modelo responder, também se a execução que parou foi cancelada; a resposta de uma visita começada antes da parada não a encerra
 20. The system SHALL não deixar o limite de um programa valer para o outro
     - `usage_limit` ou `paid_credits` do Claude → o implementador do opencode começa; `free_limit` → testador, planejador e revisor começam
     - o opencode responde depois de um `usage_limit` ou `paid_credits` → a parada do Claude continua valendo; o Claude responde depois de um `free_limit` → a do opencode também
@@ -317,9 +318,9 @@ Uma mudança só em cada um, um PR por ticket.
 | E2 | conferir a máquina e avisar | 4, 5 e 6 | `src/preflight.ts`, `src/runtime.ts`, `src/intake.ts`, `src/cli.ts`, `tests/opencode-check.test.ts` | E1, C2 |
 | F1 | uma chamada do opencode: abrir, entregar o pedido, acompanhar e encerrar | 10, 13 e 16, na parte de uma chamada só | `src/opencode.ts`, `src/opencode-call.ts`, `src/claude.ts`, `tests/opencode-call.test.ts` | A, C2 |
 | F2 | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16, e a parte do 20 que trata do limite do Claude | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `src/cli.ts`, `src/runtime.ts`, `src/plan-limit.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts`, `tests/opencode-config.test.ts`, `tests/opencode-check.test.ts`, `tests/plan-limit.test.ts` | B, E2, F1 |
-| G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, e o resto do 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
+| G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18 menos continuar a mesma conversa, 19, e o resto do 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F2 |
-| I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F2 |
+| I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 e a conversa do 18 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F2 |
 | J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
 
 A, B, C, D e E1 podem andar ao mesmo tempo. G, H e I mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { activeStop, isRetry, limitWarnings, type PlanFacts, planFacts } from '../src/plan-limit.ts';
+import { activeStop, isRetry, limitWarnings, type PlanFacts, planFacts, quotaFacts, quotaStop, readQuotaFacts } from '../src/plan-limit.ts';
 import { AgentWorld, EDIT, flag, RUNTIME, type Script } from './agents.ts';
 import { DraftWorld, TICKET_RUNTIME } from './drafts.ts';
 import { done, PROOF_RUNTIME, ProofWorld, review, sees } from './proofs.ts';
@@ -417,4 +417,122 @@ test('issue 171, parte F2, critério 7: um gasto com os dois modelos conta só o
   const facts = [planFacts('outra', [ev(1, 0, pause('sonnet', {}, 'paid_credits')), ev(2, 5, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 'x' } as EventBody), ev(3, 6, { type: 'step_finished', step: 'implement', verdict: 'done', summary: '', usage: { usd: 0, seconds: 1, models: ['opencode/a', 'claude-haiku-5-5'] } } as EventBody)])];
   assert.equal(facts[0]!.replies.length, 1);
   assert.deepEqual(facts[0]!.replies[0]!.models, ['claude-haiku-5-5']);
+});
+
+// issue 171, parte G: a cota gratuita de um modelo do opencode vale para todas as execuções, e não entra no limite do plano.
+const FREE = 'opencode/a';
+/** A pausa `free_limit` de um modelo, como a escreve o passo do opencode. */
+const free = (model: string, extra: Partial<EventBody> = {}): EventBody =>
+  ({ type: 'paused', step: 'implement', reason: 'free_limit', detail: 'cota', model, ...extra }) as EventBody;
+/** O começo de uma visita do implementador. */
+const started = (): EventBody => ({ type: 'step_started', step: 'implement', visit: 1, interrupted: false });
+
+test('issue 171, parte G, critério 1: a parada da cota leva o modelo, a hora de volta e a execução de onde veio, e sem hora não tem a chave', () => {
+  const stop = quotaStop([quotaFacts('outra', [ev(1, 0, free(FREE, { resets_at: at(60) }))])], FREE, now(5), 'esta');
+  assert.deepEqual([stop?.run, stop?.reason, stop?.model, stop?.resets_at], ['outra', 'free_limit', FREE, at(60)]);
+  const semHora = quotaStop([quotaFacts('outra', [ev(1, 0, free(FREE))])], FREE, now(5), 'esta');
+  assert.equal(semHora !== undefined && 'resets_at' in semHora, false);
+  assert.equal(semHora?.run, 'outra');
+});
+
+test('issue 171, parte G, critério 1: a cota lê as execuções de qualquer login, sem runtime.json, e pula a que tem eventos estragados', (t) => {
+  const world = new World(t);
+  const { home } = world;
+  writeRun(home, 'parada', '/outro', [line(1, -60, free(FREE))]);
+  writeRun(home, 'semrun', undefined, [line(1, -50, free(FREE, { resets_at: at(60) }))]);
+  writeRun(home, 'estrag', '/outro', '{\n{\n');
+  const facts = inHome(home, () => readQuotaFacts());
+  assert.deepEqual(facts.flatMap(({ stops }) => stops.map((stop) => stop.run)).sort(), ['parada', 'semrun']);
+});
+
+test('issue 171, parte G, critério 2: com hora de volta, a parada vale um milissegundo antes dela, e na hora exata já não', () => {
+  const facts = [quotaFacts('outra', [ev(1, 0, free(FREE, { resets_at: at(60) }))])];
+  assert.equal(quotaStop(facts, FREE, new Date(BASE + 60 * 60_000 - 1), 'esta')?.run, 'outra');
+  assert.equal(quotaStop(facts, FREE, new Date(BASE + 60 * 60_000), 'esta'), undefined);
+});
+
+test('issue 171, parte G, critério 2: sem hora de volta, a parada vale até o modelo responder, também depois de a execução ser cancelada', () => {
+  const cancelled = [quotaFacts('outra', [ev(1, 0, free(FREE)), ev(2, 1, { type: 'ended', state: 'cancelled' })])];
+  assert.equal(quotaStop(cancelled, FREE, now(600), 'esta')?.run, 'outra');
+  const answered = [quotaFacts('outra', [ev(1, 0, free(FREE)), ev(2, 1, { type: 'ended', state: 'cancelled' }), ev(3, 2, started()), ev(4, 3, reply([FREE]))])];
+  assert.equal(quotaStop(answered, FREE, now(600), 'esta'), undefined);
+});
+
+test('issue 171, parte G, critério 2: a resposta do mesmo modelo libera a parada na execução que parou, em outra e na que pergunta', () => {
+  const same = [quotaFacts('parada', [ev(1, 0, free(FREE)), ev(2, 1, started()), ev(3, 2, reply([FREE]))])];
+  assert.equal(quotaStop(same, FREE, now(5), 'esta'), undefined);
+  const other = [quotaFacts('parada', [ev(1, 0, free(FREE))]), quotaFacts('outraa', [ev(1, 1, started()), ev(2, 2, reply([FREE]))])];
+  assert.equal(quotaStop(other, FREE, now(5), 'esta'), undefined);
+  const asking = [quotaFacts('parada', [ev(1, 0, free(FREE))]), quotaFacts('esta', [ev(1, 1, started()), ev(2, 2, reply([FREE]))])];
+  assert.equal(quotaStop(asking, FREE, now(5), 'esta'), undefined);
+});
+
+test('issue 171, parte G, critério 2: a resposta de outro modelo do opencode, ou de um do Claude, não libera a parada', () => {
+  const stop = quotaFacts('parada', [ev(1, 0, free(FREE))]);
+  for (const models of [['opencode/b'], ['claude-opus-5-6']]) {
+    const facts = [stop, quotaFacts('outraa', [ev(1, 1, started()), ev(2, 2, reply(models))])];
+    assert.equal(quotaStop(facts, FREE, now(5), 'esta')?.run, 'parada', models.join());
+  }
+});
+
+test('issue 171, parte G, critério 2: opencode/big-pickle não é barrado por opencode/deepseek-v4.1-flash-free, nem opencode/sonnet-b por opencode/sonnet-a', () => {
+  const deepseek = [quotaFacts('parada', [ev(1, 0, free('opencode/deepseek-v4.1-flash-free'))])];
+  assert.equal(quotaStop(deepseek, 'opencode/deepseek-v4.1-flash-free', now(5), 'esta')?.run, 'parada');
+  assert.equal(quotaStop(deepseek, 'opencode/big-pickle', now(5), 'esta'), undefined);
+  const sonnet = [quotaFacts('parada', [ev(1, 0, free('opencode/sonnet-a'))])];
+  assert.equal(quotaStop(sonnet, 'opencode/sonnet-a', now(5), 'esta')?.run, 'parada');
+  assert.equal(quotaStop(sonnet, 'opencode/sonnet-b', now(5), 'esta'), undefined);
+});
+
+test('issue 171, parte G, critério 2: a parada mais recente decide, também quando já acabou, e a mais antiga não volta', () => {
+  const older = quotaFacts('antiga', [ev(1, 0, free(FREE))]);
+  const newer = quotaFacts('nova', [ev(1, 5, free(FREE, { resets_at: at(-60) }))]);
+  assert.equal(quotaStop([older, newer], FREE, now(10), 'esta'), undefined);
+  const newest = quotaFacts('nova', [ev(1, 5, free(FREE))]);
+  assert.equal(quotaStop([older, newest], FREE, now(10), 'esta')?.run, 'nova');
+});
+
+test('issue 171, parte G, critério 2: a parada da própria execução não pausa, e a de outra, mais nova, pausa', () => {
+  const older = quotaFacts('parada', [ev(1, 0, free(FREE))]);
+  assert.equal(quotaStop([older, quotaFacts('esta', [ev(1, 5, free(FREE))])], FREE, now(10), 'esta'), undefined);
+  const own = quotaFacts('esta', [ev(1, 0, free(FREE))]);
+  assert.equal(quotaStop([own, quotaFacts('outraa', [ev(1, 6, free(FREE))])], FREE, now(10), 'esta')?.run, 'outraa');
+});
+
+test('issue 171, parte G, critério 2: uma pausa com from_run não é parada nova', () => {
+  assert.equal(quotaStop([quotaFacts('terce1', [ev(1, 0, free(FREE, { from_run: 'parada' }))])], FREE, now(5), 'esta'), undefined);
+});
+
+test('issue 171, parte G, critério 2: uma visita começada antes da parada, ou no mesmo instante, e respondida depois dela não libera', () => {
+  const sameInstant = [quotaFacts('parada', [ev(1, 0, started()), ev(2, 0, free(FREE)), ev(3, 1, reply([FREE]))])];
+  assert.equal(quotaStop(sameInstant, FREE, now(5), 'esta')?.run, 'parada');
+  const before = [quotaFacts('parada', [ev(1, 0, started()), ev(2, 1, free(FREE)), ev(3, 2, reply([FREE]))])];
+  assert.equal(quotaStop(before, FREE, now(5), 'esta')?.run, 'parada');
+});
+
+test('issue 171, parte G, critério 3: depois da parada de cota, o resume conta como a tentativa, e a visita seguinte já não', () => {
+  const e = [ev(1, 0, free(FREE)), ev(2, 1, { type: 'resumed', step: 'implement', reason: 'free_limit' })];
+  assert.equal(isRetry(flow, e), true);
+  assert.equal(isRetry(flow, [...e, ev(3, 2, started())]), false);
+});
+
+test('issue 171, parte G, critério 4: a cota do opencode não entra no limite do plano, e o limite do plano não entra na cota', () => {
+  const facts = [planFacts('outra', [ev(1, 0, free(FREE))])];
+  assert.equal(facts[0]!.stops.length, 0);
+  assert.equal(activeStop(facts, FREE, now(5)), undefined);
+  for (const reason of ['usage_limit', 'paid_credits'] as const) {
+    assert.equal(quotaStop([quotaFacts('outra', [ev(1, 0, pause(FREE, {}, reason))])], FREE, now(5), 'esta'), undefined, reason);
+  }
+});
+
+test('issue 171, parte G, critério 4: a resposta do Claude não encerra a parada da cota', () => {
+  const facts = [quotaFacts('outra', [ev(1, 0, free(FREE)), ev(2, 1, started()), ev(3, 2, reply(['claude-opus-5-6']))])];
+  assert.equal(quotaStop(facts, FREE, now(5), 'esta')?.run, 'outra');
+});
+
+test('issue 171, parte G, critério 4: `limitWarnings` não avisa por causa de free_limit', (t) => {
+  const world = new World(t);
+  const login = path.join(world.home, '.claude');
+  writeRun(world.home, 'parada', login, [line(1, -60, free(FREE))]);
+  assert.deepEqual(inHome(world.home, () => limitWarnings(login, [FREE], now(0))), []);
 });

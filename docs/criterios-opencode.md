@@ -62,7 +62,7 @@ Os testes ficam em `tests/opencode-exit.test.ts`.
 
 ## Ticket D: a cota gratuita que acaba aparece com o nome certo
 
-O motivo `free_limit` existe e é mostrado pelo `status`, pelo `pending`, pelo `stats` e pelo quadro. Desde o F2, o passo do opencode grava essa parada; pausar outra execução por ela é do G. O `resume` não libera gasto nem minutos para ele, e ele não pausa outra execução, porque não é limite do plano do Claude.
+O motivo `free_limit` existe e é mostrado pelo `status`, pelo `pending`, pelo `stats` e pelo quadro. Desde o F2 o passo do opencode grava essa parada; desde o G ela pausa as outras execuções antes de elas chamarem o mesmo modelo do opencode, e não conta como limite do plano do Claude; o `resume` não libera gasto nem minutos para ele.
 
 Os critérios 1 a 4 são os do ticket, e provam os critérios 21 e 22 da spec.
 
@@ -71,7 +71,7 @@ Os critérios 1 a 4 são os do ticket, e provam os critérios 21 e 22 da spec.
 | 1 | `status` mostra `estado: waiting (free_limit)`, o detalhe, `o limite volta em:` com a hora de `resets_at`, e o `resume`; sem `resets_at`, a linha da hora não aparece | passou | `critério 1` (2 testes) em `tests/opencode-limit.test.ts` |
 | 2 | `pending` lista a parada como um limite, sem o campo `releases`; `resume` não libera gasto nem minutos; `stats` conta `cota gratuita do opencode` | passou | `critério 2` (3 testes) em `tests/opencode-limit.test.ts` |
 | 3 | o quadro pergunta `A cota gratuita do opencode acabou no meio de <etapa>. Continuo?`, com a hora da volta em `why`; antes da etapa, diz `antes`; sem hora, ou com uma que não é data, não há `why` | passou | `critério 3` (3 testes) em `tests/board.test.ts` |
-| 4 | as outras quatro paradas mantêm o texto; `isPlanLimit` não reconhece `free_limit`; a parada não pausa outra execução | passou | `critério 4` (3 testes) em `tests/opencode-limit.test.ts` e (1 teste) em `tests/board.test.ts` |
+| 4 | as outras quatro paradas mantêm o texto; `isPlanLimit` não reconhece `free_limit`; a regra do limite do plano não conta essa parada; quem pausa as outras por ela é a regra da cota, do ticket G | passou | `critério 4` (3 testes) em `tests/opencode-limit.test.ts` e (1 teste) em `tests/board.test.ts` |
 
 ## Ticket C2: a caixa do opencode
 
@@ -168,3 +168,22 @@ Os testes que abrem a caixa precisam de `bwrap`: `npm run limitado -- node --tes
 ### O que não deu para testar
 
 - Uma execução inteira com o opencode de verdade. Nos testes ele é um programa de mentira, `tests/fake-opencode.mjs`. O de verdade só foi usado numa chamada avulsa, nos tickets B e F1.
+
+## Ticket G: a cota de um modelo vale para todas as execuções
+
+A cota gratuita de um modelo do opencode que acaba numa execução pausa as outras antes de elas chamarem esse modelo, com a hora em que ela volta. A regra fica em `src/plan-limit.ts`, separada da do limite do plano do Claude: a da cota compara o nome inteiro do modelo e não olha o login, porque o opencode não usa conta. O `limitWarnings` do `ovenbird ticket` continua só com o plano do Claude.
+
+No teste, `critério N` é o número deste ticket (1 a 4). Os critérios 1 e 2 são da spec 19; o 3, da 18 (a conversa retomada é do I); o 4, da 20. Os testes ficam em `tests/plan-limit.test.ts`, com `parte G` no nome, e em `tests/opencode-quota.test.ts`, que abre a caixa.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | a pausa leva o modelo, a hora de volta e a execução de onde veio; vale para outro login; quem esperou a vaga confere outra vez; nada é cobrado nem o opencode abre | 19 | passou (2 testes em `plan-limit`, "critério 1") e (3 em `opencode-quota`, "critério 1") | `critério 1` |
+| 2 | a hora que passou, ou a resposta do mesmo modelo, não pausa; outro modelo e o Claude não liberam; a parada mais recente decide; a da própria execução não pausa; uma pausa de outra execução não é parada nova; a visita que começou antes da parada não a encerra | 19 | passou (9 testes em `plan-limit`, "critério 2") e (2 em `opencode-quota`, "critério 2") | `critério 2` |
+| 3 | o `resume` tenta uma vez; se a cota ainda bate, pausa de novo com a hora nova; a execução seguinte passa depois da resposta do modelo | 18 | passou (1 teste em `plan-limit`, "critério 3") e (1 em `opencode-quota`, com três execuções) | `critério 3` |
+| 4 | a cota não entra no limite do plano, e o limite do plano não entra na cota; a resposta do Claude não encerra a cota; o testador, o planejador e o revisor das outras começam; o opencode como primeiro agente | 20 | passou (3 testes em `plan-limit`, "critério 4") e (2 em `opencode-quota`, "critério 4") | `critério 4` |
+
+Comando para rodar tudo, numa máquina com `bwrap`: `npm run limitado -- node --test tests/opencode-quota.test.ts tests/plan-limit.test.ts`.
+
+### O que não deu para testar
+
+- A cota do `opencode.ai` de verdade: a prova não tem rede, e o valor da cota não é público. Os testes usam o opencode de mentira, que responde `provider.free-limit` com a hora que o roteiro pede.
