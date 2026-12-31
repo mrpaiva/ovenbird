@@ -178,6 +178,19 @@ test('issue 171, parte G, critério 3: o resume tenta uma vez, a cota volta a ba
   assert.deepEqual(pausesOf(world, c), []);
 });
 
+test('issue 171, parte G, critério 2: a parada da própria execução não a pausa na visita seguinte, mesmo que a anterior não tenha fechado uma fala (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  // Sem `speak`, a visita responde, mas o modelo não conta como quem respondeu: a parada da cota continua sendo a mais recente.
+  const world = soloWorld(t, [FAIL_2099, `await answer('blocked', { failure: 'sem-saida', summary: 'não deu', stop: { tried: ['procurei'] } });`, EDIT_AND_DONE]);
+  const id = await world.approved();
+  assertState(await world.settled(id), 'waiting', 'free_limit', 'implement');
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'waiting', undefined, 'ask');
+  assert.equal(world.cli('answer', id, 'continue').code, 0);
+  assertState(await world.settled(id), 'delivered');
+  assert.equal(pausesOf(world, id).length, 1);
+  assert.equal(seenBy(world, id).length, 3);
+});
+
 test('issue 171, parte G, critério 4: a cota do opencode não pausa o Claude, e o testador, o planejador e o revisor das outras começam (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = new ProofWorld(t, {
     project: { review: true },
@@ -186,7 +199,7 @@ test('issue 171, parte G, critério 4: a cota do opencode não pausa o Claude, e
   fakeOpencode(world, [`while (!fs.existsSync(process.env.HOME + '/.local/share/opencode/siga')) await sleep(20); ${EDIT_TOTAL_AND_DONE}`]);
   writeRun(world.home, 'parada', world.path('.claude'), [line(1, 0, free(MODEL))]);
   const id = await world.approved();
-  await until(() => world.status(id).state === 'waiting');
+  assertState(await world.settled(id), 'waiting', 'free_limit', 'implement');
   // Só o implementador pausou: o pedido mínimo saiu para os modelos do Claude, e o testador e o planejador começaram.
   assert.deepEqual(pausesOf(world, id).map((pause) => pause[0]), ['implement']);
   assert.deepEqual(world.calls(id, 'tester').length, 1);

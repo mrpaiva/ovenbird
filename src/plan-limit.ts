@@ -107,7 +107,7 @@ export function quotaFacts(run: string, events: readonly RunEvent[]): QuotaFacts
     }
     const usage = 'usage' in event ? event.usage : undefined;
     const freeLimit = event.type === 'paused' && event.reason === 'free_limit';
-    // Uma pausa com gasto não é resposta: o modelo não respondeu, e a visita terminou sem ele.
+    // A pausa da própria cota não é resposta, mesmo com gasto: o modelo parou no meio. As outras pausas com gasto são.
     const models = usage?.models.filter(isOpencode) ?? [];
     if (usage !== undefined && models.length > 0 && !freeLimit && since !== undefined) {
       facts.replies.push({ since, models });

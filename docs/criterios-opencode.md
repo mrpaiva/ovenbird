@@ -177,14 +177,13 @@ No teste, `critério N` é o número deste ticket (1 a 4). Os critérios 1 e 2 s
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
-| 1 | a pausa leva o modelo, a hora de volta e a execução de onde veio; vale para outro login; quem esperou a vaga confere outra vez; nada é cobrado nem o opencode abre | 19 | passou (2 testes em `plan-limit`, "critério 1"); escrito; precisa de bwrap para rodar (3 em `opencode-quota`, "critério 1") | `critério 1` |
-| 2 | a hora que passou, ou a resposta do mesmo modelo, não pausa; outro modelo e o Claude não liberam; a parada mais recente decide; a da própria execução não pausa; uma pausa de outra execução não é parada nova; a visita que começou antes da parada não a encerra | 19 | passou (9 testes em `plan-limit`, "critério 2"); escrito; precisa de bwrap para rodar (1 em `opencode-quota`, "critério 2") | `critério 2` |
-| 3 | o `resume` tenta uma vez; se a cota ainda bate, pausa de novo com a hora nova; a execução seguinte passa depois da resposta do modelo | 18 | passou (1 teste em `plan-limit`, "critério 3"); escrito; precisa de bwrap para rodar (1 em `opencode-quota`, com três execuções) | `critério 3` |
-| 4 | a cota não entra no limite do plano, e o limite do plano não entra na cota; a resposta do Claude não encerra a cota; o testador, o planejador e o revisor das outras começam; o opencode como primeiro agente | 20 | passou (3 testes em `plan-limit`, "critério 4"); escrito; precisa de bwrap para rodar (2 em `opencode-quota`, "critério 4") | `critério 4` |
+| 1 | a pausa leva o modelo, a hora de volta e a execução de onde veio; vale para outro login; quem esperou a vaga confere outra vez; nada é cobrado nem o opencode abre | 19 | passou (2 testes em `plan-limit`, "critério 1") e (3 em `opencode-quota`, "critério 1") | `critério 1` |
+| 2 | a hora que passou, ou a resposta do mesmo modelo, não pausa; outro modelo e o Claude não liberam; a parada mais recente decide; a da própria execução não pausa; uma pausa de outra execução não é parada nova; a visita que começou antes da parada não a encerra | 19 | passou (9 testes em `plan-limit`, "critério 2") e (2 em `opencode-quota`, "critério 2") | `critério 2` |
+| 3 | o `resume` tenta uma vez; se a cota ainda bate, pausa de novo com a hora nova; a execução seguinte passa depois da resposta do modelo | 18 | passou (1 teste em `plan-limit`, "critério 3") e (1 em `opencode-quota`, com três execuções) | `critério 3` |
+| 4 | a cota não entra no limite do plano, e o limite do plano não entra na cota; a resposta do Claude não encerra a cota; o testador, o planejador e o revisor das outras começam; o opencode como primeiro agente | 20 | passou (3 testes em `plan-limit`, "critério 4") e (2 em `opencode-quota`, "critério 4") | `critério 4` |
 
 Comando para rodar tudo, numa máquina com `bwrap`: `npm run limitado -- node --test tests/opencode-quota.test.ts tests/plan-limit.test.ts`.
 
 ### O que não deu para testar
 
 - A cota do `opencode.ai` de verdade: a prova não tem rede, e o valor da cota não é público. Os testes usam o opencode de mentira, que responde `provider.free-limit` com a hora que o roteiro pede.
-- Os testes de `tests/opencode-quota.test.ts` não rodaram na caixa de desenvolvimento deste ticket, que não cria o namespace do `bwrap`: escritos, e para rodar com o comando acima.
