@@ -868,3 +868,343 @@ test('issue 168, parte 2, critério 2: depois do merge, repetir aceitaria compar
   loja.andou();
   assert.equal(loja.compared(), IGUAL);
 });
+
+// Issue 168, parte 3: o squash na principal que ficou sem uma mudança da entrega.
+
+const JOURNAL = '.local/state/ovenbird/runs/aaaaaa/events.jsonl';
+
+/** Os eventos da execução, do primeiro ao último. */
+const journal = (loja: Loja): { type: string; seq: number; compared?: unknown }[] =>
+  fs.readFileSync(path.join(loja.home, JOURNAL), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+
+/** Os arquivos `src/<prefixo>01.js` a `src/<prefixo><n>.js`, com o texto `x`: `arquivos('x', 10)`. */
+const arquivos = (prefixo: string, n: number): Files =>
+  Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/${prefixo}${String(i + 1).padStart(2, '0')}.js`, 'x\n']));
+
+/** Apaga arquivos da pasta de trabalho: o `write` seguinte os leva no commit, como remoção. */
+function apaga(loja: Loja, files: string[]): void {
+  for (const file of files) fs.rmSync(path.join(loja.repo, file), { force: true });
+}
+
+/** A entrega que desfaz `src/a.js`: a branch de partida o muda para `anterior`, e a entrega o devolve a `velho`. */
+function desfaz(t: TestContext, squash: Files = {}): Loja {
+  const loja = new Loja(t);
+  loja.partida();
+  loja.entrega({ 'src/a.js': 'velho\n' });
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  loja.squash(squash);
+  loja.fim();
+  return loja;
+}
+
+test('issue 168, parte 3, critério 1: o squash sem uma mudança da entrega diz em quais arquivos, nos quatro casos do ticket', (t) => {
+  const arquivo = desfaz(t);
+
+  const apagado = new Loja(t);
+  apagado.partida({ 'src/n.js': 'n\n' });
+  apaga(apagado, ['src/n.js']);
+  apagado.entrega();
+  apagado.temporaria();
+  apagado.commit({ 'src/n.js': 'n\n' }, 'n');
+  apagado.squash();
+  apagado.fim();
+
+  const linha = new Loja(t, { comLista: true });
+  linha.partida({ 'src/lista.js': lista({ 5: 'partida' }) }, 'lista');
+  linha.entrega({ 'src/lista.js': lista() });
+  linha.temporaria();
+  linha.commit({ 'src/lista.js': lista({ 1: 'colega' }) }, 'colega');
+  linha.commit({ 'src/lista.js': lista({ 1: 'colega', 5: 'partida' }) }, 'partida na linha 5');
+  linha.squash();
+  linha.fim();
+
+  const renomeada = new Loja(t, { comLista: true });
+  renomeada.partida({ 'src/lista.js': lista({ 5: 'partida' }) }, 'lista');
+  renomeada.entrega({ 'src/lista.js': lista() });
+  renomeada.temporaria();
+  renomeada.commit({ 'src/lista.js': lista({ 5: 'partida' }) }, 'partida na linha 5');
+  renomeada.git('mv', 'src/lista.js', 'src/nova.js');
+  renomeada.git('commit', '-q', '-m', 'colega renomeia a lista');
+  renomeada.squash();
+  renomeada.fim();
+
+  assert.deepEqual([arquivo.compared(), apagado.compared(), linha.compared(), renomeada.compared()], [
+    'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/a.js',
+    'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/n.js',
+    'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/lista.js',
+    'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/nova.js',
+  ]);
+});
+
+test('issue 168, parte 3, critério 1: o aviso sai junto da lista do que difere, e não some quando algo mais difere', (t) => {
+  const comAjuste = desfaz(t, AJUSTE);
+
+  const merge = new Loja(t);
+  merge.partida();
+  merge.entrega({ 'src/a.js': 'velho\n' });
+  merge.temporaria();
+  merge.merge('temporaria', PARTIDA);
+  merge.squash();
+  merge.fim();
+
+  const documentacao = desfaz(t, { 'README.md': 'leia\n' });
+
+  const duasLinhas = new Loja(t);
+  duasLinhas.partida();
+  duasLinhas.entrega({ 'src/a.js': 'velho\n' });
+  duasLinhas.temporaria();
+  duasLinhas.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  duasLinhas.squash();
+  duasLinhas.commit({ 'README.md': 'leia\n' }, `docs\n\n${LINHA}`);
+  duasLinhas.fim();
+
+  assert.deepEqual([comAjuste.compared(), merge.compared(), documentacao.compared(), duasLinhas.compared()], [
+    'comparação: difere do que foi provado: src/b.js, src/c.js; o squash ficou sem uma mudança da entrega em src/a.js',
+    'comparação: difere do que foi provado: src/a.js',
+    'comparação: só a documentação difere do que foi provado: README.md; o squash ficou sem uma mudança da entrega em src/a.js',
+    'comparação: só a documentação difere do que foi provado: README.md; o squash ficou sem uma mudança da entrega em src/a.js',
+  ]);
+});
+
+test('issue 168, parte 3, critério 1: um squash que já traz a mudança da entrega não é aviso', (t) => {
+  const refeito = new Loja(t);
+  refeito.partida();
+  refeito.entrega({ 'src/a.js': 'velho\n' });
+  refeito.temporaria();
+  refeito.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  refeito.squash({ 'src/a.js': 'velho\n' });
+  refeito.fim();
+  assert.equal(refeito.compared(), IGUAL);
+});
+
+test('issue 168, parte 3, critério 1: um squash igual ao merge só da mudança da entrega não é aviso, mesmo que aplicá-la outra vez mude o arquivo', (t) => {
+  // A entrega repete o `b`; um colega tira um `c`; o squash tem a mudança inteira. Aplicá-la outra vez poria mais um `b`,
+  // mas o squash já é igual ao merge só da mudança, então nada ficou de fora.
+  const loja = new Loja(t);
+  loja.partida({ 'src/a.js': 'c\nc\nb\na\n' });
+  loja.entrega({ 'src/a.js': 'c\nc\nb\nb\na\n' });
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'c\nc\nb\na\n' }, 'anterior');
+  loja.commit({ 'src/a.js': 'c\nb\na\n' }, 'colega');
+  loja.squash({ 'src/a.js': 'c\nb\nb\na\n' });
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, parte 3, critério 1: dez arquivos aparecem todos, e o onze mostra dez e e mais 1, nas duas listas', (t) => {
+  const dez = new Loja(t);
+  dez.partida(arquivos('x', 10));
+  apaga(dez, Object.keys(arquivos('x', 10)));
+  dez.entrega();
+  dez.temporaria();
+  dez.commit(arquivos('x', 10), 'dez');
+  dez.squash();
+  dez.fim();
+
+  const onze = new Loja(t);
+  onze.partida(arquivos('x', 11));
+  apaga(onze, Object.keys(arquivos('x', 11)));
+  onze.entrega();
+  onze.temporaria();
+  onze.commit(arquivos('x', 11), 'onze');
+  onze.squash();
+  onze.fim();
+
+  const ambas = new Loja(t);
+  ambas.partida(arquivos('x', 11));
+  apaga(ambas, Object.keys(arquivos('x', 11)));
+  ambas.entrega();
+  ambas.temporaria();
+  ambas.commit(arquivos('x', 11), 'onze');
+  ambas.squash(arquivos('y', 11));
+  ambas.fim();
+
+  assert.deepEqual([dez.compared(), onze.compared(), ambas.compared()], [
+    'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/x01.js, src/x02.js, src/x03.js, src/x04.js, src/x05.js, src/x06.js, src/x07.js, src/x08.js, src/x09.js, src/x10.js',
+    'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/x01.js, src/x02.js, src/x03.js, src/x04.js, src/x05.js, src/x06.js, src/x07.js, src/x08.js, src/x09.js, src/x10.js e mais 1',
+    'comparação: difere do que foi provado: src/y01.js, src/y02.js, src/y03.js, src/y04.js, src/y05.js, src/y06.js, src/y07.js, src/y08.js, src/y09.js, src/y10.js e mais 1; o squash ficou sem uma mudança da entrega em src/x01.js, src/x02.js, src/x03.js, src/x04.js, src/x05.js, src/x06.js, src/x07.js, src/x08.js, src/x09.js, src/x10.js e mais 1',
+  ]);
+});
+
+test('issue 168, parte 3, critério 1: um arquivo em que aplicar a mudança outra vez dá conflito não tem aviso', (t) => {
+  // A mudança da linha 5 ficou de fora, mas o colega mexeu na linha 4, ao lado dela: aplicar a mudança outra vez sobre o squash
+  // dá conflito, e um conflito não prova nada. Por isso o arquivo não entra no aviso.
+  const vizinha = new Loja(t, { comLista: true });
+  vizinha.partida({ 'src/lista.js': lista({ 5: 'partida' }) }, 'lista');
+  vizinha.entrega({ 'src/lista.js': lista() });
+  vizinha.temporaria();
+  vizinha.commit({ 'src/lista.js': lista({ 5: 'partida' }) }, 'anterior');
+  vizinha.commit({ 'src/lista.js': lista({ 4: 'colega', 5: 'partida' }) }, 'colega');
+  vizinha.squash();
+  vizinha.fim();
+  assert.equal(vizinha.compared(), IGUAL);
+});
+
+test('issue 168, parte 3, critério 1: um nome que o git inventa para uma pasta sai como o arquivo de verdade, sem ~', (t) => {
+  const loja = new Loja(t, { comLista: true });
+  apaga(loja, ['src/lista.js']);
+  loja.commit({ 'src/lista.js/index.js': 'i\n' }, 'lista vira pasta');
+
+  loja.git('switch', '-q', '-c', PARTIDA, loja.principal);
+  apaga(loja, ['src/lista.js/index.js']);
+  fs.rmSync(path.join(loja.repo, 'src/lista.js'), { recursive: true, force: true });
+  loja.commit({ 'src/lista.js': 'partida\n' }, 'anterior');
+
+  fs.rmSync(path.join(loja.repo, 'src/lista.js'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(loja.repo, 'src/lista.js'));
+  fs.writeFileSync(path.join(loja.repo, 'src/lista.js/index.js'), 'i\n');
+  loja.entrega();
+
+  loja.temporaria();
+  fs.rmSync(path.join(loja.repo, 'src/lista.js'), { recursive: true, force: true });
+  loja.commit({ 'src/lista.js': 'colega\n' }, 'colega');
+  loja.squash();
+  loja.fim();
+  assert.equal(loja.compared(), 'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/lista.js/index.js');
+});
+
+test('issue 168, parte 3, critério 2: o aceite grava o aviso em compared, mostra a linha, e o status o repete', (t) => {
+  const loja = desfaz(t);
+  const out = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(out[0], 'avaliação gravada: aceitaria (#5)');
+  assert.equal(out[1], 'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/a.js');
+  assert.equal(out.find((line) => line.startsWith('sequência:'))?.split(',')[0], 'sequência: 1 de 10');
+
+  const reviewed = journal(loja).filter(({ type }) => type === 'reviewed');
+  assert.deepEqual(reviewed.at(-1)?.compared, { files: [], dropped: ['src/a.js'] });
+
+  const status = JSON.parse(loja.ovenbird('status', 'aaaaaa', '--json').join('\n'));
+  assert.deepEqual(status.review.compared, { files: [], dropped: ['src/a.js'] });
+  assert.ok(loja.ovenbird('status', 'aaaaaa').includes('comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/a.js'));
+});
+
+test('issue 168, parte 3, critério 2: repetir aceitaria diz nada mudou e não grava outro evento', (t) => {
+  const loja = desfaz(t);
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  const again = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(again[0], 'nada mudou');
+  assert.equal(journal(loja).filter(({ type }) => type === 'reviewed').length, 1);
+});
+
+test('issue 168, parte 3, critério 2: sem aviso, o compared gravado é só files, sem a chave dropped', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou();
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.deepEqual(journal(loja).filter(({ type }) => type === 'reviewed').at(-1)?.compared, { files: [] });
+});
+
+test('issue 168, parte 3, critério 3: as cinco primeiras situações do caso sem-aviso saem como antes', (t) => {
+  const igual = new Loja(t);
+  igual.montar();
+  igual.andou();
+  const ajuste = new Loja(t);
+  ajuste.montar();
+  ajuste.andou({ squash: AJUSTE });
+
+  const lista9 = new Loja(t, { comLista: true });
+  lista9.partida();
+  lista9.entrega({ 'src/lista.js': lista({ 9: 'entrega' }) });
+  lista9.temporaria();
+  lista9.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  lista9.commit({ 'src/lista.js': lista({ 1: 'colega' }) }, 'colega');
+  lista9.squash({ 'src/lista.js': lista({ 1: 'colega', 9: 'entrega' }) });
+  lista9.fim();
+
+  const dois = new Loja(t);
+  dois.partida();
+  dois.entrega({ 'src/a.js': 'velho\n' });
+  dois.temporaria();
+  dois.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  dois.squash();
+  dois.commit({ 'src/a.js': 'velho\n' }, `fix: frete de novo\n\n${LINHA}`);
+  dois.fim();
+
+  const direto = new Loja(t);
+  direto.partida();
+  direto.entrega({ 'src/a.js': 'velho\n' });
+  direto.git('switch', '-q', PARTIDA);
+  direto.git('merge', '-q', '--ff-only', ENTREGA);
+  direto.andou({ squash: null });
+
+  assert.deepEqual([igual.compared(), ajuste.compared(), lista9.compared(), dois.compared(), direto.compared()], [
+    IGUAL, DIFERE('src/b.js, src/c.js'), IGUAL, IGUAL, IGUAL,
+  ]);
+});
+
+test('issue 168, parte 3, critério 3: as situações 6 a 10 do caso sem-aviso saem como antes, e a 10 só com a documentação', (t) => {
+  const colegaLinha1 = new Loja(t, { comLista: true });
+  colegaLinha1.partida({ 'src/lista.js': lista({ 5: 'partida' }) }, 'lista');
+  colegaLinha1.entrega({ 'src/lista.js': lista() });
+  colegaLinha1.temporaria();
+  colegaLinha1.commit({ 'src/lista.js': lista({ 1: 'colega' }) }, 'colega');
+  colegaLinha1.squash();
+  colegaLinha1.fim();
+
+  const colegaLinha4 = new Loja(t, { comLista: true });
+  colegaLinha4.partida({ 'src/lista.js': lista({ 5: 'partida' }) }, 'lista');
+  colegaLinha4.entrega({ 'src/lista.js': lista() });
+  colegaLinha4.temporaria();
+  colegaLinha4.commit({ 'src/lista.js': lista({ 4: 'colega' }) }, 'colega');
+  colegaLinha4.squash();
+  colegaLinha4.fim();
+
+  const colegaA = new Loja(t);
+  colegaA.partida();
+  colegaA.entrega({ 'src/a.js': 'velho\n' });
+  colegaA.temporaria();
+  colegaA.commit({ 'src/a.js': 'colega\n' }, 'colega');
+  colegaA.squash();
+  colegaA.fim();
+
+  const gitattributes = new Loja(t, { comLista: true });
+  gitattributes.partida();
+  gitattributes.entrega({ '.gitattributes': '*.js -merge\n', 'src/lista.js': lista({ 9: 'entrega' }) });
+  gitattributes.temporaria();
+  gitattributes.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  gitattributes.commit({ 'src/lista.js': lista({ 1: 'colega' }) }, 'colega');
+  gitattributes.squash({ '.gitattributes': '*.js -merge\n', 'src/lista.js': lista({ 1: 'colega', 9: 'entrega' }) });
+  gitattributes.fim();
+
+  const devolve = new Loja(t);
+  devolve.partida();
+  devolve.entrega({ 'src/a.js': 'velho\n' });
+  devolve.temporaria();
+  devolve.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  devolve.squash({ 'src/a.js': 'velho\n' });
+  devolve.commit({ 'src/a.js': 'anterior\n' }, 'devolve');
+  devolve.commit({ 'README.md': 'leia\n' }, `docs\n\n${LINHA}`);
+  devolve.fim();
+
+  assert.deepEqual([colegaLinha1.compared(), colegaLinha4.compared(), colegaA.compared(), gitattributes.compared(), devolve.compared()], [
+    IGUAL, IGUAL, IGUAL, IGUAL, 'comparação: só a documentação difere do que foi provado: README.md',
+  ]);
+});
+
+test('issue 168, parte 3, critério 3: uma avaliação já gravada não muda sozinha, e repetir aceitaria a grava com dropped', (t) => {
+  const loja = desfaz(t);
+  const seq = journal(loja).length + 1;
+  fs.appendFileSync(path.join(loja.home, JOURNAL), JSON.stringify({ v: 1, seq, at: loja.tick(), type: 'reviewed', result: 'accepted', text: '', compared: { files: [] } }) + '\n');
+  assert.ok(loja.ovenbird('status', 'aaaaaa').includes('comparação: igual ao que foi provado'));
+
+  loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.deepEqual(journal(loja).filter(({ type }) => type === 'reviewed').at(-1)?.compared, { files: [], dropped: ['src/a.js'] });
+});
+
+test('issue 168, parte 3, critério 3: quando não dá para aplicar a mudança outra vez, sai a comparação de hoje', (t) => {
+  const loja = new Loja(t);
+  loja.partida();
+  loja.entrega({ 'src/a.js': 'velho\n' });
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  const squash = loja.squash();
+  loja.fim();
+  // Um git que recusa a opção `--attr-source` com o commit do squash não deixa aplicar a mudança outra vez sobre ele.
+  const old = path.join(loja.home, 'velho');
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.mkdirSync(old);
+  fs.writeFileSync(path.join(old, 'git'), `#!/bin/sh\nfor arg; do case "$arg" in --attr-source=${squash}) echo "unknown option: $arg" >&2; exit 129;; esac; done\nexec ${real} "$@"\n`, { mode: 0o755 });
+  loja.env.PATH = `${old}:${loja.env.PATH}`;
+  assert.equal(loja.compared(), IGUAL);
+});

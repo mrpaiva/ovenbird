@@ -549,9 +549,12 @@ export function printRun(view: RunView, json: boolean): void {
 /** O que a comparação com o que foi provado diz, numa linha. */
 export function comparedText(compared: Compared): string {
   if ('problem' in compared) return `comparação: não deu para comparar: ${oneLine(compared.problem)}`;
-  if (compared.files.length === 0) return 'comparação: igual ao que foi provado';
-  const names = upTo(compared.files.map((file) => oneLine(file)), 10);
-  return isAdjusted(compared) ? `comparação: difere do que foi provado: ${names}` : `comparação: só a documentação difere do que foi provado: ${names}`;
+  const { files, dropped = [] } = compared;
+  const some = (list: string[]): string => upTo(list.map((file) => oneLine(file)), 10);
+  if (files.length === 0 && dropped.length === 0) return 'comparação: igual ao que foi provado';
+  if (files.length === 0) return `comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em ${some(dropped)}`;
+  const head = isAdjusted(compared) ? `comparação: difere do que foi provado: ${some(files)}` : `comparação: só a documentação difere do que foi provado: ${some(files)}`;
+  return dropped.length === 0 ? head : `${head}; o squash ficou sem uma mudança da entrega em ${some(dropped)}`;
 }
 
 function printReview(id: string, { state, number, text, items, compared }: ReviewInfo): void {

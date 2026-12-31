@@ -506,7 +506,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 
 **Contrato**
 
-`ovenbird review <run> <aceitaria | recusaria | defeito | caso | sem-caso | engano> ...` → registra a avaliação, o caso que saiu dela ou um engano; o `aceitaria` grava também `compared`, o que a comparação viu (`files` ou `problem`)
+`ovenbird review <run> <aceitaria | recusaria | defeito | caso | sem-caso | engano> ...` → registra a avaliação, o caso que saiu dela ou um engano; o `aceitaria` grava também `compared`, o que a comparação viu (`files`, com `dropped` se o squash ficou sem uma mudança da entrega, ou `problem`)
 `ovenbird stats [projeto]` → sequência geral, com dois ou mais projetos; depois, por projeto, sequência, entregas (com `adjusted` e `uncompared` no JSON), defeitos, paradas e o que está em aberto
 
 **Dados**

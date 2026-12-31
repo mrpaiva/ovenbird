@@ -74,8 +74,11 @@ export type EventBody =
   | { type: 'review_withdrawn'; review: number; text: string; conversation?: Conversation };
 export type RunEvent = Base & EventBody;
 
-/** O que se viu ao comparar a entrega com o que foi provado, e não a conclusão. */
-export type Compared = { files: string[] } | { problem: string };
+/**
+ * O que se viu ao comparar a entrega com o que foi provado, e não a conclusão. `dropped` são os arquivos em que o squash na
+ * principal ficou sem uma mudança da entrega; é gravado só quando há algum, e não conta como ajuste.
+ */
+export type Compared = { files: string[]; dropped?: string[] } | { problem: string };
 
 const TYPES = ['run_created', 'baseline', 'queued', 'slot_granted', 'probing', 'step_started', 'step_finished', 'branching', 'waiting_on', 'wait_over', 'asked', 'answered', 'failed', 'paused', 'resumed', 'ended', 'reopened', 'reviewed', 'case_recorded', 'review_withdrawn', 'published'];
 /** Eventos que vêm depois do fim, e só falam da entrega. */
