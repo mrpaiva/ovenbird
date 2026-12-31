@@ -11,17 +11,18 @@ import type { CaseRecord, Compared, Pause } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { type Candidate, pendingItems, type PendingItem, type PendingKind } from './pending.ts';
 import { shorten } from './proof.ts';
-import { checkRuntime, grantedLimits, roleRuntime, type Role, type RuntimePlan, STOP_REASONS } from './runtime.ts';
+import { casesIfThere, money, runtimeIfThere, type RunUsage, toTimes, toUsage, type UsageInfo } from './figures.ts';
+import { STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
 import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
-import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, isAwaiting, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, type Share } from './state.ts';
+import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, isAwaiting, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
 import { type Queue, queueOf, queueText } from './slots.ts';
-import { lastWrite, readEvents, readProject, readRuntime, type RunDir, type RunView } from './store.ts';
+import { readProject, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
 import { type Dependency, dependencyLines, describeAfter, pendingNames } from './after.ts';
-import { measureTimes, timeLines, type Times } from './times.ts';
+import { timeLines, type Times } from './times.ts';
 import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { BrokenCopy, listCopies } from './worktree.ts';
 
@@ -69,19 +70,9 @@ type Row = {
   proven_before?: string;
   /** A branch da entrega, num fluxo que cria uma. */
   delivery?: DeliveryInfo;
-  /** Só quando algum agente já rodou. */
-  usage?: UsageInfo;
-  /** Uma queda levou o gasto de algum trecho: `usage` é o mínimo. */
-  usage_incomplete?: boolean;
   /** Quando o limite do plano volta. */
   resets_at?: string;
-};
-
-/** Gasto e tempo dos agentes contra os limites já liberados. `role` e `model` são os do agente que está rodando. */
-type UsageInfo = {
-  usd: number; seconds: number; models: string[]; limits?: { usd: number; minutes: number }; estimate: true;
-  by_role: Record<string, Share>; role?: string; model?: string;
-};
+} & RunUsage;
 
 /** O resultado de um passo numa linha. `verdict` é `null` numa visita interrompida. */
 type Tried = { step: string; verdict: string | null; failure?: string; summary: string };
@@ -192,22 +183,9 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
   return row;
 }
 
-export function toTimes(run: RunDir, flow: Flow, { status, reason }: RunState): Times {
-  const events = readEvents(run);
-  if (isTerminal(status)) return measureTimes(flow, events);
-  if (reason === 'interrupted') return measureTimes(flow, events, { at: lastWrite(run), state: 'died' });
-  return measureTimes(flow, events, { at: Date.now(), state: status === 'running' ? 'running' : 'waiting' });
-}
-
 /** Os casos da versão atual do ticket. Nenhum, se a cópia dela não é a que foi conferida: o aviso disso já aparece. */
 function ticketCases(run: RunDir, state: RunState): Case[] {
   return casesIfThere(run, state) ?? [];
-}
-
-/** Os casos, ou nada se a cópia do ticket não pode ser lida como foi aprovada. */
-export function casesIfThere(run: RunDir, { ticket }: RunState): Case[] | undefined {
-  const copy = ticket === undefined ? undefined : readCopy(run, ticket);
-  return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : undefined;
 }
 
 /** O que o ticket aprovado promete, se a cópia dele ainda é a mesma. */
@@ -351,38 +329,10 @@ function toRow(view: RunView): Row {
   };
 }
 
-export function toUsage({ run, flow, state }: RunView): Pick<Row, 'usage' | 'usage_incomplete'> {
-  if (state?.usage === undefined || flow === undefined) return {};
-  const { usd, seconds, models, incomplete, byRole } = state.usage;
-  const runtime = runtimeIfThere(run);
-  const step = own(flow.steps, state.current);
-  const running = state.status === 'running' && state.queued === undefined && state.open && step?.kind === 'agent' ? step.role : undefined;
-  return {
-    usage: {
-      usd: Number(usd.toFixed(4)), seconds: Math.round(seconds), models,
-      ...(runtime === undefined ? {} : { limits: grantedLimits(runtime, state) }),
-      estimate: true,
-      by_role: Object.fromEntries([...byRole].map(([role, share]) => [role, { ...share, usd: Number(share.usd.toFixed(4)), seconds: Math.round(share.seconds) }])),
-      ...(running === undefined ? {} : { role: running, ...(runtime === undefined ? {} : { model: roleRuntime(runtime, running as Role, state.path)?.model ?? '?' }) }),
-    },
-    usage_incomplete: incomplete || (state.open && (state.status !== 'running' || state.queued !== undefined)),
-  };
-}
-
 function toChanges(run: RunDir, state: RunState): Row['changes'] {
   const changes = state.changes!;
   if (changes.state === 'none') return changes;
   return { ...changes, path: changes.state === 'saved' ? run.changes : (listCopies(run).whole[0] ?? run.copy(workVersion(state))) };
-}
-
-/** Uma execução com arquivos estragados não pode esconder as outras do `status`. */
-export function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
-  try {
-    const runtime = readRuntime(run);
-    return checkRuntime(runtime, []).length === 0 ? runtime : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** As que esperam outra execução e têm um motivo que a pessoa precisa resolver: vêm junto das que esperam a pessoa. */
@@ -665,10 +615,6 @@ function printUsage({ usd, seconds, limits, role, model }: UsageInfo, incomplete
   console.log(`gasto dos agentes: ${atLeast}US$ ${money(usd)}${limits === undefined ? '' : ` de ${money(limits.usd)}`}, estimado a preço de API${running}`);
   console.log(`tempo dos agentes: ${atLeast}${(seconds / 60).toFixed(1).replace('.', ',')}${limits === undefined ? '' : ` de ${limits.minutes}`} min`);
   if (role !== undefined) console.log(`agente em andamento: ${role}${model === undefined ? '' : `, com ${model}`}`);
-}
-
-export function money(usd: number): string {
-  return usd.toFixed(2).replace('.', ',');
 }
 
 function changesText({ state, path, detail }: NonNullable<Row['changes']>): string {
