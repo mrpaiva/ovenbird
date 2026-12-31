@@ -91,3 +91,23 @@ De 13 sabotagens, os testes pegaram as 13.
 - **Acertado.** O teste que lista o que a caixa vê não conferia `/etc`, `/tmp`, `/work` nem os processos.
 - **Acertado.** `docs/criterios-monolito-modular.md` falava de seis arquivos abertos pelo caminho, e agora são sete; o comentário de `closedBox` falava de duas caixas.
 - **Para o F.** A saída deve receber a função `log` de `openLog`, como dito no C1.
+
+## Ticket E1: a configuração aceita o opencode
+
+Revisado: `1d4ef75`, da execução `jthl8o`, sobre `6f37ee6`, em 2026-12-31, e depois com a `main` em `0c5a57d`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 1 | passa | Só `program` e `model`; cada caminho usa o seu |
+| 2 | 2 | passa | Uma linha para cada papel errado, também em `ticket` |
+| 3 | 3 | passa | Os 8 casos do ticket, refeitos fora da execução, dão o texto esperado |
+| 4 | do ticket | passa | `check`, `run` e `ticket` recusam uma vez só, e nada é criado |
+| 5 | 6 | passa | Os testes da configuração do Claude Code passam sem mudança |
+
+De 14 sabotagens, os testes pegavam 13. Com o teste novo, pegam as 14.
+
+### Achados
+
+- **Acertado.** Nenhum teste punha o opencode só no caminho completo de um fluxo que também tem o curto. O código estava certo.
+- **Acertado.** Faltava o teste da recusa junto com um erro do fluxo.
+- **Aceito.** Um erro que o Ovenbird acha antes, como um campo desconhecido no `project.json`, sai sozinho, e a recusa só depois do conserto. Já é assim com os erros do `claude.json`.

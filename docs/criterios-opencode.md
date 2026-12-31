@@ -75,3 +75,19 @@ Na 2.6.7, as regras de plugin e de servidor da configuração também barram o q
 
 - Um comando plantado em `.opencode/command` não tem teste com o opencode de verdade. A variável promete barrar a configuração do projeto inteira, e o teste mostra isso com plugin, servidor e agente.
 - Onde o `opencode` do PATH não é o de terminal, como no CI, os três testes com ele são pulados, e o teste diz por quê. O aplicativo de janela tem o mesmo nome e não serve: ponha o de terminal antes dele no PATH.
+
+## Ticket E1: a configuração aceita o opencode
+
+A configuração do projeto aceita o opencode para escrever o código, e diz com clareza o que está errado nela. Nada procura o programa `opencode` ainda: isso é do E2. Por enquanto `check`, `run` e `ticket` recusam, com 1, um fluxo que o usa, antes de criar qualquer coisa. Quem usa só o Claude Code não vê diferença.
+
+No teste, `critério N` é o número do critério deste ticket (1 a 5), e a coluna da spec diz de qual critério da spec ele é parte. Os testes ficam em `tests/opencode-config.test.ts`.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | `program: "opencode"` no implementer, de `roles` ou de `short`, é aceito só com `program` e `model`; cada caminho usa o seu | 1 | passou | 2 testes, "critério 1" |
+| 2 | outro papel com o opencode dá a linha do papel; `ticket` tem `ticket: writer: ` e `ticket: reader: `; outro programa no implementer tem o texto novo | 2 | passou | 3 testes, "critério 2" |
+| 3 | `model` que não começa por `opencode/` e um nome, `effort`, outro campo e `model` que falta têm o texto do ticket | 3 | passou | 3 testes, "critério 3" |
+| 4 | `check`, `run` e `ticket` recusam o fluxo que usa o opencode, com uma linha só, antes de criar nada; a recusa vem junto com o erro do `project.json` e do fluxo; `usesOpencode` decide quando há recusa | — (vem do ticket) | passou | 13 testes, "critério 4" |
+| 5 | uma configuração só com o Claude Code não muda o que é aceito, recusado nem os textos | 6 | passou | 3 testes, "critério 5" |
+
+Os testes marcados `(abre a caixa)` chegam até `válido` e precisam do `bwrap`; rode `npm run limitado -- node --test tests/opencode-config.test.ts`.

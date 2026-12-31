@@ -21,7 +21,7 @@ import { takeStepSlot } from './slots.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
-import { balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { type ClaudeRuntime, balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { briefOthers, judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
@@ -44,6 +44,13 @@ export type AgentWork = {
   approved: Ticket & { found: Record<string, string> };
 };
 
+/** O papel no caminho, como o Claude Code o recebe. Um papel com o opencode não chega aqui: se chegar, é defeito do Ovenbird. */
+function claudeRuntime(runtime: RuntimePlan, role: Role, path: RunState['path']): ClaudeRuntime {
+  const chosen = roleRuntime(runtime, role, path)!;
+  if (chosen.program === 'opencode') throw new Error(`defeito do Ovenbird: o papel ${role} usa o opencode, e este passo só sabe chamar o Claude Code`);
+  return chosen;
+}
+
 /**
  * Roda um passo `agent` e grava o resultado. Se foi cancelado, não grava nada e devolve o gasto,
  * para quem encerra a execução.
@@ -51,7 +58,7 @@ export type AgentWork = {
 export async function runAgent(work: AgentWork, state: RunState, step: AgentStep, action: Action & { do: 'run' }): Promise<Usage | undefined> {
   const { run, journal, runtime } = work;
   const worker = step.role as Role;
-  const { model, effort } = roleRuntime(runtime, worker, state.path)!;
+  const { model, effort } = claudeRuntime(runtime, worker, state.path);
   const session = action.interrupted ? state.session : undefined;
   const counted = session === undefined ? 0 : (state.sessions.get(session) ?? 0);
 
@@ -537,7 +544,7 @@ async function probeModels(
   // A execução pode passar de um caminho ao outro no meio, e uma cópia do `claude.json` é dela até o fim.
   const paths = offersShort(flow) ? ['short', 'full'] as const : ['full'] as const;
   // Um modelo que o limite do plano de outra execução ainda impede não é pedido. O do primeiro agente já foi conferido.
-  const models = [...new Set(paths.flatMap((path) => rolesInUse(flow, work.project).map((role) => roleRuntime(runtime, role, path)!.model)))]
+  const models = [...new Set(paths.flatMap((path) => rolesInUse(flow, work.project).map((role) => claudeRuntime(runtime, role, path).model)))]
     .filter((model) => stoppedFor(model) === undefined);
   journal.append({ type: 'probing', step, models });
   for (const model of models) {
