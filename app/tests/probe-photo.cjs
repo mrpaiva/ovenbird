@@ -14,10 +14,17 @@ app.on('browser-window-created', (_, window) => {
   // Mais baixa que a janela normal, para a foto não terminar em colunas vazias.
   window.setContentSize(1440, 780);
   contents.once('did-finish-load', async () => {
-    for (let i = 0; i < 200 && !(await contents.executeJavaScript(`document.querySelector('section') !== null`)); i++) await sleep(100);
-    await contents.executeJavaScript(`document.fonts.ready.then(() => true)`);
-    await sleep(500);
-    fs.writeFileSync(String(process.env.PROBE_OUT), (await contents.capturePage()).toPNG());
-    window.close();
+    try {
+      const isReady = () => contents.executeJavaScript(`document.querySelector('section') !== null`);
+      for (let i = 0; i < 200 && !(await isReady()); i++) await sleep(100);
+      if (!(await isReady())) throw new Error('o quadro não apareceu em 20 s');
+      await contents.executeJavaScript(`document.fonts.ready.then(() => true)`);
+      await sleep(500);
+      fs.writeFileSync(String(process.env.PROBE_OUT), (await contents.capturePage()).toPNG());
+      window.close();
+    } catch (error) {
+      console.error(error);
+      app.exit(1);
+    }
   });
 });

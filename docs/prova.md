@@ -1,6 +1,6 @@
 # Provar a mudança
 
-Sem prova no fluxo, quem confere o código é um script seu, como no [exemplo pequeno](fluxo.md#um-exemplo-pequeno). Com ela, o Ovenbird roda os casos do ticket por conta própria. O fluxo inteiro está em [examples/prova](../examples/prova), e o miolo é este:
+Sem prova no fluxo, quem confere o código é um script seu, como no exemplo de [Passos de agente](fluxo.md#passos-de-agente). Com ela, o Ovenbird roda os casos do ticket por conta própria. O fluxo inteiro está em [examples/prova](../examples/prova), e o miolo é este:
 
 1. O `tester` escreve um programa para cada caso, antes de existir código novo. O programa faz a ação e grava em `/out/observed` o que viu.
 2. Um passo `"prove": "old"` roda os programas no código antigo. O caso com `old_code: fails` precisa falhar ali, e pelo que ele observa: um import quebrado não conta como defeito.

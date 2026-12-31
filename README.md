@@ -28,7 +28,7 @@ O Ovenbird leva um ticket que você aprovou até uma branch com a mudança feita
 
 ## Instalar
 
-Precisa de Linux, Node 24, `git`, `flock`, `bubblewrap` e do Claude Code com o login feito. A lista completa está em [instalacao.md](docs/instalacao.md).
+Precisa de Linux, Node 24, `git`, `flock`, `bubblewrap` e do Claude Code com o login feito. Para ler issues do GitHub e abrir o PR, também do `gh`, com o login feito. A lista completa está em [instalacao.md](docs/instalacao.md).
 
 ```bash
 git clone https://github.com/mrpaiva/ovenbird.git
@@ -44,16 +44,21 @@ Uma vez por projeto, grave a configuração e confira o que ela diz:
 ovenbird setup ~/projetos/loja
 ```
 
-Depois, para cada issue:
+Depois, para cada issue, peça o ticket. É o único comando que gasta antes da sua aprovação, e ele mostra o teto antes:
 
 ```bash
-ovenbird ticket loja 25                                    # escreve o ticket; gasta até o teto que mostra
-ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md    # começa, e imprime o identificador da execução
-ovenbird status p20xza                                     # mostra os critérios e os casos para você ler
-ovenbird answer p20xza approved                            # aprova, e o trabalho segue sozinho
+ovenbird ticket loja 25
 ```
 
-Os agentes usam o seu plano do Claude Code, com um limite de gasto e de tempo por execução. O passo a passo está em [Usar o Ovenbird num projeto](docs/projeto.md).
+Leia o ticket, comece a execução e aprove. O `run` imprime o identificador dela:
+
+```bash
+ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
+ovenbird status p20xza
+ovenbird answer p20xza approved
+```
+
+Daí em diante o trabalho segue sozinho, e `ovenbird pending` mostra tudo o que espera você. Os agentes usam o seu plano do Claude Code, com um limite de gasto e de tempo por execução. O passo a passo está em [Usar o Ovenbird num projeto](docs/projeto.md).
 
 ## Situação
 

@@ -2,6 +2,7 @@
 // e guarda o que ela desenha. Nada aqui lê as execuções da pessoa. Uso: npm run photo -- <arquivo.png>
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -124,17 +125,38 @@ if (out === undefined) {
   console.error('uso: npm run photo -- <arquivo.png>');
   process.exit(2);
 }
+for (const program of ['flock', 'xvfb-run']) {
+  if (spawnSync('sh', ['-c', `command -v ${program}`]).status === 0) continue;
+  console.error(`falta o ${program}`);
+  process.exit(1);
+}
 const other = process.env.OVENBIRD_APP_ELECTRON;
 const electron = other === undefined ? ELECTRON : path.resolve(other);
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-foto-'));
+
+function kill({ pid }: ChildProcess): void {
+  try {
+    process.kill(-pid!, 'SIGTERM');
+  } catch { /* Já terminou. */ }
+}
+
+let screen: ChildProcess | undefined;
+// Sem isto, um Ctrl+C deixaria para trás a pasta e quem segura as travas. A janela termina, e a limpeza é a de sempre.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => screen !== undefined && kill(screen));
 try {
   EXAMPLES.forEach((example, i) => write(home, example, i));
   const { WAYLAND_DISPLAY: _, XDG_CONFIG_HOME: __, XDG_STATE_HOME: ___, ...env } = process.env;
-  const { status } = spawnSync('xvfb-run', ['-a', '-s', '-screen 0 2880x1800x24', process.execPath, path.join(import.meta.dirname, 'open.ts'), electron, path.join(import.meta.dirname, 'probe-photo.cjs')], {
-    env: { ...env, HOME: home, XDG_SESSION_TYPE: 'x11', DBUS_SESSION_BUS_ADDRESS: 'disabled:', PROBE_OUT: path.resolve(out) }, stdio: 'inherit',
+  screen = spawn('xvfb-run', ['-a', '-s', '-screen 0 2880x1800x24', process.execPath, path.join(import.meta.dirname, 'open.ts'), electron, path.join(import.meta.dirname, 'probe-photo.cjs')], {
+    env: { ...env, HOME: home, XDG_SESSION_TYPE: 'x11', DBUS_SESSION_BUS_ADDRESS: 'disabled:', PROBE_OUT: path.resolve(out) }, stdio: ['ignore', 'inherit', 'inherit'], detached: true,
   });
-  process.exitCode = status ?? 1;
+  const late = setTimeout(() => {
+    console.error('a janela não terminou em 60 s');
+    kill(screen!);
+  }, 60_000);
+  const [code] = await once(screen, 'close') as [number | null];
+  clearTimeout(late);
+  process.exitCode = code ?? 1;
 } finally {
-  for (const holder of holders) process.kill(-holder.pid!, 'SIGKILL');
+  holders.forEach(kill);
   fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
