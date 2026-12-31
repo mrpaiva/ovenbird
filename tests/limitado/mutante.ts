@@ -17,8 +17,13 @@ export function hasSystemd(): boolean {
   return (systemd ??= spawnSync('systemd-run', scope(`ovenbird-mutante-${process.pid}-teste`, ['true']), { stdio: 'ignore' }).status === 0);
 }
 
+let literal: string[] | undefined;
+/** Desde a versão 258, o `systemd-run` troca as variáveis do comando: `$$` vira `$`. A opção que o impede existe desde a 254, e antes dela recusa o comando. */
+const asWritten = (): string[] =>
+  (literal ??= spawnSync('systemd-run', ['--help'], { encoding: 'utf8' }).stdout?.includes('--expand-environment') ? ['--expand-environment=no'] : []);
+
 const scope = (unit: string, command: readonly string[]): string[] => [
-  '--user', '--scope', '--quiet', `--unit=${unit}`, '-p', `MemoryMax=${MEMORY}`, '-p', 'MemorySwapMax=0', ...command,
+  '--user', '--scope', '--quiet', ...asWritten(), `--unit=${unit}`, '-p', `MemoryMax=${MEMORY}`, '-p', 'MemorySwapMax=0', ...command,
 ];
 
 /** Sem o systemd não há um limite da soma sem ser administrador: vale o do `prlimit`, de cada processo. */
