@@ -92,9 +92,11 @@ test('README: as telas do terminal são as que o Ovenbird mostra para esse ticke
   world.git('commit', '-q', '-m', 'exemplo');
   const id = world.run();
   await world.settled(id);
-  const screen = (...args: string[]): string => world.cli(...args).out.replaceAll(id, 'p20xza').replace(/há \d+ s/g, 'há 5 min');
-  const [pending, status] = [...README.matchAll(/```text\n([^]*?)```/g)].map(([, text]) => text!);
+  const screen = (...args: string[]): string => world.cli(...args).out.replaceAll(id, 'p20xza').replaceAll(world.path('ticket.md'), '~/.config/ovenbird/loja/tickets/25.md').replace(/há \d+ s/g, 'há 5 min');
+  const shown = [...README.matchAll(/```text\n([^]*?)```/g)].map(([, text]) => text!);
+  assert.equal(shown.length, 2);
+  const [pending, status] = shown;
   assert.equal(`$ ovenbird pending\n${screen('pending')}`, pending);
   const seen = screen('status', id);
-  assert.ok(seen.includes(`\n\n${status}`), seen);
+  assert.ok(seen.endsWith(`\n\n${status}`), seen);
 });

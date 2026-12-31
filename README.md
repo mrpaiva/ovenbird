@@ -188,21 +188,22 @@ pergunta: Aprova o ticket e o roteiro?
 passo anterior: (nenhum)
 respostas possíveis: approved, change_ticket, cancel
 para responder: ovenbird answer p20xza <resposta> [texto]
+para mudar o ticket: edite ~/.config/ovenbird/loja/tickets/25.md e rode ovenbird answer p20xza change_ticket
 ```
 
 ## O que já funciona
 
 | Recurso | O que faz |
 | --- | --- |
-| [Várias execuções](docs/execucoes.md) | rodam ao mesmo tempo, em projetos diferentes ou no mesmo, com vagas e uma fila |
+| [Várias execuções](docs/execucoes.md) | rodam ao mesmo tempo, com vagas e uma fila |
 | [Regras do repositório](docs/regras.md) | os agentes leem o `AGENTS.md`, o `CLAUDE.md` e o `CONTRIBUTING` do projeto, e a revisão confere se a mudança os segue |
-| [Limites](docs/projeto.md#usar-num-projeto-seu) | cada execução tem um teto de gasto e de tempo. Ao chegar nele, ela para e chama você |
+| [Limites](docs/fluxo.md#passos-de-agente) | cada execução tem um teto de gasto e de tempo dos agentes. Ao chegar nele, ela para e chama você |
 | [Dois caminhos](docs/projeto.md#escolher-o-caminho) | o completo, e um curto para mudança pequena e sem risco |
-| [Base que andou](docs/entrega.md#receber-a-mudança-numa-branch) | se a `main` muda no meio do trabalho, a mudança vai para a base nova e é provada de novo |
-| [Retomada](docs/comandos.md) | uma execução que falhou continua com `ovenbird resume` |
+| [Base que andou](docs/entrega.md#receber-a-mudança-numa-branch) | se a `main` muda no meio do trabalho, a mudança vai para a base nova e é provada de novo. Se há conflito, ela pergunta |
+| [Retomada](docs/comandos.md) | uma execução que falhou, ou parou num limite, continua com `ovenbird resume` |
 | [Medidas](docs/entrega.md#avaliar-uma-entrega) | `ovenbird stats` mostra as entregas aceitas, as recusadas e a sequência de aceites |
 
-Nem tudo isso já rodou com o Claude de verdade: [O que está pronto](docs/situacao.md) diz o que rodou e o que só foi testado com programas de mentira.
+Nem tudo isso já rodou com o Claude de verdade. [O que está pronto](docs/situacao.md) diz, por parte do projeto, o que rodou e o que falta ver.
 
 ## Instalar
 
