@@ -5,6 +5,7 @@ import type { Notice, ShownCheck } from './proof-report.ts';
 import type { Delivery } from './state.ts';
 import { scan, type TemplateLine, visible } from './template.ts';
 import type { Promised } from './ticket.ts';
+import type { Pending } from './results.ts';
 
 /** Uma regra que a mudança não segue, como o PR a mostra. */
 export type UnmetRule = { text: string; at: string; why: string };
@@ -17,9 +18,6 @@ export type PullInput = {
   /** O texto do modelo de PR do repositório, inteiro. */
   template?: string;
 };
-
-/** O que o modelo pede e ninguém preencheu: `boxes`, as caixas vazias; `empty`, partes sem nada; `left`, partes com instruções. */
-export type Pending = { boxes: number; empty: string[]; left: string[] };
 
 const PARTS = ['changes', 'files', 'check', 'unproven', 'proven', 'attention', 'rules'] as const;
 type Part = (typeof PARTS)[number];

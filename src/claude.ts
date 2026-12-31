@@ -7,10 +7,8 @@ import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, 
 import { RISK_NAMES } from './ticket.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
+import type { CaseProgram, GivenFinding, Guard, ReviewedRule } from './results.ts';
 import { readTail } from './prover.ts';
-import type { CaseProgram } from './proof.ts';
-import type { ReviewedRule } from './rules.ts';
-import type { GivenFinding, Guard } from './findings.ts';
 import type { Halt, Plan } from './state.ts';
 
 /** Quem escreve e quem lê um ticket antes de haver uma execução, ao lado dos papéis do fluxo. */

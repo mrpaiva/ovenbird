@@ -1,10 +1,7 @@
 import { oneLine } from './errors.ts';
 import { shorten } from './text.ts';
+import type { PlanRule, ReviewedRule } from './results.ts';
 
-/** Uma regra do repositório que o planejador diz valer para a mudança. `broken` é o motivo de ela não ser seguida. */
-export type PlanRule = { text: string; at: string; broken: string; unfound?: true };
-/** Uma que o revisor viu a mudança não seguir. Sem `where`, ela não é sobre o código, e só aparece. */
-export type ReviewedRule = { text: string; at: string; where: string; why: string; unfound?: true };
 /** Uma regra que ficou de fora, e quem disse. */
 export type UnmetRule = { text: string; at: string; where?: string; why: string; by: 'planner' | 'reviewer'; unfound?: true; unseen?: true };
 /** `unread`: arquivos de regra que a mudança altera, e cuja diferença não coube no pedido. `unchecked`: ninguém conferiu nenhuma. */

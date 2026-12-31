@@ -3,6 +3,7 @@ import { oneLine } from './errors.ts';
 import type { Template } from './template.ts';
 import type { Language } from './text.ts';
 import type { Promised } from './ticket.ts';
+import type { Prefixes } from './results.ts';
 
 export const LANGUAGE_NAMES: Record<Language, string> = { en: 'inglês', pt: 'português' };
 
@@ -11,8 +12,6 @@ export type TreeFile = { file: string; id: string; link?: string };
 export type CommitStyle = { language?: Language; conventional: boolean; example?: string };
 /** O jeito de um repositório, lido do commit de partida: nada do que um agente mude depois conta. */
 export type Habits = { rules: string[]; commits: CommitStyle; template?: Template };
-/** O começo do nome das branches de cada tipo de ticket, quando o repositório tem esse costume. */
-export type Prefixes = Partial<Record<string, string>>;
 
 /** Onde regra costuma estar. A ordem das linhas é a da lista que a pessoa vê; nenhuma diferencia maiúsculas. */
 const NEAR = ['agents.md', 'claude.md', 'gemini.md', '.cursorrules', '.windsurfrules', '.clinerules'];

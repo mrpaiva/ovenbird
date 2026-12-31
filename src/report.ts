@@ -2,7 +2,8 @@ import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-rep
 import { oneLine, shellWord } from './errors.ts';
 import { deliveryWarnings, outdatedWarnings } from './overlap.ts';
 import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
-import { type PlanRule, planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
+import { planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
+import type { PlanRule } from './results.ts';
 import { workVersion } from './ending.ts';
 import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
 import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';

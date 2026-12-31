@@ -2,42 +2,8 @@ import path from 'node:path';
 import { PROOF_DIR } from './paths.ts';
 import { failureOf, type Ran, REVIEW_DIR } from './proof.ts';
 import { normalize, shorten } from './text.ts';
-import { returnedLines, type ReviewedRule } from './rules.ts';
-
-/** Um defeito que o revisor aponta: o programa que o mostra, e o que ele veria se o código estivesse certo. */
-export type GivenFinding = { text: string; at: string; criterion?: string; command: string[]; expected: string };
-/** Uma linha do que o ticket diz que nunca pode acontecer, segundo o revisor. */
-export type Guard = { never: string; code: string; test: string };
-
-/** `id` é o da revisão em que ele nasceu, e continua o mesmo quando ele é rodado de novo. */
-export type Finding = GivenFinding & {
-  id: string;
-  confirmed: boolean;
-  /** Por que não bloqueia. Só sem `confirmed`. */
-  reason?: string;
-  observed?: string;
-  /** Por que não há o que ele viu no código novo. */
-  why?: 'silent' | 'not_started';
-  detail?: string;
-};
-
-export type ReviewResult = {
-  /** Dá nome à pasta dos programas. Ausente quando só os achados de antes foram rodados. */
-  number?: number;
-  findings: Finding[];
-  notes: string[];
-  guards: Guard[];
-  files?: Record<string, string>;
-  evidence?: string;
-  /** Regras do repositório que a mudança não segue, fora as que o plano já trazia assim. */
-  rules?: ReviewedRule[];
-  /** Arquivos de regra que a mudança altera e que o revisor não pôde ver como eram: a diferença não coube no pedido. */
-  unread?: string[];
-  /** Alguma delas voltou ao planejador. Acontece uma vez por versão do ticket. */
-  returned?: true;
-};
-/** Um achado confirmado e onde estão os programas dele. */
-export type Kept = { finding: Finding; number: number };
+import { returnedLines } from './rules.ts';
+import type { Finding, GivenFinding, ReviewedRule } from './results.ts';
 
 /** O que impede um achado de ser conferido, antes de rodar qualquer coisa. */
 export function findingProblem({ text, criterion, command, expected }: GivenFinding, criteria: readonly string[], files: Record<string, string>): string | undefined {

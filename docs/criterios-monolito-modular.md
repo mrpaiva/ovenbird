@@ -101,4 +101,22 @@ A suíte inteira ficou para o CI, com `tests/memory-limit.test.ts` e `tests/conn
 | 13 | `src/text.ts` e `src/paths.ts` são importados só com `src/errors.ts`; as quatro exceções com `src/proof.ts` saíram, e a lista e o máximo foram de 22 para 18 | em parte | `módulos, critério 13`, em `tests/text.test.ts`, e `tests/modules.test.ts` |
 | 24 | os nomes e os valores estão nos arquivos novos, com o mesmo corpo; `proof.ts`, `delivery.ts`, `versions.ts` e `habits.ts` não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/text.test.ts` |
 
-Falta do critério 13: a lista de exceções ainda tem 18 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 4 a 7 e 12 (7 + 4 + 2 + 4 + 1 = 18), e a soma bate com os 18 pares de `EXCEPTIONS`.
+### Parte 4
+
+Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+Os tipos dos resultados que uma execução grava (os da prova, da revisão, das regras e da entrega) e `itemsBy` saíram de `src/proof.ts`, `src/junit.ts`, `src/findings.ts`, `src/habits.ts`, `src/rules.ts` e `src/pull-text.ts` para `src/results.ts`, com o mesmo corpo. `src/results.ts` não importa nada do motor, e o diário e o estado (`src/journal.ts` e `src/state.ts`) não dependem mais da prova, das regras nem da entrega. Os seis arquivos antigos não declaram nem repassam esses nomes.
+
+Rodaram, fora da caixa:
+
+- Na branch, no computador: `npm run typecheck` e 54 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 1.465 testes, nenhuma falha, `skipped 0`.
+- Na revisão, com a `main` em `e5a4bf5` junta: `npm run typecheck` e 53 arquivos de teste: 1.439 testes, 1.438 passaram. O outro, de `tests/endless-line.test.ts`, confere uma pasta sem permissão de leitura e não vale para o administrador, que era o usuário da máquina da revisão. Com um usuário comum, os 13 testes desse arquivo passam.
+
+Dentro da caixa, parte de `tests/p1-proof.test.ts` e de `tests/r3-pull.test.ts` não consegue abrir outra caixa. Fora dela, todos passam. A suíte inteira ficou para o CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | `src/results.ts` é importado sozinho; as sete exceções de `journal` e `state` saíram, e a lista e o máximo foram de 18 para 11 | em parte | `módulos, critério 13`, em `tests/results.test.ts`, e `tests/modules.test.ts` |
+| 24 | os vinte tipos e `itemsBy` estão em `results.ts`, com o mesmo corpo; os seis arquivos antigos não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/results.test.ts` |
+
+Falta do critério 13: a lista de exceções ainda tem 11 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 5 a 7 e 12 (4 + 2 + 4 + 1 = 11), e a soma bate com os 11 pares de `EXCEPTIONS`.

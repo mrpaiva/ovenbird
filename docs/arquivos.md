@@ -8,6 +8,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | --- | --- |
 | `src/flow.ts` | formato do fluxo e do projeto, e a conferência; funções puras |
 | `src/state.ts` | estado, contagens e próximo passo a partir dos eventos; funções puras |
+| `src/results.ts` | os tipos dos resultados que uma execução grava, da prova, da revisão e da entrega, e a lista dos casos e testes que terminaram de um jeito; funções puras |
 | `src/runtime.ts` | formato do `RuntimePlan`, papéis e saldo dos limites; funções puras |
 | `src/ticket.ts` | formato do ticket e a conferência; funções puras |
 | `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
