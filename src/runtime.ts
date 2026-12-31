@@ -181,6 +181,19 @@ export function opencodeModels(runtime: RuntimePlan, short: boolean): string[] {
   return [...new Set(models)];
 }
 
+/**
+ * Os modelos do Claude Code que os papéis em uso pedem, nos caminhos da execução, sem repetir. O completo vem antes, na
+ * ordem dos papéis, e depois os do curto. Os papéis com o opencode não entram: o limite do plano do Claude não os conta.
+ */
+export function claudeModels(runtime: RuntimePlan, used: readonly Role[], short: boolean): string[] {
+  const paths: PathChoice[] = short ? ['full', 'short'] : ['full'];
+  const models = paths.flatMap((path) => used.flatMap((role) => {
+    const given = roleRuntime(runtime, role, path);
+    return given?.program === 'claude-code' ? [given.model] : [];
+  }));
+  return [...new Set(models)];
+}
+
 /** Se alguma execução deste fluxo, em qualquer caminho, faria o implementer com o opencode. Só quando o fluxo usa o papel. */
 export function usesOpencode(runtime: RuntimePlan, flow: Flow, used: readonly Role[]): boolean {
   return used.includes('implementer') && opencodeModels(runtime, offersShort(flow)).length > 0;

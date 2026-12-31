@@ -47,6 +47,8 @@ export function runDir(dir: string) {
     objects: path.join(dir, 'objects'),
     /** As conversas dos agentes, no formato do Claude Code. */
     sessions: path.join(dir, 'sessions'),
+    /** As conversas do opencode, só desta execução: a pasta de dados que a caixa dele monta. */
+    opencode: path.join(dir, 'opencode'),
     box: path.join(dir, 'box'),
     /** O que a mudança leva, escrito para um script isolado julgar. Some quando ele termina. */
     deliverable: path.join(dir, 'deliverable'),

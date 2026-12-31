@@ -2,9 +2,12 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, type Reviewed, runClaude, writes,
+  type AgentOutcome, agentArgs, answerTool, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, type Reviewed, runClaude, writes,
 } from './claude.ts';
-import { serveCommands } from './commands.ts';
+import { openLog, serveCommands } from './commands.ts';
+import { openExit } from './exit.ts';
+import { callUsage, type OpencodeOutcome, opencodeArgs, turnOutcome } from './opencode.ts';
+import { type CallResult, runOpencode } from './opencode-call.ts';
 import { oneLine } from './errors.ts';
 import { findingProblem, judgeAgain, judgeFinding, judgeReview } from './findings.ts';
 import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
@@ -16,17 +19,17 @@ import { findProgram } from './preflight.ts';
 import { PROOF_DIR } from './paths.ts';
 import { proofProblems, REVIEW_DIR } from './proof.ts';
 import type { CaseProgram, Finding, Proof, ReviewResult } from './results.ts';
-import { type Briefing, writeContinue, writePrompt, writeReturn } from './prompt.ts';
+import { type Briefing, opencodePrompt, writeContinue, writePrompt, writeReturn } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
 import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-talk.ts';
 import { takeStepSlot } from './slots.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
-import { type ClaudeRuntime, balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { balance, claudeModels, grantedLimits, type Role, type RoleRuntime, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { briefOthers, judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
-import { commandBox, type Mounted, programBox, writeBoxFiles } from './sandbox.ts';
+import { commandBox, type Mounted, opencodeBox, programBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft } from './state.ts';
 import type { RunDir } from './store.ts';
 import { readTicket, type Ticket } from './ticket.ts';
@@ -46,10 +49,10 @@ export type AgentWork = {
   approved: Ticket & { found: Record<string, string> };
 };
 
-/** O papel no caminho, como o Claude Code o recebe. Um papel com o opencode não chega aqui: se chegar, é defeito do Ovenbird. */
-function claudeRuntime(runtime: RuntimePlan, role: Role, path: RunState['path']): ClaudeRuntime {
+/** O papel no caminho, com o programa que o chama. Só quem implementa pode usar o opencode: outro papel com ele é defeito do Ovenbird. */
+function chosenRuntime(runtime: RuntimePlan, role: Role, path: RunState['path']): RoleRuntime {
   const chosen = roleRuntime(runtime, role, path)!;
-  if (chosen.program === 'opencode') throw new Error(`defeito do Ovenbird: o papel ${role} usa o opencode, e este passo só sabe chamar o Claude Code`);
+  if (chosen.program === 'opencode' && role !== 'implementer') throw new Error(`defeito do Ovenbird: o papel ${role} usa o opencode, e só quem implementa pode usá-lo`);
   return chosen;
 }
 
@@ -60,11 +63,13 @@ function claudeRuntime(runtime: RuntimePlan, role: Role, path: RunState['path'])
 export async function runAgent(work: AgentWork, state: RunState, step: AgentStep, action: Action & { do: 'run' }): Promise<Usage | undefined> {
   const { run, journal, runtime } = work;
   const worker = step.role as Role;
-  const { model, effort } = claudeRuntime(runtime, worker, state.path);
-  const session = action.interrupted ? state.session : undefined;
+  const chosen = chosenRuntime(runtime, worker, state.path);
+  const { model } = chosen;
+  // O opencode não tem conversa para continuar: uma visita retomada abre outra, e a saída antiga não é lida.
+  const session = action.interrupted && chosen.program === 'claude-code' ? state.session : undefined;
   const counted = session === undefined ? 0 : (state.sessions.get(session) ?? 0);
 
-  let { rejected } = state;
+  let rejected = chosen.program === 'opencode' ? state.rejected ?? state.untold : state.rejected;
   if (session !== undefined) {
     const stream = { ...readStream(run.stream(state.startedSeq!, action.step)), overage: false };
     const answered = readOutcome({ stream, seconds: 0, problem: '' }, worker);
@@ -90,7 +95,8 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   // Decidido no começo da visita: o `resume` da pessoa vale para as duas conferências dela, antes de qualquer `step_started`.
   const retrying = isRetry(work.flow, journal.events);
   // Antes de chamar um modelo, o limite do plano que acabou em outra execução da mesma família e do mesmo login para este.
-  const elsewhere = limitElsewhere(work, retrying)(model);
+  // O limite do plano é do Claude Code: o modelo do opencode não é perguntado.
+  const elsewhere = chosen.program === 'claude-code' ? limitElsewhere(work, retrying)(model) : undefined;
   if (elsewhere !== undefined) {
     recordStop(journal, action.step, elsewhere, undefined, model);
     return undefined;
@@ -119,15 +125,17 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   try {
     // Quem esperou a vaga confere outra vez: o limite pode ter acabado na espera.
     const stoppedFor = limitElsewhere(work, retrying);
-    const stopped = stoppedFor(model);
+    const stopped = chosen.program === 'claude-code' ? stoppedFor(model) : undefined;
     if (stopped !== undefined) {
       release();
       recordStop(journal, action.step, stopped, undefined, model);
       return undefined;
     }
     let probes: Usage | undefined;
-    if (!state.probed) {
-      const { outcome, usage, model: failed } = await probeModels(work, action.step, state, left, stoppedFor);
+    // Só os modelos do Claude Code são pedidos antes do primeiro agente, e um que o limite de outra execução ainda barra não é pedido.
+    const toProbe = state.probed ? [] : claudeModels(runtime, rolesInUse(work.flow, work.project), offersShort(work.flow)).filter((one) => stoppedFor(one) === undefined);
+    if (toProbe.length > 0) {
+      const { outcome, usage, model: failed } = await probeModels(work, action.step, state, left, toProbe);
       if (outcome.kind === 'cancelled') return usage;
       if (outcome.kind !== 'verdict') {
         recordStop(journal, action.step, outcome.kind === 'failed' ? { ...outcome, reason: 'agent_unavailable' } : outcome, usage, failed);
@@ -152,46 +160,58 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
     const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, action.interrupted && !lostTree, session !== undefined, returned?.tree));
     const socket = path.join(run.box, 'run.sock');
-    const box = openProgram(work, { work: mounted, ...(writes(worker) ? { writable: true, socket } : {}) });
+    const exitSocket = path.join(run.box, 'exit.sock');
+    const box = chosen.program === 'opencode'
+      ? openOpencode(run, mounted, exitSocket, socket)
+      : openProgram(work, { work: mounted, ...(writes(worker) ? { writable: true, socket } : {}) });
     if (typeof box === 'string') {
       recordStop(journal, action.step, { kind: 'failed', reason: 'agent_broken', detail: box }, probes);
       return undefined;
     }
+    // O id da conversa é do Ovenbird: o opencode nunca o recebe.
     const id = talk.how === 'new' ? randomUUID() : talk.session;
     const briefing = (): Briefing => ({
       lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
       ...(rejected === undefined ? {} : { rejected }),
       ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, returned?.tree ?? tree), ...(worker === 'reviewer' ? {} : briefOthers(run, work.flow, work.project, state)) })),
     });
-    const prompt = talk.how === 'go_on' ? writeContinue(instructions, rejected)
+    const text = talk.how === 'go_on' ? writeContinue(instructions, rejected)
       : returned !== undefined ? writeReturn(instructions, briefing(), returned.changed) : writePrompt(instructions, briefing());
     const { seq } = journal.append({
       type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
       ...(tree === undefined ? {} : { tree }), ...withUsage(probes),
     });
     const { readonly = {}, tools = [] } = work.project;
-    const commands = writes(worker)
-      ? await serveCommands({
-          socketPath: socket, logPath: run.commandsLog(seq, action.step), lockPath: run.lock,
-          box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools, ...(state.proof === undefined && worker !== 'tester' ? {} : { out: 'empty' as const }) }),
-        })
-      : undefined;
-    const finished = await runClaude({
-      box,
-      args: agentArgs({ worker, model, effort, usd: left.usd, session: id, resume: talk.how !== 'new' }),
-      prompt,
-      streamPath: run.stream(seq, action.step),
-      logPath: run.log(seq, action.step),
-      lockPath: run.lock,
-      cwd: run.dir,
-      seconds: left.seconds,
-      isCancelled: () => fs.existsSync(run.cancel),
-      worker,
-      activeAt: commands?.activeAt,
-    }).finally(() => commands?.close());
-    release();
-    const usage = measure(finished, talk.how === 'new' ? 0 : talk.counted);
-    const outcome = readOutcome(finished, worker);
+    const commandsAt = {
+      socketPath: socket, logPath: run.commandsLog(seq, action.step), lockPath: run.lock,
+      box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools, ...(state.proof === undefined && worker !== 'tester' ? {} : { out: 'empty' as const }) }),
+    };
+    let usage: Usage | undefined;
+    let outcome: OpencodeOutcome;
+    if (chosen.program === 'opencode') {
+      const called = await callOpencode({ run, box, model, prompt: opencodePrompt(text), seconds: left.seconds, seq, step: action.step, exit: exitSocket, commands: commandsAt });
+      release();
+      usage = callUsage(called, model);
+      outcome = turnOutcome({ ...called, model, run: run.id });
+    } else {
+      const commands = writes(worker) ? await serveCommands(commandsAt) : undefined;
+      const finished = await runClaude({
+        box,
+        args: agentArgs({ worker, model, effort: chosen.effort, usd: left.usd, session: id, resume: talk.how !== 'new' }),
+        prompt: text,
+        streamPath: run.stream(seq, action.step),
+        logPath: run.log(seq, action.step),
+        lockPath: run.lock,
+        cwd: run.dir,
+        seconds: left.seconds,
+        isCancelled: () => fs.existsSync(run.cancel),
+        worker,
+        activeAt: commands?.activeAt,
+      }).finally(() => commands?.close());
+      release();
+      usage = measure(finished, talk.how === 'new' ? 0 : talk.counted);
+      outcome = readOutcome(finished, worker);
+    }
     if (outcome.kind === 'cancelled') return usage;
     if (outcome.kind === 'verdict') return await conclude(work, state, action.step, worker, id, outcome, usage, tree ?? '', seq);
     recordStop(journal, action.step, outcome, usage, model);
@@ -513,6 +533,48 @@ function openProgram({ run, runtime }: AgentWork, extra: Partial<Parameters<type
   }
 }
 
+/**
+ * A caixa do opencode, ou por que ela não pode ser montada. A pasta `opencode/` da execução é a conversa dele, e a caixa a
+ * monta; o socket da saída e o de comandos são do lado de fora, e quem os abre é `callOpencode`.
+ */
+function openOpencode(run: RunDir, mounted: Mounted, exit: string, socket: string): string[] | string {
+  const program = findProgram('opencode');
+  if (program === undefined) return 'o programa opencode não está mais no PATH';
+  fs.mkdirSync(run.opencode, { recursive: true });
+  return opencodeBox({ boxDir: run.box, program, data: run.opencode, exit, socket, work: mounted });
+}
+
+/** As opções do atendimento da ferramenta de comando, que o opencode e o Claude Code dividem. */
+type CommandsAt = Omit<Parameters<typeof serveCommands>[0], 'answer'>;
+
+/**
+ * Uma chamada do opencode: abre o registro, o socket da saída e o da ferramenta de comando, roda o programa e fecha tudo
+ * na ordem inversa. O registro fecha por último, depois da saída, para nada escrever num descritor já fechado.
+ */
+async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit: exitSocket, commands: at }: {
+  run: RunDir; box: string[]; model: string; prompt: string; seconds: number; seq: number; step: string; exit: string; commands: CommandsAt;
+}): Promise<CallResult> {
+  const log = openLog(run.log(seq, step));
+  try {
+    const exit = await openExit({ socketPath: exitSocket, log });
+    try {
+      const commands = await serveCommands({ ...at, answer: answerTool('implementer') });
+      try {
+        return await runOpencode({
+          box, args: opencodeArgs({ model }), prompt, streamPath: run.stream(seq, step), logPath: run.log(seq, step), lockPath: run.lock,
+          cwd: run.dir, seconds, isCancelled: () => fs.existsSync(run.cancel), listed: commands.listed,
+        });
+      } finally {
+        await commands.close();
+      }
+    } finally {
+      await exit.close();
+    }
+  } finally {
+    log.close();
+  }
+}
+
 /** Sem saldo, o passo nem começa: a visita e a conversa ficam para depois do `resume`. */
 function limitReached(runtime: RuntimePlan, state: RunState, left: { usd: number; seconds: number }): Halted | undefined {
   const { usd, minutes } = grantedLimits(runtime, state);
@@ -527,9 +589,12 @@ function limitReached(runtime: RuntimePlan, state: RunState, left: { usd: number
 
 type Halted = { kind: 'paused'; reason: Pause; detail: string; resets_at?: string; model?: string; from_run?: string } | { kind: 'failed'; reason: string; detail: string };
 
-/** `model` é o modelo que ia ser chamado: só o gravam as pausas de limite do plano, que as outras execuções leem. */
+/**
+ * `model` é o modelo que ia ser chamado: só o gravam as pausas de limite do plano, que as outras execuções leem, e a da
+ * cota gratuita, que diz qual modelo parou.
+ */
 function recordStop(journal: Journal, step: string, { kind, ...rest }: Halted, usage: Usage | undefined, model?: string): void {
-  const named = kind === 'paused' && isPlanLimit(rest.reason) && model !== undefined ? { model } : {};
+  const named = kind === 'paused' && (isPlanLimit(rest.reason) || rest.reason === 'free_limit') && model !== undefined ? { model } : {};
   journal.append({ type: kind, step, ...rest, ...named, ...withUsage(usage) } as EventBody);
 }
 
@@ -538,17 +603,13 @@ function recordStop(journal: Journal, step: string, { kind, ...rest }: Halted, u
  * precisa aparecer antes de o planejador gastar. Para no primeiro que não responde.
  */
 async function probeModels(
-  work: AgentWork, step: string, state: RunState, left: { usd: number; seconds: number }, stoppedFor: (model: string) => Halted | undefined,
+  work: AgentWork, step: string, state: RunState, left: { usd: number; seconds: number }, models: readonly string[],
 ): Promise<{ outcome: AgentOutcome; usage: Usage; model?: string }> {
-  const { run, flow, journal, runtime } = work;
+  const { run, journal, runtime } = work;
   const total: Usage = { usd: 0, seconds: 0, models: [] };
   let outcome: AgentOutcome = { kind: 'verdict', verdict: 'available', summary: '' };
-  // A execução pode passar de um caminho ao outro no meio, e uma cópia do `claude.json` é dela até o fim.
-  const paths = offersShort(flow) ? ['short', 'full'] as const : ['full'] as const;
-  // Um modelo que o limite do plano de outra execução ainda impede não é pedido. O do primeiro agente já foi conferido.
-  const models = [...new Set(paths.flatMap((path) => rolesInUse(flow, work.project).map((role) => claudeRuntime(runtime, role, path).model)))]
-    .filter((model) => stoppedFor(model) === undefined);
-  journal.append({ type: 'probing', step, models });
+  // Quem chama já tirou os modelos que o limite de outra execução impede, e não há lista vazia aqui.
+  journal.append({ type: 'probing', step, models: [...models] });
   for (const model of models) {
     const rest = { usd: Number((left.usd - total.usd).toFixed(4)), seconds: left.seconds - total.seconds };
     const spentOut = limitReached(runtime, state, rest);

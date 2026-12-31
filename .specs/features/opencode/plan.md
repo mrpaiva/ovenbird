@@ -316,8 +316,8 @@ Uma mudança só em cada um, um PR por ticket.
 | E1 | aceitar a configuração e dizer o que está errado nela | 1, 2, 3 e 6 | `src/runtime.ts`, `src/intake.ts`, `src/agent.ts`, `tests/opencode-config.test.ts` | nada |
 | E2 | conferir a máquina e avisar | 4, 5 e 6 | `src/preflight.ts`, `src/runtime.ts`, `src/intake.ts`, `src/cli.ts`, `tests/opencode-check.test.ts` | E1, C2 |
 | F1 | uma chamada do opencode: abrir, entregar o pedido, acompanhar e encerrar | 10, 13 e 16, na parte de uma chamada só | `src/opencode.ts`, `src/opencode-call.ts`, `src/claude.ts`, `tests/opencode-call.test.ts` | A, C2 |
-| F2 | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16 | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts` | B, E2, F1 |
-| G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
+| F2 | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16, e a parte do 20 que trata do limite do Claude | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `src/cli.ts`, `src/runtime.ts`, `src/plan-limit.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts`, `tests/opencode-config.test.ts`, `tests/opencode-check.test.ts`, `tests/plan-limit.test.ts` | B, E2, F1 |
+| G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, e o resto do 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F2 |
 | I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F2 |
 | J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
