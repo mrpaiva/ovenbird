@@ -16,15 +16,134 @@ O Ovenbird põe agentes de IA para fazer a mudança que você pediu, prova que e
   <img src="docs/imagens/quadro.webp" alt="A janela do Ovenbird, com execuções de exemplo em seis colunas: Na fila, Prova, Código, Conferência, Sua vez e Entregue" width="100%">
 </p>
 
-<p align="center"><em>A janela, com execuções de exemplo. Por enquanto ela só mostra: os comandos são dados no terminal.</em></p>
+<p align="center"><em>A janela do Ovenbird, com execuções de exemplo.</em></p>
 
-## Como funciona
+## O fluxo
 
-1. **Você aprova o ticket.** Ele diz o problema, os critérios e os casos que provam a mudança.
-2. **A prova vem antes do código.** Um agente escreve um programa para cada caso, e os casos do defeito precisam falhar no código de hoje.
-3. **Agentes isolados fazem a mudança.** Um planeja e outro escreve, numa cópia do projeto, sem ver a sua pasta pessoal nem o repositório de verdade.
-4. **O Ovenbird confere.** Ele roda os casos e os testes do projeto no código novo, e um revisor procura o que os casos não viram.
-5. **Você recebe uma branch.** O texto dela diz o que mudou e o que ficou sem prova. O PR só é aberto se você pedir, e o merge é sempre seu.
+```mermaid
+flowchart LR
+  ticket([Ticket]) --> approve{{Você aprova}}
+  approve --> write_proof[Escrever<br>a prova]
+  write_proof --> prove_old[Provar o<br>código de hoje]
+  prove_old --> plan[Planejar]
+  plan --> implement[Implementar]
+  implement --> prove[Provar<br>a mudança]
+  prove --> review[Revisar]
+  review --> deliver[Entregar]
+  deliver --> branch([Branch])
+  prove -. um caso falhou .-> plan
+  review -. achou um defeito .-> plan
+  classDef voce fill:#FF2A85,stroke:#FF2A85,color:#0D0B1E
+  classDef passo fill:#2A1B66,stroke:#6D4AD5,color:#F0F4FF
+  class approve voce
+  class write_proof,prove_old,plan,implement,prove,review,deliver passo
+```
+
+| Passo | O que acontece | Coluna no quadro |
+| --- | --- | --- |
+| `approve` | você lê o ticket e aprova. Nada roda antes disso | Sua vez |
+| `write_proof` | um agente escreve um programa para cada caso, antes de existir código novo | Prova |
+| `prove_old` | os programas rodam no código de hoje. O caso do defeito precisa falhar ali | Prova |
+| `plan` | um agente lê o código e escreve o plano | Código |
+| `implement` | outro agente faz a mudança, numa cópia do projeto | Código |
+| `prove` | os casos e os testes do projeto rodam no código novo | Conferência |
+| `review` | um revisor procura o que os casos não viram | Conferência |
+| `deliver` | a mudança vira uma branch nova no seu repositório | Conferência |
+
+- **O processo é um arquivo.** Este é o de [examples/entrega](examples/entrega/flow/flow.json), que o `setup` copia para o seu projeto. Dá para [escrever o seu](docs/fluxo.md).
+- **Errar tem limite.** Depois de poucas tentativas, ou se a mesma falha se repete, ele para e chama você.
+- **Os agentes trabalham isolados.** Eles não veem a sua pasta pessoal nem o repositório de verdade, e os comandos que rodam ficam sem rede.
+- **O merge é seu.** O Ovenbird não junta nada, e só abre um PR se você pedir.
+
+## O ticket
+
+O ticket diz o problema, os critérios e os casos que provam a mudança. O `ovenbird ticket` escreve um a partir de uma issue, e você o lê antes de aprovar:
+
+```markdown
+# Compra de exatamente R$ 100 paga frete
+
+**Kind**: defect
+
+## Problem
+
+A loja anuncia frete grátis a partir de R$ 100, mas quem compra exatamente isso ainda paga R$ 15.
+
+## Criteria
+
+### S1: Frete grátis a partir de R$ 100 (P1)
+
+**Acceptance Criteria**
+
+1. WHEN a compra é de R$ 100 ou mais THEN the system SHALL cobrar frete `0`
+2. WHEN a compra é menor que R$ 100 THEN the system SHALL cobrar frete `15`
+
+## Cases
+
+### case-1
+
+- criterion: 1
+- level: api
+- action: chamar `frete(100)`
+- expected: devolve `0`
+- uses: frete
+- old_code: fails
+
+### case-2
+
+- criterion: 2
+- level: api
+- action: chamar `frete(99.99)`
+- expected: devolve `15`
+- uses: frete
+
+## Delivery
+
+- title: Frete grátis a partir de R$ 100
+- changes: Quem compra exatamente R$ 100 deixa de pagar os R$ 15 de frete. Nada muda nas compras menores.
+- check: abra o carrinho com R$ 100, e o frete aparece como `R$ 0,00`. Com R$ 99,99, continua `R$ 15,00`.
+
+## Scope
+
+- files: src/frete.js
+- risk: money
+```
+
+- **Cada critério tem ao menos um caso,** com o valor exato que se espera. Termos como "corretamente" são recusados.
+- **`old_code: fails`** diz que o caso precisa falhar no código de hoje. É assim que se sabe que ele pega o defeito.
+- **`Scope`** diz os arquivos previstos e o risco. Um ticket pequeno e sem risco pode ir pelo [caminho curto](docs/projeto.md#escolher-o-caminho), com modelos mais rápidos.
+
+O formato inteiro está em [ticket.md](docs/ticket.md).
+
+## O que você recebe
+
+No fim, a mudança está numa branch, com um relatório que diz o que foi provado e o que ficou sem prova. Este é um trecho do relatório do ticket acima:
+
+```markdown
+## O que ficou sem prova
+
+Nada: os 2 casos do ticket passaram, e nenhum teste do projeto piorou.
+
+## O que foi provado
+
+- `` chamar `frete(100)` `` (case-1, critério 1): esperado `0`; antes veio `15`, agora passa
+- `` chamar `frete(99.99)` `` (case-2, critério 2): esperado `15`; antes já passava, agora passa
+- testes do projeto, `testes`: `nenhum piorou`
+- revisão: nenhum defeito confirmado
+```
+
+Você lê a branch e diz se [aceitaria a entrega](docs/entrega.md#avaliar-uma-entrega). O Ovenbird conta quantas aceitou seguidas.
+
+## As telas
+
+A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Por enquanto ela só mostra: você responde no terminal.
+
+<img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, dois cartões mostram a pergunta, há quanto tempo ela espera e o comando para ver o resto" width="457">
+
+O cartão diz por que uma tentativa voltou, quanto tempo e dinheiro ela levou e, em **Sua vez**, a pergunta que espera você.
+
+<img src="docs/imagens/projeto.webp" alt="O quadro no tema claro, só com as execuções do projeto loja" width="100%">
+
+Um clique mostra só um projeto. A janela segue o tema claro ou escuro do sistema. Como instalar e abrir está em [app/README.md](app/README.md).
 
 ## Instalar
 
@@ -36,7 +155,7 @@ cd ovenbird
 npm link
 ```
 
-## Um exemplo
+## Usar
 
 Uma vez por projeto, grave a configuração e confira o que ela diz:
 
@@ -71,7 +190,6 @@ O [índice](docs/README.md) leva a tudo. Para começar:
 - [Usar o Ovenbird num projeto](docs/projeto.md)
 - [Todos os comandos](docs/comandos.md)
 - [Como a mudança é provada](docs/prova.md)
-- [A janela](app/README.md)
 - [Por que ele é assim](docs/design.md)
 
 Quer relatar um defeito ou mudar o código? Veja [CONTRIBUTING.md](CONTRIBUTING.md).

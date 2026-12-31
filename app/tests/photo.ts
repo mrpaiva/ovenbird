@@ -1,5 +1,5 @@
-// Tira a foto do quadro que o README mostra: grava execuções de exemplo numa pasta pessoal temporária, abre a janela de verdade
-// e guarda o que ela desenha. Nada aqui lê as execuções da pessoa. Uso: npm run photo -- <arquivo.png>
+// Tira as fotos da janela que o README mostra e as grava em docs/imagens/: escreve execuções de exemplo numa pasta pessoal
+// temporária, abre a janela de verdade e guarda o que ela desenha. Nada aqui lê as execuções da pessoa. Uso: npm run photo
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
@@ -120,11 +120,6 @@ function write(home: string, { id, project, title, events, holds, approves = 0 }
   hold(path.join(slots, `${String(index === 0 ? 99 : index).padStart(9, '0')}-${id}`));
 }
 
-const out = process.argv[2];
-if (out === undefined) {
-  console.error('uso: npm run photo -- <arquivo.png>');
-  process.exit(2);
-}
 for (const program of ['flock', 'xvfb-run']) {
   if (spawnSync('sh', ['-c', `command -v ${program}`]).status === 0) continue;
   console.error(`falta o ${program}`);
@@ -147,7 +142,7 @@ try {
   EXAMPLES.forEach((example, i) => write(home, example, i));
   const { WAYLAND_DISPLAY: _, XDG_CONFIG_HOME: __, XDG_STATE_HOME: ___, ...env } = process.env;
   screen = spawn('xvfb-run', ['-a', '-s', '-screen 0 2880x1800x24', process.execPath, path.join(import.meta.dirname, 'open.ts'), electron, path.join(import.meta.dirname, 'probe-photo.cjs')], {
-    env: { ...env, HOME: home, XDG_SESSION_TYPE: 'x11', DBUS_SESSION_BUS_ADDRESS: 'disabled:', PROBE_OUT: path.resolve(out) }, stdio: ['ignore', 'inherit', 'inherit'], detached: true,
+    env: { ...env, HOME: home, XDG_SESSION_TYPE: 'x11', DBUS_SESSION_BUS_ADDRESS: 'disabled:', PROBE_OUT: path.join(APP, '../docs/imagens') }, stdio: ['ignore', 'inherit', 'inherit'], detached: true,
   });
   const late = setTimeout(() => {
     console.error('a janela não terminou em 60 s');
