@@ -80,7 +80,7 @@ while (args[0].startsWith('-')) {
     expand = !option.endsWith('=no');
   }
 }
-const [program, ...rest] = expand ? args.map((arg) => arg.replaceAll('$$', '$')) : args;
+const [program, ...rest] = expand ? args.map((arg) => arg.replaceAll('\${HOME}', process.env.HOME).replaceAll('$$', () => '$')) : args;
 process.exit(spawnSync(program, rest, { stdio: 'inherit' }).status);
 `, { mode: 0o755 });
   return path.dirname(file);
@@ -89,8 +89,8 @@ process.exit(spawnSync(program, rest, { stdio: 'inherit' }).status);
 for (const version of [253, 254, 257, 258]) {
   test(`mutante: com o systemd ${version}, o comando chega como foi escrito`, (t) => {
     const env = { ...process.env, PATH: `${systemdRun(t, version)}:${process.env.PATH}` };
-    const { status, stdout, stderr } = spawnSync(process.execPath, [RUN, 'printf', '%s', 'a $$ b $HOME'], { encoding: 'utf8', env });
+    const { status, stdout, stderr } = spawnSync(process.execPath, [RUN, 'printf', '%s', 'a $$ b ${HOME}'], { encoding: 'utf8', env });
     assert.match(stderr, /pelo systemd-run/, 'o teste não vale se cair no prlimit');
-    assert.deepEqual([status, stdout], [0, 'a $$ b $HOME']);
+    assert.deepEqual([status, stdout], [0, 'a $$ b ${HOME}']);
   });
 }
