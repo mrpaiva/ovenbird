@@ -812,6 +812,33 @@ test('issue 168, parte 2, critério 2: a entrega que a branch de partida recebeu
   assert.deepEqual([semLinha.compared(), porSquash.compared()], [IGUAL, IGUAL]);
 });
 
+test('issue 168, parte 2, critério 2: a entrega que a principal recebeu é achada, mesmo com a branch emendada depois', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria();
+  loja.merge('temporaria', ENTREGA);
+  loja.git('switch', '-q', ENTREGA);
+  loja.git('commit', '-q', '--amend', '-m', `fix: frete refeito\n\n${LINHA}`);
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, parte 2, critério 2: a entrega refeita que só a cópia do remoto tem é achada, com a branch daqui emendada', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.em(PARTIDA, { 'src/d.js': 'd\n' }, 'mais trabalho');
+  loja.git('switch', '-q', '-c', 'do-colega', ENTREGA);
+  loja.git('rebase', '-q', PARTIDA);
+  loja.git('update-ref', `refs/remotes/origin/${ENTREGA}`, 'do-colega');
+  loja.temporaria();
+  loja.merge('temporaria', 'do-colega');
+  loja.git('switch', '-q', ENTREGA);
+  loja.git('commit', '-q', '--amend', '-m', `fix: frete refeito\n\n${LINHA}`);
+  loja.git('branch', '-q', '-D', 'do-colega');
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
 test('issue 168, parte 2, critério 2: sem saber qual é a principal, ou sem from, a comparação sai como hoje', (t) => {
   const semHead = new Loja(t);
   semHead.montar();
