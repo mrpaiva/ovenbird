@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { runMutant } from './limitado/mutante.ts';
-import { until } from './world.ts';
+import { until, World } from './world.ts';
 
 const RUN = path.join(import.meta.dirname, 'limitado', 'mutante.ts');
 const alive = (pid: string): boolean => fs.existsSync(`/proc/${pid}`);
@@ -31,6 +31,7 @@ test('mutante: quem passa do tempo sai como tempo, e não deixa processo', async
   ]);
   assert.equal(plain.over, 'time');
   assert.equal(deaf.over, 'time', 'quem ignora o pedido para parar também sai pelo tempo');
+  assert.match(deaf.out, /^\d+\n\d+\n$/, 'os dois processos disseram quem são');
   await until(() => deaf.out.trim().split('\n').every((pid) => !alive(pid)));
 });
 
@@ -54,7 +55,42 @@ test('mutante: o comando diz qual limite o encerrou, e sai com 137 ou com o cód
 test('mutante: encerrar só o comando não deixa o mutante rodando', async () => {
   const child = spawn(process.execPath, [RUN, 'bash', '-c', 'trap "" TERM INT; echo $$; while :; do sleep 0.1; done'], { stdio: ['ignore', 'pipe', 'ignore'] });
   const pid = await new Promise<string>((resolve) => child.stdout.once('data', (text) => resolve(String(text).trim())));
+  assert.match(pid, /^\d+$/);
   assert.ok(alive(pid));
   child.kill('SIGINT');
   await until(() => !alive(pid));
 });
+
+/** Um `systemd-run` falso que trata as variáveis do comando como a versão pedida, e não limita nada. */
+function systemdRun(t: TestContext, version: number): string {
+  const file = new World(t).path('systemd-run');
+  fs.writeFileSync(file, `#!${process.execPath}
+const { spawnSync } = require('node:child_process');
+const args = process.argv.slice(2);
+if (args[0] === '--help') {
+  console.log('--scope' + (${version} >= 254 ? '\\n--expand-environment=BOOL' : ''));
+  process.exit(0);
+}
+let expand = ${version} >= 258;
+while (args[0].startsWith('-')) {
+  const option = args.shift();
+  if (option === '-p') args.shift();
+  if (option.startsWith('--expand-environment=')) {
+    if (${version} < 254) process.exit(1);
+    expand = !option.endsWith('=no');
+  }
+}
+const [program, ...rest] = expand ? args.map((arg) => arg.replaceAll('\${HOME}', process.env.HOME).replaceAll('$$', () => '$')) : args;
+process.exit(spawnSync(program, rest, { stdio: 'inherit' }).status);
+`, { mode: 0o755 });
+  return path.dirname(file);
+}
+
+for (const version of [253, 254, 257, 258]) {
+  test(`mutante: com o systemd ${version}, o comando chega como foi escrito`, (t) => {
+    const env = { ...process.env, PATH: `${systemdRun(t, version)}:${process.env.PATH}` };
+    const { status, stdout, stderr } = spawnSync(process.execPath, [RUN, 'printf', '%s', 'a $$ b ${HOME}'], { encoding: 'utf8', env });
+    assert.match(stderr, /pelo systemd-run/, 'o teste não vale se cair no prlimit');
+    assert.deepEqual([status, stdout], [0, 'a $$ b ${HOME}']);
+  });
+}
