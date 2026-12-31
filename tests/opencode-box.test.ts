@@ -11,7 +11,7 @@ import { BRIDGE_COMMAND, commandBox, findOnPath, openBox, opencodeBox, programBo
 import { World } from './world.ts';
 
 // Os casos que só leem os argumentos do bwrap, e os que abrem a caixa de verdade. Os que abrem falham dentro da caixa
-// de quem escreve o código: rodam com `node --test tests/opencode-box.test.ts` numa máquina com bwrap.
+// de quem escreve o código: rodam com `npm run limitado -- node --test tests/opencode-box.test.ts` numa máquina com bwrap.
 
 const BRIDGE = path.join(import.meta.dirname, '..', 'src', 'bridge.ts');
 const SECRET = 'segredo-da-pessoa';

@@ -77,7 +77,7 @@ Os critérios 1 a 4 são os do ticket, e provam os critérios 21 e 22 da spec.
 
 Prova os critérios 7 e 9 da spec e a parte do 8 que é da caixa. Desde o E2, a conferência da máquina também abre essa caixa, para `--version` e `models`; o `run` ainda não a usa. Os números são os deste ticket.
 
-Os testes ficam em `tests/opencode-box.test.ts`. No teste, `critério N` é o número do critério deste ticket (1 a 4). Os que só leem os argumentos do `bwrap` rodam em qualquer máquina. Os que abrem a caixa precisam de `bwrap` com namespaces de usuário; rode `node --test tests/opencode-box.test.ts`.
+Os testes ficam em `tests/opencode-box.test.ts`. No teste, `critério N` é o número do critério deste ticket (1 a 4). Os que só leem os argumentos do `bwrap` rodam em qualquer máquina. Os que abrem a caixa precisam de `bwrap` com namespaces de usuário; rode `npm run limitado -- node --test tests/opencode-box.test.ts`.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
@@ -129,3 +129,20 @@ Para rodar tudo, com o `bwrap` de verdade e um opencode de terminal no PATH: `np
 
 - O CI não tem o opencode de terminal: os 2 testes que o usam são pulados lá, e rodaram em 2026-12-31 com o opencode 2.7.0, no computador e na nuvem.
 - O teste de `status`, `answer` e `resume` confere que os três comandos saem com 0 e sem o aviso. Ele não prova o que o `answer` faz depois de aprovar.
+
+## Ticket F1: uma chamada do opencode
+
+`src/opencode-call.ts` abre o opencode na caixa dele, entrega o pedido pela entrada, acompanha a saída e o encerra quando a resposta é aceita, quando há desvio, quando a pessoa cancela ou quando o tempo acaba. As decisões são funções puras em `src/opencode.ts` (`callEnd` e `opencodeArgs`); `follow`, em `src/claude.ts`, serve às duas chamadas, a do Claude Code e a do opencode. Nada usa essa chamada ainda: ligá-la ao passo do implementador é do F2. Prova os critérios 10, 13 e 16 da spec na parte de uma chamada só.
+
+No teste, `critério N` é o número do critério deste ticket (1 a 4). Os testes ficam em `tests/opencode-call.test.ts`. Os que abrem a caixa, com um opencode de mentira, precisam de `bwrap`: rodam com `npm run limitado -- node --test tests/opencode-call.test.ts` numa máquina com `bwrap`.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | uma chamada com os argumentos de `opencodeArgs`; o pedido de 300 KB chega pela entrada; a saída é lida inteira; a chamada termina sem processo vivo | 10 | passou | 12 testes, "critério 1" |
+| 2 | resposta aceita manda `SIGINT` uma vez, e a resposta vale mesmo com encerramento à força | 13 | passou | 6 testes, "critério 2" |
+| 3 | desvio encerra com `agent_broken`; a lista de ferramentas vale como estava na hora de encerrar | 16 | passou | 16 testes, "critério 3" |
+| 4 | cancelamento e tempo encerram; a resposta aceita vale por cima do tempo | — (vem do ticket) | passou | 8 testes, "critério 4" |
+
+### O que não deu para testar
+
+- Um modelo de verdade não foi usado: nos testes, o opencode é um programa de mentira que segue um roteiro. Fora deles, em 2026-12-31, o opencode 2.7.0 de verdade, com um provedor falso, saiu logo depois do `SIGINT`, tanto com a resposta aceita como com o tempo esgotado.
