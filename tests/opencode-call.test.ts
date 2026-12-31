@@ -292,6 +292,17 @@ test('issue 171, parte F1, critério 1: escrevendo no stderr, o problema é a ú
   assert.equal(r.problem, 'erro final');
 });
 
+test('issue 171, parte F1, critério 1: a chamada seguinte apaga a saída da anterior e guarda o log dela', async (t) => {
+  const a = preparar(t);
+  fs.writeFileSync(a.saida, `${JSON.stringify(resposta('da chamada anterior'))}\n`);
+  fs.writeFileSync(a.log, 'da chamada anterior\n');
+  programa(a, `diz(${JSON.stringify(fala(1))});\nfs.writeSync(2, 'desta\\n');`);
+  const r = await chamar(a);
+  assert.equal(r.turn.answer, undefined, 'a resposta da chamada anterior não vale nesta');
+  assert.equal(r.turn.usd, 1);
+  assert.equal(fs.readFileSync(a.log, 'utf8'), 'da chamada anterior\ndesta\n');
+});
+
 test('issue 171, parte F1, critério 1: morrendo no meio de uma linha, contam as linhas inteiras e a metade não', async (t) => {
   const a = preparar(t);
   const cortada = JSON.stringify(fala(5)).slice(0, 30);
@@ -339,6 +350,7 @@ test('issue 171, parte F1, critério 2: o programa que ignora o SIGINT e deixa u
   });
   assert.ok(medida.r);
   assert.ok(ms >= 10_000 && ms <= 15_000, `o encerramento à força levou ${ms} ms, e tinha de estar entre 10 e 15 s`);
+  assert.deepEqual(sinais(a), ['SIGINT'], 'um sinal só, por mais que ele demore');
   assert.equal(medida.r.stop, undefined);
   assert.equal(motivo(medida.r.turn, medida.r.listed), 'done');
   assert.deepEqual(a.world.boxed(), []);
@@ -378,6 +390,23 @@ test('issue 171, parte F1, critério 3: a fala depois da lista segue até o fim,
   assert.equal(r.listed, true);
   assert.equal(r.turn.spoke, true);
   assert.equal(r.problem, 'saiu com 0', 'o programa precisa ter saído sozinho');
+});
+
+test('issue 171, parte F1, critério 3: pedir a lista e falar entre as duas leituras de uma volta não é desvio', async (t) => {
+  const a = preparar(t);
+  programa(a, `while (!fs.existsSync(dados + '/vai')) await dorme(10);\ndiz(${JSON.stringify(FALA)});\nawait dorme(700);`);
+  let primeira = true;
+  const r = await chamar(a, { listed: () => {
+    if (!primeira) return true;
+    primeira = false;
+    // A lista ainda não foi pedida nesta leitura; antes da próxima, o programa já a pediu e falou.
+    fs.writeFileSync(path.join(a.data, 'vai'), '');
+    for (let volta = 0; volta < 1000 && !saida(a).includes('step_finish'); volta++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    return false;
+  } });
+  assert.equal(r.turn.spoke, true);
+  assert.equal(lido(a, 'sinais'), undefined, 'nenhum sinal pode ter chegado');
+  assert.equal(r.problem, 'saiu com 0');
 });
 
 test('issue 171, parte F1, critério 3: uma ferramenta fora da lista, aceita, recebe SIGINT, e o desfecho é agent_broken', async (t) => {
@@ -420,7 +449,7 @@ test('issue 171, parte F1, critério 3: a resposta recusada e o erro do provedor
   assert.equal(r.problem, 'saiu com 0', 'o programa precisa ter saído sozinho');
 });
 
-test('issue 171, parte F1, critério 4: cancelado, o programa que ignora o SIGINT sai entre 3 e 5 s depois, com morreu com SIGKILL', async (t) => {
+test('issue 171, parte F1, critério 4: cancelado, o programa que ignora o SIGINT sai entre 3 e 6 s depois, com morreu com SIGKILL', async (t) => {
   const a = preparar(t);
   programa(a, `aoSinal = () => {};\ndiz({ type: 'marca', sessionID: 'ses_a1' });\nawait dorme(60000);`);
   const medida: { r?: CallResult } = {};
