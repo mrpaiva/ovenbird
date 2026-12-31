@@ -14,7 +14,7 @@ import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type
 import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { describeShape } from './habits-report.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
-import { activeStop, isPlanLimit, isRetry, readPlanFacts } from './plan-limit.ts';
+import { activeStop, isPlanLimit, isRetry, type PlanStop, quotaStop, type QuotaStop, readPlanFacts, readQuotaFacts } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
 import { PROOF_DIR } from './paths.ts';
 import { proofProblems, REVIEW_DIR } from './proof.ts';
@@ -94,9 +94,9 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   }
   // Decidido no começo da visita: o `resume` da pessoa vale para as duas conferências dela, antes de qualquer `step_started`.
   const retrying = isRetry(work.flow, journal.events);
-  // Antes de chamar um modelo, o limite do plano que acabou em outra execução da mesma família e do mesmo login para este.
-  // O limite do plano é do Claude Code: o modelo do opencode não é perguntado.
-  const elsewhere = chosen.program === 'claude-code' ? limitElsewhere(work, retrying)(model) : undefined;
+  // Antes de chamar um modelo, o limite do plano que acabou em outra execução da mesma família e do mesmo login para este,
+  // ou, no opencode, a cota gratuita que acabou para este modelo em qualquer execução.
+  const elsewhere = chosen.program === 'opencode' ? quotaElsewhere(work, retrying, model) : limitElsewhere(work, retrying)(model);
   if (elsewhere !== undefined) {
     recordStop(journal, action.step, elsewhere, undefined, model);
     return undefined;
@@ -123,9 +123,9 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const release = await takeStepSlot(run, journal, action.step, 'agent');
   if (release === undefined) return undefined;
   try {
-    // Quem esperou a vaga confere outra vez: o limite pode ter acabado na espera.
+    // Quem esperou a vaga confere outra vez: o limite, ou a cota do opencode, pode ter acabado na espera.
     const stoppedFor = limitElsewhere(work, retrying);
-    const stopped = chosen.program === 'claude-code' ? stoppedFor(model) : undefined;
+    const stopped = chosen.program === 'opencode' ? quotaElsewhere(work, retrying, model) : stoppedFor(model);
     if (stopped !== undefined) {
       release();
       recordStop(journal, action.step, stopped, undefined, model);
@@ -231,11 +231,25 @@ function limitElsewhere({ run, runtime }: AgentWork, retrying: boolean): (model:
   const now = new Date();
   return (model) => {
     const stop = activeStop(facts, model, now, run.id);
-    if (stop === undefined) return undefined;
-    return {
-      kind: 'paused', reason: stop.reason, detail: `o limite de uso do plano acabou na execução ${stop.run}`,
-      ...(stop.resets_at === undefined ? {} : { resets_at: stop.resets_at }), from_run: stop.run,
-    };
+    return stop === undefined ? undefined : haltedBy(stop, 'o limite de uso do plano acabou');
+  };
+}
+
+/**
+ * Quem pergunta se a cota gratuita do opencode ainda barra `model`, nas outras execuções, de qualquer login. Com `retrying`,
+ * o `resume` da pessoa tenta mesmo assim, e nada é lido.
+ */
+function quotaElsewhere({ run }: AgentWork, retrying: boolean, model: string): Halted | undefined {
+  if (retrying) return undefined;
+  const stop = quotaStop(readQuotaFacts(), model, new Date(), run.id);
+  return stop === undefined ? undefined : haltedBy(stop, 'a cota gratuita do opencode acabou');
+}
+
+/** A pausa que uma parada de outra execução causa nesta: o motivo, a hora da volta, se houver, e a execução de onde veio. */
+function haltedBy(stop: PlanStop | QuotaStop, what: string): Halted {
+  return {
+    kind: 'paused', reason: stop.reason, detail: `${what} na execução ${stop.run}`,
+    ...(stop.resets_at === undefined ? {} : { resets_at: stop.resets_at }), from_run: stop.run,
   };
 }
 

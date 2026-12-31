@@ -88,6 +88,8 @@ sequência: 0 de 10, desde poz120, aceita com ajuste
 
 Se a entrega partiu da branch de outro trabalho, e não da principal, o Ovenbird também procura o squash dela na principal, pela linha `Ovenbird-Run`. Achado o squash, e se a branch de partida não recebeu a entrega, é ele que se compara: o Ovenbird refaz o merge sobre o commit logo antes do squash, e o que ficou só na branch da entrega não conta. A principal é a que `origin/HEAD` aponta; sem isso, `main` ou `master`. Vale o que já está neste computador, sem rede.
 
+Uma entrega empilhada pode desfazer algo que a branch de partida já levou para a principal por um squash: o merge sai sem conflito, e essa parte fica de fora. Nesse caso a linha `comparação:` diz `comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em <arquivos>`, ou, se algo mais difere, termina com `; o squash ficou sem uma mudança da entrega em <arquivos>`. O aviso não é ajuste: se nada mais do código difere, o aceite conta como sem ajuste, também na sequência. Um aceite já gravado só ganha o aviso se `aceitaria` for repetido.
+
 Se a entrega não está nem na branch de partida nem na principal, e a branch dela não mostra ajuste fora da documentação, o Ovenbird diz `comparação: não deu para comparar: a entrega não foi achada na <branch de partida> nem na <principal>`. Vale também para a entrega que ainda não foi juntada; depois do merge, basta repetir `aceitaria` para comparar de novo.
 
 Se não dá para comparar, o aceite conta do mesmo jeito, e o `stats` lista a entrega em `aceitas sem comparação:`. Um aceite de antes dessa comparação conta como antes, até alguém repetir `aceitaria` nele.

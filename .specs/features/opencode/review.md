@@ -196,3 +196,23 @@ De 27 sabotagens, os testes pegavam 22. Com um teste a mais, pegam 24. As 3 que 
 - **Acertado.** Faltava provar que a saída e a ferramenta de comando se fecham com o passo.
 - **Aceito.** Três sabotagens não mudam o que se vê. Ler a saída antiga do opencode como se fosse do Claude não acha nada nela. Devolver a vaga só no fim não faz o implementador esperar outra. E tirar a primeira das duas conferências do limite do plano não muda o desfecho, porque a segunda, com a vaga na mão, barra do mesmo jeito: já era assim com o Claude Code.
 - **Para o I.** Uma visita interrompida abre outra conversa, mesmo que a anterior já tenha uma resposta aceita na saída.
+
+## Ticket G: a cota de um modelo vale para todas as execuções
+
+Revisado: `a818d07`, da execução `111hqs`, sobre `25929d2`, em 2026-12-31. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 19 | passa | A pausa leva o modelo, a hora e a execução de onde veio, com qualquer login; quem esperou a vaga confere de novo; o opencode não abre |
+| 2 | 19 | passa | A hora exata da volta, a resposta do mesmo modelo, a parada mais recente e a da própria execução |
+| 3 | 18, menos a conversa | passa | O `resume` tenta uma vez, e a resposta libera a execução seguinte |
+| 4 | 20 | passa | A cota não entra no limite do plano, nem o contrário |
+
+De 21 sabotagens, os testes pegavam 17. Com um teste a mais, pegam 18. As 3 que sobram estão abaixo.
+
+### Achados
+
+- **Acertado.** Faltava provar que a parada da própria execução não a pausa numa visita seguinte. O código estava certo.
+- **Acertado.** Um comentário de `quotaFacts` dizia que nenhuma pausa com gasto conta como resposta. Só a da cota não conta. Um teste do ticket D dizia no título que a cota não pausa outra execução, o que deixou de valer. E um teste retomava a execução sem esperar o condutor sair.
+- **Aceito.** Três sabotagens não mudam o que se vê. Tirar a primeira das duas conferências não muda o desfecho, porque a segunda, com a vaga na mão, barra do mesmo jeito. Guardar também as respostas do Claude não libera nada, porque o nome do modelo é comparado inteiro. E contar a pausa da cota como resposta não a encerra, porque a visita começou antes dela.
+- **Para o J.** `docs/fluxo.md` ainda só fala do limite do plano nas pausas causadas por outra execução.
