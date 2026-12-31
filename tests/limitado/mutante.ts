@@ -65,7 +65,7 @@ export async function runMutant(command: readonly string[], { cwd, env = process
     killMarked(unit);
   });
   if (late || code === 124) return { code: 124, out, over: 'time' };
-  if (code !== 0 && (denied || (hasSystemd() && await endedByMemory(unit)))) return { code, out, over: 'memory' };
+  if (code !== 0 && ((hasSystemd() && await endedByMemory(unit)) || denied)) return { code, out, over: 'memory' };
   return { code, out };
 }
 
