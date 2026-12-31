@@ -7,7 +7,7 @@ import { isLocked } from '../src/lock.ts';
 import { isBoxed } from '../src/process.ts';
 import { sha256 } from '../src/text.ts';
 import { BOX_WARNING, inBox } from './saved.ts';
-import { commit } from './tickets.ts';
+import { commit, ticket } from './tickets.ts';
 import { CLI, until, World } from './world.ts';
 
 /*
@@ -210,6 +210,14 @@ test('issue 67, parte 2, critério 2: answer cancel aceito com SANDBOX_RUNTIME=1
   assert.deepEqual(firstNew(boxed, 2), firstNew(plain, 2));
 });
 
+test('issue 67, parte 2, critério 2: answer change_ticket aceito com SANDBOX_RUNTIME=1 dá o aviso, com o ticket mudado', (t) => {
+  const world = build(t, 'waiting');
+  fs.writeFileSync(world.path('fonte.md'), ticket());
+  const result = run(world, true, 'answer', ID, 'change_ticket');
+  assert.equal(result.code, 0, result.err);
+  assert.equal(result.err, `${BOX_WARNING}\n`);
+});
+
 test('issue 67, parte 2, critério 2: resume aceito numa falhada, com SANDBOX_RUNTIME=1, dá o aviso e grava o mesmo evento', (t) => {
   const plain = build(t, 'failed');
   const boxed = build(t, 'failed');
@@ -250,8 +258,8 @@ test('issue 67, parte 2, critério 2: resume --now que ninguém atendeu sai com 
     fs.writeFileSync(world.path('clock.mjs'), 'const real = performance.now.bind(performance); performance.now = () => real() * 1000;');
     world.env.NODE_OPTIONS = `--import ${world.path('clock.mjs')}`;
     const lock = world.runPath(ID, 'lock');
-    // O condutor que segura a trava: o `flock -o` não passa a trava para o comando que ele roda.
-    const holder: ChildProcess = spawn('flock', ['-o', lock, 'sleep', '60']);
+    // O condutor que segura a trava: com `-F` o `flock` vira o próprio `sleep`, e encerrar um encerra o outro.
+    const holder: ChildProcess = spawn('flock', ['-F', lock, 'sleep', '60'], { stdio: 'ignore' });
     try {
       await until(() => isLocked(lock));
       const result = run(world, boxed, 'resume', ID, '--now');
@@ -309,7 +317,7 @@ test('issue 67, parte 2, critério 2: answer approved com o ticket mudado sai co
 
 // Os outros comandos nunca trazem o aviso, nem com a variável.
 
-test('issue 67, parte 2, critério 2: status, stats, review e cancel saem sem aviso, com SANDBOX_RUNTIME=1', (t) => {
+test('issue 67, parte 2, critério 2: status, stats e review saem sem aviso, com SANDBOX_RUNTIME=1', (t) => {
   const delivered = build(t, 'delivered');
   for (const args of [['status', ID], ['status', '--json'], ['stats'], ['review', ID, 'recusaria', 'motivo']]) {
     const result = run(delivered, true, ...args);

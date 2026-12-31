@@ -73,13 +73,11 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 
 ## S7: o aviso de quem roda numa caixa
 
-Resultado de 2026-12-31, com Node 24, dentro da caixa da prova, que é um `bwrap`. `npm run typecheck` passou, e os sete casos do ticket deram a saída esperada. Os 15 testes novos estão em `tests/boxed-warning.test.ts`, com "issue 67, parte 2" no nome: 14 passaram. O que abre um `bwrap` com `--unshare-pid` não roda na caixa da prova, porque lá não se cria outro isolamento; ele ainda não conta como passado, e o comando para rodá-lo fora dela é `npm run limitado -- node --test tests/boxed-warning.test.ts`. O comportamento fora de uma caixa também não foi visto aqui.
+Resultado de 2026-12-31, com Node 24, dentro da caixa da prova, que é um `bwrap`, e fora dela, num Linux de mesa e na nuvem. `npm run typecheck` passou, e os sete casos do ticket deram a saída esperada. Os 16 testes novos estão em `tests/boxed-warning.test.ts`, com "issue 67, parte 2" no nome. O que abre um `bwrap` com `--unshare-pid` não roda na caixa da prova, porque lá não se cria outro isolamento; fora dela, ele passou. No computador, o comando é `npm run limitado -- node --test tests/boxed-warning.test.ts`.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
-| 25 | com o processo 1 `bwrap` ou `SANDBOX_RUNTIME=1`, `pending --json` diz `"boxed":true`, e `pending`, `answer` e `resume` aceitos escrevem o aviso uma vez na saída de erro; uma recusa, outro comando ou `reprove` não o traz; a saída comum e o código não mudam | passou dentro da caixa da prova; fora dela, não visto | os 7 casos do ticket (`pendente`, `texto`, `responde`, `sem-esperar`, `recusa`, `recusa-tarde`, `outros`); 14 em `tests/boxed-warning.test.ts`, com "issue 67, parte 2" no nome; o de `bwrap --unshare-pid` não rodou aqui |
-
-Nesta caixa, seis testes que abrem um agente ou um disco de leitura dentro de outra caixa falham com `bwrap: No permissions to create a new namespace`: são de `tests/said.test.ts` (dois, "issue 68, parte 1, critério 4"), `tests/saved-runs.test.ts` (módulos, critérios 8, 9 e 11) e `tests/unwritable-run.test.ts` ("issue 67, parte 3, critério 1"). Eles não são do critério 25, e não foram vistos num sistema sem a caixa.
+| 25 | com o processo 1 `bwrap` ou `SANDBOX_RUNTIME=1`, `pending --json` diz `"boxed":true`, e `pending`, `answer` e `resume` aceitos escrevem o aviso uma vez na saída de erro; uma recusa, outro comando ou `reprove` não o traz; a saída comum e o código não mudam | passou, dentro e fora da caixa | os 7 casos do ticket (`pendente`, `texto`, `responde`, `sem-esperar`, `recusa`, `recusa-tarde`, `outros`); 16 em `tests/boxed-warning.test.ts`, com "issue 67, parte 2" no nome |
 
 ## S7: a pasta que não aceita escrita
 
