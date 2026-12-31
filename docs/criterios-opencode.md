@@ -187,3 +187,24 @@ Comando para rodar tudo, numa máquina com `bwrap`: `npm run limitado -- node --
 ### O que não deu para testar
 
 - A cota do `opencode.ai` de verdade: a prova não tem rede, e o valor da cota não é público. Os testes usam o opencode de mentira, que responde `provider.free-limit` com a hora que o roteiro pede.
+
+## Ticket H: o provedor que não responde
+
+Um opencode que não responde encerra o passo em 10 minutos, com o motivo. O silêncio conta do último avanço: um evento que não é `retry`, um byte que chega do `opencode.ai` (a saída anota a hora do último byte, e não olha o conteúdo), ou um comando do agente rodando. Uma sequência de `retry` encerra no primeiro `retry` 10 minutos depois do primeiro dela, mesmo com bytes no meio. As contas são funções puras em `src/opencode.ts` (`beat`, `isStuck`, `callEnd`, `turnOutcome`, `silencedTurn`); `src/opencode-call.ts` só dá a elas o que lê em cada volta. Quando o silêncio encerra, o motivo é o da hora de encerrar: o que o programa escreve depois do sinal não muda o motivo nem vira desvio, e uma resposta aceita ainda vale, mesmo que um desvio tenha vindo junto.
+
+No teste, `critério N` é o número deste ticket (1 a 4). Os testes ficam em `tests/opencode-errors.test.ts`, com `issue 171, parte H` no nome, inclusive os que abrem a caixa com `runOpencode`. `tests/opencode-call.test.ts` ganha só o argumento novo (`heardAt`, e `stuck` em `callEnd`).
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | o silêncio de 10 minutos encerra com o motivo; bytes do provedor contam e os do programa não; a saída anota só o último byte do provedor; um comando rodando não é silêncio | 17 | passou (10 testes, "critério 1"); não rodou na caixa (4, com `(abre a caixa)`) | `critério 1` |
+| 2 | a sequência de `retry` encerra 10 minutos depois do primeiro dela, com bytes ou sem | 17 | passou (8 testes, "critério 2"); não rodou na caixa (2) | `critério 2` |
+| 3 | o motivo: o último `retry`, a mensagem cortada, `free_limit`; a ordem entre resposta, desvio, silêncio e tempo; o que vale depois do sinal | 17 | passou (17 testes, "critério 3"); não rodou na caixa (5) | `critério 3` |
+| 4 | o erro do provedor vira `agent_unavailable` ou `agent_broken`, com o texto de hoje, e o `resume` tenta de novo | 23 | não rodou na caixa (4, com `(abre a caixa)`) | `critério 4` |
+
+Comando para rodar tudo, numa máquina com `bwrap`: `npm run limitado -- node --test tests/opencode-errors.test.ts tests/opencode-call.test.ts`. Sem `bwrap`, os testes com `(abre a caixa)` pulam, e os de `tests/opencode-call.test.ts` falham ao abrir a caixa.
+
+### O que não deu para testar
+
+- A espera de 10 minutos de verdade: nenhum teste espera isso. O limite de 600 s é conferido pelos números escritos nos testes puros, e os de caixa trocam o limite para 1.5 s.
+- A ligação por `ovenbird run` até o silêncio: o limite não se troca de fora da chamada, então o critério 1 de ponta a ponta fica para os testes de caixa com o opencode de mentira.
+- O `opencode.ai` de verdade respondendo com erro: a prova não tem rede.

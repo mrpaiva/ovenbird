@@ -4,7 +4,8 @@ import path from 'node:path';
 import { oneLine } from './errors.ts';
 
 // A saída: o único caminho para fora da caixa do opencode. Roda do lado de fora, com o condutor. Só liga a opencode.ai:443, e o
-// endereço vem do código, nunca do pedido. Depois do pedido, não olha nada: repassa os bytes nos dois sentidos.
+// endereço vem do código, nunca do pedido. Depois do pedido, não olha o conteúdo: repassa os bytes nos dois sentidos, e anota
+// só a hora em que chegou o último byte do provedor.
 
 const HOST = 'opencode.ai';
 const PORT = 443;
@@ -30,10 +31,14 @@ function askedAddress(text: string): string {
   return word === '' ? '<vazio>' : word;
 }
 
-/** Abre o socket da saída e liga cada conexão que pede o endereço certo ao destino. Devolve como fechar tudo. */
-export async function openExit(options: ExitOptions): Promise<{ close: () => Promise<void> }> {
+/**
+ * Abre o socket da saída e liga cada conexão que pede o endereço certo ao destino. Devolve como fechar tudo, e a hora
+ * do último byte que chegou do provedor (no relógio de `performance.now()`; `-Infinity` enquanto nenhum chegou).
+ */
+export async function openExit(options: ExitOptions): Promise<{ close: () => Promise<void>; heardAt: () => number }> {
   const reach = options.reach ?? ((to: Address) => net.connect({ host: to.host, port: to.port, allowHalfOpen: to.allowHalfOpen }));
   const open = new Set<net.Socket>();
+  let lastByteAt = -Infinity;
   const track = (socket: net.Socket): void => {
     open.add(socket);
     socket.on('close', () => open.delete(socket));
@@ -92,6 +97,10 @@ export async function openExit(options: ExitOptions): Promise<{ close: () => Pro
         client.write(ESTABLISHED);
         client.pipe(target);
         target.pipe(client);
+        // Depois do `pipe`, que continua quem repassa: este ouvinte só anota a hora, e não lê nada do cliente.
+        target.on('data', () => {
+          lastByteAt = performance.now();
+        });
       });
       target.on('close', () => {
         if (!connected) client.write(BAD_GATEWAY);
@@ -130,5 +139,6 @@ export async function openExit(options: ExitOptions): Promise<{ close: () => Pro
       for (const socket of open) socket.destroy();
       await closed;
     },
+    heardAt: () => lastByteAt,
   };
 }
