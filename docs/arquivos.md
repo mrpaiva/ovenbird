@@ -61,15 +61,17 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
 | `src/worktree.ts`, `src/ending.ts` | a cópia de trabalho e a mudança que sai dela |
-| `src/delivery.ts` | o que a entrega diz: o nome da branch, a mensagem do commit, o texto, o que ficou sem prova e o que pede atenção; funções puras |
+| `src/delivery.ts` | o que a entrega diz: a mensagem do commit, o texto, o que ficou sem prova e o aviso de que a base andou; funções puras |
+| `src/attention.ts` | o que marca uma mudança delicada, pelos nomes dos arquivos e pelo que há neles: dados, login ou permissão, atualização automática, o que roda sozinho e regra do repositório; funções puras |
+| `src/planned.ts` | o nome da branch que a entrega vai ter, pelo ticket e pelo costume do repositório; funções puras |
 | `src/reprove.ts` | confere se uma entrega pode ser provada de novo na base de hoje, e diz por que não pode |
-| `src/delivering.ts`, `src/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou |
+| `src/delivering.ts`, `src/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou; o nome da branch da entrega e o nome curto de uma referência ficam em `src/branch.ts` |
 | `src/delivery-report.ts` | o que o `status` diz da entrega |
 | `src/habits.ts` | o jeito de um repositório: que arquivos são regra, a língua, o formato dos commits e o nome das branches; funções puras |
 | `src/rules.ts` | as regras que um plano ou uma revisão citam: o trecho existe, o que volta e o que cada linha diz; funções puras |
 | `src/template.ts`, `src/pull-text.ts` | leem o modelo de PR e escrevem o `pr.md` nele; funções puras |
 | `src/repository.ts` | lê do commit de partida o que os três acima precisam |
-| `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos |
+| `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos, e como a entrega vai sair, para o planejador |
 | `src/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
 | `src/preflight.ts` | confere a máquina antes de gastar |
 | `src/notify.ts` | aviso na área de trabalho |

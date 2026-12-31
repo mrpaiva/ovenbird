@@ -119,4 +119,24 @@ Dentro da caixa, parte de `tests/p1-proof.test.ts` e de `tests/r3-pull.test.ts` 
 | 13 | `src/results.ts` é importado sozinho; as sete exceções de `journal` e `state` saíram, e a lista e o máximo foram de 18 para 11 | em parte | `módulos, critério 13`, em `tests/results.test.ts`, e `tests/modules.test.ts` |
 | 24 | os vinte tipos e `itemsBy` estão em `results.ts`, com o mesmo corpo; os seis arquivos antigos não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/results.test.ts` |
 
-Falta do critério 13: a lista de exceções ainda tem 11 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 5 a 7 e 12 (4 + 2 + 4 + 1 = 11), e a soma bate com os 11 pares de `EXCEPTIONS`.
+### Parte 5
+
+Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+O que marca uma mudança delicada (`Changed`, `ERASES_POSIX`, `ERASES_LINE`, `isUnsure`, `speaksOfAccess`, `readAttention` e `pathWords`) saiu de `src/delivery.ts` para `src/attention.ts`. Os nomes de branch (`branchName` e `shortName`) saíram para `src/branch.ts`, e o tipo `Planned` com `plannedBranch` saíram de `src/habits-report.ts` para `src/planned.ts`. Tudo com o mesmo corpo. O leitor do repositório, o caminho curto e a prova não dependem mais da entrega. `deliveryLanguage` declara só os dois campos que lê, `changes` e `check`, no lugar do tipo `Promised`.
+
+Rodaram:
+
+- `npm run typecheck`: passou.
+- Os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
+- `tests/attention.test.ts`, novo: 2 testes, passaram.
+- Sabotagens em dia: passou.
+
+Não rodaram na caixa: `tests/text.test.ts`, `tests/results.test.ts`, `tests/d1-branch.test.ts`, `tests/d3-text.test.ts`, `tests/d4-notices.test.ts`, `tests/r2-branch.test.ts`, `tests/r3-pull.test.ts` e `tests/r4-access.test.ts`, que não estão na lista da caixa. Eles importam nomes que mudaram de arquivo; por isso ficam para rodar fora dela. A suíte inteira fica para o CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | `src/attention.ts`, `src/branch.ts` e `src/planned.ts` não importam a entrega, e `src/habits.ts` não importa o ticket; as quatro exceções saíram, e a lista e o máximo foram de 11 para 7 | em parte | `módulos, critério 13`, em `tests/attention.test.ts`, e `tests/modules.test.ts` |
+| 24 | os onze nomes estão nos arquivos novos, com o mesmo corpo; `src/delivery.ts` e `src/habits-report.ts` não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, o `file` de quatro sabotagens, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/attention.test.ts` |
+
+Falta do critério 13: a lista de exceções ainda tem 7 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 6, 7 e 12 (2 + 4 + 1 = 7), e a soma bate com os 7 pares de `EXCEPTIONS`.

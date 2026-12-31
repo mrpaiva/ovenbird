@@ -1,9 +1,8 @@
-import { shortName } from './delivery.ts';
 import { shortId } from './text.ts';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
 import type { Compared } from './journal.ts';
-import { CANNOT_MERGE, contains, tipOf, tryMerge } from './branch.ts';
+import { CANNOT_MERGE, contains, shortName, tipOf, tryMerge } from './branch.ts';
 import { adjustedIn, mainBeyond, squashesOnMain } from './redone-merge.ts';
 import { isAdjusted } from './review.ts';
 import { targetOf } from './publishing.ts';
