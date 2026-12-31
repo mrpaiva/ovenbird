@@ -37,19 +37,29 @@ function mainOf(reading: Reading, remotes: string[]): string | undefined {
   return ['main', 'master'].find((name) => exists(name, remotes));
 }
 
+/** A principal de uma entrega que partiu de outra branch: o nome curto e as pontas de cada cópia dela, a daqui e a de cada remoto. */
+export type Main = { name: string; tips: string[] };
+
+/**
+ * A principal contra a qual se procura o squash. Só existe se a entrega partiu de outra branch e a principal não é a de partida;
+ * fora isso, `undefined`, e a comparação segue a conta de hoje.
+ */
+export function mainBeyond(reading: Reading, delivery: Delivery, remotes: string[]): Main | undefined {
+  const { repository } = reading;
+  if (delivery.from === undefined) return undefined;
+  const name = mainOf(reading, remotes);
+  if (name === undefined || name === targetOf(repository, delivery)) return undefined;
+  const tips = [...new Set([`refs/heads/${name}`, ...remotes.map((remote) => `refs/remotes/${remote}/${name}`)].flatMap((ref) => tipOf(repository, ref) ?? []))];
+  return { name, tips };
+}
+
 /**
  * Os squashes da entrega na branch principal: commits da linha dela, fora o provado, com a linha `Ovenbird-Run` desta execução.
- * Outra linha da execução no commit só vale se é de uma entrega que já está no histórico da base. Vazio, se a entrega não
- * partiu de outra branch, se a principal é a de partida, ou se não há squash.
+ * Outra linha da execução no commit só vale se é de uma entrega que já está no histórico da base. Vazio se não há squash.
  */
-export function squashesOnMain(reading: Reading, id: string, delivery: Delivery, remotes: string[]): Squash[] {
-  const { ask, lines, repository } = reading;
-  const { base, commit, from } = delivery;
-  if (from === undefined) return [];
-  const main = mainOf(reading, remotes);
-  if (main === undefined || main === targetOf(repository, delivery)) return [];
-
-  const tips = [...new Set([`refs/heads/${main}`, ...remotes.map((remote) => `refs/remotes/${remote}/${main}`)].flatMap((ref) => tipOf(repository, ref) ?? []))];
+export function squashesOnMain(reading: Reading, id: string, delivery: Delivery, { tips }: Main): Squash[] {
+  const { ask, lines } = reading;
+  const { base, commit } = delivery;
   const grep = `--grep=^[[:space:]]*Ovenbird-Run: ${id}[[:space:]]*$`;
   // A linha da principal são os primeiros pais dela, da ponta até a base: um commit que chegou por dentro de um merge não está nela.
   const found = [...new Set(tips.flatMap((tip) => lines(['rev-list', '--first-parent', '-E', grep, `${base}..${tip}`])))].filter((one) => one !== commit);

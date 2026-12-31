@@ -101,3 +101,22 @@ Feita por quem não escreveu o código, sobre `48662c8`, com repositórios git d
 
 - Com mais de um commit que traz a linha da entrega, um arquivo dela que um colega mudou entre eles aparece como ajuste. Segue o ticket, e está em `docs/limites.md`.
 - Três consertos errados ainda escapam: tirar a recusa quando a principal é a de partida, o filtro do commit provado e a lista de conflitos. Não foi visto um caso em que o resultado mude.
+
+# Revisão da entrega empilhada, segunda parte
+
+Revisão do `não deu para comparar` da entrega que não foi achada (issue #168, parte 2), feita por quem não escreveu o código, sobre `7f7cfca`.
+
+**Veredito: pronto. Nenhum defeito.**
+
+## Conferido
+
+- Os sete casos do ticket. No código da base, falham só os três que deviam falhar.
+- 56 situações montadas à mão e 180 sorteadas, com git de verdade, comparadas com o código da base: a única mudança foi de `igual`, ou de `só a documentação`, para a frase nova, e só quando a entrega não estava na branch de partida nem na principal.
+- Merge, avanço direto, "rebase and merge", rebase com a linha e squash com a linha são achados, com a principal só aqui, só no `origin` ou só em outro remoto.
+- Nada muda de conteúdo no repositório da pessoa, e nada pede rede.
+- De 12 consertos errados, os testes pegaram 10. Os dois que escapavam ganharam teste, e cada um falhou com o código estragado.
+
+## Observações sem mudança
+
+- A entrega refeita com a linha, juntada na principal por merge e mudada de novo só aqui sai como não achada. É raro, e está em `docs/limites.md`.
+- A entrega emendada sem a linha, com o squash por dentro de um merge e a branch que depois recebeu a principal, ainda sai como igual. Já era assim, e também está em `docs/limites.md`.
