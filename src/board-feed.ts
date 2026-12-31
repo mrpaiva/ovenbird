@@ -6,7 +6,7 @@ import { type Board, board, hasFoot, type Spend, sameBoard, type Seen, type Seen
 import { awaitedNow } from './dependency.ts';
 import { type Flow, isApproval, isRecord, own } from './flow.ts';
 import { isConducted } from './lock.ts';
-import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './report.ts';
+import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './figures.ts';
 import { readBaseline } from './prover.ts';
 import { aliveSlots, type Machine, queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
