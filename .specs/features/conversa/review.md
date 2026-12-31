@@ -117,3 +117,22 @@ Revisão do `--seen` (issue #65), feita por quem não escreveu o código, sobre 
 - Nenhum teste fixa que uma máquina mal configurada é recusada antes de um `--seen` errado.
 - `ovenbird help --seen` sai com 2, em vez de mostrar a ajuda. É o que o ticket pede para outro comando.
 - `answer change_ticket` com o número certo, até gravar a versão nova, não foi visto à parte.
+
+# Revisão da S4, primeira parte
+
+Revisão do `--said` (issue #68), feita por quem não escreveu o código, sobre `6d2f5ec`.
+
+**Veredito: pronto. Nenhum defeito.**
+
+## Conferido
+
+- Os casos do ticket e os 29 testes novos passam, também os dois do critério 4 que a caixa não rodava.
+- Cerca de 25 combinações recusadas saem com a frase, a ordem e o código certos. Oito recusas seguidas numa execução esperando não gravaram nada.
+- Sem `--said`, 14 comandos dão o mesmo código e a mesma saída da base. O código antigo lê os eventos novos sem erro.
+- De 10 consertos errados, os testes pegaram 9. O que escapava, separar as palavras depois do número, ganhou um caso.
+
+## Observações sem mudança
+
+- Sem aspas, `--seen 10 --said use azul` guarda só `use` e manda `azul` aos agentes como texto da resposta. É o que o ticket pede; a instrução da S5 manda pôr as aspas.
+- `answer <execução> approved --now` grava `--now` como texto da resposta, como antes.
+- `resume --said` numa execução parada num limite de custo ou tempo não foi visto à parte.
