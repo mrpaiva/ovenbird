@@ -4,7 +4,8 @@ import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
 import type { Compared } from './journal.ts';
 import { CANNOT_MERGE, contains, tipOf, tryMerge } from './branch.ts';
-import { adjustedIn, squashesOnMain } from './redone-merge.ts';
+import { adjustedIn, mainBeyond, squashesOnMain } from './redone-merge.ts';
+import { isAdjusted } from './review.ts';
 import { targetOf } from './publishing.ts';
 import type { RunDir } from './store.ts';
 import type { Delivery, RunState } from './state.ts';
@@ -158,7 +159,8 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   // chegou a ela por dentro de um merge não conta como recebido, porque ali ela só recebeu a principal; se ele está nos
   // primeiros pais dela, vale a conta de hoje.
   const reading = { store, repository, ask, lines, differ };
-  const squashes = squashesOnMain(reading, run.id, delivery, remotesOf(repository));
+  const main = mainBeyond(reading, delivery, remotesOf(repository));
+  const squashes = main === undefined ? [] : squashesOnMain(reading, run.id, delivery, main);
   const isOnlyMain = (start: Start, mark: string): boolean =>
     squashes.some(({ squash }) => squash === mark) && !lines(['rev-list', '--first-parent', `${base}..${start.tip}`]).includes(mark);
   if (squashes.length > 0 && entered.every((list, i) => list.every(({ mark }) => isOnlyMain(starts[i]!, mark)))) {
@@ -188,7 +190,7 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
       // Sem o commit provado, nem a linha da execução, nem rastro de merge, a branch só foi posta num commit da própria branch de partida.
       return proved === undefined && entry?.guessed ? undefined : entry;
     });
-    return { tip, own, throughs };
+    return { tip, own, proved, throughs };
   });
   const throughs = heads.flatMap((head) => head.throughs);
   // Cada branch de partida como era antes da entrega. O reflog alcança o que só chegou aqui por um fetch.
@@ -252,6 +254,14 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
     if (seen.size === 0) throw new BrokenCopy(`${gone}, e a entrega não foi achada na ${shortName(from)}`);
     if (files.size === 0 && isUnsure) {
       throw new BrokenCopy(`a ${shortName(from)} avançou direto até a entrega, ${gone}, e não dá para saber o que veio dela depois`);
+    }
+  }
+  // `seen` vazio é a entrega que não entrou na branch de partida. Um squash na principal já saiu lá em cima, por isso não é olhado de
+  // novo. O commit refeito só vale com a linha da execução (`proved`): sem ela, a ponta pode ser um commit da própria principal.
+  if (main !== undefined && from !== undefined && seen.size === 0 && !isAdjusted({ files: [...files] })) {
+    const carried = [commit, ...heads.flatMap(({ proved }) => (proved === undefined ? [] : [proved]))];
+    if (!main.tips.some((tip) => carried.some((one) => holds(tip, one)))) {
+      throw new BrokenCopy(`a entrega não foi achada na ${shortName(from)} nem na ${main.name}`);
     }
   }
   return { files: [...files].sort() };

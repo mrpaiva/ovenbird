@@ -12,6 +12,7 @@ const LINHA = 'Ovenbird-Run: aaaaaa';
 const AJUSTE = { 'src/b.js': 'novo e ajuste\n', 'src/c.js': 'ajuste\n' };
 const DIFERE = (files: string): string => `comparação: difere do que foi provado: ${files}`;
 const IGUAL = 'comparação: igual ao que foi provado';
+const NAO_ACHADA = 'comparação: não deu para comparar: a entrega não foi achada na feature/anterior nem na tronco';
 
 type Files = Record<string, string>;
 type Andou = { squash?: Files | null; antes?: string[]; noMeio?: () => void; anterior?: boolean };
@@ -588,11 +589,11 @@ test('issue 168, critério 2: uma entrega sem squash na principal segue a conta 
   assert.equal(loja.compared(), DIFERE('src/c.js'));
 });
 
-test('issue 168, critério 2: uma entrega sem squash na principal, nem na de partida, segue a conta de hoje', (t) => {
+test('issue 168, critério 2: uma entrega sem squash na principal, nem na de partida, diz que não deu para comparar', (t) => {
   const loja = new Loja(t);
   loja.montar();
   loja.andou({ squash: null });
-  assert.equal(loja.compared(), IGUAL);
+  assert.equal(loja.compared(), NAO_ACHADA);
 });
 
 test('issue 168, critério 2: uma entrega que a principal recebeu por merge, sem squash, segue a conta de hoje', (t) => {
@@ -604,7 +605,7 @@ test('issue 168, critério 2: uma entrega que a principal recebeu por merge, sem
   assert.equal(loja.compared(), IGUAL);
 });
 
-test('issue 168, critério 2: o squash que chega à principal por dentro de um merge, com outra linha dela, segue a conta de hoje', (t) => {
+test('issue 168, critério 2: o squash que chega à principal por dentro de um merge, com outra linha dela, diz que não deu para comparar', (t) => {
   const loja = new Loja(t);
   loja.montar();
   loja.temporaria('develop');
@@ -614,10 +615,10 @@ test('issue 168, critério 2: o squash que chega à principal por dentro de um m
   loja.merge(loja.principal, 'develop', '-m', 'Merge pull request #9 from dono/develop');
   loja.git('update-ref', `refs/remotes/origin/${loja.principal}`, `refs/heads/${loja.principal}`);
   loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${loja.principal}`);
-  assert.equal(loja.compared(), IGUAL);
+  assert.equal(loja.compared(), NAO_ACHADA);
 });
 
-test('issue 168, critério 2: um squash com ajuste que chega à principal por dentro de um merge não está na linha dela, e sai como hoje', (t) => {
+test('issue 168, critério 2: um squash com ajuste que chega à principal por dentro de um merge não está na linha dela, e diz que não deu para comparar', (t) => {
   const loja = new Loja(t);
   loja.montar();
   loja.temporaria('develop');
@@ -625,7 +626,7 @@ test('issue 168, critério 2: um squash com ajuste que chega à principal por de
   loja.merge(loja.principal, 'develop', '-m', 'Junta a develop');
   loja.git('update-ref', `refs/remotes/origin/${loja.principal}`, `refs/heads/${loja.principal}`);
   loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${loja.principal}`);
-  assert.equal(loja.compared(), IGUAL);
+  assert.equal(loja.compared(), NAO_ACHADA);
 });
 
 test('issue 168, critério 2: como-hoje 1: a entrega partiu da própria principal, e ninguém a juntou', (t) => {
@@ -676,21 +677,21 @@ test('issue 168, critério 2: com origin/HEAD vazio, a comparação fora do crit
   assert.deepEqual([deEntrega.compared(), deTronco.compared()], [DIFERE('src/c.js'), DIFERE('src/c.js')]);
 });
 
-test('issue 168, critério 2: um squash que cita uma execução fora do histórico da base não conta, e sai como hoje', (t) => {
+test('issue 168, critério 2: um squash que cita uma execução fora do histórico da base não conta, e diz que não deu para comparar', (t) => {
   const loja = new Loja(t);
   loja.montar();
   loja.andou({ squash: AJUSTE, antes: ['Ovenbird-Run: cccccc'] });
-  assert.equal(loja.compared(), IGUAL);
+  assert.equal(loja.compared(), NAO_ACHADA);
 });
 
-test('issue 168, critério 2: um squash sem pai não conta, e sai como hoje', (t) => {
+test('issue 168, critério 2: um squash sem pai não conta, e diz que não deu para comparar', (t) => {
   const loja = new Loja(t);
   loja.montar();
   loja.git('switch', '-q', loja.principal);
   loja.git('switch', '-q', '--orphan', 'temporaria');
   loja.commit({ 'src/b.js': 'novo\n', 'src/c.js': 'ajuste\n' }, `fix: frete (#2)\n\n${LINHA}`);
   loja.fim();
-  assert.equal(loja.compared(), IGUAL);
+  assert.equal(loja.compared(), NAO_ACHADA);
 });
 
 test('issue 168, critério 2: uma entrega sem `from`, no registro e no commit, sai como hoje, mesmo com ajuste no squash', (t) => {
@@ -707,4 +708,136 @@ test('issue 168, critério 2: uma entrega que partiu da principal, com ajuste s�
   loja.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
   loja.andou({ anterior: false, squash: {} });
   assert.equal(loja.compared(), DIFERE('src/c.js'));
+});
+
+test('issue 168, parte 2, critério 1: uma entrega que ninguém juntou diz onde foi procurada', (t) => {
+  const aqui = new Loja(t);
+  aqui.montar();
+  aqui.git('update-ref', 'refs/remotes/origin/tronco', aqui.primeiro);
+  aqui.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/tronco');
+  assert.equal(aqui.compared(), NAO_ACHADA);
+  const semRemoto = new Loja(t, { principal: 'main' });
+  semRemoto.montar();
+  assert.equal(semRemoto.compared(), 'comparação: não deu para comparar: a entrega não foi achada na feature/anterior nem na main');
+});
+
+test('issue 168, parte 2, critério 1: só a documentação difere, e ela não foi achada, diz que não deu para comparar', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: null });
+  loja.em(ENTREGA, { 'README.md': '# loja\n' }, 'docs');
+  assert.equal(loja.compared(), NAO_ACHADA);
+});
+
+test('issue 168, parte 2, critério 1: o aceite é gravado e contado, e a entrega aparece em aceitas sem comparação', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: null });
+  loja.git('switch', '-q', loja.principal);
+  const [primeira] = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.equal(primeira, 'avaliação gravada: aceitaria (#5)');
+  const eventos = fs.readFileSync(path.join(loja.home, '.local/state/ovenbird/runs/aaaaaa/events.jsonl'), 'utf8').trimEnd().split('\n');
+  assert.deepEqual(JSON.parse(eventos.at(-1)!).compared, { problem: 'a entrega não foi achada na feature/anterior nem na tronco' });
+  const stats = loja.ovenbird('stats', 'loja');
+  assert.ok(stats.some((line) => line.startsWith('aceitas sem comparação:') && line.includes('aaaaaa')), stats.join('\n'));
+  assert.ok(stats.includes('sequência: 1 de 10'), stats.join('\n'));
+});
+
+test('issue 168, parte 2, critério 1: a branch de partida apagada é citada pelo nome', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: null });
+  loja.git('branch', '-q', '-D', PARTIDA);
+  assert.equal(loja.compared(), NAO_ACHADA);
+});
+
+test('issue 168, parte 2, critério 1: uma entrega emendada sem a linha, juntada na principal por merge, conta como não achada', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.git('switch', '-q', ENTREGA);
+  loja.git('commit', '-q', '--amend', '-m', 'fix: frete refeito');
+  loja.temporaria();
+  loja.merge('temporaria', ENTREGA);
+  loja.fim();
+  assert.equal(loja.compared(), NAO_ACHADA);
+});
+
+test('issue 168, parte 2, critério 2: um ajuste na branch da entrega aparece, mesmo sem achar a entrega', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: null });
+  loja.em(ENTREGA, { 'src/c.js': 'ajuste\n', 'README.md': '# loja\n' }, 'ajuste');
+  assert.equal(loja.compared(), DIFERE('README.md, src/c.js'));
+});
+
+test('issue 168, parte 2, critério 2: a entrega que só a principal local recebeu, por merge ou avanço direto, é achada', (t) => {
+  const porMerge = new Loja(t);
+  porMerge.montar();
+  porMerge.merge(porMerge.principal, ENTREGA);
+  porMerge.git('update-ref', `refs/remotes/origin/${porMerge.principal}`, porMerge.primeiro);
+  porMerge.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${porMerge.principal}`);
+  const porAvanco = new Loja(t);
+  porAvanco.montar();
+  porAvanco.git('switch', '-q', porAvanco.principal);
+  porAvanco.git('merge', '-q', '--ff-only', ENTREGA);
+  porAvanco.git('update-ref', `refs/remotes/origin/${porAvanco.principal}`, porAvanco.primeiro);
+  porAvanco.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${porAvanco.principal}`);
+  assert.deepEqual([porMerge.compared(), porAvanco.compared()], [IGUAL, IGUAL]);
+});
+
+test('issue 168, parte 2, critério 2: a entrega refeita por rebase, com a linha, e juntada na principal por merge é achada', (t) => {
+  const loja = new Loja(t);
+  loja.partida();
+  const antes = loja.entrega();
+  loja.em(PARTIDA, { 'src/d.js': 'd\n' }, 'mais trabalho');
+  loja.git('rebase', '-q', PARTIDA, ENTREGA);
+  assert.notEqual(loja.git('rev-parse', ENTREGA), antes);
+  loja.temporaria();
+  loja.merge('temporaria', ENTREGA);
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, parte 2, critério 2: a entrega que a branch de partida recebeu é achada, emendada sem a linha ou por squash', (t) => {
+  const semLinha = new Loja(t);
+  semLinha.montar();
+  semLinha.git('switch', '-q', ENTREGA);
+  semLinha.git('commit', '-q', '--amend', '-m', 'fix: frete refeito');
+  semLinha.merge(PARTIDA, ENTREGA);
+  semLinha.andou({ squash: null });
+  const porSquash = new Loja(t);
+  porSquash.montar();
+  porSquash.em(PARTIDA, { 'src/b.js': 'novo\n' }, `fix: frete (#4)\n\n${LINHA}`);
+  porSquash.andou({ squash: null });
+  assert.deepEqual([semLinha.compared(), porSquash.compared()], [IGUAL, IGUAL]);
+});
+
+test('issue 168, parte 2, critério 2: sem saber qual é a principal, ou sem from, a comparação sai como hoje', (t) => {
+  const semHead = new Loja(t);
+  semHead.montar();
+  semHead.andou({ squash: null });
+  semHead.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  const semFrom = new Loja(t);
+  semFrom.partida();
+  semFrom.entrega({}, PARTIDA, true);
+  semFrom.andou({ squash: null });
+  assert.deepEqual([semHead.compared(), semFrom.compared()], [IGUAL, IGUAL]);
+});
+
+test('issue 168, parte 2, critério 2: a branch da entrega apagada mantém o motivo de hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: null });
+  loja.git('branch', '-q', '-D', ENTREGA);
+  assert.equal(loja.compared(), 'comparação: não deu para comparar: a branch fix/frete-aaaaaa não existe mais, e a entrega não foi achada na feature/anterior');
+});
+
+test('issue 168, parte 2, critério 2: depois do merge, repetir aceitaria compara de novo', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.git('update-ref', `refs/remotes/origin/${loja.principal}`, loja.primeiro);
+  loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${loja.principal}`);
+  assert.equal(loja.compared(), NAO_ACHADA);
+  loja.andou();
+  assert.equal(loja.compared(), IGUAL);
 });
