@@ -51,7 +51,7 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 
 ## O limite de memória das caixas
 
-É a [issue 197](https://github.com/mrpaiva/ovenbird/issues/197), depois da fatia. Os critérios são os da issue, e os testes estão em `tests/memory-limit.test.ts`, com o número no nome.
+É a [issue 197](https://github.com/mrpaiva/ovenbird/issues/197), depois da fatia. Os critérios são os da issue, e os testes estão em `tests/memory-limit.test.ts`, com um do texto do PR em `r3-pull.test.ts` e um do quadro em `board.test.ts`, com o número no nome.
 
 | # | Critério | Resultado |
 | --- | --- | --- |

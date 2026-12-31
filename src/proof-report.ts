@@ -205,6 +205,7 @@ function newText(result: ShownCase): string {
 
 function beforeText(before: CaseResult | undefined): string {
   if (before?.outcome === 'passed') return 'já passava';
+  if (before?.why === 'memory') return before.detail ?? '';
   return before?.why === 'different' ? `veio ${value(before.observed ?? '')}` : 'não respondia';
 }
 

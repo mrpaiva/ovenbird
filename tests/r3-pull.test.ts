@@ -35,6 +35,11 @@ const LAST = 'Written by AI agents with Ovenbird, run `9qwzjr`, from a request t
 const NOTHING = 'Nothing: all 7 cases of the ticket pass, and no test in the items with a report got worse; `tipos`, `lint` finished without errors, but only the exit code was compared, so a deleted or skipped test would not show.';
 const PROVEN = '- 7 of 7 ticket cases pass; 4 failed in the old code\n- project tests: `tipos`, `lint`, `testes`\n- review: no confirmed defects';
 
+test('issue 197, critério 4: um caso encerrado por memória no código antigo não conta como falha de antes no texto do PR', () => {
+  const cases = facts().proof.cases!.map((item, i) => (i === 0 ? { ...item, before: { case: item.case, outcome: 'failed' as const, why: 'memory' as const, detail: 'passou de 300 MB de memória' } } : item));
+  assert.ok(write({ facts: facts({ proof: { cases } }) }).includes('- 7 of 7 ticket cases pass; 3 failed in the old code\n'));
+});
+
 test('R16, R17, R21: o PR do repositório de referência, inteiro', () => {
   assert.equal(write(), `## Summary
 
