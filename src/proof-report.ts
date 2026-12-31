@@ -215,6 +215,7 @@ export function checkTexts({ outcome, why, exit, junit, detail = '', worse, miss
   const end = accepted ? ACCEPTED : '';
   if (outcome === 'environment') return [`a máquina não conseguiu rodar: ${shorten(detail, MAX_VALUE)}${end}`];
   if (why === 'timeout') return [`passou de ${detail} segundos`];
+  if (why === 'memory') return [detail];
   if (why === 'no_report') return ['não gravou um relatório que dê para ler'];
   const newError = why === 'exit' ? [`falhou: saiu com ${exit}, e antes saía com 0`] : [];
   if (!junit) return [`${newError[0] ?? (exit === 0 ? 'passou' : 'já falhava antes, e não dá para saber se piorou')}${EXIT_ONLY}`];
