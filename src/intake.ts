@@ -15,7 +15,7 @@ import { PROOF_DIR } from './proof.ts';
 import { readHabits, readPlanned, readPrefixes, readTree } from './repository.ts';
 import { type Suggestion, suggestionLine, suggestPath } from './short-path.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
-import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan, usesOpencode } from './runtime.ts';
 import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir, ticketTitle } from './store.ts';
@@ -149,7 +149,11 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
       const given = parse(readText(project.runtime, 'o RuntimePlan'), `o RuntimePlan ${project.runtime}`);
       const problems = checkRuntime(given, roles);
       errors.push(...problems.map((problem) => `RuntimePlan: ${problem}`));
-      if (problems.length === 0) runtime = given as RuntimePlan;
+      if (problems.length === 0) {
+        runtime = given as RuntimePlan;
+        // Ainda não há como chamar o opencode: a recusa sai aqui, antes de qualquer execução ser criada.
+        if (usesOpencode(runtime, flow, roles)) errors.push('o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"');
+      }
     }
   }
   for (const [inside, source] of Object.entries(project.readonly ?? {})) {

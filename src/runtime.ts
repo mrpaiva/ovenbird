@@ -1,12 +1,15 @@
 import { oneLine } from './errors.ts';
 import {
-  type AgentStep, approvalStep, type Check, checkFields, type Flow, hasProof, isLimitVerdict, isProve, isRecord, own, type Project, record, type Side, text, version,
+  type AgentStep, approvalStep, type Check, checkFields, type Flow, hasProof, isLimitVerdict, isProve, isRecord, offersShort, own, type Project, record, type Side, text, version,
 } from './flow.ts';
 import type { PathChoice, RunState } from './state.ts';
 
 export const ROLES = ['planner', 'tester', 'implementer', 'reviewer'] as const;
 export type Role = (typeof ROLES)[number];
-export type RoleRuntime = { program: 'claude-code'; model: string; effort: string };
+export type ClaudeRuntime = { program: 'claude-code'; model: string; effort: string };
+/** O opencode só escreve o código: planejar, provar e revisar continuam com o Claude Code. */
+export type OpencodeRuntime = { program: 'opencode'; model: string };
+export type RoleRuntime = ClaudeRuntime | OpencodeRuntime;
 export type RuntimePlan = {
   version: 1;
   roles: Partial<Record<Role, RoleRuntime>>;
@@ -14,7 +17,7 @@ export type RuntimePlan = {
   /** Os papéis que trocam de modelo no caminho curto. O que falta é o mesmo do completo. */
   short?: Partial<Record<Role, RoleRuntime>>;
   /** Quem escreve e quem lê o ticket, e quanto os dois podem gastar num `ovenbird ticket`. */
-  ticket?: { writer: RoleRuntime; reader: RoleRuntime; limits: { usd: number; minutes: number } };
+  ticket?: { writer: ClaudeRuntime; reader: ClaudeRuntime; limits: { usd: number; minutes: number } };
   /** Pasta de configuração do Claude Code com o login a usar. Sem ela, a da pessoa. */
   login?: string;
 };
@@ -103,9 +106,29 @@ function checkVerdicts(next: Record<string, string>, { needs, accepts = [] }: Ve
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const positive: Check = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? undefined : 'precisa ser um número maior que 0');
 const program: Check = (v) => (v === 'claude-code' ? undefined : 'só pode ser "claude-code"');
+const coder: Check = (v) => (v === 'claude-code' || v === 'opencode' ? undefined : 'só pode ser "claude-code" ou "opencode"');
 const effort: Check = (v) => (EFFORTS.includes(v as string) ? undefined : `precisa ser um destes: ${EFFORTS.join(', ')}`);
 /** Vira argumento do programa: um texto que começa com `-` seria lido como opção. */
 const model: Check = (v) => text(v) ?? (/^[\w.[\]-]+$/.test(v as string) && !(v as string).startsWith('-') ? undefined : 'não parece o nome de um modelo');
+
+/** O nome do modelo do opencode: `opencode/` e um nome que o Check `model` aceita. */
+function isOpencodeModel(v: unknown): boolean {
+  return typeof v === 'string' && v.startsWith('opencode/') && model(v.slice('opencode/'.length)) === undefined;
+}
+
+/**
+ * Confere um papel que chama um programa. Só o implementer pode usar o opencode, e ele não tem `effort`.
+ * As linhas saem sem o nome do campo do papel: quem chama põe o prefixo.
+ */
+function checkWorker(given: Record<string, unknown>, writesCode: boolean): string[] {
+  if (given.program !== 'opencode') return checkFields(given, { program: writesCode ? coder : program, model, effort });
+  if (!writesCode) return ['program: o opencode só escreve o código; use "claude-code" neste papel'];
+  const errors = checkFields(given, { program: coder, model: () => undefined });
+  if (own(given, 'model') !== undefined && !isOpencodeModel(given.model)) {
+    errors.push('model: com o opencode, o nome começa por opencode/, como opencode/deepseek-v4.1-flash-free');
+  }
+  return errors;
+}
 
 /** Confere o `RuntimePlan` e se ele diz o modelo de cada papel que o fluxo usa. */
 export function checkRuntime(value: unknown, used: readonly Role[]): string[] {
@@ -124,10 +147,11 @@ export function checkRuntime(value: unknown, used: readonly Role[]): string[] {
 }
 
 function checkTicketPlan(plan: Record<string, unknown>): string[] {
-  const parts = { writer: { program, model, effort }, reader: { program, model, effort }, limits: { usd: positive, minutes: positive } };
+  const limits: Record<string, Check> = { usd: positive, minutes: positive };
   return [
     ...checkFields(plan, { writer: record, reader: record, limits: record }),
-    ...Object.entries(parts).flatMap(([field, fields]) => (isRecord(plan[field]) ? checkFields(plan[field], fields).map((error) => `${field}: ${error}`) : [])),
+    ...['writer', 'reader'].flatMap((field) => (isRecord(plan[field]) ? checkWorker(plan[field], false).map((error) => `${field}: ${error}`) : [])),
+    ...(isRecord(plan.limits) ? checkFields(plan.limits, limits).map((error) => `limits: ${error}`) : []),
   ];
 }
 
@@ -135,13 +159,20 @@ function checkModels(field: string, models: Record<string, unknown>): string[] {
   return Object.entries(models).flatMap(([role, given]) => {
     if (!isRole(role)) return [`${field}: papel desconhecido: ${oneLine(role)}`];
     if (!isRecord(given)) return [`${field}.${role} precisa ser um objeto`];
-    return checkFields(given, { program, model, effort }).map((error) => `${field}.${role}: ${error}`);
+    return checkWorker(given, role === 'implementer').map((error) => `${field}.${role}: ${error}`);
   });
 }
 
 /** O modelo de um papel no caminho em que a execução está. */
 export function roleRuntime({ roles, short = {} }: RuntimePlan, role: Role, path: PathChoice | undefined): RoleRuntime | undefined {
   return (path === 'short' ? short[role] : undefined) ?? roles[role];
+}
+
+/** Se alguma execução deste fluxo, em qualquer caminho, faria o implementer com o opencode. Só quando o fluxo usa o papel. */
+export function usesOpencode(runtime: RuntimePlan, flow: Flow, used: readonly Role[]): boolean {
+  if (!used.includes('implementer')) return false;
+  const paths: PathChoice[] = offersShort(flow) ? ['short', 'full'] : ['full'];
+  return paths.some((path) => roleRuntime(runtime, 'implementer', path)?.program === 'opencode');
 }
 
 /** Os limites que valem agora: cada `resume` depois de uma pausa por limite libera mais um igual. */
