@@ -60,7 +60,7 @@ Os critérios 1 a 4 são os do ticket, e provam os critérios 21 e 22 da spec.
 
 Prova os critérios 7 e 9 da spec e a parte do 8 que é da caixa. Nada usa a caixa ainda: o `opencodeBox` é chamado só pelos testes. Os números são os deste ticket.
 
-Os testes ficam em `tests/opencode-box.test.ts`. No teste, `critério N` é o número do critério deste ticket (1 a 4). Os que só leem os argumentos do `bwrap` rodam em qualquer máquina. Os que abrem a caixa precisam de `bwrap` com namespaces de usuário; rode `node --test tests/opencode-box.test.ts`.
+Os testes ficam em `tests/opencode-box.test.ts`. No teste, `critério N` é o número do critério deste ticket (1 a 4). Os que só leem os argumentos do `bwrap` rodam em qualquer máquina. Os que abrem a caixa precisam de `bwrap` com namespaces de usuário; rode `npm run limitado -- node --test tests/opencode-box.test.ts`.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
@@ -91,3 +91,21 @@ No teste, `critério N` é o número do critério deste ticket (1 a 5), e a colu
 | 5 | uma configuração só com o Claude Code não muda o que é aceito, recusado nem os textos | 6 | passou | 3 testes, "critério 5" |
 
 Os testes marcados `(abre a caixa)` chegam até `válido` e precisam do `bwrap`; rode `npm run limitado -- node --test tests/opencode-config.test.ts`.
+
+## Ticket F1: uma chamada do opencode
+
+`src/opencode-call.ts` abre o opencode na caixa dele, entrega o pedido pela entrada, acompanha a saída e o encerra quando a resposta é aceita, quando há desvio, quando a pessoa cancela ou quando o tempo acaba. As decisões são funções puras em `src/opencode.ts` (`callEnd` e `opencodeArgs`); `follow`, em `src/claude.ts`, serve às duas chamadas, a do Claude Code e a do opencode. Nada usa essa chamada ainda: ligá-la ao passo do implementador é do F2. Prova os critérios 10, 13 e 16 da spec na parte de uma chamada só.
+
+No teste, `critério N` é o número do critério deste ticket (1 a 4). Os testes ficam em `tests/opencode-call.test.ts`. Os que abrem a caixa, com um opencode de mentira, precisam de `bwrap`: rodam com `npm run limitado -- node --test tests/opencode-call.test.ts` numa máquina com `bwrap`.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | uma chamada com os argumentos de `opencodeArgs`; o pedido de 300 KB chega pela entrada; a saída é lida inteira; a chamada termina sem processo vivo | 10 | 3 de função passaram; 8 que abrem a caixa faltam rodar fora dela | 11 testes, "critério 1" |
+| 2 | resposta aceita manda `SIGINT` uma vez, e a resposta vale mesmo com encerramento à força | 13 | 2 de função passaram; 4 que abrem a caixa faltam rodar fora dela | 6 testes, "critério 2" |
+| 3 | desvio encerra com `agent_broken`; a lista de ferramentas vale como estava na hora de encerrar | 16 | 9 de função passaram; 6 que abrem a caixa faltam rodar fora dela | 15 testes, "critério 3" |
+| 4 | cancelamento e tempo encerram; a resposta aceita vale por cima do tempo | — (vem do ticket) | 4 de função passaram; 4 que abrem a caixa faltam rodar fora dela | 8 testes, "critério 4" |
+
+### O que não deu para testar
+
+- Os 22 testes que abrem a caixa não rodaram nesta máquina: precisam de `bwrap` e de uma máquina que não seja a caixa do Ovenbird, que não abre outra. Falta rodar `npm run limitado -- node --test tests/opencode-call.test.ts` fora dela.
+- O opencode de verdade e um modelo de verdade não foram usados: o programa de mentira só segue o roteiro escrito no teste. Como o programa de verdade reage ao `SIGINT` fica para o F2.

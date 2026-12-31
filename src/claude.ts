@@ -380,7 +380,7 @@ export async function runClaude(options: {
   const log = fs.openSync(options.logPath, 'a');
   const started = performance.now();
   const elapsed = (): number => (performance.now() - started) / 1000;
-  const reader = follow(options.streamPath);
+  const reader = follow(options.streamPath, emptyStream(), readLine);
   let stop: Stop | undefined;
   let killAt = Infinity;
   try {
@@ -414,7 +414,7 @@ export async function runClaude(options: {
       if (elapsed() >= killAt) box.kill();
     }, CHECK_EVERY_MS);
     const { code, signal } = await box.closed.finally(() => clearInterval(watch));
-    const problem = lastLine(options.logPath) || (code === null ? `morreu com ${signal}` : `saiu com ${code}`);
+    const problem = exitProblem(options.logPath, { code, signal });
     return { stream: reader.read(), ...(stop === undefined ? {} : { stop }), seconds: elapsed(), problem };
   } finally {
     reader.close();
@@ -423,24 +423,37 @@ export async function runClaude(options: {
   }
 }
 
-/** Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez. */
-function follow(file: string): { read: () => Stream; lineAt: () => number; close: () => void } {
-  const stream = emptyStream();
+/**
+ * Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez, e junta cada linha no resumo com `add`.
+ * `end` só serve depois que o programa terminou: lê o que sobrou, inclusive a última linha sem quebra. Quem lê a
+ * linha ignora o que não é um JSON completo, então uma linha cortada não conta.
+ */
+export function follow<T>(file: string, summary: T, add: (summary: T, line: string) => void): { read: () => T; end: () => T; lineAt: () => number; close: () => void } {
   const fd = fs.openSync(file, 'r');
   const decoder = new StringDecoder('utf8');
   const buffer = Buffer.alloc(1024 * 1024);
   let rest = '';
   // Quando a última linha inteira chegou. Uma linha pela metade ainda não conta.
   let lineAt = performance.now();
+  const drain = (): void => {
+    for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) {
+      const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
+      rest = lines.pop()!;
+      if (lines.length > 0) lineAt = performance.now();
+      for (const line of lines) add(summary, line);
+    }
+  };
   return {
     read: () => {
-      for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) {
-        const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
-        rest = lines.pop()!;
-        if (lines.length > 0) lineAt = performance.now();
-        for (const line of lines) readLine(stream, line);
-      }
-      return stream;
+      drain();
+      return summary;
+    },
+    end: () => {
+      drain();
+      const last = rest + decoder.end();
+      rest = '';
+      if (last !== '') add(summary, last);
+      return summary;
     },
     lineAt: () => lineAt,
     close: () => fs.closeSync(fd),
@@ -450,6 +463,11 @@ function follow(file: string): { read: () => Stream; lineAt: () => number; close
 function lastLine(file: string): string {
   const lines = fs.readFileSync(file, 'utf8').split('\n').map((line) => oneLine(line)).filter((line) => line !== '');
   return (lines.at(-1) ?? '').slice(0, 500);
+}
+
+/** O que o log diz do fim de um programa: a última linha, ou, com o log vazio, como ele saiu. */
+export function exitProblem(logPath: string, { code, signal }: { code: number | null; signal: string | null }): string {
+  return lastLine(logPath) || (code === null ? `morreu com ${signal}` : `saiu com ${code}`);
 }
 
 /** O que o revisor aponta, antes de alguém conferir. */

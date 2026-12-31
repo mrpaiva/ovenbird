@@ -9,5 +9,9 @@
   },
   "stalled-call.test.ts": {
     "issue 114, parte 1, critério 2, processo: 401 usos param a execução; a conversa continua com a contagem zerada": "a execução inteira roda até parar, é retomada e vai até a entrega, com uma caixa de verdade em cada etapa: é o que prova que a contagem recomeça na mesma conversa."
+  },
+  "opencode-call.test.ts": {
+    "issue 171, parte F1, critério 2: o programa que ignora o SIGINT e deixa um filho vivo é encerrado à força entre 10 e 15 s, a resposta vale, e a caixa fica vazia": "a espera de 10 s antes de encerrar à força é o que o teste prova, e ela só aparece se passar inteira.",
+    "issue 171, parte F1, critério 4: o tempo esgotado, com o programa que ignora o SIGINT, sai entre 11 e 16 s depois, com stop time_limit": "o tempo esgotado espera os mesmos 10 s antes de encerrar à força: é o que o teste prova, e a espera só aparece inteira."
   }
 }
