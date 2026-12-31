@@ -1,6 +1,6 @@
 # Marca do Ovenbird
 
-O logo, as cores e as letras, conforme a identidade visual 1.0, entregue pelo dono do projeto em 2026-12-29. Nada aqui está aplicado numa tela: a interface ainda não existe. A prancha traz também o nome escrito, o ícone de aplicativo e um conjunto de ícones, mas eles não vieram como arquivos.
+O logo, as cores e as letras, conforme a identidade visual 1.0, entregue pelo dono do projeto em 2026-12-29. A [janela](../app/README.md) usa estas cores e letras, com as mudanças de [Na interface](#na-interface). A prancha traz também o nome escrito, o ícone de aplicativo e um conjunto de ícones, mas eles não vieram como arquivos.
 
 ## Logo
 
@@ -12,6 +12,16 @@ O logo, as cores e as letras, conforme a identidade visual 1.0, entregue pelo do
 O logo é o ninho com o pássaro. O nome vem do joão-de-barro, que constrói a própria casa.
 
 Os três arquivos têm 512 × 512 pixels e fundo transparente. Os originais, de 2048 × 2048 e quase 4 MB cada um, ficam com o dono do projeto, fora do git. Para uma imagem maior que 512, parta deles, e não destes.
+
+## Imagens do repositório
+
+| Imagem | Onde aparece |
+| --- | --- |
+| [capa.webp](imagens/capa.webp) | no topo do README |
+| [compartilhamento.png](imagens/compartilhamento.png) | na prévia de um link do repositório. O dono a envia à mão, nas configurações do GitHub, em Social preview |
+| [quadro.webp](imagens/quadro.webp) | no README: a janela de verdade, com execuções de exemplo. Quando a janela mudar, tire outra com [`npm run photo`](../app/README.md#mudar-o-aplicativo) |
+
+A capa e a de compartilhamento usam o ninho original de 2048 px, o fundo Obsidian Navy com Deep Indigo, o nome em Space Grotesk e a frase em Inter.
 
 ## Cores
 
