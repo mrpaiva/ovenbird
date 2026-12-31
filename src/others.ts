@@ -1,6 +1,6 @@
 // As outras execuções, para quem trabalha numa: confere se dá para esperar pela que um agente apontou, e, se não dá, por quê; e lista as que ainda vão trazer algo, para os agentes. Só lê o git e as execuções; não grava nada, e não espera por nenhuma delas.
 import { issueOf, keyOf, nameOf, stepOf, type Who } from './after.ts';
-import { shortName } from './delivery.ts';
+import { shortName } from './branch.ts';
 import { oneLine } from './errors.ts';
 import { deliverStep, type Flow, type Project } from './flow.ts';
 import type { WaitsOn } from './journal.ts';

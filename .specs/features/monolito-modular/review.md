@@ -109,3 +109,20 @@ Quebras feitas nesta revisão, com `npm run mutante`: `results.ts` importando um
 
 - **Acertado.** A tabela de critérios dizia que nenhuma das falhas dentro da caixa era de asserção. Uma era, por não conseguir abrir outra caixa. O texto agora traz o resultado de fora da caixa.
 - **Junção com a `main`.** A correção das saídas do agente (PR 216) mudou os imports de `src/claude.ts` ao mesmo tempo. Ficaram os dois: os tipos, de `results.ts`, e `readTail`, de `prover.ts`.
+
+## Parte 5: o nome da branch e o que pede atenção não dependem da entrega
+
+Revisado: `7564d40`, da execução `gzcbrt`, sobre `939185e`, em 2026-12-31, e de novo com a `main` em `6ce21c1`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | em parte, como previsto | A conta refeita com o leitor do TypeScript dá 7 pares fora da regra, os mesmos da lista. Faltam as partes 6, 7 e 12 |
+| 24 | passa | Comparadas todas as linhas de `src/`: fora os imports, só mudou a assinatura de `deliveryLanguage`, que declara os dois campos que lê, como a spec pede. Nos testes antigos, só mudaram caminhos de import, o arquivo de quatro sabotagens, e o mapa, as exceções e o máximo de `tests/modules.test.ts` |
+| 25 | em parte | A parte esperou a #168 e o ticket F2 da #171, que mudavam arquivos dela, entrarem na `main`. `ihd3xr`, parada no limite de custo, lista `after.ts` e `intake.ts` e ficou como estava: a issue dela já foi entregue por outro caminho. `wogvyb` não lista arquivo desta parte |
+
+Quebras feitas nesta revisão, com `npm run mutante`: `short-path.ts` voltando a importar a entrega, `habits.ts` importando um tipo do ticket, `delivery.ts` repassando `shortName`, `shortName` sem conhecer branch remota, e a marca de dados sem a pasta `migrations`. Os testes pegaram as cinco. As quatro sabotagens que mudaram de arquivo também foram pegas.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que oito arquivos de teste não rodaram por importarem nomes movidos. Só quatro importam, e os oito passaram fora da caixa. O texto agora traz esse resultado.
+- **Fica como está.** `docs/criterios-entrega.md` ainda põe a sabotagem `entrega-13` em `src/delivery.ts`. Pela spec, os critérios já escritos dizem onde a coisa estava naquele dia.

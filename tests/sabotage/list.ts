@@ -497,7 +497,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-13',
     breaks: 'um arquivo que mexe em login passa por comum',
-    edits: [{ file: 'src/delivery.ts', find: 'access === true || words.some((word) => ACCESS.has(word))', put: 'access === true || words.length < 0' }],
+    edits: [{ file: 'src/attention.ts', find: 'access === true || words.some((word) => ACCESS.has(word))', put: 'access === true || words.length < 0' }],
     test: { file: 'tests/d4-notices.test.ts', name: 'D16: login ou permissão: marca pelo caminho, e não marca o que só parece' },
   },
   {
@@ -563,7 +563,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-2b',
     breaks: 'mudar uma regra do repositório não pede atenção',
-    edits: [{ file: 'src/delivery.ts', find: '      ...(rule === true ? [\'muda uma regra do repositório\'] : []),\n', put: '      ...(rule === true ? [] : []),\n' }],
+    edits: [{ file: 'src/attention.ts', find: '      ...(rule === true ? [\'muda uma regra do repositório\'] : []),\n', put: '      ...(rule === true ? [] : []),\n' }],
     test: { file: 'tests/r4-access.test.ts', name: 'R25: mudar um arquivo de regra é marcado, também o que um link faz ser; o README não' },
   },
   {
@@ -635,7 +635,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-8',
     breaks: 'a branch de uma entrega pode ter o nome de outra',
-    edits: [{ file: 'src/delivery.ts', find: '  if (name !== undefined) return `${name}-${run}`;', put: '  if (name !== undefined) return name;' }],
+    edits: [{ file: 'src/branch.ts', find: '  if (name !== undefined) return `${name}-${run}`;', put: '  if (name !== undefined) return name;' }],
     test: { file: 'tests/r2-branch.test.ts', name: 'R14: a branch do ticket termina com a execução; um começo ocupado é recusado no check, no run e na resposta' },
   },
   {
@@ -647,7 +647,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-10',
     breaks: 'um código de sessão que mexe em login perde a marca',
-    edits: [{ file: 'src/delivery.ts', find: 'access === true || words', put: 'access === undefined && words' }],
+    edits: [{ file: 'src/attention.ts', find: 'access === true || words', put: 'access === undefined && words' }],
     test: { file: 'tests/r4-access.test.ts', name: 'R23: vale o que o arquivo tem, antes ou depois da mudança; o que não dá para ler é marcado' },
   },
   {

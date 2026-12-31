@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { contains, tipOf, tryMerge } from './branch.ts';
-import { count, shortName } from './delivery.ts';
+import { contains, shortName, tipOf, tryMerge } from './branch.ts';
+import { count } from './delivery.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { approvalStep } from './flow.ts';
 import type { Request } from './intake.ts';

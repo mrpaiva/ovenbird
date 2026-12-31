@@ -1,6 +1,6 @@
 import { type Attention, type PathChoice, type RunState } from './state.ts';
 import { oneLine } from './errors.ts';
-import { pathWords, readAttention, type Changed } from './delivery.ts';
+import { pathWords, readAttention, type Changed } from './attention.ts';
 import { joinSome } from './text.ts';
 import { RISK_NAMES, type Scope } from './ticket.ts';
 

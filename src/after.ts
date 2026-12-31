@@ -1,7 +1,6 @@
 // O `after` de `## Scope`: de que outra issue ou execução o ticket depende, e em que pé ela está. Só lê o git e as execuções; não grava nada, e não espera por nenhuma delas.
 import path from 'node:path';
-import { branchBehind } from './branch.ts';
-import { shortName } from './delivery.ts';
+import { branchBehind, shortName } from './branch.ts';
 import { oneLine } from './errors.ts';
 import { deliverStep, isTerminal, own, type Project } from './flow.ts';
 import type { WaitsOn } from './journal.ts';
