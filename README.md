@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/imagens/capa.webp" alt="Ovenbird: do ticket aprovado à branch provada" width="100%">
+  <img src="docs/imagens/capa.webp" alt="Ovenbird: constrói, prova e entrega" width="100%">
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
 
 # Ovenbird
 
-O Ovenbird leva um ticket que você aprovou até uma branch com a mudança feita e provada, e para quando precisa de uma decisão sua. Você inicia, fecha o terminal e volta depois: encontra o trabalho terminado ou uma pergunta esperando, com tudo registrado.
+O Ovenbird põe agentes de IA para fazer a mudança que você pediu, prova que ela funciona e entrega uma branch pronta para você ler. Se falta uma decisão sua, ele para e pergunta. Você inicia, fecha o terminal e volta depois: encontra o trabalho terminado ou uma pergunta esperando, com tudo registrado.
 
 <p align="center">
   <img src="docs/imagens/quadro.webp" alt="A janela do Ovenbird, com execuções de exemplo em seis colunas: Na fila, Prova, Código, Conferência, Sua vez e Entregue" width="100%">

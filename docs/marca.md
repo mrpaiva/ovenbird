@@ -13,6 +13,10 @@ O logo é o ninho com o pássaro. O nome vem do joão-de-barro, que constrói a 
 
 Os três arquivos têm 512 × 512 pixels e fundo transparente. Os originais, de 2048 × 2048 e quase 4 MB cada um, ficam com o dono do projeto, fora do git. Para uma imagem maior que 512, parta deles, e não destes.
 
+## Slogan
+
+"Constrói, prova e entrega.", escolhido pelo dono do projeto em 2026-12-31.
+
 ## Imagens do repositório
 
 | Imagem | Onde aparece |
