@@ -1,10 +1,6 @@
-import type { Kept, ReviewResult } from './findings.ts';
+import { type BaselineCheck, itemsBy, type Kept, type NewResult, type OldResult, type Pending, type PlanRule, type Prefixes, type Proof, type ReviewResult } from './results.ts';
 import { APPROVED_SHORT, AS_IS, approvalStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
-import type { Prefixes } from './habits.ts';
 import { AFTER_END, type CaseRecord, type PointingRole, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage, type WaitsOn } from './journal.ts';
-import { type BaselineCheck, itemsBy, type NewResult, type OldResult, type Proof } from './proof.ts';
-import type { Pending } from './pull-text.ts';
-import type { PlanRule } from './rules.ts';
 import type { StopReason } from './runtime.ts';
 
 /** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */

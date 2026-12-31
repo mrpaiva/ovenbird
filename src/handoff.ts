@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Finding, type Kept, namedFiles } from './findings.ts';
+import { namedFiles } from './findings.ts';
 import type { Project } from './flow.ts';
-import { brokenText, type CaseResult, caseLine, checkLines, type Proof } from './proof.ts';
+import { brokenText, caseLine, checkLines } from './proof.ts';
+import type { CaseResult, Finding, Kept, Proof } from './results.ts';
 import { evidenceName, readTail } from './prover.ts';
 import type { ProofState } from './state.ts';
 import type { RunDir } from './store.ts';

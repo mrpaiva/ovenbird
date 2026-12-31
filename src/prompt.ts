@@ -5,7 +5,7 @@ import { LANGUAGE_NAMES, MAX_RULES } from './habits.ts';
 import type { Language } from './text.ts';
 import type { OtherRun } from './others.ts';
 import type { Instructions } from './roles.ts';
-import type { PlanRule } from './rules.ts';
+import type { PlanRule } from './results.ts';
 import type { Answer, Decision, Halt, Plan, Result } from './state.ts';
 
 export type Briefing = {

@@ -1,6 +1,6 @@
 import { hidePath, oneLine, plain } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
-import type { Finding } from './findings.ts';
+import type { Finding } from './results.ts';
 import { untyped } from './habits.ts';
 import { checkTexts, type Notice, type ProofInfo, type ReviewerInfo, type ShownCheck } from './proof-report.ts';
 import { type RuleReport, ruleReportLines } from './rules.ts';

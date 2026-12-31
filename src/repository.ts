@@ -1,6 +1,7 @@
 import { type Changed, ERASES_LINE, ERASES_POSIX, isUnsure, speaksOfAccess } from './delivery.ts';
 import type { Project } from './flow.ts';
-import { branchPrefixes, commitStyle, type Habits, linksOf, mergedBranch, pickRules, type Prefixes, RECENT, resolveLink, ruleFiles, type TreeFile } from './habits.ts';
+import { branchPrefixes, commitStyle, type Habits, linksOf, mergedBranch, pickRules, RECENT, resolveLink, ruleFiles, type TreeFile } from './habits.ts';
+import type { Prefixes } from './results.ts';
 import { citedFile, isQuoted } from './rules.ts';
 import { findTemplate, readTemplate } from './template.ts';
 import { type Copy, git, gitList, isText, lineCounts, readChanges, toText } from './worktree.ts';

@@ -1,7 +1,6 @@
 import fs from 'node:fs';
-import type { Prefixes } from './habits.ts';
+import type { BaselineCheck, Prefixes } from './results.ts';
 import type { Role } from './runtime.ts';
-import type { BaselineCheck } from './proof.ts';
 
 type Base = { v: 1; seq: number; at: string; discarded?: string };
 /** Uma versão do ticket: a cópia guardada, o resumo do texto e onde cada nome citado foi achado. */

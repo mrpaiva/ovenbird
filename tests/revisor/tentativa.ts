@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Finding, ReviewResult } from '../../src/findings.ts';
+import type { Finding, ReviewResult } from '../../src/results.ts';
 import { type Project, timeoutSeconds } from '../../src/flow.ts';
 import type { Pause } from '../../src/journal.ts';
 import type { Ran } from '../../src/proof.ts';

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProjectCheck } from '../../src/flow.ts';
-import type { CaseProgram } from '../../src/proof.ts';
+import type { CaseProgram } from '../../src/results.ts';
 import type { PathChoice } from '../../src/state.ts';
 import type { Correct, Defect } from './lista.ts';
 

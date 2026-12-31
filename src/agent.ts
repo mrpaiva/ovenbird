@@ -6,7 +6,7 @@ import {
 } from './claude.ts';
 import { serveCommands } from './commands.ts';
 import { oneLine } from './errors.ts';
-import { type Finding, findingProblem, judgeAgain, judgeFinding, judgeReview, type ReviewResult } from './findings.ts';
+import { findingProblem, judgeAgain, judgeFinding, judgeReview } from './findings.ts';
 import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
 import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { describeShape } from './habits-report.ts';
@@ -14,7 +14,8 @@ import type { EventBody, Journal, Pause, Usage } from './journal.ts';
 import { activeStop, isPlanLimit, isRetry, readPlanFacts } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
 import { PROOF_DIR } from './paths.ts';
-import { type CaseProgram, type Proof, proofProblems, REVIEW_DIR } from './proof.ts';
+import { proofProblems, REVIEW_DIR } from './proof.ts';
+import type { CaseProgram, Finding, Proof, ReviewResult } from './results.ts';
 import { type Briefing, writeContinue, writePrompt, writeReturn } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
 import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-talk.ts';

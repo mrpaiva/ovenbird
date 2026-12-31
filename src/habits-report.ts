@@ -1,6 +1,7 @@
 import { branchName, layCommit } from './delivery.ts';
 import { oneLine } from './errors.ts';
-import { deliveryLanguage, type Habits, LANGUAGE_NAMES, languageOf, listRules, type Prefixes, untyped } from './habits.ts';
+import { deliveryLanguage, type Habits, LANGUAGE_NAMES, languageOf, listRules, untyped } from './habits.ts';
+import type { Prefixes } from './results.ts';
 import type { Language } from './text.ts';
 import { partLabels } from './pull-text.ts';
 import type { Promised, Ticket } from './ticket.ts';
