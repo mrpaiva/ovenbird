@@ -318,6 +318,11 @@
       "change_ticket",
       "cancel"
     ],
+    "leads_to": {
+      "approved": "write_proof",
+      "change_ticket": "approve",
+      "cancel": "cancelled"
+    },
     "previous": null,
     "ticket_changes": [
       "change_ticket"

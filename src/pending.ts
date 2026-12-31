@@ -83,7 +83,7 @@ function reasonText({ reason = '', detail = '' }: RunState): string {
 }
 
 /** O que a pessoa libera ao retomar: o limite inteiro de `runtime.json`, e só onde ele existe. */
-function releasesOf(reason: string, limits: Candidate['limits']): PendingItem['releases'] {
+export function releasesOf(reason: string, limits: Candidate['limits']): PendingItem['releases'] {
   if (limits === undefined) return undefined;
   if (reason === 'cost_limit') return { usd: limits.usd };
   if (reason === 'time_limit') return { minutes: limits.minutes };

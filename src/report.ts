@@ -5,15 +5,15 @@ import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './h
 import { planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
 import type { PlanRule } from './results.ts';
 import { workVersion } from './ending.ts';
-import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
+import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isRecord, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
 import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';
 import { suggest } from './intake.ts';
 import type { CaseRecord, Compared, Pause, RunEvent } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
-import { type Candidate, pendingItems, type PendingItem, type PendingKind } from './pending.ts';
+import { type Candidate, pendingItems, type PendingItem, type PendingKind, releasesOf } from './pending.ts';
 import { shorten } from './text.ts';
 import { casesIfThere, money, runtimeIfThere, type RunUsage, toTimes, toUsage, type UsageInfo } from './figures.ts';
-import { STOP_REASONS } from './runtime.ts';
+import { type StopReason, STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
 import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
@@ -90,6 +90,9 @@ type ReviewInfo = {
 /** As palavras que a pessoa disse por uma conversa, como o agente as registrou, e a resposta em que vieram. */
 type ConversationInfo = { seq: number; at: string; command: string; said: string };
 
+/** Por que o agente parou, e o que ele já tentou. `reason` e `text` faltam quando a parada não tem um motivo da lista. */
+type HaltInfo = { reason?: StopReason; text?: string; tried: string[] };
+
 type Details = Row & {
   /** O número do último evento: é o que `--seen` confere. Ausente numa execução que não dá para ler. */
   seen?: number;
@@ -131,6 +134,12 @@ type Details = Row & {
   queue?: Queue;
   /** De quem a execução espera, e ainda não tem. Só numa espera por outra execução. */
   waits_for?: WaitFor[];
+  /** Por que o agente parou e o que tentou. Só numa pergunta que vem de uma parada. */
+  halt?: HaltInfo;
+  /** Para onde cada resposta de `options` leva no fluxo: o passo, ou o fim. */
+  leads_to?: Record<string, string>;
+  /** O que um `resume` libera, numa espera por limite de gasto ou de tempo. */
+  releases?: PendingItem['releases'];
 };
 
 /** `awaited` é o que a espera por outra execução mostra; quem chama o calcula uma vez, para o texto e para o `--json`. */
@@ -148,10 +157,12 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
   const times = toTimes(run, flow, state);
   const queue = state.status === 'running' && state.queued !== undefined ? queueOf(state.queued, run.id) : undefined;
   const conversations = toConversations(readEvents(run));
+  const releases = state.status === 'waiting' && state.reason !== undefined ? releasesOf(state.reason, runtimeIfThere(run)?.limits) : undefined;
   const row = {
     ...base,
     seen: state.lastSeq,
     dir: run.dir,
+    ...(releases === undefined ? {} : { releases }),
     ...(state.path === undefined || state.ticket?.approved !== true ? {} : { path: { now: state.path, ...(state.widened === undefined ? {} : { left_short: state.widened }) } }),
     ...(times.stages.length === 0 && times.waiting_dependency === undefined ? {} : { times }),
     ...(awaited === undefined ? {} : { waits_for: awaited.waits_for }),
@@ -173,13 +184,18 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
     const screen = isApproval(step) && hasProof(flow) ? ticketCases(run, state).filter(({ level }) => level === 'screen').map(({ id }) => id) : [];
     // Com o ticket que não passa mais na base, aprovar não é uma opção.
     const refused = row.ticket?.errors !== undefined;
+    // O que não vale não é uma opção.
+    const options = declaredVerdicts(step).filter((verdict) => (verdict !== APPROVED_SHORT || contents.suggested_path?.locked !== true) && !(refused && isApproving(verdict)));
+    const halt = toHalt(state);
     return {
       ...row,
       ...(screen.length === 0 ? {} : { screen_cases: screen }),
       ...contents,
       question: step.question,
-      // O que não vale não é uma opção.
-      options: declaredVerdicts(step).filter((verdict) => (verdict !== APPROVED_SHORT || contents.suggested_path?.locked !== true) && !(refused && isApproving(verdict))),
+      options,
+      // Cada resposta leva ao próximo passo do fluxo, ou ao fim; o desvio por visitas esgotadas não entra aqui.
+      leads_to: Object.fromEntries(options.map((verdict) => [verdict, own(step.next, verdict)!])),
+      ...(halt === undefined ? {} : { halt }),
       previous: state.previous,
       ...(changes.length === 0 ? {} : { ticket_changes: changes }),
     };
@@ -189,6 +205,25 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
+}
+
+/** A parada de quem chamou a pessoa: o motivo com o texto dele, e o que foi tentado. `undefined` se a pergunta não vem de uma parada, ou se o registro não se lê. */
+function toHalt({ lastWork, previous }: RunState): HaltInfo | undefined {
+  // Só do passo que chamou a pessoa: depois de uma resposta, `previous` é ela.
+  if (lastWork === undefined || lastWork.result !== previous) return undefined;
+  const halt: unknown = lastWork.halt;
+  const tried = triedOf(halt);
+  if (!isRecord(halt) || tried === undefined) return undefined;
+  const reason = halt.reason;
+  if (reason === undefined) return { tried };
+  const text = typeof reason === 'string' ? own<string>(STOP_REASONS, reason) : undefined;
+  return text === undefined ? undefined : { reason: reason as StopReason, text, tried };
+}
+
+/** O `tried` de uma parada, se ele é uma lista de textos. Um registro mexido não passa. */
+function triedOf(halt: unknown): string[] | undefined {
+  if (!isRecord(halt) || !Array.isArray(halt.tried) || !halt.tried.every((item) => typeof item === 'string')) return undefined;
+  return halt.tried as string[];
 }
 
 /** Os casos da versão atual do ticket. Nenhum, se a cópia dela não é a que foi conferida: o aviso disso já aparece. */
@@ -242,10 +277,13 @@ function isLimit({ status, reason, limited }: RunState): boolean {
 }
 
 function toAttempts({ attempts }: RunState): Details['attempts'] {
-  return attempts.map(({ step, result, halt, check }) => ({
-    ...(result === undefined ? { step, verdict: null, summary: '' } : toTried(result, halt === undefined ? undoneText(result) : halt.tried.map(oneLine).join('; '))),
-    ...(check === undefined ? {} : { check: toTried(check) }),
-  }));
+  return attempts.map(({ step, result, halt, check }) => {
+    const tried = triedOf(halt);
+    return {
+      ...(result === undefined ? { step, verdict: null, summary: '' } : toTried(result, tried === undefined ? undoneText(result) : tried.map(oneLine).join('; '))),
+      ...(check === undefined ? {} : { check: toTried(check) }),
+    };
+  });
 }
 
 const MAX_SUMMARY = 200;
@@ -499,10 +537,8 @@ export function printRun(view: RunView, json: boolean): void {
   console.log('');
   console.log(`pergunta: ${oneLine(row.question)}`);
   console.log(`passo anterior: ${previous ? `${oneLine(previous.step)} (${oneLine(previous.verdict)}): ${summary}` : '(nenhum)'}`);
-  // Só do passo que chamou a pessoa: depois de uma resposta, `previous` é ela.
-  const halt = view.state?.lastWork?.result === previous ? view.state?.lastWork?.halt : undefined;
-  if (halt?.reason !== undefined) console.log(`motivo: ${STOP_REASONS[halt.reason]}`);
-  if (halt !== undefined) console.log(`já tentou: ${halt.tried.map(oneLine).join('; ')}`);
+  if (row.halt?.text !== undefined) console.log(`motivo: ${row.halt.text}`);
+  if (row.halt !== undefined) console.log(`já tentou: ${row.halt.tried.map(oneLine).join('; ')}`);
   console.log(`respostas possíveis: ${row.options.map(oneLine).join(', ')}`);
   console.log(`para responder: ovenbird answer ${row.id} <resposta> [texto]`);
   for (const verdict of row.ticket_changes ?? []) {
