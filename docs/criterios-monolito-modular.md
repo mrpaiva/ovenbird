@@ -65,4 +65,24 @@ Rodaram:
 | 13 | o leitor do quadro abre e escreve o quadro sem `report.ts` nem `cli.ts`; a exceção de `board-feed` com `report` saiu, e a lista e o máximo foram de 24 para 23 | em parte | `módulos, critério 13`, em `tests/figures.test.ts`, e `tests/modules.test.ts` |
 | 24 | as cinco contas estão em `figures.ts`, com o mesmo corpo; `report.ts` não as declara nem as exporta; nenhum teste que já existia mudou, salvo o mapa, a exceção e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/figures.test.ts` |
 
-Falta do critério 13: a lista de exceções ainda tem 23 pares, e o critério só fecha quando sobrar nenhum. A divisão dos 23 pelas partes seguintes (3 a 12) vem do plano e não foi conferida nesta parte.
+### Parte 8
+
+Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+Os formatos da resposta de quem escreve o ticket (`toDraft`, `toAdvice`, `ADVICE_REASONS`, `MAX_WRONG` e os tipos `Draft`, `WrongFix` e `Advice`) e a leitura deles saíram de `src/draft.ts` para `src/answers.ts`, com o mesmo corpo. `src/claude.ts` não depende mais do preparo do ticket.
+
+Rodaram:
+
+- `npm run typecheck`: passou.
+- Os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
+- `tests/answers.test.ts`, `tests/modules.test.ts`, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`: 38 casos, nenhuma falha. Os dois de `tests/answers.test.ts` são novos.
+- Sabotagens em dia: passou.
+- `tests/c5-ticket.test.ts`, `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts`, `tests/dependency.test.ts`, `tests/planner-return.test.ts`, `tests/planner-talk.test.ts` e `tests/stalled-call.test.ts`, dentro da caixa: 345 casos, 102 falharam. 66 falharam porque a caixa não deixa criar namespace (`bwrap: No permissions to create a new namespace`). Os outros 36 falham igual numa cópia com os arquivos de antes desta parte, na mesma caixa. Esses testes precisam rodar num computador com o Claude Code instalado e sem essa limitação.
+- Não rodaram: `tests/revisor/`, `tests/saved-runs.test.ts` e a suíte inteira, que o ticket e a regra do repositório deixam de fora desta rodada.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | `src/claude.ts` é importado sem `src/draft.ts`; a exceção de `claude` com `draft` saiu, e a lista e o máximo foram de 23 para 22 | em parte | `módulos, critério 13`, em `tests/answers.test.ts`, e `tests/modules.test.ts` |
+| 24 | os sete nomes estão em `answers.ts`, com o mesmo corpo; `draft.ts` não os declara, exporta nem repassa; dos testes que já existiam, só mudaram o mapa, a exceção e o máximo de `tests/modules.test.ts` e o caminho de um import de `tests/c5-ticket.test.ts` | passou | `módulos, critério 24`, em `tests/answers.test.ts` |
+
+Falta do critério 13: a lista de exceções ainda tem 22 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 3 a 7 e 12 (4 + 7 + 4 + 2 + 4 + 1), divisão que não foi conferida nesta parte.

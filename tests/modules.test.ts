@@ -20,7 +20,7 @@ const MODULES: Module[] = [
   { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: ['findings', 'junit', 'proof', 'proof-report', 'prover', 'proving'] },
   { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: ['delivering', 'delivery', 'delivery-report', 'habits-report', 'publishing', 'pull-text'] },
   { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: ['after', 'dependency', 'others', 'overlap', 'reprove'] },
-  { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'claude', 'commands', 'handoff', 'opencode', 'planner-talk', 'preflight', 'prompt', 'roles'] },
+  { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'answers', 'claude', 'commands', 'handoff', 'opencode', 'planner-talk', 'preflight', 'prompt', 'roles'] },
   { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
   { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: ['adjusted', 'figures', 'pending', 'review', 'stats'] },
   { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notify'] },
@@ -34,7 +34,6 @@ const APART = ['src/relay.ts'];
 
 /** Pares que importam fora da regra, com o motivo no PR. A lista só pode encolher; uma linha nova pede o sim do dono do projeto. */
 const EXCEPTIONS: Exception[] = [
-  ['src/claude.ts', 'src/draft.ts'],
   ['src/cli.ts', 'src/roles.ts'],
   ['src/dependency.ts', 'src/intake.ts'],
   ['src/dependency.ts', 'src/notify.ts'],
@@ -58,7 +57,7 @@ const EXCEPTIONS: Exception[] = [
   ['src/state.ts', 'src/rules.ts'],
   ['src/worktree.ts', 'src/proof.ts'],
 ];
-const MAX_EXCEPTIONS = 23;
+const MAX_EXCEPTIONS = 22;
 
 /** Os textos que valem como código: o resto (como `watch.sh`) só conta como arquivo, sem import. */
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
