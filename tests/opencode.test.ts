@@ -172,6 +172,14 @@ test('issue 171, parte A, critério 4: um erro seguido de fala não é o final',
   assert.deepEqual(visto(desfecho([erro('session.broken'), fala()])), ['failed', 'invalid_verdict', 'o modelo terminou sem chamar ovenbird_answer']);
 });
 
+test('issue 171, parte A, critério 4: só provider. com o ponto é do provedor', () => {
+  assert.deepEqual(visto(desfecho([erro('providers.x')])), ['failed', 'agent_broken', 'providers.x: boom']);
+});
+
+test('issue 171, parte A, critério 4: uma ferramenta depois do erro não o apaga', () => {
+  assert.deepEqual(visto(desfecho([erro('session.broken'), uso('read', 'completed')])), ['failed', 'agent_broken', 'session.broken: boom']);
+});
+
 // Critério 5: a saída que acaba sem resposta nem erro.
 
 test('issue 171, parte A, critério 5: sem nenhuma linha, o programa terminou sem resultado', () => {
