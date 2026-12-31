@@ -146,7 +146,7 @@ test('sabotagem: um teste preso só conta quando a lista diz que é isso que se 
   const temp = ownTemp(t);
   const { results } = await sabotage(root, [stuck(true), stuck(false)], 5);
   const detail = 'o teste não terminou em 5 s';
-  assert.deepEqual(results, [{ kind: 'caught', detail }, { kind: 'invalid_test', detail }]);
+  assert.deepEqual(results, [{ kind: 'caught', detail }, { kind: 'late', detail }]);
   assert.deepEqual(inside(temp), []);
 });
 
@@ -163,6 +163,13 @@ test('sabotagem: cada teste roda com uma pasta temporária só dele', async (t) 
   const list = [1, 2].map(() => change('value > limit', 'value >= limit', 'começa com a pasta temporária vazia'));
   const { results } = await sabotage(project(t), list);
   assert.deepEqual(results.map(({ kind }) => kind), ['survived', 'survived']);
+});
+
+test('sabotagem: a que estoura a memória não conta como falha de teste, nem como pega', async (t) => {
+  const greedy = change('isOver = (value: number): boolean => value > limit', 'isOver = (value: number): boolean => Buffer.alloc(2200 * 1024 ** 2, 1).length > value', 'no limite');
+  const { ok, results } = await sabotage(project(t), [greedy]);
+  assert.deepEqual(results, [{ kind: 'memory', detail: 'passou do limite de memória' }]);
+  assert.equal(ok, false);
 });
 
 test('sabotagem: se uma quebra, as que faltam não rodam, e nada fica para trás', async (t) => {

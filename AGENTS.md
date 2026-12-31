@@ -52,6 +52,8 @@ As outras paradas deste arquivo continuam valendo: skill que não pode ser ativa
 - Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.
 - **Prazo do Ovenbird só se mede com `world.elapsed()`**, num mundo criado com `uncached()`. `tests/deadlines.test.ts` falha se um teste ler a hora de outro jeito; exceção entra na lista dele, com o motivo. O erro que motivou: com a compilação guardada do CI (PR #15), o programa abre em menos da metade do tempo, e um teste de prazo passaria mesmo com ele lento demais para a pessoa.
 - **A meta é até 2 s por teste.** Acima de 5 s, o resumo do CI o lista, sem reprovar. Primeiro conserte o teste, sem tirar o que ele prova. Se ele demora pelo que prova, escreva o motivo em `tests/tempos/motivos.json`. O que motivou: em 30/12/2026, 37 dos 1.429 testes medidos levavam 295 dos 1.752 s da suíte, e nada mostrava quais eram.
+- **Bytes se comparam com `equals`, nunca com `deepEqual`.** Quando dois `Buffer` diferem muito, o `deepEqual` do Node monta a diferença linha a linha: com 8 KB ela gasta 1,9 GB, e com 32 KB passa de 6. Use `assert.ok(veio.equals(esperado), <os dois tamanhos>)`. O que motivou: o erro da regra abaixo.
+- **No computador, teste fora da caixa do Ovenbird roda com limite de memória:** `npm run limitado -- node --test <arquivos>`. Cada processo usa até um quarto da memória; o limite não é da soma deles. `npm test`, `test:rapido` e `repeat` já o têm. Código sabotado tem um limite menor, também no script de quem revisa: `npm run mutante -- <comando>`, pela regra do [CLAUDE.md](CLAUDE.md). O que motivou: em 30/12/2026, uma sabotagem da revisão, rodada direto no computador, fez um teste passar de 18 GB em segundos, e a memória acabou duas vezes.
 - Não apague nem afrouxe um teste para a suíte passar.
 
 O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não deu para testar" na tabela de critérios da fatia, em `docs/`, até alguém ver.
@@ -60,7 +62,7 @@ O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não d
 
 ```bash
 # Acrescente ao fim da linha os testes ligados à mudança.
-npm run typecheck && node --test tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts
+npm run typecheck && npm run limitado -- node --test tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts
 ```
 
 - **São dois ciclos no computador, e um não substitui o outro.** A cada mudança, `npm run test:rapido`, que roda só os testes de até 0,3 s. Antes do PR, os testes ligados à mudança, como abaixo. A suíte inteira roda no CI. O que motivou: sem um teste curto, ou se esperava minutos a cada mudança, ou se testava só no fim. E o rápido não basta: ele pegou 11 de 30 sabotagens sorteadas.

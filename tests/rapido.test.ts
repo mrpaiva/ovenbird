@@ -221,7 +221,7 @@ test('teste rápido, critérios 23 e 24: o AGENTS.md traz os dois itens da spec,
 
 test('teste rápido, critério 25: package.json, README e AGENTS.md usam o mesmo nome', () => {
   const { scripts } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(scripts['test:rapido'], 'node tests/tempos/rapido.ts');
+  assert.equal(scripts['test:rapido'], 'node tests/limitado/run.ts node tests/tempos/rapido.ts');
   assert.equal(scripts['test:tempos'], 'node tests/tempos/atualizar.ts');
 
   const readme = section('README.md', '## O que a máquina precisa ter');
