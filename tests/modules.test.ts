@@ -22,7 +22,7 @@ const MODULES: Module[] = [
   { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: ['after', 'dependency', 'others', 'overlap', 'reprove'] },
   { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'answers', 'claude', 'commands', 'exit', 'handoff', 'opencode', 'planner-talk', 'preflight', 'prompt', 'roles'] },
   { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
-  { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: ['adjusted', 'figures', 'pending', 'review', 'stats'] },
+  { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: ['adjusted', 'figures', 'pending', 'redone-merge', 'review', 'stats'] },
   { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notify'] },
   { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: [] },
   { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board', 'board-feed'] },

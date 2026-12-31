@@ -86,6 +86,8 @@ comparação: difere do que foi provado: README.md, roles/writer.md, tests/c5-ti
 sequência: 0 de 10, desde poz120, aceita com ajuste
 ```
 
+Se a entrega partiu da branch de outro trabalho, e não da principal, o Ovenbird também procura o squash dela na principal, pela linha `Ovenbird-Run`. Achado o squash, e se a branch de partida não recebeu a entrega, é ele que se compara: o Ovenbird refaz o merge sobre o commit logo antes do squash, e o que ficou só na branch da entrega não conta. A principal é a que `origin/HEAD` aponta; sem isso, `main` ou `master`. Vale o que já está neste computador, sem rede.
+
 Se não dá para comparar, o aceite conta do mesmo jeito, e o `stats` lista a entrega em `aceitas sem comparação:`. Um aceite de antes dessa comparação conta como antes, até alguém repetir `aceitaria` nele.
 
 **Um projeto** é o nome mais a pasta do repositório. Mudar o repositório de lugar, ou chegar a ele por um link, começa outra conta.
