@@ -11,7 +11,7 @@ import { habitsLines, habitWarnings, type Planned, plannedBranch, toHabitsInfo }
 import type { TicketVersion, WaitsOn } from './journal.ts';
 import { findNames } from './names.ts';
 import { checkMachine, findMissing } from './preflight.ts';
-import { PROOF_DIR } from './proof.ts';
+import { PROOF_DIR } from './paths.ts';
 import { readHabits, readPlanned, readPrefixes, readTree } from './repository.ts';
 import { type Suggestion, suggestionLine, suggestPath } from './short-path.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
@@ -19,7 +19,8 @@ import { checkRoles, checkRuntime, cloudWarnings, opencodeModels, rolesInUse, ty
 import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir, ticketTitle } from './store.ts';
-import { isSameTicket, readCopy, sha256 } from './versions.ts';
+import { sha256 } from './text.ts';
+import { isSameTicket, readCopy } from './versions.ts';
 import { blobAt, filtersIn, git, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;

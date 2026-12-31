@@ -13,7 +13,7 @@ type Exception = [file: string, target: string];
 
 /** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
 const MODULES: Module[] = [
-  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'memory', 'process', 'runner', 'sandbox'] },
+  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'memory', 'paths', 'process', 'runner', 'sandbox', 'text'] },
   { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
   { name: 'repository', uses: ['system', 'run'], files: ['branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
   { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['short-path', 'ticket'] },
@@ -38,7 +38,6 @@ const EXCEPTIONS: Exception[] = [
   ['src/dependency.ts', 'src/intake.ts'],
   ['src/dependency.ts', 'src/notify.ts'],
   ['src/habits.ts', 'src/ticket.ts'],
-  ['src/intake.ts', 'src/proof.ts'],
   ['src/journal.ts', 'src/habits.ts'],
   ['src/journal.ts', 'src/proof.ts'],
   ['src/launch.ts', 'src/store.ts'],
@@ -47,17 +46,14 @@ const EXCEPTIONS: Exception[] = [
   ['src/prover.ts', 'src/commands.ts'],
   ['src/proving.ts', 'src/delivery.ts'],
   ['src/repository.ts', 'src/delivery.ts'],
-  ['src/rules.ts', 'src/proof.ts'],
-  ['src/sandbox.ts', 'src/proof.ts'],
   ['src/short-path.ts', 'src/delivery.ts'],
   ['src/state.ts', 'src/findings.ts'],
   ['src/state.ts', 'src/habits.ts'],
   ['src/state.ts', 'src/proof.ts'],
   ['src/state.ts', 'src/pull-text.ts'],
   ['src/state.ts', 'src/rules.ts'],
-  ['src/worktree.ts', 'src/proof.ts'],
 ];
-const MAX_EXCEPTIONS = 22;
+const MAX_EXCEPTIONS = 18;
 
 /** Os textos que valem como código: o resto (como `watch.sh`) só conta como arquivo, sem import. */
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;

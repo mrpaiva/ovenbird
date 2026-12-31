@@ -1,6 +1,7 @@
 import { type Attention, type PathChoice, type RunState } from './state.ts';
 import { oneLine } from './errors.ts';
-import { joinSome, pathWords, readAttention, type Changed } from './delivery.ts';
+import { pathWords, readAttention, type Changed } from './delivery.ts';
+import { joinSome } from './text.ts';
 import { RISK_NAMES, type Scope } from './ticket.ts';
 
 /** O que ainda é um ticket pequeno, e a mudança que cabe nele. Os testes e a documentação não contam. */

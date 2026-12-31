@@ -83,4 +83,25 @@ Dentro da caixa, parte de `tests/c5-ticket.test.ts` e dos testes que chamam o ag
 | 13 | `src/claude.ts` é importado sem `src/draft.ts`; a exceção de `claude` com `draft` saiu, e a lista e o máximo foram de 23 para 22 | em parte | `módulos, critério 13`, em `tests/answers.test.ts`, e `tests/modules.test.ts` |
 | 24 | os sete nomes estão em `answers.ts`, com o mesmo corpo; `draft.ts` não os declara, exporta nem repassa; dos testes que já existiam, só mudaram o mapa, a exceção e o máximo de `tests/modules.test.ts` e o caminho de um import de `tests/c5-ticket.test.ts` | passou | `módulos, critério 24`, em `tests/answers.test.ts` |
 
-Falta do critério 13: a lista de exceções ainda tem 22 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 3 a 7 e 12 (4 + 7 + 4 + 2 + 4 + 1), divisão que não foi conferida nesta parte.
+### Parte 3
+
+Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+Os textos de base (`shorten`, `CUT`, `normalize`, `joinSome`, `shortId`, `sha256` e o tipo `Language`) saíram de `src/proof.ts`, `src/delivery.ts`, `src/versions.ts` e `src/habits.ts` para `src/text.ts`, e o nome da pasta da prova (`PROOF_DIR`) saiu de `src/proof.ts` para `src/paths.ts`, com o mesmo corpo. Quem usava os nomes passou a importá-los dos arquivos novos. Os quatro arquivos antigos não declaram nem repassam nenhum deles.
+
+Rodaram, dentro da caixa:
+
+- `npm run typecheck`: passou.
+- Os quatro casos da prova: `nomes-no-lugar` deu `[6,1,0,0,1]`; `mesma-leitura` deu o esperado; `so-a-base` deu `[0,"ok",0,0]`; `menos-quatro-excecoes` deu `[0,0,true,18]`.
+- `node --test tests/text.test.ts tests/modules.test.ts`: 31 testes, nenhuma falha.
+- Os testes da lista do projeto: 108 casos, nenhuma falha.
+- Sabotagens em dia: passou.
+
+Não rodaram nesta parte: `tests/board-feed.test.ts`, `tests/conversations.test.ts`, `tests/d3-text.test.ts`, `tests/r3-pull.test.ts`, `tests/reprove.test.ts`, `tests/said.test.ts`, `tests/seen.test.ts`, `tests/unwritable-run.test.ts`, `tests/m1-check.test.ts` e `tests/m2-round.test.ts`. Mudaram só o caminho de um import, e fora da caixa não estavam na lista dela. Para rodar, `npm run limitado -- node --test` com esses arquivos. A suíte inteira fica para o CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | `src/text.ts` e `src/paths.ts` são importados só com `src/errors.ts`; as quatro exceções com `src/proof.ts` saíram, e a lista e o máximo foram de 22 para 18 | em parte | `módulos, critério 13`, em `tests/text.test.ts`, e `tests/modules.test.ts` |
+| 24 | os nomes e os valores estão nos arquivos novos, com o mesmo corpo; `proof.ts`, `delivery.ts`, `versions.ts` e `habits.ts` não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/text.test.ts` |
+
+Falta do critério 13: a lista de exceções ainda tem 18 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 4 a 7 e 12 (7 + 4 + 2 + 4 + 1 = 18), e a soma bate com os 18 pares de `EXCEPTIONS`.

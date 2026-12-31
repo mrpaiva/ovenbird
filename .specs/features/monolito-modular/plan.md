@@ -125,7 +125,7 @@ A conta foi feita por declaração: que função ou tipo usa qual. Com o mapa ac
 
 | Hoje | O que muda | Parte |
 | --- | --- | --- |
-| `sandbox`, `worktree` e `intake` usam `PROOF_DIR` de `proof`; `rules` usa `shorten` de `proof` | `PROOF_DIR` vai para `system/paths.ts`. `shorten`, `normalize`, `joinSome`, `shortId`, `sha256` e o tipo `Language` vão para `system/text.ts` | 3 |
+| `sandbox`, `worktree` e `intake` usam `PROOF_DIR` de `proof`; `rules` usa `shorten` de `proof` | `PROOF_DIR` vai para `system/paths.ts`. `shorten`, `` `CUT` ``, `normalize`, `joinSome`, `shortId`, `sha256` e o tipo `Language` vão para `system/text.ts` | 3 |
 | `state` usa tipos de `proof`, `findings`, `habits`, `rules` e `pull-text`; `journal`, de `proof` e `habits` | o que se grava numa execução é da execução. Os tipos dos resultados e `itemsBy` vão para `run/results.ts`, e a prova passa a importá-los dali | 4 |
 | `repository` e `short-path` usam a marcação de mudança delicada, de `delivery`; `proving` usa `shortName`; `habits` usa o tipo `Promised` | a marcação vai para `repository/attention.ts`; `shortName` e `branchName`, para `branch`; `plannedBranch`, para `ticket/planned.ts`. `deliveryLanguage` declara só os dois campos que lê | 5 |
 | `dependency` usa `checkTicket` de `intake`; `overlap` usa o tipo `Request` | a conferência do ticket sai de `intake` para `ticket/check.ts`. `overlap` declara só os campos que lê | 6 |

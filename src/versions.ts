@@ -1,12 +1,8 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { TicketState } from './state.ts';
 import type { RunDir } from './store.ts';
-
-export function sha256(text: string | Buffer): string {
-  return createHash('sha256').update(text).digest('hex');
-}
+import { sha256 } from './text.ts';
 
 /** O que está na cópia de uma versão: o texto que foi conferido, ou o motivo de ela não valer mais. */
 export type Copy = { state: 'ok'; text: string } | { state: 'altered' | 'missing' };

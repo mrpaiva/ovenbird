@@ -1,5 +1,7 @@
 import path from 'node:path';
-import { failureOf, normalize, PROOF_DIR, type Ran, REVIEW_DIR, shorten } from './proof.ts';
+import { PROOF_DIR } from './paths.ts';
+import { failureOf, type Ran, REVIEW_DIR } from './proof.ts';
+import { normalize, shorten } from './text.ts';
 import { returnedLines, type ReviewedRule } from './rules.ts';
 
 /** Um defeito que o revisor aponta: o programa que o mostra, e o que ele veria se o código estivesse certo. */

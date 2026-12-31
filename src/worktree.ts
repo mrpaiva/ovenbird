@@ -6,10 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
-import { PROOF_DIR } from './proof.ts';
+import { PROOF_DIR } from './paths.ts';
 import { findOnPath } from './sandbox.ts';
 import type { RunDir } from './store.ts';
-import { sha256 } from './versions.ts';
+import { sha256 } from './text.ts';
 
 /** A cópia de trabalho não pôde ser usada. Nunca é culpa do agente nem do ticket. */
 export class BrokenCopy extends Error {}
