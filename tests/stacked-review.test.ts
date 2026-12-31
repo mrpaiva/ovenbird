@@ -1064,6 +1064,52 @@ test('issue 168, parte 3, critério 1: um nome que o git inventa para uma pasta 
   assert.equal(loja.compared(), 'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/lista.js/index.js');
 });
 
+test('issue 168, parte 3, critério 1: um squash que levou a branch de partida junto, com um colega no mesmo arquivo, não é aviso', (t) => {
+  const loja = new Loja(t, { comLista: true });
+  loja.partida({ 'src/lista.js': lista({ 9: 'partida' }) }, 'lista');
+  loja.entrega({ 'src/lista.js': lista({ 5: 'entrega', 9: 'partida' }) });
+  loja.temporaria();
+  loja.commit({ 'src/lista.js': lista({ 1: 'colega' }) }, 'colega');
+  loja.squash({ 'src/lista.js': lista({ 1: 'colega', 5: 'entrega', 9: 'partida' }) });
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, parte 3, critério 1: o arquivo que ficou de fora é avisado com o nome dele, mesmo que um colega renomeie a pasta', (t) => {
+  const loja = new Loja(t);
+  loja.commit({ 'src/old/n.js': 'n\n', 'src/old/x.js': lista() }, 'pasta');
+  loja.git('switch', '-q', '-c', PARTIDA);
+  apaga(loja, ['src/old/n.js']);
+  loja.commit({}, 'anterior');
+  loja.entrega({ 'src/old/n.js': 'n\n' });
+  loja.temporaria();
+  apaga(loja, ['src/old/n.js']);
+  loja.commit({}, 'anterior');
+  fs.mkdirSync(path.join(loja.repo, 'src/new'), { recursive: true });
+  loja.git('mv', 'src/old/x.js', 'src/new/x.js');
+  loja.git('commit', '-q', '-m', 'colega renomeia a pasta');
+  loja.squash();
+  loja.fim();
+  assert.equal(loja.compared(), 'comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src/old/n.js');
+});
+
+test('issue 168, parte 3, critério 1: um nome com quebra de linha e ESC sai numa linha só, sem ESC', (t) => {
+  const nome = 'src/a\nsequência: 9 de 10\x1b[31m.js';
+  const loja = new Loja(t);
+  loja.commit({ [nome]: 'velho\n' }, 'nome estranho');
+  loja.partida({ [nome]: 'anterior\n' });
+  loja.entrega({ [nome]: 'velho\n' });
+  loja.temporaria();
+  loja.commit({ [nome]: 'anterior\n' }, 'anterior');
+  loja.squash();
+  loja.fim();
+  loja.git('switch', '-q', loja.principal);
+  const lines = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
+  assert.match(lines[1]!, /^comparação: sem ajuste no squash, mas ele ficou sem uma mudança da entrega em src\/a.*sequência: 9 de 10.*\.js$/);
+  assert.equal(lines.join('\n').includes('\x1b'), false);
+  assert.equal(lines.some((line) => line.startsWith('sequência: 9')), false);
+});
+
 test('issue 168, parte 3, critério 2: o aceite grava o aviso em compared, mostra a linha, e o status o repete', (t) => {
   const loja = desfaz(t);
   const out = loja.ovenbird('review', 'aaaaaa', 'aceitaria');
