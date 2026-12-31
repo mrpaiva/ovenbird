@@ -67,6 +67,20 @@ export function calledAt(): number {
   return Date.now() - (uptime - Number(readStat(process.pid)!.born) / 100) * 1000 + ROUNDING_MS;
 }
 
+/**
+ * Se este programa roda numa caixa que encerra tudo ao fechar: o processo 1 é o `bwrap`, ou o ambiente traz `SANDBOX_RUNTIME=1`.
+ * São dois sinais porque no sandbox do Claude Code o processo 1 aparece com outro nome, e quem o denuncia é a variável.
+ * Sem como saber, é `false`.
+ */
+export function isBoxed(comm = '/proc/1/comm', env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.SANDBOX_RUNTIME === '1') return true;
+  try {
+    return fs.readFileSync(comm, 'utf8').trim() === 'bwrap';
+  } catch {
+    return false;
+  }
+}
+
 /** Outros processos que têm este arquivo aberto no descritor `fd`. */
 export function holders(file: string, fd: number): { id: ProcessId; name: string }[] {
   const real = fs.realpathSync(file);

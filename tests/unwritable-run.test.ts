@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { sha256 } from '../src/text.ts';
 import { commit, ticket } from './tickets.ts';
 import { CLI, World } from './world.ts';
+import { BOX_WARNING, inBox } from './saved.ts';
 
 /*
  * Pasta da execução que não aceita escrita. A execução é escrita à mão, como em publish-invitation.test.ts: cada caso
@@ -316,7 +317,8 @@ test('issue 67, parte 3, critério 2: status, stats e pending só leem, com a pa
     for (const args of [['status'], ['status', ID], ['stats'], ['pending']]) {
       const result = world.cli(...args);
       assert.equal(result.code, 0, args.join(' ') + ': ' + result.err);
-      assert.equal(result.err, '', args.join(' '));
+      // Só o `pending` avisa, e só numa caixa: `status` e `stats` continuam sem saída de erro.
+      assert.equal(result.err, args[0] === 'pending' && inBox(world.env) ? `${BOX_WARNING}\n` : '', args.join(' '));
     }
     assert.deepEqual(snapshot(dir), before);
   } finally {

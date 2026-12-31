@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { sha256 } from '../src/text.ts';
 import { commit, ticket } from './tickets.ts';
 import { flow, script, until, World } from './world.ts';
+import { BOX_WARNING, inBox } from './saved.ts';
 
 /*
  * `--seen <n>`: a resposta só vale para o que a pessoa viu. A execução é escrita à mão, como em unwritable-run.test.ts:
@@ -216,7 +217,7 @@ test('issue 65, critério 1: resume --now que muda entre a leitura e a trava seg
   const { base } = eventsOf(world)[0]!;
   hookEvents(world, { v: 1, seq: 5, at: AT, type: 'wait_over', step: 'implement', how: 'ready', on: [{ issue: '#25' }], base, found: {} });
   try {
-    assert.deepEqual(outcome(world, 'resume', ID, '--now', '--seen', '4'), { code: 0, out: `a execução ${ID} vai seguir sem esperar #25\n`, err: '' });
+    assert.deepEqual(outcome(world, 'resume', ID, '--now', '--seen', '4'), { code: 0, out: `a execução ${ID} vai seguir sem esperar #25\n`, err: inBox(world.env) ? BOX_WARNING : '' });
   } finally {
     delete world.env.NODE_OPTIONS;
   }
@@ -285,14 +286,14 @@ test('issue 65, critério 2: answer e resume com --seen atual dão as recusas de
 
 test('issue 65, critério 2: answer com --seen 10 grava a resposta com os campos de hoje, e o texto com espaços', (t) => {
   const world = build(t, 'second');
-  assert.deepEqual(outcome(world, 'answer', ID, '--seen', '10', 'cancel', 'x y'), { code: 0, out: `resposta gravada; a execução ${ID} continua\n`, err: '' });
+  assert.deepEqual(outcome(world, 'answer', ID, '--seen', '10', 'cancel', 'x y'), { code: 0, out: `resposta gravada; a execução ${ID} continua\n`, err: inBox(world.env) ? BOX_WARNING : '' });
   const answered = eventsOf(world)[10]!;
   assert.deepEqual([answered.type, answered.verdict, answered.text, Object.keys(answered).sort()], ['answered', 'cancel', 'x y', ['at', 'seq', 'step', 'text', 'type', 'v', 'verdict']]);
 });
 
 test('issue 65, critério 2: resume --seen 5 numa falhada retoma, e grava resumed como #6', (t) => {
   const world = build(t, 'failed');
-  assert.deepEqual(outcome(world, 'resume', ID, '--seen', '5'), { code: 0, out: `a execução ${ID} foi retomada\n`, err: '' });
+  assert.deepEqual(outcome(world, 'resume', ID, '--seen', '5'), { code: 0, out: `a execução ${ID} foi retomada\n`, err: inBox(world.env) ? BOX_WARNING : '' });
   assert.equal(eventsOf(world)[5]!.type, 'resumed');
 });
 

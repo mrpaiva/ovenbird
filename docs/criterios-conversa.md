@@ -1,6 +1,6 @@
 # Os critérios da S1, da S2, da S3, da S4, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S3, o que o `status <execução> --json` explica de uma parada (critérios 10 a 12), a S4, as palavras da pessoa no registro e no `status` (critérios 13 a 16), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S3, o que o `status <execução> --json` explica de uma parada (critérios 10 a 12), a S4, as palavras da pessoa no registro e no `status` (critérios 13 a 16), a S6, o final do aviso (critérios 22 e 23), e três critérios da S7: o estado certo de dentro de uma caixa (critério 24), o aviso de quem roda numa caixa (critério 25) e a recusa quando a pasta da execução não aceita escrita (critério 26). O resto da fatia não está construído.
 
 ## S1: ovenbird pending
 
@@ -71,6 +71,14 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 | --- | --- | --- | --- |
 | 24 | de onde `/proc/locks` não mostra a trava, uma execução viva aparece como `running`, e uma morta como `failed (interrupted)`, dentro e fora da caixa | passou | 12 em `tests/boxed-reading.test.ts`, com "issue 67, critério 1", "2" e "3" no nome, que são os do ticket |
 
+## S7: o aviso de quem roda numa caixa
+
+Resultado de 2026-12-31, com Node 24, dentro da caixa da prova, que é um `bwrap`, e fora dela, num Linux de mesa e na nuvem. `npm run typecheck` passou, e os sete casos do ticket deram a saída esperada. Os 16 testes novos estão em `tests/boxed-warning.test.ts`, com "issue 67, parte 2" no nome. O que abre um `bwrap` com `--unshare-pid` não roda na caixa da prova, porque lá não se cria outro isolamento; fora dela, ele passou. No computador, o comando é `npm run limitado -- node --test tests/boxed-warning.test.ts`.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 25 | com o processo 1 `bwrap` ou `SANDBOX_RUNTIME=1`, `pending --json` diz `"boxed":true`, e `pending`, `answer` e `resume` aceitos escrevem o aviso uma vez na saída de erro; uma recusa, outro comando ou `reprove` não o traz; a saída comum e o código não mudam | passou, dentro e fora da caixa | os 7 casos do ticket (`pendente`, `texto`, `responde`, `sem-esperar`, `recusa`, `recusa-tarde`, `outros`); 16 em `tests/boxed-warning.test.ts`, com "issue 67, parte 2" no nome |
+
 ## S7: a pasta que não aceita escrita
 
 Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 545 testes ligados à mudança também, sem nenhum pulado. Os 14 novos estão em `tests/unwritable-run.test.ts`.
@@ -87,7 +95,7 @@ O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` n�
 - **A tela no terminal de uma pessoa.** Os testes conferem o texto e a ausência de ESC, e não as quebras numa janela estreita.
 - **O uso com execuções de verdade.** Os testes escrevem as execuções à mão.
 - **O aviso na tela, com o final à vista numa pergunta longa.** Os testes conferem o que chega ao `notify-send`, e não o que a área de trabalho mostra; falta uma pessoa ver.
-- **A sessão do Claude Code com o sandbox ligado.** O critério 24 foi testado com `bwrap` direto; uma pessoa ainda precisa ver a sessão real.
+- **A sessão do Claude Code com o sandbox ligado.** Os critérios 24 e 25 foram testados com `bwrap` direto. O sinal do sandbox do Claude Code, a variável `SANDBOX_RUNTIME`, só foi testado com ela posta à mão, e o aviso ainda não foi visto numa sessão real. Uma pessoa ainda precisa ver a sessão real.
 - **O `stats` e o estado de cada execução.** O `stats` não mostra o estado de cada execução, então o teste dele só confere que lê e sai com 0.
 - **O sandbox do Claude Code de verdade.** Só uma pessoa consegue ver a recusa dentro dele. O teste do disco só de leitura usa `bwrap --ro-bind`, que monta o mesmo efeito.
 - **O `EPERM` de verdade.** Ele pede um arquivo imutável e root. O teste usa um módulo que devolve o erro no `fs.accessSync`.

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { deliverySteps, DeliveryWorld } from './deliveries.ts';
 import { FIXED, write } from './proofs.ts';
-import { SAVED, type SavedRuns, SavedWorld } from './saved.ts';
+import { inBox, SAVED, type SavedRuns, SavedWorld } from './saved.ts';
 import { approval } from './tickets.ts';
 import { CLI, script, until } from './world.ts';
 
@@ -18,7 +18,10 @@ const DOORS = ['after-crash.ts', 'board-feed.ts', 'bridge.ts', 'cli.ts', 'conduc
 
 test('módulos, critério 7: status, pending e o quadro mostram das execuções antigas o mesmo que o motor antigo mostrou', async (t) => {
   const world = new SavedWorld(t).restore(saved);
-  assert.deepEqual(await world.readings(saved.ids, path.join(ROOT, 'src')), load('expected.json'));
+  // Só o `boxed` do `pending --json` depende de onde o teste roda: o arquivo gravado não muda.
+  const expected = load('expected.json') as Record<string, Record<string, unknown>>;
+  expected['pending --json']!.boxed = inBox(world.env);
+  assert.deepEqual(await world.readings(saved.ids, path.join(ROOT, 'src')), expected);
 });
 
 test('módulos, critério 8: approved leva até delivered a execução antiga que esperava', async (t) => {
