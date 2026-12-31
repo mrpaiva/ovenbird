@@ -8,7 +8,7 @@
 | **Quando** | um horizonte, a ser construído depois que a entrega dos tickets for feita, com dez entregas aceitas seguidas num projeto real |
 | **Quem diz que um problema foi resolvido** | qualquer um destes: o dono do projeto, o usuário ou um dado de produção. O primeiro sinal é o do dono do projeto, pelo `review` |
 | **O que não muda** | o escopo e a ordem das fatias, que continuam no [design](design.md) |
-| **O que já existe** | está no [README](../README.md). Nenhum princípio daqui deve ser lido como pronto |
+| **O que já existe** | está em [O que está pronto](situacao.md). Nenhum princípio daqui deve ser lido como pronto |
 
 Esta visão representa a direção estratégica do software que estamos construindo e deverá servir como referência para futuras decisões de produto, arquitetura e implementação.
 

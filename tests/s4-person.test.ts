@@ -59,7 +59,7 @@ test('20: pergunta feita há 30 dias continua em waiting e ainda aceita resposta
   const before = fs.readFileSync(file);
   assert.equal(world.status(id).state, 'waiting');
   assert.match(world.cli('status', id).out, /^último evento: há 30 dias$/m);
-  assert.deepEqual(fs.readFileSync(file), before);
+  assert.ok(fs.readFileSync(file).equals(before), 'o events.jsonl mudou');
   assert.equal(world.cli('answer', id, 'cancel').code, 0);
 });
 

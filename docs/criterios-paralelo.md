@@ -266,7 +266,7 @@ O código foi escrito pelo Ovenbird, na execução `g2abjl`. A revisão independ
 
 ## O que se sabe que falta
 
-- Da issue 40: a queda do condutor na fila não grava nada nela, então quase todo o tempo dessa espera aparece como `esperando você`. Está no README, em Limites conhecidos. Outros achados pequenos estão na [issue 107](https://github.com/mrpaiva/ovenbird/issues/107).
+- Da issue 40: a queda do condutor na fila não grava nada nela, então quase todo o tempo dessa espera aparece como `esperando você`. Está em [Limites conhecidos](limites.md). Outros achados pequenos estão na [issue 107](https://github.com/mrpaiva/ovenbird/issues/107).
 - As vagas da issue 39 têm poucos testes no projeto: a queda do condutor, a execução parada e outros comportamentos só foram vistos na prova e na revisão. A pasta das vagas estragada derruba a execução sem dizer por quê. Tudo na [issue 105](https://github.com/mrpaiva/ovenbird/issues/105).
 - Uma dependência pode sair do ticket sem aviso quando quem escreve a tira numa volta, e há outros achados da segunda parte da issue 45: [issue 103](https://github.com/mrpaiva/ovenbird/issues/103).
 - Os achados que ficaram da issue 45 estão na [issue 91](https://github.com/mrpaiva/ovenbird/issues/91).

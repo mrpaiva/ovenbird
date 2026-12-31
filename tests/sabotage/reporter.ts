@@ -5,6 +5,8 @@ export type Report = { name: string; passed: boolean; skipped: boolean; message:
 /** Uma linha de JSON por teste terminado, para o script ler sem interpretar texto feito para pessoas. */
 export default async function* (events: AsyncIterable<TestEvent>): AsyncGenerator<string> {
   for await (const { type, data } of events) {
+    // O Node escreve ali que ficou sem memória, e quem roda um mutante procura isso.
+    if (type === 'test:stderr') process.stderr.write(data.message);
     if (type !== 'test:pass' && type !== 'test:fail') continue;
     const error = type === 'test:fail' ? data.details.error.cause ?? data.details.error : '';
     const report: Report = {

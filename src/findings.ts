@@ -64,6 +64,8 @@ export function judgeFinding(given: GivenFinding, id: string, now: Ran, before: 
   const confirmed = (): Finding => ({ ...finding, confirmed: true, ...describeRan(now) });
   if (now.state === 'answered' && given.criterion !== undefined) return confirmed();
   if (before.state === 'not_started') return note(`a máquina não conseguiu rodar o programa no código antigo: ${shorten(before.last, 300)}`);
+  // Um programa encerrado não mostra o que o código antigo respondia.
+  if (before.state === 'memory') return note(`o programa ${before.last} no código antigo, e não deu para comparar`);
   if (now.state !== 'answered' && before.state !== 'answered') return note('o programa não responde em nenhum dos dois códigos');
   if (given.criterion !== undefined || answers(before, given.expected)) return confirmed();
   return note('o código antigo já não respondia o esperado, e nenhum critério do ticket fala disso');
@@ -83,7 +85,7 @@ function answers(ran: Ran, expected: string): boolean {
 function describeRan(ran: Ran): Pick<Finding, 'observed' | 'why' | 'detail'> {
   if (ran.state === 'answered') return { observed: ran.observed };
   if (ran.state === 'not_started') return { why: 'not_started', detail: ran.last };
-  return { why: 'silent' };
+  return { why: 'silent', ...(ran.state === 'memory' ? { detail: ran.last } : {}) };
 }
 
 /** `returned`: as regras que voltam ao planejador. Sozinhas, elas não têm nome de falha: só voltam uma vez, e não há o que repetir. */
@@ -104,6 +106,6 @@ function findingLine({ id, text, at, criterion, expected, ...seen }: Finding): s
 
 /** O que o Ovenbird viu ao rodar um achado, para uma linha. */
 export function seenText({ observed, why, detail = '' }: Pick<Finding, 'observed' | 'why' | 'detail'>): string {
-  if (why === 'silent') return 'não respondeu';
+  if (why === 'silent') return `não respondeu${detail === '' ? '' : `: ${shorten(detail, 300)}`}`;
   return why === 'not_started' ? `a máquina não conseguiu rodar de novo: ${shorten(detail, 300)}` : `veio ${shorten(observed ?? '')}`;
 }

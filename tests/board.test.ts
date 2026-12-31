@@ -923,6 +923,11 @@ test('quadro, critério 25: caso que não respondeu, e caso que passou do prazo,
   assert.equal(voltaDe([...PRIMEIRA, proved([timeout], 'failed'), started('plan')]), 'Voltou: C2: passou de 600 segundos');
 });
 
+test('issue 197, critério 4: no quadro, o caso encerrado por memória diz o motivo', () => {
+  const memory = { case: 'C2', outcome: 'failed', why: 'memory', expected: '4,5', detail: 'passou de 300 MB de memória' };
+  assert.equal(voltaDe([...PRIMEIRA, proved([memory], 'failed'), started('plan')]), 'Voltou: C2: passou de 300 MB de memória');
+});
+
 test('quadro, critério 25: sem caso que falhou, a primeira linha do primeiro item de checks que falhou, como checkLines', () => {
   const check = (name: string, outcome: string, worse: string[]) => ({ check: name, outcome, exit: outcome === 'passed' ? 0 : 1, worse, missing: [], unclear: [] });
   const checks = [check('lint', 'passed', []), check('npm test', 'failed', ['a', 'b']), check('build', 'failed', ['c'])];

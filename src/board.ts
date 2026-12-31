@@ -120,7 +120,7 @@ function provedReason(data: Fields): string | undefined {
 function isFailedCase(item: Fields): boolean {
   if (typeof item.case !== 'string' || typeof item.expected !== 'string') return false;
   if (item.why === 'silent') return true;
-  if (item.why === 'timeout') return typeof item.detail === 'string';
+  if (item.why === 'timeout' || item.why === 'memory') return typeof item.detail === 'string';
   return typeof item.observed === 'string';
 }
 

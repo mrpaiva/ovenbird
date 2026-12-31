@@ -32,7 +32,7 @@ Nenhum modelo foi chamado, nada foi gasto e nada foi enviado ao GitHub: o Claude
 | 24 | `auth`, `login`, `password` e `permission` marcam sozinhos | passou | `r4-access.test.ts`, `d4-notices.test.ts` |
 | 25 | mudar uma regra pede atenção | passou | `r4-access.test.ts`, "mudar um arquivo de regra é marcado, também o que um link faz ser; o README não" |
 | 26 | o exemplo inteiro, num repositório com costumes, e as sabotagens | passou | `d6-example.test.ts`, "o exemplo vai de run a delivered, e a branch faz passar o caso que falhava na main"; `npm run sabotage` |
-| 27 | o README e `docs/ticket.md` dizem o que a pessoa precisa saber | lido à mão | [Seguir as regras do repositório](../README.md#seguir-as-regras-do-repositório) e [`## Delivery`](ticket.md#as-partes) |
+| 27 | `docs/regras.md` e `docs/ticket.md` dizem o que a pessoa precisa saber | lido à mão | [Seguir as regras do repositório](regras.md) e [`## Delivery`](ticket.md#as-partes) |
 
 ## O que nunca pode acontecer
 

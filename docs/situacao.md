@@ -1,0 +1,22 @@
+# O que está pronto
+
+Estão prontas estas fatias do [desenho completo](design.md):
+
+- **Fluxo:** os passos são scripts e perguntas. [Spec](../.specs/features/fluxo/plan.md), [resultado de cada critério](criterios.md) e [revisão](../.specs/features/fluxo/review.md).
+- **Ticket:** critérios e roteiro entram juntos, são conferidos e aprovados numa parada só. [Spec](../.specs/features/ticket/plan.md), [resultado de cada critério](criterios-ticket.md) e [revisão](../.specs/features/ticket/review.md).
+- **Agente:** um modelo planeja, outro escreve o código numa cópia separada do projeto, e a mudança sai num arquivo. [Spec](../.specs/features/agente/plan.md), [resultado de cada critério](criterios-agente.md) e [revisão](../.specs/features/agente/review.md). O planejador e o implementador já rodaram com o Claude de verdade no teste da Prova, num Ubuntu de mesa. Falta o [roteiro](teste-agente.md) próprio dela, que também mata e retoma uma execução.
+- **Avaliação:** você diz se aceitaria cada entrega, e um comando mostra as medidas do projeto. [Spec](../.specs/features/avaliacao/plan.md), [resultado de cada critério](criterios-avaliacao.md) e [revisão](../.specs/features/avaliacao/review.md).
+- **Prova:** cada caso do ticket roda no código antigo e no novo, sem script seu, e um revisor procura o que os casos não viram. [Spec](../.specs/features/prova/plan.md), [resultado de cada critério](criterios-prova.md) e [revisão](../.specs/features/prova/review.md). O `examples/prova/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo.
+- **Entrega:** a mudança provada vira uma branch no seu repositório, com um texto que diz o que mudou e o que ficou sem prova, e um comando abre o PR. [Spec](../.specs/features/entrega/plan.md), [resultado de cada critério](criterios-entrega.md) e [revisão](../.specs/features/entrega/review.md). O `examples/entrega/testar.sh` passou com o Claude de verdade uma vez, em 2026-12-26, num exemplo mínimo. O `publish` ainda não abriu um PR no GitHub de verdade.
+- **Regras:** o Ovenbird acha as regras do repositório em que trabalha, as entrega a cada agente, confere se a mudança as segue e entrega com a cara dele. [Spec](../.specs/features/regras/plan.md), [resultado de cada critério](criterios-regras.md) e [revisão](../.specs/features/regras/review.md). Com o Claude de verdade, um planejador já leu o `AGENTS.md` deste repositório e disse que regra não dava para seguir; falta ver uma regra que volta ao planejador.
+- **Caminho curto:** um comando configura o projeto, outro transforma uma issue em ticket conferido, e um ticket pequeno e sem risco usa modelos mais rápidos e uma revisão só do que mudou. O `status` mostra quanto cada etapa levou. [Spec](../.specs/features/caminho-curto/plan.md), [resultado de cada critério](criterios-caminho-curto.md) e [revisão](../.specs/features/caminho-curto/review.md). Rodou com o Claude de verdade [uma vez](criterios-caminho-curto.md#a-primeira-execução-pelo-caminho-curto), em 2026-12-28, numa mudança de uma função.
+- **Paralelo:** [várias execuções ao mesmo tempo](execucoes.md), com vagas e fila, a espera por outra execução e a nova prova quando a base anda. [Spec](../.specs/features/paralelo/plan.md), [resultado de cada critério](criterios-paralelo.md) e [revisão](../.specs/features/paralelo/review.md).
+
+Estas estão em construção, e só parte delas funciona:
+
+- **Janela e quadro:** a [janela](../app/README.md) mostra as execuções de todos os projetos, e só lê. [Spec](../.specs/features/janela-e-quadro/plan.md), [resultado de cada critério](criterios-janela-e-quadro.md) e [revisão](../.specs/features/janela-e-quadro/review.md).
+- **Conversa:** o `ovenbird pending` mostra o que espera você. [Spec](../.specs/features/conversa/plan.md), [resultado de cada critério](criterios-conversa.md) e [revisão](../.specs/features/conversa/review.md).
+- **Onda:** uma chamada de modelo parada ou sem fim é encerrada. [Spec](../.specs/features/onda/plan.md), [resultado de cada critério](criterios-onda.md) e [revisão](../.specs/features/onda/review.md).
+- **Opencode:** nada que se possa usar ainda. [Spec](../.specs/features/opencode/plan.md), [resultado de cada critério](criterios-opencode.md) e [revisão](../.specs/features/opencode/review.md).
+
+O horizonte do projeto, para depois de dez entregas aceitas seguidas num projeto real, está na [visão de futuro](visao.md). Ele não muda a ordem das fatias, e nada nele deve ser lido como pronto.

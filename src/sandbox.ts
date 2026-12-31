@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { boxFile, killOrphans, LOCK_FD, recordStep } from './lock.ts';
+import { isOver, memoryLimit, overText } from './memory.ts';
 import { PROOF_DIR } from './proof.ts';
 import { identify, interruptChildren, isAlive, killProcess, type ProcessId } from './process.ts';
 
@@ -26,7 +27,7 @@ export type Box = {
   interrupt(): void;
   kill(): void;
   /** `started` só é falso quando o `bwrap` não chegou a começar o programa: a saída dele e o código não dizem isso. */
-  closed: Promise<{ code: number | null; signal: string | null; started: boolean }>;
+  closed: Promise<{ code: number | null; signal: string | null; started: boolean; /** Só vem se a caixa foi encerrada por passar do limite de memória: o motivo. */ over?: string }>;
 };
 
 type BoxOptions = {
@@ -42,7 +43,12 @@ type BoxOptions = {
   stderr: 'pipe' | number;
   /** Arquivo da trava, que já está presa em `LOCK_FD`. Uma caixa fechada não a recebe. */
   lockPath: string;
+  /** Encerra a caixa se ela passar do limite de memória. Vale para comandos e testes, e não para o programa do agente. */
+  limited?: boolean;
 };
+
+/** De quanto em quanto tempo a memória de uma caixa é conferida. */
+const MEMORY_EVERY_MS = 200;
 
 /**
  * Um programa do PATH da pessoa. Uma pasta relativa, como `./node_modules/.bin`, não conta: ela valeria dentro
@@ -62,7 +68,7 @@ export function findOnPath(name: string): string | undefined {
 /** As caixas abertas por este condutor. */
 const open = new Set<{ child: ChildProcess; init?: ProcessId }>();
 
-export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }: BoxOptions): Box {
+export function openBox({ args, command, cwd, input, stdout, stderr, lockPath, limited = false }: BoxOptions): Box {
   const held = args === undefined ? LOCK_FD : fs.openSync(boxFile(lockPath), 'w');
   const stdio: StdioOptions = ['pipe', stdout, stderr, held, 'pipe', 'pipe', 'pipe', 'pipe'];
   const child = spawn(
@@ -94,6 +100,14 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
     killProcess(box.init);
     child.kill('SIGKILL');
   };
+
+  let over: string | undefined;
+  const limit = memoryLimit();
+  const watch = !limited ? undefined : setInterval(() => {
+    if (killed || box.init === undefined || !isOver(box.init, limit)) return;
+    over = overText(limit);
+    kill();
+  }, MEMORY_EVERY_MS);
 
   let infoText = '';
   info.on('data', (chunk) => {
@@ -128,9 +142,12 @@ export function openBox({ args, command, cwd, input, stdout, stderr, lockPath }:
   const closed = finished
     .then(async (result) => {
       if (box.init !== undefined) await waitUntilDead(box.init);
-      return { ...result, started: killed || /"exit-code": \d+/.test(statusText) };
+      return { ...result, started: killed || /"exit-code": \d+/.test(statusText), ...(over === undefined ? {} : { over }) };
     })
-    .finally(() => open.delete(box));
+    .finally(() => {
+      clearInterval(watch);
+      open.delete(box);
+    });
   return { child, kill, interrupt: () => box.init !== undefined && interruptChildren(box.init), closed };
 }
 
