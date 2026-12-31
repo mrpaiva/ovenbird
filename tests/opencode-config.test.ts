@@ -118,7 +118,8 @@ test('issue 171, parte E1, critério 5: os erros do Claude Code no implementer m
   assert.deepEqual(check(plan({ planner: CLAUDE, implementer: { program: 'claude-code', model: '--x', effort: 'low' } })), ['roles.implementer: model não parece o nome de um modelo']);
 });
 
-// Pela recusa de `check`, `run` e `ticket`: cada caso cria um mundo e espera a saída de erro exata.
+// A recusa é do `run`, que começa a execução: cada caso cria um mundo e espera a saída de erro exata. O `check` e o `ticket`
+// conferem a máquina e não recusam por isso (issue 171, parte E2, critério 4, em `tests/opencode-check.test.ts`).
 
 const recusado = (result: { code: number | null; out: string; err: string }, world: { path(...parts: string[]): string }): void => {
   assert.equal(result.code, 1, result.err);
@@ -126,34 +127,30 @@ const recusado = (result: { code: number | null; out: string; err: string }, wor
   assert.equal(fs.existsSync(world.path('.local')), false, 'não pode criar nada');
 };
 
-test('issue 171, parte E1, critério 4: check e run recusam o opencode no roles, com uma linha', (t) => {
+test('issue 171, parte E1, critério 4: run recusa o opencode no roles, com uma linha', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE } } });
-  for (const command of ['check', 'run']) {
-    const result = world.cli(command, 'project.json', 'ticket.md');
-    recusado(result, world);
-    assert.equal(result.err, `${REFUSAL}\n`);
-  }
-});
-
-test('issue 171, parte E1, critério 4: com o opencode no roles e no short, a recusa sai uma vez só', (t) => {
-  const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE }, short: { ...SHORT_RUNTIME.short, implementer: OPENCODE } } });
-  const result = world.cli('check', 'project.json', 'ticket.md');
+  const result = world.cli('run', 'project.json', 'ticket.md');
   recusado(result, world);
   assert.equal(result.err, `${REFUSAL}\n`);
 });
 
-test('issue 171, parte E1, critério 4: check e run recusam o opencode só no short, com a mesma linha', (t) => {
+test('issue 171, parte E1, critério 4: com o opencode no roles e no short, a recusa sai uma vez só', (t) => {
+  const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE }, short: { ...SHORT_RUNTIME.short, implementer: OPENCODE } } });
+  const result = world.cli('run', 'project.json', 'ticket.md');
+  recusado(result, world);
+  assert.equal(result.err, `${REFUSAL}\n`);
+});
+
+test('issue 171, parte E1, critério 4: run recusa o opencode só no short, com a mesma linha', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, short: { ...SHORT_RUNTIME.short, implementer: OPENCODE } } });
-  for (const command of ['check', 'run']) {
-    const result = world.cli(command, 'project.json', 'ticket.md');
-    recusado(result, world);
-    assert.equal(result.err, `${REFUSAL}\n`);
-  }
+  const result = world.cli('run', 'project.json', 'ticket.md');
+  recusado(result, world);
+  assert.equal(result.err, `${REFUSAL}\n`);
 });
 
 test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do project.json', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE } }, project: { protected: undefined } });
-  const result = world.cli('check', 'project.json', 'ticket.md');
+  const result = world.cli('run', 'project.json', 'ticket.md');
   recusado(result, world);
   const lines = result.err.trimEnd().split('\n');
   assert.equal(lines.length, 2, result.err);
@@ -164,16 +161,16 @@ test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do project
 test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do fluxo', (t) => {
   const steps = agentSteps({ prove: agent('reviewer', { passed: 'delivered' }) });
   const world = new AgentWorld(t, { steps, project: { review: false }, runtime: { ...RUNTIME, roles: { ...RUNTIME.roles, implementer: OPENCODE } } });
-  const result = world.cli('check', 'project.json', 'ticket.md');
+  const result = world.cli('run', 'project.json', 'ticket.md');
   recusado(result, world);
   assert.match(result.err, /^passo prove: falta o destino de skipped em next/);
   assert.equal(result.err.trimEnd().split('\n').at(-1), REFUSAL);
 });
 
-test('issue 171, parte E1, critério 4: sem os programas da máquina, a recusa sai sozinha', (t) => {
+test('issue 171, parte E1, critério 4: sem os programas da máquina, a recusa do run sai sozinha', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE } } });
   world.onlyPrograms('node', 'git', 'flock', 'sh');
-  const result = world.cli('check', 'project.json', 'ticket.md');
+  const result = world.cli('run', 'project.json', 'ticket.md');
   recusado(result, world);
   assert.equal(result.err, `${REFUSAL}\n`);
 });
@@ -185,9 +182,9 @@ test('issue 171, parte E1, critério 4: um erro do planner sai sem a recusa, por
   assert.equal(result.err, 'RuntimePlan: roles.planner: program só pode ser "claude-code"\n');
 });
 
-test('issue 171, parte E1, critério 4: ticket recusa o opencode antes de criar a execução ou a issue', (t) => {
+test('issue 171, parte E1, critério 4: run recusa o opencode antes de criar a execução ou a issue, no projeto de ticket', (t) => {
   const world = new DraftWorld(t, {}, { runtime: { ...TICKET_RUNTIME, roles: { ...TICKET_RUNTIME.roles, implementer: OPENCODE } } });
-  const result = world.cli('ticket', 'loja', '25');
+  const result = world.cli('run', 'loja', 'ticket.md');
   recusado(result, world);
   assert.equal(result.err, `${REFUSAL}\n`);
   assert.deepEqual(world.gh.calls, []);
