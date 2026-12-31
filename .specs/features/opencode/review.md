@@ -53,3 +53,21 @@ De 27 sabotagens, os testes pegavam 22. Com os testes novos, pegam 26. A que sob
 - **Aceito.** Um pedido recusado muito grande pode perder o texto do `403` pela ponte. A recusa vale do mesmo jeito.
 - **Aceito.** Um programa morto por um sinal de tempo real (testados o 34 e o 64) sai da ponte com código 0.
 - **Aceito.** Um `SIGTERM` nos primeiros 40 ms encerra a ponte antes de ela abrir o programa.
+
+## Ticket D: a cota gratuita no registro e nas telas
+
+Revisado: `608c86e`, da execução `rcl6ll`, sobre `b1bf4fb`, em 2026-12-31, e depois com a `main` em `745de23`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 21 | passa | Os textos são os da spec; sem `resets_at`, a linha da hora não sai |
+| 2 | 21 | passa | `pending` e `stats` leem a lista de paradas; `resume` não libera gasto nem minutos |
+| 3 | 22 | passa | O quadro usa a mesma linha da hora do limite do plano |
+| 4 | 21 e 22 | passa | `src/plan-limit.ts` não mudou, e `free_limit` não pausa outra execução |
+
+De 6 sabotagens, os testes pegaram as 6. Todos os lugares de `src/` que conhecem as outras paradas foram procurados: nenhum ficou sem `free_limit`.
+
+### Achados
+
+- **Acertado.** `docs/criterios-opencode.md` falava da lista de testes da caixa e repetia o começo do documento.
+- **Para o G.** Se `resets_at` não for uma data, o `status` mostra a linha mesmo assim. Já era assim com o limite do plano. O G só deve gravar uma data válida.
