@@ -52,15 +52,17 @@ O `npm link` aponta para esta pasta. Um pacote instalado de verdade não funcion
 | `ovenbird run <projeto> <ticket.md>` | começa e imprime o identificador da execução |
 | `ovenbird status [execução] [--json]` | lista todas, ou detalha uma, com o tempo de cada etapa |
 | `ovenbird pending [--json]` | mostra, de todos os projetos, tudo o que espera você, com o mais urgente primeiro; só lê |
-| `ovenbird answer <execução> <resposta> [texto]` | responde à pergunta pendente |
-| `ovenbird resume <execução> [--now]` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual; com `--now`, manda seguir sem esperar pelas dependências do ticket, e também pela que um agente apontou |
+| `ovenbird answer <execução> <resposta> [texto] [--seen <n>]` | responde à pergunta pendente |
+| `ovenbird resume <execução> [--now] [--seen <n>]` | retoma uma execução `failed`, ou parada num limite, e nesse caso libera mais um limite igual; com `--now`, manda seguir sem esperar pelas dependências do ticket, e também pela que um agente apontou |
 | `ovenbird cancel <execução>` | encerra uma execução que não terminou; numa entrega reaberta, volta à entrega de antes |
 | `ovenbird reprove <execução>` | prova de novo uma entrega cuja base andou, na base de hoje; a entrega de antes continua até a nova sair |
-| `ovenbird review <execução> <avaliação> ...` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
+| `ovenbird review <execução> <avaliação> ... [--seen <n>]` | registra o que você achou de uma entrega; as avaliações estão [abaixo](#avaliar-uma-entrega) |
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
 | `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
 
 `<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida ou uma recomendação de não mudar nada. Saída 2: argumentos errados.
+
+Com `--seen <n>`, depois da execução, `answer`, `review` e `resume` só valem se o último evento dela ainda é o `n`; senão, saem com 1, sem gravar nada. O número vem de `seen`, no `ovenbird status <execução> --json` e em cada item do `ovenbird pending --json`; o `status <execução> --json` traz também, em `dir`, o caminho inteiro da pasta da execução.
 
 ## Um exemplo pequeno
 

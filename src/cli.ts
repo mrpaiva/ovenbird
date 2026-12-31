@@ -41,24 +41,29 @@ const USAGE = `uso:
   ovenbird run <projeto> <ticket.md>
   ovenbird status [execução] [--json]
   ovenbird pending [--json]
-  ovenbird answer <execução> <resposta> [texto]
-  ovenbird resume <execução> [--now]
+  ovenbird answer <execução> <resposta> [texto] [--seen <n>]
+  ovenbird resume <execução> [--now] [--seen <n>]
   ovenbird cancel <execução>
   ovenbird reprove <execução>
-  ovenbird review <execução> aceitaria [texto]
-  ovenbird review <execução> recusaria <motivo>
-  ovenbird review <execução> defeito <o que aconteceu>
-  ovenbird review <execução> caso <item> <arquivo>
-  ovenbird review <execução> sem-caso <item> <motivo>
-  ovenbird review <execução> engano <número> <motivo>
+  ovenbird review <execução> aceitaria [texto] [--seen <n>]
+  ovenbird review <execução> recusaria <motivo> [--seen <n>]
+  ovenbird review <execução> defeito <o que aconteceu> [--seen <n>]
+  ovenbird review <execução> caso <item> <arquivo> [--seen <n>]
+  ovenbird review <execução> sem-caso <item> <motivo> [--seen <n>]
+  ovenbird review <execução> engano <número> <motivo> [--seen <n>]
   ovenbird publish <execução> [<dono/repositório>] [--into <branch>]
   ovenbird stats [projeto] [--json]
 
 <projeto> é o nome que o setup deu, ou o caminho de um projeto.json
 <issue> é o número dela, dono/repositório#25 ou um arquivo`;
 
+const SEEN_COMMANDS = ['answer', 'review', 'resume'];
+// A lista sai do próprio USAGE: um comando novo já recusa `--seen` no lugar errado, em vez de ignorá-lo em silêncio.
+const COMMANDS = new Set([...[...USAGE.matchAll(/^ {2}ovenbird ([a-z]+)/gm)].map(([, name]) => name!), 'help', '--help', '-h']);
+
 async function main(args: string[]): Promise<void> {
-  const [command, ...rest] = args;
+  const [command, ...given] = args;
+  const { seen, rest } = takeSeen(command, given);
   switch (command) {
     case 'setup': {
       const { lines, warnings } = setup(exactly(rest, 1)[0]!);
@@ -85,19 +90,19 @@ async function main(args: string[]): Promise<void> {
     case 'answer': {
       if (rest.length > 3) throw new BadUsage('texto com espaços precisa vir entre aspas');
       if (rest.length < 2) throw new BadUsage('faltam a execução e a resposta');
-      return answer(rest[0]!, rest[1]!, rest[2] ?? '');
+      return answer(rest[0]!, rest[1]!, rest[2] ?? '', seen);
     }
     case 'resume': {
       // `--now` vale em qualquer posição: quem quer seguir sem esperar pelas dependências diz isso junto do nome.
       const now = rest.includes('--now');
-      return resume(exactly(rest.filter((arg) => arg !== '--now'), 1)[0]!, now);
+      return resume(exactly(rest.filter((arg) => arg !== '--now'), 1)[0]!, now, seen);
     }
     case 'cancel':
       return cancel(exactly(rest, 1)[0]!);
     case 'reprove':
       return reprove(exactly(rest, 1)[0]!);
     case 'review':
-      return review(rest[0]!, parseReview(rest.slice(1)));
+      return review(rest[0]!, parseReview(rest.slice(1)), seen);
     case 'publish':
       return publishDelivery(rest);
     case 'stats':
@@ -115,6 +120,31 @@ async function main(args: string[]): Promise<void> {
 function exactly(args: string[], count: number): string[] {
   if (args.length !== count) throw new BadUsage(`esperava ${count} argumento(s) e recebi ${args.length}`);
   return args;
+}
+
+/**
+ * Tira `--seen <n>` (ou `--seen=<n>`, que é recusado) dos argumentos, antes de contar os que sobram. O número fica como
+ * texto: um número enorme não é arredondado, e a mensagem mostra o que a pessoa escreveu.
+ */
+function takeSeen(command: string | undefined, args: string[]): { seen: string | undefined; rest: string[] } {
+  const marks = args.flatMap((arg, index) => (arg === '--seen' || arg.startsWith('--seen=') ? [index] : []));
+  if (marks.length === 0 || command === undefined || !COMMANDS.has(command)) return { seen: undefined, rest: args };
+  const at = marks[0]!;
+  // Em `resume`, só `--now` pode vir antes da execução: sem nada antes, o `--seen` está no lugar errado.
+  const before = args.slice(0, at).filter((arg) => command !== 'resume' || arg !== '--now');
+  if (!SEEN_COMMANDS.includes(command) || before.length === 0) throw new BadUsage('--seen só vale em answer, review e resume, depois da execução');
+  if (marks.length > 1) throw new BadUsage('--seen veio mais de uma vez');
+  if (args[at] !== '--seen' || !/^[1-9]\d*$/.test(args[at + 1] ?? '')) throw new BadUsage('--seen precisa do número de um evento, como 8');
+  return { seen: args[at + 1], rest: args.toSpliced(at, 2) };
+}
+
+/**
+ * A conferência de `--seen`: vem logo depois da leitura da execução, antes de qualquer outra recusa sobre o estado dela.
+ * `takeOver` recusa o que mudar entre a leitura e a trava.
+ */
+function checkSeen(id: string, { lastSeq }: RunState, seen: string | undefined): void {
+  if (seen === undefined || seen === String(lastSeq)) return;
+  throw new Refused(`a execução ${id} mudou desde que você a viu: era #${seen} e agora está em #${lastSeq}; nada foi gravado`, `veja de novo: ovenbird status ${id}`);
 }
 
 function warn({ warnings = [] }: { warnings?: string[] }): void {
@@ -200,8 +230,9 @@ function oneAndJson(args: string[]): [string | undefined, boolean] {
   return [one, args.includes('--json')];
 }
 
-async function review(id: string, request: ReviewRequest): Promise<void> {
+async function review(id: string, request: ReviewRequest, seen: string | undefined): Promise<void> {
   const { run, state } = readable(id);
+  checkSeen(id, state, seen);
   if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
   // Só um aceite novo é comparado: com um registro contra a entrega, o aceite nem entra.
   // A comparação grava objetos do git na pasta da execução, antes da trava: por isso a conferência vem antes dela.
@@ -330,9 +361,10 @@ function readStats(): { projects: Stats[]; unreadable: Unreadable[]; overall: Ov
   return { projects: projectStats(facts), unreadable, overall: sharedStreak(facts) };
 }
 
-async function answer(id: string, verdict: string, text: string): Promise<void> {
+async function answer(id: string, verdict: string, text: string, seen: string | undefined): Promise<void> {
   requireMachine();
   const { run, flow, state } = readable(id);
+  checkSeen(id, state, seen);
   if (isAwaiting(state)) throw new Refused(`a execução ${id} espera outra execução, e não uma resposta`, `para seguir sem esperar: ovenbird resume ${id} --now`);
   if (state.status !== 'waiting') throw new Refused(`a execução ${id} não espera resposta: está ${describe(state)}`);
   if (state.reason !== undefined) {
@@ -464,10 +496,11 @@ function checkShort(run: RunDir, { ticket, base }: RunState): void {
   if (locked) throw new Refused(LOCKED, ...reasons, `para seguir pelo completo: ovenbird answer ${run.id} approved`);
 }
 
-async function resume(id: string, now: boolean): Promise<void> {
+async function resume(id: string, now: boolean, seen: string | undefined): Promise<void> {
   requireMachine();
-  if (now) return resumeNow(id);
+  if (now) return resumeNow(id, seen);
   const { run, state } = readable(id);
+  checkSeen(id, state, seen);
   if (isAwaiting(state)) throw new Refused(`a execução ${id} continua sozinha; para seguir sem esperar: ovenbird resume ${id} --now`);
   const paused = state.status === 'waiting' && state.reason !== undefined;
   if (state.status !== 'failed' && !paused) throw new Refused(`só dá para retomar uma execução failed ou parada num limite; ${id} está ${state.status}`);
@@ -494,9 +527,10 @@ const RESUME_NOW_SECONDS = 5;
  * Pede para seguir sem esperar pelas dependências. Se o condutor que espera está vivo, ele vê o pedido e grava o fim da
  * espera; se caiu, este comando abre outro com o pedido na mão. Decide só pelos eventos, e não pelo que o `status` mostra.
  */
-async function resumeNow(id: string): Promise<void> {
+async function resumeNow(id: string, expected: string | undefined): Promise<void> {
   const { run, flow } = readable(id);
   const first = computeState(flow, readEvents(run));
+  checkSeen(id, first, expected);
   if (first.awaits === undefined || isTerminal(first.status)) throw new Refused(`a execução ${id} não espera outra execução`);
   checkWritable(run);
   const since = first.lastSeq;

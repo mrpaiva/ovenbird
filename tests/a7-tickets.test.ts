@@ -84,7 +84,7 @@ test('A38: execução sem passo agent não ganha nenhum campo de agente', async 
   const world = new AgentWorld(t, { steps: { approve: agentSteps().approve!, plan: script('prove', { passed: 'delivered', failed: 'ask' }), ask: person({ continue: 'plan', change_ticket: 'approve', cancel: 'cancelled' }) } });
   const id = await world.approved();
   const status = await world.settled(id);
-  assert.deepEqual(Object.keys(status).sort(), ['id', 'idle_seconds', 'last_event_at', 'review', 'state', 'step', 'ticket', 'times', 'title']);
+  assert.deepEqual(Object.keys(status).sort(), ['dir', 'id', 'idle_seconds', 'last_event_at', 'review', 'seen', 'state', 'step', 'ticket', 'times', 'title']);
   assert.ok(!/agentes|mudança/.test(world.cli('status', id).out));
   assert.deepEqual(Object.keys(world.events(id)[0]!).sort(), ['at', 'flow', 'project', 'seq', 'ticket', 'type', 'v']);
   assert.deepEqual(fs.readdirSync(world.runPath(id)).sort(), ['events.jsonl', 'flow', 'lock', 'logs', 'project.json', 'ticket.md']);

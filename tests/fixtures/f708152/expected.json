@@ -321,7 +321,9 @@
     "previous": null,
     "ticket_changes": [
       "change_ticket"
-    ]
+    ],
+    "seen": 2,
+    "dir": "<casa>/.local/state/ovenbird/runs/s09wu9"
   },
   "status crashed": [
     "execução: zfd3cz",
@@ -365,7 +367,9 @@
       "total": 0,
       "waiting": 0
     },
-    "log": "<casa>/.local/state/ovenbird/runs/zfd3cz/logs/4-second.log"
+    "log": "<casa>/.local/state/ovenbird/runs/zfd3cz/logs/4-second.log",
+    "seen": 4,
+    "dir": "<casa>/.local/state/ovenbird/runs/zfd3cz"
   },
   "status delivered": [
     "execução: bp9558",
@@ -583,6 +587,8 @@
       "number": null,
       "text": "",
       "items": []
-    }
+    },
+    "seen": 21,
+    "dir": "<casa>/.local/state/ovenbird/runs/bp9558"
   }
 }
