@@ -75,6 +75,19 @@ O que escapa do limite, visto na revisão:
 - **Uma pasta na memória que o próprio comando monta**, com `unshare` e `mount`.
 - **Um programa que passa do limite e termina antes da conferência**, que é a cada 0,2 s.
 
+## O que a caixa pode ocupar no condutor
+
+O condutor atende dois sockets que um programa de dentro da caixa abre: o da ferramenta de comando (`src/commands.ts`) e o da saída do opencode (`src/exit.ts`). Sem um limite, esse programa podia fazer a memória do condutor crescer sem fim. Os testes estão em `tests/connection-limit.test.ts`.
+
+| O que | Limite | Ao passar |
+| --- | --- | --- |
+| conexões da saída | 100 abertas | a nova é fechada, com aviso no log |
+| conexões da ferramenta de comando | 20 abertas | a nova é fechada, com aviso no log |
+| um pedido à ferramenta de comando | 1.048.576 caracteres | a conexão é fechada, com aviso no log. O maior comando que o Linux aceita tem 128 KB |
+| comandos esperando | 100 | o pedido recebe um erro que diz isso |
+| respostas que ninguém lê | o que cabe no socket | a conexão para de ser lida até alguém ler |
+| bytes que passam pela saída | o que cabe nos sockets | quem manda é segurado, nos dois sentidos |
+
 ## O que não deu para testar
 
 - **Os modelos e o login de verdade (40).** Se os modelos seguem o contrato, se o plano que um escreve serve ao outro e quanto custa. É o que o [roteiro](teste-agente.md) confere, com até cerca de US$ 1. Em 2026-12-26 o dono do projeto deixou esse teste para quando o Ovenbird der para usar como produto, e a fatia entrou na `main` sem ele. No mesmo dia, o planejador e o implementador rodaram uma vez com os modelos de verdade no [teste da Prova](criterios-prova.md#teste-com-o-claude-de-verdade). O critério continua aberto: faltam a retomada depois de um `kill -9` e a conferência do login no fim.

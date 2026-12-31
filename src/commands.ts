@@ -10,6 +10,11 @@ export const COMMAND_SECONDS = 600;
 export const MAX_ANSWER_CHARS = 30_000;
 /** O que o log do passo guarda de todos os comandos. */
 export const MAX_LOG_BYTES = 10 * 1024 * 1024;
+// O que o programa do agente pode ocupar da memória do condutor. Um programa comum abre uma conexão e espera cada resposta.
+const MAX_CONNECTIONS = 20;
+const MAX_WAITING = 100;
+/** Folga sobre o maior comando que o Linux aceita, de 128 KB, que no JSON pode ficar seis vezes maior. */
+const MAX_LINE_CHARS = 1024 * 1024;
 
 const TOOL = {
   name: 'run',
@@ -74,16 +79,25 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     connections.add(socket);
     socket.on('close', () => connections.delete(socket));
     socket.on('error', () => {});
-    readLines(socket, (line) => {
+    const tooLong = (): void => {
+      log(`\n[conexão encerrada: um pedido passou de ${MAX_LINE_CHARS} caracteres]\n`);
+      socket.destroy();
+    };
+    readLines(socket, tooLong, (line) => {
       const request = parseRequest(line);
       if (request?.id === undefined) return;
-      const reply = (result: object): boolean => socket.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n');
+      const reply = (result: object): void => {
+        if (socket.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n') || socket.isPaused()) return;
+        // Quem não lê as respostas para de ser lido, em vez de acumulá-las aqui.
+        socket.pause().once('drain', () => socket.resume());
+      };
       const command: unknown = request.params?.arguments?.command;
       if (request.method === 'initialize') {
         reply({ protocolVersion: request.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'ovenbird', version: '1' } });
       } else if (request.method === 'tools/list') reply({ tools: [TOOL] });
       else if (request.method !== 'tools/call') reply({});
       else if (typeof command !== 'string' || command.trim() === '') reply(content('falta o texto do comando em command', true));
+      else if (pending >= MAX_WAITING) reply(content(`há ${MAX_WAITING} comandos esperando; espere um terminar`, true));
       else {
         pending++;
         queue = queue
@@ -96,6 +110,8 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
       }
     });
   });
+  server.maxConnections = MAX_CONNECTIONS;
+  server.on('drop', () => log(`\n[conexão recusada: já há ${MAX_CONNECTIONS} abertas]\n`));
   fs.rmSync(options.socketPath, { force: true });
   // O caminho de um socket não pode passar de cerca de cem letras; a partir da pasta da execução ele é curto.
   server.listen(path.relative(process.cwd(), options.socketPath));
@@ -130,11 +146,15 @@ function parseRequest(line: string): Request | undefined {
   }
 }
 
-function readLines(socket: net.Socket, each: (line: string) => void): void {
+function readLines(socket: net.Socket, tooLong: () => void, each: (line: string) => void): void {
   let rest = '';
   socket.setEncoding('utf8').on('data', (chunk: string) => {
     const lines = (rest + chunk).split('\n');
     rest = lines.pop()!;
+    if (rest.length > MAX_LINE_CHARS) {
+      rest = '';
+      tooLong();
+    }
     lines.forEach(each);
   });
 }
