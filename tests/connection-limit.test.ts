@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import { type TestContext, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { serveCommands } from '../src/commands.ts';
 import { openExit } from '../src/exit.ts';
 import { commandBox, writeBoxFiles } from '../src/sandbox.ts';
@@ -99,7 +101,7 @@ test('limite de memória, saída: quem manda a um destino que não lê é segura
   client.socket.write(REQUEST);
   await until(() => client.text().includes(' 200 '));
   const sent = await pushed(client.socket, MB, 256);
-  assert.ok(sent < 128, `saíram ${sent} MB`);
+  assert.ok(sent > 0 && sent < 128, `saíram ${sent} MB`);
 });
 
 test('limite de memória, saída: um destino que manda a quem não lê é segurado, e não guardado', async (t) => {
@@ -109,7 +111,7 @@ test('limite de memória, saída: um destino que manda a quem não lê é segura
   client.write(REQUEST);
   await until(() => far !== undefined);
   const sent = await pushed(far!, MB, 256);
-  assert.ok(sent < 128, `saíram ${sent} MB`);
+  assert.ok(sent > 0 && sent < 128, `saíram ${sent} MB`);
   client.destroy();
 });
 
@@ -147,7 +149,7 @@ test('limite de memória, comandos: quem não lê as respostas para de ser lido'
   const { socketPath } = await commands(t);
   const client = net.connect(socketPath).on('error', () => {});
   const sent = await pushed(client, Buffer.from(ask(1, 'tools/list').repeat(1000)), 200);
-  assert.ok(sent < 100, `foram lidos ${sent} mil pedidos sem ninguém ler as respostas`);
+  assert.ok(sent > 0 && sent < 100, `foram lidos ${sent} mil pedidos sem ninguém ler as respostas`);
   let answers = 0;
   client.setEncoding('utf8').on('data', (part: string) => (answers += part.split('\n').length - 1));
   // O que já tinha saído e o pedaço que estava preso: quem volta a ler recebe tudo.
@@ -162,4 +164,38 @@ test('limite de comandos esperando: 100 cabem, e o 101º recebe um erro que diz 
   await until(() => client.text().endsWith('\n'));
   const answers = client.text().trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(answers, [{ jsonrpc: '2.0', id: 101, result: { content: [{ type: 'text', text: 'há 100 comandos esperando; espere um terminar' }], isError: true } }]);
+});
+
+test('limite de memória, comandos: o que vem a mais num pedido não fica guardado enquanto o comando espera', async (t) => {
+  setFlagsFromString('--expose-gc');
+  const clean = runInNewContext('gc') as () => void;
+  const heapMB = (): number => {
+    clean();
+    return process.memoryUsage().heapUsed / 1024 ** 2;
+  };
+  const { socketPath } = await commands(t);
+  const client = connect(socketPath);
+  client.socket.write(call(1, 'sleep 60'));
+  const before = heapMB();
+  const extra = `[${'{},'.repeat(330_000)}{}]`;
+  for (let id = 2; id <= 11; id++) {
+    client.socket.write(`{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"run","arguments":{"command":"true"}},"extra":${extra}}\n`);
+  }
+  client.socket.write(ask(12, 'tools/list'));
+  await until(() => client.text().endsWith('\n'));
+  const grew = heapMB() - before;
+  assert.ok(grew < 60, `dez pedidos na espera guardam ${Math.round(grew)} MB`);
+});
+
+test('limite de memória, comandos: um id ou uma versão que não são um nome curto não voltam, e não derrubam o condutor', async (t) => {
+  const { socketPath } = await commands(t);
+  const client = connect(socketPath);
+  const deep = '['.repeat(200_000) + ']'.repeat(200_000);
+  const ids = [deep, JSON.stringify('x'.repeat(201)), '{}', 'null', JSON.stringify('x'.repeat(200)), '7'];
+  for (const id of ids) client.socket.write(`{"jsonrpc":"2.0","id":${id},"method":"ping"}\n`);
+  for (const version of [deep, '"2025-06-18"']) client.socket.write(`{"jsonrpc":"2.0","id":8,"method":"initialize","params":{"protocolVersion":${version}}}\n`);
+  await until(() => client.text().split('\n').length === 9);
+  const answers = client.text().trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(answers.map(({ id }) => id), [null, null, null, null, 'x'.repeat(200), 7, 8, 8]);
+  assert.deepEqual(answers.slice(6).map(({ result }) => result.protocolVersion), [undefined, '2025-06-18']);
 });

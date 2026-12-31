@@ -85,8 +85,11 @@ O condutor atende dois sockets que um programa de dentro da caixa abre: o da fer
 | conexões da ferramenta de comando | 20 abertas | a nova é fechada, com aviso no log |
 | um pedido à ferramenta de comando | 1.048.576 caracteres | a conexão é fechada, com aviso no log. O maior comando que o Linux aceita tem 128 KB |
 | comandos esperando | 100 | o pedido recebe um erro que diz isso |
-| respostas que ninguém lê | o que cabe no socket | a conexão para de ser lida até alguém ler |
+| respostas que ninguém lê | as dos pedidos já aceitos, até 100 | a conexão para de ser lida até alguém ler |
+| o número do pedido, que a resposta repete | número, ou texto de até 200 caracteres | a resposta sai com ele nulo |
 | bytes que passam pela saída | o que cabe nos sockets | quem manda é segurado, nos dois sentidos |
+
+Uma conexão da saída cujo cliente sumiu só dá lugar a outra quando o destino fecha a parte dele, ou quando manda algo. Um servidor comum fecha ao saber do fim.
 
 ## O que não deu para testar
 

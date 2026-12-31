@@ -86,16 +86,16 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     readLines(socket, tooLong, (line) => {
       const request = parseRequest(line);
       if (request?.id === undefined) return;
+      const { id, method, protocolVersion, command } = request;
       const reply = (result: object): void => {
-        if (socket.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n') || socket.isPaused()) return;
+        if (socket.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n') || socket.isPaused()) return;
         // Quem não lê as respostas para de ser lido, em vez de acumulá-las aqui.
         socket.pause().once('drain', () => socket.resume());
       };
-      const command: unknown = request.params?.arguments?.command;
-      if (request.method === 'initialize') {
-        reply({ protocolVersion: request.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'ovenbird', version: '1' } });
-      } else if (request.method === 'tools/list') reply({ tools: [TOOL] });
-      else if (request.method !== 'tools/call') reply({});
+      if (method === 'initialize') {
+        reply({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'ovenbird', version: '1' } });
+      } else if (method === 'tools/list') reply({ tools: [TOOL] });
+      else if (method !== 'tools/call') reply({});
       else if (typeof command !== 'string' || command.trim() === '') reply(content('falta o texto do comando em command', true));
       else if (pending >= MAX_WAITING) reply(content(`há ${MAX_WAITING} comandos esperando; espere um terminar`, true));
       else {
@@ -135,12 +135,25 @@ function content(text: string, isError: boolean): object {
   return { content: [{ type: 'text', text }], isError };
 }
 
-type Request = { id?: unknown; method?: string; params?: { protocolVersion?: string; arguments?: { command?: unknown } } };
+type Request = { id?: number | string | null; method: unknown; protocolVersion?: string; command: unknown };
+/** Nenhum programa comum passa disto no número de um pedido, nem na versão do protocolo. */
+const MAX_NAME_CHARS = 200;
+const isName = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_NAME_CHARS;
 
+/**
+ * Só o que o condutor usa: o pedido inteiro ficaria na memória até o comando terminar. Um `id` que não é número nem
+ * texto curto volta como nulo, porque a resposta o repete, e um muito aninhado derrubaria o condutor ao ser escrito.
+ */
 function parseRequest(line: string): Request | undefined {
   try {
     const value: unknown = JSON.parse(line);
-    return typeof value === 'object' && value !== null ? (value as Request) : undefined;
+    if (typeof value !== 'object' || value === null) return undefined;
+    const { id, method, params } = value as { id?: unknown; method?: unknown; params?: { protocolVersion?: unknown; arguments?: { command?: unknown } } };
+    return {
+      ...(id === undefined ? {} : { id: typeof id === 'number' || isName(id) ? id : null }),
+      method, command: params?.arguments?.command,
+      ...(isName(params?.protocolVersion) ? { protocolVersion: params.protocolVersion } : {}),
+    };
   } catch {
     return undefined;
   }
