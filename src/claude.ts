@@ -231,8 +231,12 @@ function readSpeech(model: string, usage: Record<string, any> | undefined): Spee
 const MAX_NAME_CHARS = 200;
 const MAX_MODELS = 20;
 
+/** Todo evento é um objeto. Recusar aqui o resto custa mil vezes menos que o erro do `JSON.parse`, e uma saída pode ter milhões de linhas assim. */
+export const mayBeEvent = (line: string): boolean => /^\s*\{/.test(line);
+
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento conhecido não muda nada. */
 export function readLine(stream: Stream, line: string): void {
+  if (!mayBeEvent(line)) return;
   let event: Record<string, any>;
   try {
     event = JSON.parse(line);
@@ -435,8 +439,8 @@ export async function runClaude(options: {
 
 /** Uma linha maior que isto não conta: o condutor guardaria na memória, sem fim, uma saída que nunca quebra a linha. */
 const MAX_LINE_CHARS = 32 * 1024 * 1024;
-/** Quantos blocos de 1 MB uma leitura lê, no máximo: quem escreve sem parar não prende o condutor, que ainda precisa olhar o prazo e o cancelamento. */
-const BLOCKS_PER_READ = 64;
+/** Uma leitura para depois deste tempo: quem escreve sem parar não prende o condutor, que ainda precisa olhar o prazo e o cancelamento. */
+const READ_MS = 100;
 
 /**
  * Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez, e junta cada linha no resumo com `add`.
@@ -452,8 +456,8 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   let tooLong = false;
   // Quando a última linha inteira chegou. Uma linha pela metade ainda não conta.
   let lineAt = performance.now();
-  const drain = (most: number): void => {
-    for (let read = 0; read < most; read++) {
+  const drain = (ms: number): void => {
+    for (const until = performance.now() + ms; performance.now() < until;) {
       const size = fs.readSync(fd, buffer);
       if (size === 0) return;
       const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
@@ -470,7 +474,7 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   };
   return {
     read: () => {
-      drain(BLOCKS_PER_READ);
+      drain(READ_MS);
       return summary;
     },
     end: () => {
@@ -708,7 +712,8 @@ export function answerTool(worker: Worker): { inputSchema: object; check: (given
 /** A conversa está no disco e já tem uma mensagem? Sem nenhuma, o programa diz que ela não existe. */
 export function hasSession(sessions: string, id: string): boolean {
   if (!fs.existsSync(sessions)) return false;
-  return fs.readdirSync(sessions).map((folder) => path.join(sessions, folder, `${id}.jsonl`))
+  return fs.readdirSync(sessions, { withFileTypes: true }).filter((entry) => entry.isDirectory())
+    .map((folder) => path.join(sessions, folder.name, `${id}.jsonl`))
     // A caixa escreve nesta pasta: um link ou um fifo com esse nome prenderia o condutor.
     .some((file) => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true && readLines(file, { user: false }, (seen, line) => {
       if (line.includes('"type":"user"')) seen.user = true;

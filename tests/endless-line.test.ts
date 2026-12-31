@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { emptyStream, exitProblem, follow, hasSession, readLine, readStream } from '../src/claude.ts';
+import { emptyTurn, readTurnLine } from '../src/opencode.ts';
 import { World } from './world.ts';
 
 // O condutor lê o que os programas dos agentes escrevem. Uma linha que nunca termina não pode ocupar a memória dele.
@@ -20,11 +21,17 @@ function long(t: TestContext, size: number, after: string | Buffer, name = 'said
   return file;
 }
 
+/** Lê, volta a volta como o condutor, até o arquivo acabar. Uma volta para no tempo dela, que depende da máquina. */
+function readAll<T>(reader: { read: () => T }): T {
+  for (let turn = 0; turn < 200; turn++) reader.read();
+  return reader.read();
+}
+
 const count = (seen: string[], line: string): void => void seen.push(line.length > 20 ? `${line.length} letras` : line);
 
 test('linha sem fim: a que passa de 32 MB não conta, e as seguintes contam', (t) => {
   const reader = follow(long(t, LIMIT + 1, '\numa\nduas'), [] as string[], count);
-  assert.deepEqual(reader.read(), ['uma']);
+  assert.deepEqual(readAll(reader), ['uma']);
   assert.deepEqual(reader.end(), ['uma', 'duas']);
   reader.close();
   // Uma letra pela metade no fim também é sobra da linha grande.
@@ -45,7 +52,7 @@ test('linha sem fim: a de exatos 32 MB conta, no meio da saída e no fim dela', 
 test('linha sem fim: 600 MB sem quebra são lidos sem erro, e o pedaço que sobra não conta', (t) => {
   const file = long(t, HUGE, 'resto');
   const reader = follow(file, [] as string[], count);
-  for (let i = 0; i < 10; i++) assert.deepEqual(reader.read(), []);
+  assert.deepEqual(readAll(reader), []);
   const before = reader.lineAt();
   fs.appendFileSync(file, ' da linha\numa\n');
   assert.deepEqual(reader.read(), ['uma']);
@@ -71,7 +78,7 @@ test('linha sem fim: o motivo da falha é a última linha do log, mesmo com 600 
 test('linha sem fim: o fim da linha que não conta também é sinal de vida', (t) => {
   const file = long(t, LIMIT + 1, '');
   const reader = follow(file, [] as string[], count);
-  reader.read();
+  readAll(reader);
   const before = reader.lineAt();
   fs.appendFileSync(file, '\n');
   assert.deepEqual(reader.read(), []);
@@ -79,18 +86,44 @@ test('linha sem fim: o fim da linha que não conta também é sinal de vida', (t
   reader.close();
 });
 
-test('saída sem fim: uma leitura para em 64 MB e deixa o resto para a próxima, e a do fim lê tudo', (t) => {
-  const MB64 = 64 * 1024 * 1024;
-  const whole = follow(long(t, MB64 - 5, '\numa\n'), [] as string[], count);
-  assert.deepEqual(whole.read(), ['uma']);
-  whole.close();
-  const more = follow(long(t, MB64 - 4, '\numa\n'), [] as string[], count);
-  assert.deepEqual(more.read(), []);
-  assert.deepEqual(more.read(), ['uma']);
-  more.close();
-  const end = follow(long(t, 3 * MB64, '\numa'), [] as string[], count);
-  assert.deepEqual(end.end(), ['uma']);
-  end.close();
+test('saída sem fim: uma leitura para depois de 100 ms e deixa o resto para a próxima, e a do fim lê tudo', (t) => {
+  // Cada linha leva 60 ms, e cada uma vem num bloco de 1 MB: a volta para depois da segunda, ou da primeira, numa máquina ocupada.
+  const block = 1024 * 1024;
+  const file = new World(t).path('saida');
+  fs.writeFileSync(file, `${' '.repeat(block - 1)}\n`.repeat(5));
+  const slow = (seen: string[], line: string): void => {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60);
+    count(seen, line);
+  };
+  const reader = follow(file, [] as string[], slow);
+  const first = reader.read().length;
+  assert.ok(first === 1 || first === 2, `leu ${first} linhas numa volta`);
+  assert.equal(reader.end().length, 5);
+  reader.close();
+});
+
+test('saída sem fim: uma linha que não começa como um evento é recusada sem o custo de tentar lê-la', () => {
+  const stream = emptyStream();
+  const turn = emptyTurn();
+  const parse = JSON.parse;
+  let tried = 0;
+  JSON.parse = (...args) => {
+    tried++;
+    return parse(...args);
+  };
+  try {
+    for (const line of ['', 'y', '[1]', '"{}"', 'null']) {
+      readLine(stream, line);
+      readTurnLine(turn, line);
+    }
+    assert.equal(tried, 0);
+    readLine(stream, ' \t{"type":"result","total_cost_usd":2}');
+    readTurnLine(turn, ' \t{"type":"nada"}');
+  } finally {
+    JSON.parse = parse;
+  }
+  assert.equal(stream.result?.total_cost_usd, 2, 'o espaço antes da chave continua valendo');
+  assert.equal(turn.events, true);
 });
 
 /** Um pedido de ferramenta, como o modelo o faz. */
@@ -117,6 +150,8 @@ test('saída sem fim: um link no lugar da conversa guardada não é lido', (t) =
   const real = path.join(sessions, 'projeto', 'b.jsonl');
   fs.writeFileSync(real, '{"type":"user"}\n');
   fs.symlinkSync(real, path.join(sessions, 'projeto', 'a.jsonl'));
+  // Um arquivo solto na pasta das conversas também não é um projeto.
+  fs.writeFileSync(path.join(sessions, 'solto'), '');
   assert.deepEqual([hasSession(sessions, 'a'), hasSession(sessions, 'b')], [false, true]);
 });
 
