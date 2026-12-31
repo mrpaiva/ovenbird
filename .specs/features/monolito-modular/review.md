@@ -58,3 +58,20 @@ Revisado: `c2826d6`, da execução `iqmfhk`, sobre `6a633fa`, em 2026-12-31, e d
 ### Achados
 
 - **Acertado.** A tabela de critérios contava 21 testes que falham dentro da caixa como se faltasse prova. Fora dela, todos passam, e o texto agora diz isso.
+
+## Parte 8: os formatos da resposta ficam com o agente
+
+Revisado: `ce5ac74`, da execução `dtsgkh`, sobre `6ffb5c6`, em 2026-12-31, e de novo com a `main` em `6e19622`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | em parte, como previsto | `src/claude.ts` abre numa cópia sem `draft.ts`. A conta refeita com o leitor do TypeScript dá 22 pares fora da regra, os mesmos da lista. Faltam as partes 3 a 7 e a 12 |
+| 24 | passa | Comparadas todas as linhas: as de `draft.ts` de antes são as de `draft.ts` e `answers.ts` de agora, e só entrou o import. Dos testes antigos, mudaram o mapa, a exceção e o máximo de `tests/modules.test.ts` e o caminho de um import de `tests/c5-ticket.test.ts` |
+| 25 | passa | `wogvyb`, parada no limite de custo, lista `drafting.ts`, e ficou como estava, sem cancelar: a issue dela já foi entregue por outro caminho. Nenhum PR aberto mexia nestes arquivos |
+
+Quebras feitas nesta revisão, com `npm run mutante`: `claude.ts` importando `draft.ts` de novo, e `answers.ts` importando `draft.ts`, derrubam os critérios 13 e 1 a 5; `draft.ts` repassando `toDraft` derruba o 24.
+
+### Achados
+
+- **Acertado.** A tabela de critérios contava como falta de prova os testes que só falham dentro da caixa. Fora dela, todos passam, e o texto agora diz isso.
+- **Acertado.** A linha de `src/answers.ts` na tabela dos arquivos foi do README para `docs/arquivos.md`, que ficou com essa tabela enquanto a execução estava parada.
