@@ -443,7 +443,7 @@ export function printRuns(views: RunView[], json: boolean): void {
 const PENDING_NAMES: Record<PendingKind, string> = { question: 'pergunta', approval: 'aprovação', pause: 'limite', failure: 'falha', case: 'caso', review: 'avaliação' };
 
 /** O que espera a pessoa, de todos os projetos. Só lê: uma execução que não pode ser lida vai para `unreadable`, e não esconde as outras. */
-export function printPending(views: RunView[], json: boolean): void {
+export function printPending(views: RunView[], json: boolean, boxed: boolean): void {
   const unreadable: Unreadable[] = [];
   const candidates: Candidate[] = [];
   for (const view of views) {
@@ -467,7 +467,7 @@ export function printPending(views: RunView[], json: boolean): void {
   }
   const { items, examples } = pendingItems(candidates, Date.now());
   if (json) {
-    console.log(JSON.stringify({ items, examples_unreviewed: examples, unreadable, boxed: false }, null, items.length ? 2 : 0));
+    console.log(JSON.stringify({ items, examples_unreviewed: examples, unreadable, boxed }, null, items.length ? 2 : 0));
     return;
   }
   console.log(items.length === 0 ? 'nada espera você' : items.length === 1 ? '1 item espera você' : `${items.length} itens esperam você`);
