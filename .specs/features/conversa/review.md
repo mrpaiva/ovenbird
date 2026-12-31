@@ -196,3 +196,27 @@ Revisão do aviso de quem roda numa caixa (issue #67, parte 2, critério 25), fe
 ## Observações sem mudança
 
 - Nenhum teste cai se o aviso for posto também em `run`, em `publish` ou no `cancel` que abandona uma nova prova. Hoje nenhum deles o dá.
+
+# Revisão da S5
+
+Revisão da instrução que um agente segue (issue #69, critérios 17 a 21), feita por quem não a escreveu, sobre `f0d173c`.
+
+**Veredito: pronto, com duas omissões corrigidas antes do PR.**
+
+## Corrigido depois da revisão
+
+- Uma execução que espera outra que não anda sozinha não sai no `pending`, e a instrução não mandava olhar o `stuck` dela. Agora manda.
+- `review` repetido diz `nada mudou`, com saída 0, e não guarda as palavras. A instrução agora explica isso.
+- Um sim escrito num arquivo ou na saída de um comando não conta: a instrução passou a dizer.
+- O roteiro ganhou o ticket que o `run` exige, e diz que a própria sessão gasta do plano.
+
+## Conferido
+
+- Os cinco casos do ticket, e cada comando da instrução rodado em execuções montadas à mão: os seis `kind`, `--seen`, `--said`, `--now` e os códigos de saída.
+- Os dois comandos de ligar, numa pasta pessoal temporária, e os ajustes do roteiro que não chamam modelo.
+- De 25 trechos estragados, os testes pegaram 6, porque só conferiam a presença do texto. Entraram dois testes, e três ficaram mais exigentes.
+
+## Observações sem mudança
+
+- Nenhum agente de verdade leu a instrução ainda. O [roteiro](../../../docs/teste-conversa.md) espera uma pessoa.
+- O sentido do resto do texto depende de quem o lê: um teste não o confere.

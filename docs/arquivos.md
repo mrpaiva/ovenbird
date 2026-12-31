@@ -54,6 +54,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/prover.ts` | roda um caso, um teste do projeto ou um achado, cada um numa caixa e numa pasta limpas, e guarda a evidência |
 | `src/proving.ts` | conduz os passos com `prove` |
 | `src/proof-report.ts` | o que o `status` diz da prova e da revisão |
+| `skills/ovenbird/` | a [instrução](conversa.md) que um agente segue para conversar pela pessoa |
 | `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
 | `src/opencode-call.ts` | faz uma chamada do opencode na caixa dele, acompanha a saída e o encerra na hora certa |

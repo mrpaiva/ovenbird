@@ -56,15 +56,15 @@ A parte 2 da issue 68, o critério 15, fica no `status`. Resultado de 2026-12-31
 
 ## S5: a instrução que um agente segue
 
-Resultado de 2026-12-31, com Node 24, na caixa da prova. Passaram `npm run typecheck`, os nove arquivos da lista da caixa (76 testes, sem falha) e os 17 testes novos em `tests/skill.test.ts`, com "issue 69, critério N" no nome. Os cinco programas da prova em `.ovenbird/` deram a saída esperada. Na cópia em `/tmp`, trocar `--seen` por `--visto` em `src/cli.ts` fez 3 testes falharem; trocar por `--seen-event` fez 2 falharem; trocar `ovenbird pending` e `'pending'` por `pending-list` fez 2 falharem. Desfeita cada troca, os 17 passaram de novo. O `src/cli.ts` do projeto não mudou.
+Resultado de 2026-12-31, com Node 24, na caixa da prova. Passaram `npm run typecheck`, os nove arquivos da lista da caixa (76 testes, sem falha) e os testes novos em `tests/skill.test.ts`, com "issue 69, critério N" no nome. Os cinco programas da prova em `.ovenbird/` deram a saída esperada. Na cópia em `/tmp`, trocar `--seen` por `--visto` em `src/cli.ts` fez 3 testes falharem; trocar por `--seen-event` fez 2 falharem; trocar `ovenbird pending` e `'pending'` por `pending-list` fez 2 falharem. Desfeita cada troca, todos passaram de novo. Depois da revisão, entraram mais dois testes, e são 19. O `src/cli.ts` do projeto não mudou.
 
-Os critérios 1 a 5 da issue 69 são os 17 a 21 da spec, nessa ordem. Não rodou nesta caixa o `tests/readme.test.ts`, que confere o README alterado: falta rodar `npm run limitado -- node --test tests/readme.test.ts` no computador.
+Os critérios 1 a 5 da issue 69 são os 17 a 21 da spec, nessa ordem. O `tests/readme.test.ts`, que confere o README alterado, passou fora da caixa.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 17 | `skills/ovenbird/SKILL.md` com `name: ovenbird` igual à pasta, `description` de 1 a 1024 caracteres, nenhum outro campo, menos de 500 linhas, e nenhum nome de programa de agente | passou | 2 em `tests/skill.test.ts`, com "issue 69, critério 1" no nome |
-| 18 | só os comandos e opções que o `help` mostra; os seis que o agente roda aparecem como `ovenbird <comando>`; `run`, `cancel` e `publish` só na frase que os proíbe | passou | 6, com "issue 69, critério 2" no nome. Comandos e opções são comparados inteiros, e um nome trocado no help é acusado mesmo quando o novo começa pelo antigo (`stats-novo`, `--seen-event`); os usos errados também são testados |
-| 19 | as 15 frases da spec, palavra por palavra e inteiras numa linha; os `kind` e os campos citados entre crases | passou | 2, com "issue 69, critério 3" no nome |
+| 18 | só os comandos e opções que o `help` mostra; os seis que o agente roda aparecem como `ovenbird <comando>`; `run`, `ticket`, `cancel` e `publish` só na frase que os proíbe | passou | 7, com "issue 69, critério 2" no nome. Comandos e opções são comparados inteiros, e um nome trocado no help é acusado mesmo quando o novo começa pelo antigo (`stats-novo`, `--seen-event`); os usos errados também são testados |
+| 19 | as 15 frases da spec, palavra por palavra e inteiras numa linha; os `kind` e os campos citados entre crases | passou | 3, com "issue 69, critério 3" no nome; o terceiro confere, palavra por palavra, as regras de segurança que não estão entre as 15 frases |
 | 20 | a página que liga a instrução ao Claude Code e ao Codex, com o PATH, o que fazer sem agente, o sandbox, e que nenhum dos dois foi testado; os links existem; o roteiro traz os 12 passos da spec | passou | 5, com "issue 69, critério 4" no nome |
 | 21 | a regra de permissão, igual à do critério, que a pessoa cola, e as ressalvas: não é barreira, vale em todas as sessões, `dontAsk` | passou | 2, com "issue 69, critério 5" no nome |
 
