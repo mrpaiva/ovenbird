@@ -75,3 +75,20 @@ Quebras feitas nesta revisão, com `npm run mutante`: `claude.ts` importando `dr
 
 - **Acertado.** A tabela de critérios contava como falta de prova os testes que só falham dentro da caixa. Fora dela, todos passam, e o texto agora diz isso.
 - **Acertado.** A linha de `src/answers.ts` na tabela dos arquivos foi do README para `docs/arquivos.md`, que ficou com essa tabela enquanto a execução estava parada.
+
+## Parte 3: os textos e o caminho de base não dependem da prova
+
+Revisado: `d6b7cac`, da execução `emyq4j`, sobre `e97ac8e`, em 2026-12-31, e de novo com a `main` em `4cfcd83`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | em parte, como previsto | `text.ts` e `paths.ts` abrem numa cópia só com `errors.ts`. A conta refeita com o leitor do TypeScript dá 18 pares fora da regra, os mesmos da lista. Faltam as partes 4 a 7 e a 12 |
+| 24 | passa | Comparadas todas as linhas de `src/`: fora os imports, são as mesmas de antes. Nos testes antigos, só mudaram caminhos de import, e o mapa, as exceções e o máximo de `tests/modules.test.ts` |
+| 25 | em parte | `ihd3xr` e `wogvyb`, paradas no limite de custo, listam arquivos desta parte e ficaram como estavam: as issues delas já foram entregues por outro caminho. A execução da #168, em andamento, mexe em `adjusted.ts`, onde aqui só muda um import. A parte não esperou por ela, combinado com quem a conduz |
+
+Quebras feitas nesta revisão, com `npm run mutante`: `text.ts` ou `sandbox.ts` importando `proof.ts`, `proof.ts` repassando `shorten`, `shorten` cortando no limite exato, e `joinSome` dizendo "e mais 0". Os testes pegaram as cinco.
+
+### Achados
+
+- **Acertado.** A spec falava em seis arquivos abertos pelo caminho. Com a caixa do opencode são sete: `src/bridge.ts` também não sai de `src/`. Mudaram a porta 1, os critérios 10, 21 e 22 e a AD-010. `tests/saved-runs.test.ts` já conferia os sete.
+- **Acertado.** `CUT` aparecia com crases na tabela de imports da spec, e a tabela de critérios dizia não ter rodado testes que rodaram fora da caixa.

@@ -89,15 +89,12 @@ Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
 
 Os textos de base (`shorten`, `CUT`, `normalize`, `joinSome`, `shortId`, `sha256` e o tipo `Language`) saíram de `src/proof.ts`, `src/delivery.ts`, `src/versions.ts` e `src/habits.ts` para `src/text.ts`, e o nome da pasta da prova (`PROOF_DIR`) saiu de `src/proof.ts` para `src/paths.ts`, com o mesmo corpo. Quem usava os nomes passou a importá-los dos arquivos novos. Os quatro arquivos antigos não declaram nem repassam nenhum deles.
 
-Rodaram, dentro da caixa:
+Rodaram:
 
-- `npm run typecheck`: passou.
-- Os quatro casos da prova: `nomes-no-lugar` deu `[6,1,0,0,1]`; `mesma-leitura` deu o esperado; `so-a-base` deu `[0,"ok",0,0]`; `menos-quatro-excecoes` deu `[0,0,true,18]`.
-- `node --test tests/text.test.ts tests/modules.test.ts`: 31 testes, nenhuma falha.
-- Os testes da lista do projeto: 108 casos, nenhuma falha.
-- Sabotagens em dia: passou.
+- Fora da caixa, com a `main` em `4cfcd83` junta: `npm run typecheck` e 47 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 1.354 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `tests/m1-check.test.ts` e `tests/m2-round.test.ts`, que usam um arquivo de `tests/revisor/` em que mudou um import. Passaram.
 
-Não rodaram nesta parte: `tests/board-feed.test.ts`, `tests/conversations.test.ts`, `tests/d3-text.test.ts`, `tests/r3-pull.test.ts`, `tests/reprove.test.ts`, `tests/said.test.ts`, `tests/seen.test.ts`, `tests/unwritable-run.test.ts`, `tests/m1-check.test.ts` e `tests/m2-round.test.ts`. Mudaram só o caminho de um import, e fora da caixa não estavam na lista dela. Para rodar, `npm run limitado -- node --test` com esses arquivos. A suíte inteira fica para o CI.
+A suíte inteira ficou para o CI, com `tests/memory-limit.test.ts` e `tests/connection-limit.test.ts`, que forçam limites de propósito.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |

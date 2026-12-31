@@ -31,7 +31,7 @@ Quando isto ficar pronto, quem muda uma parte lê a porta das outras, e não o c
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
 | Uma execução criada antes deixar de ser lida ou retomada | nenhuma parte muda o que se grava; três execuções gravadas pelo motor de hoje ficam em `tests/` e são lidas em todo CI | 7, 8, 9 |
-| Uma execução em andamento quebrar porque a pasta mudou no disco | os seis arquivos abertos pelo caminho nunca saem de `src/` (porta 1), e o condutor já aberto não abre nenhum outro do motor | 10, 11 |
+| Uma execução em andamento quebrar porque a pasta mudou no disco | os sete arquivos abertos pelo caminho nunca saem de `src/` (porta 1), e o condutor já aberto não abre nenhum outro do motor | 10, 11 |
 | A janela aberta perder o leitor | `src/board-feed.ts` fica no lugar, e é por esse caminho que o leitor recomeça | 12 |
 | Um teste ser afrouxado para a mudança passar | nas partes de mover, o diff dos testes só tem caminho de import; a revisão confere linha por linha | 24 |
 | Um teste de proteção continuar verde sem provar mais nada | o programa que o teste escreve em texto precisa dizer que abriu, e uma sabotagem nova confirma que o teste cai | 26 |
@@ -59,7 +59,7 @@ Reusa os arquivos como estão, a leitura de imports que `tests/app-boundary.test
 
 ```mermaid
 flowchart TD
-    P["1. portas do programa: cli, conductor, board-feed, after-crash, relay, watch.sh"]
+    P["1. portas do programa: cli, conductor, board-feed, after-crash, relay, bridge, watch.sh"]
     I["2. src/&lt;módulo&gt;/index.ts: a porta de cada módulo abaixo"]
     P --> I
     I --> terminal & board & conductor
@@ -108,7 +108,7 @@ São 69 arquivos. O 70º, `relay`, é uma porta do programa e não importa nada.
 
 ### O que fica direto em `src/`
 
-Seis arquivos são abertos pelo caminho, por algo que pode ter começado antes da mudança. Eles nunca saem do lugar:
+Sete arquivos são abertos pelo caminho, por algo que pode ter começado antes da mudança. Eles nunca saem do lugar. O sétimo, `src/bridge.ts`, veio com a caixa do opencode, em 2026-12-31:
 
 | Porta do programa | Quem abre | O que passa a ter |
 | --- | --- | --- |
@@ -117,6 +117,7 @@ Seis arquivos são abertos pelo caminho, por algo que pode ter começado antes d
 | `src/after-crash.ts` | `watch.sh`, também o de uma execução já aberta | chama `conductor` |
 | `src/board-feed.ts` | `app/src/main.ts`, e o próprio leitor, por `process.execve` | chama `board` |
 | `src/relay.ts` | a caixa do agente, a cada passo de uma execução já aberta | fica igual |
+| `src/bridge.ts` | a caixa do opencode, como o `relay` na do Claude Code | fica igual |
 | `src/watch.sh` | `launch` | fica igual |
 
 ### Os imports que precisam mudar para o ciclo sumir
@@ -125,7 +126,7 @@ A conta foi feita por declaração: que função ou tipo usa qual. Com o mapa ac
 
 | Hoje | O que muda | Parte |
 | --- | --- | --- |
-| `sandbox`, `worktree` e `intake` usam `PROOF_DIR` de `proof`; `rules` usa `shorten` de `proof` | `PROOF_DIR` vai para `system/paths.ts`. `shorten`, `` `CUT` ``, `normalize`, `joinSome`, `shortId`, `sha256` e o tipo `Language` vão para `system/text.ts` | 3 |
+| `sandbox`, `worktree` e `intake` usam `PROOF_DIR` de `proof`; `rules` usa `shorten` de `proof` | `PROOF_DIR` vai para `system/paths.ts`. `shorten`, `CUT`, `normalize`, `joinSome`, `shortId`, `sha256` e o tipo `Language` vão para `system/text.ts` | 3 |
 | `state` usa tipos de `proof`, `findings`, `habits`, `rules` e `pull-text`; `journal`, de `proof` e `habits` | o que se grava numa execução é da execução. Os tipos dos resultados e `itemsBy` vão para `run/results.ts`, e a prova passa a importá-los dali | 4 |
 | `repository` e `short-path` usam a marcação de mudança delicada, de `delivery`; `proving` usa `shortName`; `habits` usa o tipo `Promised` | a marcação vai para `repository/attention.ts`; `shortName` e `branchName`, para `branch`; `plannedBranch`, para `ticket/planned.ts`. `deliveryLanguage` declara só os dois campos que lê | 5 |
 | `dependency` usa `checkTicket` de `intake`; `overlap` usa o tipo `Request` | a conferência do ticket sai de `intake` para `ticket/check.ts`. `overlap` declara só os campos que lê | 6 |
@@ -143,7 +144,7 @@ Restam ciclos só de tipo entre arquivos do mesmo módulo: `journal`, `runtime` 
 | `app/src/main.ts` abre `../../src/board-feed.ts` | o arquivo não sai do lugar. O mesmo vale para `app/tests/window.ts` e `app/README.md` |
 | `app/` importa tipos de `src/board.ts`, em 8 arquivos | passam a importar de `src/board/index.ts`, na parte 22. O import de tipo some na execução, e a janela aberta não percebe |
 | `src/launch.ts` acha o `watch.sh`, e o `watch.sh` acha os vizinhos | `system/paths.ts` diz onde fica o `watch.sh`; ele, o condutor e o `after-crash.ts` continuam na mesma pasta |
-| `src/sandbox.ts` monta `relay.ts`; `src/roles.ts` lê `roles/`; `src/configured.ts` lê `examples/entrega` | os três caminhos passam a sair de `system/paths.ts`. As pastas `roles/` e `examples/` não mudam |
+| `src/sandbox.ts` monta `relay.ts` e `bridge.ts`; `src/roles.ts` lê `roles/`; `src/configured.ts` lê `examples/entrega` | os caminhos passam a sair de `system/paths.ts`. As pastas `roles/` e `examples/` não mudam |
 | `examples/*/testar.sh` e o `bin` chamam `src/cli.ts` | nada muda |
 | `tests/deadlines.test.ts` lista linhas de testes, e uma delas cita `src/cli.ts` numa sabotagem | a linha muda com a sabotagem, que segue o `takeOver`: nas partes 12 e 20 |
 | `tests/app-boundary.test.ts` exige achar `src/state.ts` entre os imports | passa a exigir `src/run/state.ts`, na parte 15. A regra do aplicativo não muda |
@@ -157,7 +158,7 @@ Restam ciclos só de tipo entre arquivos do mesmo módulo: `journal`, `runtime` 
 | Os comandos da documentação e do `AGENTS.md` | nenhum comando muda. `git grep -l "/<arquivo>.ts'"` continua achando os testes ligados, porque os testes importam o arquivo, e não a porta |
 | Specs, revisões e `docs/criterios*.md` já escritos | ficam como estão, porque dizem onde a coisa estava naquele dia |
 | Execução criada antes | nada do que se grava em `~/.local/state/ovenbird` tem caminho de `src/`. As instruções dos papéis são copiadas para a execução quando ela começa |
-| Execução em andamento durante a troca | o condutor carrega todo o código ao abrir. Depois, só abre `relay.ts`, e o vigia só abre `after-crash.ts`. Os dois ficam no lugar |
+| Execução em andamento durante a troca | o condutor carrega todo o código ao abrir. Depois, só abre `relay.ts` ou `bridge.ts`, e o vigia só abre `after-crash.ts`. Os três ficam no lugar |
 | Leitor do quadro aberto antes | ao ver um evento que não conhece, recomeça por `process.argv[1]`, que é `src/board-feed.ts` |
 
 **Changes underneath**
@@ -251,7 +252,7 @@ None - nenhum comando, opção, texto ou formato de saída muda
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. Os seis caminhos que não saem de `src/` | `src/cli.ts`, `src/conductor.ts`, `src/after-crash.ts`, `src/board-feed.ts`, `src/relay.ts`, `src/watch.sh`; nenhum outro arquivo fica direto ali | mover também estes, com o caminho novo em quem os abre: um condutor, um vigia ou um leitor aberto antes procuraria o caminho antigo, e a execução quebraria |
+| 1. Os sete caminhos que não saem de `src/` | `src/cli.ts`, `src/conductor.ts`, `src/after-crash.ts`, `src/board-feed.ts`, `src/relay.ts`, `src/bridge.ts`, `src/watch.sh`; nenhum outro arquivo fica direto ali | mover também estes, com o caminho novo em quem os abre: um condutor, um vigia ou um leitor aberto antes procuraria o caminho antigo, e a execução quebraria |
 | 2. Um módulo só é visto pela porta | `src/<módulo>/index.ts`, com `export { a, type A } from './a.ts'` e nome por nome, sem `export *` | uma pasta por módulo sem porta: qualquer arquivo de dentro viraria contrato, que é o problema de hoje. Um pacote por módulo, com `workspaces`: `tests/app-boundary.test.ts` proíbe, e o motor não tem build |
 | 3. O que cada módulo pode usar é uma lista fechada | em `tests/modules.test.ts`: `{ name: 'ticket', uses: ['system', 'run', 'repository'] }` | uma biblioteca que vigia imports: a issue a deixa fora, e o teste do aplicativo já lê imports em 10 linhas |
 
@@ -298,7 +299,7 @@ A pessoa atualiza o Ovenbird e não perde nenhum trabalho. É a parte 2, e vale 
    - o projeto dela é recriado pelo teste, com autor e data fixos, para o commit de partida ser o gravado
 9. WHEN a pessoa dá `resume` na que parou por queda THEN the system SHALL retomar do passo gravado e terminar
    - o fluxo dela só tem scripts, sem cópia do projeto
-10. The pasta `src/` SHALL ter, em qualquer parte, os seis arquivos da porta 1
+10. The pasta `src/` SHALL ter, em qualquer parte, os sete arquivos da porta 1
 11. WHILE uma execução está em andamento, WHEN todos os outros arquivos do motor somem do disco THEN o condutor já aberto SHALL rodar os passos que faltam, até um passo de agente que usa a ferramenta de comando
     - o teste usa uma cópia do motor, e nunca a pasta do repositório
 12. WHEN o leitor aberto vê um evento que não conhece THEN ele SHALL recomeçar por `src/board-feed.ts`, sem fechar a entrada nem a saída
@@ -352,8 +353,8 @@ Partes 14 a 23.
 
 **Acceptance Criteria**
 
-21. WHEN a parte 23 entra THEN `src/` SHALL ter só os seis arquivos da porta 1 e as 14 pastas, e o teste SHALL falhar com qualquer outro arquivo ali
-22. The seis portas do programa SHALL importar só a porta do módulo que a tabela diz, e `src/relay.ts` SHALL não importar nada do motor
+21. WHEN a parte 23 entra THEN `src/` SHALL ter só os sete arquivos da porta 1 e as 14 pastas, e o teste SHALL falhar com qualquer outro arquivo ali
+22. The sete portas do programa SHALL importar só a porta do módulo que a tabela diz, e `src/relay.ts` e `src/bridge.ts` SHALL não importar nada do motor
 23. The tabela de `docs/arquivos.md`, "Onde fica cada coisa", SHALL mostrar os 14 módulos, na ordem, com o que cada um faz e o que pode usar, e os arquivos de cada um; e o `AGENTS.md` SHALL citar os arquivos pelo caminho novo
 
 ### Valem em todas as partes
