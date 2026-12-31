@@ -22,13 +22,15 @@ export type Proof = {
 };
 
 export type Outcome = 'passed' | 'failed' | 'inconclusive' | 'environment';
-export type Why = 'different' | 'silent' | 'timeout' | 'missing_code' | 'screen' | 'cannot' | 'not_started';
+export type Why = 'different' | 'silent' | 'timeout' | 'memory' | 'missing_code' | 'screen' | 'cannot' | 'not_started';
 /** O que um programa mostrou, visto de fora da caixa. */
 export type Ran =
   | { state: 'answered'; observed: string }
   /** `last` é a última linha do que ele imprimiu, ou o que o condutor viu de errado na resposta. */
   | { state: 'silent'; last: string }
   | { state: 'timeout'; seconds: number; last: string }
+  /** Passou do limite de memória da caixa: `last` é o motivo. */
+  | { state: 'memory'; last: string }
   /** A máquina não conseguiu rodar, mesmo repetindo. */
   | { state: 'not_started'; last: string };
 export type CaseResult = {
@@ -150,6 +152,7 @@ export function judgeCase({ case: id, expected = '', cannot }: CaseProgram, ran:
   if (ran === undefined) return { case: id, outcome: 'inconclusive', why: 'cannot', detail: cannot ?? '' };
   if (ran.state === 'not_started') return { case: id, outcome: 'environment', why: 'not_started', expected, detail: ran.last };
   if (ran.state === 'timeout') return { case: id, outcome: 'failed', why: 'timeout', expected, detail: String(ran.seconds), ...(ran.last === '' ? {} : { last: ran.last }) };
+  if (ran.state === 'memory') return { case: id, outcome: 'failed', why: 'memory', expected, detail: ran.last };
   if (ran.state === 'silent') return { case: id, outcome: 'failed', why: 'silent', expected, detail: ran.last };
   const { observed } = ran;
   if (normalize(observed) === normalize(expected)) return { case: id, outcome: 'passed', expected, observed };
@@ -170,6 +173,7 @@ export function aboutCase({ criteria }: Ticket, { criterion, action, expected }:
 
 /** Por que um caso não respondeu, para uma linha. */
 export function silenceText({ why, detail = '', last = '' }: CaseResult): string {
+  if (why === 'memory') return detail;
   const [what, line] = why === 'timeout' ? [`passou de ${detail} segundos`, last] : ['não respondeu', detail];
   return `${what}${line === '' ? '' : `: ${shorten(line, 300)}`}`;
 }
@@ -245,6 +249,7 @@ export function caseLine(result: CaseResult): string {
   if (outcome === 'environment') return `${id}: a máquina não conseguiu rodar: ${shorten(detail, 300)}`;
   if (outcome === 'inconclusive') return `${id}: não deu para testar: ${untestedText(result)}`;
   if (why === 'timeout') return `${id}: passou de ${detail} segundos`;
+  if (why === 'memory') return `${id}: ${detail}`;
   return `${id}: esperado ${shorten(expected)}, ${why === 'silent' ? 'não respondeu' : `veio ${shorten(observed)}`}`;
 }
 

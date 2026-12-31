@@ -268,7 +268,7 @@ export function reviewerLines({ state, findings, notes, guards, delivered_anyway
   return [
     `revisão: ${count === 0 ? 'nenhum defeito confirmado' : `${count} ${count === 1 ? 'defeito confirmado' : 'defeitos confirmados'}`}${outdated ? ', num código que mudou depois' : ''}`,
     ...confirmed.map(({ id, text, at, expected, observed = '', why, detail = '' }) => {
-      const seen = why === 'silent' ? 'não respondeu' : why === 'not_started' ? `a máquina não conseguiu rodar de novo: ${shorten(detail, MAX_VALUE)}` : `veio ${value(observed)}`;
+      const seen = why === 'silent' ? `não respondeu${detail === '' ? '' : `: ${shorten(detail, MAX_VALUE)}`}` : why === 'not_started' ? `a máquina não conseguiu rodar de novo: ${shorten(detail, MAX_VALUE)}` : `veio ${value(observed)}`;
       return `- ${id}: ${shorten(text, 500)}${at.trim() === '' ? '' : ` (${shorten(at, MAX_VALUE)})`}: esperado ${value(expected)}, ${seen}${anyway ? '; entregue assim por você' : ''}`;
     }),
     ...findings.filter((finding) => !finding.confirmed).map(({ text, reason = '' }) => `- observação: ${shorten(text, 500) || '(sem texto)'}; não bloqueia: ${reason}`),

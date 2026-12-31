@@ -178,7 +178,6 @@ export function evidenceName(kind: 'case' | 'check' | 'finding', index: number, 
 }
 
 function toRan(shown: Shown): Ran {
-  if (shown.state === 'memory') return { state: 'silent', last: shown.last };
   if (shown.state !== 'ended') return shown;
   const observed = shown.answer?.toString('utf8') ?? '';
   return observed.trim() === '' ? { state: 'silent', last: shown.last } : { state: 'answered', observed };

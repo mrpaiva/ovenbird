@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import { test } from 'node:test';
+import { judgeFinding, seenText } from '../src/findings.ts';
 import { memoryLimit, overText } from '../src/memory.ts';
 import { agentSteps, AgentWorld, finished } from './agents.ts';
 import { assertState, done, proof, ProofWorld, read } from './proofs.ts';
@@ -70,11 +71,20 @@ test('issue 197, critério 4: um caso que passa do limite não passa, mesmo tend
   const world = small(new ProofWorld(t, { script: { tester: [proof({ 'case-1': [greedy, '0'] })], implementer: [done(), `answer('done');`] } }));
   const { id, status } = await world.through();
   assertState(status, 'waiting', undefined, 'ask_work');
-  assert.equal(finished(world, id, 'prove')[0].verdict, 'failed');
-  assert.ok(world.lines(id).includes(`- case-1: falhou: terminou sem responder: ${OVER}`), world.lines(id).join('\n'));
+  assert.deepEqual([finished(world, id, 'prove')[0].verdict, finished(world, id, 'prove')[0].summary], ['failed', `case-1: ${OVER}`]);
+  assert.ok(world.lines(id).includes(`- case-1: falhou: ${OVER}`), world.lines(id).join('\n'));
   assert.match(read(world.evidence(id, 'prove'), 'case-01-case-1', 'output.log'), new RegExp(`\\[encerrado: ${OVER}\\]\\n$`));
   // Quem refaz o plano também lê o motivo.
   assert.ok(world.calls(id, 'planner')[1]!.prompt.includes(`[encerrado: ${OVER}]`));
+});
+
+test('issue 197, critério 4: um achado do revisor diz que o programa passou do limite, e isso não conta como falha que já existia', () => {
+  const given = { text: 'x', at: '', command: ['node', '.ovenbird/review/a.mjs'], expected: '0' };
+  const memory = { state: 'memory', last: OVER } as const;
+  const lost = judgeFinding(given, 'r1-1', { state: 'answered', observed: '1' }, memory);
+  assert.deepEqual([lost.confirmed, lost.reason], [false, `o programa ${OVER} no código antigo, e não deu para comparar`]);
+  const found = judgeFinding(given, 'r1-1', memory, { state: 'answered', observed: '0' });
+  assert.deepEqual([found.confirmed, seenText(found)], [true, `não respondeu: ${OVER}`]);
 });
 
 const fixed = "fs.readFileSync('src/total.mjs', 'utf8').includes('>=')";
@@ -113,4 +123,22 @@ test('issue 197, critério 6: um script isolado que passa do limite para a execu
 test('issue 197, critério 7: o limite é um quarto da memória do computador', () => {
   assert.equal(memoryLimit(), os.totalmem() / 4);
   assert.equal(overText(7680.9 * 1024 * 1024), 'passou de 7680 MB de memória');
+});
+
+test('issue 197, critério 7: não contam a pasta do computador que está na memória nem a que cobre o /tmp da caixa', async (t) => {
+  // `/dev/shm` é uma pasta na memória do computador; `/tmp`, montada como ferramenta, cobre a da caixa com o disco dele.
+  const dir = fs.mkdtempSync('/dev/shm/ovenbird-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(`${dir}/x`, Buffer.alloc(400 * 1024 * 1024));
+  const world = small(new AgentWorld(t, { project: { readonly: { dados: dir }, tools: ['/tmp'] } }));
+  const [read] = await runAll(world, ['ls dados; sleep 1; echo coube']);
+  assert.equal(read, 'código de saída: 0\n\n```dado\nx\ncoube\n```');
+});
+
+test('issue 197: o programa do agente e um script comum do fluxo não têm limite', async (t) => {
+  const keep = `globalThis.kept = Buffer.alloc(400 * 1024 * 1024, 1); await new Promise((resolve) => setTimeout(resolve, 1000));`;
+  const world = small(new AgentWorld(t, { script: { planner: [`${keep} plan();`] }, scripts: { prove: `${keep} reply({ verdict: 'passed' });` } }));
+  const id = await world.approved();
+  const status = await world.settled(id);
+  assert.equal(status.state, 'delivered', status.detail);
 });

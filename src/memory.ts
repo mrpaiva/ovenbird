@@ -60,14 +60,23 @@ function readMounts(pid: number | 'self'): Mount[] {
   }
 }
 
+/** O dispositivo de uma pasta, como o `mountinfo` o escreve. */
+function deviceOf(dir: string): string {
+  const { dev } = fs.statSync(dir);
+  return `${(dev >> 8) & 0xfff}:${(dev & 0xff) | ((dev >> 12) & 0xfff00)}`;
+}
+
 /** Os arquivos das pastas que a caixa criou na memória, como `/tmp`. As que já existiam fora dela não são dela. */
 function tmpfsBytes(pid: number): number {
   const outside = new Set(readMounts('self').map(({ device }) => device));
   const own = new Map(readMounts(pid).filter(({ device, type }) => type === 'tmpfs' && !outside.has(device)).map(({ device, place }) => [device, place]));
   let total = 0;
-  for (const place of own.values()) {
+  for (const [device, place] of own) {
     try {
-      const { blocks, bfree, bsize } = fs.statfsSync(path.join(`/proc/${pid}/root`, place));
+      const inside = path.join(`/proc/${pid}/root`, place);
+      // Outra pasta pode estar montada por cima: a conta seria a do disco dela.
+      if (deviceOf(inside) !== device) continue;
+      const { blocks, bfree, bsize } = fs.statfsSync(inside);
       total += (blocks - bfree) * bsize;
     } catch {
       // A caixa terminou durante a leitura.

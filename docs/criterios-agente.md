@@ -66,9 +66,14 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 
 O que ficou sem prova:
 
-- **Num Ubuntu de mesa**, com o perfil do AppArmor que restringe o `bwrap`. Se ele não deixar ler as pastas da caixa, os arquivos em `/tmp` deixam de contar; a memória dos processos continua contando.
+- **Num Ubuntu de mesa**, com o perfil do AppArmor que restringe o `bwrap`. Se ele não deixar ler `/proc` da caixa, os arquivos em `/tmp` deixam de contar, e o que os processos dividem conta mais de uma vez.
 - **Várias caixas ao mesmo tempo perto do limite.** Com três agentes e duas provas, cinco caixas podem somar mais que a memória do computador. O limite é de cada uma.
-- **Memória dividida que não é arquivo**, como a de um `mmap` compartilhado e anônimo ou um `memfd`. Ela não entra na conta.
+
+O que escapa do limite, visto na revisão:
+
+- **Memória dividida que não é arquivo**, como a de um `mmap` compartilhado e anônimo ou um `memfd`.
+- **Uma pasta na memória que o próprio comando monta**, com `unshare` e `mount`.
+- **Um programa que passa do limite e termina antes da conferência**, que é a cada 0,2 s.
 
 ## O que não deu para testar
 
