@@ -3,7 +3,8 @@ import { shortId } from './text.ts';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
 import type { Compared } from './journal.ts';
-import { contains, tipOf, tryMerge } from './branch.ts';
+import { CANNOT_MERGE, contains, tipOf, tryMerge } from './branch.ts';
+import { adjustedIn, squashesOnMain } from './redone-merge.ts';
 import { targetOf } from './publishing.ts';
 import type { RunDir } from './store.ts';
 import type { Delivery, RunState } from './state.ts';
@@ -58,7 +59,7 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   const against = (start: string, end: string): string[] => {
     if (start === base) return differ(commit, end);
     const { tree, conflicts = [] } = tryMerge(store, repository, base, start, commit);
-    if (tree === undefined) throw new BrokenCopy('o git não conseguiu juntar a entrega com a base de hoje dela, e isso pede o git 2.41 ou mais novo');
+    if (tree === undefined) throw new BrokenCopy(CANNOT_MERGE);
     return [...conflicts, ...differ(tree, end)];
   };
   // Os pontos mais novos em que `end` se separou da branch de partida. Há mais de um quando a daqui e a de um remoto divergem.
@@ -153,6 +154,16 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
 
   // O que entrou em cada branch de partida, e o lugar em que cada uma recebeu a da entrega.
   const entered = starts.map((start) => (holds(start.tip, commit) ? [commit] : marked(start.tip)).map((mark) => entryOf(start, mark)));
+  // Com o squash na principal, é ele que se compara, a não ser que a branch de partida tenha recebido a entrega. O squash que
+  // chegou a ela por dentro de um merge não conta como recebido, porque ali ela só recebeu a principal; se ele está nos
+  // primeiros pais dela, vale a conta de hoje.
+  const reading = { store, repository, ask, lines, differ };
+  const squashes = squashesOnMain(reading, run.id, delivery, remotesOf(repository));
+  const isOnlyMain = (start: Start, mark: string): boolean =>
+    squashes.some(({ squash }) => squash === mark) && !lines(['rev-list', '--first-parent', `${base}..${start.tip}`]).includes(mark);
+  if (squashes.length > 0 && entered.every((list, i) => list.every(({ mark }) => isOnlyMain(starts[i]!, mark)))) {
+    return { files: [...new Set(squashes.flatMap((one) => adjustedIn(reading, delivery, one)))].sort() };
+  }
   // O commit provado entrou por um avanço sem rastro, e há outros depois dele: podem ser ajustes ou trabalho dos outros.
   const straight = entered.flatMap((list, i) => list.filter(({ mark }) => mark === commit).map(({ guessed }) => ({ guessed, tip: starts[i]!.tip })));
   const isUnsure = straight.some(({ tip }) => tip !== commit) && straight.every(({ guessed }) => guessed);

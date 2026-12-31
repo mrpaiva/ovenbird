@@ -105,14 +105,19 @@ export function contains(repository: string, tip: string, commit: string, store?
   return found.trim() === '0';
 }
 
+/** A mensagem de quem tem um git antigo demais para juntar a entrega com a base de hoje dela. */
+export const CANNOT_MERGE = 'o git não conseguiu juntar a entrega com a base de hoje dela, e isso pede o git 2.41 ou mais novo';
+
 /**
  * Junta a mudança com a base de hoje entre os objetos da execução. Os atributos são os da base, para o agente não escolher
  * nada, e nenhum programa da pessoa roda: o arquivo que teria um próprio aparece como conflito. Nada, se não deu para saber.
  * Com conflito, `tree` é a árvore com as marcas dele: só serve para ver os arquivos que diferem.
+ * Sem `base`, o git escolhe o ponto comum; sem ponto comum, a resposta é a mesma de um git antigo: nada.
+ * `extra` é configuração do git só desta chamada.
  */
-export function tryMerge(store: Store, repository: string, base: string, tip: string, commit: string): { conflicts?: string[]; tree?: string } {
-  const merge = (ok: number[]): string[] => git.raw([`--attr-source=${tip}`, 'merge-tree', '--write-tree', '--name-only', '--messages', '-z', `--merge-base=${base}`, tip, commit], {
-    copy: { ...store, dir: repository }, ok, env: NO_NETWORK,
+export function tryMerge(store: Store, repository: string, base: string | undefined, tip: string, commit: string, extra: Record<string, string> = {}): { conflicts?: string[]; tree?: string } {
+  const merge = (ok: number[]): string[] => git.raw([`--attr-source=${tip}`, 'merge-tree', '--write-tree', '--name-only', '--messages', '-z', ...(base === undefined ? [] : [`--merge-base=${base}`]), tip, commit], {
+    copy: { ...store, dir: repository }, ok, env: NO_NETWORK, extra,
   }).toString('latin1').split('\0');
   const isTree = (text = ''): boolean => /^[0-9a-f]+$/.test(text);
   try {

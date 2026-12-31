@@ -81,3 +81,23 @@ O código do ticket `A entrega aceita com ajuste fica separada da aceita sem mex
 Os defeitos das rodadas 2 a 4 nasceram das correções da rodada anterior. Cada correção tem teste em `tests/adjusted.test.ts`. Na última rodada, os 54 fluxos de rebase deram certo, e 132 das 144 combinações de merge, squash, "rebase and merge" e `git pull` também. As outras 12 são "rebase and merge" sem nenhuma cópia da branch com o ajuste, um limite do ticket.
 
 Ficaram sem correção, por serem raros, e estão nos limites do README: a branch posta na de partida por um `git reset` que não cita o nome dela, ou criada de novo; um binário trocado no commit seguinte à entrega; um ajuste que ficou de fora e entrou logo depois por outro PR; e uma branch com um commit que depois foi refeito por um rebase.
+
+# Revisão da comparação com o squash (issue #168, parte 1)
+
+Feita por quem não escreveu o código, sobre `48662c8`, com repositórios git de verdade e o `ovenbird review` dos dois códigos.
+
+**Veredito: pronto. Nenhum defeito contra o ticket.**
+
+## Conferido
+
+- Os 12 casos do ticket e 37 cenários de conteúdo: arquivo novo, apagado, renomeado, binário, executável, link, nomes com espaço, acento e quebra de linha, e conflito resolvido dos dois jeitos.
+- Um sorteio de 263 situações contra uma conta à parte, feita com `git merge --squash` e `git cherry-pick`: 257 iguais, e as outras 6 tinham um arquivo a mais posto pela própria montagem.
+- Fora do critério 1, 47 pares deram a mesma linha do código de antes.
+- A configuração do git da pessoa não muda o resultado, e nada é gravado no repositório dela.
+- Com 8 mil commits, a comparação leva até 1 s; com dez squashes em 3 mil, 2,5 s.
+- De 19 consertos errados, os testes pegaram 12. Quatro dos sete que escapavam ganharam um teste depois da revisão, e cada um foi visto falhar.
+
+## Observações sem mudança
+
+- Com mais de um commit que traz a linha da entrega, um arquivo dela que um colega mudou entre eles aparece como ajuste. Segue o ticket, e está em `docs/limites.md`.
+- Três consertos errados ainda escapam: tirar a recusa quando a principal é a de partida, o filtro do commit provado e a lista de conflitos. Não foi visto um caso em que o resultado mude.
