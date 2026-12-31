@@ -194,5 +194,5 @@ De 27 sabotagens, os testes pegavam 22. Com um teste a mais, pegam 24. As 3 que 
 
 - **Acertado.** Seis testes da entrega falhavam fora da caixa da prova, por erro deles: quatro aprovavam antes de a execução parar, e dois procuravam em `step_finished` o gasto de uma visita que falhou. O código não mudou.
 - **Acertado.** Faltava provar que a saída e a ferramenta de comando se fecham com o passo.
-- **Aceito.** Três sabotagens não mudam o que se vê. Ler a saída antiga do opencode como se fosse do Claude não acha nada nela. Devolver a vaga só no fim não faz o implementador esperar outra. E a primeira das duas conferências do limite do plano, sem a segunda, só serve para não ocupar uma vaga: já era assim com o Claude Code.
+- **Aceito.** Três sabotagens não mudam o que se vê. Ler a saída antiga do opencode como se fosse do Claude não acha nada nela. Devolver a vaga só no fim não faz o implementador esperar outra. E tirar a primeira das duas conferências do limite do plano não muda o desfecho, porque a segunda, com a vaga na mão, barra do mesmo jeito: já era assim com o Claude Code.
 - **Para o I.** Uma visita interrompida abre outra conversa, mesmo que a anterior já tenha uma resposta aceita na saída.
