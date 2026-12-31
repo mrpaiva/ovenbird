@@ -153,6 +153,12 @@ test('saída sem fim: um link no lugar da conversa guardada não é lido', (t) =
   // Um arquivo solto na pasta das conversas também não é um projeto.
   fs.writeFileSync(path.join(sessions, 'solto'), '');
   assert.deepEqual([hasSession(sessions, 'a'), hasSession(sessions, 'b')], [false, true]);
+  // Nem uma pasta que é um link: ela levaria para fora das conversas.
+  const outside = path.join(path.dirname(sessions), 'fora');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'c.jsonl'), '{"type":"user"}\n');
+  fs.symlinkSync(outside, path.join(sessions, 'atalho'));
+  assert.equal(hasSession(sessions, 'c'), false);
 });
 
 test('linha sem fim: a última linha do log maior que o trecho lido sai com [cortado]', (t) => {
