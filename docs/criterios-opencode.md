@@ -55,3 +55,23 @@ Os critérios 1 a 4 são os do ticket, e provam os critérios 21 e 22 da spec.
 | 2 | `pending` lista a parada como um limite, sem o campo `releases`; `resume` não libera gasto nem minutos; `stats` conta `cota gratuita do opencode` | passou | `critério 2` (3 testes) em `tests/opencode-limit.test.ts` |
 | 3 | o quadro pergunta `A cota gratuita do opencode acabou no meio de <etapa>. Continuo?`, com a hora da volta em `why`; antes da etapa, diz `antes`; sem hora, ou com uma que não é data, não há `why` | passou | `critério 3` (3 testes) em `tests/board.test.ts` |
 | 4 | as outras quatro paradas mantêm o texto; `isPlanLimit` não reconhece `free_limit`; a parada não pausa outra execução | passou | `critério 4` (3 testes) em `tests/opencode-limit.test.ts` e (1 teste) em `tests/board.test.ts` |
+
+## Ticket C2: a caixa do opencode
+
+Prova os critérios 7 e 9 da spec e a parte do 8 que é da caixa. Nada usa a caixa ainda: o `opencodeBox` é chamado só pelos testes. Os números são os deste ticket.
+
+Os testes ficam em `tests/opencode-box.test.ts`. No teste, `critério N` é o número do critério deste ticket (1 a 4). Os que só leem os argumentos do `bwrap` rodam em qualquer máquina. Os que abrem a caixa precisam de `bwrap` com namespaces de usuário; rode `node --test tests/opencode-box.test.ts`.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | a caixa do opencode não tem rede, e a do Claude tem; o programa roda pela ponte, e o começo do comando é a ponte, o socket da saída e o programa | passou | `critério 1` (4 testes) |
+| 2 | nada da pessoa entra; entram só a cópia, o programa, a ponte, os sockets, a configuração e a pasta da execução; são 7 montagens a mais que a caixa de comandos | passou | `critério 2` (5 testes) |
+| 3 | a configuração do Ovenbird fica em `/etc/opencode`, só para leitura, com as variáveis e as regras do ticket; o único servidor é o `ovenbird`; plugin e servidor plantados não rodam, e um agente plantado não chega ao modelo, com o opencode de verdade | passou, com o opencode 2.7.0 de verdade | `critério 3` (6 testes) |
+| 4 | a caixa do Claude Code e as de comandos e de script não mudam | passou | `critério 4` (2 testes) |
+
+Na 2.6.7, as regras de plugin e de servidor da configuração também barram o que foi plantado, mesmo sem a variável. Por isso, os dois testes que medem a variável rodam sem elas.
+
+### O que não deu para testar
+
+- Um comando plantado em `.opencode/command` não tem teste com o opencode de verdade. A variável promete barrar a configuração do projeto inteira, e o teste mostra isso com plugin, servidor e agente.
+- Onde o `opencode` do PATH não é o de terminal, como no CI, os três testes com ele são pulados, e o teste diz por quê. O aplicativo de janela tem o mesmo nome e não serve: ponha o de terminal antes dele no PATH.

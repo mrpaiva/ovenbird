@@ -16,9 +16,11 @@ export const OUT = '/out';
 export const FLOW = '/flow';
 const HOME = '/home/agent';
 const NODE = '/opt/node';
-/** O que o Ovenbird põe na caixa do agente: o repasse da ferramenta de comando e o socket dela. */
+/** O que o Ovenbird põe na caixa do agente: o repasse da ferramenta de comando e o socket dela. Na do opencode, também a ponte e o socket da saída. */
 const OVENBIRD = '/opt/ovenbird';
 export const PROGRAM = '/opt/claude/claude';
+/** Onde o opencode aparece na caixa dele. */
+const OPENCODE = '/opt/opencode/opencode';
 
 /** Uma caixa do `bwrap` com o programa dentro. Não termina enquanto houver nela um processo vivo. */
 export type Box = {
@@ -168,11 +170,15 @@ const FILES = {
   'nsswitch.conf': () => 'passwd: files\ngroup: files\nhosts: files dns\n',
 };
 
-/** Grava os arquivos pequenos que as caixas montam: um `/etc` que não fala da máquina, e o vazio que cobre o resto. */
+/**
+ * Grava os arquivos pequenos que as caixas montam: um `/etc` que não fala da máquina, o vazio que cobre o resto,
+ * e a configuração do opencode, que só a caixa dele monta.
+ */
 export function writeBoxFiles(dir: string): void {
   fs.mkdirSync(dir, { recursive: true });
   for (const [name, content] of Object.entries(FILES)) fs.writeFileSync(path.join(dir, name), content());
   fs.writeFileSync(path.join(dir, 'empty'), '');
+  fs.writeFileSync(path.join(dir, 'opencode.json'), JSON.stringify(OPENCODE_CONFIG));
   fs.mkdirSync(path.join(dir, 'nothing'), { recursive: true });
 }
 
@@ -180,7 +186,7 @@ export function writeBoxFiles(dir: string): void {
 const ETC = ['alternatives', 'ld.so.cache', 'localtime', 'ssl/certs', 'ssl/openssl.cnf', 'pki/tls/certs', 'pki/ca-trust'];
 
 /**
- * Começa do zero: nada da máquina aparece se não estiver nesta lista. Vale para as duas caixas, e as duas
+ * Começa do zero: nada da máquina aparece se não estiver nesta lista. Vale para todas as caixas, e todas
  * são abertas pelo condutor, porque um `bwrap` dentro de outro falha no perfil do AppArmor feito para ele.
  */
 function closedBox(boxDir: string, env: Record<string, string>, bin: string[]): string[] {
@@ -284,13 +290,53 @@ export function programBox(options: {
     '--share-net', '--ro-bind-try', '/etc/resolv.conf', '/etc/resolv.conf',
     '--ro-bind', program, PROGRAM,
     ...loginArgs(login, boxDir, sessions),
-    ...(socket === undefined ? [] : ['--ro-bind', path.join(import.meta.dirname, 'relay.ts'), `${OVENBIRD}/relay.ts`, '--ro-bind', socket, `${OVENBIRD}/run.sock`]),
+    ...(socket === undefined ? [] : relayArgs(socket)),
     ...(work === undefined ? ['--dir', WORK, '--chdir', WORK] : workArgs(work, boxDir, writable)),
   ];
 }
 
+/** O repasse da ferramenta de comando, e o socket dela, como o programa do agente os vê. */
+function relayArgs(socket: string): string[] {
+  return ['--ro-bind', path.join(import.meta.dirname, 'relay.ts'), `${OVENBIRD}/relay.ts`, '--ro-bind', socket, `${OVENBIRD}/run.sock`];
+}
+
 /** Como o programa do agente abre a ferramenta de comando. */
 export const RELAY_COMMAND = ['node', `${OVENBIRD}/relay.ts`, `${OVENBIRD}/run.sock`];
+
+/** O começo do comando que roda o opencode pela ponte, nos caminhos de dentro da caixa dele; os argumentos vêm depois. */
+export const BRIDGE_COMMAND = ['node', `${OVENBIRD}/bridge.ts`, `${OVENBIRD}/exit.sock`, OPENCODE];
+
+/**
+ * A primeira impede que configuração, plugin, agente, comando e servidor do projeto sejam carregados. A segunda
+ * evita a busca da lista de modelos, que a saída recusaria.
+ */
+const OPENCODE_ENV = { OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_MODELS_FETCH: '1' };
+
+/**
+ * A configuração do opencode na caixa. A última regra que casa vence, por isso a negação geral vem primeiro.
+ * `edit` vale também para `write`. Os 700 s passam dos 600 s de um comando, para quem encerra o comando ser o condutor.
+ */
+const OPENCODE_CONFIG = {
+  update: 'disable',
+  snapshots: false,
+  websearch: false,
+  mcp: { servers: { ovenbird: { type: 'local', command: RELAY_COMMAND, timeout: 700_000 } } },
+  policies: [
+    { action: 'provider.use', resource: '*', effect: 'deny' },
+    { action: 'provider.use', resource: 'opencode', effect: 'allow' },
+    { action: 'plugin.use', resource: '*', effect: 'deny' },
+    { action: 'mcp.use', resource: '*', effect: 'deny' },
+    { action: 'mcp.use', resource: 'ovenbird', effect: 'allow' },
+  ],
+  permissions: [
+    { action: '*', resource: '*', effect: 'deny' },
+    { action: 'read', resource: '*', effect: 'allow' },
+    { action: 'glob', resource: '*', effect: 'allow' },
+    { action: 'grep', resource: '*', effect: 'allow' },
+    { action: 'edit', resource: '*', effect: 'allow' },
+    { action: 'ovenbird_*', resource: '*', effect: 'allow' },
+  ],
+};
 
 /**
  * A pasta do login entra inteira, porque a trava que protege a renovação dele fica nela: com só o arquivo,
@@ -312,6 +358,36 @@ function loginArgs(login: string, boxDir: string, sessions: string | undefined):
   const link = fs.lstatSync(projects, { throwIfNoEntry: false })?.isSymbolicLink() === true ? fs.readlinkSync(projects) : 'projects';
   args.push(...(sessions === undefined ? ['--tmpfs'] : ['--bind', sessions]), path.resolve(HOME, '.claude', link));
   return args;
+}
+
+/**
+ * A caixa do programa opencode: sem rede e sem login, e o único caminho para fora é a ponte e o socket da saída.
+ * Não carrega configuração do projeto: a do Ovenbird fica em `/etc/opencode`, só para leitura.
+ */
+export function opencodeBox(options: {
+  /** Pasta dos arquivos pequenos, de `writeBoxFiles`. */
+  boxDir: string;
+  /** Programa já resolvido, sem links. */
+  program: string;
+  /** Pasta `opencode/` da execução: é onde o programa guarda a conversa. */
+  data: string;
+  /** Socket da saída, do lado de fora. */
+  exit: string;
+  /** Socket em que o condutor atende a ferramenta de comando. */
+  socket: string;
+  work: Mounted;
+}): string[] {
+  const { boxDir, program, data, exit, socket, work } = options;
+  return [
+    ...closedBox(boxDir, OPENCODE_ENV, []),
+    '--ro-bind', path.join(boxDir, 'opencode.json'), '/etc/opencode/opencode.json',
+    '--ro-bind', program, OPENCODE,
+    '--bind', data, `${HOME}/.local/share/opencode`,
+    '--ro-bind', path.join(import.meta.dirname, 'bridge.ts'), `${OVENBIRD}/bridge.ts`,
+    '--ro-bind', exit, `${OVENBIRD}/exit.sock`,
+    ...relayArgs(socket),
+    ...workArgs(work, boxDir, true),
+  ];
 }
 
 /** A caixa dos comandos do agente e dos scripts isolados: sem rede e sem login. */
