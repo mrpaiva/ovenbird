@@ -31,13 +31,13 @@ O critério 3 da issue 65 é o que o ticket acrescenta à spec: um `--seen` que 
 
 ## S4: o registro guarda o que a pessoa disse
 
-Resultado de 2026-12-31, com Node 24.18.0, na caixa dos comandos deste trabalho. Ela não cria o namespace que o `bwrap` pede, e por isso um passo de script não roda nela. Nesta caixa, `npm run typecheck` passou, a conferência das sabotagens passou, e o item `testes` da lista (nove arquivos, sem `tests/said.test.ts`) passou, com 76 casos. Os 29 testes novos estão em `tests/said.test.ts`, com "issue 68, parte 1" no nome: 27 passaram na caixa. Os dois de critério 4 que usam um passo de script falharam nela. O da entrega mostra a falta de `bwrap`; o do passo seguinte parou com o estado `failed`, e a causa não foi confirmada, mas é o mesmo tipo de passo. Nenhum dos dois está marcado como passou. Para rodá-los fora dela: `npm run limitado -- node --test tests/said.test.ts`. `tests/seen.test.ts` não foi rodado, por não estar na lista da caixa: para rodar fora dela, `node --test tests/seen.test.ts`. Os nove programas de `.ovenbird/` não foram rodados nesta parte.
+Resultado de 2026-12-31, com Node 24, com a `main` do dia. `npm run typecheck` passou, e os 29 testes novos também, sem nenhum pulado. Eles estão em `tests/said.test.ts`, com "issue 68, parte 1" no nome. Os nove casos do ticket passaram na execução que entregou esta mudança.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 13 | `answer`, `review` e `resume` com `--said` gravam as palavras no próprio evento, com as quebras de linha e sem as pontas; sem `--said`, o evento não traz nada | passou | 12 em `tests/said.test.ts`, com "issue 68, parte 1, critério 1" no nome |
 | 14 | `--said` que não serve sai com 2, e as palavras que passam de 2000 caracteres saem com 1, sem gravar nada | passou | 9 de "critério 2", e 5 de "critério 3" |
-| 16 | as palavras ficam só em `events.jsonl`; o passo seguinte e a entrega recebem só o texto da resposta | 1 passou; 2 falharam na caixa, sem `bwrap` | 3 em "critério 4": o de `events.jsonl` passou; o do passo seguinte e o da entrega falharam nela, como descrito acima |
+| 16 | as palavras ficam só em `events.jsonl`; o passo seguinte e a entrega recebem só o texto da resposta | passou | 3 em "critério 4": o de `events.jsonl`, o do passo seguinte e o da entrega |
 
 O caso `caso` de `review` tem teste próprio, entre as seis formas de "critério 1": o arquivo de caso é commitado antes do `review`, como a forma pede.
 

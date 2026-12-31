@@ -304,7 +304,7 @@ async function review(id: string, request: ReviewRequest, seen: string | undefin
   }
   const { body, say } = toRecord(run, state, request, compared);
   const { lock, journal } = await takeOver(run, state);
-  // Um só lugar para as cinco formas: as palavras entram no evento e em nenhum outro arquivo.
+  // Um só lugar para as seis formas: as palavras entram no evento e em nenhum outro arquivo.
   const { seq } = journal.append({ ...body, ...conversation });
   // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
   fs.closeSync(lock);

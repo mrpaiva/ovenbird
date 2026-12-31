@@ -218,6 +218,8 @@ test('issue 68, parte 1, critério 2: --said sem palavras que sirvam sai com 2, 
     [['answer', ID, 'approved', '--seen', '2', '--said', ''], PALAVRAS],
     [['answer', ID, 'approved', '--seen', '2', '--said', '  '], PALAVRAS],
     [['answer', ID, 'approved', '--said', '--seen', '2'], PALAVRAS],
+    // As palavras são separadas antes do número: depois, `foo` viraria as palavras.
+    [['answer', ID, 'approved', '--said', '--seen', '2', 'foo'], PALAVRAS],
     [['answer', ID, 'approved', '--seen', '2', '--said=sim'], PALAVRAS],
     [['answer', ID, 'approved', '--seen', '2', '--said', '--now'], PALAVRAS],
     [['answer', ID, 'approved', 'a', 'b', '--seen', '2', '--said', '--now'], PALAVRAS],
