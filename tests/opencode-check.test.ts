@@ -13,14 +13,13 @@ import { DeliveryWorld } from './deliveries.ts';
 import { ShortWorld, SHORT_RUNTIME } from './shorts.ts';
 import { World } from './world.ts';
 
-// Os casos que só leem texto (a conferência como função, a lista de avisos e a recusa do `run`) rodam em qualquer máquina.
-// Os que abrem o `bwrap` pulam com o motivo escrito quando o `bwrap` desta máquina não cria o namespace.
-// Para rodar tudo: `npm run limitado -- node --test tests/opencode-check.test.ts` numa máquina com bwrap e um opencode de terminal.
+// Os casos que só leem texto (a conferência como função e a lista de avisos) rodam em qualquer máquina.
+// Os que abrem o `bwrap`, como o `run` que cria a execução, pulam com o motivo escrito quando o `bwrap` desta máquina não cria o namespace.
+// Para rodar tudo: `npm run limitado -- node --test tests/opencode-check.test.ts` numa máquina com bwrap. O opencode dos testes é o de mentira.
 
 const CLAUDE = { program: 'claude-code', model: 'm', effort: 'low' };
 const MODEL = 'opencode/deepseek-v4.1-flash-free';
 const OC = (model: string): object => ({ program: 'opencode', model });
-const REFUSAL = 'o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"';
 const HINT = 'instale o de terminal por https://opencode.ai';
 const PATH_LINE = 'não achei o programa opencode no PATH; instale por https://opencode.ai';
 const BOX = 'a caixa do opencode não isola: ';
@@ -159,14 +158,13 @@ function registro(world: World): string[][] {
 
 const checar = (world: World): { code: number | null; out: string; err: string } => world.cli('check', 'project.json', 'ticket.md');
 
-test('issue 171, parte E2, critério 4: run recusa com a linha da recusa, sem aviso e sem criar nada, mesmo com o opencode certo', (t) => {
+test('issue 171, parte E2, critério 4: run com o opencode certo cria a execução e sai com 0, com só o aviso na saída de erro (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = opencodeWorld(t, MODEL);
   fakeOpencode(world);
   const result = world.cli('run', 'project.json', 'ticket.md');
-  assert.equal(result.code, 1, result.err);
-  assert.equal(result.err, `${REFUSAL}\n`);
-  assert.equal(result.out, '');
-  assert.equal(fs.existsSync(world.path('.local')), false, 'não pode criar nada');
+  assert.equal(result.code, 0, result.err);
+  assert.equal(result.err, `${AVISO(MODEL)}\n`);
+  await world.settled(result.out.trim());
 });
 
 test('issue 171, parte E2, critério 4: check e ticket não recusam por isso: a saída não tem a recusa', (t) => {
@@ -413,7 +411,7 @@ test('issue 171, parte E2, critério 3: status, answer e resume não avisam, e o
   assert.deepEqual(avisos, [AVISO(MODEL)]);
 });
 
-test('issue 171, parte E2, critério 4: o check e o ticket não recusam o opencode que o run recusa: com o programa certo, check passa', { skip: BWRAP_SKIP }, (t) => {
+test('issue 171, parte E2, critério 4: com o programa certo, o check passa e não cria execução', { skip: BWRAP_SKIP }, (t) => {
   const world = opencodeWorld(t, MODEL);
   fakeOpencode(world);
   const result = checar(world);

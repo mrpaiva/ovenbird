@@ -39,8 +39,10 @@ export function planFacts(run: string, events: readonly RunEvent[]): PlanFacts {
     }
     const usage = 'usage' in event ? event.usage : undefined;
     const limitPause = event.type === 'paused' && isPlanLimit(event.reason);
-    if (usage !== undefined && usage.models.length > 0 && !limitPause && since !== undefined) {
-      facts.replies.push({ since, models: usage.models });
+    // A resposta de um modelo do opencode não diz nada sobre o limite do plano do Claude: ele é outro plano.
+    const models = usage?.models.filter((model) => !model.startsWith('opencode/')) ?? [];
+    if (usage !== undefined && models.length > 0 && !limitPause && since !== undefined) {
+      facts.replies.push({ since, models });
     }
     if (event.type === 'probing' || event.type === 'step_started') since = Date.parse(event.at);
   }
