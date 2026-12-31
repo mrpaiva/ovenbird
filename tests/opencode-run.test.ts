@@ -48,6 +48,9 @@ type Ev = Record<string, any>;
 const eventsOf = (world: AgentWorld, id: string): Ev[] => world.events(id) as unknown as Ev[];
 const implementEnd = (world: AgentWorld, id: string): Ev | undefined =>
   eventsOf(world, id).find((event) => event.type === 'step_finished' && event.step === 'implement');
+/** O fim de uma visita que falhou: ela grava `failed`, e não `step_finished`. */
+const implementFailure = (world: AgentWorld, id: string): Ev | undefined =>
+  eventsOf(world, id).find((event) => event.type === 'failed' && event.step === 'implement');
 const implementStart = (world: AgentWorld, id: string): Ev | undefined =>
   eventsOf(world, id).find((event) => event.type === 'step_started' && event.step === 'implement');
 
@@ -188,6 +191,8 @@ test('issue 171, parte F2, critério 2: o opencode escreve a mudança e a execu�
   assert.deepEqual(first.args, opencodeArgs({ model: MODEL }));
   assert.equal(first.prompt.trimEnd().endsWith(OPENCODE_TAIL), true);
   assert.equal(world.calls(id, 'implementer').length, 0);
+  // A saída e a ferramenta de comando se fecham com o passo: fechar apaga o socket, e o fim do condutor não apagaria.
+  assert.deepEqual(fs.readdirSync(world.runPath(id, 'box')).filter((name) => name.endsWith('.sock')), []);
 });
 
 test('issue 171, parte F2, critério 2: o texto do opencode é o do Claude Code, mais a parte das ferramentas (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
@@ -333,8 +338,7 @@ test('issue 171, parte F2, critério 4: acabou o tempo sem resposta, o passo sai
 
 test('issue 171, parte F2, critério 4: cancelada no meio do passo, a execução termina como hoje e o gasto gravado vai para o status (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = soloWorld(t, [`${EDIT_COLOR} speak(0.25); await sleep(60000);`]);
-  const id = world.run();
-  world.approve(id);
+  const id = await world.approved();
   await until(() => {
     const file = stepFile(world, id, 'jsonl');
     return file !== undefined && fs.readFileSync(file, 'utf8').includes('step_finish');
@@ -382,7 +386,7 @@ test('issue 171, parte F2, critério 5: o modelo gratuito soma 0 e não deixa o 
   const silentId = await silent.approved();
   const silentStatus = await silent.settled(silentId);
   assertState(silentStatus, 'failed', 'agent_broken', 'implement');
-  const silentUsage = implementEnd(silent, silentId)?.usage as Ev;
+  const silentUsage = implementFailure(silent, silentId)?.usage as Ev;
   assert.deepEqual([silentUsage.usd, silentUsage.models], [0, []]);
   assert.equal(silentStatus.usage_incomplete, false);
   assert.equal(silent.cli('status', silentId).out.includes('ao menos'), false);
@@ -396,8 +400,7 @@ test('issue 171, parte F2, critério 5: o modelo gratuito soma 0 e não deixa o 
 
 test('issue 171, parte F2, critério 5: enquanto o opencode trabalha, o status diz o modelo em andamento (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = soloWorld(t, [`while (!fs.existsSync(process.env.HOME + '/.local/share/opencode/siga')) await sleep(20); ${EDIT_AND_DONE}`]);
-  const id = world.run();
-  world.approve(id);
+  const id = await world.approved();
   await until(() => seenBy(world, id).length === 1);
   assert.ok(world.cli('status', id).out.includes(`agente em andamento: implementer, com ${MODEL}`));
   fs.writeFileSync(world.runPath(id, 'opencode', 'siga'), '');
@@ -409,8 +412,7 @@ test('issue 171, parte F2, critério 5: quem cai no meio do passo deixa "ao meno
     `ignore(); ${EDIT_COLOR} speak(); await answer('done', { summary: 'x' }); await sleep(60000);`,
     `speak(); await answer('done', { summary: 'x' });`,
   ]);
-  const id = world.run();
-  world.approve(id);
+  const id = await world.approved();
   await until(() => {
     const file = stepFile(world, id, 'jsonl');
     return file !== undefined && fs.readFileSync(file, 'utf8').includes('ovenbird_answer');
@@ -464,8 +466,7 @@ test('issue 171, parte F2, critério 7: uma parada de crédito pago do Claude ba
 
   // Agora o implementador é o Claude: a mesma parada barra o passo dele, antes de chamá-lo.
   fs.writeFileSync(world.path('claude.json'), JSON.stringify({ ...RUNTIME, roles: { implementer: C('claude-opus-5-6') }, limits: { usd: RUNTIME.limits.usd, minutes: RUNTIME.limits.minutes } }));
-  const claudeRun = world.run();
-  world.approve(claudeRun);
+  const claudeRun = await world.approved();
   const status = await world.settled(claudeRun);
   assertState(status, 'waiting', 'paid_credits', 'implement');
   const paused = eventsOf(world, claudeRun).find((event) => event.type === 'paused') as Ev | undefined;
@@ -505,10 +506,11 @@ test('issue 171, parte F2, critério 4: a recusa guardada entra no pedido seguin
   const world = soloWorld(t, ['speak(0.25);', 'process.exit(1);', `${EDIT_COLOR} await answer('done', { summary: 'x' }); speak(0);`]);
   const id = await world.approved();
   assertState(await world.settled(id), 'failed', 'invalid_verdict', 'implement');
-  assert.equal((implementEnd(world, id)?.usage as Ev).usd, 0.25);
+  assert.equal((implementFailure(world, id)?.usage as Ev).usd, 0.25);
 
+  // A segunda visita morre sem dizer nada: a recusa da primeira não pode se perder com ela.
   assert.equal(world.cli('resume', id).code, 0);
-  assertState(await world.settled(id), 'failed', 'invalid_verdict', 'implement');
+  assertState(await world.settled(id), 'failed', 'agent_broken', 'implement');
   assert.equal(world.cli('resume', id).code, 0);
   assertState(await world.settled(id), 'delivered');
   const [, second, third] = seenBy(world, id);

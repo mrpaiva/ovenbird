@@ -173,3 +173,26 @@ De 18 sabotagens, os testes pegavam 12, e uma travava, que é o próprio defeito
 - **Aceito.** Num cancelamento por cima de outro motivo, `listed` fica como estava no primeiro. Nada muda para quem usa: o cancelamento vem antes.
 - **Para outro PR.** `follow` guarda na memória uma linha que nunca termina, sem limite. Já era assim com o Claude Code, e é defeito.
 - **Para o F2.** Com o tempo esgotado e sem resposta, `turnOutcome` sozinha diz `agent_broken`. Quem chama precisa olhar `stop` antes.
+
+## Ticket F2: o opencode escreve o código de uma execução
+
+Revisado: `435f1a7`, da execução `riuet3`, sobre `e7c6c11`, em 2026-12-31, e depois com a `main` em `8359767`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 5 | passa | O `run` cria a execução e avisa que o código sai do computador |
+| 2 | 8 e 10 | passa | O texto é o do Claude Code com uma parte a mais; vale o programa do caminho; nenhum id do Ovenbird nos argumentos |
+| 3 | 11 e 12 | passa | O comando roda na caixa sem rede; a resposta corrigida vale |
+| 4 | 13 e 16 | passa | Cada desfecho, com o tempo esgotado e o cancelamento no meio do passo |
+| 5 | 15 | passa | O gasto fica no evento também quando a visita falha ou é cancelada |
+| 6 | do ticket | passa | Nenhum pedido mínimo ao opencode |
+| 7 | 20, em parte | passa | `paid_credits` de outra execução barra o Claude e não barra o opencode |
+
+De 27 sabotagens, os testes pegavam 22. Com um teste a mais, pegam 24. As 3 que sobram estão abaixo.
+
+### Achados
+
+- **Acertado.** Seis testes da entrega falhavam fora da caixa da prova, por erro deles: quatro aprovavam antes de a execução parar, e dois procuravam em `step_finished` o gasto de uma visita que falhou. O código não mudou.
+- **Acertado.** Faltava provar que a saída e a ferramenta de comando se fecham com o passo.
+- **Aceito.** Três sabotagens não mudam o que se vê. Ler a saída antiga do opencode como se fosse do Claude não acha nada nela. Devolver a vaga só no fim não faz o implementador esperar outra. E a primeira das duas conferências do limite do plano, sem a segunda, só serve para não ocupar uma vaga: já era assim com o Claude Code.
+- **Para o I.** Uma visita interrompida abre outra conversa, mesmo que a anterior já tenha uma resposta aceita na saída.

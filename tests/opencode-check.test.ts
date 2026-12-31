@@ -411,7 +411,7 @@ test('issue 171, parte E2, critério 3: status, answer e resume não avisam, e o
   assert.deepEqual(avisos, [AVISO(MODEL)]);
 });
 
-test('issue 171, parte E2, critério 4: o check e o ticket não recusam o opencode que o run recusa: com o programa certo, check passa', { skip: BWRAP_SKIP }, (t) => {
+test('issue 171, parte E2, critério 4: com o programa certo, o check passa e não cria execução', { skip: BWRAP_SKIP }, (t) => {
   const world = opencodeWorld(t, MODEL);
   fakeOpencode(world);
   const result = checar(world);

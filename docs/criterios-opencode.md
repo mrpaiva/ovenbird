@@ -97,7 +97,7 @@ Na 2.6.7, as regras de plugin e de servidor da configuração também barram o q
 
 A configuração do projeto aceita o opencode para escrever o código, e diz com clareza o que está errado nela. Quem usa só o Claude Code não vê diferença. Desde o E2, só o `run` recusava um fluxo que usa o opencode. Desde o F2, nenhum comando recusa por isso: `check` e `ticket` conferem a máquina, e o `run` cria a execução.
 
-No teste, `critério N` é o número deste ticket (1 a 5), e a coluna da spec diz de qual critério da spec ele é parte. Os testes ficam em `tests/opencode-config.test.ts`.
+No teste, `critério N` é o número do critério deste ticket (1 a 5), e a coluna da spec diz de qual critério da spec ele é parte. Os testes ficam em `tests/opencode-config.test.ts`.
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
@@ -134,7 +134,7 @@ Para rodar tudo, com o `bwrap` de verdade e um opencode de terminal no PATH: `np
 
 `src/opencode-call.ts` abre o opencode na caixa dele, entrega o pedido pela entrada, acompanha a saída e o encerra quando a resposta é aceita, quando há desvio, quando a pessoa cancela ou quando o tempo acaba. As decisões são funções puras em `src/opencode.ts` (`callEnd` e `opencodeArgs`); `follow`, em `src/claude.ts`, serve às duas chamadas, a do Claude Code e a do opencode. Desde o F2, o passo do implementador usa essa chamada. Prova os critérios 10, 13 e 16 da spec na parte de uma chamada só.
 
-No teste, `critério N` é o número deste ticket (1 a 4). Os testes ficam em `tests/opencode-call.test.ts`. Os que abrem a caixa, com um opencode de mentira, precisam de `bwrap`: rodam com `npm run limitado -- node --test tests/opencode-call.test.ts` numa máquina com `bwrap`.
+No teste, `critério N` é o número do critério deste ticket (1 a 4). Os testes ficam em `tests/opencode-call.test.ts`. Os que abrem a caixa, com um opencode de mentira, precisam de `bwrap`: rodam com `npm run limitado -- node --test tests/opencode-call.test.ts` numa máquina com `bwrap`.
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
@@ -153,18 +153,18 @@ O implementador pode ser o opencode: `run` cria a execução, o opencode escreve
 
 No teste, `critério N` é o número deste ticket (1 a 7). Os testes do passo ficam em `tests/opencode-run.test.ts`; os da parada do Claude, em `tests/plan-limit.test.ts`, com `parte F2` no nome.
 
-| # | critério | critério da spec | resultado | onde olhar |
-|---|---|---|---|---|
-| 1 | `run` cria a execução com o opencode no implementer, com o aviso na saída de erro, sem recusar | 5 | escrito, falta rodar fora da caixa da prova (1 teste, abre a caixa) | `tests/opencode-run.test.ts`, "critério 1" |
-| 2 | o texto do opencode, com as ferramentas do Ovenbird no fim, e os argumentos sem id do Ovenbird (puros): passou; o fluxo até `delivered` nos dois caminhos, o `probing` só com o Claude, a saída como único caminho para fora e o PATH: escrito, falta rodar fora da caixa da prova | 8 e 10 | texto e argumentos: passou (2 testes); o resto: escrito, falta rodar fora da caixa da prova (7 testes) | `tests/opencode-run.test.ts`, "critério 2" |
-| 3 | a conferência da ferramenta de resposta, com o motivo: passou; o comando na caixa de comandos e a resposta recusada e depois corrigida: escrito, falta rodar fora da caixa da prova | 11 e 12 | conferência: passou (1 teste); o resto: escrito, falta rodar fora da caixa da prova (2 testes) | `tests/opencode-run.test.ts`, "critério 3" |
-| 4 | o desfecho vem de `turnOutcome`, com o texto de tempo e a conversa sem ferramentas: passou; `no_change`, arquivo protegido, sem ferramenta, ferramenta indevida, tempo, cancelamento, cota gratuita e recusa guardada: escrito, falta rodar fora da caixa da prova | 13 e 16 | `turnOutcome`: passou (1 teste); o resto: escrito, falta rodar fora da caixa da prova (8 testes) | `tests/opencode-run.test.ts`, "critério 4" |
-| 5 | o gasto soma custo, tempo, ciclos e modelo; `callUsage`: passou; o evento do passo, o gratuito e o quadro, o status em andamento, a queda do condutor e os limites de US$ e de minutos gastos pelo Claude: escrito, falta rodar fora da caixa da prova | 15 | `callUsage`: passou (1 teste); o resto: escrito, falta rodar fora da caixa da prova (6 testes) | `tests/opencode-run.test.ts`, "critério 5" |
-| 6 | o pedido mínimo só pede modelos do Claude Code, e o completo vem antes do curto: passou (`claudeModels`); o `probing` com os modelos do Claude no fluxo de `delivered`: escrito, falta rodar fora da caixa da prova | 4 | `claudeModels`: passou (1 teste); o `probing`: dentro do teste do critério 2 | `tests/opencode-run.test.ts`, "critério 6" |
-| 7 | a resposta de um modelo do opencode não encerra a parada do plano do Claude: passou (4 testes puros em `tests/plan-limit.test.ts` e 1 em `tests/opencode-run.test.ts`); a parada por `paid_credits` barrando o passo do Claude numa execução de verdade: escrito, falta rodar fora da caixa da prova | 20 (parte do limite do Claude) | passou para o que é puro; o resto: escrito, falta rodar fora da caixa da prova (1 teste) | `tests/plan-limit.test.ts`, "critério 7"; `tests/opencode-run.test.ts`, "critério 7" |
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | `run` cria a execução com o opencode no implementer, com o aviso na saída de erro, sem recusar | 5 | passou | 1 teste, "critério 1" |
+| 2 | o texto e os argumentos do opencode; de `run` a `delivered` nos dois caminhos; a saída como único caminho para fora, o que ela recusa no log do passo; e o programa que saiu do PATH | 8 e 10 | passou | 9 testes, "critério 2" |
+| 3 | o comando vai para a caixa de comandos; a resposta recusada volta com o motivo, e a corrigida vale | 11 e 12 | passou | 3 testes, "critério 3" |
+| 4 | `no_change`, arquivo protegido, sem as ferramentas, ferramenta indevida, tempo, cancelamento, cota gratuita com o modelo na pausa, e a recusa guardada que vai no pedido seguinte | 13 e 16 | passou | 9 testes, "critério 4" |
+| 5 | o gasto soma custo, tempo, ciclos e modelo; o gratuito soma 0, sem `ao menos` no `status` e no quadro; a queda do condutor; e o limite gasto pelo Claude | 15 | passou | 7 testes, "critério 5" |
+| 6 | o pedido mínimo só pede modelos do Claude Code, e o completo vem antes do curto | — (vem do ticket) | passou | 1 teste, "critério 6", e o do caminho completo |
+| 7 | a parada do plano do Claude não barra o opencode, e a resposta do opencode não a encerra | 20, a parte do limite do Claude | passou | 2 testes em `tests/opencode-run.test.ts` e os de `tests/plan-limit.test.ts` |
+
+Os testes que abrem a caixa precisam de `bwrap`: `npm run limitado -- node --test tests/opencode-run.test.ts`.
 
 ### O que não deu para testar
 
-- Os testes que abrem a caixa (`bwrap`) não rodam na caixa da prova: esta máquina não cria o namespace, e eles pulam com o motivo escrito. Para rodar fora da caixa, numa máquina com `bwrap`: `npm run limitado -- node --test tests/opencode-run.test.ts tests/opencode-check.test.ts tests/opencode-config.test.ts tests/plan-limit.test.ts tests/opencode-call.test.ts tests/opencode-box.test.ts tests/a2-preflight.test.ts tests/a5-limits.test.ts tests/a6-resume.test.ts tests/a10-review.test.ts tests/c3-short.test.ts tests/one-slot.test.ts tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts`.
-- O opencode dos testes que abrem a caixa é de mentira (`tests/fake-opencode.mjs`): nenhum modelo de verdade foi usado. O `fake-opencode.mjs` foi conferido só com `node --check` e `--version`.
-- O teste de `run` a `delivered` no caminho completo e os dois do caminho curto passam de 5 s, porque rodam a execução inteira. O motivo está em `tests/tempos/motivos.json`.
+- Uma execução inteira com o opencode de verdade. Nos testes ele é um programa de mentira, `tests/fake-opencode.mjs`. O de verdade só foi usado numa chamada avulsa, nos tickets B e F1.
