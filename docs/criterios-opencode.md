@@ -55,3 +55,19 @@ Os critérios 1 a 4 são os do ticket, e provam os critérios 21 e 22 da spec.
 | 2 | `pending` lista a parada como um limite, sem o campo `releases`; `resume` não libera gasto nem minutos; `stats` conta `cota gratuita do opencode` | passou | `critério 2` (3 testes) em `tests/opencode-limit.test.ts` |
 | 3 | o quadro pergunta `A cota gratuita do opencode acabou no meio de <etapa>. Continuo?`, com a hora da volta em `why`; antes da etapa, diz `antes`; sem hora, ou com uma que não é data, não há `why` | passou | `critério 3` (3 testes) em `tests/board.test.ts` |
 | 4 | as outras quatro paradas mantêm o texto; `isPlanLimit` não reconhece `free_limit`; a parada não pausa outra execução | passou | `critério 4` (3 testes) em `tests/opencode-limit.test.ts` e (1 teste) em `tests/board.test.ts` |
+
+## Ticket E1: a configuração aceita o opencode
+
+A configuração do projeto aceita o opencode para escrever o código, e diz com clareza o que está errado nela. Nada procura o programa `opencode` ainda: isso é do E2. Por enquanto `check`, `run` e `ticket` recusam, com 1, um fluxo que o usa, antes de criar qualquer coisa. Quem usa só o Claude Code não vê diferença.
+
+No teste, `critério N` é o número do critério deste ticket (1 a 5), e a coluna da spec diz de qual critério da spec ele é parte. Os testes ficam em `tests/opencode-config.test.ts`.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | `program: "opencode"` no implementer, de `roles` ou de `short`, é aceito só com `program` e `model`; cada caminho usa o seu | 1 | passou | 2 testes, "critério 1" |
+| 2 | outro papel com o opencode dá a linha do papel; `ticket` tem `ticket: writer: ` e `ticket: reader: `; outro programa no implementer tem o texto novo | 2 | passou | 3 testes, "critério 2" |
+| 3 | `model` que não começa por `opencode/` e um nome, `effort`, outro campo e `model` que falta têm o texto do ticket | 3 | passou | 3 testes, "critério 3" |
+| 4 | `check`, `run` e `ticket` recusam o fluxo que usa o opencode, com uma linha só, antes de criar nada; a recusa vem junto com o erro do `project.json`; `usesOpencode` decide quando há recusa | — (vem do ticket) | passou, exceto os 2 testes "(abre a caixa)" | 12 testes, "critério 4" |
+| 5 | uma configuração só com o Claude Code não muda o que é aceito, recusado nem os textos | 6 | passou, exceto o teste "(abre a caixa)" | 3 testes, "critério 5" |
+
+Os testes marcados `(abre a caixa)` chegam até `válido` e abrem a caixa do Ovenbird com bwrap. A caixa da prova não abre outra, e neste ambiente eles falham com o erro do bwrap: não contam como passou. Rodam no CI e no computador, com `npm run limitado -- node --test tests/opencode-config.test.ts`.

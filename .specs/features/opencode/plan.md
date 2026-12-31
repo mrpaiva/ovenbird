@@ -300,7 +300,8 @@ Esta fatia parte da S1 da 30 e entra antes da 114.
 Uma mudança só em cada um, um PR por ticket.
 
 - **A a D** não mudam o que a pessoa vê: cada um é provado pelo próprio módulo.
-- **E** aceita a configuração, e o `check` já a confere de verdade. O `run` ainda recusa, com 1: `o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"`. O F tira essa recusa. Assim os casos de cada ticket passam pelo programa de verdade, sem uma porta só para os testes.
+- **E1** aceita a configuração e diz o que está errado nela. Do E1 ao E2, `check`, `run` e `ticket` recusam, com 1, um fluxo em que o opencode escreveria o código: `o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"`.
+- **E2** confere a máquina e avisa que o código sai do computador. Do E2 ao F, o `check` confere de verdade, e o `run` ainda recusa com o mesmo texto. O F tira essa recusa. Assim os casos de cada ticket passam pelo programa de verdade, sem uma porta só para os testes.
 - **De F a I**, o que ainda não foi construído para com `failed` e o erro como veio: nada é cobrado nem perdido. A documentação só fala do opencode no J.
 
 | Ticket | Entrega | Critérios | Arquivos | Depende de |
@@ -310,14 +311,15 @@ Uma mudança só em cada um, um PR por ticket.
 | C1 | a ponte e a saída que só deixa passar um endereço | 8 | `src/bridge.ts`, `src/exit.ts`, `tests/opencode-exit.test.ts` | nada |
 | C2 | a caixa sem rede, que usa a ponte e a saída | 7, 8, 9 | `src/sandbox.ts`, `tests/opencode-box.test.ts` | C1 |
 | D | o motivo `free_limit` no registro e nas telas | 21, 22 | `src/journal.ts`, `src/report.ts`, `src/board.ts`, `tests/board.test.ts` | nada |
-| E | aceitar a configuração, conferir a máquina e avisar | 1 a 6 | `src/runtime.ts`, `src/intake.ts`, `src/preflight.ts`, `tests/opencode-check.test.ts` | C2 |
-| F | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16 | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts` | A, B, E |
+| E1 | aceitar a configuração e dizer o que está errado nela | 1, 2, 3 e 6 | `src/runtime.ts`, `src/intake.ts`, `src/agent.ts`, `tests/opencode-config.test.ts` | nada |
+| E2 | conferir a máquina e avisar | 4, 5 e 6 | `src/preflight.ts`, `src/intake.ts`, `tests/opencode-check.test.ts` | E1, C2 |
+| F | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16 | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts` | A, B, E2 |
 | G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F |
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F |
 | I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F |
 | J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
 
-A, B, C e D podem andar ao mesmo tempo. G, H e I mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.
+A, B, C, D e E1 podem andar ao mesmo tempo. G, H e I mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.
 
 ## Out of scope
 
