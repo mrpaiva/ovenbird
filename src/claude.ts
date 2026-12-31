@@ -497,7 +497,7 @@ function describeError({ result, errors, subtype }: Result): string {
   return oneLine(result || errors?.join('; ') || subtype).slice(0, 1000);
 }
 
-function readAnswer({ structured_output: given, result }: Result, worker: Worker, decided: boolean): AgentOutcome {
+export function readAnswer({ structured_output: given, result }: Result, worker: Worker, decided: boolean): AgentOutcome {
   const value = (given as { answer?: unknown } | null | undefined)?.answer;
   const invalid = (detail: string): AgentOutcome => ({ kind: 'failed', reason: 'invalid_verdict', detail });
   if (typeof value !== 'object' || value === null) return invalid(`a resposta não traz um veredito: ${oneLine(result ?? '').slice(0, 500) || 'vazia'}`);
