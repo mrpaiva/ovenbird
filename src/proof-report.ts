@@ -3,8 +3,9 @@ import type { Finding, Guard, ReviewResult } from './findings.ts';
 import { oneLine } from './errors.ts';
 import { deliverStep, type Flow, isApproving, own, ticketChanges } from './flow.ts';
 import {
-  alreadyPassed, type BaselineCheck, brokenText, type CaseResult, type CheckResult, failsWhole, matchesTicket, normalize, shorten, silenceText, someNames, UNCLEAR, untestedText,
+  alreadyPassed, type BaselineCheck, brokenText, type CaseResult, type CheckResult, failsWhole, matchesTicket, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
+import { normalize, shorten } from './text.ts';
 import { reportRules, type RuleReport } from './rules.ts';
 import { hasDefect, type Result, type RunState } from './state.ts';
 import type { RunDir } from './store.ts';

@@ -10,7 +10,7 @@ import { suggest } from './intake.ts';
 import type { CaseRecord, Compared, Pause, RunEvent } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { type Candidate, pendingItems, type PendingItem, type PendingKind } from './pending.ts';
-import { shorten } from './proof.ts';
+import { shorten } from './text.ts';
 import { casesIfThere, money, runtimeIfThere, type RunUsage, toTimes, toUsage, type UsageInfo } from './figures.ts';
 import { STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';

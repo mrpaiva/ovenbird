@@ -1,5 +1,5 @@
 import { oneLine } from './errors.ts';
-import { shorten } from './proof.ts';
+import { shorten } from './text.ts';
 
 /** Uma regra do repositório que o planejador diz valer para a mudança. `broken` é o motivo de ela não ser seguida. */
 export type PlanRule = { text: string; at: string; broken: string; unfound?: true };

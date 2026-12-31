@@ -32,7 +32,7 @@ import { runDir, type RunDir } from './store.ts';
 import { queueOf, queueText, requireMachine, takeSlot } from './slots.ts';
 import { readTicket } from './ticket.ts';
 import { duration } from './times.ts';
-import { sha256 } from './versions.ts';
+import { sha256 } from './text.ts';
 import { blobAt, discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
 
 /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */

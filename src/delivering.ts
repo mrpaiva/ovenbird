@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, tipOf } from './branch.ts';
-import { commitMessage, conflictText, deliveryText, type Facts, readAttention, shortId, shortName, toFacts } from './delivery.ts';
+import { commitMessage, conflictText, deliveryText, type Facts, readAttention, shortName, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { deliveryLanguage } from './habits.ts';
 import { plannedBranch } from './habits-report.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
-import { PROOF_DIR } from './proof.ts';
+import { PROOF_DIR } from './paths.ts';
 import { readNotices, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { pullText } from './pull-text.ts';
 import { readChanged, readHabits, readTree } from './repository.ts';
@@ -16,7 +16,8 @@ import { pathText } from './short-path.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised, Ticket } from './ticket.ts';
-import { saveVersion, sha256 } from './versions.ts';
+import { sha256, shortId } from './text.ts';
+import { saveVersion } from './versions.ts';
 import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, isWhole, lostIn, onCopy, treeOf } from './worktree.ts';
 
 type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; kind: Ticket['kind']; cases: Case[]; promise: Promised };

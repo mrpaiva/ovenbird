@@ -1,11 +1,11 @@
 import { hidePath, oneLine, plain } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Finding } from './findings.ts';
-import { type Language, untyped } from './habits.ts';
+import { untyped } from './habits.ts';
 import { checkTexts, type Notice, type ProofInfo, type ReviewerInfo, type ShownCheck } from './proof-report.ts';
-import { CUT, normalize, shorten } from './proof.ts';
 import { type RuleReport, ruleReportLines } from './rules.ts';
 import type { Attention, Decision, Delivery, RunState } from './state.ts';
+import { CUT, joinSome, type Language, normalize, shorten, shortId } from './text.ts';
 import type { Case, Promised } from './ticket.ts';
 
 const MAX_SLUG = 40;
@@ -27,8 +27,6 @@ export function branchName(run: string, title: string, { prefix, name }: { prefi
 export function shortName(ref: string): string {
   return ref.replace(/^refs\/(heads|remotes)\//, '');
 }
-
-export const shortId = (commit: string): string => commit.slice(0, 12);
 
 /** Tudo de que o texto da entrega precisa, já sem as pastas da máquina no que não veio do ticket. */
 export type Facts = {
@@ -79,7 +77,6 @@ function hide<T>(value: T, hidden: readonly (readonly [string, string])[]): T {
 
 const MAX_VALUE = 200;
 const MAX_ITEMS = 20;
-const MAX_NAMES = 5;
 
 /**
  * Um valor que a pessoa não escreveu, como código e numa linha. Dentro dele o GitHub não avisa ninguém, não fecha issue e
@@ -90,12 +87,6 @@ export function code(text: string, limit = MAX_VALUE): string {
   const longest = Math.max(0, ...[...line.matchAll(/`+/g)].map(([run]) => run.length));
   const pad = line.startsWith('`') || line.endsWith('`') ? ' ' : '';
   return `${'`'.repeat(longest + 1)}${pad}${line}${pad}${'`'.repeat(longest + 1)}`;
-}
-
-/** Os primeiros nomes de uma lista, e quantos ficaram. */
-export function joinSome(items: readonly string[], language: Language = 'pt'): string {
-  const left = items.length - MAX_NAMES;
-  return `${items.slice(0, MAX_NAMES).join(', ')}${left <= 0 ? '' : language === 'en' ? ` and ${left} more` : ` e mais ${left}`}`;
 }
 
 export const names = (items: readonly string[], language: Language = 'pt'): string => joinSome(items.map((item) => code(item)), language);

@@ -8,7 +8,7 @@ import { currentCopy, endRun, isHalfAbandoned, keepDelivery } from './ending.ts'
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
 import { planReopening } from './reprove.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
-import { shortId } from './delivery.ts';
+import { shortId } from './text.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { dependencyLines } from './after.ts';

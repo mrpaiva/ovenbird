@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test, type TestContext } from 'node:test';
-import { sha256 } from '../src/versions.ts';
+import { sha256 } from '../src/text.ts';
 import { commit, ticket } from './tickets.ts';
 import { CLI, World } from './world.ts';
 
