@@ -89,6 +89,8 @@ O condutor atende dois sockets que um programa de dentro da caixa abre: o da fer
 | o número do pedido, que a resposta repete | número, ou texto de até 200 caracteres | a resposta sai com ele nulo |
 | bytes que passam pela saída | o que cabe nos sockets | quem manda é segurado, nos dois sentidos |
 
+O condutor também lê os arquivos em que o programa do agente escreve: a saída, o log e a conversa guardada (`src/claude.ts`). Uma linha de mais de 33.554.432 caracteres, que é 32 vezes o maior pedido, não conta, como já acontece com a que não é um JSON inteiro; as seguintes contam. Do log, só os últimos 65.536 caracteres são lidos. Sem isso, uma linha sem fim ocupava a memória até o condutor cair, com cerca de 512 MB. Os testes estão em `tests/endless-line.test.ts`.
+
 Uma conexão da saída cujo cliente sumiu só dá lugar a outra quando o destino fecha a parte dele, ou quando manda algo. Um servidor comum fecha ao saber do fim.
 
 ## O que não deu para testar

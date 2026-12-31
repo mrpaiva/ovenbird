@@ -7,6 +7,7 @@ import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, 
 import { RISK_NAMES } from './ticket.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { openBox, PROGRAM, RELAY_COMMAND } from './sandbox.ts';
+import { readTail } from './prover.ts';
 import type { CaseProgram } from './proof.ts';
 import type { ReviewedRule } from './rules.ts';
 import type { GivenFinding, Guard } from './findings.ts';
@@ -314,9 +315,7 @@ export function windowOf(stream: Stream, model: string): number | undefined {
 
 /** Lê uma saída já gravada, de um programa que terminou ou caiu. */
 export function readStream(file: string): Stream {
-  const stream = emptyStream();
-  if (fs.existsSync(file)) for (const line of fs.readFileSync(file, 'utf8').split('\n')) readLine(stream, line);
-  return stream;
+  return fs.existsSync(file) ? readLines(file, emptyStream(), readLine) : emptyStream();
 }
 
 /** O programa abriu com algo diferente do pedido, ou trocou de modelo? Sem `worker`, é o pedido mínimo, que não tem ferramenta. */
@@ -423,6 +422,9 @@ export async function runClaude(options: {
   }
 }
 
+/** Uma linha maior que isto não conta: o condutor guardaria na memória, sem fim, uma saída que nunca quebra a linha. */
+const MAX_LINE_CHARS = 32 * 1024 * 1024;
+
 /**
  * Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez, e junta cada linha no resumo com `add`.
  * `end` só serve depois que o programa terminou: lê o que sobrou, inclusive a última linha sem quebra. Quem lê a
@@ -433,14 +435,22 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   const decoder = new StringDecoder('utf8');
   const buffer = Buffer.alloc(1024 * 1024);
   let rest = '';
+  // A linha de agora já passou do limite: o que falta dela é jogado fora até a próxima quebra.
+  let tooLong = false;
   // Quando a última linha inteira chegou. Uma linha pela metade ainda não conta.
   let lineAt = performance.now();
   const drain = (): void => {
     for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) {
       const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
       rest = lines.pop()!;
-      if (lines.length > 0) lineAt = performance.now();
-      for (const line of lines) add(summary, line);
+      if (lines.length > 0) {
+        lineAt = performance.now();
+        if (tooLong) lines.shift();
+        tooLong = false;
+      }
+      for (const line of lines) if (line.length <= MAX_LINE_CHARS) add(summary, line);
+      tooLong ||= rest.length > MAX_LINE_CHARS;
+      if (tooLong) rest = '';
     }
   };
   return {
@@ -452,7 +462,7 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
       drain();
       const last = rest + decoder.end();
       rest = '';
-      if (last !== '') add(summary, last);
+      if (last !== '' && !tooLong) add(summary, last);
       return summary;
     },
     lineAt: () => lineAt,
@@ -460,8 +470,18 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   };
 }
 
+/** Lê um arquivo inteiro que ninguém mais escreve, sem guardar mais que uma linha por vez. */
+function readLines<T>(file: string, summary: T, add: (summary: T, line: string) => void): T {
+  const reader = follow(file, summary, add);
+  try {
+    return reader.end();
+  } finally {
+    reader.close();
+  }
+}
+
 function lastLine(file: string): string {
-  const lines = fs.readFileSync(file, 'utf8').split('\n').map((line) => oneLine(line)).filter((line) => line !== '');
+  const lines = readTail(file, 64 * 1024).split('\n').map((line) => oneLine(line)).filter((line) => line !== '');
   return (lines.at(-1) ?? '').slice(0, 500);
 }
 
@@ -668,5 +688,7 @@ export function answerTool(worker: Worker): { inputSchema: object; check: (given
 export function hasSession(sessions: string, id: string): boolean {
   if (!fs.existsSync(sessions)) return false;
   return fs.readdirSync(sessions).map((folder) => path.join(sessions, folder, `${id}.jsonl`))
-    .some((file) => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('"type":"user"'));
+    .some((file) => fs.existsSync(file) && readLines(file, { user: false }, (seen, line) => {
+      if (line.includes('"type":"user"')) seen.user = true;
+    }).user);
 }
