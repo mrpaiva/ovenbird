@@ -17,7 +17,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
 import { deliveryWarnings, overlapWarnings } from './overlap.ts';
-import { type Compared, type EventBody, Journal } from './journal.ts';
+import { type Compared, type Conversation, type EventBody, Journal } from './journal.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { unproven } from './proof.ts';
@@ -42,16 +42,16 @@ const USAGE = `uso:
   ovenbird run <projeto> <ticket.md>
   ovenbird status [execução] [--json]
   ovenbird pending [--json]
-  ovenbird answer <execução> <resposta> [texto] [--seen <n>]
-  ovenbird resume <execução> [--now] [--seen <n>]
+  ovenbird answer <execução> <resposta> [texto] [--seen <n>] [--said <palavras>]
+  ovenbird resume <execução> [--now] [--seen <n>] [--said <palavras>]
   ovenbird cancel <execução>
   ovenbird reprove <execução>
-  ovenbird review <execução> aceitaria [texto] [--seen <n>]
-  ovenbird review <execução> recusaria <motivo> [--seen <n>]
-  ovenbird review <execução> defeito <o que aconteceu> [--seen <n>]
-  ovenbird review <execução> caso <item> <arquivo> [--seen <n>]
-  ovenbird review <execução> sem-caso <item> <motivo> [--seen <n>]
-  ovenbird review <execução> engano <número> <motivo> [--seen <n>]
+  ovenbird review <execução> aceitaria [texto] [--seen <n>] [--said <palavras>]
+  ovenbird review <execução> recusaria <motivo> [--seen <n>] [--said <palavras>]
+  ovenbird review <execução> defeito <o que aconteceu> [--seen <n>] [--said <palavras>]
+  ovenbird review <execução> caso <item> <arquivo> [--seen <n>] [--said <palavras>]
+  ovenbird review <execução> sem-caso <item> <motivo> [--seen <n>] [--said <palavras>]
+  ovenbird review <execução> engano <número> <motivo> [--seen <n>] [--said <palavras>]
   ovenbird publish <execução> [<dono/repositório>] [--into <branch>]
   ovenbird stats [projeto] [--json]
 
@@ -59,12 +59,14 @@ const USAGE = `uso:
 <issue> é o número dela, dono/repositório#25 ou um arquivo`;
 
 const SEEN_COMMANDS = ['answer', 'review', 'resume'];
-// A lista sai do próprio USAGE: um comando novo já recusa `--seen` no lugar errado, em vez de ignorá-lo em silêncio.
+/** As palavras da pessoa, em caracteres (não em unidades UTF-16): o que passa disso não entra no registro. */
+const SAID_LIMIT = 2000;
+// A lista sai do próprio USAGE: um comando novo já recusa `--seen` e `--said` no lugar errado, em vez de ignorá-los em silêncio.
 const COMMANDS = new Set([...[...USAGE.matchAll(/^ {2}ovenbird ([a-z]+)/gm)].map(([, name]) => name!), 'help', '--help', '-h']);
 
 async function main(args: string[]): Promise<void> {
   const [command, ...given] = args;
-  const { seen, rest } = takeSeen(command, given);
+  const { seen, said, rest } = takeOptions(command, given);
   switch (command) {
     case 'setup': {
       const { lines, warnings } = setup(exactly(rest, 1)[0]!);
@@ -91,19 +93,19 @@ async function main(args: string[]): Promise<void> {
     case 'answer': {
       if (rest.length > 3) throw new BadUsage('texto com espaços precisa vir entre aspas');
       if (rest.length < 2) throw new BadUsage('faltam a execução e a resposta');
-      return answer(rest[0]!, rest[1]!, rest[2] ?? '', seen);
+      return answer(rest[0]!, rest[1]!, rest[2] ?? '', seen, toConversation(said));
     }
     case 'resume': {
       // `--now` vale em qualquer posição: quem quer seguir sem esperar pelas dependências diz isso junto do nome.
       const now = rest.includes('--now');
-      return resume(exactly(rest.filter((arg) => arg !== '--now'), 1)[0]!, now, seen);
+      return resume(exactly(rest.filter((arg) => arg !== '--now'), 1)[0]!, now, seen, toConversation(said));
     }
     case 'cancel':
       return cancel(exactly(rest, 1)[0]!);
     case 'reprove':
       return reprove(exactly(rest, 1)[0]!);
     case 'review':
-      return review(rest[0]!, parseReview(rest.slice(1)), seen);
+      return review(rest[0]!, parseReview(rest.slice(1)), seen, toConversation(said));
     case 'publish':
       return publishDelivery(rest);
     case 'stats':
@@ -137,6 +139,62 @@ function takeSeen(command: string | undefined, args: string[]): { seen: string |
   if (marks.length > 1) throw new BadUsage('--seen veio mais de uma vez');
   if (args[at] !== '--seen' || !/^[1-9]\d*$/.test(args[at + 1] ?? '')) throw new BadUsage('--seen precisa do número de um evento, como 8');
   return { seen: args[at + 1], rest: args.toSpliced(at, 2) };
+}
+
+/**
+ * Tira `--said <palavras>` e `--seen <n>`. `--said` sai primeiro: em `--said --seen 2 foo`, tirar `--seen 2` antes faria de
+ * `foo` as palavras. Cada `--said` leva o argumento seguinte, inteiro; se não há um que sirva, a marca fica sem palavras e
+ * o argumento seguinte é tratado como qualquer outro. `--seen` é conferido por `takeSeen`, que vem antes das recusas de `--said`.
+ */
+function takeOptions(command: string | undefined, args: string[]): { seen: string | undefined; said: string | undefined; rest: string[] } {
+  if (command === undefined || !COMMANDS.has(command)) return { ...takeSeen(command, args), said: undefined };
+  const others: string[] = [];
+  const marks: (string | undefined)[] = [];
+  let before: string[] | undefined;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (arg !== '--said' && !arg.startsWith('--said=')) {
+      others.push(arg);
+      continue;
+    }
+    before ??= [...others];
+    const next = args[index + 1];
+    if (arg === '--said' && next !== undefined && !opensOption(next)) {
+      marks.push(next);
+      index++;
+    } else {
+      marks.push(undefined);
+    }
+  }
+  const { seen, rest } = takeSeen(command, others);
+  if (before === undefined) return { seen, said: undefined, rest };
+  // Em `resume`, só `--now` pode vir antes da execução, como em `takeSeen`.
+  if (!SEEN_COMMANDS.includes(command) || before.filter((arg) => command !== 'resume' || arg !== '--now').length === 0) {
+    throw new BadUsage('--said só vale em answer, review e resume, depois da execução');
+  }
+  if (marks.length > 1) throw new BadUsage('--said veio mais de uma vez');
+  const [words] = marks;
+  if (words === undefined || words.trim() === '') throw new BadUsage('--said precisa das palavras da pessoa, entre aspas');
+  if (seen === undefined) throw new BadUsage('--said só vale junto com --seen');
+  // Quem grava o fim da espera é o condutor, e não este comando: por isso as palavras não entram aqui.
+  if (command === 'resume' && rest.includes('--now')) throw new BadUsage('--said não vale com --now');
+  return { seen, said: words.trim(), rest };
+}
+
+/** Um argumento que já é outra opção: `--said` não leva essa como palavras. */
+function opensOption(arg: string): boolean {
+  return arg === '--now' || arg === '--seen' || arg.startsWith('--seen=') || arg === '--said' || arg.startsWith('--said=');
+}
+
+/**
+ * As palavras da pessoa, para o evento. O limite é conferido aqui, e não antes: como `main` monta os argumentos dos
+ * comandos antes de chamá-los, as recusas de argumentos vêm primeiro, e o limite depois delas e antes da leitura da execução.
+ */
+function toConversation(said: string | undefined): { conversation?: Conversation } {
+  if (said === undefined) return {};
+  const count = [...said].length;
+  if (count > SAID_LIMIT) throw new Refused(`as palavras passam de ${SAID_LIMIT} caracteres: são ${count}; nada foi gravado`);
+  return { conversation: { said } };
 }
 
 /**
@@ -231,7 +289,7 @@ function oneAndJson(args: string[]): [string | undefined, boolean] {
   return [one, args.includes('--json')];
 }
 
-async function review(id: string, request: ReviewRequest, seen: string | undefined): Promise<void> {
+async function review(id: string, request: ReviewRequest, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
   const { run, state } = readable(id);
   checkSeen(id, state, seen);
   if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
@@ -246,7 +304,8 @@ async function review(id: string, request: ReviewRequest, seen: string | undefin
   }
   const { body, say } = toRecord(run, state, request, compared);
   const { lock, journal } = await takeOver(run, state);
-  const { seq } = journal.append(body);
+  // Um só lugar para as cinco formas: as palavras entram no evento e em nenhum outro arquivo.
+  const { seq } = journal.append({ ...body, ...conversation });
   // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
   fs.closeSync(lock);
   for (const line of say(seq)) console.log(line);
@@ -362,7 +421,7 @@ function readStats(): { projects: Stats[]; unreadable: Unreadable[]; overall: Ov
   return { projects: projectStats(facts), unreadable, overall: sharedStreak(facts) };
 }
 
-async function answer(id: string, verdict: string, text: string, seen: string | undefined): Promise<void> {
+async function answer(id: string, verdict: string, text: string, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
   requireMachine();
   const { run, flow, state } = readable(id);
   checkSeen(id, state, seen);
@@ -386,7 +445,7 @@ async function answer(id: string, verdict: string, text: string, seen: string | 
   // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
   if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
   journal.append({
-    type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version, ...(next.base === undefined ? {} : { base: next.base }) }), ...accepted,
+    type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version, ...(next.base === undefined ? {} : { base: next.base }) }), ...accepted, ...conversation,
   });
   relaunch(run, lock);
   console.log(`resposta gravada; a execução ${id} continua`);
@@ -497,7 +556,7 @@ function checkShort(run: RunDir, { ticket, base }: RunState): void {
   if (locked) throw new Refused(LOCKED, ...reasons, `para seguir pelo completo: ovenbird answer ${run.id} approved`);
 }
 
-async function resume(id: string, now: boolean, seen: string | undefined): Promise<void> {
+async function resume(id: string, now: boolean, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
   requireMachine();
   if (now) return resumeNow(id, seen);
   const { run, state } = readable(id);
@@ -508,7 +567,7 @@ async function resume(id: string, now: boolean, seen: string | undefined): Promi
   if (isHalfAbandoned(run, state)) throw new Refused(`a nova prova da execução ${id} estava sendo abandonada; para terminar: ovenbird cancel ${id}`);
   const died = diedAt(run, state);
   const { lock, journal } = await takeOver(run, state);
-  journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '', ...died });
+  journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '', ...died, ...conversation });
   relaunch(run, lock);
   console.log(`a execução ${id} foi retomada`);
 }

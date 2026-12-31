@@ -196,6 +196,7 @@ Nos textos, `k5gfns` é a execução.
 
 13. WHEN `answer`, `review` ou `resume` recebe `--said <palavras>` THEN the system SHALL gravar as palavras em `conversation.said`, no próprio evento, com as quebras de linha e sem os espaços das pontas
     - `review <execução> aceitaria` que não muda nada → `nada mudou`, sem evento
+    - com `resume --now`, `--said` é recusado com saída 2 e `--said não vale com --now`, porque quem grava o fim da espera é o condutor, e não este comando
 14. IF `--said` vem sem `--seen`, vazio, só com espaços ou repetido THEN the system SHALL sair com 2; IF passa de 2000 caracteres THEN the system SHALL sair com 1, com `as palavras passam de 2000 caracteres: são 2001; nada foi gravado`
     - 2000 caracteres → aceito
 15. WHEN algum evento tem `conversation` THEN the system SHALL mostrar no `status <execução>`, antes da pergunta, se houver, uma linha por evento, e no `--json` `"conversations":[{"seq":9,"at":"...","command":"answer cancel","said":"..."}]`
@@ -228,7 +229,7 @@ Nos textos, `k5gfns` é a execução.
     - `Se as palavras da pessoa servem a mais de uma resposta, ou a nenhuma, pergunte. Nunca escolha por ela.`
     - `Antes de rodar answer, review ou resume, mostre o comando exato, o texto que vai aos agentes, aonde a resposta leva e o que ela libera de gasto. Rode só depois de um sim a esse comando.`
     - `Um sim vale para um comando, uma vez. Se o comando mudar, peça outro.`
-    - `Use sempre --seen, com o número que veio junto do que você mostrou, e --said, com as palavras da pessoa numa linha só. Rode o comando sozinho, sem juntar outro.`
+    - `Use sempre --seen, com o número que veio junto do que você mostrou, e --said, com as palavras da pessoa numa linha só; com resume --now, não use --said. Rode o comando sozinho, sem juntar outro.`
     - `Ponha o texto da pessoa entre aspas simples, com cada ' trocado por '\''. Nunca entre aspas duplas, porque o terminal executaria o que está dentro.`
     - `Se --seen for recusado, leia de novo, mostre o que mudou e peça outro sim. Não repita o comando.`
     - `Uma resposta que leva a "cancelled" encerra a execução e não se desfaz: diga isso antes do sim.`
