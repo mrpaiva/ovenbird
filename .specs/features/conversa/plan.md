@@ -1,7 +1,7 @@
 # A conversa: o que precisa da pessoa, por quê, e a resposta
 
 **Approved**: 2026-12-29 - user: "Aprovar como recomendado", em resposta a "Aprovar a spec da conversa (issue 58) com as quatro recomendações?"
-**Settled mid-build:** 2026-12-30: no critério 24, um passo largado aparece como running de dentro da caixa, porque a trava presa por ele é igual à de um condutor (issue #67)
+**Settled mid-build:** 2026-12-30: no critério 24, um passo largado aparece como running de dentro da caixa, porque a trava presa por ele é igual à de um condutor (issue #67); 2026-12-31: no critério 25, o processo 1 do sandbox do Claude Code não é o `bwrap`, e a recusa depois da trava não traz o aviso (issue #67)
 **Review:** pendente
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 1, high: 2, todos aceitos - crítico: num agente que roda comandos numa caixa, o `status` dava uma execução viva como morta, e um `answer` aceito começava um condutor que morria com a caixa, sem aviso; os dois foram reproduzidos, e entrou a S7 (critérios 24 a 26), com duas frases na instrução. Altos: a aprovação pela conversa não mostrava o título e o texto que vão ao PR, e agora mostra tudo o que o `status` imprime (19, frase 4); `accept`, `deliver` e `as_is` recebiam o sim sem a pessoa ver quais casos, defeitos ou conflitos aceitava (19, frase 5)
@@ -265,9 +265,11 @@ Nos textos, `k5gfns` é a execução.
     - uma execução que espera, parou ou terminou → a trava não é tocada, e um `status` ao mesmo tempo não faz um `answer` ser recusado
     - vale também num disco só de leitura, e a trava é solta na hora
     - o condutor morreu mesmo → `failed (interrupted)`, com o mesmo resultado dentro e fora da caixa; com só o `bwrap` de um passo largado na trava, fora da caixa continua `failed (interrupted)`, e de dentro dela aparece `running`, porque a trava presa por ele é igual à de um condutor
-25. IF o processo 1 que o comando enxerga é o `bwrap` THEN the system SHALL dizer `"boxed":true` no `pending --json`, e escrever no stderr de `pending`, `answer` e `resume`: `aviso: este comando roda numa caixa que encerra tudo ao fechar; uma execução continuada daqui para no meio. Rode num terminal comum`
+25. IF o processo 1 que o comando enxerga é o `bwrap`, ou o ambiente traz `SANDBOX_RUNTIME=1`, THEN the system SHALL dizer `"boxed":true` no `pending --json`, e escrever, uma vez, no stderr de `pending` e de um `answer` ou `resume` aceito (qualquer resposta, `cancel` e `--now` incluídos): `aviso: este comando roda numa caixa que encerra tudo ao fechar; uma execução continuada daqui para no meio. Rode num terminal comum`
     - o comando segue, com a mesma saída e o mesmo código: a caixa em que o Ovenbird prova os próprios tickets é assim, e nela os comandos precisam funcionar
-    - outro tipo de caixa → `false`; a última frase do critério 19 é a segunda defesa
+    - outro tipo de caixa, ou se não dá para saber → `false`; a última frase do critério 19 é a segunda defesa
+    - um comando que sai com 1 ou 2 não traz o aviso, nem a recusa depois da trava, nem o `resume --now` que ninguém atendeu a tempo; nenhum outro comando o traz, nem o `reprove`
+    - o segundo sinal existe porque, no sandbox do Claude Code, com um usuário comum, o processo 1 aparece com outro nome (visto em 2026-12-31, na versão 2.1.358); quem o denuncia é `SANDBOX_RUNTIME=1`
 26. IF a pasta da execução não aceita escrita THEN `answer`, `review` e `resume` SHALL sair com 1, com `não consigo gravar na pasta da execução k5gfns: <motivo>; rode num terminal comum`, sem gravar
     - `<motivo>` é `sem permissão de escrita` para `EACCES` e `EPERM`, `o disco é só de leitura` para `EROFS`, e o código do sistema para outro erro
     - `resume --now`, `cancel`, `reprove` e `publish` com destino recusam com a mesma frase

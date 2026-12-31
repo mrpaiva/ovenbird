@@ -10,6 +10,7 @@ import { accepted, defect, delivery, mistake, noCase, refused, run, single } fro
 import { small, scope } from './shorts.ts';
 import { commit } from './tickets.ts';
 import { flow, person, script, World } from './world.ts';
+import { inBox } from './saved.ts';
 
 /** Um instante depois de todos os eventos dos casos puros: é o minuto 600, 10 h depois de 00:00. */
 const LATER = Date.UTC(2026, 0, 1, 10, 0);
@@ -229,7 +230,7 @@ test('conversa, critério 5: um texto de 300 caracteres sai inteiro e um de 301 
 
 test('conversa, critério 6: --json vazio é a forma fixada', async (t) => {
   const w = new World(t);
-  assert.equal(w.cli('pending', '--json').out.trimEnd(), '{"items":[],"examples_unreviewed":0,"unreadable":[],"boxed":false}');
+  assert.equal(w.cli('pending', '--json').out.trimEnd(), `{"items":[],"examples_unreviewed":0,"unreadable":[],"boxed":${inBox(w.env)}}`);
 });
 
 test('conversa, critério 5: argumento que não é --json sai com saída 2', async (t) => {
@@ -285,7 +286,7 @@ test('conversa, critério 6: --json tem as chaves fixadas, e a espera da pergunt
   question(w, 'aaaaaa', 5 * 60 + 5);
   const parsed = JSON.parse(w.cli('pending', '--json').out);
   assert.deepEqual(Object.keys(parsed), ['items', 'examples_unreviewed', 'unreadable', 'boxed']);
-  assert.equal(parsed.boxed, false);
+  assert.equal(parsed.boxed, inBox(w.env));
   assert.equal(parsed.items[0].kind, 'question');
   assert.deepEqual(parsed.items[0].options, ['continue', 'cancel']);
   assert.ok(parsed.items[0].waiting_seconds >= 305 && parsed.items[0].waiting_seconds <= 330);

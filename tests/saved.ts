@@ -10,6 +10,19 @@ export type Name = 'waiting' | 'crashed' | 'delivered';
 /** `files` vai do caminho, dentro da pasta das execuções, ao texto; uma pasta termina em barra. `objects` são os do git, em base64. `branch` é a entrega, como o `git fast-export` a escreve. */
 export type SavedRuns = { ids: Record<Name, string>; base: string; branch: string; files: Record<string, string>; objects: Record<string, string> };
 
+/** O aviso que `pending`, `answer` e `resume` dão numa caixa. Escrito à mão, e não importado de `src/`: o teste diz o texto que a pessoa lê. */
+export const BOX_WARNING = 'aviso: este comando roda numa caixa que encerra tudo ao fechar; uma execução continuada daqui para no meio. Rode num terminal comum';
+
+/** Se o teste roda numa caixa, pelos mesmos dois sinais do programa, lidos aqui por conta própria. */
+export function inBox(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.SANDBOX_RUNTIME === '1') return true;
+  try {
+    return fs.readFileSync('/proc/1/comm', 'utf8').trim() === 'bwrap';
+  } catch {
+    return false;
+  }
+}
+
 /** O que muda de uma máquina para outra. No arquivo gravado, a pasta pessoal do teste vira isto. */
 export const HOME = '<casa>';
 const RUNS = '.local/state/ovenbird/runs';
@@ -60,7 +73,9 @@ export class SavedWorld extends DeliveryWorld {
     const read = async (program: string, ...args: string[]): Promise<string> => {
       this.program = path.join(src, program);
       const { code, out, err } = await this.cliAsync(...args);
-      if (code !== 0 || err !== '') throw new Error(`${program} ${args.join(' ')} saiu com ${code}: ${err}`);
+      // Só o `pending` numa caixa traz o aviso: é a única leitura que o programa avisa.
+      const expected = program === 'cli.ts' && args[0] === 'pending' && inBox(this.env) ? `${BOX_WARNING}\n` : '';
+      if (code !== 0 || err !== expected) throw new Error(`${program} ${args.join(' ')} saiu com ${code}: ${err}`);
       return moved(out.replaceAll(this.home, HOME), -this.#later).replace(/("(?:idle|waiting)_seconds": ?)\d+/g, '$10');
     };
     const lines = async (...args: string[]): Promise<unknown> => (await read('cli.ts', ...args)).split('\n');

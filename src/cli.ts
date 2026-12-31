@@ -27,7 +27,7 @@ import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type Re
 import { saveRoles } from './roles.ts';
 import { requireMachine } from './slots.ts';
 import { computeState, isAwaiting, type RunState } from './state.ts';
-import { calledAt } from './process.ts';
+import { calledAt, isBoxed } from './process.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
 import { LOCKED } from './short-path.ts';
 import { diedAt, draftRun, findRun, lastWrite, listRuns, publishRun, readEvents, readProject, type RunDir, viewRun } from './store.ts';
@@ -210,6 +210,13 @@ function warn({ warnings = [] }: { warnings?: string[] }): void {
   for (const line of warnings) console.error(line);
 }
 
+const BOX_WARNING = 'aviso: este comando roda numa caixa que encerra tudo ao fechar; uma execução continuada daqui para no meio. Rode num terminal comum';
+
+/** Uma vez, na saída de erro, quando o comando roda numa caixa. Só `pending`, `answer` e `resume` aceitos o dão. */
+function warnBoxed(boxed = isBoxed()): void {
+  if (boxed) console.error(BOX_WARNING);
+}
+
 function check(flowPath: string): void {
   loadFlow(flowPath);
   console.log('válido');
@@ -279,7 +286,9 @@ function status(args: string[]): void {
 function pending(args: string[]): void {
   const [one, json] = oneAndJson(args);
   if (one !== undefined) throw new BadUsage(`argumento inesperado: ${one}`);
-  printPending(listRuns().map(viewRun), json);
+  const boxed = isBoxed();
+  printPending(listRuns().map(viewRun), json, boxed);
+  warnBoxed(boxed);
 }
 
 /** Um argumento opcional e a opção `--json`, em qualquer ordem. */
@@ -449,6 +458,7 @@ async function answer(id: string, verdict: string, text: string, seen: string | 
   });
   relaunch(run, lock);
   console.log(`resposta gravada; a execução ${id} continua`);
+  warnBoxed();
 }
 
 /** Quem escreve a prova não vê o código novo nem o que ele respondeu. Se ela serviu no antigo, só a pessoa sabe o que há de errado. */
@@ -570,6 +580,7 @@ async function resume(id: string, now: boolean, seen: string | undefined, conver
   journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '', ...died, ...conversation });
   relaunch(run, lock);
   console.log(`a execução ${id} foi retomada`);
+  warnBoxed();
 }
 
 /** Um pedido de cancelamento, ou de seguir sem esperar, que ninguém atendeu não vale para o novo condutor. `now` deixa o pedido de seguir para ele. */
@@ -606,6 +617,7 @@ async function resumeNow(id: string, expected: string | undefined): Promise<void
       if (seen.awaits === undefined) {
         const over = journal.events.findLast((event) => event.type === 'wait_over');
         console.log(`a execução ${id} vai seguir sem esperar ${namesOf(over?.on ?? first.awaits.on)}`);
+        warnBoxed();
         return;
       }
       throw changed(run);
@@ -618,6 +630,7 @@ async function resumeNow(id: string, expected: string | undefined): Promise<void
       else journal.append({ type: 'resumed', step: seen.current, reason: 'interrupted', died_at: new Date(lastWrite(run)).toISOString() });
       relaunch(run, lock, true);
       console.log(`a execução ${id} vai seguir sem esperar ${names}`);
+      warnBoxed();
       return;
     }
     if (performance.now() >= deadline) throw new Refused(`o condutor não atendeu em ${RESUME_NOW_SECONDS} segundos; o pedido continua valendo para ele`);
