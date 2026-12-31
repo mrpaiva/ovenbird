@@ -268,7 +268,9 @@ test('issue 171, parte C1, critério 1: um megabyte vai e volta igual, byte a by
   await abrirSaida(t, socket, destino.port);
   const dados = crypto.randomBytes(1 << 20);
   const bytes = await pedirBytes(socket, `${PEDIDO}${N}${N}`, dados);
-  assert.deepEqual(bytes, Buffer.concat([Buffer.from(`${OK}eco:`), dados]));
+  const esperado = Buffer.concat([Buffer.from(`${OK}eco:`), dados]);
+  // Sem `deepEqual`: ao falhar, ele monta a diferença byte a byte e gasta gigabytes de memória.
+  assert.ok(bytes.equals(esperado), `chegaram ${bytes.length} bytes, diferentes dos ${esperado.length} esperados`);
 });
 
 test('issue 171, parte C1, critério 1: quando o cliente termina de mandar, o destino sabe e a resposta ainda chega', async (t) => {
@@ -322,6 +324,8 @@ test('issue 171, parte C1, critério 2: os pedidos de outro endereço ou método
     'CONNECT x@opencode.ai:443 HTTP/1.1',
     'CONNECT opencode.ai:443.outro.com:443 HTTP/1.1',
     'CONNECT opencode.ai:4430 HTTP/1.1',
+    'CONNECT opencodexai:443 HTTP/1.1',
+    'CONNECT opencode.ai:443 HTTP/1.1 x',
     'GET http://opencode.ai/ HTTP/1.1',
     'GET opencode.ai:443 HTTP/1.1',
     'connect opencode.ai:443 HTTP/1.1',
@@ -337,6 +341,8 @@ test('issue 171, parte C1, critério 2: os pedidos de outro endereço ou método
     'saída recusada: x@opencode.ai:443\n',
     'saída recusada: opencode.ai:443.outro.com:443\n',
     'saída recusada: opencode.ai:4430\n',
+    'saída recusada: opencodexai:443\n',
+    'saída recusada: opencode.ai:443\n',
     'saída recusada: http://opencode.ai/\n',
     'saída recusada: opencode.ai:443\n',
     'saída recusada: opencode.ai:443\n',
@@ -470,6 +476,47 @@ test('issue 171, parte C1, critério 3: um erro numa conexão não derruba as ou
   assert.equal(await pedir(socket, `${PEDIDO}${N}${N}c`, ''), `${OK}c`);
   primeira.socket.end();
   await primeira.fechou;
+});
+
+test('issue 171, parte C1, critério 3: se a ligação ao destino lança um erro, o cliente recebe 502, e a conexão seguinte funciona', async (t) => {
+  const world = new World(t);
+  const destino = await abrirDestino(t);
+  const socket = world.path('s');
+  let chamadas = 0;
+  const { close } = await openExit({
+    socketPath: socket,
+    log: () => {},
+    reach: ({ allowHalfOpen }) => {
+      chamadas += 1;
+      if (chamadas === 1) throw new Error('sem ligação');
+      return net.connect({ host: '127.0.0.1', port: destino.port, allowHalfOpen });
+    },
+  });
+  t.after(close);
+  assert.equal(await pedir(socket, `${PEDIDO}${N}${N}`), BAD_GATEWAY);
+  assert.equal(await pedir(socket, `${PEDIDO}${N}${N}ola`, ''), `${OK}eco:ola`);
+});
+
+test('issue 171, parte C1, critério 3: quando o cliente some no meio de uma resposta, a ligação com o destino é fechada', async (t) => {
+  const world = new World(t);
+  let fechadas = 0;
+  const server = net.createServer({ allowHalfOpen: true }, (socket) => {
+    const falando = setInterval(() => socket.write('mais'), 10);
+    socket.on('error', () => {});
+    socket.on('close', () => {
+      clearInterval(falando);
+      fechadas += 1;
+    });
+  });
+  const destinoPorta = await escutar(t, server);
+  const socket = world.path('s');
+  await abrirSaida(t, socket, destinoPorta);
+  const conexao = conectar(socket);
+  conexao.socket.write(`${PEDIDO}${N}${N}`);
+  await conexao.respondeu;
+  assert.equal(fechadas, 0);
+  conexao.socket.destroy();
+  await esperarAte(() => fechadas === 1);
 });
 
 // ---- Critério 4: fechar a saída encerra tudo e apaga o socket.

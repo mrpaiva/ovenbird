@@ -160,6 +160,8 @@ O projeto ganha estes campos:
 
 **O que o agente alcança.** Só uma cópia do último commit, dentro da pasta da execução. Ele não vê a pasta pessoal, o repositório de verdade, as variáveis de ambiente nem o seu `CLAUDE.md`. Os comandos que ele roda ficam sem rede, então as dependências precisam estar prontas em `readonly`. Um script do fluxo que roda código do agente deve ter `"isolated": true`: ele entra na mesma caixa e recebe a cópia em `worktree`.
 
+**Quanta memória ele usa.** Cada comando do agente, programa da prova, item de `checks` e script isolado pode usar até um quarto da memória do computador, somando os processos dele e os arquivos que ele grava em `/tmp` e `/dev/shm`. Passou disso, só ele é encerrado, e o motivo aparece: `passou de 7680 MB de memória`. O comando do agente devolve isso como resposta, um caso da prova ou um item de `checks` falha (no código de partida, o item para a execução), e um script isolado para a execução. A conferência é a cada 0,2 s: um programa pode passar do limite por um instante, e um que termina antes dela não é encerrado. Memória compartilhada que não é arquivo não entra na conta. O programa do agente e os scripts comuns do fluxo não têm esse limite.
+
 **Quando ele pergunta.** O agente só para por um motivo desta lista: conteúdo suspeito, desvio do objetivo escrito, falta de um jeito seguro, falta de um fato que só outra pessoa tem, decisão irreversível ou pública, ticket que se contradiz, ou uma regra do repositório que contradiz o ticket. O `status` mostra a dúvida, o motivo e o que ele já tentou. O que é pequeno e fácil de desfazer ele decide, e o `status` lista as decisões. Se foi um limite que parou a execução, o `status` lista as tentativas.
 
 **O que ele recebe.** As instruções de cada papel ficam em [roles/](roles), e cada execução usa até o fim a cópia que fez delas. Todos sabem o que a caixa dos comandos não permite; os papéis da execução recebem também a lista de `checks`: o implementador é instruído a não rodar a suíte inteira se ela não está ali, e a anotar nas decisões o que falta rodar fora, sem parar por isso; o revisor, a rodar só os testes ligados à mudança, e a anotar nas observações o que falta. O ticket, as respostas, o plano, a lista de [regras do repositório](#seguir-as-regras-do-repositório), os `checks`, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
@@ -495,6 +497,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/plan-limit.ts` | se o limite do plano que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
 | `src/process.ts` | identificar e encerrar processos |
+| `src/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |

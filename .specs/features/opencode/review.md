@@ -1,0 +1,55 @@
+# Revisão da fatia Opencode
+
+Quem revisou não construiu.
+
+## Ticket A: ler a saída e decidir o desfecho
+
+Revisado: `6bc4d88`, da execução `g22lnq`, sobre `5d5491f`, em 2026-12-30. Os critérios são os do ticket, e a coluna do meio diz de qual da spec cada um é parte.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 13 | passa | Vale a última resposta que terminou bem, também depois de erro, cota ou tempo esgotado |
+| 2 | 16 | passa | `sessionID` ausente, vazio, nulo ou numérico não conta como outra conversa; `bash` recusado segue |
+| 3 | 18 | passa | `retryAfterMs` negativo, nulo ou grande demais, e evento sem hora: sem `resets_at` e sem exceção |
+| 4 | 23 | passa | Os textos são os do ticket, e o corte é em 1000 exatos |
+| 5 | 14 e 23 | passa | Cancelado vem antes de tudo, e o tempo, antes dos erros |
+| 6 | 15 | passa | Na maior saída real, 7 ciclos, iguais a uma contagem feita à parte |
+| 7 | 24 | passa | Fala no trecho antigo e id no novo dá o novo; id com quebra de linha ou acento não vale |
+| 8 | só do ticket | passa | Linha pela metade, sem `type` ou com `part` nulo: sem exceção |
+
+37 saídas reais do opencode, guardadas do ensaio, passaram pelo código, e o desfecho, o gasto e o id fazem sentido em todas. De 36 sabotagens, os testes pegaram 33.
+
+### Achados
+
+- **Acertado.** Duas das três sabotagens que passaram quebravam regras do ticket: `provider` sem o ponto, e uma ferramenta apagar o erro. O código estava certo, e cada uma ganhou um teste.
+- **Acertado.** `docs/criterios-opencode.md` falava de arquivos que só existem na caixa da execução.
+- **Aceito.** Com duas ferramentas proibidas, o texto cita a primeira. O ticket não diz qual, e nenhum teste prende isso.
+- **Aceito.** Um erro com tipo vazio dá `: boom`. O ticket só trata o tipo que não é texto.
+- **Aceito.** O corte em 1000 pode partir um emoji ao meio, como já faz o do Claude Code.
+
+## Ticket C1: a ponte e a saída
+
+Revisado: `fba3b29`, da execução `kxbsdi`, sobre `b1bf4fb`, em 2026-12-30 e 2026-12-31. Os critérios são os do ticket, e juntos fazem parte do 8 da spec.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 1 | passa | 24 MB nos dois sentidos, com um lado lento, deixam no máximo 88 KB parados na saída |
+| 2 | passa | Cerca de 25 pedidos estranhos: nenhum abriu outro endereço |
+| 3 | passa | 500 conexões paradas foram soltas; erro numa ponta não derruba as outras |
+| 4 | passa | Fechar a saída fecha também as ligações com um destino que nunca fecha a dele |
+| 5 | passa | A ponte funciona no `bwrap` sem rede |
+| 6 | passa | Código, sinal e programa que não abre |
+
+De 27 sabotagens, os testes pegavam 22. Com os testes novos, pegam 26. A que sobra tira o acompanhamento do destino em `close()`, e o fechamento do cliente já o encerra.
+
+### Achados
+
+- **Acertado.** Um teste comparava 1 MB com `assert.deepEqual`. Quando os bytes não batiam, o Node montava a diferença e gastava gigabytes: 18 GB em menos de um minuto numa sabotagem. O código da saída não crescia. Agora o teste usa `equals`, e a mesma sabotagem falha com menos de 300 MB no total.
+- **Acertado.** Quatro sabotagens passavam: a expressão do endereço sem o fim ou com o ponto solto, a ligação ao destino que lança um erro, e o cliente que some no meio da resposta. O código estava certo, e cada caso ganhou teste.
+- **Acertado.** `docs/criterios-opencode.md` falava de arquivos que só existem na caixa da execução.
+- **Para o C2.** Se a função `log` lançar um erro, ele sobe para o condutor. O C2 deve passar a de `openLog`, que não lança nem com o disco cheio.
+- **Aceito.** A saída não limita o número de conexões, como `src/commands.ts`. Com um limite de 512 arquivos abertos, 450 conexões deixaram o condutor sem poder abrir outros até elas fecharem.
+- **Aceito.** Se o cliente some e o destino não fecha nem manda nada, a ligação fica aberta até `close()`.
+- **Aceito.** Um pedido recusado muito grande pode perder o texto do `403` pela ponte. A recusa vale do mesmo jeito.
+- **Aceito.** Um programa morto por um sinal de tempo real (34 a 64) sai da ponte com código 0 no teste feito.
+- **Aceito.** Um `SIGTERM` nos primeiros 40 ms encerra a ponte antes de ela abrir o programa.

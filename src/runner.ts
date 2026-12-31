@@ -83,6 +83,8 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
     stdout: 'pipe',
     stderr: log,
     lockPath: options.lockPath,
+    // Um script comum enxerga a máquina inteira, e é da pessoa: só o isolado, que roda código do agente, tem limite.
+    limited: options.box !== undefined,
   });
   let stopped: Outcome | undefined;
   const stop = (outcome: Outcome): void => {
@@ -103,9 +105,10 @@ async function execute(options: ScriptRun, log: number): Promise<Outcome> {
     if (size > MAX_OUTPUT_BYTES) stop(broken('a saída passou de 1 MiB'));
     else chunks.push(chunk);
   });
-  const { code, signal } = await box.closed.finally(() => clearInterval(watch));
+  const { code, signal, over } = await box.closed.finally(() => clearInterval(watch));
 
   if (stopped) return stopped;
+  if (over !== undefined) return broken(`o passo ${over}`);
   if (code !== 0) return broken(code === null ? `o passo morreu com ${signal}` : `o passo saiu com código ${code}`);
   return readVerdict(Buffer.concat(chunks), options.declared);
 }

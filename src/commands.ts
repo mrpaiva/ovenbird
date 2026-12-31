@@ -16,7 +16,7 @@ const TOOL = {
   description:
     'Roda um comando de shell na pasta de trabalho, sem internet, e devolve o código de saída e, numa cerca com o nome `dado`, o texto. ' +
     'Cada comando começa do zero: só o que está na pasta de trabalho continua para o próximo, e nada fica rodando depois que ele termina. ' +
-    `Um comando que passa de ${COMMAND_SECONDS / 60} minutos é encerrado.`,
+    `Um comando que passa de ${COMMAND_SECONDS / 60} minutos, ou que usa mais de um quarto da memória do computador, é encerrado.`,
   inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'O comando, para o bash' } }, required: ['command'] },
 };
 
@@ -44,7 +44,7 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     const excerpt = new Excerpt();
     log(`$ ${command}\n`);
     const box = openBox({
-      args: options.box(), command: ['bash', '-c', `exec 2>&1\n${command}`], cwd: '/', input: '', stdout: 'pipe', stderr: 'pipe', lockPath: options.lockPath,
+      args: options.box(), command: ['bash', '-c', `exec 2>&1\n${command}`], cwd: '/', input: '', stdout: 'pipe', stderr: 'pipe', lockPath: options.lockPath, limited: true,
     });
     current = box;
     for (const stream of [box.child.stdout!, box.child.stderr!]) {
@@ -59,11 +59,11 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
       late = true;
       box.kill();
     }, seconds * 1000);
-    const { code } = await box.closed.finally(() => {
+    const { code, over } = await box.closed.finally(() => {
       clearTimeout(timer);
       current = undefined;
     });
-    const end = late ? `encerrado: passou de ${seconds} segundos` : `código de saída: ${code ?? 'nenhum, foi encerrado à força'}`;
+    const end = over !== undefined ? `encerrado: ${over}` : late ? `encerrado: passou de ${seconds} segundos` : `código de saída: ${code ?? 'nenhum, foi encerrado à força'}`;
     log(`\n[${end}]\n`);
     // O que um comando imprime pode ter vindo de qualquer lugar: vai marcado, e separado do que o condutor diz.
     return `${end}\n\n${asData(excerpt.text())}`;

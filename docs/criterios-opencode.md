@@ -1,23 +1,42 @@
 # Os critérios da fatia Opencode
 
-Estão aqui os critérios da [spec](../.specs/features/opencode/plan.md) que já têm resultado, por parte da entrega.
+A spec da fatia está em [../.specs/features/opencode/plan.md](../.specs/features/opencode/plan.md).
 
-## C1: a ponte e a saída
+## Ticket A: ler a saída e decidir o desfecho
+
+As funções estão em `src/opencode.ts`. Nada as usa ainda. No teste, `critério N` é o número do critério deste ticket (1 a 8), e a coluna da spec diz de qual critério da spec ele é parte.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | resposta aceita vale: a última que terminou bem, mesmo depois de erro ou de tempo esgotado | 13 | passou | 5 testes em `tests/opencode.test.ts`, "critério 1" |
+| 2 | programa aberto sem as ferramentas, ferramenta fora da lista ou troca de conversa dá `agent_broken` | 16 | passou | 6 testes, "critério 2" |
+| 3 | cota gratuita pausa em `free_limit`, com a hora em que volta | 18 | passou | 3 testes, "critério 3" |
+| 4 | outro erro diz o motivo e o que fazer | 23 | passou | 10 testes, "critério 4" |
+| 5 | saída sem resposta nem erro diz o porquê; cancelamento e tempo esgotado vêm antes | 14 e 23 (só o desfecho) | passou | 4 testes, "critério 5" |
+| 6 | o gasto soma os custos e conta os ciclos e o modelo | 15 | passou | 4 testes, "critério 6" |
+| 7 | o id da conversa é o do trecho mais novo que tem um, se ao menos um trecho terminou uma fala; em cada trecho, vale o do primeiro evento que traz um | 24 | passou | 4 testes, "critério 7" |
+| 8 | linhas que não são evento, pela metade ou desconhecidas são ignoradas | — (vem do ticket) | passou | 3 testes, "critério 8" |
+
+### O que não deu para testar
+
+- Uma saída real com `ovenbird_answer`. Os testes usam eventos escritos à mão. Na revisão, 37 saídas reais do ensaio passaram pelo código, mas nelas a ferramenta de resposta tinha outro nome, `final_answer`.
+
+## Ticket C1: a ponte e a saída
 
 Prova o critério 8 da spec, menos a caixa sem rede, que fica no C2. Nada usa a ponte nem a saída ainda: o comando `ovenbird` não muda.
 
-Resultado de 2026-12-30, com Node 24.18.0, numa caixa Linux. Rodaram `npm run typecheck` (sem erro) e `node --test tests/opencode-exit.test.ts`: 28 testes, todos passaram, em cerca de 6 s no total, e cada um abaixo de 0,5 s. Os testes sobem a saída e a ponte de verdade, numa pasta temporária, sem rede. Também rodaram `tests/modules.test.ts` e `tests/deadlines.test.ts`, com os demais arquivos da lista de testes da caixa (`c2-suggest`, `called-at`, `compile-cache`, `flow`, `journal`, `junit`, `proof`, `state`): 105 testes, todos passaram. Os sete casos da prova saíram como o esperado. Não rodaram `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`: a caixa não tem o Claude Code instalado nem internet. Para rodar no computador: `node --test tests/a3-claude.test.ts tests/a7-tickets.test.ts`.
+Os testes sobem a saída e a ponte de verdade, numa pasta temporária, sem rede. No teste, `critério N` é o número do critério deste ticket (1 a 6).
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 1 | a saída liga `opencode.ai:443` e repassa os bytes nos dois sentidos; a resposta `200` só sai depois de o destino aceitar | passou | `critério 1` (6 testes) |
 | 2 | outro pedido recebe `403`, não abre nada e grava o endereço no log; o limite de 8192 bytes vale como escrito | passou | `critério 2` (8 testes) |
-| 3 | destino que não aceita recebe `502`; erro numa conexão não derruba as outras | passou | `critério 3` (2 testes) |
+| 3 | destino que não aceita recebe `502`; erro numa conexão não derruba as outras | passou | `critério 3` (4 testes) |
 | 4 | fechar a saída encerra todas as conexões e apaga o socket | passou | `critério 4` (1 teste) |
 | 5 | a ponte abre o programa com `HTTPS_PROXY` na porta de `127.0.0.1`, com o resto como recebeu | passou | `critério 5` (4 testes) |
 | 6 | a ponte termina com o código do programa; sinal vira 128 mais o número; não abriu, 127; `SIGINT` e `SIGTERM` chegam ao programa; conexão aberta não segura a ponte | passou | `critério 6` (7 testes) |
 
-Os testes ficam em `tests/opencode-exit.test.ts`, com `issue 171, parte C1, critério N` no nome.
+Os testes ficam em `tests/opencode-exit.test.ts`.
 
 ### O que não deu para testar
 

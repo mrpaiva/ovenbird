@@ -177,8 +177,9 @@ function checkFacts({ outcome, missing, unclear, why }: ShownCheck): { machine: 
   return { machine, missing: machine ? [] : missing, unclear: !machine && (missing.length === 0 || unclear.length > 0 || why === 'unexplained') };
 }
 
+/** Um programa encerrado por memória no código antigo não mostrou o defeito, e não conta como falha de antes. */
 function countCases({ proof: { cases = [] } }: Facts): { all: number; passed: number; failedBefore: number } {
-  return { all: cases.length, passed: cases.filter(({ outcome }) => outcome === 'passed').length, failedBefore: cases.filter(({ before }) => before?.outcome === 'failed').length };
+  return { all: cases.length, passed: cases.filter(({ outcome }) => outcome === 'passed').length, failedBefore: cases.filter(({ before }) => before?.outcome === 'failed' && before.why !== 'memory').length };
 }
 const passedChecks = ({ proof: { checks = [] } }: Facts): string[] => checks.filter(({ outcome }) => outcome === 'passed').map(({ check }) => check);
 const isClean = ({ reviewer }: Facts): boolean => reviewer !== undefined && !reviewer.findings.some(({ confirmed }) => confirmed);
