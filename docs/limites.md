@@ -1,0 +1,45 @@
+# Limites conhecidos
+
+- Um contêiner Docker iniciado por um passo não morre com ele. O script limpa os seus quando recebe `interrupted: true`.
+- Depois de reiniciar a máquina ninguém avisa: a execução aparece como `failed (interrupted)` no `status`, e a retomada é manual.
+- Um Ovenbird de antes não lê uma execução que esperou por outra: os eventos `waiting_on` e `wait_over` são novos.
+- Depois de uma queda durante a espera por outra execução, o tempo até a retomada aparece como `esperando você`, e não como espera por outra.
+- `run` promete responder em 2 segundos. Com 60 mil arquivos na pasta do fluxo, ele demorou de 2 a 5.
+- A procura de nomes é por palavra e não entende o código: uma palavra comum pode ser achada num comentário. O `status` mostra onde achou.
+- Dentro de um contêiner ou de uma caixa, `/proc/locks` pode não mostrar as travas. O `status` testa então a da execução e acerta se ela está viva, mas um passo largado por um condutor que morreu também aparece como `running`, e a conta das vagas ocupadas pode sair menor. O programa foi feito para rodar direto na máquina.
+
+- O limite de gasto pode ser passado em uma resposta do modelo, que já estava em andamento.
+- Uma versão antiga do Ovenbird não lê uma execução reaberta com `reprove`: o evento `reopened` é novo.
+- O código escrito numa nova prova que a pessoa abandonou não é guardado: o `changes.patch` é o da entrega que vale. O Ovenbird também não apaga a branch dela, e o `status` mostra o comando para isso.
+- Uma versão antiga do Ovenbird não lê uma execução que esperou uma vaga: os eventos `queued` e `slot_granted` são novos.
+- Quem espera uma vaga não grava nada. Se o condutor cai na fila, quase todo o tempo dela aparece como `esperando você`.
+- Uma queda bem no meio da renovação do login do Claude, que é rara, obriga a entrar de novo. É o mesmo que acontece numa sessão comum.
+- Um arquivo que outra sessão do Claude crie ou troque em `~/.claude` enquanto um agente roda aparece para o programa dele, na caixa. As ferramentas do agente continuam sem alcançar essa pasta.
+- A mudança é a que o git guardaria, com as regras de `.gitattributes` e de fim de linha do projeto. Se elas tiram o CR de um arquivo, pôr um CR nele não é mudança: a prova isolada também não o vê. E se o agente mudar essas regras, um arquivo que ele não tocou pode contar como mudado, e um protegido, como desfeito.
+- Um arquivo que o agente crie dentro de um submódulo não entra na mudança, nem uma pasta vazia. A prova isolada também não os vê.
+- Se a mudança mexe em `.gitattributes`, `git apply` pode deixar no disco um fim de linha diferente do que a prova leu. Depois do commit, o conteúdo é o mesmo.
+- O agente pode deixar na cópia algo que o git não aceita, como um arquivo marcado com uma codificação que não é a dele. A execução para com `copy_broken`, e a cópia fica guardada. Conserte o arquivo nela e use `resume`, que confere de novo sem chamar o agente, ou `cancel`.
+- O programa do agente não usa um proxy configurado nas suas variáveis de ambiente.
+- Submódulos e Git LFS não são trazidos para a cópia. Se a mudança cria ou altera um arquivo que passa por um filtro do git, como o do LFS, a entrega para sem criar a branch, e o `status` diz como ficar com a mudança.
+- Os filtros da sua configuração global de atributos do git (`core.attributesFile`) não são vistos: só os do projeto e os de `.git/info/attributes`.
+- Um conflito com a base é procurado sem os seus programas de juntar arquivos. Um arquivo que usa um aparece como conflito, mesmo que ele o resolvesse.
+- O `publish` e o `ticket` só conhecem o github.com.
+- O risco de um ticket é procurado por palavras, em português e em inglês, e não entende o código. Uma pasta `admin/` marca tudo o que há nela, e uma regra de dinheiro num arquivo sem nenhuma dessas palavras passa.
+- O tempo por etapa mede o relógio: a máquina suspensa no meio de um passo conta como trabalho dele.
+- Dois projetos em pastas de mesmo nome não cabem no `setup`: o segundo é recusado. Renomeie a pasta da configuração do primeiro.
+- Os eventos são a única fonte das medidas. Apagar a pasta de uma execução recusada apaga a recusa junto, e a sequência pode subir.
+- A comparação do aceite pede o `git` 2.41 ou mais novo, e há casos que ela não alcança.
+  - **O ajuste pode não aparecer:** a branch de partida sem `git fetch` desde que a entrega entrou; um "rebase and merge" do GitHub, uma `main` rebaseada, ou um avanço direto feito fora daqui com a branch rebaseada, quando nenhuma cópia dela aqui tem o ajuste igual ao que entrou (só o commit com a linha `Ovenbird-Run` é comparado); um squash com a mensagem trocada à mão, sem essa linha, quando a branch depois recebe a `main`; um segundo merge ou avanço direto da mesma branch, já apagada, quando a mensagem dele ou o reflog não trazem o nome inteiro dela; e um ajuste que está só na cópia do remoto e não entrou junto com a entrega.
+  - **O trabalho dos outros pode aparecer como ajuste:** uma branch de partida sem `git fetch` recente, ou que não existe mais, quando a branch da entrega recebeu o que veio dela; um avanço direto da branch de partida que não ficou no reflog daqui, também quando a branch da entrega recebe a de partida depois; a branch de outra pessoa, feita sobre a da entrega, quando é ela que leva a entrega; uma branch da entrega que ainda tem um commit da de partida, ou de um colega, que depois foi refeito com um rebase; e uma posta na de partida, depois de a entrega entrar, por um `git reset` que não cita o nome dela, ou apagada e criada de novo. Um ajuste que ficou de fora aparece se outro PR o trouxer logo depois da entrega, e num arquivo binário basta que o commit seguinte mude o mesmo arquivo.
+  - **Não dá para comparar:** um squash sem a linha e sem a branch; e um avanço direto feito fora daqui até o commit provado, com mais commits depois dele e a branch já apagada.
+- `caso` confere que o arquivo mudou, e não que ele prova o defeito.
+- A língua sai de palavras comuns, e só há duas: português e inglês. Num repositório em outra língua, o texto fixo do PR sai na do ticket ou, sem ela, em português.
+- O encaixe no modelo de PR é por título igual a um da lista do Ovenbird. O que não tem lugar vai no fim, fora do modelo. Num modelo que o Ovenbird não consegue ler até o fim, o texto vai inteiro antes dele. Se o próprio modelo já esconde o fim dele na página, com um HTML mal fechado, ele pode esconder também o nosso texto: vale abrir o `pr.md` antes do `publish`.
+- Quem diz se uma regra foi seguida é um modelo, e ele erra. O que o Ovenbird garante é que o trecho citado existe, e que uma regra apontada como não seguida aparece.
+- Um caso de `level: screen` ainda não tem quem o execute: a execução pergunta se você o aceita sem prova.
+- A prova mostra que o código responde o esperado naqueles casos. Um código que só copia o esperado passa por ela: quem procura isso é o revisor, e ele erra.
+- O relatório JUnit do Node não diz que um gancho `after` de um grupo falhou. Se o projeto já tinha um teste vermelho, essa piora não aparece.
+- Testes com o mesmo nome no mesmo arquivo só são distinguidos pela posição. Se algum já falha, ou se mais algum é pulado, uma mudança neles pode parar a execução para perguntar, e um teste vermelho do Node que tem outros dentro para sempre. E se um é apagado e outro entra ou volta a rodar no lugar dele, a troca não aparece. Nomes diferentes resolvem.
+- O código do agente roda no mesmo processo do programa que o observa, e poderia gravar em `/out/observed` no lugar dele. O que a prova garante é que ele não muda o esperado, nem quem compara.
+- Um `## Scope` é uma previsão. O aviso de outra execução lê a branch que está neste computador: depois de juntar no GitHub, é preciso atualizá-la com `git pull`. Uma entrega ajustada e juntada com squash, sem a linha `Ovenbird-Run`, continua a avisar até a branch ser apagada ou a entrega recusada. De outro clone cujos objetos não estão aqui, só essa linha diz que a entrega já entrou neste. Com um git anterior ao 2.41, não se vê se juntar de novo mudaria algo. Os avisos do `status` e do `publish` sobre a base e as outras entregas têm os mesmos limites: num clone que não foi atualizado, eles continuam nas entregas já juntadas no GitHub, até o `git pull` ou até a branch ser apagada.
+- Uma versão antiga do Ovenbird não lê uma execução já avaliada, nem uma que entregou numa branch ou que traz regras do repositório.

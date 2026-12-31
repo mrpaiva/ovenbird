@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Regras para quem muda este repositório, pessoa ou agente. O que o Ovenbird faz e como usar está no [README](README.md); por que ele é assim, em [design.md](docs/design.md).
+Regras para quem muda este repositório, pessoa ou agente. O que o Ovenbird faz está no [README](README.md), e como usar, na [documentação](docs/README.md); por que ele é assim, em [design.md](docs/design.md).
 
 Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
 
@@ -8,7 +8,7 @@ Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
 
 - O trabalho anda em fatias, na ordem do [design](docs/design.md). Cada fatia é planejada e construída com a skill `tlc-spec-lean`, e as regras dela valem aqui. Se a skill não puder ser ativada, pare e avise. Não siga sem ela.
 - A spec fica em `.specs/features/<fatia>/plan.md`, com critérios numerados. Nenhum código começa antes de o dono do projeto aprovar a spec.
-- Leia a spec e os módulos que ela toca. O papel de cada arquivo está na tabela do README.
+- Leia a spec e os módulos que ela toca. O papel de cada arquivo está em [arquivos.md](docs/arquivos.md).
 - A spec deixou algo em aberto que muda o resultado? Pergunte. O texto que a pessoa lê na tela é fixado na spec, antes do teste.
 - Se a construção precisar sair da spec, corrija a spec no mesmo commit.
 - Antes da primeira etapa, anote o total de testes do último CI da `main` (o job `test` diz o total). No CI do PR, o total é esse número mais os novos.
@@ -76,7 +76,7 @@ npm run typecheck && npm run limitado -- node --test tests/deadlines.test.ts tes
 - Os três arquivos do comando rodam sempre. O primeiro é a trava dos prazos. Os outros dois têm os 8 testes que usam o Claude Code instalado, e o CI os pula porque não o tem. Se o resultado não disser `skipped 0`, eles não rodaram em lugar nenhum: diga isso no PR.
 - **Merge só com o CI inteiro verde no último commit do PR.** Os ligados não garantem o resto: quase todo teste abre o programa inteiro, e em 74 das 124 sabotagens o teste que a pega não importa o arquivo sabotado.
 - O CI falhou? Rode no computador o arquivo que falhou e corrija a causa. Não repita o CI até passar.
-- Atualize a tabela de critérios da fatia e, se o uso mudou, o README.
+- Atualize a tabela de critérios da fatia e, se o uso mudou, a página dele em `docs/`. O README só muda se mudou o que ele diz.
 - Diga no PR quais arquivos de teste rodou e o que não rodou. Teste que não foi executado não conta como passou. O total da suíte vem do CI.
 
 ## Branches, commits e PRs

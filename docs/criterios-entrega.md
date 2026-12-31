@@ -22,13 +22,13 @@ Nenhum modelo foi chamado, nada foi gasto e nada foi enviado ao GitHub: o Claude
 | 14 | o `status` e o aviso mostram a entrega | passou | 3 em `d3-text.test.ts`, `d4-notices.test.ts`, como "uma entrega de ponta a ponta, com o texto, o commit, o status e o aviso" |
 | 15 | a base que andou gera aviso, com o conflito | passou | 12 em `d4-notices.test.ts`, `d9-review.test.ts`, como "a branch parada não dá aviso, e a que andou diz quanto e se há conflito" |
 | 16 | arquivo delicado é marcado, com o motivo | passou | 7 em `d4-notices.test.ts`, como "dados: marca pelo caminho, e não marca o que só parece" |
-| 17 | o README diz o que a marca não vê | passou | lido por um revisor, em `Receber a mudança numa branch` |
+| 17 | a documentação diz o que a marca não vê | passou | lido por um revisor, em [Receber a mudança numa branch](entrega.md#receber-a-mudança-numa-branch) |
 | 18 | uma queda no meio termina em uma branch só | passou | 5 em `d5-crash.test.ts`, como "se a pessoa já fez um commit em cima da branch, a entrega é outra, e a primeira continua à vista" |
 | 19 | o repositório não aceita a branch: a mudança não se perde | passou | 4 em `d4-notices.test.ts`, `d5-crash.test.ts`, como "o filtro vale pelos atributos da base, da mudança ou do repositório, e só para o que a mudança escreve" |
 | 20 | uma branch que existe nunca some do `status` | passou | 7 em `d5-crash.test.ts`, como "morta com a branch criada e depois cancelada, o status mostra a branch e como apagar" |
 | 21 | arquivo, commit e prova têm a mesma árvore | passou | 2 em `d1-branch.test.ts`, `d5-crash.test.ts`, como "changes.patch, o commit e a prova têm a mesma árvore" |
 | 22 | o exemplo vai de `run` a `delivered` | passou | 3 em `d6-example.test.ts`, como "o exemplo vai de run a delivered, e a branch faz passar o caso que falhava na main" |
-| 23 | o README ensina a usar num projeto seu | passou | lido por um revisor, em `Usar num projeto seu` |
+| 23 | a documentação ensina a usar num projeto seu | passou | lido por um revisor, em [Usar num projeto seu](projeto.md#usar-num-projeto-seu) |
 | 24 | `publish` sem destino só mostra | passou | 2 em `d7-publish.test.ts`, como "o dono e o repositório saem do endereço, e só do GitHub" |
 | 25 | com destino, só a branch vai, só para ele, e o PR abre | passou | 2 em `d7-publish.test.ts`, como "sem destino só mostra; com ele, só a branch vai, só para lá, e o PR abre com o texto" |
 | 26 | o que impede o PR é dito, e nada é enviado | passou | 4 em `d7-publish.test.ts`, como "cada coisa que impede o PR é dita, sai com 1 e não envia nada" |

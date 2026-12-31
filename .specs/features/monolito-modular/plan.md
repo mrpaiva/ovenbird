@@ -154,7 +154,7 @@ Restam ciclos só de tipo entre arquivos do mesmo módulo: `journal`, `runtime` 
 | `tests/a11-owner.test.ts` copia `src/` inteira e abre `src/cli.ts` | continua: é uma porta do programa |
 | `tests/revisor/lista.ts`, `tests/revisor/defeitos/` e `tests/revisor/entregas/` citam `src/…` | **não mudam**: são caminhos dentro de entregas antigas, montadas no commit de partida delas. Os scripts de `tests/revisor/` que importam o motor de hoje mudam como os outros testes |
 | `tests/tempos/tempos.json` | não muda: usa o nome do teste, e nenhum arquivo de teste muda de nome |
-| Os comandos do README e do `AGENTS.md` | nenhum comando muda. `git grep -l "/<arquivo>.ts'"` continua achando os testes ligados, porque os testes importam o arquivo, e não a porta |
+| Os comandos da documentação e do `AGENTS.md` | nenhum comando muda. `git grep -l "/<arquivo>.ts'"` continua achando os testes ligados, porque os testes importam o arquivo, e não a porta |
 | Specs, revisões e `docs/criterios*.md` já escritos | ficam como estão, porque dizem onde a coisa estava naquele dia |
 | Execução criada antes | nada do que se grava em `~/.local/state/ovenbird` tem caminho de `src/`. As instruções dos papéis são copiadas para a execução quando ela começa |
 | Execução em andamento durante a troca | o condutor carrega todo o código ao abrir. Depois, só abre `relay.ts`, e o vigia só abre `after-crash.ts`. Os dois ficam no lugar |
@@ -205,12 +205,12 @@ Os números foram contados em `f708152`: arquivos de `src/` de fora que mudam de
 | 20 | mover `preparation` e `control` | 5 | 3 | 14 | 19 | mecânica |
 | 21 | mover `conductor`, e deixar as duas portas dele | 1 | 3 | 4 | 20 | mecânica, menos as portas |
 | 22 | mover `board`, e deixar a porta dele; 8 arquivos de `app/` mudam de import | 0 | 3 | 0 | 21 | mecânica, menos a porta |
-| 23 | mover `terminal`, e deixar a porta dele; README e `AGENTS.md`; o mapa do teste fica só com as pastas | 1 | 0 | 2 | 22 | mecânica, menos a porta |
+| 23 | mover `terminal`, e deixar a porta dele; `docs/arquivos.md` e `AGENTS.md`; o mapa do teste fica só com as pastas | 1 | 0 | 2 | 22 | mecânica, menos a porta |
 
 - **Até a parte 13, os arquivos ficam direto em `src/`.** Um arquivo novo já nasce com o nome que terá no módulo. Assim o ciclo some, na parte 9, antes de qualquer pasta existir, e quem parar no meio já tem o ganho.
 - **As partes 3 a 9 mudam uma declaração de arquivo sem mudar o corpo dela.** As exceções são as que dizem "declara só os campos que lê".
 - **As partes de mover não têm caso novo a provar.** O que as prova é o `typecheck`, a suíte e o teste dos limites. Um script temporário troca os caminhos, e ele não entra no repositório.
-- **Cada parte de mover atualiza as linhas do README** dos arquivos que move.
+- **Cada parte de mover atualiza as linhas de `docs/arquivos.md`** dos arquivos que move.
 
 ### As outras frentes
 
@@ -354,7 +354,7 @@ Partes 14 a 23.
 
 21. WHEN a parte 23 entra THEN `src/` SHALL ter só os seis arquivos da porta 1 e as 14 pastas, e o teste SHALL falhar com qualquer outro arquivo ali
 22. The seis portas do programa SHALL importar só a porta do módulo que a tabela diz, e `src/relay.ts` SHALL não importar nada do motor
-23. The tabela "Onde fica cada coisa" do README SHALL mostrar os 14 módulos, na ordem, com o que cada um faz e o que pode usar, e os arquivos de cada um; e o `AGENTS.md` SHALL citar os arquivos pelo caminho novo
+23. The tabela de `docs/arquivos.md`, "Onde fica cada coisa", SHALL mostrar os 14 módulos, na ordem, com o que cada um faz e o que pode usar, e os arquivos de cada um; e o `AGENTS.md` SHALL citar os arquivos pelo caminho novo
 
 ### Valem em todas as partes
 

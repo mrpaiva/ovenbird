@@ -115,7 +115,7 @@ Nenhum foi apagado nem afrouxado.
 - **O curto em mudanças variadas.** Ele só rodou com o Claude de verdade uma vez, numa mudança de uma função. Se a revisão curta se limita ao que mudou, e se o modelo mais rápido dá conta de uma prova ou de um plano mais difícil, isso não mostra.
 - **A recomendação de não mudar nada (24).** Só o uso com issues de verdade mostra se o modelo recomenda bem, e se ele recomenda demais. A conta de quantas recomendações viraram `escreva` fica para o `stats`, na [issue 75](https://github.com/mrpaiva/ovenbird/issues/75).
 - **O tempo e o gasto em geral.** Os 20 minutos e os modelos de `short` continuam palpites, com uma medida só. O teto de US$ 1,50 do `ticket` foi visto em dois pedidos.
-- **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que o README já recomendava, e não rodou aqui.
+- **O `setup` em outros projetos.** Ele só rodou no próprio Ovenbird. O comando do Vitest é o que a [documentação](prova.md) já recomendava, e não rodou aqui.
 - **A linha do andamento num terminal de verdade (17, 20).** Os testes usam o `script`, que abre um terminal de verdade, mas não mostra a tela a ninguém. Em 2026-12-28 a linha foi vista no `screen`, com o Claude de mentira: ela se reescreve no lugar, e um Ctrl+C na segunda leitura a encerra antes do aviso. Falta ver com o Claude de verdade, num terminal muito estreito, no `tmux` e por `ssh`.
 
 ## O que se sabe que falta

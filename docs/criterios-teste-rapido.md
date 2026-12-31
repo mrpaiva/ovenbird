@@ -72,7 +72,7 @@ Os testes estão em `tests/rapido.test.ts`. O texto esperado sai da spec, e não
 | --- | --- | --- | --- |
 | 23 | "Antes de entregar" começa pelos dois ciclos | passou; nenhuma linha do `AGENTS.md` saiu | `critérios 23 e 24` |
 | 24 | "Testes" traz a meta de 2 s | passou | `critérios 23 e 24` |
-| 25 | o README explica os dois comandos, e o nome é o mesmo em todo lugar | passou | `critério 25` |
+| 25 | `docs/desenvolvimento.md` explica os dois comandos, e o nome é o mesmo em todo lugar | passou | `critério 25` |
 
 ## Os testes pegam o que deviam?
 
