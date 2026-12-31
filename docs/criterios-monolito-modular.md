@@ -57,7 +57,7 @@ Rodaram:
 - Os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
 - `tests/figures.test.ts`, `tests/modules.test.ts`, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`: passaram.
 - Sabotagens em dia: passou.
-- `tests/board-feed.test.ts`, `tests/saved-runs.test.ts`, `tests/c1-times.test.ts`, `tests/a5-limits.test.ts`, `tests/pending.test.ts` e `tests/t5-status.test.ts`: 203 testes, 182 passaram e 21 falharam. Na caixa, o `bwrap` não cria namespace (`No permissions to create a new namespace`). Os mesmos 21 testes caem numa cópia do código de antes desta parte, montada à mão, porque o `.git` da caixa está vazio. Por isso eles não dizem nada sobre esta parte. Na máquina com CI, a suíte inteira roda.
+- `tests/board-feed.test.ts`, `tests/saved-runs.test.ts` e os outros testes do `status` e do quadro, fora da caixa: 732 testes em 24 arquivos, todos passaram. Dentro dela, 21 não rodam, porque ela não deixa abrir outra caixa.
 - Antes e depois, numa pasta de execução igual: o quadro do `src/board-feed.ts` sai igual, salvo o `at` e o `ago`, e o `status` sai igual.
 
 | # | Critério | Resultado | Onde olhar |

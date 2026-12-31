@@ -44,3 +44,17 @@ Os dados gravados foram lidos à procura de nome, e-mail, caminho e ambiente da 
 - **Acertado.** O critério 7 compara a saída inteira. Uma mudança de texto feita de propósito, por outra frente, o derruba, e nada dizia o que fazer. `docs/criterios-monolito-modular.md` agora diz.
 - **Aceito.** Dezesseis dos 59 campos gravados podem mudar de nome sem que estes testes avisem, segundo a conta de quem construiu, que não foi refeita aqui.
 - **Aceito.** Os critérios 8 e 11 levam cerca de 2 s no computador de quem construiu e 5,6 s na máquina desta revisão, porque percorrem o fluxo inteiro.
+
+## Parte 9: as contas saem do terminal
+
+Revisado: `c2826d6`, da execução `iqmfhk`, sobre `6a633fa`, em 2026-12-31, e de novo com a `main` em `5d5491f`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | em parte, como previsto | O leitor abre numa cópia sem `report.ts` nem `cli.ts`. A conta refeita com o leitor do TypeScript dá 23 pares fora da regra, os mesmos da lista. Faltam as partes 3 a 8 e a 12 |
+| 24 | passa | Comparado linha a linha: as cinco funções são as de antes, e só muda o tipo que `toUsage` devolve. Nenhum teste antigo mudou, salvo o mapa, a exceção e o máximo em `tests/modules.test.ts` |
+| 25 | passa | Antes de começar, só `ihd3xr` e `wogvyb`, paradas no limite de custo, listavam `report.ts` ou `cli.ts`. Elas ficaram como estavam, sem cancelar: as issues delas já foram entregues por outro caminho. Uma retomada delas não encaixaria mais no código |
+
+### Achados
+
+- **Acertado.** A tabela de critérios contava 21 testes que falham dentro da caixa como se faltasse prova. Fora dela, todos passam, e o texto agora diz isso.
