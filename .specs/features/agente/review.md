@@ -166,3 +166,16 @@ Feita em 2026-12-30 por um agente que não escreveu o código, em duas voltas (`
 | memória dividida que não é arquivo, pasta na memória montada pelo próprio comando e pico entre duas conferências escapam do limite | escrito na documentação |
 
 Das 12 sabotagens da primeira volta, os testes pegavam 6 e outra só por acaso. Agora pegam 9. Escapam: ignorar o disco de troca, conferir a cada 2 s em vez de 0,2 s, e a ordem entre prazo e memória na mensagem do comando.
+
+## O que a caixa pode ocupar no condutor
+
+Feita em 2026-12-31 por um agente que não escreveu o código, em duas voltas (`b118b3b` e `d309893`). **Veredito: aprovado, com os limites escritos em [criterios-agente.md](../../../docs/criterios-agente.md#o-que-a-caixa-pode-ocupar-no-condutor).**
+
+| O que a revisão achou em `src/commands.ts` | Situação |
+| --- | --- |
+| um pedido esperando guardava o texto inteiro dele: 60 pedidos de 1 MB passavam de 1,2 GB | corrigido, com teste; com 100 pedidos, a memória fica em até 11 MB |
+| um `id` com 200 mil níveis derrubava o condutor, também antes desta mudança | corrigido, com teste |
+| as respostas repetiam um `id` de qualquer tamanho e se acumulavam | corrigido: o `id` tem até 200 caracteres |
+| cem clientes que somem, com um destino que não fecha, ocupam todas as vagas da saída até `close()` | aceito e escrito na documentação |
+
+Das 14 sabotagens, os testes pegam as 14.
