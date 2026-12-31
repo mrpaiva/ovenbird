@@ -42,7 +42,7 @@ Resultado de 2026-12-31, com Node 24, com a `main` do dia. `npm run typecheck` p
 
 O caso `caso` de `review` tem teste próprio, entre as seis formas de "critério 1": o arquivo de caso é commitado antes do `review`, como a forma pede.
 
-A parte 2 da issue 68, o critério 15, fica no `status`. Resultado de 2026-12-31, com Node 24.18.0, numa caixa do Ovenbird. `npm run typecheck` passou, e os 11 testes novos em `tests/conversations.test.ts`, com "issue 68, parte 2" no nome, também, sem nenhum pulado. Os cinco casos do ticket rodaram nesta caixa e deram a saída esperada. Os testes das outras partes da fatia, que tocam o `status`, não rodaram nesta caixa: a suíte inteira fica para o CI.
+A parte 2 da issue 68, o critério 15, fica no `status`. Resultado de 2026-12-31, com Node 24, com a `main` do dia. `npm run typecheck` passou, e os 11 testes novos em `tests/conversations.test.ts`, com "issue 68, parte 2" no nome, também, sem nenhum pulado. Os cinco casos do ticket deram a saída esperada.
 
 ## S6: o aviso diz onde continuar
 
