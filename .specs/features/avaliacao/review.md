@@ -120,3 +120,23 @@ Revisão do `não deu para comparar` da entrega que não foi achada (issue #168,
 
 - A entrega refeita com a linha, juntada na principal por merge e mudada de novo só aqui sai como não achada. É raro, e está em `docs/limites.md`.
 - A entrega emendada sem a linha, com o squash por dentro de um merge e a branch que depois recebeu a principal, ainda sai como igual. Já era assim, e também está em `docs/limites.md`.
+
+# Revisão da entrega empilhada, terceira parte
+
+Revisão do aviso de que o squash ficou sem uma mudança da entrega (issue #168, parte 3), feita por quem não escreveu o código, sobre `eedf3e2`.
+
+**Veredito: pronto. Nenhum defeito contra o ticket.**
+
+## Conferido
+
+- Os cinco casos do ticket.
+- Cerca de 750 situações sorteadas, com git de verdade, comparadas com o código da base: a lista do que difere foi sempre a mesma, e a linha só mudou quando há o aviso.
+- Uma avaliação gravada sem o aviso não muda sozinha, e o código de antes lê uma gravada com ele.
+- A configuração do git da pessoa não muda o resultado, e nada muda de conteúdo no repositório dela.
+- Com 8 mil arquivos, a comparação leva o mesmo tempo de antes, perto de 1 s.
+- De 15 consertos errados, os testes pegaram 10. Três dos que escapavam ganharam teste depois da revisão. Os outros dois, tirar o filtro do que já está como na entrega e tirar os nomes repetidos, não mudaram o resultado em nenhuma situação tentada.
+
+## Observações sem mudança
+
+- O aviso saiu uma vez sem nada faltar: a entrega repetia uma linha igual à vizinha, um colega mudou o mesmo arquivo e o squash levou a branch de partida junto. É raro, e está em `docs/limites.md`.
+- Um arquivo que a principal renomeou entre dois squashes não é avisado. Também está em `docs/limites.md`.

@@ -82,18 +82,24 @@ export function squashesOnMain(reading: Reading, id: string, delivery: Delivery,
  * Os arquivos em que o squash não é igual a nenhum dos dois merges refeitos sobre o pai dele: o merge comum da entrega, e
  * só a mudança da entrega, da base até o commit provado. Um arquivo com conflito num merge não conta como igual a ele.
  * Um arquivo que a entrega mudou, que teve conflito e que está no squash como na entrega, não difere.
+ * `dropped` são os arquivos em que o squash ficou sem uma mudança da entrega: a mudança, aplicada outra vez sobre o squash,
+ * muda o arquivo sem conflito, e o squash não o tem como na entrega nem como no merge só da mudança. Um conflito não prova
+ * nada, porque um colega pode ter mexido na linha ao lado. Nesse merge, o sufixo que o git inventa é o do squash.
  * O resultado só traz nomes de arquivos de verdade: quando um arquivo disputa o lugar com uma pasta ou um link, o git
  * guarda um dos lados como `<arquivo>~<commit>`, e esse nome inventado vira o do arquivo.
  */
-export function adjustedIn(reading: Reading, { base, commit }: Delivery, { squash, parent }: Squash): string[] {
+export function adjustedIn(reading: Reading, { base, commit }: Delivery, { squash, parent }: Squash): { files: string[]; dropped: string[] } {
   const { store, repository, differ } = reading;
+  // Os nomes inventados pelo git terminam no commit do lado, `parent` ou `commit`, ou em `squash`, no merge de `dropped`.
+  const realOver = (tip: string): (file: string) => string => {
+    const invented = new RegExp(`~(?:${tip}|${commit})(?:_\\d+)?$`);
+    return (file: string): string => file.replace(invented, '');
+  };
+  const real = realOver(parent);
   const common = tryMerge(store, repository, undefined, parent, commit, IN_PLACE);
   const alone = tryMerge(store, repository, base, parent, commit, IN_PLACE);
   // Sem o merge só da mudança, nada se compara: o merge comum sozinho poderia dar um ajuste falso.
   if (alone.tree === undefined) throw new BrokenCopy(CANNOT_MERGE);
-  // O nome inventado pelo git termina num dos dois commits que `tryMerge` passa a ele, com `_0`, `_1` se o nome já existia.
-  const invented = new RegExp(`~(?:${parent}|${commit})(?:_\\d+)?$`);
-  const real = (file: string): string => file.replace(invented, '');
   // O merge comum não conta quando o git não o refaz, como quando não há ponto comum entre os históricos.
   const merges = [common, alone].flatMap(({ tree, conflicts = [] }) => (tree === undefined ? [] : [{ tree, conflicts: conflicts.map(real) }]));
   const differing = merges.map(({ tree, conflicts }) => new Set([...conflicts, ...differ(tree, squash).map(real)]));
@@ -101,7 +107,19 @@ export function adjustedIn(reading: Reading, { base, commit }: Delivery, { squas
 
   const changed = new Set(differ(base, commit));
   const asProved = new Set(differ(commit, squash));
-  return everywhere.filter((file) => !(
+  const files = everywhere.filter((file) => !(
     merges.some(({ conflicts }) => conflicts.includes(file)) && changed.has(file) && !asProved.has(file)
   )).sort();
+
+  // A mudança outra vez sobre o squash, da base até o commit provado. Sem ela, nada fica de fora.
+  const again = tryMerge(store, repository, base, squash, commit, IN_PLACE);
+  if (again.tree === undefined) return { files, dropped: [] };
+  const realAgain = realOver(squash);
+  const unsure = new Set((again.conflicts ?? []).map(realAgain));
+  // O merge só da mudança é sempre o último de `merges`: um arquivo que difere dele, ou que teve conflito nele, não é como ele.
+  const unlikeAlone = differing.at(-1)!;
+  const dropped = [...new Set(differ(squash, again.tree).map(realAgain))]
+    .filter((file) => !unsure.has(file) && asProved.has(file) && unlikeAlone.has(file))
+    .sort();
+  return { files, dropped };
 }
