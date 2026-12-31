@@ -31,7 +31,7 @@ const DENIED = /Array buffer allocation failed|Failed to allocate memory|Fatal [
 const MARK = 'OVENBIRD_MUTANTE';
 let count = 0;
 
-/** Roda um código sabotado com limite de memória e de tempo, e diz se foi um deles que o encerrou. Nada dele sobra vivo. */
+/** Roda um código sabotado com limite de memória e de tempo, e diz se foi um deles que o encerrou. No fim, encerra o que ele deixou para trás. */
 export async function runMutant(command: readonly string[], { cwd, env = process.env, seconds = MUTANT_SECONDS, show }: MutantOptions = {}): Promise<Ended> {
   const unit = `ovenbird-mutante-${process.pid}-${++count}`;
   const timed = ['timeout', String(seconds), ...command];
@@ -54,6 +54,9 @@ export async function runMutant(command: readonly string[], { cwd, env = process
   const timer = setTimeout(() => {
     late = true;
     killMarked(unit);
+    // Quem apagou o próprio ambiente não tem a marca. O grupo do systemd o alcança; sem ele, ao menos não prende quem espera.
+    if (hasSystemd()) spawnSync('systemctl', ['--user', 'kill', '--signal=SIGKILL', `${unit}.scope`], { stdio: 'ignore' });
+    for (const stream of [child.stdout!, child.stderr!]) stream.destroy();
   }, seconds * 1000 + 500);
   const code = await new Promise<number>((resolve, reject) => {
     child.on('error', reject).on('close', (status, signal) => resolve(status ?? 128 + os.constants.signals[signal!]));

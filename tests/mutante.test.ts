@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { runMutant } from './limitado/mutante.ts';
 import { until } from './world.ts';
 
@@ -19,6 +20,8 @@ test('mutante: estouro de memória, tempo e falha saem separados', async () => {
   ];
   assert.deepEqual([memory.over, memory.out], ['memory', '']);
   assert.equal(time.over, 'time');
+  const holding = runMutant(['bash', '-c', 'env -i setsid sleep 8 & exit 0'], { seconds: 1 }).then(({ over }) => over);
+  assert.equal(await Promise.race([holding, sleep(5000, 'preso')]), 'time', 'quem segura a saída aberta não fura o prazo');
   const deaf = await runMutant(['bash', '-c', 'trap "" TERM; echo $$; setsid sleep 60 & echo $!; while :; do sleep 0.1; done'], { seconds: 1 });
   assert.equal(deaf.over, 'time', 'quem ignora o pedido para parar também sai pelo tempo');
   await until(() => deaf.out.trim().split('\n').every((pid) => !alive(pid)));
