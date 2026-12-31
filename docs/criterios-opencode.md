@@ -21,6 +21,25 @@ As funções estão em `src/opencode.ts`. Nada as usa ainda. No teste, `critéri
 
 - Uma saída real com `ovenbird_answer`. Os testes usam eventos escritos à mão. Na revisão, 37 saídas reais do ensaio passaram pelo código, mas nelas a ferramenta de resposta tinha outro nome, `final_answer`.
 
+## Ticket B: a resposta conferida na hora
+
+A ferramenta `answer` é atendida em `serveCommands`, em `src/commands.ts`. O formato e a conferência vêm de `answerTool`, em `src/claude.ts`, a mesma conferência de `readAnswer`. Ninguém pede a ferramenta ainda. No teste, `critério N` é o número deste ticket (1 a 5), que prova os critérios 11 e 12 da spec.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | com a opção, `run` e `answer`, com o formato do implementer; sem ela, só `run`, e `answer` como antes | 11 e 12 | passou | 3 testes, "critério 1" |
+| 2 | resposta que vale recebe o texto de aceite, na hora, com 100 comandos esperando; com um comando rodando, não espera nem o interrompe (3 testes `processo` não rodaram aqui: rodam fora da caixa) | 11 e 12 | passou (4 testes); os 3 `processo` não rodaram | 7 testes, "critério 2" |
+| 3 | resposta que não vale devolve o motivo; a seguinte que vale é aceita; uma resposta muito aninhada vira erro sem derrubar o condutor | 11 e 12 | passou | 4 testes, "critério 3" |
+| 4 | `run` igual a antes, com e sem a opção (6 testes `processo` não rodaram aqui: rodam fora da caixa) | 11 e 12 | passou (2 testes); os 6 `processo` não rodaram | 8 testes, "critério 4" |
+| 5 | `listed()` é falso até o primeiro `tools/list` | 11 e 12 | passou | 2 testes, "critério 5" |
+
+Os testes ficam em `tests/opencode-answer.test.ts`. Os que levam `processo` no nome abrem a caixa de verdade.
+
+### O que não deu para testar
+
+- O opencode de verdade chamando a ferramenta `answer`. Os testes mandam as chamadas à mão.
+- Os testes que abrem caixa, que a caixa da prova não abre. Para rodá-los fora dela: `npm run limitado -- node --test --test-name-pattern=processo tests/opencode-answer.test.ts`.
+
 ## Ticket C1: a ponte e a saída
 
 Prova o critério 8 da spec, menos a caixa sem rede, que fica no C2. Nada usa a ponte nem a saída ainda: o comando `ovenbird` não muda.

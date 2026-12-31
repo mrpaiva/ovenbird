@@ -25,6 +25,11 @@ const TOOL = {
   inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'O comando, para o bash' } }, required: ['command'] },
 };
 
+const ANSWER_TOOL = {
+  name: 'answer',
+  description: 'Entrega a resposta final. Chame uma vez, no fim: texto solto não conta como resposta. Se ela não vale, a ferramenta devolve o motivo, e dá para corrigir e chamar de novo.',
+};
+
 type CommandOptions = {
   socketPath: string;
   logPath: string;
@@ -32,10 +37,15 @@ type CommandOptions = {
   /** Opções da caixa, montadas de novo a cada comando: o anterior pode ter mudado a pasta. */
   box: () => string[];
   seconds?: number;
+  /** A ferramenta com que o agente entrega a resposta. `check` diz por que ela não vale, ou nada; sem a opção, só `run` é oferecida. */
+  answer?: { inputSchema: object; check: (given: unknown) => string | undefined };
 };
 
-/** Atende a ferramenta de comando do agente, no protocolo MCP, um comando por vez. */
-export async function serveCommands(options: CommandOptions): Promise<{ close: () => Promise<void>; activeAt: () => number }> {
+/**
+ * Atende a ferramenta de comando do agente, no protocolo MCP, um comando por vez. A resposta, se a opção `answer` vem,
+ * é conferida na hora, sem esperar a fila de comandos.
+ */
+export async function serveCommands(options: CommandOptions): Promise<{ close: () => Promise<void>; activeAt: () => number; listed: () => boolean }> {
   const log = openLog(options.logPath);
   let current: Box | undefined;
   let closed = false;
@@ -43,6 +53,8 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
   // Os pedidos sem resposta, e quando o último terminou. Quem espera atrás de outro também conta: não é silêncio.
   let pending = 0;
   let endedAt = -Infinity;
+  // Se o programa já pediu a lista de ferramentas.
+  let listed = false;
 
   const run = async (command: string): Promise<string> => {
     if (closed) return 'o passo já terminou';
@@ -86,7 +98,7 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     readLines(socket, tooLong, (line) => {
       const request = parseRequest(line);
       if (request?.id === undefined) return;
-      const { id, method, protocolVersion, command } = request;
+      const { id, method, protocolVersion, command, answer } = request;
       const reply = (result: object): void => {
         if (socket.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n') || socket.isPaused()) return;
         // Quem não lê as respostas para de ser lido, em vez de acumulá-las aqui.
@@ -94,8 +106,12 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
       };
       if (method === 'initialize') {
         reply({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'ovenbird', version: '1' } });
-      } else if (method === 'tools/list') reply({ tools: [TOOL] });
-      else if (method !== 'tools/call') reply({});
+      } else if (method === 'tools/list') {
+        listed = true;
+        reply({ tools: options.answer === undefined ? [TOOL] : [TOOL, { ...ANSWER_TOOL, inputSchema: options.answer.inputSchema }] });
+      } else if (method !== 'tools/call') reply({});
+      // Antes da fila: a resposta não espera um comando que roda, e não entra na conta dos 100 que esperam.
+      else if (options.answer !== undefined && answer !== undefined) reply(judge(options.answer.check, answer.given));
       else if (typeof command !== 'string' || command.trim() === '') reply(content('falta o texto do comando em command', true));
       else if (pending >= MAX_WAITING) reply(content(`há ${MAX_WAITING} comandos esperando; espere um terminar`, true));
       else {
@@ -128,6 +144,7 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     },
     // Até agora, se há comando na fila ou rodando; senão, até quando o último terminou.
     activeAt: () => (pending > 0 ? performance.now() : endedAt),
+    listed: () => listed,
   };
 }
 
@@ -135,7 +152,17 @@ function content(text: string, isError: boolean): object {
   return { content: [{ type: 'text', text }], isError };
 }
 
-type Request = { id?: number | string | null; method: unknown; protocolVersion?: string; command: unknown };
+/** Confere a resposta na hora. Um veredito muito aninhado estoura a pilha ao virar texto: o erro volta ao agente, e o condutor segue. */
+function judge(check: (given: unknown) => string | undefined, given: unknown): object {
+  try {
+    const problem = check(given);
+    return problem === undefined ? content('Resposta recebida. Pode encerrar.', false) : content(problem, true);
+  } catch (error) {
+    return content(`não consegui conferir a resposta: ${(error as Error).message}`, true);
+  }
+}
+
+type Request = { id?: number | string | null; method: unknown; protocolVersion?: string; command: unknown; answer?: { given: unknown } };
 /** Nenhum programa comum passa disto no número de um pedido, nem na versão do protocolo. */
 const MAX_NAME_CHARS = 200;
 const isName = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_NAME_CHARS;
@@ -148,11 +175,13 @@ function parseRequest(line: string): Request | undefined {
   try {
     const value: unknown = JSON.parse(line);
     if (typeof value !== 'object' || value === null) return undefined;
-    const { id, method, params } = value as { id?: unknown; method?: unknown; params?: { protocolVersion?: unknown; arguments?: { command?: unknown } } };
+    const { id, method, params } = value as { id?: unknown; method?: unknown; params?: { name?: unknown; protocolVersion?: unknown; arguments?: { command?: unknown } } };
     return {
       ...(id === undefined ? {} : { id: typeof id === 'number' || isName(id) ? id : null }),
       method, command: params?.arguments?.command,
       ...(isName(params?.protocolVersion) ? { protocolVersion: params.protocolVersion } : {}),
+      // Só a resposta de `answer` sai daqui; o nome de outra ferramenta e os argumentos dela não ficam.
+      ...(params?.name === ANSWER_TOOL.name ? { answer: { given: params.arguments } } : {}),
     };
   } catch {
     return undefined;
