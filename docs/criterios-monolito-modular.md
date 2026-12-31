@@ -30,14 +30,14 @@ Uma mudança que altera de propósito o que `status`, `pending` ou o quadro most
 | 7 | `status`, `pending` e o leitor do quadro mostram das três execuções o mesmo que o motor antigo mostrou, mais `seen` e `dir` no `status <execução> --json`, da issue #65 | passou | `módulos, critério 7`, em `tests/saved-runs.test.ts` |
 | 8 | `approved` leva até `delivered` a que esperava a aprovação | passou | `módulos, critério 8` |
 | 9 | `resume` retoma do passo gravado a que caiu, e termina | passou | `módulos, critério 9` |
-| 10 | os seis arquivos abertos pelo caminho estão em `src/` | passou | `módulos, critério 10` |
+| 10 | os sete arquivos abertos pelo caminho estão em `src/` | passou | `módulos, critério 10` |
 | 11 | com o resto do motor fora do disco, o condutor aberto termina, também num agente que roda um comando | passou | `módulos, critério 11`, sobre uma cópia do motor |
 | 12 | o leitor que vê um evento desconhecido recomeça por `src/board-feed.ts` | já estava provado | `quadro, critério 7`, em `tests/board-feed.test.ts` |
 
 O teste cai quando deveria. Em cópias do repositório:
 
 - um evento do registro com o nome trocado no motor inteiro derruba os critérios 7 e 9;
-- cada um dos seis arquivos, fora do lugar, derruba o critério 10, e todos, menos o `after-crash.ts`, derrubam também outro;
+- cada um dos sete arquivos, fora do lugar, derruba o critério 10, e todos, menos o `after-crash.ts`, derrubam também outro;
 - o condutor que só abre `delivering.ts` na hora de entregar derruba o critério 11;
 - dos 59 campos dos eventos gravados, trocar o nome de 43 derruba algum teste. Os outros 16 não mudam o que se lê nestas três execuções.
 

@@ -71,3 +71,43 @@ De 6 sabotagens, os testes pegaram as 6. Todos os lugares de `src/` que conhecem
 
 - **Acertado.** `docs/criterios-opencode.md` falava da lista de testes da caixa e repetia o começo do documento.
 - **Para o G.** Se `resets_at` não for uma data, o `status` mostra a linha mesmo assim. Já era assim com o limite do plano. O G só deve gravar uma data válida.
+
+## Ticket C2: a caixa do opencode
+
+Revisado: `abb0256`, da execução `z25ek1`, sobre `6e19622`, em 2026-12-31, e depois com a `main` em `6f37ee6`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 7 e 8 | passa | De dentro da caixa, a conexão direta falha, e pela ponte só `opencode.ai:443` responde |
+| 2 | 7 | passa | Nada da pessoa entra, nem com `OPENCODE_API_KEY` exportada; `/etc`, `/tmp`, `/work` e os processos foram listados |
+| 3 | 9 | passa | Com o opencode 2.7.0, plugin, servidor e agente plantados não agem; sem a variável e as regras, agem |
+| 4 | 7 | passa | `programBox` e `commandBox` montam o mesmo de antes |
+
+De 13 sabotagens, os testes pegaram as 13.
+
+### Achados
+
+- **Acertado.** Nenhum teste com o opencode de verdade plantava um agente. Agora planta um com o nome do agente que o programa usa, e o texto dele não chega ao modelo.
+- **Acertado.** O teste que lista o que a caixa vê não conferia `/etc`, `/tmp`, `/work` nem os processos.
+- **Acertado.** `docs/criterios-monolito-modular.md` falava de seis arquivos abertos pelo caminho, e agora são sete; o comentário de `closedBox` falava de duas caixas.
+- **Para o F.** A saída deve receber a função `log` de `openLog`, como dito no C1.
+
+## Ticket E1: a configuração aceita o opencode
+
+Revisado: `1d4ef75`, da execução `jthl8o`, sobre `6f37ee6`, em 2026-12-31, e depois com a `main` em `0c5a57d`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 1 | passa | Só `program` e `model`; cada caminho usa o seu |
+| 2 | 2 | passa | Uma linha para cada papel errado, também em `ticket` |
+| 3 | 3 | passa | Os 8 casos do ticket, refeitos fora da execução, dão o texto esperado |
+| 4 | do ticket | passa | `check`, `run` e `ticket` recusam uma vez só, e nada é criado |
+| 5 | 6 | passa | Os testes da configuração do Claude Code passam sem mudança |
+
+De 14 sabotagens, os testes pegavam 13. Com o teste novo, pegam as 14.
+
+### Achados
+
+- **Acertado.** Nenhum teste punha o opencode só no caminho completo de um fluxo que também tem o curto. O código estava certo.
+- **Acertado.** Faltava o teste da recusa junto com um erro do fluxo.
+- **Aceito.** Um erro que o Ovenbird acha antes, como um campo desconhecido no `project.json`, sai sozinho, e a recusa só depois do conserto. Já é assim com os erros do `claude.json`.

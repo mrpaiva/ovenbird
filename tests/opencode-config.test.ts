@@ -88,6 +88,8 @@ test('issue 171, parte E1, critério 4: usesOpencode é verdadeiro com o opencod
   const opencodeShort = plan(ROLES_OK, { short: { implementer: OPENCODE } }) as unknown as RuntimePlan;
   assert.equal(usesOpencode(opencodeShort, SHORT, ['planner', 'implementer']), true);
   assert.equal(usesOpencode(opencodeRoles, SHORT, ['planner', 'implementer']), true);
+  const onlyFull = plan({ planner: CLAUDE, implementer: OPENCODE }, { short: { implementer: CLAUDE } }) as unknown as RuntimePlan;
+  assert.equal(usesOpencode(onlyFull, SHORT, ['planner', 'implementer']), true, 'só no caminho completo');
 });
 
 test('issue 171, parte E1, critério 4: usesOpencode é falso quando o opencode não é usado', () => {
@@ -149,7 +151,7 @@ test('issue 171, parte E1, critério 4: check e run recusam o opencode só no sh
   }
 });
 
-test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do protected, e só ele fica de fora se faltar', (t) => {
+test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do project.json', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE } }, project: { protected: undefined } });
   const result = world.cli('check', 'project.json', 'ticket.md');
   recusado(result, world);
@@ -157,6 +159,15 @@ test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do protect
   assert.equal(lines.length, 2, result.err);
   assert.ok(lines[0]!.startsWith('projeto: falta o campo protected'), result.err);
   assert.equal(lines[1], REFUSAL);
+});
+
+test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do fluxo', (t) => {
+  const steps = agentSteps({ prove: agent('reviewer', { passed: 'delivered' }) });
+  const world = new AgentWorld(t, { steps, project: { review: false }, runtime: { ...RUNTIME, roles: { ...RUNTIME.roles, implementer: OPENCODE } } });
+  const result = world.cli('check', 'project.json', 'ticket.md');
+  recusado(result, world);
+  assert.match(result.err, /^passo prove: falta o destino de skipped em next/);
+  assert.equal(result.err.trimEnd().split('\n').at(-1), REFUSAL);
 });
 
 test('issue 171, parte E1, critério 4: sem os programas da máquina, a recusa sai sozinha', (t) => {

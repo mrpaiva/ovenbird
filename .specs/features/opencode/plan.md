@@ -312,7 +312,7 @@ Uma mudança só em cada um, um PR por ticket.
 | C2 | a caixa sem rede, que usa a ponte e a saída | 7, 8, 9 | `src/sandbox.ts`, `tests/opencode-box.test.ts` | C1 |
 | D | o motivo `free_limit` no registro e nas telas | 21, 22 | `src/journal.ts`, `src/report.ts`, `src/board.ts`, `tests/board.test.ts` | nada |
 | E1 | aceitar a configuração e dizer o que está errado nela | 1, 2, 3 e 6 | `src/runtime.ts`, `src/intake.ts`, `src/agent.ts`, `tests/opencode-config.test.ts` | nada |
-| E2 | conferir a máquina e avisar | 4, 5 e 6 | `src/preflight.ts`, `src/intake.ts`, `tests/opencode-check.test.ts` | E1, C2 |
+| E2 | conferir a máquina e avisar | 4, 5 e 6 | `src/preflight.ts`, `src/runtime.ts`, `src/intake.ts`, `src/cli.ts`, `tests/opencode-check.test.ts` | E1, C2 |
 | F | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16 | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts` | A, B, E2 |
 | G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F |
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F |
