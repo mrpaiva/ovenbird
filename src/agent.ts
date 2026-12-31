@@ -556,6 +556,7 @@ async function probeModels(
       cwd: run.dir,
       seconds: rest.seconds,
       isCancelled: () => fs.existsSync(run.cancel),
+      activeAt: undefined,
     });
     const usage = measure(finished, 0);
     if (usage === undefined) total.incomplete = true;

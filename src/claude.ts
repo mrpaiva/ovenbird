@@ -370,8 +370,9 @@ export const CANCEL_GRACE_SECONDS = 3;
 export async function runClaude(options: {
   box: string[]; args: string[]; prompt: string; streamPath: string; logPath: string; lockPath: string; cwd: string;
   seconds: number; isCancelled: () => boolean; worker?: Worker;
-  /** Até quando houve um comando do agente rodando ou na fila, no relógio de `performance.now()`. Comando não é silêncio. */
-  activeAt?: () => number;
+  /** Até quando houve um comando do agente rodando ou na fila, no relógio de `performance.now()`. Comando não é silêncio.
+   * Quem chama tem de dizer, mesmo que seja `undefined`: esquecido, um comando longo passaria por silêncio. */
+  activeAt: (() => number) | undefined;
   /** Quantos segundos sem linha encerram a chamada. Só o teste troca o padrão. */
   idleSeconds?: number;
 }): Promise<Finished> {
@@ -483,10 +484,10 @@ export function readOutcome({ stream, stop, problem }: Finished, worker?: Worker
   if (result?.subtype === 'error_max_budget_usd') return { kind: 'paused', reason: 'cost_limit', detail: 'o gasto chegou ao limite no meio do passo' };
   if (stop === 'time_limit') return { kind: 'paused', reason: 'time_limit', detail: 'o tempo dos agentes chegou ao limite no meio do passo' };
   if (typeof stop === 'object') return { kind: 'failed', reason: 'agent_broken', detail: stop.broken };
-  // Antes do `result` de erro que o programa escreve ao ser interrompido: a parada tem de aparecer como ela foi.
   if (result?.subtype === 'error_max_structured_output_retries') {
     return { kind: 'failed', reason: 'invalid_verdict', detail: 'o modelo não respondeu no formato pedido, depois de várias tentativas' };
   }
+  // Antes do `result` de erro que o programa escreve ao ser interrompido: a parada tem de aparecer como ela foi.
   if (stop === 'agent_idle' || stop === 'agent_endless') return { kind: 'failed', reason: stop, detail: STALLS[stop] };
   if (result === undefined) return { kind: 'failed', reason: 'agent_broken', detail: `o programa do agente terminou sem resultado: ${problem}` };
   return { kind: 'failed', reason: 'agent_broken', detail: describeError(result) };

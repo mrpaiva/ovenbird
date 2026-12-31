@@ -6,5 +6,8 @@
     "quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até 2 s o condutor que morre, a fila, o machine.json, a dependência que entra na partida e o tempo que anda": "o tempo do cartão só vira de minuto 7,5 s depois do primeiro quadro, e o teste espera por isso com os arquivos já estragados.",
     "quadro, critério 7: o leitor recomeça uma vez só por execução, esquece a que sumiu, e a entrada que fecha enquanto ele recomeça o termina em até 2 s": "o sinal de vida só sai 5 s depois de recomeçar, e cinco aberturas do mesmo leitor vêm uma depois da outra: cada recomeço espera o sinal ou a próxima leitura.",
     "quadro, critério 7: sem execve, sem o Node ou sem o script no disco, o leitor segue com o motor que tem": "cada arquivo que falta e volta pede uma leitura, que é de 1 em 1 segundo."
+  },
+  "stalled-call.test.ts": {
+    "issue 114, parte 1, critério 2, processo: 401 usos param a execução; a conversa continua com a contagem zerada": "a execução inteira roda até parar, é retomada e vai até a entrega, com uma caixa de verdade em cada etapa: é o que prova que a contagem recomeça na mesma conversa."
   }
 }

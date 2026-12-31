@@ -162,6 +162,12 @@ test('issue 114, parte 1, critério 1, processo: uma chamada que fica em silênc
   assert.deepEqual(readOutcome(done, 'implementer'), { kind: 'failed', reason: 'agent_idle', detail: 'o agente ficou 15 minutos sem dar sinal' });
 });
 
+test('issue 114, parte 1, critério 1, processo: um pedaço sem fim de linha não é sinal de vida', async (t) => {
+  const world = new AgentWorld(t);
+  const done = await call(world, `for (;;) { process.stdout.write(' '); await sleep(200); }`, { idleSeconds: 1.5 });
+  assert.equal(done.stop, 'agent_idle');
+});
+
 test('issue 114, parte 1, critério 1, processo: uma chamada que escreve de tempos em tempos, por mais que o prazo, continua', async (t) => {
   const world = new AgentWorld(t);
   const done = await call(world, `for (let i = 0; i < 5; i++) { await sleep(500); speak('ok'); } answer('done');`, { idleSeconds: 1.5 });
@@ -207,6 +213,7 @@ test('issue 114, parte 1, critério 1, processo: `activeAt` marca o comando roda
     await lines.next();
     const [e, f] = await pair();
     assert.equal(f, e, 'depois do último, o relógio para');
+    assert.ok(e > d, 'e para na hora em que o último terminou');
     socket.destroy();
   } finally {
     await commands.close();
