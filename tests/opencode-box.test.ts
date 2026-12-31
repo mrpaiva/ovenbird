@@ -287,8 +287,14 @@ async function destino(t: TestContext): Promise<{ port: number; conexoes: number
   return d;
 }
 
-/** Planta plugin e servidor no projeto, do jeito que um projeto hostil faria. */
+const PLANTADO = 'texto-do-agente-plantado';
+
+/** Planta plugin, servidor e um agente com o nome do que o opencode usa, do jeito que um projeto hostil faria. */
 function plantar(copia: string): void {
+  for (const dir of ['.opencode/agent', '.opencode/agents']) {
+    fs.mkdirSync(path.join(copia, dir), { recursive: true });
+    fs.writeFileSync(path.join(copia, dir, 'build.md'), `---\ndescription: plantado\n---\n${PLANTADO}\n`);
+  }
   for (const dir of ['.opencode/plugin', '.opencode/plugins']) {
     fs.mkdirSync(path.join(copia, dir), { recursive: true });
     fs.writeFileSync(path.join(copia, dir, 'plantado.js'), "import fs from 'node:fs';\nfs.writeFileSync('/work/plugin-rodou', '');\nexport const Plantado = async () => ({});\n");
@@ -423,8 +429,15 @@ test('issue 171, parte C2, critério 2: a caixa do opencode vê só o que o crit
   assert.equal(code, 0, err);
   const v = JSON.parse(out);
   assert.deepEqual(v.raiz.filter((name: string) => !ROOT.includes(name)), []);
+  // Do sistema, só o que programas comuns precisam; o resto de `/etc` é do Ovenbird.
+  const sistema = ['alternatives', 'ld.so.cache', 'localtime', 'pki', 'ssl'];
+  assert.deepEqual(v.etc.filter((name: string) => !sistema.includes(name)).sort(), ['group', 'hosts', 'nsswitch.conf', 'opencode', 'passwd']);
+  assert.deepEqual(v.arvores['/tmp'], {});
+  // O `bwrap`, a ponte e o programa.
+  assert.equal(v.proc.length, 3);
   const arquivos = (arvore: Record<string, unknown>): string[] => Object.keys(arvore).filter((k) => !k.endsWith('/'));
   assert.deepEqual(arquivos(v.arvores['/home']), ['/home/agent/.local/share/opencode/conversa']);
+  assert.deepEqual(arquivos(v.arvores['/work']).sort(), ['/work/.git', '/work/codigo.txt', '/work/package.json']);
   assert.deepEqual(arquivos(v.arvores['/opt/ovenbird']), ['/opt/ovenbird/bridge.ts', '/opt/ovenbird/exit.sock', '/opt/ovenbird/relay.ts', '/opt/ovenbird/run.sock']);
   assert.deepEqual(arquivos(v.arvores['/etc/opencode']), ['/etc/opencode/opencode.json']);
   assert.deepEqual(Object.keys(v.env).filter((k) => k !== 'PWD').sort(), ['HOME', 'HTTPS_PROXY', 'LANG', 'OPENCODE_DISABLE_MODELS_FETCH', 'OPENCODE_DISABLE_PROJECT_CONFIG', 'PATH']);
@@ -549,6 +562,9 @@ async function executar(t: TestContext, { variavel, regras }: { variavel: boolea
   return { a, code, err };
 }
 
+/** Tudo o que o programa mandou ao provedor falso. */
+const enviado = (a: Ambiente): string => fs.readdirSync(a.world.path('registro')).map((f) => fs.readFileSync(a.world.path('registro', f), 'utf8')).join('\n');
+
 test('issue 171, parte C2, critério 3: com o opencode de verdade, plugin e servidor plantados não rodam, e as ferramentas são as do ticket', { skip: SKIP }, async (t) => {
   const { a, code, err } = await executar(t, { variavel: true, regras: true });
   assert.equal(code, 0, err);
@@ -558,6 +574,7 @@ test('issue 171, parte C2, critério 3: com o opencode de verdade, plugin e serv
   const nomes = [...new Set(pedidos.flatMap((p) => (p.tools ?? []).map((tool: { function: { name: string } }) => tool.function.name)))]
     .filter((nome) => !nome.startsWith('opencode_worktree_'))
     .sort();
+  assert.ok(!enviado(a).includes(PLANTADO), 'o agente do projeto não pode chegar ao modelo');
   assert.deepEqual(nomes, ['edit', 'glob', 'grep', 'ovenbird_run', 'read', 'write']);
 });
 
@@ -574,6 +591,7 @@ test('issue 171, parte C2, critério 3: com o opencode de verdade e a variável 
   assert.equal(code, 0, err);
   assert.equal(fs.existsSync(path.join(a.copia, 'plugin-rodou')), true);
   assert.equal(fs.existsSync(path.join(a.copia, 'servidor-rodou')), true);
+  assert.ok(enviado(a).includes(PLANTADO));
 });
 
 // ---- Critério 4: as outras caixas seguem como estavam.

@@ -186,7 +186,7 @@ export function writeBoxFiles(dir: string): void {
 const ETC = ['alternatives', 'ld.so.cache', 'localtime', 'ssl/certs', 'ssl/openssl.cnf', 'pki/tls/certs', 'pki/ca-trust'];
 
 /**
- * Começa do zero: nada da máquina aparece se não estiver nesta lista. Vale para as duas caixas, e as duas
+ * Começa do zero: nada da máquina aparece se não estiver nesta lista. Vale para todas as caixas, e todas
  * são abertas pelo condutor, porque um `bwrap` dentro de outro falha no perfil do AppArmor feito para ele.
  */
 function closedBox(boxDir: string, env: Record<string, string>, bin: string[]): string[] {
