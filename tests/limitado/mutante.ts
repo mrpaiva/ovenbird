@@ -24,7 +24,7 @@ const scope = (unit: string, command: readonly string[]): string[] => [
 /** Sem o systemd não há um limite da soma sem ser administrador: vale o do `prlimit`, de cada processo. */
 const capped = (command: readonly string[]): string[] => [`--data=${allowed(2 * 1024 ** 3)}`, '--', ...command];
 
-/** O que o Node escreve quando o `prlimit` nega a memória. */
+/** O que o Node escreve quando fica sem memória. Vale também com o systemd: o Node vê os 2 GB do grupo e desiste antes de passar deles. */
 const DENIED = /Array buffer allocation failed|Failed to allocate memory|Fatal [^\n]*out of memory/i;
 
 /** Marca no ambiente tudo o que um mutante abre: é por ela que se acha o que ele deixar para trás, mesmo solto dele. */
@@ -65,7 +65,7 @@ export async function runMutant(command: readonly string[], { cwd, env = process
     killMarked(unit);
   });
   if (late || code === 124) return { code: 124, out, over: 'time' };
-  if (code !== 0 && (hasSystemd() ? await endedByMemory(unit) : denied)) return { code, out, over: 'memory' };
+  if (code !== 0 && (denied || (hasSystemd() && await endedByMemory(unit)))) return { code, out, over: 'memory' };
   return { code, out };
 }
 

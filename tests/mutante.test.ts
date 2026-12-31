@@ -11,25 +11,32 @@ const RUN = path.join(import.meta.dirname, 'limitado', 'mutante.ts');
 const alive = (pid: string): boolean => fs.existsSync(`/proc/${pid}`);
 const node = (code: string): string[] => [process.execPath, '-e', code];
 
-test('mutante: estouro de memória, tempo e falha saem separados', async () => {
-  const [memory, time, failed, passed] = [
-    await runMutant(node('Buffer.alloc(2200 * 1024 ** 2, 1); console.log("coube")')),
-    await runMutant(node('setTimeout(() => {}, 60000)'), { seconds: 1 }),
-    await runMutant(node('process.exit(1)')),
-    await runMutant(node('Buffer.alloc(300 * 1024 ** 2, 1); console.log("coube")')),
-  ];
+test('mutante: estouro de memória, falha e acerto saem separados', async () => {
+  const memory = await runMutant(node('Buffer.alloc(2200 * 1024 ** 2, 1); console.log("coube")'));
   assert.deepEqual([memory.over, memory.out], ['memory', '']);
-  assert.equal(time.over, 'time');
-  const holding = runMutant(['bash', '-c', 'env -i setsid sleep 8 & exit 0'], { seconds: 1 }).then(({ over }) => over);
-  assert.equal(await Promise.race([holding, sleep(5000, 'preso')]), 'time', 'quem segura a saída aberta não fura o prazo');
-  const deaf = await runMutant(['bash', '-c', 'trap "" TERM; echo $$; setsid sleep 60 & echo $!; while :; do sleep 0.1; done'], { seconds: 1 });
+  assert.deepEqual(await runMutant(node('process.exit(1)')), { code: 1, out: '' });
+  assert.deepEqual(await runMutant(node('console.error("erro: out of memory"); process.exit(3)')), { code: 3, out: '' }, 'só falar de memória não é estourar');
+  assert.deepEqual(await runMutant(node('Buffer.alloc(300 * 1024 ** 2, 1); console.log("coube")')), { code: 0, out: 'coube\n' });
+});
+
+test('mutante: a memória que o próprio Node administra também conta', async () => {
+  const { over } = await runMutant(node('const kept = []; for (;;) kept.push(new Array(100000).fill(1.5))'));
+  assert.equal(over, 'memory');
+});
+
+test('mutante: quem passa do tempo sai como tempo, e não deixa processo', async () => {
+  const [plain, deaf] = await Promise.all([
+    runMutant(node('setTimeout(() => {}, 60000)'), { seconds: 1 }),
+    runMutant(['bash', '-c', 'trap "" TERM; echo $$; setsid sleep 60 & echo $!; while :; do sleep 0.1; done'], { seconds: 1 }),
+  ]);
+  assert.equal(plain.over, 'time');
   assert.equal(deaf.over, 'time', 'quem ignora o pedido para parar também sai pelo tempo');
   await until(() => deaf.out.trim().split('\n').every((pid) => !alive(pid)));
-  assert.deepEqual(failed, { code: 1, out: '' });
-  const heap = await runMutant(node('const kept = []; for (;;) kept.push(new Array(1000).fill({}))'));
-  assert.equal(heap.over, 'memory', 'a memória que o próprio Node administra também conta');
-  assert.deepEqual(await runMutant(node('console.error("erro: out of memory"); process.exit(3)')), { code: 3, out: '' }, 'só falar de memória não é estourar');
-  assert.deepEqual(passed, { code: 0, out: 'coube\n' });
+});
+
+test('mutante: quem segura a saída aberta não fura o prazo', async () => {
+  const holding = runMutant(['bash', '-c', 'env -i setsid sleep 8 & exit 0'], { seconds: 1 }).then(({ over }) => over);
+  assert.equal(await Promise.race([holding, sleep(5000, 'preso', { ref: false })]), 'time');
 });
 
 test('mutante: o comando diz qual limite o encerrou, e sai com 137 ou com o código do comando', () => {
