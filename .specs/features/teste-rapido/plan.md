@@ -226,7 +226,7 @@ Quem lê o `AGENTS.md` sabe o que rodar em cada momento, e por quê.
     > - **São dois ciclos no computador, e um não substitui o outro.** A cada mudança, `npm run test:rapido`, que roda só os testes de até 0,3 s. Antes do PR, os testes ligados à mudança, como abaixo. A suíte inteira roda no CI. O que motivou: sem um teste curto, ou se esperava minutos a cada mudança, ou se testava só no fim. E o rápido não basta: ele pegou 11 de 30 sabotagens sorteadas.
 24. The `AGENTS.md` SHALL trazer, em "Testes", este item:
     > - **A meta é até 2 s por teste.** Acima de 5 s, o resumo do CI o lista, sem reprovar. Primeiro conserte o teste, sem tirar o que ele prova. Se ele demora pelo que prova, escreva o motivo em `tests/tempos/motivos.json`. O que motivou: em 30/12/2026, 37 dos 1.429 testes medidos levavam 295 dos 1.752 s da suíte, e nada mostrava quais eram.
-25. The README SHALL dizer, ao lado de `npm test`, o que é cada um dos dois comandos novos, e `npm run test:rapido` SHALL ser o nome que `package.json`, README e `AGENTS.md` usam
+25. O `docs/desenvolvimento.md` SHALL dizer, ao lado de `npm test`, o que é cada um dos dois comandos novos, e `npm run test:rapido` SHALL ser o nome que `package.json`, `docs/desenvolvimento.md` e `AGENTS.md` usam
 
 ## Out of scope
 

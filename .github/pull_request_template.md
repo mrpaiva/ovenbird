@@ -15,4 +15,4 @@
 - [ ] O CI passou inteiro no último commit, e o total é o da `main` mais os testes novos: <!-- antes e depois -->
 - [ ] Reli o diff inteiro
 - [ ] Nenhuma senha, chave, nome de cliente ou caminho de máquina
-- [ ] README e tabela de critérios atualizados, se o uso mudou
+- [ ] Documentação em `docs/` e tabela de critérios atualizadas, se o uso mudou

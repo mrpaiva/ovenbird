@@ -1,0 +1,20 @@
+name: Ideia
+description: Algo que o Ovenbird ainda não faz
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: O problema
+      description: O que você tenta fazer e não consegue, ou o que dá trabalho hoje.
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: O que resolveria
+  - type: textarea
+    id: conferir
+    attributes:
+      label: Como saber que ficou pronto
+      description: O que daria para ver funcionando.

@@ -235,9 +235,9 @@ Nos textos, `k5gfns` é a execução.
     - `Nunca rode run, ticket, cancel nem publish, e nunca mude um arquivo da execução. Dê o comando para a pessoa rodar.`
     - `Se "boxed" for true, não rode answer, review nem resume: diga que a caixa deste agente mataria a execução, e dê o comando para a pessoa rodar num terminal comum.`
     - `Depois de answer ou resume, leia o status de novo. Se aparecer failed (interrupted), diga que ela parou, e dê "ovenbird resume" para a pessoa rodar num terminal comum.`
-20. The system SHALL dizer no README como ligar a instrução ao Claude Code e ao Codex, que só o Claude Code foi testado, que o `ovenbird` precisa estar no PATH, o que fazer sem agente nenhum, e que, com o sandbox do Claude Code ligado, `"sandbox": { "excludedCommands": ["ovenbird *"] }` deixa o Ovenbird fora dele
+20. The system SHALL dizer em `docs/`, numa página citada no índice, como ligar a instrução ao Claude Code e ao Codex, que só o Claude Code foi testado, que o `ovenbird` precisa estar no PATH, o que fazer sem agente nenhum, e que, com o sandbox do Claude Code ligado, `"sandbox": { "excludedCommands": ["ovenbird *"] }` deixa o Ovenbird fora dele
     - `mkdir -p ~/.claude/skills && ln -s "$PWD/skills/ovenbird" ~/.claude/skills/ovenbird`, na pasta do Ovenbird
-21. The system SHALL trazer no README o bloco abaixo, dizer que é a pessoa quem o cola, que o Ovenbird não escreve na configuração do agente, e as duas ressalvas: a regra não é uma barreira de segurança, porque só pega o comando escrito assim; e em `~/.claude/settings.json` ela vale para todas as sessões, então uma que trabalha sem ninguém por perto para e espera. Para valer só na sessão em que se conversa, o bloco vai em `.claude/settings.local.json`, na pasta em que ela é aberta
+21. The system SHALL trazer na mesma página o bloco abaixo, dizer que é a pessoa quem o cola, que o Ovenbird não escreve na configuração do agente, e as duas ressalvas: a regra não é uma barreira de segurança, porque só pega o comando escrito assim; e em `~/.claude/settings.json` ela vale para todas as sessões, então uma que trabalha sem ninguém por perto para e espera. Para valer só na sessão em que se conversa, o bloco vai em `.claude/settings.local.json`, na pasta em que ela é aberta
 
     ```json
     { "permissions": { "ask": ["Bash(ovenbird answer *)", "Bash(ovenbird review *)", "Bash(ovenbird resume *)", "Bash(ovenbird cancel *)", "Bash(ovenbird publish *)"] } }
@@ -273,7 +273,7 @@ Nos textos, `k5gfns` é a execução.
 
 ## Conferir à mão
 
-O que só uma pessoa vê vira `docs/teste-conversa.md`, com o resultado de cada passo na tabela de critérios da fatia. É feito com o Claude Code, a regra do critério 21 colada, e uma execução do exemplo pequeno do README, que não chama modelo nenhum; a aprovação usa outra.
+O que só uma pessoa vê vira `docs/teste-conversa.md`, com o resultado de cada passo na tabela de critérios da fatia. É feito com o Claude Code, a regra do critério 21 colada, e uma execução do [exemplo pequeno](../../../docs/fluxo.md#um-exemplo-pequeno), que não chama modelo nenhum; a aprovação usa outra.
 
 | Passo | Esperado |
 | --- | --- |
@@ -322,7 +322,7 @@ Cada fatia é um ticket. A S7 vem antes da S5: sem ela, a conversa pode dar por 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
 | A forma (Q1) | uma instrução em arquivo e os comandos; o MCP fica fora | serve a qualquer agente com terminal, não pede servidor, e os comandos servem sem agente | y |
-| Onde a pessoa diz sim (Q2) | na conversa, ao comando exato, e a regra de permissão recomendada no README | é o único sim que o modelo não consegue dar sozinho; colar a regra é escolha da pessoa | y |
+| Onde a pessoa diz sim (Q2) | na conversa, ao comando exato, e a regra de permissão recomendada na documentação | é o único sim que o modelo não consegue dar sozinho; colar a regra é escolha da pessoa | y |
 | Aprovar o ticket pela conversa (Q3) | permitido, com o ticket inteiro mostrado antes | a issue inclui aprovações. O risco é o agente mostrar menos do que há; quem quiser confere no `ovenbird status` | y |
 | Entregas de exemplo sem avaliação (Q4) | contadas numa linha | elas já não contam na sequência geral, e encobririam o que espera de verdade | y |
 

@@ -115,7 +115,7 @@ O que muda na caixa do programa, contra a tabela da fatia Agente:
 | shared code | `state`, em `src/state.ts`: **não muda**. Ele usa `step_started.session` como chave da conversa, para somar o gasto e guardar a resposta recusada; no opencode, ela continua sendo um UUID do Ovenbird, gravado antes de o programa abrir: 24 |
 | shared code | `src/planner-talk.ts` - `plannerTalk`, em `src/agent.ts`: **não muda**. Só o planejador passa por ele; implementador, testador e revisor abrem outra conversa a cada visita, e só continuam a da visita interrompida: 6 |
 | shared code | `serveCommands`, em `src/commands.ts` - `src/agent.ts`; `programBox`, em `src/sandbox.ts` - `src/agent.ts`, `src/drafting.ts`, `src/preflight.ts`; `readAnswer`, em `src/claude.ts`, passa a ser exportada: 6, 7, 12 |
-| docs | `docs/visao.md` ("O único programa de agente aceito é o Claude Code"), a fatia Agente em `docs/design.md`, e no `README.md` os requisitos, a configuração e a tabela de arquivos: ticket J |
+| docs | `docs/visao.md` ("O único programa de agente aceito é o Claude Code"), a fatia Agente em `docs/design.md`, e os requisitos em `docs/instalacao.md`, a configuração em `docs/fluxo.md` e a tabela de `docs/arquivos.md`: ticket J |
 
 ```mermaid
 erDiagram
@@ -301,7 +301,7 @@ Uma mudança só em cada um, um PR por ticket.
 
 - **A a D** não mudam o que a pessoa vê: cada um é provado pelo próprio módulo.
 - **E** aceita a configuração, e o `check` já a confere de verdade. O `run` ainda recusa, com 1: `o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"`. O F tira essa recusa. Assim os casos de cada ticket passam pelo programa de verdade, sem uma porta só para os testes.
-- **De F a I**, o que ainda não foi construído para com `failed` e o erro como veio: nada é cobrado nem perdido. O `README.md` só fala do opencode no J.
+- **De F a I**, o que ainda não foi construído para com `failed` e o erro como veio: nada é cobrado nem perdido. A documentação só fala do opencode no J.
 
 | Ticket | Entrega | Critérios | Arquivos | Depende de |
 | --- | --- | --- | --- | --- |
@@ -315,7 +315,7 @@ Uma mudança só em cada um, um PR por ticket.
 | G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18, 19, 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F |
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F |
 | I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F |
-| J | documentar | 5, o texto | `README.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
+| J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
 
 A, B, C e D podem andar ao mesmo tempo. G, H e I mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.
 

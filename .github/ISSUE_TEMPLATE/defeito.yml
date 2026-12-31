@@ -1,0 +1,36 @@
+name: Defeito
+description: Algo não funciona como a documentação diz
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: O repositório é público. Tire senhas, chaves, nomes de cliente e código que não pode aparecer.
+  - type: textarea
+    id: aconteceu
+    attributes:
+      label: O que aconteceu
+      description: O comando que você rodou e o que ele imprimiu.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: repetir
+    attributes:
+      label: Como repetir
+      description: Os passos, a partir de um projeto pequeno, se der.
+  - type: textarea
+    id: estado
+    attributes:
+      label: Estado da execução
+      description: Se havia uma, cole a saída de `ovenbird status <execução>`.
+      render: text
+  - type: input
+    id: ambiente
+    attributes:
+      label: Ambiente
+      description: O commit do Ovenbird, a distribuição do Linux e as versões do Node e do Claude Code.
