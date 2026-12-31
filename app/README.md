@@ -64,7 +64,7 @@ npx install-electron && OVENBIRD_APP_ELECTRON=node_modules/electron/dist npm run
 
 A variável só vale para os testes. O `npm start` abre sempre o de `/opt`, e nenhuma opção nem variável chega ao Electron para desligar o isolamento.
 
-`npm run photo -- <arquivo.png>` tira a foto do quadro que o README mostra, com execuções de exemplo numa pasta temporária. Precisa do mesmo Electron e do `xvfb-run`, e aceita a mesma variável. A do README é um WebP de qualidade 92, em `docs/imagens/quadro.webp`.
+`npm run photo` monta o aplicativo e tira de novo as fotos da janela que o README mostra e as grava em `docs/imagens/`, com execuções de exemplo numa pasta temporária. Rode-o quando a janela mudar. Precisa do mesmo Electron e do `xvfb-run`, e aceita a mesma variável.
 
 | Arquivo | Papel |
 | --- | --- |

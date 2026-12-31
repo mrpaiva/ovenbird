@@ -1,4 +1,4 @@
-// Como o probe.cjs, mas só espera o quadro, no tema escuro e com o dobro dos pontos, e grava a imagem dele em PROBE_OUT.
+// Como o probe.cjs, mas só espera o quadro e grava, na pasta PROBE_OUT, as imagens que o README mostra, com o dobro dos pontos.
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, nativeTheme } = require('electron');
@@ -11,16 +11,41 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 app.on('browser-window-created', (_, window) => {
   const contents = window.webContents;
+  /** @param {string} code */
+  const inPage = (code) => contents.executeJavaScript(code);
   // Mais baixa que a janela normal, para a foto não terminar em colunas vazias.
   window.setContentSize(1440, 780);
+  /** Só vão para o disco no fim, para uma falha não deixar fotos novas ao lado de antigas. @type {[string, Buffer][]} */
+  const photos = [];
+  /** Quem escreve o WebP é a própria página: o Electron só sabe PNG e JPEG. @param {string} name @param {Electron.Rectangle} [part] */
+  const shoot = async (name, part) => {
+    await sleep(500);
+    const png = (await contents.capturePage(part)).toPNG().toString('base64');
+    const webp = await inPage(`(async () => {
+      const image = await createImageBitmap(new Blob([Uint8Array.fromBase64('${png}')]));
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp', quality: 0.92 })).arrayBuffer()).toBase64();
+    })()`);
+    photos.push([name, Buffer.from(webp, 'base64')]);
+  };
   contents.once('did-finish-load', async () => {
     try {
-      const isReady = () => contents.executeJavaScript(`document.querySelector('section') !== null`);
+      const isReady = () => inPage(`document.querySelector('section') !== null`);
       for (let i = 0; i < 200 && !(await isReady()); i++) await sleep(100);
       if (!(await isReady())) throw new Error('o quadro não apareceu em 20 s');
-      await contents.executeJavaScript(`document.fonts.ready.then(() => true)`);
-      await sleep(500);
-      fs.writeFileSync(String(process.env.PROBE_OUT), (await contents.capturePage()).toPNG());
+      await inPage(`document.fonts.ready.then(() => true)`);
+      await shoot('quadro.webp');
+      // De perto: as colunas Conferência e Sua vez, até o fim do cartão mais baixo.
+      await shoot('cartoes.webp', await inPage(`(() => {
+        const [check, you] = ['check', 'you'].map((name) => document.querySelector('section.' + name).getBoundingClientRect());
+        const end = Math.max(...[...document.querySelectorAll('.check article, .you article')].map((card) => card.getBoundingClientRect().bottom));
+        return { x: Math.floor(check.left), y: Math.floor(check.top), width: Math.ceil(you.right - check.left), height: Math.ceil(end - check.top) + 12 };
+      })()`));
+      await inPage(`[...document.querySelectorAll('.tabs button')].find((tab) => tab.textContent.startsWith('loja')).click()`);
+      nativeTheme.themeSource = 'light';
+      await shoot('projeto.webp');
+      for (const [name, bytes] of photos) fs.writeFileSync(path.join(String(process.env.PROBE_OUT), name), bytes);
       window.close();
     } catch (error) {
       console.error(error);
