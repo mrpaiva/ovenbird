@@ -8,7 +8,7 @@ type Base = { v: 1; seq: number; at: string; discarded?: string };
 export type TicketVersion = { version: number; sha256: string; found: Record<string, string> };
 /** Gasto de um trecho de agente, estimado pelo programa a preço de API. `session_usd` é o total da conversa até ali; `incomplete`, que uma parte não foi dita; `cycles`, os ciclos de editar e rodar, que o pedido mínimo não tem. */
 export type Usage = { usd: number; seconds: number; models: string[]; session_usd?: number; incomplete?: true; cycles?: number };
-export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'] as const;
+export const PAUSES = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits', 'free_limit'] as const;
 export type Pause = (typeof PAUSES)[number];
 /** Em que terminou uma recusa ou um defeito: um caso novo no projeto, ou o motivo de não haver um. */
 export type CaseRecord = { file: string; commit: string } | { none: string };
@@ -52,7 +52,7 @@ export type EventBody =
    */
   | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; base?: string; unproven?: string[]; unproven_checks?: string[] }
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
-  /** `model` é o modelo que ia ser chamado, só com `usage_limit` ou `paid_credits`; `from_run`, a execução que bateu no limite, só numa pausa por causa de outra. */
+  /** `model` é o modelo que ia ser chamado, só com `usage_limit`, `paid_credits` ou `free_limit`; `from_run`, a execução que bateu no limite, só numa pausa por causa de outra. */
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; model?: string; from_run?: string; usage?: Usage }
   /** `died_at`: a última escrita em disco de um condutor que caiu, porque a queda não deixa evento. O mesmo em `ended`, se a pessoa cancelou em vez de retomar. */
   | { type: 'resumed'; step: string; reason: string; died_at?: string }
