@@ -1,6 +1,6 @@
 # Os critérios da S1, da S2, da S4, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S4, as palavras da pessoa no registro (critérios 13, 14 e 16), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). Os critérios 15 e 25 não estão construídos, e o resto da fatia também não.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S4, as palavras da pessoa no registro e no `status` (critérios 13 a 16), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
 
 ## S1: ovenbird pending
 
@@ -37,9 +37,12 @@ Resultado de 2026-12-31, com Node 24, com a `main` do dia. `npm run typecheck` p
 | --- | --- | --- | --- |
 | 13 | `answer`, `review` e `resume` com `--said` gravam as palavras no próprio evento, com as quebras de linha e sem as pontas; sem `--said`, o evento não traz nada | passou | 12 em `tests/said.test.ts`, com "issue 68, parte 1, critério 1" no nome |
 | 14 | `--said` que não serve sai com 2, e as palavras que passam de 2000 caracteres saem com 1, sem gravar nada | passou | 9 de "critério 2", e 5 de "critério 3" |
+| 15 | `status <execução>` mostra, antes da pergunta, uma linha por evento com palavras, e o `--json` as traz inteiras em `conversations`; sem elas, a saída é a de hoje | passou | 11 em `tests/conversations.test.ts`: 5 de "issue 68, parte 2, critério 1" e 6 de "critério 2" |
 | 16 | as palavras ficam só em `events.jsonl`; o passo seguinte e a entrega recebem só o texto da resposta | passou | 3 em "critério 4": o de `events.jsonl`, o do passo seguinte e o da entrega |
 
 O caso `caso` de `review` tem teste próprio, entre as seis formas de "critério 1": o arquivo de caso é commitado antes do `review`, como a forma pede.
+
+A parte 2 da issue 68, o critério 15, fica no `status`. Resultado de 2026-12-31, com Node 24, com a `main` do dia. `npm run typecheck` passou, e os 11 testes novos em `tests/conversations.test.ts`, com "issue 68, parte 2" no nome, também, sem nenhum pulado. Os cinco casos do ticket deram a saída esperada.
 
 ## S6: o aviso diz onde continuar
 

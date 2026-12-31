@@ -136,3 +136,22 @@ Revisão do `--said` (issue #68), feita por quem não escreveu o código, sobre 
 - Sem aspas, `--seen 10 --said use azul` guarda só `use` e manda `azul` aos agentes como texto da resposta. É o que o ticket pede; a instrução da S5 manda pôr as aspas.
 - `answer <execução> approved --now` grava `--now` como texto da resposta, como antes.
 - `resume --said` numa execução parada num limite de custo ou tempo não foi visto à parte.
+
+# Revisão da S4, segunda parte
+
+Revisão das palavras no `status` (issue #68), feita por quem não escreveu o código, sobre `2724680`.
+
+**Veredito: pronto. Nenhum defeito.**
+
+## Conferido
+
+- Os cinco casos do ticket e os 11 testes novos passam.
+- As palavras saem no lugar certo em oito estados. Quebra de linha e caractere de controle viram espaço no texto, e ficam inteiros no `--json`.
+- Dez formatos malformados, em cada um dos cinco tipos de evento, não derrubam o `status`.
+- Sem conversa, `status` e `pending` saem iguais aos da base.
+- De 11 consertos errados, os testes pegaram 10. O que escapa, tirar o `oneLine` do comando, não tem efeito visível.
+
+## Observações sem mudança
+
+- Num registro mexido à mão, um `reviewed` com `result` desconhecido e palavras sai como `review undefined`. Nenhum comando grava isso.
+- O teste da execução ilegível é uma trava: passa também no código antigo.

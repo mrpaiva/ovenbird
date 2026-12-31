@@ -7,7 +7,7 @@ import { workVersion } from './ending.ts';
 import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
 import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';
 import { suggest } from './intake.ts';
-import type { CaseRecord, Compared, Pause } from './journal.ts';
+import type { CaseRecord, Compared, Pause, RunEvent } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { type Candidate, pendingItems, type PendingItem, type PendingKind } from './pending.ts';
 import { shorten } from './proof.ts';
@@ -19,7 +19,7 @@ import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
 import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, isAwaiting, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
 import { type Queue, queueOf, queueText } from './slots.ts';
-import { readProject, type RunDir, type RunView } from './store.ts';
+import { readEvents, readProject, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
 import { type Dependency, dependencyLines, describeAfter, pendingNames } from './after.ts';
 import { timeLines, type Times } from './times.ts';
@@ -86,6 +86,9 @@ type ReviewInfo = {
   items: { item: number; kind: Item['kind']; text: string; case: CaseRecord | null }[];
 };
 
+/** As palavras que a pessoa disse por uma conversa, como o agente as registrou, e a resposta em que vieram. */
+type ConversationInfo = { seq: number; at: string; command: string; said: string };
+
 type Details = Row & {
   /** O número do último evento: é o que `--seen` confere. Ausente numa execução que não dá para ler. */
   seen?: number;
@@ -113,6 +116,8 @@ type Details = Row & {
   path?: { now: PathChoice; left_short?: { step: string; reasons: string[]; risky: boolean } };
   /** O que os agentes escolheram por conta própria desde a aprovação. */
   decisions?: Decision[];
+  /** As palavras de uma conversa, na ordem do registro. Ausente quando nenhum evento as traz. */
+  conversations?: ConversationInfo[];
   /** Só quando a pessoa é chamada porque algum limite acabou. */
   attempts?: (Tried & { check?: Tried })[];
   question?: string;
@@ -141,6 +146,7 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
   const delivery = project === undefined ? undefined : toDeliveryInfo(run, flow, project, state, casesIfThere(run, state));
   const times = toTimes(run, flow, state);
   const queue = state.status === 'running' && state.queued !== undefined ? queueOf(state.queued, run.id) : undefined;
+  const conversations = toConversations(readEvents(run));
   const row = {
     ...base,
     seen: state.lastSeq,
@@ -154,6 +160,7 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
     ...(reviewer === undefined ? {} : { reviewer }),
     ...(unmet === undefined || ruleReportLines(unmet, oneLine).length === 0 ? {} : { unmet_rules: unmet }),
     ...(state.decisions.length === 0 ? {} : { decisions: state.decisions }),
+    ...(conversations.length === 0 ? {} : { conversations }),
     ...(state.status === 'delivered' ? { review: toReview(state) } : {}),
     ...(isLimit(state) && state.attempts.length > 0 ? { attempts: toAttempts(state) } : {}),
     ...(queue === undefined ? {} : { queue }),
@@ -202,6 +209,30 @@ function toReview({ review }: RunState): ReviewInfo {
     ...(review.accepted?.compared === undefined ? {} : { compared: review.accepted.compared }),
     items: items.map((item) => ({ item: item.seq, kind: item.kind, text: item.text, case: item.case ?? null })),
   };
+}
+
+const REVIEW_VERBS = { accepted: 'aceitaria', refused: 'recusaria', defect: 'defeito' } as const;
+
+/** O comando que gravou o evento, como a pessoa o digita. `undefined` para um evento que não tem conversa. */
+function conversationCommand(event: RunEvent): string | undefined {
+  switch (event.type) {
+    case 'answered': return `answer ${event.verdict}`;
+    case 'resumed': return 'resume';
+    case 'reviewed': return `review ${REVIEW_VERBS[event.result]}`;
+    case 'case_recorded': return 'none' in event ? 'review sem-caso' : 'review caso';
+    case 'review_withdrawn': return 'review engano';
+    default: return undefined;
+  }
+}
+
+/** As palavras de cada evento que tem `conversation`, na ordem do registro. Um registro mexido, com outro tipo ou sem texto, é deixado de fora: o `status` não pode cair por isso. */
+export function toConversations(events: readonly RunEvent[]): ConversationInfo[] {
+  return events.flatMap((event) => {
+    const command = conversationCommand(event);
+    const said: unknown = (event as { conversation?: { said?: unknown } | null }).conversation?.said;
+    if (command === undefined || typeof said !== 'string') return [];
+    return [{ seq: event.seq, at: event.at, command, said }];
+  });
 }
 
 /** A pessoa foi chamada porque o fluxo, o gasto ou o tempo chegou ao limite, e não por uma dúvida? */
@@ -457,6 +488,10 @@ export function printRun(view: RunView, json: boolean): void {
   }
   if (row.attempts) printAttempts(row);
   if (row.review) printReview(row.id, row.review);
+  if (row.conversations) {
+    console.log('vieram por uma conversa, com as palavras como o agente as registrou:');
+    for (const { seq, command, said } of row.conversations) console.log(`  #${seq} ${oneLine(command)}: "${oneLine(said)}"`);
+  }
   if (row.question === undefined || row.options === undefined) return;
   const { previous } = row;
   const summary = oneLine(previous?.summary ?? '') || '(sem resumo)';
