@@ -17,7 +17,7 @@ import { approvalStep, type Flow, isRecord, offersShort, type Project } from './
 import { habitsLines, toHabitsInfo } from './habits-report.ts';
 import { Blocked, checkTicket, checkUnwritten, loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';
-import type { Prefixes } from './habits.ts';
+import type { Prefixes } from './results.ts';
 import type { Prepared } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { limitWarnings } from './plan-limit.ts';

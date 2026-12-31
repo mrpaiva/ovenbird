@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { own } from './flow.ts';
+import type { Comparison } from './results.ts';
 
 /** Como um teste terminou: quem não rodou não passou, e nem por isso falhou. */
 export type TestOutcome = 'passed' | 'failed' | 'skipped';
@@ -140,20 +141,6 @@ function shorten(name: string): string {
   if (name.length <= MAX_NAME) return name;
   return `${name.slice(0, MAX_NAME).toWellFormed()}… (${createHash('sha256').update(name).digest('hex').slice(0, 12)})`;
 }
-
-export type Comparison = {
-  /** Falham agora mais do que falhavam antes. */
-  worse: string[];
-  /** Passavam antes, e agora sumiram ou foram pulados. */
-  missing: string[];
-  /** Já falhavam antes. */
-  known: string[];
-  /** Tantos falham quanto antes, mas podem não ser os mesmos: um foi consertado, e outro com o mesmo nome quebrou. */
-  unclear: string[];
-  /** Falhavam antes, e agora sumiram ou foram pulados. Não seguram a entrega, mas a pessoa precisa saber. */
-  dropped: string[];
-  passed: number;
-};
 
 /** Compara, teste a teste, o que o projeto mostrava antes com o que mostra agora. */
 export function compareReports(before: Report, now: Report): Comparison {

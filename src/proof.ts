@@ -2,27 +2,15 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Side } from './flow.ts';
-import { type Comparison, compareReports, countOf, type Report } from './junit.ts';
+import { compareReports, countOf, type Report } from './junit.ts';
 import { PROOF_DIR } from './paths.ts';
+import type { BaselineCheck, CaseProgram, CaseResult, CheckResult, NewResult, Outcome } from './results.ts';
 import type { Case, Ticket } from './ticket.ts';
 import { normalize, shorten } from './text.ts';
 
 /** Onde o revisor deixa os programas dele. */
 export const REVIEW_DIR = `${PROOF_DIR}/review`;
 
-/** O programa de um caso e o que ele precisa ver, ou por que não dá para testá-lo. */
-export type CaseProgram = { case: string; command?: string[]; expected?: string; cannot?: string };
-export type Proof = {
-  number: number;
-  cases: CaseProgram[];
-  /** Cada arquivo guardado, a partir de `.ovenbird/`, e o resumo dele. */
-  files: Record<string, string>;
-  /** O que impede a prova de rodar. Com algo aqui, nenhum programa dela roda. */
-  problems?: string[];
-};
-
-export type Outcome = 'passed' | 'failed' | 'inconclusive' | 'environment';
-export type Why = 'different' | 'silent' | 'timeout' | 'memory' | 'missing_code' | 'screen' | 'cannot' | 'not_started';
 /** O que um programa mostrou, visto de fora da caixa. */
 export type Ran =
   | { state: 'answered'; observed: string }
@@ -33,32 +21,7 @@ export type Ran =
   | { state: 'memory'; last: string }
   /** A máquina não conseguiu rodar, mesmo repetindo. */
   | { state: 'not_started'; last: string };
-export type CaseResult = {
-  case: string; outcome: Outcome; why?: Why; expected?: string; observed?: string;
-  /** O termo de `missing_code`, o prazo, em segundos, ou a última linha: o que falta para dizer o motivo. */
-  detail?: string;
-  /** A última linha do que ele imprimiu, se passou do prazo. */
-  last?: string;
-};
 
-/** `unexplained`: saiu com erro e nenhum teste falhou, quando antes o erro tinha um teste que o explicava. */
-export type CheckWhy = 'exit' | 'unexplained' | 'timeout' | 'memory' | 'no_report' | 'not_started';
-export type CheckResult = {
-  check: string; outcome: Outcome; exit: number | null; why?: CheckWhy; detail?: string;
-  /** Só com `junit`: sem ele, `exit` é tudo o que se sabe. */
-  junit: boolean;
-} & Comparison;
-/** Um item de `checks` no código de partida. O relatório dele fica na evidência. */
-export type BaselineCheck = { check: string; junit: boolean; exit: number; passed: number; known: string[]; last: string };
-
-export type OldResult = { side: 'old'; proof: number; cases: CaseResult[]; evidence?: string };
-export type NewResult = {
-  side: 'new'; proof: number; cases: CaseResult[]; checks: CheckResult[]; evidence?: string;
-  /** O código novo é igual ao de partida: nada rodou. */
-  why?: 'unchanged';
-  /** O que foi desfeito na cópia antes da prova, porque é protegido: a pessoa pode tê-lo mudado à mão. */
-  undone?: string[];
-};
 export type ProofVerdict = { verdict: string; summary: string; failure?: string };
 
 /** Os trechos entre crases de um texto do ticket: o que a pessoa escreveu para ser lido ao pé da letra. */
@@ -279,9 +242,4 @@ export function failureOf(names: string, value: unknown): string {
 export function unproven({ cases, checks }: NewResult): { cases: string[]; checks: string[] } {
   const isOpen = ({ outcome }: { outcome: Outcome }): boolean => outcome === 'inconclusive' || outcome === 'environment';
   return { cases: cases.filter(isOpen).map(({ case: id }) => id), checks: checks.filter(isOpen).map(({ check }) => check) };
-}
-
-/** Os casos e os testes do projeto que terminaram assim. */
-export function itemsBy({ cases, checks }: NewResult, wanted: Outcome): string[] {
-  return [...cases.filter(({ outcome }) => outcome === wanted).map(({ case: id }) => id), ...checks.filter(({ outcome }) => outcome === wanted).map(({ check }) => check)];
 }

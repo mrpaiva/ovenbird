@@ -1,10 +1,10 @@
 import path from 'node:path';
-import type { Finding, Guard, ReviewResult } from './findings.ts';
 import { oneLine } from './errors.ts';
 import { deliverStep, type Flow, isApproving, own, ticketChanges } from './flow.ts';
 import {
-  alreadyPassed, type BaselineCheck, brokenText, type CaseResult, type CheckResult, failsWhole, matchesTicket, silenceText, someNames, UNCLEAR, untestedText,
+  alreadyPassed, brokenText, failsWhole, matchesTicket, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
+import type { BaselineCheck, CaseResult, CheckResult, Finding, Guard, ReviewResult } from './results.ts';
 import { normalize, shorten } from './text.ts';
 import { reportRules, type RuleReport } from './rules.ts';
 import { hasDefect, type Result, type RunState } from './state.ts';

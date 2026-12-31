@@ -1,0 +1,710 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test, type TestContext } from 'node:test';
+
+const CLI = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
+const ENTREGA = 'fix/frete-aaaaaa';
+const PARTIDA = 'feature/anterior';
+const LINHA = 'Ovenbird-Run: aaaaaa';
+const AJUSTE = { 'src/b.js': 'novo e ajuste\n', 'src/c.js': 'ajuste\n' };
+const DIFERE = (files: string): string => `comparação: difere do que foi provado: ${files}`;
+const IGUAL = 'comparação: igual ao que foi provado';
+
+type Files = Record<string, string>;
+type Andou = { squash?: Files | null; antes?: string[]; noMeio?: () => void; anterior?: boolean };
+
+/** A lista de nove linhas, com as trocadas: `lista({ 5: 'P' })`. */
+const lista = (changed: Record<number, string> = {}): string => Array.from({ length: 9 }, (_, i) => `${changed[i + 1] ?? `l${i + 1}`}\n`).join('');
+
+/** Troca `src/lista.js` por um link para `target`, na pasta de trabalho: o `write` seguinte o leva no commit. */
+function viraLink(loja: Loja, target: string): void {
+  fs.rmSync(path.join(loja.repo, 'src/lista.js'), { recursive: true, force: true });
+  fs.symlinkSync(target, path.join(loja.repo, 'src/lista.js'));
+}
+
+/** Troca `src/lista.js` por uma pasta com `index.js`, na pasta de trabalho. */
+function viraPasta(loja: Loja): void {
+  fs.rmSync(path.join(loja.repo, 'src/lista.js'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(loja.repo, 'src/lista.js'));
+  fs.writeFileSync(path.join(loja.repo, 'src/lista.js/index.js'), 'i\n');
+}
+
+/** Deixa `origin/HEAD` vazio: o git não consegue ler essa referência, como num arquivo estragado. */
+function estragaHead(loja: Loja): void {
+  const dir = path.join(loja.repo, '.git/refs/remotes/origin');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'HEAD'), '');
+}
+
+/**
+ * O mundo do critério: um repositório com a principal, a branch de partida, a entrega e a pasta da execução escrita à mão.
+ * Os commits têm datas fixas, um minuto depois do anterior, e a comparação roda no `review` de verdade.
+ */
+class Loja {
+  readonly home: string;
+  readonly repo: string;
+  readonly env: NodeJS.ProcessEnv;
+  readonly principal: string;
+  primeiro = '';
+  #minute = 0;
+
+  constructor(t: TestContext, { principal = 'tronco', comLista = false } = {}) {
+    this.home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-168-')));
+    t.after(() => fs.rmSync(this.home, { recursive: true, force: true }));
+    this.repo = path.join(this.home, 'repo');
+    this.principal = principal;
+    const clean = Object.entries(process.env).filter(([name]) => !/^(GIT_|XDG_|OVENBIRD)/.test(name));
+    this.env = { ...Object.fromEntries(clean), HOME: this.home, TZ: 'UTC', GIT_CONFIG_NOSYSTEM: '1' };
+    fs.writeFileSync(path.join(this.home, '.gitconfig'), '[user]\n\tname = Pessoa\n\temail = pessoa@example.com\n');
+    fs.mkdirSync(this.repo);
+    this.git('init', '-q', '-b', principal);
+    this.git('config', 'remote.origin.url', this.repo);
+    this.primeiro = this.commit({ 'src/a.js': 'velho\n', 'src/b.js': 'velho\n', 'src/c.js': 'velho\n', ...(comLista ? { 'src/lista.js': lista() } : {}) }, 'primeiro');
+  }
+
+  /** O próximo minuto, em ISO. */
+  tick(): string {
+    this.#minute++;
+    return new Date(Date.UTC(2026, 0, 1, 0, this.#minute)).toISOString();
+  }
+
+  run(args: string[], ok = [0]): string {
+    const date = this.tick();
+    const result = spawnSync('git', args, {
+      cwd: this.repo, encoding: 'utf8', timeout: 60_000, env: { ...this.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+    });
+    assert.ok(ok.includes(result.status ?? -1), `git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  }
+
+  git(...args: string[]): string {
+    return this.run(args);
+  }
+
+  write(files: Files): void {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(this.repo, file)), { recursive: true });
+      fs.writeFileSync(path.join(this.repo, file), text);
+    }
+    this.git('add', '-A');
+  }
+
+  /** Um commit com esses arquivos na branch aberta. */
+  commit(files: Files, message: string): string {
+    this.write(files);
+    this.git('commit', '-q', '-m', message);
+    return this.git('rev-parse', 'HEAD');
+  }
+
+  /** Um commit na branch `branch`, que fica aberta. */
+  em(branch: string, files: Files, message: string): string {
+    this.git('switch', '-q', branch);
+    return this.commit(files, message);
+  }
+
+  /** `branch` recebe `from` por um commit de merge; `options` vêm antes de `from`. */
+  merge(branch: string, from: string, ...options: string[]): void {
+    this.git('switch', '-q', branch);
+    this.run(['merge', '-q', '--no-ff', '--no-edit', ...options, from]);
+    assert.equal(this.git('rev-list', '--parents', '-n', '1', 'HEAD').split(' ').length, 3, `${branch}: era para ser um merge`);
+  }
+
+  /** O mesmo, com um conflito em `files`, que a pessoa resolve com esse conteúdo. */
+  mergeResolvido(branch: string, from: string, files: Files): void {
+    this.git('switch', '-q', branch);
+    this.run(['merge', '-q', '--no-ff', '--no-edit', from], [0, 1]);
+    assert.equal(this.git('diff', '--name-only', '--diff-filter=U'), Object.keys(files).join('\n'));
+    this.write(files);
+    this.run(['commit', '-q', '--no-edit']);
+  }
+
+  partida(files: Files = { 'src/a.js': 'anterior\n' }, message = 'anterior'): void {
+    this.git('switch', '-q', '-c', PARTIDA, this.principal);
+    this.commit(files, message);
+  }
+
+  /**
+   * A branch da entrega, a partir de `start`, e a pasta da execução. `mais` são outros arquivos que ela troca;
+   * `semFrom` tira de onde ela partiu do registro, como numa execução de antes.
+   */
+  entrega(mais: Files = {}, start = PARTIDA, semFrom = false): string {
+    const base = this.git('rev-parse', start);
+    const from = semFrom ? undefined : `refs/heads/${start}`;
+    this.git('switch', '-q', '-c', ENTREGA, start);
+    const commit = this.commit({ 'src/b.js': 'novo\n', ...mais }, `fix: frete\n\nTroca o frete.\n\n${LINHA}`);
+    const dir = path.join(this.home, '.local/state/ovenbird/runs/aaaaaa');
+    fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
+    const json = (file: string, value: unknown): void => fs.writeFileSync(path.join(dir, file), JSON.stringify(value, null, 2) + '\n');
+    fs.writeFileSync(path.join(dir, 'ticket.md'), '# Frete\n');
+    fs.writeFileSync(path.join(dir, 'lock'), '');
+    json('project.json', { version: 1, name: 'loja', repository: this.repo, flow: 'flow/flow.json' });
+    json('flow/flow.json', { version: 1, flow: 'entrega', start: 'deliver', steps: { deliver: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } } } });
+    const events = [
+      { type: 'run_created', project: 'loja', flow: 'entrega', base, from },
+      { type: 'step_started', step: 'deliver', visit: 1, interrupted: false },
+      { type: 'step_finished', step: 'deliver', verdict: 'done', data: { delivery: { branch: ENTREGA, commit, base, from, attention: [] } } },
+      { type: 'ended', state: 'delivered' },
+    ];
+    fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((event, i) => JSON.stringify({ v: 1, seq: i + 1, at: this.tick(), ...event }) + '\n').join(''));
+    return commit;
+  }
+
+  /** A branch de partida e a entrega, como a maioria dos casos as quer. */
+  montar(): void {
+    this.partida();
+    this.entrega();
+  }
+
+  /** Abre a branch temporária, criada da principal. */
+  temporaria(name = 'temporaria'): void {
+    this.git('switch', '-q', '-c', name, this.principal);
+  }
+
+  /** O squash da entrega na temporária, com a linha dela sozinha no fim. `antes` são linhas logo antes dela. */
+  squash(files: Files = {}, antes: string[] = []): string {
+    return this.em('temporaria', { 'src/b.js': 'novo\n', ...files }, `fix: frete (#2)\n\n${[...antes, LINHA].join('\n')}`);
+  }
+
+  /** O fim do tronco: as referências do remoto no último commit da temporária, e ela apagada. */
+  fim(): string {
+    const last = this.git('rev-parse', 'refs/heads/temporaria');
+    this.git('update-ref', `refs/remotes/origin/${this.principal}`, last);
+    this.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${this.principal}`);
+    this.git('switch', '-q', this.principal);
+    this.git('branch', '-q', '-D', 'temporaria');
+    return last;
+  }
+
+  /** O tronco andou: a temporária com `anterior`, `colega`, o squash da entrega e `depois`, e o fim. `squash: null` não põe squash. */
+  andou({ squash = {}, antes = [], noMeio = () => {}, anterior = true }: Andou = {}): string {
+    this.temporaria();
+    if (anterior) this.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+    this.commit({ 'src/colega.js': 'colega\n' }, 'colega');
+    noMeio();
+    if (squash !== null) this.squash(squash, antes);
+    this.em('temporaria', { 'src/depois.js': 'depois\n' }, 'depois');
+    return this.fim();
+  }
+
+  /** O `review` da execução, com as linhas que ele imprimiu. */
+  ovenbird(...args: string[]): string[] {
+    const result = spawnSync(process.execPath, [CLI, ...args], { cwd: this.home, encoding: 'utf8', timeout: 60_000, env: this.env });
+    assert.equal(result.status, 0, `ovenbird ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trimEnd().split('\n');
+  }
+
+  /** A segunda linha de `review aaaaaa aceitaria`, a da comparação. */
+  compared(): string {
+    this.git('switch', '-q', this.principal);
+    return this.ovenbird('review', 'aaaaaa', 'aceitaria')[1]!;
+  }
+}
+
+test('issue 168, critério 1: o squash na principal com ajuste é comparado, e os arquivos que diferem aparecem na linha', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  assert.equal(loja.compared(), DIFERE('src/b.js, src/c.js'));
+});
+
+test('issue 168, critério 1: o squash é achado na principal local, na do remoto, e com `main` sem origin/HEAD ou apontando para outra', (t) => {
+  const local = new Loja(t);
+  local.montar();
+  const last = local.andou({ squash: AJUSTE });
+  local.git('update-ref', 'refs/heads/tronco', last);
+  local.git('reset', '-q', '--hard');
+  local.git('update-ref', 'refs/remotes/origin/tronco', local.primeiro);
+
+  const semHead = new Loja(t, { principal: 'main' });
+  semHead.montar();
+  semHead.andou({ squash: AJUSTE });
+  semHead.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+
+  const aponta = new Loja(t, { principal: 'main' });
+  aponta.montar();
+  aponta.andou({ squash: AJUSTE });
+  aponta.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master');
+
+  assert.deepEqual([local.compared(), semHead.compared(), aponta.compared()], [DIFERE('src/b.js, src/c.js'), DIFERE('src/b.js, src/c.js'), DIFERE('src/b.js, src/c.js')]);
+});
+
+test('issue 168, critério 1: uma branch da entrega atualizada com a principal não esconde o ajuste do squash', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE, noMeio: () => loja.merge(ENTREGA, 'temporaria') });
+  assert.equal(loja.compared(), DIFERE('src/b.js, src/c.js'));
+});
+
+test('issue 168, critério 1: um squash igual ao que foi provado não difere, com ou sem o commit `anterior` da principal', (t) => {
+  const com = new Loja(t);
+  com.montar();
+  com.andou();
+  const sem = new Loja(t);
+  sem.montar();
+  sem.andou({ anterior: false, squash: { 'src/a.js': 'anterior\n' } });
+  assert.deepEqual([com.compared(), sem.compared()], [IGUAL, IGUAL]);
+});
+
+test('issue 168, critério 1: trabalho que a branch de partida recebeu não conta como ajuste, e o que a entrega ganhou conta', (t) => {
+  const junto = (squash: Files, apagada: string): string => {
+    const loja = new Loja(t);
+    loja.montar();
+    loja.em(PARTIDA, { 'src/d.js': 'd\n' }, 'mais trabalho');
+    loja.merge(ENTREGA, PARTIDA);
+    loja.temporaria();
+    loja.commit({ 'src/a.js': 'anterior\n', 'src/d.js': 'd\n' }, 'anterior');
+    loja.squash(squash);
+    loja.fim();
+    loja.git('branch', '-q', '-D', apagada);
+    return loja.compared();
+  };
+  assert.deepEqual([junto({}, PARTIDA), junto({ 'src/c.js': 'ajuste\n' }, ENTREGA)], [IGUAL, DIFERE('src/c.js')]);
+});
+
+test('issue 168, critério 1: o que a entrega perdeu no squash aparece como diferença, e a lista do colega que sumiu também', (t) => {
+  const tirado = new Loja(t, { comLista: true });
+  tirado.partida();
+  tirado.entrega({ 'src/c.js': 'novo\n' });
+  tirado.em(PARTIDA, { 'src/d.js': 'd\n' }, 'mais trabalho');
+  tirado.temporaria();
+  tirado.commit({ 'src/a.js': 'anterior\n', 'src/d.js': 'd\n' }, 'anterior');
+  tirado.commit({ 'src/c.js': 'novo\n' }, `fix: frete (#2)\n\n${LINHA}`);
+  tirado.fim();
+  tirado.git('branch', '-q', '-D', ENTREGA);
+
+  const desfeito = new Loja(t, { comLista: true });
+  desfeito.partida();
+  desfeito.entrega({ 'src/lista.js': lista({ 9: 'entrega' }) });
+  desfeito.temporaria();
+  desfeito.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  desfeito.commit({ 'src/lista.js': lista({ 1: 'colega' }) }, 'colega');
+  desfeito.squash({ 'src/lista.js': lista({ 9: 'entrega' }) });
+  desfeito.fim();
+
+  assert.deepEqual([tirado.compared(), desfeito.compared()], [DIFERE('src/b.js'), DIFERE('src/lista.js')]);
+});
+
+test('issue 168, critério 1: uma entrega refeita por rebase com a principal depois é comparada com o squash dela', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  loja.run(['rebase', '-q', '--onto', 'temporaria', PARTIDA, ENTREGA]);
+  assert.equal(loja.git('rev-list', '--count', `temporaria..${ENTREGA}`), '1');
+  loja.em('temporaria', { 'src/c.js': 'colega\n' }, 'colega');
+  loja.squash({ 'src/c.js': 'velho\n' });
+  loja.fim();
+  assert.equal(loja.compared(), DIFERE('src/c.js'));
+});
+
+test('issue 168, critério 1: um arquivo com conflito conta conforme o squash leva o que a pessoa resolveu', (t) => {
+  const comecar = (): Loja => {
+    const loja = new Loja(t, { comLista: true });
+    loja.partida({ 'src/lista.js': lista({ 5: 'P' }) });
+    loja.entrega({ 'src/lista.js': lista({ 5: 'P e B' }) });
+    loja.temporaria();
+    loja.commit({ 'src/lista.js': lista({ 1: 'colega', 5: 'P' }) }, 'anterior');
+    return loja;
+  };
+  const semBranch = (quinta: string): string => {
+    const loja = comecar();
+    loja.squash({ 'src/lista.js': lista({ 1: 'colega', 5: quinta }) });
+    loja.fim();
+    loja.git('branch', '-q', '-D', ENTREGA);
+    return loja.compared();
+  };
+  const resolvida = (): string => {
+    const loja = comecar();
+    const files = { 'src/lista.js': lista({ 1: 'colega', 5: 'P e B' }) };
+    loja.mergeResolvido(ENTREGA, 'temporaria', files);
+    loja.squash(files);
+    loja.fim();
+    return loja.compared();
+  };
+  assert.deepEqual([semBranch('P e B'), resolvida(), semBranch('outra')], [IGUAL, IGUAL, DIFERE('src/lista.js')]);
+});
+
+test('issue 168, critério 1: ajustes em commits de squash diferentes, e a branch de partida que recebe a principal, são todos achados', (t) => {
+  const dois = new Loja(t);
+  dois.montar();
+  dois.temporaria();
+  dois.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  dois.squash();
+  dois.commit({ 'src/c.js': 'ajuste\n' }, `fix: frete, de novo (#3)\n\n${LINHA}`);
+  dois.fim();
+
+  const recebida = new Loja(t);
+  recebida.montar();
+  recebida.andou({ squash: AJUSTE });
+  recebida.merge(PARTIDA, 'refs/remotes/origin/tronco');
+
+  const citada = new Loja(t);
+  citada.partida(undefined, 'anterior\n\nOvenbird-Run: bbbbbb');
+  citada.entrega();
+  citada.andou({ squash: AJUSTE, antes: ['Ovenbird-Run: bbbbbb'] });
+
+  assert.deepEqual([dois.compared(), recebida.compared(), citada.compared()], [DIFERE('src/c.js'), DIFERE('src/b.js, src/c.js'), DIFERE('src/b.js, src/c.js')]);
+});
+
+test('issue 168, critério 1: com dois commits que trazem a linha, um ajuste no primeiro aparece mesmo com o segundo limpo', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  loja.squash({ 'src/c.js': 'ajuste\n' });
+  loja.commit({ 'README.md': '# loja\n' }, `docs: frete (#3)\n\n${LINHA}`);
+  loja.fim();
+  assert.equal(loja.compared(), DIFERE('README.md, src/c.js'));
+});
+
+test('issue 168, critério 1: um arquivo que só a branch de partida mudou, e em que o squash desfaz o trabalho do colega, difere', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'colega\n' }, 'colega');
+  loja.squash({ 'src/a.js': 'anterior\n' });
+  loja.fim();
+  assert.equal(loja.compared(), DIFERE('src/a.js'));
+});
+
+test('issue 168, critério 1: sem origin/HEAD, com `main` e `master`, a `main` é a principal', (t) => {
+  const loja = new Loja(t, { principal: 'main' });
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  loja.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  loja.git('branch', 'master', loja.primeiro);
+  assert.equal(loja.compared(), DIFERE('src/b.js, src/c.js'));
+});
+
+test('issue 168, critério 1: um ajuste que a branch da entrega ganhou e o squash levou aparece; sem o squash, não', (t) => {
+  const levou = (squash: Files): string => {
+    const loja = new Loja(t);
+    loja.montar();
+    loja.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
+    loja.andou({ squash });
+    return loja.compared();
+  };
+  const levouDepois = new Loja(t);
+  levouDepois.montar();
+  levouDepois.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
+  levouDepois.andou({ squash: { 'src/c.js': 'ajuste\n' } });
+  levouDepois.merge(ENTREGA, 'refs/remotes/origin/tronco');
+  assert.deepEqual([levou({ 'src/c.js': 'ajuste\n' }), levouDepois.compared(), levou({})], [DIFERE('src/c.js'), DIFERE('src/c.js'), IGUAL]);
+});
+
+test('issue 168, critério 1: um arquivo que só o squash criou, e que a entrega não tem, diz que só a documentação difere', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: { 'README.md': '# loja\n' } });
+  assert.equal(loja.compared(), 'comparação: só a documentação difere do que foi provado: README.md');
+});
+
+test('issue 168, critério 1: a primeira linha do review diz que a entrega foi aceita com ajuste', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  assert.ok(loja.ovenbird('review', 'aaaaaa', 'aceitaria')[0]!.endsWith('aceitaria, com ajuste (#5)'));
+});
+
+test('issue 168, critério 1: sem origin/HEAD e sem `main`, a `master` que só tem o squash na cópia de outro remoto é achada', (t) => {
+  const loja = new Loja(t, { principal: 'master' });
+  loja.montar();
+  const last = loja.andou({ squash: AJUSTE });
+  loja.git('remote', 'add', 'outro', loja.repo);
+  loja.git('update-ref', 'refs/remotes/outro/master', last);
+  loja.git('update-ref', '-d', 'refs/remotes/origin/master');
+  loja.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  assert.equal(loja.compared(), DIFERE('src/b.js, src/c.js'));
+});
+
+test('issue 168, critério 1: com origin/HEAD vazio, a `main` é a principal, e o squash dela é comparado', (t) => {
+  const loja = new Loja(t, { principal: 'main' });
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  estragaHead(loja);
+  assert.equal(loja.compared(), DIFERE('src/b.js, src/c.js'));
+});
+
+test('issue 168, critério 1: um git sem `--attr-source` diz que não deu para comparar, com a mensagem de hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  // Um git de antes do 2.41 recusa a opção que diz de onde ler os atributos.
+  const old = path.join(loja.home, 'velho');
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.mkdirSync(old);
+  fs.writeFileSync(path.join(old, 'git'), `#!/bin/sh\nfor arg; do case "$arg" in --attr-source=*) echo "unknown option: $arg" >&2; exit 129;; esac; done\nexec ${real} "$@"\n`, { mode: 0o755 });
+  loja.env.PATH = `${old}:${loja.env.PATH}`;
+  assert.equal(loja.compared(), 'comparação: não deu para comparar: o git não conseguiu juntar a entrega com a base de hoje dela, e isso pede o git 2.41 ou mais novo');
+});
+
+test('issue 168, critério 1: a comparação não escreve nada no repositório da pessoa', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  loja.git('switch', '-q', loja.principal);
+  const snapshot = (): string[] => [loja.git('for-each-ref'), loja.git('status', '--porcelain'), loja.git('count-objects', '-v')];
+  const before = snapshot();
+  assert.equal(loja.compared(), DIFERE('src/b.js, src/c.js'));
+  assert.deepEqual(snapshot(), before);
+});
+
+test('issue 168, critério 1: um squash com conflito nos dois merges é igual se é como na entrega, e difere se não é', (t) => {
+  const comConflito = (quinta: string): string => {
+    const loja = new Loja(t, { comLista: true });
+    loja.partida();
+    loja.entrega({ 'src/lista.js': lista({ 5: 'E' }) });
+    loja.temporaria();
+    loja.commit({ 'src/lista.js': lista({ 5: 'C' }) }, 'colega');
+    loja.squash({ 'src/lista.js': lista({ 5: quinta }) });
+    loja.fim();
+    return loja.compared();
+  };
+  assert.deepEqual([comConflito('E'), comConflito('C e E')], [IGUAL, DIFERE('src/lista.js')]);
+});
+
+test('issue 168, critério 1: um arquivo que a entrega trocou por um link ou por uma pasta, e que está no squash como na entrega, não difere', (t) => {
+  const porLink = new Loja(t, { comLista: true });
+  porLink.partida();
+  viraLink(porLink, 'a.js');
+  porLink.entrega();
+  porLink.temporaria();
+  porLink.commit({ 'src/a.js': 'anterior\n', 'src/lista.js': lista({ 1: 'colega' }) }, 'anterior');
+  viraLink(porLink, 'a.js');
+  porLink.squash();
+  assert.equal(porLink.git('diff-tree', '-r', ENTREGA, 'temporaria'), '');
+  porLink.fim();
+
+  const porPasta = new Loja(t, { comLista: true });
+  porPasta.partida();
+  viraPasta(porPasta);
+  porPasta.entrega();
+  porPasta.temporaria();
+  porPasta.commit({ 'src/a.js': 'anterior\n', 'src/lista.js': lista({ 1: 'colega' }) }, 'anterior');
+  viraPasta(porPasta);
+  porPasta.squash();
+  assert.equal(porPasta.git('diff-tree', '-r', ENTREGA, 'temporaria'), '');
+  porPasta.fim();
+
+  assert.deepEqual([porLink.compared(), porPasta.compared()], [IGUAL, IGUAL]);
+});
+
+test('issue 168, critério 1: na disputa de um arquivo com uma pasta ou um link, a linha traz o arquivo, e não o nome que o git inventa', (t) => {
+  const link = new Loja(t, { comLista: true });
+  link.partida();
+  viraLink(link, 'a.js');
+  link.entrega();
+  link.temporaria();
+  link.commit({ 'src/a.js': 'anterior\n', 'src/lista.js': lista({ 1: 'colega' }) }, 'anterior');
+  viraLink(link, 'b.js');
+  link.squash();
+  link.fim();
+
+  const pasta = new Loja(t, { comLista: true });
+  pasta.partida();
+  viraPasta(pasta);
+  pasta.entrega();
+  pasta.temporaria();
+  pasta.commit({ 'src/a.js': 'anterior\n', 'src/lista.js': lista({ 1: 'colega' }) }, 'anterior');
+  pasta.squash();
+  pasta.fim();
+
+  const perdida = new Loja(t, { comLista: true });
+  perdida.partida();
+  perdida.entrega({ 'src/lista.js': lista({ 9: 'entrega' }) });
+  perdida.temporaria();
+  viraPasta(perdida);
+  perdida.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  perdida.squash();
+  perdida.fim();
+
+  assert.deepEqual(
+    [link.compared(), pasta.compared(), perdida.compared()],
+    [DIFERE('src/lista.js'), DIFERE('src/lista.js, src/lista.js/index.js'), DIFERE('src/lista.js')],
+  );
+});
+
+test('issue 168, critério 1: um arquivo que a entrega criou numa pasta que o colega renomeou não difere se ficou onde ela o pôs, e difere se mudou', (t) => {
+  const renomeada = (squash: (loja: Loja) => void): string => {
+    const loja = new Loja(t);
+    loja.commit({ 'velha/1.js': lista(), 'velha/2.js': lista({ 1: 'x' }), 'velha/3.js': lista({ 2: 'y' }) }, 'pastas');
+    loja.partida();
+    loja.entrega({ 'velha/novo.js': 'arquivo novo\n' });
+    loja.temporaria();
+    loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+    loja.git('mv', 'velha', 'nova');
+    loja.git('commit', '-q', '-m', 'colega renomeia a pasta');
+    squash(loja);
+    loja.fim();
+    return loja.compared();
+  };
+  assert.deepEqual([
+    renomeada((loja) => loja.squash({ 'velha/novo.js': 'arquivo novo\n' })),
+    renomeada((loja) => loja.squash({ 'velha/novo.js': 'arquivo novo e ajuste\n' })),
+    renomeada((loja) => loja.squash({ 'nova/novo.js': 'arquivo novo\n' })),
+  ], [IGUAL, DIFERE('velha/novo.js'), DIFERE('nova/novo.js, velha/novo.js')]);
+});
+
+test('issue 168, critério 1: um arquivo que o colega criou na pasta que a entrega renomeou não difere se ficou onde ele o pôs', (t) => {
+  const loja = new Loja(t);
+  loja.commit({ 'velha/1.js': lista(), 'velha/2.js': lista({ 1: 'x' }), 'velha/3.js': lista({ 2: 'y' }) }, 'pastas');
+  loja.partida();
+  const moveTres = (): void => {
+    fs.mkdirSync(path.join(loja.repo, 'nova'));
+    loja.git('mv', 'velha/1.js', 'velha/2.js', 'velha/3.js', 'nova');
+  };
+  moveTres();
+  loja.entrega();
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'anterior\n', 'velha/outro.js': 'outro\n' }, 'anterior');
+  moveTres();
+  loja.squash();
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 1: sem ponto comum entre os históricos, o merge só da mudança da entrega ainda vale', (t) => {
+  const orfa = (squash: Files): string => {
+    const loja = new Loja(t);
+    loja.montar();
+    loja.git('switch', '-q', loja.principal);
+    loja.git('switch', '-q', '--orphan', 'temporaria');
+    loja.commit({ 'src/a.js': 'anterior\n', 'src/b.js': 'velho\n', 'src/c.js': 'velho\n' }, 'anterior');
+    loja.squash(squash);
+    loja.fim();
+    return loja.compared();
+  };
+  assert.deepEqual([orfa({}), orfa({ 'src/c.js': 'ajuste\n' })], [IGUAL, DIFERE('src/c.js')]);
+});
+
+test('issue 168, critério 2: uma entrega sem squash na principal segue a conta de hoje, com o ajuste dela', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: null });
+  loja.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
+  assert.equal(loja.compared(), DIFERE('src/c.js'));
+});
+
+test('issue 168, critério 2: uma entrega sem squash na principal, nem na de partida, segue a conta de hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: null });
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: uma entrega que a principal recebeu por merge, sem squash, segue a conta de hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria();
+  loja.merge('temporaria', ENTREGA);
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: o squash que chega à principal por dentro de um merge, com outra linha dela, segue a conta de hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria('develop');
+  loja.commit({ 'src/colega.js': 'colega\n' }, 'colega');
+  loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  loja.commit({ 'src/b.js': 'novo\n' }, `fix: frete (#2)\n\n${LINHA}`);
+  loja.merge(loja.principal, 'develop', '-m', 'Merge pull request #9 from dono/develop');
+  loja.git('update-ref', `refs/remotes/origin/${loja.principal}`, `refs/heads/${loja.principal}`);
+  loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${loja.principal}`);
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: um squash com ajuste que chega à principal por dentro de um merge não está na linha dela, e sai como hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria('develop');
+  loja.commit({ 'src/a.js': 'anterior\n', 'src/b.js': 'novo e ajuste\n' }, `fix: frete (#2)\n\n${LINHA}`);
+  loja.merge(loja.principal, 'develop', '-m', 'Junta a develop');
+  loja.git('update-ref', `refs/remotes/origin/${loja.principal}`, `refs/heads/${loja.principal}`);
+  loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${loja.principal}`);
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: como-hoje 1: a entrega partiu da própria principal, e ninguém a juntou', (t) => {
+  const loja = new Loja(t);
+  loja.entrega({}, 'tronco');
+  loja.git('update-ref', 'refs/remotes/origin/tronco', loja.primeiro);
+  loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/tronco');
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: como-hoje 2: a branch de partida recebeu a entrega, sem ajuste', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  loja.em(PARTIDA, { 'src/b.js': 'novo\n' }, `fix: frete (#4)\n\n${LINHA}`);
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: como-hoje 3: não se sabe qual é a principal, sem origin/HEAD', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  loja.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: como-hoje 4: a cópia da entrega está nos primeiros pais da branch de partida, e a principal avançou direto até ela', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
+  loja.em(PARTIDA, { 'src/b.js': 'novo\n' }, `fix: frete\n\nTroca o frete.\n\n${LINHA}`);
+  loja.commit({ 'src/c.js': 'ajuste\n' }, 'ajuste');
+  loja.temporaria();
+  loja.git('merge', '-q', '--ff-only', PARTIDA);
+  loja.fim();
+  assert.equal(loja.compared(), DIFERE('src/c.js'));
+});
+
+test('issue 168, critério 2: com origin/HEAD vazio, a comparação fora do critério 1 sai como hoje, com o ajuste', (t) => {
+  const deEntrega = new Loja(t);
+  deEntrega.entrega({}, 'tronco');
+  deEntrega.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
+  estragaHead(deEntrega);
+  const deTronco = new Loja(t);
+  deTronco.montar();
+  deTronco.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
+  estragaHead(deTronco);
+  assert.deepEqual([deEntrega.compared(), deTronco.compared()], [DIFERE('src/c.js'), DIFERE('src/c.js')]);
+});
+
+test('issue 168, critério 2: um squash que cita uma execução fora do histórico da base não conta, e sai como hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.andou({ squash: AJUSTE, antes: ['Ovenbird-Run: cccccc'] });
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: um squash sem pai não conta, e sai como hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.git('switch', '-q', loja.principal);
+  loja.git('switch', '-q', '--orphan', 'temporaria');
+  loja.commit({ 'src/b.js': 'novo\n', 'src/c.js': 'ajuste\n' }, `fix: frete (#2)\n\n${LINHA}`);
+  loja.fim();
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: uma entrega sem `from`, no registro e no commit, sai como hoje, mesmo com ajuste no squash', (t) => {
+  const loja = new Loja(t);
+  loja.partida();
+  loja.entrega({}, PARTIDA, true);
+  loja.andou({ squash: AJUSTE });
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: uma entrega que partiu da principal, com ajuste só na branch dela, difere como hoje', (t) => {
+  const loja = new Loja(t);
+  loja.entrega({}, 'tronco');
+  loja.em(ENTREGA, { 'src/c.js': 'ajuste\n' }, 'ajuste');
+  loja.andou({ anterior: false, squash: {} });
+  assert.equal(loja.compared(), DIFERE('src/c.js'));
+});
