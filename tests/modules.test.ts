@@ -13,7 +13,7 @@ type Exception = [file: string, target: string];
 
 /** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
 const MODULES: Module[] = [
-  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'process', 'runner', 'sandbox'] },
+  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'memory', 'process', 'runner', 'sandbox'] },
   { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
   { name: 'repository', uses: ['system', 'run'], files: ['branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
   { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['short-path', 'ticket'] },

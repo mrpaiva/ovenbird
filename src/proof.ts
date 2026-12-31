@@ -22,13 +22,15 @@ export type Proof = {
 };
 
 export type Outcome = 'passed' | 'failed' | 'inconclusive' | 'environment';
-export type Why = 'different' | 'silent' | 'timeout' | 'missing_code' | 'screen' | 'cannot' | 'not_started';
+export type Why = 'different' | 'silent' | 'timeout' | 'memory' | 'missing_code' | 'screen' | 'cannot' | 'not_started';
 /** O que um programa mostrou, visto de fora da caixa. */
 export type Ran =
   | { state: 'answered'; observed: string }
   /** `last` é a última linha do que ele imprimiu, ou o que o condutor viu de errado na resposta. */
   | { state: 'silent'; last: string }
   | { state: 'timeout'; seconds: number; last: string }
+  /** Passou do limite de memória da caixa: `last` é o motivo. */
+  | { state: 'memory'; last: string }
   /** A máquina não conseguiu rodar, mesmo repetindo. */
   | { state: 'not_started'; last: string };
 export type CaseResult = {
@@ -40,7 +42,7 @@ export type CaseResult = {
 };
 
 /** `unexplained`: saiu com erro e nenhum teste falhou, quando antes o erro tinha um teste que o explicava. */
-export type CheckWhy = 'exit' | 'unexplained' | 'timeout' | 'no_report' | 'not_started';
+export type CheckWhy = 'exit' | 'unexplained' | 'timeout' | 'memory' | 'no_report' | 'not_started';
 export type CheckResult = {
   check: string; outcome: Outcome; exit: number | null; why?: CheckWhy; detail?: string;
   /** Só com `junit`: sem ele, `exit` é tudo o que se sabe. */
@@ -150,6 +152,7 @@ export function judgeCase({ case: id, expected = '', cannot }: CaseProgram, ran:
   if (ran === undefined) return { case: id, outcome: 'inconclusive', why: 'cannot', detail: cannot ?? '' };
   if (ran.state === 'not_started') return { case: id, outcome: 'environment', why: 'not_started', expected, detail: ran.last };
   if (ran.state === 'timeout') return { case: id, outcome: 'failed', why: 'timeout', expected, detail: String(ran.seconds), ...(ran.last === '' ? {} : { last: ran.last }) };
+  if (ran.state === 'memory') return { case: id, outcome: 'failed', why: 'memory', expected, detail: ran.last };
   if (ran.state === 'silent') return { case: id, outcome: 'failed', why: 'silent', expected, detail: ran.last };
   const { observed } = ran;
   if (normalize(observed) === normalize(expected)) return { case: id, outcome: 'passed', expected, observed };
@@ -170,6 +173,7 @@ export function aboutCase({ criteria }: Ticket, { criterion, action, expected }:
 
 /** Por que um caso não respondeu, para uma linha. */
 export function silenceText({ why, detail = '', last = '' }: CaseResult): string {
+  if (why === 'memory') return detail;
   const [what, line] = why === 'timeout' ? [`passou de ${detail} segundos`, last] : ['não respondeu', detail];
   return `${what}${line === '' ? '' : `: ${shorten(line, 300)}`}`;
 }
@@ -211,7 +215,7 @@ export function alreadyPassed(results: readonly CaseResult[]): boolean {
 /** O item saiu com erro e nenhum teste dele passou: depois da mudança, ele quase não tem com o que ser comparado. */
 export const failsWhole = ({ exit, passed }: BaselineCheck): boolean => exit !== 0 && passed === 0;
 
-export type CheckRan = { state: 'ended'; exit: number; report?: Report; last: string } | { state: 'timeout'; seconds: number } | { state: 'not_started'; last: string };
+export type CheckRan = { state: 'ended'; exit: number; report?: Report; last: string } | { state: 'timeout'; seconds: number } | { state: 'memory'; last: string } | { state: 'not_started'; last: string };
 
 /** Compara um item de `checks` com o que ele mostrava no código de partida. */
 export function judgeCheck(before: BaselineCheck, known: Report | undefined, ran: CheckRan): CheckResult {
@@ -219,6 +223,7 @@ export function judgeCheck(before: BaselineCheck, known: Report | undefined, ran
   const base = { check: before.check, junit: before.junit };
   if (ran.state === 'not_started') return { ...base, outcome: 'environment', exit: null, why: 'not_started', detail: ran.last, ...nothing };
   if (ran.state === 'timeout') return { ...base, outcome: 'failed', exit: null, why: 'timeout', detail: String(ran.seconds), ...nothing };
+  if (ran.state === 'memory') return { ...base, outcome: 'failed', exit: null, why: 'memory', detail: ran.last, ...nothing };
   const { exit, report, last } = ran;
   // Sem saber o que falhou, só dá para dizer que piorou quando antes não havia erro nenhum.
   const newError = exit !== 0 && before.exit === 0;
@@ -244,6 +249,7 @@ export function caseLine(result: CaseResult): string {
   if (outcome === 'environment') return `${id}: a máquina não conseguiu rodar: ${shorten(detail, 300)}`;
   if (outcome === 'inconclusive') return `${id}: não deu para testar: ${untestedText(result)}`;
   if (why === 'timeout') return `${id}: passou de ${detail} segundos`;
+  if (why === 'memory') return `${id}: ${detail}`;
   return `${id}: esperado ${shorten(expected)}, ${why === 'silent' ? 'não respondeu' : `veio ${shorten(observed)}`}`;
 }
 
@@ -254,6 +260,7 @@ export function checkLines({ check, outcome, why, exit, detail = '', worse, miss
   const lines: string[] = [];
   if (outcome === 'environment') lines.push(`a máquina não conseguiu rodar: ${shorten(detail, 300)}`);
   if (why === 'timeout') lines.push(`passou de ${detail} segundos`);
+  if (why === 'memory') lines.push(detail);
   if (why === 'no_report') lines.push('não gravou um relatório que dê para ler');
   if (worse.length > 0) lines.push(`pioraram ${worse.length}: ${someNames(worse)}`);
   if (why === 'exit') lines.push(`saiu com ${exit}, e antes saía com 0`);
