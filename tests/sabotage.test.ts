@@ -16,6 +16,7 @@ export const wait = (seconds: number): void => void spawnSync('sleep', [String(s
 export const failsAt: number = 0;
 `;
 const TESTS = `import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,6 +29,7 @@ test('começa com a pasta temporária vazia', () => {
   assert.deepEqual(fs.readdirSync(os.tmpdir()), []);
   fs.writeFileSync(os.tmpdir() + '/resto', '');
 });
+test('tem limite de memória', () => assert.notEqual(execFileSync('bash', ['-c', 'ulimit -d'], { encoding: 'utf8' }), 'unlimited\\n'));
 test('pulado', { skip: true }, () => assert.equal(isOver(3), false));
 test('falha na segunda vez', () => {
   fs.appendFileSync('vezes', 'x');
@@ -163,6 +165,11 @@ test('sabotagem: cada teste roda com uma pasta temporária só dele', async (t) 
   const list = [1, 2].map(() => change('value > limit', 'value >= limit', 'começa com a pasta temporária vazia'));
   const { results } = await sabotage(project(t), list);
   assert.deepEqual(results.map(({ kind }) => kind), ['survived', 'survived']);
+});
+
+test('sabotagem: cada teste roda com limite de memória', async (t) => {
+  const { results } = await sabotage(project(t), [change('value > limit', 'value >= limit', 'tem limite de memória')]);
+  assert.equal(results[0]!.kind, 'survived', results[0]!.detail);
 });
 
 test('sabotagem: se uma quebra, as que faltam não rodam, e nada fica para trás', async (t) => {

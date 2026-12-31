@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { limited } from '../limitado/run.ts';
 import { SABOTAGES, type Sabotage } from './list.ts';
 import type { Report } from './reporter.ts';
 
@@ -104,7 +105,8 @@ export async function runTest(dir: string, { file, name }: Sabotage['test'], sec
     '--test', `--test-reporter=${path.join(path.dirname(dir), 'reporter.ts')}`,
     `--test-name-pattern=^${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`, file,
   ];
-  const child = spawn(process.execPath, args, { cwd: dir, env: { ...env, TMPDIR: temp }, stdio: ['ignore', 'pipe', 'ignore'] });
+  // Um código sabotado pode fazer o teste ocupar a memória toda.
+  const child = spawn(...limited([process.execPath, ...args]), { cwd: dir, env: { ...env, TMPDIR: temp }, stdio: ['ignore', 'pipe', 'ignore'] });
   let out = '';
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
   let late = false;

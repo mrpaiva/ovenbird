@@ -16,6 +16,7 @@
     "test:rapido": "node tests/tempos/rapido.ts",
     "test:tempos": "node tests/tempos/atualizar.ts",
     "typecheck": "tsc --noEmit",
+    "limitado": "node tests/limitado/run.ts",
     "sabotage": "node tests/sabotage/run.ts",
     "repeat": "node tests/repeat/run.ts",
     "revisor": "node tests/revisor/run.ts"
