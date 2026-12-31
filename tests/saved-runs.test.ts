@@ -14,7 +14,7 @@ const saved = load('runs.json') as SavedRuns;
 const { waiting, crashed } = saved.ids;
 
 /** Os arquivos abertos pelo caminho, por algo que pode ter começado antes de uma mudança: nenhum sai de `src/`. */
-const DOORS = ['after-crash.ts', 'board-feed.ts', 'cli.ts', 'conductor.ts', 'relay.ts', 'watch.sh'];
+const DOORS = ['after-crash.ts', 'board-feed.ts', 'bridge.ts', 'cli.ts', 'conductor.ts', 'relay.ts', 'watch.sh'];
 
 test('módulos, critério 7: status, pending e o quadro mostram das execuções antigas o mesmo que o motor antigo mostrou', async (t) => {
   const world = new SavedWorld(t).restore(saved);
@@ -47,7 +47,7 @@ test('módulos, critério 9: resume retoma do passo gravado a execução antiga 
   assert.deepEqual(world.events(crashed).slice(0, before.length), before);
 });
 
-test('módulos, critério 10: os seis arquivos abertos pelo caminho estão em src/', () => {
+test('módulos, critério 10: os arquivos abertos pelo caminho estão em src/', () => {
   const files = fs.readdirSync(path.join(ROOT, 'src'));
   assert.deepEqual(DOORS.filter((name) => !files.includes(name)), []);
 });
