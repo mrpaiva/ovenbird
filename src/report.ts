@@ -96,6 +96,10 @@ type ReviewInfo = {
 };
 
 type Details = Row & {
+  /** O número do último evento: é o que `--seen` confere. Ausente numa execução que não dá para ler. */
+  seen?: number;
+  /** O caminho inteiro da pasta da execução. */
+  dir?: string;
   /** Quanto cada etapa levou, em segundos. Ausente antes da primeira. */
   times?: Times;
   /** Só numa entrega. */
@@ -136,7 +140,7 @@ type Details = Row & {
 function toDetails(view: RunView, awaited?: Awaited): Details {
   const { run, flow, state } = view;
   const base = toRow(view);
-  if (flow === undefined || state === undefined) return base;
+  if (flow === undefined || state === undefined) return { ...base, dir: run.dir };
   // Com uma versão nova do ticket à espera, a prova que há é a da versão anterior, e a aprovação começa outra.
   const shows = hasProof(flow) && state.ticket?.approved === true;
   const proof = shows ? toProofInfo(run, flow, state, ticketCases(run, state)) : undefined;
@@ -148,6 +152,8 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
   const queue = state.status === 'running' && state.queued !== undefined ? queueOf(state.queued, run.id) : undefined;
   const row = {
     ...base,
+    seen: state.lastSeq,
+    dir: run.dir,
     ...(state.path === undefined || state.ticket?.approved !== true ? {} : { path: { now: state.path, ...(state.widened === undefined ? {} : { left_short: state.widened }) } }),
     ...(times.stages.length === 0 && times.waiting_dependency === undefined ? {} : { times }),
     ...(awaited === undefined ? {} : { waits_for: awaited.waits_for }),

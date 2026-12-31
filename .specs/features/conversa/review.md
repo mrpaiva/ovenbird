@@ -98,3 +98,22 @@ Revisão do estado lido de dentro de uma caixa (issue #67, parte 1), feita por q
 - Nenhum teste fixa o descritor 4 no teste da trava, nem o que acontece quando ela não abre para leitura.
 - O quadro ganhou o acerto, mas não tem um teste próprio dele.
 - O `stats`, citado no critério, não mostra o estado de cada execução.
+
+# Revisão da S2
+
+Revisão do `--seen` (issue #65), feita por quem não escreveu o código, sobre `65635e0`.
+
+**Veredito: pronto. Nenhum defeito.**
+
+## Conferido
+
+- Os 9 casos do ticket e os 23 testes novos passam. Com o código antigo, 21 dos 23 falham, todos por asserção.
+- Doze comandos com o número errado, também com o condutor caído: a frase certa, e nada mudado na pasta.
+- Sem `--seen`, 28 comandos dão a mesma saída e o mesmo registro do motor antigo. Só muda o texto de uso.
+- De 22 consertos errados, os testes pegaram 16. Cinco dos seis que escapavam ganharam um caso depois da revisão.
+
+## Observações sem mudança
+
+- Nenhum teste fixa que uma máquina mal configurada é recusada antes de um `--seen` errado.
+- `ovenbird help --seen` sai com 2, em vez de mostrar a ajuda. É o que o ticket pede para outro comando.
+- `answer change_ticket` com o número certo, até gravar a versão nova, não foi visto à parte.
