@@ -1,6 +1,6 @@
-# Os critérios da S1, da S2, da S6 e da S7 da Conversa
+# Os critérios da S1, da S2, da S4, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S4, as palavras da pessoa no registro (critérios 13, 14 e 16), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). Os critérios 15 e 25 não estão construídos, e o resto da fatia também não.
 
 ## S1: ovenbird pending
 
@@ -28,6 +28,18 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 | 9 | `status <execução> --json` traz `seen` e `dir`, e a lista e o texto não mudam | passou | 4 em `tests/seen.test.ts`, com "issue 65, critério 4" no nome |
 
 O critério 3 da issue 65 é o que o ticket acrescenta à spec: um `--seen` que não serve sai com 2, com as três frases do ticket, e nada é gravado. Tem 5 testes em `tests/seen.test.ts`, com "issue 65, critério 3" no nome, e passou.
+
+## S4: o registro guarda o que a pessoa disse
+
+Resultado de 2026-12-31, com Node 24, com a `main` do dia. `npm run typecheck` passou, e os 29 testes novos também, sem nenhum pulado. Eles estão em `tests/said.test.ts`, com "issue 68, parte 1" no nome. Os nove casos do ticket passaram na execução que entregou esta mudança.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 13 | `answer`, `review` e `resume` com `--said` gravam as palavras no próprio evento, com as quebras de linha e sem as pontas; sem `--said`, o evento não traz nada | passou | 12 em `tests/said.test.ts`, com "issue 68, parte 1, critério 1" no nome |
+| 14 | `--said` que não serve sai com 2, e as palavras que passam de 2000 caracteres saem com 1, sem gravar nada | passou | 9 de "critério 2", e 5 de "critério 3" |
+| 16 | as palavras ficam só em `events.jsonl`; o passo seguinte e a entrega recebem só o texto da resposta | passou | 3 em "critério 4": o de `events.jsonl`, o do passo seguinte e o da entrega |
+
+O caso `caso` de `review` tem teste próprio, entre as seis formas de "critério 1": o arquivo de caso é commitado antes do `review`, como a forma pede.
 
 ## S6: o aviso diz onde continuar
 

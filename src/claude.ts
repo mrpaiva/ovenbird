@@ -650,6 +650,20 @@ function isTexts(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
+/**
+ * A ferramenta `answer` do opencode: o formato que o papel pode dar agora, e a conferência da resposta, que é a de
+ * `readAnswer`. Saem do mesmo lugar, para o que é oferecido e o que é aceito não se separarem.
+ */
+export function answerTool(worker: Worker): { inputSchema: object; check: (given: unknown) => string | undefined } {
+  return {
+    inputSchema: formsOffered(worker, false),
+    check: (given) => {
+      const outcome = readAnswer({ subtype: 'success', is_error: false, structured_output: given }, worker, false);
+      return outcome.kind === 'failed' ? outcome.detail : undefined;
+    },
+  };
+}
+
 /** A conversa está no disco e já tem uma mensagem? Sem nenhuma, o programa diz que ela não existe. */
 export function hasSession(sessions: string, id: string): boolean {
   if (!fs.existsSync(sessions)) return false;
