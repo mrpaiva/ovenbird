@@ -44,3 +44,25 @@ O teste cai quando deveria. Em cópias do repositório:
 ### O que não deu para testar
 
 - O estado dentro da execução que o teste não cobre: agente parado no meio, revisão com defeito, espera por outra execução. As três gravadas não passam por aí.
+
+## S3: os ciclos somem
+
+Parte 9. Resultado de 2026-12-30, com Node 24.18.0, numa caixa Linux. A suíte inteira roda no CI.
+
+As contas de tempo, gasto e casos saíram de `src/report.ts` para `src/figures.ts`, com o mesmo corpo. O leitor do quadro (`src/board-feed.ts`) não importa mais o terminal. Só muda o tipo que `toUsage` devolve: `RunUsage`, com os dois campos que `Row` usa.
+
+Rodaram:
+
+- `npm run typecheck`: passou.
+- Os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
+- `tests/figures.test.ts`, `tests/modules.test.ts`, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`: passaram.
+- Sabotagens em dia: passou.
+- `tests/board-feed.test.ts`, `tests/saved-runs.test.ts` e os outros testes do `status` e do quadro, fora da caixa: 732 testes em 24 arquivos, todos passaram. Dentro dela, 21 não rodam, porque ela não deixa abrir outra caixa.
+- Antes e depois, numa pasta de execução igual: o quadro do `src/board-feed.ts` sai igual, salvo o `at` e o `ago`, e o `status` sai igual.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | o leitor do quadro abre e escreve o quadro sem `report.ts` nem `cli.ts`; a exceção de `board-feed` com `report` saiu, e a lista e o máximo foram de 24 para 23 | em parte | `módulos, critério 13`, em `tests/figures.test.ts`, e `tests/modules.test.ts` |
+| 24 | as cinco contas estão em `figures.ts`, com o mesmo corpo; `report.ts` não as declara nem as exporta; nenhum teste que já existia mudou, salvo o mapa, a exceção e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/figures.test.ts` |
+
+Falta do critério 13: a lista de exceções ainda tem 23 pares, e o critério só fecha quando sobrar nenhum. A divisão dos 23 pelas partes seguintes (3 a 12) vem do plano e não foi conferida nesta parte.
