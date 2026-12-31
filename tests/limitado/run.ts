@@ -5,8 +5,8 @@ import { memoryLimit } from '../../src/memory.ts';
 
 /** Um quarto da memória do computador, ou o limite que este processo já tem, se for menor: ninguém pode aumentar o próprio. */
 function bytesEach(): number {
-  const own = /^Max data size +\S+ +(\d+)/m.exec(fs.readFileSync('/proc/self/limits', 'utf8'))?.[1];
-  return Math.min(Math.floor(memoryLimit()), Number(own ?? Infinity));
+  const own = /^Max data size +(\S+) +(\S+)/m.exec(fs.readFileSync('/proc/self/limits', 'utf8'))?.slice(1) ?? [];
+  return Math.min(Math.floor(memoryLimit()), ...own.filter((text) => text !== 'unlimited').map(Number));
 }
 
 /**
