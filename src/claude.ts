@@ -226,6 +226,11 @@ function readSpeech(model: string, usage: Record<string, any> | undefined): Spee
     : { model, shortCache };
 }
 
+// O resumo de uma chamada fica na memória do condutor. O id de um pedido, o nome de uma ferramenta e o de um modelo têm
+// dezenas de letras, e um maior que isto não conta. Os pedidos param de ser guardados quando já passaram do limite de uso.
+const MAX_NAME_CHARS = 200;
+const MAX_MODELS = 20;
+
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento conhecido não muda nada. */
 export function readLine(stream: Stream, line: string): void {
   let event: Record<string, any>;
@@ -252,14 +257,16 @@ export function readLine(stream: Stream, line: string): void {
   } else if (event.type === 'assistant') {
     for (const block of blocks(event)) {
       if (block.type !== 'tool_use') continue;
-      stream.asked.set(String(block.id), String(block.name));
-      if (block.name !== ANSWER_TOOL) stream.used.add(String(block.id));
+      const [id, name] = [String(block.id), String(block.name)];
+      if (id.length > MAX_NAME_CHARS || name.length > MAX_NAME_CHARS) continue;
+      if (stream.asked.size <= MAX_TOOL_USES) stream.asked.set(id, name);
+      if (name !== ANSWER_TOOL && stream.used.size <= MAX_TOOL_USES) stream.used.add(id);
     }
     const model: unknown = event.message?.model;
     // `<synthetic>` é uma mensagem escrita pelo próprio programa, como a de um erro.
     if (typeof model !== 'string' || model.startsWith('<')) return;
     stream.said = readSpeech(model, event.message?.usage);
-    if (!stream.models.includes(model)) stream.models.push(model);
+    addModel(stream, model);
     if (stream.init !== undefined && !isSameModel(model, stream.init.model)) stream.switched ??= model;
   } else if (event.type === 'rate_limit_event') {
     const info = event.rate_limit_info ?? {};
@@ -270,8 +277,12 @@ export function readLine(stream: Stream, line: string): void {
     }
   } else if (event.type === 'result') {
     stream.result = event as unknown as Result;
-    for (const model of Object.keys(event.modelUsage ?? {})) if (!stream.models.includes(model)) stream.models.push(model);
+    for (const model of Object.keys(event.modelUsage ?? {})) addModel(stream, model);
   }
+}
+
+function addModel({ models }: Stream, model: string): void {
+  if (model.length <= MAX_NAME_CHARS && models.length < MAX_MODELS && !models.includes(model)) models.push(model);
 }
 
 function blocks(event: Record<string, any>): Record<string, unknown>[] {
@@ -414,7 +425,7 @@ export async function runClaude(options: {
     }, CHECK_EVERY_MS);
     const { code, signal } = await box.closed.finally(() => clearInterval(watch));
     const problem = exitProblem(options.logPath, { code, signal });
-    return { stream: reader.read(), ...(stop === undefined ? {} : { stop }), seconds: elapsed(), problem };
+    return { stream: reader.end(), ...(stop === undefined ? {} : { stop }), seconds: elapsed(), problem };
   } finally {
     reader.close();
     fs.closeSync(out);
@@ -424,6 +435,8 @@ export async function runClaude(options: {
 
 /** Uma linha maior que isto não conta: o condutor guardaria na memória, sem fim, uma saída que nunca quebra a linha. */
 const MAX_LINE_CHARS = 32 * 1024 * 1024;
+/** Quantos blocos de 1 MB uma leitura lê, no máximo: quem escreve sem parar não prende o condutor, que ainda precisa olhar o prazo e o cancelamento. */
+const BLOCKS_PER_READ = 64;
 
 /**
  * Lê um arquivo que ainda está sendo escrito, uma linha inteira por vez, e junta cada linha no resumo com `add`.
@@ -439,8 +452,10 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   let tooLong = false;
   // Quando a última linha inteira chegou. Uma linha pela metade ainda não conta.
   let lineAt = performance.now();
-  const drain = (): void => {
-    for (let size = fs.readSync(fd, buffer); size > 0; size = fs.readSync(fd, buffer)) {
+  const drain = (most: number): void => {
+    for (let read = 0; read < most; read++) {
+      const size = fs.readSync(fd, buffer);
+      if (size === 0) return;
       const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
       rest = lines.pop()!;
       if (lines.length > 0) {
@@ -455,11 +470,11 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   };
   return {
     read: () => {
-      drain();
+      drain(BLOCKS_PER_READ);
       return summary;
     },
     end: () => {
-      drain();
+      drain(Infinity);
       const last = rest + decoder.end();
       rest = '';
       if (last !== '' && !tooLong) add(summary, last);
@@ -480,9 +495,15 @@ function readLines<T>(file: string, summary: T, add: (summary: T, line: string) 
   }
 }
 
+const LOG_TAIL_CHARS = 64 * 1024;
+
 function lastLine(file: string): string {
-  const lines = readTail(file, 64 * 1024).split('\n').map((line) => oneLine(line)).filter((line) => line !== '');
-  return (lines.at(-1) ?? '').slice(0, 500);
+  const tail = readTail(file, LOG_TAIL_CHARS);
+  const lines = tail.split('\n').map((line) => oneLine(line));
+  const at = lines.findLastIndex((line) => line !== '');
+  // Uma linha maior que o trecho lido chega sem o começo.
+  const cut = at === 0 && [...tail].length === LOG_TAIL_CHARS ? '[cortado] ' : '';
+  return `${cut}${(lines[at] ?? '').slice(0, 500)}`;
 }
 
 /** O que o log diz do fim de um programa: a última linha, ou, com o log vazio, como ele saiu. */
@@ -688,7 +709,8 @@ export function answerTool(worker: Worker): { inputSchema: object; check: (given
 export function hasSession(sessions: string, id: string): boolean {
   if (!fs.existsSync(sessions)) return false;
   return fs.readdirSync(sessions).map((folder) => path.join(sessions, folder, `${id}.jsonl`))
-    .some((file) => fs.existsSync(file) && readLines(file, { user: false }, (seen, line) => {
+    // A caixa escreve nesta pasta: um link ou um fifo com esse nome prenderia o condutor.
+    .some((file) => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true && readLines(file, { user: false }, (seen, line) => {
       if (line.includes('"type":"user"')) seen.user = true;
     }).user);
 }

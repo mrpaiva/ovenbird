@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { exitProblem, follow, hasSession, readStream } from '../src/claude.ts';
+import { emptyStream, exitProblem, follow, hasSession, readLine, readStream } from '../src/claude.ts';
 import { World } from './world.ts';
 
 // O condutor lê o que os programas dos agentes escrevem. Uma linha que nunca termina não pode ocupar a memória dele.
@@ -45,9 +45,11 @@ test('linha sem fim: a de exatos 32 MB conta, no meio da saída e no fim dela', 
 test('linha sem fim: 600 MB sem quebra são lidos sem erro, e o pedaço que sobra não conta', (t) => {
   const file = long(t, HUGE, 'resto');
   const reader = follow(file, [] as string[], count);
-  assert.deepEqual(reader.read(), []);
+  for (let i = 0; i < 10; i++) assert.deepEqual(reader.read(), []);
+  const before = reader.lineAt();
   fs.appendFileSync(file, ' da linha\numa\n');
   assert.deepEqual(reader.read(), ['uma']);
+  assert.ok(reader.lineAt() > before);
   assert.deepEqual(reader.end(), ['uma']);
   reader.close();
 });
@@ -64,4 +66,68 @@ test('linha sem fim: a saída gravada e a conversa guardada são lidas depois de
 
 test('linha sem fim: o motivo da falha é a última linha do log, mesmo com 600 MB antes dela', (t) => {
   assert.equal(exitProblem(long(t, HUGE, '\núltima linha\n\n'), { code: 1, signal: null }), 'última linha');
+});
+
+test('linha sem fim: o fim da linha que não conta também é sinal de vida', (t) => {
+  const file = long(t, LIMIT + 1, '');
+  const reader = follow(file, [] as string[], count);
+  reader.read();
+  const before = reader.lineAt();
+  fs.appendFileSync(file, '\n');
+  assert.deepEqual(reader.read(), []);
+  assert.ok(reader.lineAt() > before);
+  reader.close();
+});
+
+test('saída sem fim: uma leitura para em 64 MB e deixa o resto para a próxima, e a do fim lê tudo', (t) => {
+  const MB64 = 64 * 1024 * 1024;
+  const whole = follow(long(t, MB64 - 5, '\numa\n'), [] as string[], count);
+  assert.deepEqual(whole.read(), ['uma']);
+  whole.close();
+  const more = follow(long(t, MB64 - 4, '\numa\n'), [] as string[], count);
+  assert.deepEqual(more.read(), []);
+  assert.deepEqual(more.read(), ['uma']);
+  more.close();
+  const end = follow(long(t, 3 * MB64, '\numa'), [] as string[], count);
+  assert.deepEqual(end.end(), ['uma']);
+  end.close();
+});
+
+/** Um pedido de ferramenta, como o modelo o faz. */
+const use = (id: string, name = 'Read', model = 'm'): string => JSON.stringify({ type: 'assistant', message: { model, content: [{ type: 'tool_use', id, name }] } });
+
+test('saída sem fim: o resumo guarda ids e nomes de até 200 letras, 401 pedidos e 20 modelos', () => {
+  const stream = emptyStream();
+  const [fits, over] = ['a'.repeat(200), 'a'.repeat(201)];
+  for (const line of [use(fits), use(over), use('b', over), use('c', fits), use('d', 'Read', fits), use('e', 'Read', over)]) readLine(stream, line);
+  assert.deepEqual([...stream.used], [fits, 'c', 'd', 'e']);
+  assert.deepEqual([...stream.asked.keys()], [fits, 'c', 'd', 'e']);
+  assert.deepEqual(stream.models, ['m', fits]);
+  for (let i = 0; i < 1000; i++) readLine(stream, use(`u${i}`, 'Read', `m${i}`));
+  assert.equal(stream.used.size, 401, 'o suficiente para passar do limite de 400');
+  assert.equal(stream.asked.size, 401);
+  assert.equal(stream.models.length, 20);
+  readLine(stream, JSON.stringify({ type: 'result', modelUsage: { outro: {} } }));
+  assert.equal(stream.models.length, 20);
+});
+
+test('saída sem fim: um link no lugar da conversa guardada não é lido', (t) => {
+  const sessions = new World(t).path('conversas');
+  fs.mkdirSync(path.join(sessions, 'projeto'), { recursive: true });
+  const real = path.join(sessions, 'projeto', 'b.jsonl');
+  fs.writeFileSync(real, '{"type":"user"}\n');
+  fs.symlinkSync(real, path.join(sessions, 'projeto', 'a.jsonl'));
+  assert.deepEqual([hasSession(sessions, 'a'), hasSession(sessions, 'b')], [false, true]);
+});
+
+test('linha sem fim: a última linha do log maior que o trecho lido sai com [cortado]', (t) => {
+  const tail = (size: number, before: string): string => {
+    const file = new World(t).path('log');
+    fs.writeFileSync(file, `${before}${'x'.repeat(size)}`);
+    return exitProblem(file, { code: 1, signal: null });
+  };
+  assert.equal(tail(70_000, ''), `[cortado] ${'x'.repeat(500)}`);
+  assert.equal(tail(60_000, `${'y'.repeat(20_000)}\n`), 'x'.repeat(500));
+  assert.equal(tail(700, 'antes\n'), 'x'.repeat(500));
+  assert.equal(tail(700, ''), 'x'.repeat(500), 'uma linha só, que coube inteira');
 });
