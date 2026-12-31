@@ -231,7 +231,7 @@ test('issue 168, critério 1: o squash é achado na principal local, na do remot
   assert.deepEqual([local.compared(), semHead.compared(), aponta.compared()], [DIFERE('src/b.js, src/c.js'), DIFERE('src/b.js, src/c.js'), DIFERE('src/b.js, src/c.js')]);
 });
 
-test('issue 168, critério 1: uma branch de partida atualizada com a temporária não esconde o ajuste do squash', (t) => {
+test('issue 168, critério 1: uma branch da entrega atualizada com a principal não esconde o ajuste do squash', (t) => {
   const loja = new Loja(t);
   loja.montar();
   loja.andou({ squash: AJUSTE, noMeio: () => loja.merge(ENTREGA, 'temporaria') });
@@ -347,6 +347,36 @@ test('issue 168, critério 1: ajustes em commits de squash diferentes, e a branc
   citada.andou({ squash: AJUSTE, antes: ['Ovenbird-Run: bbbbbb'] });
 
   assert.deepEqual([dois.compared(), recebida.compared(), citada.compared()], [DIFERE('src/c.js'), DIFERE('src/b.js, src/c.js'), DIFERE('src/b.js, src/c.js')]);
+});
+
+test('issue 168, critério 1: com dois commits que trazem a linha, um ajuste no primeiro aparece mesmo com o segundo limpo', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
+  loja.squash({ 'src/c.js': 'ajuste\n' });
+  loja.commit({ 'README.md': '# loja\n' }, `docs: frete (#3)\n\n${LINHA}`);
+  loja.fim();
+  assert.equal(loja.compared(), DIFERE('README.md, src/c.js'));
+});
+
+test('issue 168, critério 1: um arquivo que só a branch de partida mudou, e em que o squash desfaz o trabalho do colega, difere', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria();
+  loja.commit({ 'src/a.js': 'colega\n' }, 'colega');
+  loja.squash({ 'src/a.js': 'anterior\n' });
+  loja.fim();
+  assert.equal(loja.compared(), DIFERE('src/a.js'));
+});
+
+test('issue 168, critério 1: sem origin/HEAD, com `main` e `master`, a `main` é a principal', (t) => {
+  const loja = new Loja(t, { principal: 'main' });
+  loja.montar();
+  loja.andou({ squash: AJUSTE });
+  loja.git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD');
+  loja.git('branch', 'master', loja.primeiro);
+  assert.equal(loja.compared(), DIFERE('src/b.js, src/c.js'));
 });
 
 test('issue 168, critério 1: um ajuste que a branch da entrega ganhou e o squash levou aparece; sem o squash, não', (t) => {
@@ -582,6 +612,17 @@ test('issue 168, critério 2: o squash que chega à principal por dentro de um m
   loja.commit({ 'src/a.js': 'anterior\n' }, 'anterior');
   loja.commit({ 'src/b.js': 'novo\n' }, `fix: frete (#2)\n\n${LINHA}`);
   loja.merge(loja.principal, 'develop', '-m', 'Merge pull request #9 from dono/develop');
+  loja.git('update-ref', `refs/remotes/origin/${loja.principal}`, `refs/heads/${loja.principal}`);
+  loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${loja.principal}`);
+  assert.equal(loja.compared(), IGUAL);
+});
+
+test('issue 168, critério 2: um squash com ajuste que chega à principal por dentro de um merge não está na linha dela, e sai como hoje', (t) => {
+  const loja = new Loja(t);
+  loja.montar();
+  loja.temporaria('develop');
+  loja.commit({ 'src/a.js': 'anterior\n', 'src/b.js': 'novo e ajuste\n' }, `fix: frete (#2)\n\n${LINHA}`);
+  loja.merge(loja.principal, 'develop', '-m', 'Junta a develop');
   loja.git('update-ref', `refs/remotes/origin/${loja.principal}`, `refs/heads/${loja.principal}`);
   loja.git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${loja.principal}`);
   assert.equal(loja.compared(), IGUAL);
