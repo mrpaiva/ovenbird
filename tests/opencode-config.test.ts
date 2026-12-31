@@ -10,10 +10,16 @@ import { DraftWorld, TICKET_RUNTIME } from './drafts.ts';
 import { DeliveryWorld } from './deliveries.ts';
 import { ShortWorld, SHORT_RUNTIME } from './shorts.ts';
 import { approval, NO_RULES } from './tickets.ts';
+import { findOnPath } from '../src/sandbox.ts';
+import { spawnSync } from 'node:child_process';
+
+const REAL_BWRAP = findOnPath('bwrap');
+const BWRAP_OK = REAL_BWRAP !== undefined && spawnSync(REAL_BWRAP, ['--unshare-all', '--ro-bind', '/', '/', 'true'], { encoding: 'utf8' }).status === 0;
 
 const CLAUDE = { program: 'claude-code', model: 'm', effort: 'low' };
 const OPENCODE = { program: 'opencode', model: 'opencode/deepseek-v4.1-flash-free' };
-const REFUSAL = 'o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"';
+const PATH_LINE = 'não achei o programa opencode no PATH; instale por https://opencode.ai';
+const BWRAP_SKIP = BWRAP_OK ? false : 'o bwrap desta máquina não cria o namespace: este caso abre a caixa e não roda aqui';
 const ONLY_ROLE = 'program: o opencode só escreve o código; use "claude-code" neste papel';
 
 /** Um plano mínimo, com os papéis e os campos que cada caso muda. */
@@ -101,11 +107,12 @@ test('issue 171, parte E1, critério 4: usesOpencode é falso quando o opencode 
 });
 
 test('issue 171, parte E1, critério 4: runAgent recusa um papel com o opencode, com um defeito do Ovenbird', async () => {
-  const work = { runtime: plan({ planner: CLAUDE, implementer: OPENCODE }) } as unknown as Parameters<typeof runAgent>[0];
+  // O papel planner nunca usa o opencode: se chegar aqui, é defeito do Ovenbird, e a trava diz qual papel.
+  const work = { runtime: plan({ planner: OPENCODE, implementer: CLAUDE }) } as unknown as Parameters<typeof runAgent>[0];
   const state = { path: 'full' } as unknown as RunState;
-  const step = { kind: 'agent', role: 'implementer', next: {} } as unknown as Parameters<typeof runAgent>[2];
+  const step = { kind: 'agent', role: 'planner', next: {} } as unknown as Parameters<typeof runAgent>[2];
   const action = { do: 'run' } as unknown as Parameters<typeof runAgent>[3];
-  await assert.rejects(runAgent(work, state, step, action), /defeito do Ovenbird: o papel implementer usa o opencode/);
+  await assert.rejects(runAgent(work, state, step, action), /defeito do Ovenbird: o papel planner usa o opencode/);
 });
 
 test('issue 171, parte E1, critério 5: uma configuração só com o Claude Code não tem erro', () => {
@@ -118,75 +125,78 @@ test('issue 171, parte E1, critério 5: os erros do Claude Code no implementer m
   assert.deepEqual(check(plan({ planner: CLAUDE, implementer: { program: 'claude-code', model: '--x', effort: 'low' } })), ['roles.implementer: model não parece o nome de um modelo']);
 });
 
-// A recusa é do `run`, que começa a execução: cada caso cria um mundo e espera a saída de erro exata. O `check` e o `ticket`
-// conferem a máquina e não recusam por isso (issue 171, parte E2, critério 4, em `tests/opencode-check.test.ts`).
+// O `run` não recusa mais o opencode: a conferência da máquina é que diz o que falta, e a execução é criada depois dela.
+// Cada caso espera a saída de erro exata. Os que chegam à conferência da máquina abrem a caixa (bwrap) e não rodam
+// na caixa da prova.
 
-const recusado = (result: { code: number | null; out: string; err: string }, world: { path(...parts: string[]): string }): void => {
+const parado = (result: { code: number | null; out: string; err: string }, world: { path(...parts: string[]): string }): void => {
   assert.equal(result.code, 1, result.err);
   assert.equal(result.out, '');
   assert.equal(fs.existsSync(world.path('.local')), false, 'não pode criar nada');
 };
 
-test('issue 171, parte E1, critério 4: run recusa o opencode no roles, com uma linha', (t) => {
+test('issue 171, parte E1, critério 4: run não recusa o opencode no roles: sem o programa no PATH, a linha é a de instalação (abre a caixa)', { skip: BWRAP_SKIP }, (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE } } });
+  world.onlyPrograms('node', 'git', 'bwrap', 'claude', 'flock', 'sh');
   const result = world.cli('run', 'project.json', 'ticket.md');
-  recusado(result, world);
-  assert.equal(result.err, `${REFUSAL}\n`);
+  parado(result, world);
+  assert.equal(result.err, `${PATH_LINE}\n`);
 });
 
-test('issue 171, parte E1, critério 4: com o opencode no roles e no short, a recusa sai uma vez só', (t) => {
+test('issue 171, parte E1, critério 4: com o opencode no roles e no short, a linha de instalação sai uma vez só (abre a caixa)', { skip: BWRAP_SKIP }, (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE }, short: { ...SHORT_RUNTIME.short, implementer: OPENCODE } } });
+  world.onlyPrograms('node', 'git', 'bwrap', 'claude', 'flock', 'sh');
   const result = world.cli('run', 'project.json', 'ticket.md');
-  recusado(result, world);
-  assert.equal(result.err, `${REFUSAL}\n`);
+  parado(result, world);
+  assert.equal(result.err, `${PATH_LINE}\n`);
 });
 
-test('issue 171, parte E1, critério 4: run recusa o opencode só no short, com a mesma linha', (t) => {
+test('issue 171, parte E1, critério 4: run não recusa o opencode só no short: a linha de instalação sai igual (abre a caixa)', { skip: BWRAP_SKIP }, (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, short: { ...SHORT_RUNTIME.short, implementer: OPENCODE } } });
+  world.onlyPrograms('node', 'git', 'bwrap', 'claude', 'flock', 'sh');
   const result = world.cli('run', 'project.json', 'ticket.md');
-  recusado(result, world);
-  assert.equal(result.err, `${REFUSAL}\n`);
+  parado(result, world);
+  assert.equal(result.err, `${PATH_LINE}\n`);
 });
 
-test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do project.json', (t) => {
+test('issue 171, parte E1, critério 4: o erro do project.json sai sozinho, sem linha do opencode', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE } }, project: { protected: undefined } });
   const result = world.cli('run', 'project.json', 'ticket.md');
-  recusado(result, world);
-  const lines = result.err.trimEnd().split('\n');
-  assert.equal(lines.length, 2, result.err);
-  assert.ok(lines[0]!.startsWith('projeto: falta o campo protected'), result.err);
-  assert.equal(lines[1], REFUSAL);
+  parado(result, world);
+  assert.ok(result.err.startsWith('projeto: falta o campo protected'), result.err);
+  assert.doesNotMatch(result.err, /opencode/);
 });
 
-test('issue 171, parte E1, critério 4: a recusa sai junto com o erro do fluxo', (t) => {
+test('issue 171, parte E1, critério 4: o erro do fluxo sai sozinho, sem linha do opencode', (t) => {
   const steps = agentSteps({ prove: agent('reviewer', { passed: 'delivered' }) });
   const world = new AgentWorld(t, { steps, project: { review: false }, runtime: { ...RUNTIME, roles: { ...RUNTIME.roles, implementer: OPENCODE } } });
   const result = world.cli('run', 'project.json', 'ticket.md');
-  recusado(result, world);
+  parado(result, world);
   assert.match(result.err, /^passo prove: falta o destino de skipped em next/);
-  assert.equal(result.err.trimEnd().split('\n').at(-1), REFUSAL);
+  assert.doesNotMatch(result.err, /opencode/);
 });
 
-test('issue 171, parte E1, critério 4: sem os programas da máquina, a recusa do run sai sozinha', (t) => {
+test('issue 171, parte E1, critério 4: sem o bwrap, a linha do bwrap sai sozinha, sem a do opencode', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, implementer: OPENCODE } } });
   world.onlyPrograms('node', 'git', 'flock', 'sh');
   const result = world.cli('run', 'project.json', 'ticket.md');
-  recusado(result, world);
-  assert.equal(result.err, `${REFUSAL}\n`);
+  parado(result, world);
+  assert.equal(result.err, 'não achei o bwrap; instale com: sudo apt install bubblewrap\n');
 });
 
 test('issue 171, parte E1, critério 4: um erro do planner sai sem a recusa, porque o RuntimePlan não é aceito', (t) => {
   const world = new ShortWorld(t, { runtime: { ...SHORT_RUNTIME, roles: { ...SHORT_RUNTIME.roles, planner: { ...CLAUDE, program: 'outro' }, implementer: OPENCODE } } });
   const result = world.cli('check', 'project.json', 'ticket.md');
-  recusado(result, world);
+  parado(result, world);
   assert.equal(result.err, 'RuntimePlan: roles.planner: program só pode ser "claude-code"\n');
 });
 
-test('issue 171, parte E1, critério 4: run recusa o opencode antes de criar a execução ou a issue, no projeto de ticket', (t) => {
+test('issue 171, parte E1, critério 4: run no projeto de ticket não cria a issue nem chama o gh com o opencode sem o programa (abre a caixa)', { skip: BWRAP_SKIP }, (t) => {
   const world = new DraftWorld(t, {}, { runtime: { ...TICKET_RUNTIME, roles: { ...TICKET_RUNTIME.roles, implementer: OPENCODE } } });
+  world.onlyPrograms('node', 'git', 'bwrap', 'claude', 'gh', 'flock', 'sh');
   const result = world.cli('run', 'loja', 'ticket.md');
-  recusado(result, world);
-  assert.equal(result.err, `${REFUSAL}\n`);
+  parado(result, world);
+  assert.equal(result.err, `${PATH_LINE}\n`);
   assert.deepEqual(world.gh.calls, []);
   assert.deepEqual(world.tickets(), []);
 });

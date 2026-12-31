@@ -16,5 +16,11 @@
   "opencode-call.test.ts": {
     "issue 171, parte F1, critério 2: o programa que ignora o SIGINT e deixa um filho vivo é encerrado à força entre 10 e 15 s, a resposta vale, e a caixa fica vazia": "a espera de 10 s antes de encerrar à força é o que o teste prova, e ela só aparece se passar inteira.",
     "issue 171, parte F1, critério 4: o tempo esgotado, com o programa que ignora o SIGINT, sai entre 11 e 16 s depois, com stop time_limit": "o tempo esgotado espera os mesmos 10 s antes de encerrar à força: é o que o teste prova, e a espera só aparece inteira."
+  },
+  "opencode-run.test.ts": {
+    "issue 171, parte F2, critério 2: de run a delivered no caminho completo, com o opencode no implementer e o Claude de mentira no resto; o pedido mínimo só tem modelos do Claude (abre a caixa)": "roda a execução inteira, com prova, plano, revisão e entrega de verdade: passa de 5 s pelo que prova.",
+    "issue 171, parte F2, critério 2: no caminho curto, o opencode escreve no lugar do Claude quando o curto o põe (abre a caixa)": "roda a execução inteira, com prova, revisão e entrega, no caminho curto: passa de 5 s pelo que prova.",
+    "issue 171, parte F2, critério 2: no caminho curto, o Claude escreve quando o curto o põe, e o opencode fica de fora (abre a caixa)": "roda a execução inteira, com prova, revisão e entrega, no caminho curto: passa de 5 s pelo que prova.",
+    "issue 171, parte F2, critério 5: o limite de minutos gasto pelo Claude barra o passo do opencode, com o tempo já usado (abre a caixa)": "o limite de 0,05 minuto só é passado com o sono de 3 s do planejador de mentira: o teste precisa gastar esse tempo."
   }
 }

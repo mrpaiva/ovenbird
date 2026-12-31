@@ -396,3 +396,25 @@ test('issue 41, critério 7: com o Claude de mentira, se o limite continua, `ove
   assert.match(err, /^nenhum ticket foi gravado: o limite de uso do plano acabou\n/);
   assert.deepEqual([world.asked('writer').length, world.asked('reader').length], [1, 0]);
 });
+
+// issue 171, parte F2, critério 7: a resposta do opencode não diz nada sobre o plano do Claude.
+test('issue 171, parte F2, critério 7: a resposta de um modelo do opencode não encerra uma parada por paid_credits', () => {
+  const facts = [planFacts('outra', [ev(1, 0, pause('sonnet', {}, 'paid_credits')), ev(2, 5, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 'x' } as EventBody), ev(3, 6, { type: 'step_finished', step: 'implement', verdict: 'done', summary: '', usage: { usd: 0, seconds: 1, models: ['opencode/a'] } } as EventBody)])];
+  assert.notEqual(activeStop(facts, 'claude-opus-5-6', now(60), 'esta'), undefined);
+});
+
+test('issue 171, parte F2, critério 7: a resposta de um modelo do opencode não encerra a parada de usage_limit de um modelo sem família', () => {
+  const facts = [planFacts('outra', [ev(1, 0, pause('modelo-sem-familia')), ev(2, 5, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 'x' } as EventBody), ev(3, 6, { type: 'step_finished', step: 'implement', verdict: 'done', summary: '', usage: { usd: 0, seconds: 1, models: ['opencode/a'] } } as EventBody)])];
+  assert.notEqual(activeStop(facts, 'modelo-sem-familia', now(60), 'esta'), undefined);
+});
+
+test('issue 171, parte F2, critério 7: a resposta de claude-haiku-5-5 encerra a parada de paid_credits', () => {
+  const facts = [planFacts('outra', [ev(1, 0, pause('sonnet', {}, 'paid_credits')), ev(2, 5, { type: 'step_started', step: 'plan', visit: 1, interrupted: false, session: 'x' } as EventBody), ev(3, 6, { type: 'step_finished', step: 'plan', verdict: 'planned', summary: '', usage: { usd: 0, seconds: 1, models: ['claude-haiku-5-5'] } } as EventBody)])];
+  assert.equal(activeStop(facts, 'claude-opus-5-6', now(60), 'esta'), undefined);
+});
+
+test('issue 171, parte F2, critério 7: um gasto com os dois modelos conta só o do Claude', () => {
+  const facts = [planFacts('outra', [ev(1, 0, pause('sonnet', {}, 'paid_credits')), ev(2, 5, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 'x' } as EventBody), ev(3, 6, { type: 'step_finished', step: 'implement', verdict: 'done', summary: '', usage: { usd: 0, seconds: 1, models: ['opencode/a', 'claude-haiku-5-5'] } } as EventBody)])];
+  assert.equal(facts[0]!.replies.length, 1);
+  assert.deepEqual(facts[0]!.replies[0]!.models, ['claude-haiku-5-5']);
+});

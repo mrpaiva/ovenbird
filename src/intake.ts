@@ -65,10 +65,9 @@ export function loadFlow(flowPath: string): { flow: Flow; text: string } {
 type Work = Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'>;
 
 /**
- * O projeto e o fluxo conferidos, com o que os passos dele precisam da máquina e do repositório. `starts` é de quem vai
- * começar a execução: só ele recusa o que ainda não roda.
+ * O projeto e o fluxo conferidos, com o que os passos dele precisam da máquina e do repositório.
  */
-export async function loadProject(projectPath: string, starts = false): Promise<{ project: Project; flow: Flow; flowText: string; work: Work }> {
+export async function loadProject(projectPath: string): Promise<{ project: Project; flow: Flow; flowText: string; work: Work }> {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
   if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
@@ -88,12 +87,12 @@ export async function loadProject(projectPath: string, starts = false): Promise<
   }
 
   const { flow, text: flowText } = loadFlow(project.flow);
-  return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow, starts) : {} };
+  return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow) : {} };
 }
 
 /** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
-export async function loadRequest(projectPath: string, ticketPath: string, starts = false): Promise<Request> {
-  const { project, flow, flowText, work } = await loadProject(projectPath, starts);
+export async function loadRequest(projectPath: string, ticketPath: string): Promise<Request> {
+  const { project, flow, flowText, work } = await loadProject(projectPath);
   const approval = approvalStep(flow) !== undefined;
   const ticket = approval ? readTicketFile(ticketPath) : readText(ticketPath, 'o ticket');
   if (ticket.trim() === '') throw new Refused(`o ticket está vazio: ${ticketPath}`);
@@ -136,7 +135,7 @@ export function suggest(repository: string, base: string, text: string): Suggest
 }
 
 /** O que os passos que trabalham na cópia do projeto precisam: o commit de partida e quem faz cada papel. */
-async function prepareWork(project: Project, flow: Flow, starts: boolean): Promise<Work> {
+async function prepareWork(project: Project, flow: Flow): Promise<Work> {
   const roles = rolesInUse(flow, project);
   const errors = [...checkRoles(flow, project), ...checkSetup(flow, project)];
   let roleFiles: RoleFiles = {};
@@ -156,8 +155,6 @@ async function prepareWork(project: Project, flow: Flow, starts: boolean): Promi
       errors.push(...problems.map((problem) => `RuntimePlan: ${problem}`));
       if (problems.length === 0) {
         runtime = given as RuntimePlan;
-        // Só o `run` recusa, porque nada ainda chama o opencode para escrever: a recusa sai aqui, antes de qualquer execução ser criada.
-        if (starts && usesOpencode(runtime, flow, roles)) errors.push('o opencode ainda não escreve o código nesta versão do Ovenbird; use "claude-code"');
       }
     }
   }

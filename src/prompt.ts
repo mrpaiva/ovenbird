@@ -80,6 +80,14 @@ export function writePrompt(instructions: Instructions, briefing: Briefing): str
   return joinParts(listParts(instructions, briefing, false));
 }
 
+/** Como o opencode fala com a caixa: as ferramentas do Ovenbird, com a resposta que vale só quando chega pela ferramenta. */
+const OPENCODE_TOOLS = 'Para rodar comandos, use a ferramenta `ovenbird_run`. Para responder, chame a ferramenta `ovenbird_answer` uma vez, no fim: texto solto não conta como resposta.';
+
+/** O texto do implementador quando o programa é o opencode: o mesmo de `writePrompt`, com a parte das ferramentas no fim. */
+export function opencodePrompt(text: string): string {
+  return `${text}\n${OPENCODE_TOOLS}\n`;
+}
+
 /**
  * A mensagem de quem volta a planejar na mesma conversa (issue 30). Traz só o que pode ter mudado desde o começo dela,
  * e a lista dos arquivos que mudaram.

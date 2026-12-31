@@ -2,6 +2,7 @@
 import { oneLine } from './errors.ts';
 import { type Fields, isRecord } from './flow.ts';
 import { type AgentOutcome, emptyStream, mayBeEvent, readAnswer, readOutcome } from './claude.ts';
+import type { Usage } from './journal.ts';
 
 /** A ferramenta com que o modelo entrega a resposta, e a de comando, com as de edição. */
 const ANSWER_TOOL = 'ovenbird_answer';
@@ -161,6 +162,12 @@ function finalError({ type, message, resetsAt }: NonNullable<Turn['error']>, mod
 /** Os gastos de um trecho: o custo, o modelo pedido se o modelo respondeu, e os ciclos. */
 export function turnUsage(turn: Turn, model: string): { usd: number; models: string[]; cycles: number } {
   return { usd: turn.usd, models: turn.spoke ? [model] : [], cycles: turn.cycles };
+}
+
+/** O gasto de uma chamada, como o evento do passo o grava: o custo com seis casas, o tempo com uma, sem `incomplete`. */
+export function callUsage({ turn, seconds }: { turn: Turn; seconds: number }, model: string): Usage {
+  const { usd, models, cycles } = turnUsage(turn, model);
+  return { usd: Number(usd.toFixed(6)), seconds: Number(seconds.toFixed(1)), models, cycles };
 }
 
 /** O id a continuar: o do trecho mais novo que tem um, se algum trecho terminou uma fala. */
