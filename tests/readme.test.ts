@@ -1,10 +1,11 @@
-// O README mostra o fluxo, um ticket e as colunas da janela. Estes testes falham quando o produto muda e ele fica para trás.
+// O README mostra o fluxo, um ticket, o relatório da entrega e as colunas da janela. Estes testes falham quando o produto muda e ele fica para trás.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { lanesOf } from '../app/src/page/view.ts';
 import { board, columnOf } from '../src/board.ts';
+import { deliveryText } from '../src/delivery.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody } from '../src/journal.ts';
 import { readTicket } from '../src/ticket.ts';
@@ -31,16 +32,47 @@ test('README: a tabela do fluxo traz os passos do exemplo, na ordem, cada um na 
   assert.deepEqual(rows, STEPS.map((step) => [step, columnName(step)]));
 });
 
-test('README: o diagrama traz os passos do exemplo, e cada seta entre dois deles existe no fluxo', () => {
+/** As setas que o diagrama precisa ter: o caminho em que tudo dá certo e as duas voltas ao plano. */
+function expectedArrows(): string[] {
+  const right = ['approved', 'proof_ready', 'ready', 'planned', 'done', 'passed', 'clean'];
+  const path = [FLOW.start];
+  for (const verdict of right) path.push(FLOW.steps[path.at(-1)!]!.next[verdict]!);
+  const ahead = path.slice(1).map((step, i) => `${path[i]} --> ${step}`);
+  return ['ticket --> approve', ...ahead, `prove um caso falhou ${FLOW.steps.prove!.next.failed}`, `review achou um defeito ${FLOW.steps.review!.next.defect}`];
+}
+
+test('README: o diagrama tem as setas do exemplo, e nenhuma a mais', () => {
   const diagram = /```mermaid\n([^]*?)```/.exec(README)![1]!;
-  const arrows = [...diagram.matchAll(/^ +(\w+)\S* (?:-->|-\. .+ \.->) (\w+)/gm)].map(([, from, to]) => [from!, to!] as const).filter(([from, to]) => STEPS.includes(from) && STEPS.includes(to));
-  assert.deepEqual([...new Set(arrows.flat())].sort(), STEPS.toSorted());
-  for (const [from, to] of arrows) assert.ok(Object.values(FLOW.steps[from]!.next).includes(to), `${from} não leva a ${to}`);
+  // A seta entre os dois quadros liga o último passo de um ao primeiro do outro.
+  const lines = diagram.split('\n').map((line) => line.trim().replace(/^antes --> depois$/, 'prove_old --> plan')).filter((line) => /--|\.->|==/.test(line));
+  const arrows = lines.map((line) => {
+    const found = /^(\w+)\S*(?: [^-]*)? (?:(-->)|-\. (.+) \.->) (\w+)(?:[[({].*)?$/.exec(line);
+    assert.ok(found, `seta que o teste não entende: ${line}`);
+    return `${found[1]} ${found[2] ?? found[3]} ${found[4]}`;
+  });
+  assert.deepEqual(arrows.toSorted(), expectedArrows().toSorted());
 });
 
+const markdown = (start: string): string => README.split('```markdown\n').find((part) => part.startsWith(start))!.split('```\n')[0]!;
+
 test('README: o ticket de exemplo é um ticket que o Ovenbird aceita', () => {
-  const text = /```markdown\n(# [^]*?)```/.exec(README)![1]!;
-  const { errors, promiseErrors, scopeErrors, afterErrors, ticket } = readTicket(text);
-  assert.deepEqual([errors, promiseErrors, scopeErrors, afterErrors], [[], [], [], []]);
+  const { errors, promiseErrors, scopeErrors, afterErrors, others, ticket } = readTicket(markdown('# '));
+  assert.deepEqual([errors, promiseErrors, scopeErrors, afterErrors, others], [[], [], [], [], []]);
   assert.equal(ticket.cases.length, 2);
+});
+
+test('README: o trecho do relatório é o que o Ovenbird escreve para esse ticket', () => {
+  const { cases } = readTicket(markdown('# ')).ticket;
+  const text = deliveryText({ title: 't', changes: 'm', check: 'c' }, {
+    run: 'aaaaa1', cases, decisions: [], attempts: 1, reviewer: { state: 'clean', findings: [], notes: [], guards: [] },
+    proof: {
+      number: 1, side: 'new', verdict: 'passed', late: false, notices: [],
+      checks: [{ check: 'testes', junit: true, outcome: 'passed', exit: 0, worse: [], missing: [], known: [], unclear: [], dropped: [], passed: 3 }],
+      cases: [
+        { case: 'case-1', outcome: 'passed', expected: '0', observed: '0', before: { case: 'case-1', outcome: 'failed', why: 'different', observed: '15' } },
+        { case: 'case-2', outcome: 'passed', expected: '15', observed: '15', before: { case: 'case-2', outcome: 'passed', observed: '15' } },
+      ],
+    },
+  }, { branch: 'b', commit: 'c'.repeat(40), base: 'b'.repeat(40), attention: [] });
+  assert.ok(text.includes(`\n${markdown('## ')}\n## `), text);
 });

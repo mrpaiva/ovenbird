@@ -48,7 +48,7 @@ flowchart TB
 
 | Passo | O que acontece | Coluna no quadro |
 | --- | --- | --- |
-| `approve` | você lê o ticket e aprova. Nada roda antes disso | Sua vez |
+| `approve` | você lê o ticket e aprova. A execução só trabalha depois disso | Sua vez |
 | `write_proof` | um agente escreve um programa para cada caso, antes de existir código novo | Prova |
 | `prove_old` | os programas rodam no código de hoje. O caso do defeito precisa falhar ali | Prova |
 | `plan` | um agente lê o código e escreve o plano | Código |
@@ -146,7 +146,7 @@ A janela junta as execuções de todos os projetos e acompanha sozinha o que mud
 
 <img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, dois cartões mostram a pergunta, há quanto tempo ela espera e o comando para ver o resto" width="457">
 
-O cartão diz por que uma tentativa voltou, quanto tempo e dinheiro ela levou e, em **Sua vez**, a pergunta que espera você.
+O cartão diz por que a última tentativa voltou e quanto tempo e dinheiro a execução já levou. Em **Sua vez**, ele mostra a pergunta que espera você.
 
 <img src="docs/imagens/projeto.webp" alt="O quadro no tema claro, só com as execuções do projeto loja" width="100%">
 

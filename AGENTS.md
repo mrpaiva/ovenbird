@@ -77,7 +77,7 @@ npm run typecheck && npm run limitado -- node --test tests/deadlines.test.ts tes
 - **Merge só com o CI inteiro verde no último commit do PR.** Os ligados não garantem o resto: quase todo teste abre o programa inteiro, e em 74 das 124 sabotagens o teste que a pega não importa o arquivo sabotado.
 - O CI falhou? Rode no computador o arquivo que falhou e corrija a causa. Não repita o CI até passar.
 - Atualize a tabela de critérios da fatia e, se o uso mudou, a página dele em `docs/`. O README só muda se mudou o que ele diz.
-- **O README acompanha o produto.** Mudou uma tela, o formato do ticket ou o fluxo do exemplo? Atualize-o no mesmo PR, só com o que já funciona; as fotos da janela saem de novo com `npm --prefix app run photo`. `tests/readme.test.ts` confere o ticket, os passos e as colunas; as fotos, só quem olha. O que motivou: até 31/12/2026, o README não mostrava nenhuma tela, e as imagens do repositório eram desenhos com botões que não existiam.
+- **O README acompanha o produto.** Mudou uma tela, o formato do ticket ou o fluxo do exemplo? Atualize-o no mesmo PR, só com o que já funciona; as fotos da janela saem de novo com `npm --prefix app run photo`. `tests/readme.test.ts` confere o ticket, o trecho do relatório, os passos e as colunas; as fotos, só quem olha. O que motivou: até 31/12/2026, o README não mostrava nenhuma tela, e as imagens do repositório eram desenhos com botões que não existiam.
 - Diga no PR quais arquivos de teste rodou e o que não rodou. Teste que não foi executado não conta como passou. O total da suíte vem do CI.
 
 ## Branches, commits e PRs

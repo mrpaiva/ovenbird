@@ -15,6 +15,8 @@ app.on('browser-window-created', (_, window) => {
   const inPage = (code) => contents.executeJavaScript(code);
   // Mais baixa que a janela normal, para a foto não terminar em colunas vazias.
   window.setContentSize(1440, 780);
+  /** Só vão para o disco no fim, para uma falha não deixar fotos novas ao lado de antigas. @type {[string, Buffer][]} */
+  const photos = [];
   /** Quem escreve o WebP é a própria página: o Electron só sabe PNG e JPEG. @param {string} name @param {Electron.Rectangle} [part] */
   const shoot = async (name, part) => {
     await sleep(500);
@@ -25,7 +27,7 @@ app.on('browser-window-created', (_, window) => {
       canvas.getContext('2d').drawImage(image, 0, 0);
       return new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp', quality: 0.92 })).arrayBuffer()).toBase64();
     })()`);
-    fs.writeFileSync(path.join(String(process.env.PROBE_OUT), name), Buffer.from(webp, 'base64'));
+    photos.push([name, Buffer.from(webp, 'base64')]);
   };
   contents.once('did-finish-load', async () => {
     try {
@@ -43,6 +45,7 @@ app.on('browser-window-created', (_, window) => {
       await inPage(`[...document.querySelectorAll('.tabs button')].find((tab) => tab.textContent.startsWith('loja')).click()`);
       nativeTheme.themeSource = 'light';
       await shoot('projeto.webp');
+      for (const [name, bytes] of photos) fs.writeFileSync(path.join(String(process.env.PROBE_OUT), name), bytes);
       window.close();
     } catch (error) {
       console.error(error);
