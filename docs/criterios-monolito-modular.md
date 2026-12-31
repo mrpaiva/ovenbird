@@ -27,7 +27,7 @@ Uma mudança que altera de propósito o que `status`, `pending` ou o quadro most
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 7 | `status`, `pending` e o leitor do quadro mostram das três execuções o mesmo que o motor antigo mostrou, mais `seen` e `dir` no `status <execução> --json`, da issue #65 | passou | `módulos, critério 7`, em `tests/saved-runs.test.ts` |
+| 7 | `status`, `pending` e o leitor do quadro mostram das três execuções o mesmo que o motor antigo mostrou, mais `seen` e `dir` no `status <execução> --json`, da issue #65, e `leads_to`, da issue #66, na que espera uma resposta | passou | `módulos, critério 7`, em `tests/saved-runs.test.ts` |
 | 8 | `approved` leva até `delivered` a que esperava a aprovação | passou | `módulos, critério 8` |
 | 9 | `resume` retoma do passo gravado a que caiu, e termina | passou | `módulos, critério 9` |
 | 10 | os sete arquivos abertos pelo caminho estão em `src/` | passou | `módulos, critério 10` |

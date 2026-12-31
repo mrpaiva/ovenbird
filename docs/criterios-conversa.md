@@ -1,6 +1,6 @@
-# Os critérios da S1, da S2, da S4, da S6 e da S7 da Conversa
+# Os critérios da S1, da S2, da S3, da S4, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S4, as palavras da pessoa no registro e no `status` (critérios 13 a 16), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S3, o que o `status <execução> --json` explica de uma parada (critérios 10 a 12), a S4, as palavras da pessoa no registro e no `status` (critérios 13 a 16), a S6, o final do aviso (critérios 22 e 23), e dois critérios da S7: o estado certo de dentro de uma caixa (critério 24) e a recusa quando a pasta da execução não aceita escrita (critério 26). O critério 25 não está construído, e o resto da fatia também não.
 
 ## S1: ovenbird pending
 
@@ -28,6 +28,16 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 | 9 | `status <execução> --json` traz `seen` e `dir`, e a lista e o texto não mudam | passou | 4 em `tests/seen.test.ts`, com "issue 65, critério 4" no nome |
 
 O critério 3 da issue 65 é o que o ticket acrescenta à spec: um `--seen` que não serve sai com 2, com as três frases do ticket, e nada é gravado. Tem 5 testes em `tests/seen.test.ts`, com "issue 65, critério 3" no nome, e passou.
+
+## S3: o status --json explica a parada
+
+Resultado de 2026-12-31, com Node 24.18.0. Passaram `npm run typecheck`, os 9 arquivos da lista da caixa (76 testes, sem falha) e os 16 testes novos em `tests/status-explains.test.ts`, com "issue 66" no nome. Os seis programas de `.ovenbird/` deram o que a prova espera. Num registro mexido, nem o texto nem o `--json` mostram a parada: o `halt` some, e o texto não mostra `motivo:` nem `já tentou:`.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 10 | o `status <execução> --json` traz `halt` numa parada com dúvida, ou só `tried` quando não há motivo da lista; não traz nada sem as duas linhas no texto, nem numa espera de outra execução | passou | `issue 66, critério 1`, em `tests/status-explains.test.ts` |
+| 11 | `leads_to` traz, para cada resposta de `options`, o passo ou o fim a que ela leva, sem o desvio por visitas esgotadas | passou | `issue 66, critério 2`, em `tests/status-explains.test.ts` |
+| 12 | `releases` traz o limite de `runtime.json` numa espera por limite de gasto ou de tempo, sem somar o que já foi liberado; a lista e o texto não mudam | passou | `issue 66, critério 3`, em `tests/status-explains.test.ts` |
 
 ## S4: o registro guarda o que a pessoa disse
 
