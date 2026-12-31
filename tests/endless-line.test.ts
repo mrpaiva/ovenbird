@@ -12,7 +12,7 @@ const HUGE = 600 * 1024 * 1024;
 const LIMIT = 32 * 1024 * 1024;
 
 /** Um arquivo que começa com uma linha de `size` bytes, quase sem ocupar o disco, seguida de `after`. */
-function long(t: TestContext, size: number, after: string, name = 'saida'): string {
+function long(t: TestContext, size: number, after: string | Buffer, name = 'saida'): string {
   const file = new World(t).path(name);
   fs.writeFileSync(file, '');
   fs.truncateSync(file, size);
@@ -27,6 +27,10 @@ test('linha sem fim: a que passa de 32 MB não conta, e as seguintes contam', (t
   assert.deepEqual(reader.read(), ['uma']);
   assert.deepEqual(reader.end(), ['uma', 'duas']);
   reader.close();
+  // Uma letra pela metade no fim também é sobra da linha grande.
+  const half = follow(long(t, LIMIT + 1, Buffer.from([0xc3])), [] as string[], count);
+  assert.deepEqual(half.end(), []);
+  half.close();
 });
 
 test('linha sem fim: a de exatos 32 MB conta, no meio da saída e no fim dela', (t) => {
