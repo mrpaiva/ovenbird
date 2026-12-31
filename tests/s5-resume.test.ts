@@ -39,7 +39,7 @@ test('24: condutor morto no meio do passo aparece como failed interrupted, sem g
   assert.equal(status.reason, 'interrupted');
   assert.equal(status.step, 'b');
   assert.match(world.cli('status').out, /failed \(interrupted\)/);
-  assert.deepEqual(fs.readFileSync(file(world, id)), before);
+  assert.ok(fs.readFileSync(file(world, id)).equals(before), 'o events.jsonl mudou');
 });
 
 test('6: o kill -9 do condutor não deixa vivo nenhum processo do passo', async (t) => {
@@ -90,7 +90,7 @@ for (const [name, spoil] of [
       assert.equal(result.code, 1);
       assert.match(result.err, /events\.jsonl/);
     }
-    assert.deepEqual(fs.readFileSync(file(world, id)), before);
+    assert.ok(fs.readFileSync(file(world, id)).equals(before), 'o events.jsonl mudou');
     const [row] = JSON.parse(world.cli('status', '--json').out);
     assert.deepEqual([row.state, row.reason], ['failed', 'unreadable']);
   });

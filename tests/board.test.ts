@@ -923,6 +923,11 @@ test('quadro, critério 25: caso que não respondeu, e caso que passou do prazo,
   assert.equal(voltaDe([...PRIMEIRA, proved([timeout], 'failed'), started('plan')]), 'Voltou: C2: passou de 600 segundos');
 });
 
+test('issue 197, critério 4: no quadro, o caso encerrado por memória diz o motivo', () => {
+  const memory = { case: 'C2', outcome: 'failed', why: 'memory', expected: '4,5', detail: 'passou de 300 MB de memória' };
+  assert.equal(voltaDe([...PRIMEIRA, proved([memory], 'failed'), started('plan')]), 'Voltou: C2: passou de 300 MB de memória');
+});
+
 test('quadro, critério 25: sem caso que falhou, a primeira linha do primeiro item de checks que falhou, como checkLines', () => {
   const check = (name: string, outcome: string, worse: string[]) => ({ check: name, outcome, exit: outcome === 'passed' ? 0 : 1, worse, missing: [], unclear: [] });
   const checks = [check('lint', 'passed', []), check('npm test', 'failed', ['a', 'b']), check('build', 'failed', ['c'])];
@@ -1247,6 +1252,41 @@ test('quadro, critério 29: créditos pagos diz a pergunta, e nunca tem motivo',
   const wait = waitOf29(pago)!;
   assert.deepEqual(wait, { question: 'O limite do plano acabou, e o agente passou a usar créditos pagos. Continuo?' });
   assert.equal('why' in wait, false);
+});
+
+test('issue 171, parte D, critério 3: a cota gratuita que acaba no meio da etapa pergunta por ela, e diz a hora da volta', () => {
+  const parada = (resetsAt?: string): Seen => seenOf('aaaaa1', from('implement'), [
+    BASE, started('implement'), ev({ type: 'paused', step: 'implement', reason: 'free_limit', detail: 'd', ...(resetsAt === undefined ? {} : { resets_at: resetsAt }) }),
+  ]);
+  assert.deepEqual(waitOf29(parada(RESET), AT_DAY), { question: 'A cota gratuita do opencode acabou no meio de Implementar. Continuo?', why: 'O limite volta às 03:04.' });
+  assert.deepEqual(waitOf29(parada(RESET), new Date(2030, 0, 1, 12, 0).toISOString()), { question: 'A cota gratuita do opencode acabou no meio de Implementar. Continuo?', why: 'O limite volta em 02/01, às 03:04.' });
+});
+
+test('issue 171, parte D, critério 3: antes de a etapa começar, a cota gratuita diz antes', () => {
+  const antes = seenOf('aaaaa1', from('implement'), [
+    BASE, ev({ type: 'paused', step: 'implement', reason: 'free_limit', detail: 'd', resets_at: RESET }),
+  ]);
+  assert.deepEqual(waitOf29(antes, AT_DAY), { question: 'A cota gratuita do opencode acabou antes de Implementar. Continuo?', why: 'O limite volta às 03:04.' });
+});
+
+test('issue 171, parte D, critério 3: sem hora, ou com uma que não é data, a cota gratuita não tem why', () => {
+  const parada = (resetsAt?: string): Seen => seenOf('aaaaa1', from('implement'), [
+    BASE, started('implement'), ev({ type: 'paused', step: 'implement', reason: 'free_limit', detail: 'd', ...(resetsAt === undefined ? {} : { resets_at: resetsAt }) }),
+  ]);
+  const question = 'A cota gratuita do opencode acabou no meio de Implementar. Continuo?';
+  assert.deepEqual(waitOf29(parada(), AT_DAY), { question }, 'sem resets_at, sem motivo');
+  assert.deepEqual(waitOf29(parada('amanhã'), AT_DAY), { question }, 'um resets_at que não é data, sem motivo');
+});
+
+test('issue 171, parte D, critério 4: as outras quatro paradas mantêm a pergunta', () => {
+  const perguntas = ['cost_limit', 'time_limit', 'usage_limit', 'paid_credits'].map((reason) =>
+    waitOf29(seenOf('aaaaa1', from('plan'), [BASE, started('plan'), PAUSE('plan', reason)], { limits: LIMITS }))!.question);
+  assert.deepEqual(perguntas, [
+    'O limite de gasto acabou no meio de Planejar. Continuo?',
+    'O tempo acabou no meio de Planejar. Continuo?',
+    'O limite do seu plano acabou no meio de Planejar. Continuo?',
+    'O limite do plano acabou, e o agente passou a usar créditos pagos. Continuo?',
+  ]);
 });
 
 test('quadro, critério 29: antes do passo começar diz antes, e depois de resumido e de outra parada diz no meio com o limite inteiro', () => {

@@ -12,10 +12,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test --test-reporter=spec 'tests/*.test.ts'",
-    "test:rapido": "node tests/tempos/rapido.ts",
+    "test": "node tests/limitado/run.ts node --test --test-reporter=spec 'tests/*.test.ts'",
+    "test:rapido": "node tests/limitado/run.ts node tests/tempos/rapido.ts",
     "test:tempos": "node tests/tempos/atualizar.ts",
     "typecheck": "tsc --noEmit",
+    "limitado": "node tests/limitado/run.ts",
+    "mutante": "node tests/limitado/mutante.ts",
     "sabotage": "node tests/sabotage/run.ts",
     "repeat": "node tests/repeat/run.ts",
     "revisor": "node tests/revisor/run.ts"

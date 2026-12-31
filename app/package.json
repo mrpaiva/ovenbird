@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-reporter=spec 'tests/*.test.ts'",
     "check": "npm run typecheck && npm run build && npm test",
-    "check:window": "node --test --test-reporter=spec tests/window.ts"
+    "check:window": "node --test --test-reporter=spec tests/window.ts",
+    "photo": "npm run build && node tests/photo.ts"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "6.0.1",

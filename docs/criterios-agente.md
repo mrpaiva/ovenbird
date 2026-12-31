@@ -49,6 +49,48 @@ Nenhum modelo foi chamado e nada foi gasto. Os testes usam um Claude de mentira.
 | 41 | a execução usa até o fim a cópia que fez das instruções | passou | 6 em `a11-owner.test.ts`, como "a execução usa até o fim as instruções que copiou, e a próxima usa as novas" |
 | 42 | limite mostra as tentativas e questiona a premissa | passou | 11 em `a11-owner.test.ts`, `a12-review.test.ts`, como "no limite de falhas iguais, o status lista as tentativas e faz a pergunta fixa" |
 
+## O limite de memória das caixas
+
+É a [issue 197](https://github.com/mrpaiva/ovenbird/issues/197), depois da fatia. Os critérios são os da issue, e os testes estão em `tests/memory-limit.test.ts`, com um do texto do PR em `r3-pull.test.ts` e um do quadro em `board.test.ts`, com o número no nome.
+
+| # | Critério | Resultado |
+| --- | --- | --- |
+| 1 | o comando do agente que passa do limite é encerrado com o motivo, e o seguinte roda | passou |
+| 2 | vale a soma dos processos, e o que eles dividem conta uma vez | passou |
+| 3 | os arquivos em `/tmp` e nas outras pastas que ficam na memória contam | passou |
+| 4 | um caso da prova que passa do limite não passa, mesmo com a resposta certa gravada | passou |
+| 5 | um teste do projeto que passa do limite é falha; no código de partida, a execução para | passou |
+| 6 | um script isolado que passa do limite para a execução | passou |
+| 7 | o limite é um quarto da memória, e um comando abaixo dele não muda | passou |
+| 8 | funciona sem senha de administrador e sem instalar nada | passou: os testes rodam como usuário comum, e o código só lê `/proc` |
+
+O que ficou sem prova:
+
+- **Num Ubuntu de mesa**, com o perfil do AppArmor que restringe o `bwrap`. Se ele não deixar ler `/proc` da caixa, os arquivos em `/tmp` deixam de contar, e o que os processos dividem conta mais de uma vez.
+- **Várias caixas ao mesmo tempo perto do limite.** Com três agentes e duas provas, cinco caixas podem somar mais que a memória do computador. O limite é de cada uma.
+
+O que escapa do limite, visto na revisão:
+
+- **Memória dividida que não é arquivo**, como a de um `mmap` compartilhado e anônimo ou um `memfd`.
+- **Uma pasta na memória que o próprio comando monta**, com `unshare` e `mount`.
+- **Um programa que passa do limite e termina antes da conferência**, que é a cada 0,2 s.
+
+## O que a caixa pode ocupar no condutor
+
+O condutor atende dois sockets que um programa de dentro da caixa abre: o da ferramenta de comando (`src/commands.ts`) e o da saída do opencode (`src/exit.ts`). Sem um limite, esse programa podia fazer a memória do condutor crescer sem fim. Os testes estão em `tests/connection-limit.test.ts`.
+
+| O que | Limite | Ao passar |
+| --- | --- | --- |
+| conexões da saída | 100 abertas | a nova é fechada, com aviso no log |
+| conexões da ferramenta de comando | 20 abertas | a nova é fechada, com aviso no log |
+| um pedido à ferramenta de comando | 1.048.576 caracteres | a conexão é fechada, com aviso no log. O maior comando que o Linux aceita tem 128 KB |
+| comandos esperando | 100 | o pedido recebe um erro que diz isso |
+| respostas que ninguém lê | as dos pedidos já aceitos, até 100 | a conexão para de ser lida até alguém ler |
+| o número do pedido, que a resposta repete | número, ou texto de até 200 caracteres | a resposta sai com ele nulo |
+| bytes que passam pela saída | o que cabe nos sockets | quem manda é segurado, nos dois sentidos |
+
+Uma conexão da saída cujo cliente sumiu só dá lugar a outra quando o destino fecha a parte dele, ou quando manda algo. Um servidor comum fecha ao saber do fim.
+
 ## O que não deu para testar
 
 - **Os modelos e o login de verdade (40).** Se os modelos seguem o contrato, se o plano que um escreve serve ao outro e quanto custa. É o que o [roteiro](teste-agente.md) confere, com até cerca de US$ 1. Em 2026-12-26 o dono do projeto deixou esse teste para quando o Ovenbird der para usar como produto, e a fatia entrou na `main` sem ele. No mesmo dia, o planejador e o implementador rodaram uma vez com os modelos de verdade no [teste da Prova](criterios-prova.md#teste-com-o-claude-de-verdade). O critério continua aberto: faltam a retomada depois de um `kill -9` e a conferência do login no fim.

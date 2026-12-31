@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Regras para quem muda este repositório, pessoa ou agente. O que o Ovenbird faz e como usar está no [README](README.md); por que ele é assim, em [design.md](docs/design.md).
+Regras para quem muda este repositório, pessoa ou agente. O que o Ovenbird faz está no [README](README.md), e como usar, na [documentação](docs/README.md); por que ele é assim, em [design.md](docs/design.md).
 
 Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
 
@@ -8,7 +8,7 @@ Ao acrescentar uma regra a este arquivo, cite o erro que a motivou.
 
 - O trabalho anda em fatias, na ordem do [design](docs/design.md). Cada fatia é planejada e construída com a skill `tlc-spec-lean`, e as regras dela valem aqui. Se a skill não puder ser ativada, pare e avise. Não siga sem ela.
 - A spec fica em `.specs/features/<fatia>/plan.md`, com critérios numerados. Nenhum código começa antes de o dono do projeto aprovar a spec.
-- Leia a spec e os módulos que ela toca. O papel de cada arquivo está na tabela do README.
+- Leia a spec e os módulos que ela toca. O papel de cada arquivo está em [arquivos.md](docs/arquivos.md).
 - A spec deixou algo em aberto que muda o resultado? Pergunte. O texto que a pessoa lê na tela é fixado na spec, antes do teste.
 - Se a construção precisar sair da spec, corrija a spec no mesmo commit.
 - Antes da primeira etapa, anote o total de testes do último CI da `main` (o job `test` diz o total). No CI do PR, o total é esse número mais os novos.
@@ -52,6 +52,8 @@ As outras paradas deste arquivo continuam valendo: skill que não pode ser ativa
 - Correção de defeito leva um teste que falha no código antigo. A falha precisa ser no comportamento testado. Erro de import não conta.
 - **Prazo do Ovenbird só se mede com `world.elapsed()`**, num mundo criado com `uncached()`. `tests/deadlines.test.ts` falha se um teste ler a hora de outro jeito; exceção entra na lista dele, com o motivo. O erro que motivou: com a compilação guardada do CI (PR #15), o programa abre em menos da metade do tempo, e um teste de prazo passaria mesmo com ele lento demais para a pessoa.
 - **A meta é até 2 s por teste.** Acima de 5 s, o resumo do CI o lista, sem reprovar. Primeiro conserte o teste, sem tirar o que ele prova. Se ele demora pelo que prova, escreva o motivo em `tests/tempos/motivos.json`. O que motivou: em 30/12/2026, 37 dos 1.429 testes medidos levavam 295 dos 1.752 s da suíte, e nada mostrava quais eram.
+- **Bytes se comparam com `equals`, nunca com `deepEqual`.** Quando dois `Buffer` diferem muito, o `deepEqual` do Node monta a diferença linha a linha: com 8 KB ela gasta 1,9 GB, e com 32 KB passa de 6. Use `assert.ok(veio.equals(esperado), <os dois tamanhos>)`. O que motivou: o erro da regra abaixo.
+- **No computador, teste fora da caixa do Ovenbird roda com limite de memória:** `npm run limitado -- node --test <arquivos>`. Cada processo usa até um quarto da memória; o limite não é da soma deles. `npm test`, `test:rapido` e `repeat` já o têm. Código sabotado tem um limite menor, também no script de quem revisa: `npm run mutante -- <comando>`, pela regra do [CLAUDE.md](CLAUDE.md). O que motivou: em 30/12/2026, uma sabotagem da revisão, rodada direto no computador, fez um teste passar de 18 GB em segundos, e a memória acabou duas vezes.
 - Não apague nem afrouxe um teste para a suíte passar.
 
 O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não deu para testar" na tabela de critérios da fatia, em `docs/`, até alguém ver.
@@ -60,7 +62,7 @@ O que só uma pessoa consegue ver, como um aviso na tela, vai para "O que não d
 
 ```bash
 # Acrescente ao fim da linha os testes ligados à mudança.
-npm run typecheck && node --test tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts
+npm run typecheck && npm run limitado -- node --test tests/deadlines.test.ts tests/a3-claude.test.ts tests/a7-tickets.test.ts
 ```
 
 - **São dois ciclos no computador, e um não substitui o outro.** A cada mudança, `npm run test:rapido`, que roda só os testes de até 0,3 s. Antes do PR, os testes ligados à mudança, como abaixo. A suíte inteira roda no CI. O que motivou: sem um teste curto, ou se esperava minutos a cada mudança, ou se testava só no fim. E o rápido não basta: ele pegou 11 de 30 sabotagens sorteadas.
@@ -74,7 +76,8 @@ npm run typecheck && node --test tests/deadlines.test.ts tests/a3-claude.test.ts
 - Os três arquivos do comando rodam sempre. O primeiro é a trava dos prazos. Os outros dois têm os 8 testes que usam o Claude Code instalado, e o CI os pula porque não o tem. Se o resultado não disser `skipped 0`, eles não rodaram em lugar nenhum: diga isso no PR.
 - **Merge só com o CI inteiro verde no último commit do PR.** Os ligados não garantem o resto: quase todo teste abre o programa inteiro, e em 74 das 124 sabotagens o teste que a pega não importa o arquivo sabotado.
 - O CI falhou? Rode no computador o arquivo que falhou e corrija a causa. Não repita o CI até passar.
-- Atualize a tabela de critérios da fatia e, se o uso mudou, o README.
+- Atualize a tabela de critérios da fatia e, se o uso mudou, a página dele em `docs/`. O README só muda se mudou o que ele diz.
+- **O README acompanha o produto.** Mudou uma tela, o formato do ticket ou o fluxo do exemplo? Atualize-o no mesmo PR, só com o que já funciona; as fotos da janela saem de novo com `npm --prefix app run photo`. `tests/readme.test.ts` confere o ticket, o trecho do relatório, as telas do terminal, os passos e as colunas; as fotos, só quem olha. O que motivou: até 31/12/2026, o README não mostrava nenhuma tela, e as imagens do repositório eram desenhos com botões que não existiam.
 - Diga no PR quais arquivos de teste rodou e o que não rodou. Teste que não foi executado não conta como passou. O total da suíte vem do CI.
 
 ## Branches, commits e PRs

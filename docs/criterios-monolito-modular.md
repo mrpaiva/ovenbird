@@ -71,14 +71,12 @@ Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
 
 Os formatos da resposta de quem escreve o ticket (`toDraft`, `toAdvice`, `ADVICE_REASONS`, `MAX_WRONG` e os tipos `Draft`, `WrongFix` e `Advice`) e a leitura deles saíram de `src/draft.ts` para `src/answers.ts`, com o mesmo corpo. `src/claude.ts` não depende mais do preparo do ticket.
 
-Rodaram:
+Rodaram, fora da caixa e com a `main` em `6e19622` junta:
 
 - `npm run typecheck`: passou.
-- Os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
-- `tests/answers.test.ts`, `tests/modules.test.ts`, `tests/deadlines.test.ts` e `tests/app-boundary.test.ts`: 38 casos, nenhuma falha. Os dois de `tests/answers.test.ts` são novos.
-- Sabotagens em dia: passou.
-- `tests/c5-ticket.test.ts`, `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts`, `tests/dependency.test.ts`, `tests/planner-return.test.ts`, `tests/planner-talk.test.ts` e `tests/stalled-call.test.ts`, dentro da caixa: 345 casos, 102 falharam. 66 falharam porque a caixa não deixa criar namespace (`bwrap: No permissions to create a new namespace`). Os outros 36 falham igual numa cópia com os arquivos de antes desta parte, na mesma caixa. Esses testes precisam rodar num computador com o Claude Code instalado e sem essa limitação.
-- Não rodaram: `tests/revisor/`, `tests/saved-runs.test.ts` e a suíte inteira, que o ticket e a regra do repositório deixam de fora desta rodada.
+- Os testes ligados e os três arquivos fixos do `AGENTS.md`, 14 arquivos: 415 testes, nenhuma falha, `skipped 0`.
+
+Dentro da caixa, parte de `tests/c5-ticket.test.ts` e dos testes que chamam o agente não consegue abrir outra caixa. Fora dela, todos passam. A suíte inteira ficou para o CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |

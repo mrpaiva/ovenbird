@@ -70,7 +70,7 @@ type Row = {
   proven_before?: string;
   /** A branch da entrega, num fluxo que cria uma. */
   delivery?: DeliveryInfo;
-  /** Quando o limite do plano volta. */
+  /** Quando o limite do plano, ou a cota gratuita do opencode, volta. */
   resets_at?: string;
 } & RunUsage;
 
@@ -544,6 +544,7 @@ function printStops({ last, before }: Stats['stops']): void {
 
 const PAUSE_TEXTS: Record<Pause, string> = {
   cost_limit: 'limite de gasto', time_limit: 'limite de tempo', usage_limit: 'limite de uso do plano', paid_credits: 'crédito pago em uso',
+  free_limit: 'cota gratuita do opencode',
 };
 const STEP_TEXTS: Record<string, string> = { repeated: 'mesma falha repetida', exhausted: 'tentativas esgotadas', [FLOW_START]: 'começo do fluxo' };
 

@@ -1,0 +1,70 @@
+# Onde fica cada coisa
+
+A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<projeto>/`; ao lado de cada ticket, `25.preparo.json` guarda quanto ele custou, o que você respondeu e a recomendação, se houve uma. As conversas do `ticket` ficam em `~/.local/state/ovenbird/tickets/`.
+
+O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`. Numa entrega reaberta com `reprove`, `deliveries/<n>/` guarda a `entrega.md`, o `pr.md` e o `changes.patch` da entrega que foi reaberta, de número `n`. `changes-<versão>.patch` é o trabalho de uma versão do ticket que foi trocada; `changes-<versão>-espera-<n>.patch` é o código escrito antes de uma espera que um agente apontou, comparado com a base antiga, e `n` conta toda espera que acabou na execução. `waiting_on` e `wait_over` marcam o começo e o fim de uma espera.
+
+| Arquivo | Papel |
+| --- | --- |
+| `src/flow.ts` | formato do fluxo e do projeto, e a conferência; funções puras |
+| `src/state.ts` | estado, contagens e próximo passo a partir dos eventos; funções puras |
+| `src/runtime.ts` | formato do `RuntimePlan`, papéis e saldo dos limites; funções puras |
+| `src/ticket.ts` | formato do ticket e a conferência; funções puras |
+| `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
+| `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
+| `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro do teto, e grava |
+| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura e da recomendação de não mudar nada na tela, e a leitura da issue |
+| `src/progress.ts` | a linha do andamento do `ticket`: a etapa atual e o tempo dela, só num terminal |
+| `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
+| `src/names.ts` | procura no repositório os nomes que o ticket cita |
+| `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
+| `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
+| `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
+| `src/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s, avisa `precisa de você` uma vez por motivo e atende `resume --now`; a espera que um agente aponta também, e o fim dela guarda o código antes de recomeçar |
+| `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está, se já foi juntada, o que a pessoa precisa fazer (`precisa de você`) e os nomes que ainda não existem; só lendo o git e as execuções |
+| `src/others.ts` | confere se dá para esperar pela execução que um agente apontou, e diz por que não (`não existe neste repositório`, `já está na main`, `foi cancelada` e outros); também lista as outras execuções para os agentes; só lendo o git e as execuções |
+| `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
+| `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
+| `src/figures.ts` | as contas de tempo, gasto e casos de uma execução, que o terminal e a janela usam; só lê |
+| `src/board.ts` | o cartão de cada execução no quadro: a coluna, a frase, os casos, o motivo da volta, o tempo e o gasto, e o que ela espera da pessoa; os projetos; as vagas ocupadas; e o gasto de hoje; funções puras |
+| `src/board-feed.ts` | lê as execuções do disco. Sem argumento, escreve o quadro numa linha JSON, uma vez; com `--follow`, fica aberto, escreve outro quadro quando algo muda e um sinal de vida a cada 5 s, até a entrada fechar, e recomeça com o motor do disco diante de um evento que não conhece; só lê |
+| `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
+| `src/versions.ts` | grava e confere as versões do ticket |
+| `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
+| `src/intake.ts` | leitura, conferência e cópia do que uma execução recebe |
+| `src/store.ts` | pasta da execução e leitura do estado atual |
+| `src/journal.ts` | gravação e leitura de `events.jsonl` |
+| `src/lock.ts` | trava da execução |
+| `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
+| `src/plan-limit.ts` | se o limite do plano que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
+| `src/process.ts` | identificar e encerrar processos |
+| `src/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
+| `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
+| `src/conductor.ts` | executa um passo por vez até terminar ou parar |
+| `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
+| `src/agent.ts`, `src/prompt.ts`, `src/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
+| `src/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura |
+| `src/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
+| `src/junit.ts` | lê o relatório dos testes do projeto e compara o antes com o depois; funções puras |
+| `src/findings.ts` | decide se um achado do revisor bloqueia; funções puras |
+| `src/prover.ts` | roda um caso, um teste do projeto ou um achado, cada um numa caixa e numa pasta limpas, e guarda a evidência |
+| `src/proving.ts` | conduz os passos com `prove` |
+| `src/proof-report.ts` | o que o `status` diz da prova e da revisão |
+| `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
+| `src/claude.ts` | chama o Claude Code e entende o que ele responde |
+| `src/answers.ts` | os formatos em que o agente responde ao preparar um ticket, e a leitura deles; funções puras |
+| `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
+| `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
+| `src/worktree.ts`, `src/ending.ts` | a cópia de trabalho e a mudança que sai dela |
+| `src/delivery.ts` | o que a entrega diz: o nome da branch, a mensagem do commit, o texto, o que ficou sem prova e o que pede atenção; funções puras |
+| `src/reprove.ts` | confere se uma entrega pode ser provada de novo na base de hoje, e diz por que não pode |
+| `src/delivering.ts`, `src/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou |
+| `src/delivery-report.ts` | o que o `status` diz da entrega |
+| `src/habits.ts` | o jeito de um repositório: que arquivos são regra, a língua, o formato dos commits e o nome das branches; funções puras |
+| `src/rules.ts` | as regras que um plano ou uma revisão citam: o trecho existe, o que volta e o que cada linha diz; funções puras |
+| `src/template.ts`, `src/pull-text.ts` | leem o modelo de PR e escrevem o `pr.md` nele; funções puras |
+| `src/repository.ts` | lê do commit de partida o que os três acima precisam |
+| `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos |
+| `src/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
+| `src/preflight.ts` | confere a máquina antes de gastar |
+| `src/notify.ts` | aviso na área de trabalho |

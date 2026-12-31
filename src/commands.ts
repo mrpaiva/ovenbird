@@ -10,13 +10,18 @@ export const COMMAND_SECONDS = 600;
 export const MAX_ANSWER_CHARS = 30_000;
 /** O que o log do passo guarda de todos os comandos. */
 export const MAX_LOG_BYTES = 10 * 1024 * 1024;
+// O que o programa do agente pode ocupar da memória do condutor. Um programa comum abre uma conexão e espera cada resposta.
+const MAX_CONNECTIONS = 20;
+const MAX_WAITING = 100;
+/** Folga sobre o maior comando que o Linux aceita, de 128 KB, que no JSON pode ficar seis vezes maior. */
+const MAX_LINE_CHARS = 1024 * 1024;
 
 const TOOL = {
   name: 'run',
   description:
     'Roda um comando de shell na pasta de trabalho, sem internet, e devolve o código de saída e, numa cerca com o nome `dado`, o texto. ' +
     'Cada comando começa do zero: só o que está na pasta de trabalho continua para o próximo, e nada fica rodando depois que ele termina. ' +
-    `Um comando que passa de ${COMMAND_SECONDS / 60} minutos é encerrado.`,
+    `Um comando que passa de ${COMMAND_SECONDS / 60} minutos, ou que usa mais de um quarto da memória do computador, é encerrado.`,
   inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'O comando, para o bash' } }, required: ['command'] },
 };
 
@@ -44,7 +49,7 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     const excerpt = new Excerpt();
     log(`$ ${command}\n`);
     const box = openBox({
-      args: options.box(), command: ['bash', '-c', `exec 2>&1\n${command}`], cwd: '/', input: '', stdout: 'pipe', stderr: 'pipe', lockPath: options.lockPath,
+      args: options.box(), command: ['bash', '-c', `exec 2>&1\n${command}`], cwd: '/', input: '', stdout: 'pipe', stderr: 'pipe', lockPath: options.lockPath, limited: true,
     });
     current = box;
     for (const stream of [box.child.stdout!, box.child.stderr!]) {
@@ -59,11 +64,11 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
       late = true;
       box.kill();
     }, seconds * 1000);
-    const { code } = await box.closed.finally(() => {
+    const { code, over } = await box.closed.finally(() => {
       clearTimeout(timer);
       current = undefined;
     });
-    const end = late ? `encerrado: passou de ${seconds} segundos` : `código de saída: ${code ?? 'nenhum, foi encerrado à força'}`;
+    const end = over !== undefined ? `encerrado: ${over}` : late ? `encerrado: passou de ${seconds} segundos` : `código de saída: ${code ?? 'nenhum, foi encerrado à força'}`;
     log(`\n[${end}]\n`);
     // O que um comando imprime pode ter vindo de qualquer lugar: vai marcado, e separado do que o condutor diz.
     return `${end}\n\n${asData(excerpt.text())}`;
@@ -74,16 +79,25 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
     connections.add(socket);
     socket.on('close', () => connections.delete(socket));
     socket.on('error', () => {});
-    readLines(socket, (line) => {
+    const tooLong = (): void => {
+      log(`\n[conexão encerrada: um pedido passou de ${MAX_LINE_CHARS} caracteres]\n`);
+      socket.destroy();
+    };
+    readLines(socket, tooLong, (line) => {
       const request = parseRequest(line);
       if (request?.id === undefined) return;
-      const reply = (result: object): boolean => socket.write(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }) + '\n');
-      const command: unknown = request.params?.arguments?.command;
-      if (request.method === 'initialize') {
-        reply({ protocolVersion: request.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'ovenbird', version: '1' } });
-      } else if (request.method === 'tools/list') reply({ tools: [TOOL] });
-      else if (request.method !== 'tools/call') reply({});
+      const { id, method, protocolVersion, command } = request;
+      const reply = (result: object): void => {
+        if (socket.write(JSON.stringify({ jsonrpc: '2.0', id, result }) + '\n') || socket.isPaused()) return;
+        // Quem não lê as respostas para de ser lido, em vez de acumulá-las aqui.
+        socket.pause().once('drain', () => socket.resume());
+      };
+      if (method === 'initialize') {
+        reply({ protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'ovenbird', version: '1' } });
+      } else if (method === 'tools/list') reply({ tools: [TOOL] });
+      else if (method !== 'tools/call') reply({});
       else if (typeof command !== 'string' || command.trim() === '') reply(content('falta o texto do comando em command', true));
+      else if (pending >= MAX_WAITING) reply(content(`há ${MAX_WAITING} comandos esperando; espere um terminar`, true));
       else {
         pending++;
         queue = queue
@@ -96,6 +110,8 @@ export async function serveCommands(options: CommandOptions): Promise<{ close: (
       }
     });
   });
+  server.maxConnections = MAX_CONNECTIONS;
+  server.on('drop', () => log(`\n[conexão recusada: já há ${MAX_CONNECTIONS} abertas]\n`));
   fs.rmSync(options.socketPath, { force: true });
   // O caminho de um socket não pode passar de cerca de cem letras; a partir da pasta da execução ele é curto.
   server.listen(path.relative(process.cwd(), options.socketPath));
@@ -119,22 +135,39 @@ function content(text: string, isError: boolean): object {
   return { content: [{ type: 'text', text }], isError };
 }
 
-type Request = { id?: unknown; method?: string; params?: { protocolVersion?: string; arguments?: { command?: unknown } } };
+type Request = { id?: number | string | null; method: unknown; protocolVersion?: string; command: unknown };
+/** Nenhum programa comum passa disto no número de um pedido, nem na versão do protocolo. */
+const MAX_NAME_CHARS = 200;
+const isName = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_NAME_CHARS;
 
+/**
+ * Só o que o condutor usa: o pedido inteiro ficaria na memória até o comando terminar. Um `id` que não é número nem
+ * texto curto volta como nulo, porque a resposta o repete, e um muito aninhado derrubaria o condutor ao ser escrito.
+ */
 function parseRequest(line: string): Request | undefined {
   try {
     const value: unknown = JSON.parse(line);
-    return typeof value === 'object' && value !== null ? (value as Request) : undefined;
+    if (typeof value !== 'object' || value === null) return undefined;
+    const { id, method, params } = value as { id?: unknown; method?: unknown; params?: { protocolVersion?: unknown; arguments?: { command?: unknown } } };
+    return {
+      ...(id === undefined ? {} : { id: typeof id === 'number' || isName(id) ? id : null }),
+      method, command: params?.arguments?.command,
+      ...(isName(params?.protocolVersion) ? { protocolVersion: params.protocolVersion } : {}),
+    };
   } catch {
     return undefined;
   }
 }
 
-function readLines(socket: net.Socket, each: (line: string) => void): void {
+function readLines(socket: net.Socket, tooLong: () => void, each: (line: string) => void): void {
   let rest = '';
   socket.setEncoding('utf8').on('data', (chunk: string) => {
     const lines = (rest + chunk).split('\n');
     rest = lines.pop()!;
+    if (rest.length > MAX_LINE_CHARS) {
+      rest = '';
+      tooLong();
+    }
     lines.forEach(each);
   });
 }

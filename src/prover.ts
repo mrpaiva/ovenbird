@@ -40,6 +40,8 @@ type Program = {
 type Shown =
   | { state: 'ended'; exit: number; answer?: Buffer; last: string }
   | { state: 'timeout'; seconds: number; last: string }
+  /** Passou do limite de memória da caixa; `last` é o motivo. O que ele gravou não vale. */
+  | { state: 'memory'; last: string }
   | { state: 'not_started'; last: string };
 
 /**
@@ -65,13 +67,13 @@ async function tryProgram({ run, project, store, seconds }: Bench, { command, tr
     const log = openLog(logFile);
     let late = false;
     let cancelled = false;
-    let result: { code: number | null; started: boolean };
+    let result: { code: number | null; started: boolean; over?: string };
     try {
       const { readonly = {}, tools = [] } = project;
       const work = { dir: run.deliverable, locked: [], ...(proof === undefined ? {} : { proof }) };
       const box = openBox({
         args: commandBox({ boxDir: run.box, work, readonly, tools, out: run.out }),
-        command, cwd: '/', input: '', stdout: 'pipe', stderr: 'pipe', lockPath: run.lock,
+        command, cwd: '/', input: '', stdout: 'pipe', stderr: 'pipe', lockPath: run.lock, limited: true,
       });
       for (const stream of [box.child.stdout!, box.child.stderr!]) stream.on('data', log);
       const deadline = performance.now() + seconds * 1000;
@@ -85,6 +87,11 @@ async function tryProgram({ run, project, store, seconds }: Bench, { command, tr
       log.close();
     }
     if (cancelled) throw new Cancelled();
+    if (result.over !== undefined) {
+      // Vai também para a evidência, mesmo cheia: é o fim dela que o planejador lê.
+      fs.appendFileSync(logFile, `\n[encerrado: ${result.over}]\n`);
+      return { state: 'memory', last: result.over };
+    }
     const last = lastLine(logFile);
     if (!result.started) return { state: 'not_started', last: last || 'a caixa não abriu' };
     if (late) return { state: 'timeout', seconds, last };
@@ -221,6 +228,7 @@ export async function runBaseline(bench: Bench, tree: string, seq: number): Prom
     const broken = (why: string): { problem: string } => ({ problem: `${oneLine(check.name)}: ${why}${tail === '' ? '' : `: ${tail}`}` });
     if (ran.state === 'not_started') return broken('não começou');
     if (ran.state === 'timeout') return broken(`passou de ${ran.seconds} segundos`);
+    if (ran.state === 'memory') return { problem: `${oneLine(check.name)}: ${ran.last}` };
     const { exit, report, last } = ran;
     if (check.junit === true && report === undefined) return broken(`saiu com ${exit} e não gravou em /out/junit.xml um relatório que dê para ler`);
     done.push({

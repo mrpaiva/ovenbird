@@ -26,3 +26,48 @@ Revisado: `6bc4d88`, da execução `g22lnq`, sobre `5d5491f`, em 2026-12-30. Os 
 - **Aceito.** Com duas ferramentas proibidas, o texto cita a primeira. O ticket não diz qual, e nenhum teste prende isso.
 - **Aceito.** Um erro com tipo vazio dá `: boom`. O ticket só trata o tipo que não é texto.
 - **Aceito.** O corte em 1000 pode partir um emoji ao meio, como já faz o do Claude Code.
+
+## Ticket C1: a ponte e a saída
+
+Revisado: `fba3b29`, da execução `kxbsdi`, sobre `b1bf4fb`, em 2026-12-30 e 2026-12-31. Os critérios são os do ticket, e juntos fazem parte do 8 da spec.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 1 | passa | 24 MB nos dois sentidos, com um lado lento, deixam no máximo 88 KB parados na saída |
+| 2 | passa | Cerca de 25 pedidos estranhos: nenhum abriu outro endereço |
+| 3 | passa | 500 conexões paradas foram soltas; erro numa ponta não derruba as outras |
+| 4 | passa | Fechar a saída fecha também as ligações com um destino que nunca fecha a dele |
+| 5 | passa | A ponte funciona no `bwrap` sem rede |
+| 6 | passa | Código, sinal e programa que não abre |
+
+De 27 sabotagens, os testes pegavam 22. Com os testes novos, pegam 26. A que sobra tira o acompanhamento do destino em `close()`, e o fechamento do cliente já o encerra.
+
+### Achados
+
+- **Acertado.** Um teste comparava 1 MB com `assert.deepEqual`. Quando os bytes não batiam, o Node montava a diferença e gastava gigabytes: 18 GB em menos de um minuto numa sabotagem. O código da saída não crescia. Agora o teste usa `equals`, e a mesma sabotagem falha com menos de 300 MB no total.
+- **Acertado.** Quatro sabotagens passavam: a expressão do endereço sem o fim ou com o ponto solto, a ligação ao destino que lança um erro, e o cliente que some no meio da resposta. O código estava certo, e cada caso ganhou teste.
+- **Acertado.** `docs/criterios-opencode.md` falava de arquivos que só existem na caixa da execução.
+- **Para o C2.** Se a função `log` lançar um erro, ele sobe para o condutor. O C2 deve passar a de `openLog`, que não lança nem com o disco cheio.
+- **Acertado depois do PR.** A saída e `src/commands.ts` não limitavam o número de conexões, e com 450 delas o condutor ficou sem arquivos para abrir. Os limites e os testes estão em [criterios-agente.md](../../../docs/criterios-agente.md#o-que-a-caixa-pode-ocupar-no-condutor).
+- **Aceito.** Se o cliente some e o destino não fecha nem manda nada, a ligação fica aberta até `close()`.
+- **Aceito.** Um pedido recusado muito grande pode perder o texto do `403` pela ponte. A recusa vale do mesmo jeito.
+- **Aceito.** Um programa morto por um sinal de tempo real (testados o 34 e o 64) sai da ponte com código 0.
+- **Aceito.** Um `SIGTERM` nos primeiros 40 ms encerra a ponte antes de ela abrir o programa.
+
+## Ticket D: a cota gratuita no registro e nas telas
+
+Revisado: `608c86e`, da execução `rcl6ll`, sobre `b1bf4fb`, em 2026-12-31, e depois com a `main` em `745de23`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 21 | passa | Os textos são os da spec; sem `resets_at`, a linha da hora não sai |
+| 2 | 21 | passa | `pending` e `stats` leem a lista de paradas; `resume` não libera gasto nem minutos |
+| 3 | 22 | passa | O quadro usa a mesma linha da hora do limite do plano |
+| 4 | 21 e 22 | passa | `src/plan-limit.ts` não mudou, e `free_limit` não pausa outra execução |
+
+De 6 sabotagens, os testes pegaram as 6. Todos os lugares de `src/` que conhecem as outras paradas foram procurados: nenhum ficou sem `free_limit`.
+
+### Achados
+
+- **Acertado.** `docs/criterios-opencode.md` falava da lista de testes da caixa e repetia o começo do documento.
+- **Para o G.** Se `resets_at` não for uma data, o `status` mostra a linha mesmo assim. Já era assim com o limite do plano. O G só deve gravar uma data válida.

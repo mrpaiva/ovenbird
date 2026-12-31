@@ -2,7 +2,7 @@
 
 O ticket é o `plan.md` que o [tlc-spec-lean](https://github.com/tech-leads-club/agent-skills) escreve, com algumas partes a mais: a linha `**Kind**`, a seção `## Cases` e, quando preciso, as seções `## Names`, `## Delivery` e `## Scope`. A pessoa aprova tudo de uma vez, e dali em diante os passos trabalham com aquele texto.
 
-O `ovenbird ticket` [escreve um a partir de uma issue](../README.md#ir-da-issue-à-entrega). Para escrever à mão, em conversa com o TLC, passe este arquivo a ele e confira até sair `válido`:
+O `ovenbird ticket` [escreve um a partir de uma issue](projeto.md#ir-da-issue-à-entrega). Para escrever à mão, em conversa com o TLC, passe este arquivo a ele e confira até sair `válido`:
 
 ```bash
 ovenbird check projeto.json ticket.md
@@ -88,7 +88,7 @@ No tema escuro o botão fica da cor do fundo. Texto livre: aqui cabe tudo o que 
 | `uses` | nomes internos de que o caso depende, separados por vírgula: função, tipo ou caminho de arquivo; ou `none` |
 | `old_code` | opcional; só `fails`: o caso precisa falhar no código antigo |
 
-**As crases** têm um papel quando o fluxo [prova a mudança](../README.md#provar-a-mudança):
+**As crases** têm um papel quando o fluxo [prova a mudança](prova.md):
 
 - No `expected`, o valor entre crases é comparado com o que a prova vai exigir. Se os dois não batem, ou se não há crases, o `status` avisa, para você conferir.
 - Se o defeito é um erro que aparece na tela, como `TypeError: x is not a function`, copie o texto dele entre crases no caso ou no critério. Sem isso, a resposta parece um programa que chama algo que não existe, e a prova é dada como quebrada.
@@ -101,14 +101,14 @@ Enquanto o ticket tem em `after` uma dependência que ainda não está na branch
 
 A busca no repositório é por palavra inteira, fora dos arquivos `.md`: uma palavra comum pode ser achada num comentário. O `ovenbird status` mostra onde cada nome foi achado, para você conferir antes de aprovar.
 
-**`## Delivery`** só é lida, e é obrigatória, num fluxo que [entrega numa branch](../README.md#receber-a-mudança-numa-branch). É o que vai na mensagem do commit e no começo do texto da entrega, e você a aprova junto com o resto. São três campos, mais um que pode faltar, e a continuação de cada um vem recuada:
+**`## Delivery`** só é lida, e é obrigatória, num fluxo que [entrega numa branch](entrega.md#receber-a-mudança-numa-branch). É o que vai na mensagem do commit e no começo do texto da entrega, e você a aprova junto com o resto. São três campos, mais um que pode faltar, e a continuação de cada um vem recuada:
 
 | Campo | Valor |
 | --- | --- |
 | `title` | o assunto do commit e do PR, numa linha de até 100 letras |
 | `changes` | o que muda para quem usa, sem jargão, em até mil letras |
 | `check` | como conferir à mão, em até duas mil letras |
-| `branch` | opcional: o começo do nome da branch, como `feature/1234-exportar`; a execução entra no fim. Até 100 letras sem acento, números, ponto, traço, sublinhado e barra. Sem ele, o nome segue o [costume do repositório](../README.md#seguir-as-regras-do-repositório) |
+| `branch` | opcional: o começo do nome da branch, como `feature/1234-exportar`; a execução entra no fim. Até 100 letras sem acento, números, ponto, traço, sublinhado e barra. Sem ele, o nome segue o [costume do repositório](regras.md) |
 
 **As regras do repositório valem para estes campos.** Eles vão para o repositório como estão, e o Ovenbird não os reescreve. Antes de escrevê-los, leia os arquivos que `ovenbird check` mostra em `regras do repositório`: a língua do commit e do PR, o formato do título e o nome da branch saem de lá. O `check` avisa quando o título foge do formato ou da língua dos últimos commits, mas é só um aviso, porque um costume não é uma regra.
 
@@ -118,7 +118,7 @@ O que as regras mandam rodar antes do PR, como um lint, não vai no ticket: vai 
 
 A seção vai para o PR como você a escreveu: um `@nome` avisa a pessoa, e um `Closes #12` fecha a issue. Por isso um caminho da sua máquina é recusado, e um comentário aberto com `<!--` e não fechado também, porque ele esconderia o resto do texto.
 
-**`## Scope`** só é conferida num fluxo que oferece o [caminho curto](../README.md#escolher-o-caminho). Sem ela, a execução vai pelo completo. Em qualquer fluxo que aprova o ticket, `files` também serve para o `check` e o `run` avisarem de outra execução ou entrega que mexe nos mesmos arquivos. Sem a seção, ou com ela errada, o aviso diz que não dá para saber.
+**`## Scope`** só é conferida num fluxo que oferece o [caminho curto](projeto.md#escolher-o-caminho). Sem ela, a execução vai pelo completo. Em qualquer fluxo que aprova o ticket, `files` também serve para o `check` e o `run` avisarem de outra execução ou entrega que mexe nos mesmos arquivos. Sem a seção, ou com ela errada, o aviso diz que não dá para saber.
 
 | Campo | Valor |
 | --- | --- |

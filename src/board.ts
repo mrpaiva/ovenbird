@@ -120,7 +120,7 @@ function provedReason(data: Fields): string | undefined {
 function isFailedCase(item: Fields): boolean {
   if (typeof item.case !== 'string' || typeof item.expected !== 'string') return false;
   if (item.why === 'silent') return true;
-  if (item.why === 'timeout') return typeof item.detail === 'string';
+  if (item.why === 'timeout' || item.why === 'memory') return typeof item.detail === 'string';
   return typeof item.observed === 'string';
 }
 
@@ -723,8 +723,10 @@ function limitWait(flow: Flow, state: RunState, limits: Seen['limits'], at: stri
       return limits === undefined ? { question: `O tempo acabou ${where}. Continuo?` } : { question: `O tempo acabou ${where}. Continuo?`, why: `Continuar libera mais ${String(limits.minutes).replace('.', ',')} min.` };
     case 'cost_limit':
       return limits === undefined ? { question: `O limite de gasto acabou ${where}. Continuo?` } : { question: `O limite de gasto acabou ${where}. Continuo?`, why: `Continuar libera mais US$ ${limits.usd}.` };
-    case 'usage_limit': {
-      const question = `O limite do seu plano acabou ${where}. Continuo?`;
+    case 'usage_limit':
+    case 'free_limit': {
+      const what = state.reason === 'free_limit' ? 'A cota gratuita do opencode' : 'O limite do seu plano';
+      const question = `${what} acabou ${where}. Continuo?`;
       const why = resetText(state.resetsAt, at);
       return why === undefined ? { question } : { question, why };
     }

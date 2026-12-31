@@ -38,6 +38,20 @@ export function interruptChildren(init: ProcessId): void {
   }
 }
 
+/** O processo e todos os que nasceram dele. Quem perde o pai dentro de um isolamento passa a ser filho do processo 1 dele. */
+export function familyOf(init: ProcessId): number[] {
+  if (!isAlive(init)) return [];
+  const children = new Map<number, number[]>();
+  for (const entry of fs.readdirSync('/proc')) {
+    const parent = /^\d+$/.test(entry) ? readStat(Number(entry))?.parent : undefined;
+    if (parent !== undefined) children.set(parent, [...(children.get(parent) ?? []), Number(entry)]);
+  }
+  const family = [init.pid];
+  // A lista cresce durante a volta: cada um traz os filhos dele.
+  for (const pid of family) family.push(...(children.get(pid) ?? []));
+  return family;
+}
+
 // O nascimento do processo vem cortado para baixo em até 10 ms, e `Date.now()` em até 1 ms. O resto é folga:
 // a hora de `/proc/uptime`, também cortada, pode adiantar a conta em 10 ms, e um comando chamado 50 ms antes
 // do evento tem de continuar recusado, por isso o valor fica bem abaixo de 40.

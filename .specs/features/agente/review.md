@@ -153,3 +153,29 @@ Outro agente conferiu essas correções em `17d39d9`: as quatro fecharam. Ele ac
 O primeiro CI do PR derrubou 1 dos 491 testes, o que tenta soltar a trava pelo descritor 3 do processo 1 (critério 33). O produto estava certo. O teste exigia que o kernel deixasse pegar o descritor, e o Ubuntu recusa isso antes, por causa do `ptrace_scope`. Agora o teste lê essa configuração e exige o que cabe a ela: a recusa, ou o descritor solto sem efeito na trava. Nas máquinas que recusam, ele não prova que a caixa segura outro arquivo.
 
 **Aberto:** o critério 40, o teste com o Claude de verdade num Ubuntu de mesa. O dono do projeto o adiou em 2026-12-26, até o Ovenbird dar para usar como produto.
+
+## Issue 197: o limite de memória das caixas
+
+Feita em 2026-12-30 por um agente que não escreveu o código, em duas voltas (`8d9ef20` e `3722c6f`). **Veredito: os oito critérios passam, com os escapes escritos em [criterios-agente.md](../../../docs/criterios-agente.md).**
+
+| O que a revisão achou | Situação |
+| --- | --- |
+| uma pasta montada por cima do `/tmp` da caixa era medida como memória, e encerrava um comando legítimo | corrigido, com teste |
+| o motivo sumia do resumo da prova, do quadro e do achado do revisor | corrigido, com teste |
+| um programa encerrado no código antigo contava como falha de antes, no achado do revisor e no texto do PR | corrigido, com teste |
+| memória dividida que não é arquivo, pasta na memória montada pelo próprio comando e pico entre duas conferências escapam do limite | escrito na documentação |
+
+Das 12 sabotagens da primeira volta, os testes pegavam 6 e outra só por acaso. Agora pegam 9. Escapam: ignorar o disco de troca, conferir a cada 2 s em vez de 0,2 s, e a ordem entre prazo e memória na mensagem do comando.
+
+## O que a caixa pode ocupar no condutor
+
+Feita em 2026-12-31 por um agente que não escreveu o código, em duas voltas (`b118b3b` e `d309893`). **Veredito: aprovado, com os limites escritos em [criterios-agente.md](../../../docs/criterios-agente.md#o-que-a-caixa-pode-ocupar-no-condutor).**
+
+| O que a revisão achou em `src/commands.ts` | Situação |
+| --- | --- |
+| um pedido esperando guardava o texto inteiro dele: 60 pedidos de 1 MB passavam de 1,2 GB | corrigido, com teste; com 100 pedidos, a memória fica em até 11 MB |
+| um `id` com 200 mil níveis derrubava o condutor, também antes desta mudança | corrigido, com teste |
+| as respostas repetiam um `id` de qualquer tamanho e se acumulavam | corrigido: o `id` tem até 200 caracteres |
+| cem clientes que somem, com um destino que não fecha, ocupam todas as vagas da saída até `close()` | aceito e escrito na documentação |
+
+Das 14 sabotagens, os testes pegam as 14.

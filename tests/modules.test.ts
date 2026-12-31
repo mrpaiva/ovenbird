@@ -13,14 +13,14 @@ type Exception = [file: string, target: string];
 
 /** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
 const MODULES: Module[] = [
-  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'process', 'runner', 'sandbox'] },
+  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'memory', 'process', 'runner', 'sandbox'] },
   { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
   { name: 'repository', uses: ['system', 'run'], files: ['branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
   { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['short-path', 'ticket'] },
   { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: ['findings', 'junit', 'proof', 'proof-report', 'prover', 'proving'] },
   { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: ['delivering', 'delivery', 'delivery-report', 'habits-report', 'publishing', 'pull-text'] },
   { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: ['after', 'dependency', 'others', 'overlap', 'reprove'] },
-  { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'answers', 'claude', 'commands', 'handoff', 'opencode', 'planner-talk', 'preflight', 'prompt', 'roles'] },
+  { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'answers', 'claude', 'commands', 'exit', 'handoff', 'opencode', 'planner-talk', 'preflight', 'prompt', 'roles'] },
   { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
   { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: ['adjusted', 'figures', 'pending', 'review', 'stats'] },
   { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notify'] },
@@ -29,8 +29,8 @@ const MODULES: Module[] = [
   { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli', 'report'] },
 ];
 
-/** Porta do programa sem módulo: não importa nada do motor, e ninguém o importa. */
-const APART = ['src/relay.ts'];
+/** Programas sem módulo: não importam nada do motor, e ninguém os importa. */
+const APART = ['src/relay.ts', 'src/bridge.ts'];
 
 /** Pares que importam fora da regra, com o motivo no PR. A lista só pode encolher; uma linha nova pede o sim do dono do projeto. */
 const EXCEPTIONS: Exception[] = [
