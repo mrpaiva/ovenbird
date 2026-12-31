@@ -107,16 +107,12 @@ Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
 
 Os tipos dos resultados que uma execução grava (os da prova, da revisão, das regras e da entrega) e `itemsBy` saíram de `src/proof.ts`, `src/junit.ts`, `src/findings.ts`, `src/habits.ts`, `src/rules.ts` e `src/pull-text.ts` para `src/results.ts`, com o mesmo corpo. `src/results.ts` não importa nada do motor, e o diário e o estado (`src/journal.ts` e `src/state.ts`) não dependem mais da prova, das regras nem da entrega. Os seis arquivos antigos não declaram nem repassam esses nomes.
 
-Rodaram:
+Rodaram, fora da caixa:
 
-- `npm run typecheck`: passou.
-- Os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
-- `tests/results.test.ts`, `tests/modules.test.ts`, `tests/text.test.ts`, `tests/figures.test.ts` e `tests/answers.test.ts`: 37 testes, nenhuma falha.
-- `tests/p1-proof.test.ts` e `tests/r3-pull.test.ts`: 64 testes, 34 passaram e 30 falharam. As 30 falhas são todas `bwrap`: a caixa não deixa criar o namespace, e nenhuma é asserção. Fora da caixa: `node --test tests/p1-proof.test.ts tests/r3-pull.test.ts`.
-- Sabotagens em dia: passou.
-- Os quatro programas da prova deram o esperado: `[20,1,0,0]`, `[["a","c","t"],["b"],["u"],[]]`, `[0,"ok",0]` e `[0,0,true,11]`.
+- Na branch, no computador: `npm run typecheck` e 54 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 1.465 testes, nenhuma falha, `skipped 0`.
+- Na revisão, com a `main` em `e5a4bf5` junta: `npm run typecheck` e 53 arquivos de teste: 1.439 testes, 1.438 passaram. O outro, de `tests/endless-line.test.ts`, confere uma pasta sem permissão de leitura e não vale para o administrador, que era o usuário da máquina da revisão. Com um usuário comum, os 13 testes desse arquivo passam.
 
-A suíte inteira ficou para o CI.
+Dentro da caixa, parte de `tests/p1-proof.test.ts` e de `tests/r3-pull.test.ts` não consegue abrir outra caixa. Fora dela, todos passam. A suíte inteira ficou para o CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |

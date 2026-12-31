@@ -92,3 +92,20 @@ Quebras feitas nesta revisão, com `npm run mutante`: `text.ts` ou `sandbox.ts` 
 
 - **Acertado.** A spec falava em seis arquivos abertos pelo caminho. Com a caixa do opencode são sete: `src/bridge.ts` também não sai de `src/`. Mudaram a porta 1, os critérios 10, 21 e 22 e a AD-010. `tests/saved-runs.test.ts` já conferia os sete.
 - **Acertado.** `CUT` aparecia com crases na tabela de imports da spec, e a tabela de critérios dizia não ter rodado testes que rodaram fora da caixa.
+
+## Parte 4: os resultados gravados são da execução
+
+Revisado: `bbfad35`, da execução `gxfq4y`, sobre `1d1c5cb`, em 2026-12-31, e de novo com a `main` em `ee9b85f`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | em parte, como previsto | `results.ts` abre sozinho numa cópia, e não tem nenhum import, nem de tipo. A conta refeita com o leitor do TypeScript dá 11 pares fora da regra, os mesmos da lista. Faltam as partes 5 a 7 e a 12 |
+| 24 | passa | Comparadas todas as linhas de `src/`: fora os imports e linhas em branco, são as mesmas de antes. Nos testes antigos, só mudaram caminhos de import, e o mapa, as exceções e o máximo de `tests/modules.test.ts` |
+| 25 | em parte | `ihd3xr` e `wogvyb`, paradas no limite de custo, listam arquivos desta parte e ficaram como estavam: as issues delas já foram entregues por outro caminho. A execução da #66 começou depois desta e também mexe em `report.ts`, onde aqui só muda um import. Quem entrar por último ajusta essa linha, combinado com quem a conduz |
+
+Quebras feitas nesta revisão, com `npm run mutante`: `results.ts` importando um tipo de `proof.ts`, `state.ts` voltando a importar de `proof.ts`, `rules.ts` repassando `PlanRule`, `junit.ts` declarando `Comparison` outra vez, e `itemsBy` sem as conferências do projeto. Os testes pegaram as cinco.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que nenhuma das falhas dentro da caixa era de asserção. Uma era, por não conseguir abrir outra caixa. O texto agora traz o resultado de fora da caixa.
+- **Junção com a `main`.** A correção das saídas do agente (PR 216) mudou os imports de `src/claude.ts` ao mesmo tempo. Ficaram os dois: os tipos, de `results.ts`, e `readTail`, de `prover.ts`.
