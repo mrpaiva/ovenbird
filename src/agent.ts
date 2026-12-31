@@ -178,6 +178,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       seconds: left.seconds,
       isCancelled: () => fs.existsSync(run.cancel),
       worker,
+      activeAt: commands?.activeAt,
     }).finally(() => commands?.close());
     release();
     const usage = measure(finished, talk.how === 'new' ? 0 : talk.counted);
@@ -555,6 +556,7 @@ async function probeModels(
       cwd: run.dir,
       seconds: rest.seconds,
       isCancelled: () => fs.existsSync(run.cancel),
+      activeAt: undefined,
     });
     const usage = measure(finished, 0);
     if (usage === undefined) total.incomplete = true;

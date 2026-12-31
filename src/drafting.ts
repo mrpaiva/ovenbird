@@ -184,6 +184,7 @@ class Desk {
         box: programBox({ boxDir: run.box, program, login: this.#login, sessions: run.sessions, work: { dir: run.desk, locked: [] } }),
         args: agentArgs({ worker: worker satisfies Worker, model, effort, usd: left.usd, session, resume, decided: this.#decided }), prompt, worker,
         streamPath: run.stream(seq, worker), logPath: run.log(seq, worker), lockPath: run.lock, cwd: run.dir, seconds: left.seconds, isCancelled: () => this.#isCancelled,
+        activeAt: undefined,
       });
     } finally {
       release();

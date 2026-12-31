@@ -305,7 +305,7 @@ O que precisa de alguém para avançar.
 | [Conversa](../.specs/features/conversa/plan.md) | a pessoa vê tudo o que espera o seu retorno num comando só, e responde sem decorar nada | em construção; a S1 (`ovenbird pending`), a S6 (o final do aviso) e, da S7, a recusa numa pasta sem escrita estão [prontas](criterios-conversa.md) |
 | [Janela e quadro](../.specs/features/janela-e-quadro/plan.md) | a pessoa vê num aplicativo, sem digitar nada, em que etapa está cada execução e qual espera por ela | spec aprovada; a construção espera a fatia Paralelo e a issue #76 |
 | [Plano mais barato](../.specs/features/plano-mais-barato/plan.md) | o planejador que refaz um plano continua a conversa, em vez de reler o projeto | a S1, continuar a conversa, está [pronta](criterios-plano-mais-barato.md); a leitura menor no primeiro plano ficou para depois |
-| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; a primeira issue, o limite opcional, não depende da onda |
+| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; da primeira issue, encerrar a chamada parada ou sem fim está [construído](criterios-onda.md), e o limite opcional ainda não; nenhum dos dois depende da onda |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |
@@ -462,6 +462,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 | Prova falha | o forte recebe a falha e o que foi mudado, e revisa o plano | nova tentativa do barato |
 | Limite de custo ou de tempo atingido | para e mostra até onde chegou | `waiting` |
 | Limite de uso da assinatura esgotado | para sem gastar tentativa | `waiting` |
+| Uma chamada de modelo fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta | é encerrada, e a execução para com o motivo; `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless` |
 
 **Contrato**
 
