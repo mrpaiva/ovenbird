@@ -52,6 +52,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/proof-report.ts` | o que o `status` diz da prova e da revisão |
 | `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
+| `src/answers.ts` | os formatos em que o agente responde ao preparar um ticket, e a leitura deles; funções puras |
 | `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
 | `src/worktree.ts`, `src/ending.ts` | a cópia de trabalho e a mudança que sai dela |

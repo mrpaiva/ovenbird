@@ -4,11 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { measure } from './agent.ts';
 import { dependencyLines, findAfter, namesToCome, pendingNames } from './after.ts';
+import { type Advice, toAdvice } from './answers.ts';
 import { findNames } from './names.ts';
 import { type AgentOutcome, agentArgs, type Finished, readOutcome, runClaude, type Worker } from './claude.ts';
 import { findProject } from './configured.ts';
 import {
-  adviceLines, type Advice, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk, toAdvice,
+  adviceLines, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk,
   writerPrompt, wrongPrompt,
 } from './draft.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
