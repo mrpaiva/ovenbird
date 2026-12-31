@@ -7,6 +7,7 @@
 | [Instalação](instalacao.md) | o que a máquina precisa ter |
 | [Usar num projeto](projeto.md) | da issue à entrega, o caminho curto, a configuração à mão e as dependências entre tickets |
 | [Comandos](comandos.md) | todos os comandos, e os códigos de saída |
+| [Conversar com um agente](conversa.md) | ligar a instrução ao seu agente, a regra de permissão, e o que fazer sem agente nenhum |
 | [Receber e avaliar a entrega](entrega.md) | a branch, o texto, o PR, provar de novo e a sequência de entregas aceitas |
 | [Várias execuções ao mesmo tempo](execucoes.md) | as vagas e a fila |
 | [A janela](../app/README.md) | o aplicativo que mostra as execuções de todos os projetos num quadro. Ele só lê, e acompanha sozinho |
@@ -38,6 +39,7 @@
 | [Como contribuir](../CONTRIBUTING.md) | por onde começar |
 | [Testar o Ovenbird](desenvolvimento.md) | os comandos de teste |
 | [Teste do Agente](teste-agente.md) | o roteiro com o Claude de verdade |
+| [Teste da Conversa](teste-conversa.md) | o roteiro à mão, com o Claude Code |
 | [Regras do repositório](../AGENTS.md) | valem para pessoa e para agente |
 
 **Resultado de cada critério, por fatia:** [Fluxo](criterios.md), [Ticket](criterios-ticket.md), [Agente](criterios-agente.md), [Avaliação](criterios-avaliacao.md), [Prova](criterios-prova.md), [Entrega](criterios-entrega.md), [Regras](criterios-regras.md), [Caminho curto](criterios-caminho-curto.md), [Conversa](criterios-conversa.md), [Paralelo](criterios-paralelo.md), [Medir o revisor](criterios-revisor.md), [Teste rápido](criterios-teste-rapido.md), [Janela e quadro](criterios-janela-e-quadro.md), [Plano mais barato](criterios-plano-mais-barato.md), [Monólito modular](criterios-monolito-modular.md), [Onda](criterios-onda.md) e [opencode](criterios-opencode.md).

@@ -15,7 +15,7 @@ Estão prontas estas fatias do [desenho completo](design.md):
 Estas estão em construção, e só parte delas funciona:
 
 - **Janela e quadro:** a [janela](../app/README.md) mostra as execuções de todos os projetos, e só lê. [Spec](../.specs/features/janela-e-quadro/plan.md), [resultado de cada critério](criterios-janela-e-quadro.md) e [revisão](../.specs/features/janela-e-quadro/review.md).
-- **Conversa:** o `ovenbird pending` mostra o que espera você. [Spec](../.specs/features/conversa/plan.md), [resultado de cada critério](criterios-conversa.md) e [revisão](../.specs/features/conversa/review.md).
+- **Conversa:** o `ovenbird pending` mostra o que espera você, e uma [instrução](conversa.md) ensina o seu agente a mostrar, explicar e responder depois do seu sim. Falta o [roteiro](teste-conversa.md) com um agente de verdade. [Spec](../.specs/features/conversa/plan.md), [resultado de cada critério](criterios-conversa.md) e [revisão](../.specs/features/conversa/review.md).
 - **Onda:** uma chamada de modelo parada ou sem fim é encerrada. [Spec](../.specs/features/onda/plan.md), [resultado de cada critério](criterios-onda.md) e [revisão](../.specs/features/onda/review.md).
 - **Opencode:** já escreve o código de uma execução, no lugar do Claude Code, mas uma visita interrompida recomeça a conversa. Nenhum modelo de verdade passou por uma execução ainda. [Spec](../.specs/features/opencode/plan.md), [resultado de cada critério](criterios-opencode.md) e [revisão](../.specs/features/opencode/review.md).
 
