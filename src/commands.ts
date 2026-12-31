@@ -15,6 +15,8 @@ const MAX_CONNECTIONS = 20;
 const MAX_WAITING = 100;
 /** Folga sobre o maior comando que o Linux aceita, de 128 KB, que no JSON pode ficar seis vezes maior. */
 const MAX_LINE_CHARS = 1024 * 1024;
+/** O que volta ao agente quando a resposta não vale: o motivo pode repetir um texto enorme que ele mandou. */
+const MAX_PROBLEM_CHARS = 2000;
 
 const TOOL = {
   name: 'run',
@@ -156,7 +158,7 @@ function content(text: string, isError: boolean): object {
 function judge(check: (given: unknown) => string | undefined, given: unknown): object {
   try {
     const problem = check(given);
-    return problem === undefined ? content('Resposta recebida. Pode encerrar.', false) : content(problem, true);
+    return problem === undefined ? content('Resposta recebida. Pode encerrar.', false) : content(problem.slice(0, MAX_PROBLEM_CHARS), true);
   } catch (error) {
     return content(`não consegui conferir a resposta: ${(error as Error).message}`, true);
   }

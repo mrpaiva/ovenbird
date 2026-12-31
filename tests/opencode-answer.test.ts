@@ -176,6 +176,12 @@ test('issue 171, parte B, critério 3: contradiction sem motivo diz que o motivo
   assert.ok(text?.startsWith('motivo ausente em stop.reason; contradiction só vale por um destes: '), text);
 });
 
+test('issue 171, parte B, critério 3: o motivo que volta ao agente tem no máximo 2.000 caracteres', async (t) => {
+  const { responder } = await serve(t);
+  const [isError, text] = await responder({ answer: { verdict: 'a'.repeat(900_000), summary: 'x' } });
+  assert.deepEqual([isError, text?.length, text?.startsWith('veredito "aaa')], [true, 2000, true]);
+});
+
 test('issue 171, parte B, critério 3: uma resposta muito aninhada vira erro, e o condutor segue atendendo', async (t) => {
   const { socket, newId, wait, responder } = await serve(t);
   // Um JSON de 400 mil colchetes cabe no limite do pedido; a conferência não pode derrubar o condutor.
