@@ -1,6 +1,6 @@
 # Opencode: o segundo programa de agente
 
-**Approved**: 2026-12-30 - user: "Aprovo a spec da issue 171 com as cinco recomendações, e publicar a spec (push, PR e merge com o CI verde)."
+**Approved**: 2026-12-30 - user: "Aprovo a spec da issue 171 com as cinco recomendações, e publicar a spec (push, PR e merge com o CI verde)." O ajuste do id da conversa (door 3, critérios 10 e 24) e a construção: 2026-12-30 - user: "Aprovo o ajuste da spec da issue 171 e a construção dos tickets A a J, com ovenbird run, answer approved e ovenbird resume, sem teto de custo e tempo. Aprovo o push, um PR por ticket e o merge na main, se os testes ligados, a revisão independente e o CI passarem sem falha."
 **Settled mid-build:** none
 **Review:** pendente
 **Fix pass:** pendente
@@ -40,25 +40,27 @@ Quando isto ficar pronto, a pessoa troca duas palavras na configuração do proj
 | --- | --- | --- |
 | Sem conta, `opencode run --standalone --format json` abre e chega ao modelo gratuito | sandbox | na nuvem, 2.7.0, com o DeepSeek. Aqui, em 2026-12-30, a 2.6.7 chegou ao provedor e recebeu a recusa por cota |
 | O programa funciona numa caixa sem rede, com uma ponte que só aceita `opencode.ai:443` | sandbox | 2026-12-30, 2.6.7: 2 conexões, as duas a `opencode.ai`, nenhum outro endereço pedido |
-| O texto do pedido pode vir pela entrada padrão | sandbox | 2026-12-30, provedor falso: 300 KB chegaram inteiros. Como argumento não serve: o Linux limita cada um a 128 KB |
-| Sem `--title`, cada conversa nova faz um pedido a mais ao modelo, só para o título | sandbox | 2026-12-30, provedor falso: 2 pedidos sem a opção, 1 com ela. Com cota, isso conta |
-| `opencode.json` e plugin do repositório rodam código; com `OPENCODE_DISABLE_PROJECT_CONFIG=1`, não | sandbox | 2026-12-30, provedor falso, 2.6.7: sem a variável, os dois plugins e o servidor plantados rodaram; com ela, nenhum. Na nuvem, também na 2.7.0. A variável não está na [doc](https://opencode.ai/docs/config/). As permissões em `/etc/opencode`, sozinhas, não barraram nada na 2.6.7: por isso o `check` confere a variável |
+| O texto do pedido pode vir pela entrada padrão, sem nenhum no argumento | sandbox | 2026-12-30, provedor falso: 300 KB chegaram inteiros. Como argumento não serve: o Linux limita cada um a 128 KB. A página de comandos não diz isso; o código da 2.6.7 lê a entrada inteira quando não há argumento |
+| Sem `--title`, cada conversa nova faz um pedido a mais ao modelo, só para o título | sandbox | 2026-12-30, provedor falso, sem `--session`: 2 pedidos sem a opção, 1 com ela. Com cota, isso conta. A opção está na ajuda da 2.6.7, e não na [página de comandos](https://opencode.ai/docs/cli/commands/) |
+| `opencode.json` e plugin do repositório rodam código; com `OPENCODE_DISABLE_PROJECT_CONFIG=1`, não | sandbox | 2026-12-30, provedor falso, 2.6.7: sem a variável, os dois plugins e o servidor plantados rodaram; com ela, nenhum. Na nuvem, também na 2.7.0. A [doc](https://opencode.ai/docs/instructions/) da variável só promete que ela pula o `AGENTS.md` do projeto; que barra plugin e servidor, só o teste mostra. O `AGENTS.md` não faz falta: o texto do implementador já manda ler os arquivos de regras. As permissões em `/etc/opencode`, sozinhas, não barraram nada na 2.6.7: por isso o `check` confere a variável |
 | `opencode models`, numa pasta com plugin e servidor plantados, mostra se eles rodam, sem rede e sem pedido ao modelo | sandbox | 2026-12-30, 2.6.7, sem rede: em 0,6 s, sem a variável rodaram os três plantados; com ela, nenhum |
 | Enquanto o modelo escreve uma fala longa, a saída não traz evento nenhum, mas chegam bytes do provedor | sandbox | 2026-12-30, provedor falso: 25 s de texto chegando, e nenhum evento até o fim da fala |
 | O que está em `/etc/opencode` vence a configuração do projeto | doc | [Config](https://opencode.ai/docs/config/): "The system config overrides all of them", lido em 2026-12-30 |
-| As permissões tiram as ferramentas não listadas; sobra `opencode_worktree_remove` | sandbox | 2026-12-30, provedor falso: chamada, ela respondeu que `/work` não é uma worktree, e não apagou nada. Na 2.7.0, na nuvem, sobra também a de criar |
+| As permissões tiram as ferramentas não listadas; sobra `opencode_worktree_remove` | sandbox | 2026-12-30, provedor falso: chamada, ela respondeu que `/work` não é uma worktree, e não apagou nada. A de criar também sobra: na 2.7.0, na nuvem, e num dos testes da 2.6.7 |
 | As ferramentas de arquivo recusam caminho fora da pasta de trabalho | sandbox | 2026-12-30, provedor falso: ler `/etc/passwd` e escrever em `/tmp` deram `Permission denied: external_directory` |
 | Uma ferramenta MCP que responde `isError` devolve o texto ao modelo, e ele pode chamar de novo | sandbox | 2026-12-30, provedor falso: evento com `status: error`; a chamada seguinte, aceita, veio com `completed` |
 | O programa não confere a resposta contra o formato da ferramenta | sandbox | 2026-12-30, provedor falso: `{"verdict":"xyz"}` passou |
 | Terminar sem chamar a ferramenta de resposta sai com 0 | sandbox | 2026-12-30, provedor falso |
-| O id da conversa pode ser escolhido, e a mesma pasta de dados a continua, também depois de `kill -9` ou de um erro | sandbox | 2026-12-30, provedor falso: o segundo pedido trouxe o histórico nos três casos. Um id que não existe abre conversa nova, sem avisar |
+| Sem `--session`, o opencode cria a conversa, e todo evento traz o id dela em `sessionID`, já no primeiro | sandbox | 2026-12-30, provedor falso, 2.6.7: o mesmo id nos 6 eventos, e também quando a conversa acabou em erro. No código da 2.6.7, um erro sem conversa sai com `sessionID` vazio |
+| `--session` com esse id e a mesma pasta de dados continua a conversa, também depois de `kill -9` ou de um erro | sandbox | 2026-12-30, provedor falso: o pedido seguinte trouxe o histórico. Continuar é o único uso que a [página de comandos](https://opencode.ai/docs/cli/commands/) mostra |
+| Um id inventado por quem chama também abre uma conversa, sem avisar | sandbox | 2026-12-30, provedor falso; a ajuda da 2.6.7 diz o mesmo. **Não se usa:** o id vai ao servidor em cabeçalho, e o nosso não tinha o formato dos que o opencode cria, com a hora embutida. As rodadas com ele foram recusadas por cota no primeiro pedido. Que a causa seja o id é plausível, e não está provado |
 | `SIGINT` encerra na hora | sandbox | 2026-12-30, provedor falso: menos de 0,1 s, saída 130 |
 | Cota esgotada: evento `error`, tipo `provider.free-limit`, com `retryAfterMs`, e saída 1 | production | 2026-12-30, 2.6.7: 1 s para sair, espera de 4.383.000 ms |
 | Modelo que a versão instalada não conhece: `provider.no-route`, saída 1, sem pedido nenhum | sandbox | 2026-12-30, sem rede |
 | Recusa do servidor não vira `provider.no-route`: um 401 vira `provider.auth`, saída 1 | sandbox | 2026-12-30, provedor falso. O que o servidor de verdade responde a um modelo retirado não foi visto; por isso o critério 23 dá o mesmo conselho para toda recusa |
 | Erro 500: o programa tenta de novo sem parar, com um evento `retry` por vez | sandbox | 2026-12-30, provedor falso: ainda aberto em 25 s |
 | Sem rede nenhuma, ele pode ficar aberto **sem escrever nada** | sandbox | 2026-12-30, 2.6.7: 25 s, nenhum evento. Por isso o critério 17 olha o silêncio, e não só o `retry` |
-| `opencode models`, sem rede e sem conta, lista os modelos gratuitos que a versão conhece | sandbox | 2026-12-30, 2.6.7: 10 modelos, com o DeepSeek, em menos de 1 s. A lista vem com o programa: não diz se o modelo ainda está no ar |
+| `opencode models`, sem rede e sem conta, lista os modelos gratuitos que a versão conhece | sandbox | 2026-12-30, 2.6.7: 10 modelos, com o DeepSeek, em menos de 1 s. A lista vem com o programa: não diz se o modelo ainda está no ar. O teste usou `OPENCODE_DISABLE_MODELS_FETCH=1`, que a 2.6.7 lê, mas que não está nas páginas citadas aqui. Nada depende dela: sem rede, a lista é a do programa |
 | O provedor do DeepSeek gratuito não guarda os dados nem treina com eles; o do Big Pickle pode usá-los para melhorar o modelo | doc | [Zen](https://opencode.ai/docs/zen/), lido em 2026-12-30 por um resumo da página, e não pelo texto inteiro |
 | A cota gratuita: tamanho, se é por modelo, por computador ou por rede | doc | a [página do Zen](https://opencode.ai/docs/zen/) não diz. A spec não conta com nenhum valor; ver "Sem prova" |
 | A saída não diz que modelo respondeu nem que ferramentas abriram | sandbox | 2026-12-30, 2.6.7 e 2.7.0. O critério 16 diz o que entra no lugar |
@@ -109,7 +111,8 @@ O que muda na caixa do programa, contra a tabela da fatia Agente:
 | shared code | `planFacts`, `ended`, `activeStop` e `readPlanFacts`, em `src/plan-limit.ts` - `src/agent.ts` e `limitWarnings`, por `src/drafting.ts`: 18 a 20 |
 | shared code | **três erros que apareceriam com um segundo programa**, em `src/plan-limit.ts`: `ended` dá por acabada a parada de um modelo sem família quando **qualquer** modelo responde; uma parada por `paid_credits` barra todo modelo, e a resposta de qualquer um a encerra; `readPlanFacts` só olha execuções do mesmo login: 18 a 20 |
 | shared code | `probeModels`, em `src/agent.ts`, pede a todo modelo antes do primeiro agente; o do opencode fica de fora: 4, 18 |
-| shared code | `hasSession`, em `src/agent.ts`, só procura conversa do Claude, em `sessions/`; para o opencode, vale a pasta `opencode/`: 24 |
+| shared code | `hasSession`, em `src/agent.ts`, só procura conversa do Claude, em `sessions/`; para o opencode, valem a pasta `opencode/` e o id lido da saída: 24 |
+| shared code | `state`, em `src/state.ts`: **não muda**. Ele usa `step_started.session` como chave da conversa, para somar o gasto e guardar a resposta recusada; no opencode, ela continua sendo um UUID do Ovenbird, gravado antes de o programa abrir: 24 |
 | shared code | `src/planner-talk.ts` - `plannerTalk`, em `src/agent.ts`: **não muda**. Só o planejador passa por ele; implementador, testador e revisor abrem outra conversa a cada visita, e só continuam a da visita interrompida: 6 |
 | shared code | `serveCommands`, em `src/commands.ts` - `src/agent.ts`; `programBox`, em `src/sandbox.ts` - `src/agent.ts`, `src/drafting.ts`, `src/preflight.ts`; `readAnswer`, em `src/claude.ts`, passa a ser exportada: 6, 7, 12 |
 | docs | `docs/visao.md` ("O único programa de agente aceito é o Claude Code"), a fatia Agente em `docs/design.md`, e no `README.md` os requisitos, a configuração e a tabela de arquivos: ticket J |
@@ -122,7 +125,7 @@ erDiagram
   RUN ||--|{ EVENT : "registra"
 ```
 
-New: nothing - `RoleRuntime` ganha um formato, e a conversa continua ligada à visita por `step_started.session`.
+New: nothing - `RoleRuntime` ganha um formato, e a conversa continua ligada à visita por `step_started.session`. O id do opencode não é gravado: é calculado da saída do passo, que já fica guardada.
 
 ```mermaid
 stateDiagram-v2
@@ -148,7 +151,7 @@ None - nenhuma rota de rede. Na linha de comando, `run` e `check` ganham um avis
 | --- | --- | --- |
 | 1. O programa por papel, no `claude.json` que já existe | `"implementer": { "program": "opencode", "model": "opencode/deepseek-v4.1-flash-free" }`, sem `effort`, em `roles` ou em `short` | arquivo com outro nome, como `runtime.json`: quem já configurou teria dois lugares, e o `program` por papel já existe. O nome do arquivo é só um nome: o campo `runtime` do projeto aponta para qualquer um |
 | 2. Motivo de pausa próprio | `{"type":"paused","step":"implement","reason":"free_limit","detail":"a cota gratuita do opencode acabou","model":"opencode/deepseek-v4.1-flash-free","resets_at":"2026-12-30T21:57:23.096Z"}` | reusar `usage_limit`: `stats` e o quadro diriam "limite do seu plano", que não é verdade, e a comparação entre execuções misturaria os dois |
-| 3. Pasta e id da conversa | `opencode/` na pasta da execução; `step_started.session` é `ses_` e 32 letras de um UUID sem hífens | a pasta do opencode da pessoa: misturaria as conversas dela com as do Ovenbird, e poderia trazer um login |
+| 3. Pasta e id da conversa | `opencode/` na pasta da execução; `step_started.session` é um UUID do Ovenbird, como hoje, e nunca vai ao opencode; o id do opencode é o `sessionID` do primeiro evento que traz um, na saída de um passo com essa mesma chave | a pasta do opencode da pessoa: misturaria as conversas dela com as do Ovenbird, e poderia trazer um login. Um id inventado por nós em `--session`: não é o uso documentado. Gravar o id num campo novo: dá para calculá-lo |
 
 - Nothing else in this change is hard to reverse
 
@@ -201,11 +204,12 @@ O mesmo contrato do implementador de hoje, com outro programa.
    - conexão direta, sem passar pela ponte → não existe rede para ela
 9. The system SHALL impedir que `opencode.json`, plugin, agente, comando ou servidor do repositório seja carregado
    - com o opencode de verdade e um projeto que planta um plugin e um servidor MCP → nenhum roda, e as ferramentas oferecidas ao modelo são `edit`, `glob`, `grep`, `read`, `write`, `ovenbird_run` e `ovenbird_answer`, mais as `opencode_worktree_*`
-10. WHEN o passo do implementador começa THEN the system SHALL entregar pela entrada padrão o texto que o implementador recebe hoje, com esta parte a mais, e com `--title`, para não gastar um pedido com o título
+10. WHEN o passo do implementador abre uma conversa THEN the system SHALL chamar `opencode run --standalone --format json --archived --title ovenbird --model <modelo>`, sem `--session`, e entregar pela entrada padrão o texto que o implementador recebe hoje, com esta parte a mais
     ```text
     Para rodar comandos, use a ferramenta `ovenbird_run`. Para responder, chame a ferramenta `ovenbird_answer` uma vez, no fim: texto solto não conta como resposta.
     ```
-    - pedido de 300 KB → chega inteiro
+    - pedido de 300 KB → chega inteiro; `--title` → nenhum pedido é gasto só com o título
+    - para continuar a conversa, a mesma chamada com `--session <id lido>`; nenhum id criado pelo Ovenbird aparece nos argumentos
 11. WHEN o implementador chama `ovenbird_run` THEN the system SHALL rodar o comando na mesma caixa de hoje, sem rede, um por vez, com o mesmo prazo de 600 s
 12. WHEN o implementador chama `ovenbird_answer` THEN the system SHALL conferir a resposta na hora, com a mesma regra que confere a do Claude
     - `done` com `summary` → `Resposta recebida. Pode encerrar.`
@@ -236,7 +240,7 @@ A execução diz o motivo, a hora e o que fazer, e nada do trabalho se perde.
     - 9 min 59 s → continua; comando de 600 s → não conta
 18. IF o opencode termina com `provider.free-limit` THEN the system SHALL pausar em `free_limit`, com `a cota gratuita do opencode acabou` e a hora do evento mais `retryAfterMs` em `resets_at`
     - 4.383.000 ms às 17:44:20 → `o limite volta em: 30/12/2026, 18:57:23`; sem `retryAfterMs`, ou com um que não é número maior que 0 → pausa sem hora
-    - a visita não conta como tentativa, e a cópia fica; `resume` → a mesma conversa; `resume` antes da hora → tenta, e pausa de novo se for o caso
+    - a visita não conta como tentativa, e a cópia fica; `resume` → a mesma conversa, pela regra do 24; `resume` antes da hora → tenta, e pausa de novo se for o caso
     - a cota já tinha acabado quando a execução começou → a prova e o plano, do Claude, seguem, e a pausa vem só no implementador
 19. WHILE a cota de um modelo do opencode está esgotada numa execução the system SHALL pausar as outras antes de chamar **esse** modelo, qualquer que seja o login do Claude delas: `a cota gratuita do opencode acabou na execução <id>`
     - passou a hora, ou o mesmo modelo respondeu depois → não pausa; `opencode/big-pickle` responde → não libera o DeepSeek, nem é barrado por ele
@@ -250,7 +254,11 @@ A execução diz o motivo, a hora e o que fazer, e nada do trabalho se perde.
     - `provider.no-route` → `agent_unavailable`: `o opencode não oferece mais opencode/xyz; troque o model do implementer em claude.json e rode o ticket de novo: esta execução segue com o modelo que tinha`
     - outro tipo que começa por `provider.`, como `provider.auth` → `agent_unavailable`: `o opencode.ai recusou o pedido (<tipo>: <mensagem>); tente ovenbird resume <id>. Se repetir, o modelo pode ter saído do ar: troque o model do implementer em claude.json e rode o ticket de novo`
     - qualquer outro → `agent_broken`: `<tipo>: <mensagem>`; saiu sem evento nenhum → `agent_broken`, com a última linha do log
-24. WHEN uma visita do opencode é retomada THEN the system SHALL continuar a mesma conversa se um trecho dela já terminou uma fala e a pasta `opencode/` existe; senão, abrir outra com o texto inteiro e o aviso de que a cópia já tem trabalho
+24. WHEN uma visita do opencode é retomada THEN the system SHALL continuar a mesma conversa, com o id lido da saída, se um trecho dela já terminou uma fala e a pasta `opencode/` existe; senão, abrir outra com o texto inteiro e o aviso de que a cópia já tem trabalho
+    - o id vem do trecho mais novo da conversa que tem um: a primeira retomada morreu sem evento nenhum → a segunda usa o id do trecho anterior
+    - morreu antes do primeiro evento, ou a cota acabou no primeiro pedido → nenhuma fala terminou: outra conversa
+    - `sessionID` vazio, ausente ou que não é `ses_` seguido só de letras e números → não vale como id; o lembrete do 14 sem id → outra conversa, com o texto inteiro
+    - um id diferente no meio da mesma saída → `agent_broken`: `o opencode trocou de conversa no meio do trabalho`; um vazio não conta como diferente
     - condutor morto com a resposta aceita já na saída → usada sem chamar o programa; `kill -9` no meio → a mesma conversa
     - `cancel` no meio → acaba em até 5 s, com `changes.patch`, e nenhum processo da caixa ou da ponte fica vivo
 
@@ -270,9 +278,10 @@ O que esta spec **não** sabe, e que nenhum critério antes do 25 mostra:
 
 - **A qualidade do código.** Nenhum modelo gratuito escreveu ainda uma mudança do Ovenbird. O ensaio de 2026-12-30 parou na cota antes da primeira resposta.
 - **Se a cota aguenta um ticket.** O tamanho não é publicado. Neste computador ela barrou já no primeiro pedido do ensaio; na nuvem, na segunda conversa. Um ticket com três tentativas pode precisar de dezenas de pedidos: pode ser que quase todo ticket pare ao menos uma vez.
+- **Se era o id inventado que fazia o servidor recusar.** As rodadas de 2026-12-30 com ele foram recusadas no primeiro pedido, e um pedido mínimo sem ele passou; mas o tamanho do pedido, a caixa e a cota também mudavam.
 - **De quem é a cota.** Se for do endereço de rede, outra pessoa da mesma rede a gasta, e várias execuções a dividem. O critério 19 só vê o que o Ovenbird gastou.
 - **Se o modelo segue o contrato:** chamar `ovenbird_answer`, usar o formato com alternativas (`anyOf`) e caber no contexto dele.
-- **Se a versão seguinte do opencode continua assim.** O programa muda rápido, e a variável do critério 9 não está na documentação. O critério 4 recusa a versão que deixar de respeitá-la; o resto só aparece no teste com o programa de verdade, que o CI não roda, como já acontece com o do Claude Code.
+- **Se a versão seguinte do opencode continua assim.** O programa muda rápido, e a documentação da variável do critério 9 não promete que ela barra plugin e servidor. O critério 4 recusa a versão que deixar de respeitá-la; o resto só aparece no teste com o programa de verdade, que o CI não roda, como já acontece com o do Claude Code.
 - **O que o servidor responde quando um modelo gratuito sai do ar**, e se ele manda bytes para manter a conexão aberta sem trabalhar. Nesse último caso o critério 17 não vê a parada, e quem segura é o limite de minutos da execução.
 
 ## O que muda para as issues 30, 114 e 121
@@ -296,7 +305,7 @@ Uma mudança só em cada um, um PR por ticket.
 
 | Ticket | Entrega | Critérios | Arquivos | Depende de |
 | --- | --- | --- | --- | --- |
-| A | entender a saída do opencode: eventos, ciclos, custo e desfecho; só funções puras | 13, 15, 16, 18 e 23, a parte da decisão | `src/opencode.ts`, `src/claude.ts` (exporta `readAnswer`), `tests/opencode.test.ts` | nada |
+| A | entender a saída do opencode: eventos, ciclos, custo e desfecho; só funções puras | 13, 15, 16, 18, 23 e 24, a parte da decisão, com o id da conversa | `src/opencode.ts`, `src/claude.ts` (exporta `readAnswer`), `tests/opencode.test.ts` | nada |
 | B | a ferramenta `answer`, atendida pelo condutor | 11, 12 | `src/commands.ts`, `tests/opencode-answer.test.ts` | nada |
 | C | a caixa sem rede, a ponte e a saída que só deixa passar um endereço | 7, 8, 9 | `src/sandbox.ts`, `src/bridge.ts`, `src/exit.ts`, `tests/opencode-box.test.ts` | nada |
 | D | o motivo `free_limit` no registro e nas telas | 21, 22 | `src/journal.ts`, `src/report.ts`, `src/board.ts`, `tests/board.test.ts` | nada |
@@ -359,4 +368,4 @@ None - nenhuma tela acompanha o pedido
 - [Issue 171](https://github.com/mrpaiva/ovenbird/issues/171) - binding - o problema, o que se espera da parte 1 e o que fica fora
 - [Spec da Agente](../agente/plan.md) - binding - o contrato do implementador, as caixas e os limites
 - [Spec da onda](../onda/plan.md), critérios 1 a 10 e 49 a 51 (issues 114 e 121), e [Plano mais barato](../plano-mais-barato/plan.md) - binding - o que vem antes e depois
-- Documentação do opencode: [Zen](https://opencode.ai/docs/zen/), [configuração](https://opencode.ai/docs/config/), [linha de comando](https://opencode.ai/docs/cli/) e [permissões](https://opencode.ai/docs/permissions/), lida em 2026-12-30 - binding - o que o programa promete
+- Documentação do opencode: [Zen](https://opencode.ai/docs/zen/), [configuração](https://opencode.ai/docs/config/), [comandos](https://opencode.ai/docs/cli/commands/), [instruções](https://opencode.ai/docs/instructions/) e [permissões](https://opencode.ai/docs/permissions/), lida em 2026-12-30 - binding - o que o programa promete. As de comandos e instruções, no texto da versão 2.6.7, no repositório do opencode
