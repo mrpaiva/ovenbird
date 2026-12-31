@@ -178,7 +178,7 @@ test('issue 66, critério 1: com o reason mexido, não há halt, e o status sai 
 
 test('issue 66, critério 1: com o stop nulo ou o tried mexido, não há halt, e o status sai com 0, com texto sem as duas linhas', (t) => {
   const world = setup(t);
-  assertNoHalt(world, [null, { reason: 'ticket_conflict' }, { reason: 'ticket_conflict', tried: 'um' }, { reason: 'ticket_conflict', tried: [1] }]);
+  assertNoHalt(world, [null, { reason: 'ticket_conflict' }, { reason: 'ticket_conflict', tried: 'um' }, { reason: 'ticket_conflict', tried: ['um', 1] }]);
 });
 
 test('issue 66, critério 1: numa parada por limite do fluxo com registro mexido, o --json sai com 0 e sem halt', (t) => {
@@ -187,6 +187,14 @@ test('issue 66, critério 1: numa parada por limite do fluxo com registro mexido
   const row = statusJson(world);
   assert.equal(Object.hasOwn(row, 'halt'), false);
   assert.deepEqual(row.attempts, [{ step: 'implement', verdict: 'blocked', failure: 'x', summary: 's' }]);
+});
+
+test('issue 66, critério 1: numa parada por limite do fluxo com o tried mexido, o --json sai com 0, sem o que foi tentado', (t) => {
+  const world = setup(t, flowOf({ implement: { ...IMPLEMENT, max_same_failure: 1, next: { ...IMPLEMENT.next, repeated: 'ask' } } }));
+  for (const tried of ['um', [1]]) {
+    writeEvents(world, [...RUNNING, finished('blocked', { stop: { reason: 'ticket_conflict', tried } }, 'x'), ASKED_ASK]);
+    assert.deepEqual(statusJson(world).attempts, [{ step: 'implement', verdict: 'blocked', failure: 'x', summary: 's' }], JSON.stringify(tried));
+  }
 });
 
 test('issue 66, critério 1: um motivo de espera de outra execução não é uma parada, e não ganha halt', async (t) => {
@@ -247,6 +255,15 @@ test('issue 66, critério 2: uma resposta chamada constructor leva ao passo dela
   const row = statusJson(world);
   assert.equal(Object.hasOwn(row.leads_to, 'constructor'), true);
   assert.equal(row.leads_to.constructor, 'implement');
+});
+
+test('issue 66, critério 2: uma resposta chamada __proto__ não some de leads_to', (t) => {
+  const next = JSON.parse('{"continue":"implement","__proto__":"cancelled","cancel":"cancelled"}');
+  const world = setup(t, flowOf({ ask: { ...ASK, next } }));
+  writeEvents(world, HALTED);
+  const row = statusJson(world);
+  assert.deepEqual(Object.entries(row.leads_to), [['continue', 'implement'], ['__proto__', 'cancelled'], ['cancel', 'cancelled']]);
+  assert.deepEqual(Object.keys(row.leads_to), row.options);
 });
 
 test('issue 66, critério 2: sem options, numa execução falhada ou no limite, não há leads_to', (t) => {

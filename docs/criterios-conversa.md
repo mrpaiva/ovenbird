@@ -31,7 +31,7 @@ O critério 3 da issue 65 é o que o ticket acrescenta à spec: um `--seen` que 
 
 ## S3: o status --json explica a parada
 
-Resultado de 2026-12-31, com Node 24.18.0. Passaram `npm run typecheck`, os 9 arquivos da lista da caixa (76 testes, sem falha) e os 16 testes novos em `tests/status-explains.test.ts`, com "issue 66" no nome. Os seis programas de `.ovenbird/` deram o que a prova espera. Num registro mexido, nem o texto nem o `--json` mostram a parada: o `halt` some, e o texto não mostra `motivo:` nem `já tentou:`.
+Resultado de 2026-12-31, com Node 24.18.0. Passaram `npm run typecheck`, os 9 arquivos da lista da caixa (76 testes, sem falha) e os 18 testes novos em `tests/status-explains.test.ts`, com "issue 66" no nome. Os seis casos do ticket passaram na execução que entregou esta mudança. Num registro mexido, nem o texto nem o `--json` mostram a parada: o `halt` some, e o texto não mostra `motivo:` nem `já tentou:`. Numa parada por limite do fluxo com esse registro, a execução deixa de sair como ilegível no `pending` e aparece como as outras.
 
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |

@@ -155,3 +155,21 @@ Revisão das palavras no `status` (issue #68), feita por quem não escreveu o c�
 
 - Num registro mexido à mão, um `reviewed` com `result` desconhecido e palavras sai como `review undefined`. Nenhum comando grava isso.
 - O teste da execução ilegível é uma trava: passa também no código antigo.
+
+# Revisão da S3
+
+Revisão do que o `status <execução> --json` explica de uma parada (issue #66), feita por quem não escreveu o código, sobre `dc5b236`.
+
+**Veredito: pronto. Nenhum defeito.**
+
+## Conferido
+
+- Os três critérios, em cerca de 45 estados montados à mão, comparados com a saída do código da base.
+- Com um registro são, o texto, a lista, o `pending` e o quadro saem iguais aos da base. No `--json`, só entram os três campos.
+- `releases` é igual ao do `pending --json` em todos os estados, também com 11 conteúdos estranhos de `runtime.json`.
+- `constructor`, `toString` e `__proto__`, como resposta ou como motivo, não derrubam nem enganam o comando.
+- De 16 consertos errados, os testes pegaram 12. Três dos que escapavam ganharam teste, e cada um falhou com o código estragado. O quarto, `tried` vazio, só existe num registro mexido.
+
+## Observações sem mudança
+
+- Num registro mexido à mão, `describeWork`, em `src/prompt.ts`, ainda cairia ao retomar a execução. É de antes desta entrega.
