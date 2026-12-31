@@ -104,8 +104,8 @@ No teste, `critério N` é o número do critério deste ticket (1 a 5), e a colu
 | 1 | `program: "opencode"` no implementer, de `roles` ou de `short`, é aceito só com `program` e `model`; cada caminho usa o seu | 1 | passou | 2 testes, "critério 1" |
 | 2 | outro papel com o opencode dá a linha do papel; `ticket` tem `ticket: writer: ` e `ticket: reader: `; outro programa no implementer tem o texto novo | 2 | passou | 3 testes, "critério 2" |
 | 3 | `model` que não começa por `opencode/` e um nome, `effort`, outro campo e `model` que falta têm o texto do ticket | 3 | passou | 3 testes, "critério 3" |
-| 4 | `run` recusa o fluxo que usa o opencode, com uma linha só, antes de criar nada; a recusa vem junto com o erro do `project.json` e do fluxo; `usesOpencode` decide quando há recusa. Desde o E2, `check` e `ticket` deixam de recusar por isso | — (vem do ticket) | passou nos 11 que não abrem a caixa; falta rodar fora da caixa os 2 testes marcados `(abre a caixa)` | 13 testes, "critério 4" |
-| 5 | uma configuração só com o Claude Code não muda o que é aceito, recusado nem os textos | 6 | passou nos 2 que não abrem a caixa; falta rodar fora da caixa o teste marcado `(abre a caixa)` | 3 testes, "critério 5" |
+| 4 | `run` recusa o fluxo que usa o opencode, com uma linha só, antes de criar nada; a recusa vem junto com o erro do `project.json` e do fluxo; `usesOpencode` decide quando há recusa. Desde o E2, `check` e `ticket` deixam de recusar por isso | — (vem do ticket) | passou | 13 testes, "critério 4" |
+| 5 | uma configuração só com o Claude Code não muda o que é aceito, recusado nem os textos | 6 | passou | 3 testes, "critério 5" |
 
 Os testes marcados `(abre a caixa)` chegam até `válido` e precisam do `bwrap`; rode `npm run limitado -- node --test tests/opencode-config.test.ts`.
 
@@ -117,16 +117,15 @@ No teste, `critério N` é o número deste ticket (1 a 5), e a coluna da spec di
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
-| 1 | `check` e `ticket` conferem o programa, a versão, os modelos e a caixa do opencode, uma linha por problema, com os textos do ticket | 4 | passou na função (5 testes); falta rodar fora da caixa os outros 11: 10 que abrem a caixa e 1 com o opencode de terminal | "critério 1" (16 testes: 5 passaram, 10 pulados, 1 pulado sem o opencode de terminal) |
-| 2 | plugin ou servidor plantado que roda recusa o opencode 2.8.0 com uma linha; com versão antiga, só a linha da versão | 4 | passou na função e no código plantado (2 testes); falta rodar fora da caixa os 3 que abrem a caixa e o controle com o opencode de terminal | "critério 2" (6 testes: 2 passaram, 3 pulados, 1 pulado sem o opencode de terminal) |
-| 3 | o aviso sai uma vez por modelo, com o texto do ticket, e não sai em `ticket`, `status`, `answer` nem `resume`; `check` recusado não avisa | 5 | passou na função (1 teste); falta rodar fora da caixa os 5 que abrem a caixa | "critério 3" (6 testes: 1 passou, 5 pulados) |
-| 4 | `run` recusa com a linha e sem criar nada; `check` e `ticket` não recusam mais por isso | — (vem do ticket) | passou no `run` e no texto de `check` e `ticket` (2 testes); falta rodar fora da caixa o `check` que passa (1 teste) | "critério 4" (3 testes: 2 passaram, 1 pulado) |
-| 5 | sem opencode usado, nenhuma caixa dele é aberta e nenhum programa é procurado; uma configuração só com o Claude Code não avisa | 6 | passou na função (1 teste); falta rodar fora da caixa os 2 que abrem a caixa | "critério 5" (3 testes: 1 passou, 2 pulados) |
+| 1 | `check` e `ticket` conferem o programa, a versão, os modelos e a caixa do opencode, uma linha por problema, com os textos do ticket | 4 | passou | 17 testes, "critério 1"; 1 com o opencode de terminal |
+| 2 | plugin ou servidor plantado que roda recusa o opencode 2.8.0 com uma linha; com versão antiga, só a linha da versão | 4 | passou | 6 testes, "critério 2"; 1 com o opencode de terminal |
+| 3 | o aviso sai uma vez por modelo, com o texto do ticket, e não sai em `ticket`, `status`, `answer` nem `resume`; `check` recusado não avisa | 5 | passou | 7 testes, "critério 3" |
+| 4 | `run` recusa com a linha e sem criar nada; `check` e `ticket` não recusam mais por isso | — (vem do ticket) | passou | 3 testes, "critério 4" |
+| 5 | sem opencode usado, nenhuma caixa dele é aberta e nenhum programa é procurado; uma configuração só com o Claude Code não avisa | 6 | passou | 3 testes, "critério 5" |
 
-Para rodar tudo, com o `bwrap` de verdade e um opencode de terminal no PATH: `npm run limitado -- node --test tests/opencode-check.test.ts`. A E1 também mudou: seus testes de recusa agora rodam `run`; rode `npm run limitado -- node --test tests/opencode-config.test.ts`, porque a recusa do `check` não existe mais.
+Para rodar tudo, com o `bwrap` de verdade e um opencode de terminal no PATH: `npm run limitado -- node --test tests/opencode-check.test.ts`.
 
 ### O que não deu para testar
 
-- Na caixa em que o código foi escrito, o `bwrap` não cria o namespace e não há opencode de terminal no PATH. Por isso, 23 dos 34 testes foram pulados, 21 porque abrem a caixa e 2 porque pedem também o opencode de terminal. Eles dizem o motivo na saída.
-- O controle com o opencode de terminal (critério 2) marca os dois arquivos plantados sem a variável e sem as regras; só roda numa máquina com o opencode de terminal e o `bwrap`.
-- O teste de `status`, `answer` e `resume` confere que os três comandos saem com 0 e sem o aviso. Ele também abre a caixa, e por isso falta rodar. Ele não prova o que o `answer` faz depois de aprovar.
+- O CI não tem o opencode de terminal: os 2 testes que o usam são pulados lá, e rodaram em 2026-12-31 com o opencode 2.7.0, no computador e na nuvem.
+- O teste de `status`, `answer` e `resume` confere que os três comandos saem com 0 e sem o aviso. Ele não prova o que o `answer` faz depois de aprovar.

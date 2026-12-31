@@ -239,6 +239,9 @@ test('issue 171, parte E2, critério 1: opencode models que falha, ou não diz n
   const calado = opencodeWorld(t, MODEL);
   fakeOpencode(calado, { body: 'exit 1' });
   assert.equal(checar(calado).err, 'o opencode 2.6.7 não listou os modelos: nenhuma resposta\n');
+  const saidaComum = opencodeWorld(t, MODEL);
+  fakeOpencode(saidaComum, { body: `printf '%s\\n' 'erro na saída comum'; exit 1` });
+  assert.equal(checar(saidaComum).err, 'o opencode 2.6.7 não listou os modelos: erro na saída comum\n');
 });
 
 test('issue 171, parte E2, critério 1: opencode models que não termina é encerrado no prazo e sai como nenhuma resposta', { skip: BWRAP_SKIP }, (t) => {
@@ -268,6 +271,14 @@ test('issue 171, parte E2, critério 1: a caixa do opencode não isola: a linha 
     fakeBwrap(world, mode);
     assert.equal(checar(world).err, `${BOX}${why}; ${BWRAP_HINT}\n`, mode);
   }
+});
+
+test('issue 171, parte E2, critério 1: sem o programa e sem a caixa que isola, sai só a linha da caixa', { skip: BWRAP_SKIP }, (t) => {
+  const world = opencodeWorld(t, MODEL);
+  world.onlyPrograms('node', 'git', 'claude', 'flock', 'sh');
+  fakeBwrap(world, 'rede');
+  fs.copyFileSync(world.path('bin/bwrap'), world.path('only/bwrap'));
+  assert.equal(checar(world).err, `${BOX}de dentro dá para alcançar a rede; ${BWRAP_HINT}\n`);
 });
 
 test('issue 171, parte E2, critério 1: com a pessoa em /home/agent, a pasta .local da própria caixa não conta como pasta pessoal', { skip: BWRAP_SKIP }, (t) => {
@@ -349,6 +360,18 @@ test('issue 171, parte E2, critério 3: com opencode/a em roles e opencode/b em 
   const result = checar(world);
   assert.equal(result.code, 0, result.err);
   assert.equal(result.err, `${AVISO('opencode/a')}\n${AVISO('opencode/b')}\n`);
+});
+
+test('issue 171, parte E2, critério 3: o aviso do opencode não tira o aviso do filtro do git', { skip: BWRAP_SKIP }, (t) => {
+  const world = opencodeWorld(t, MODEL);
+  fakeOpencode(world);
+  fs.writeFileSync(world.path('repo/.git/info/attributes'), '*.bin filter=lfs\n');
+  const result = checar(world);
+  assert.equal(result.code, 0, result.err);
+  const [nuvem, filtro, ...resto] = result.err.split('\n');
+  assert.equal(nuvem, AVISO(MODEL));
+  assert.match(filtro!, /^aviso: este projeto usa filtro do git \(lfs\)/);
+  assert.deepEqual(resto, ['']);
 });
 
 test('issue 171, parte E2, critério 3: com o check recusado pela versão, nenhum aviso sai', { skip: BWRAP_SKIP }, (t) => {
