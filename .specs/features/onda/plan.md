@@ -47,7 +47,7 @@ Quando isto ficar pronto, a pessoa aprova uma vez uma lista de issues e a spec q
 | `update-ref` não confere se o commit novo contém o antigo: um commit irmão, com o valor antigo certo, entra e apaga o outro da branch | sandbox | 2026-12-30, na rodada de quebra, git 2.53.0: saída 0, e a primeira entrega sumiu do `git log`. Por isso a conferência do critério 17 |
 | Não dá para ter as branches `onda` e `onda/x` ao mesmo tempo | sandbox | 2026-12-30: `cannot lock ref`, saída 128. Por isso a recusa no critério 12 |
 | Sem `--max-budget-usd`, o Claude Code não tem teto próprio de gasto | doc | https://code.claude.com/docs/en/agent-sdk/agent-loop.md, "Max budget … No limit", lido em 2026-12-30 |
-| Um agente trabalhando fica no máximo 600 s sem escrever nada | production | 2026-12-30, 190 saídas de execuções de verdade: 600 s com um comando rodando, que é o prazo do próprio comando, e 240 s sem comando |
+| Um agente trabalhando fica no máximo 600 s sem escrever nada | production | 2026-12-30, 190 saídas de execuções de verdade: 600 s com um comando rodando, que é o prazo do próprio comando, e 240 s sem comando. Comandos pedidos juntos rodam um por vez e podem somar mais que isso: por isso, no critério 5, comando rodando ou na fila não conta como silêncio |
 | Os limites do plano supõem "ordinary, individual usage"; nada diz se um programa pode retomar sozinho quando eles voltam | doc | https://code.claude.com/docs/en/legal-and-compliance, lido em 2026-12-30. A dúvida é a Q3, e a recomendação não depende da resposta |
 | Um PR com `Closes #N` fecha a issue quando entra na branch padrão do GitHub | doc | https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue; não testado por mim |
 
@@ -297,8 +297,9 @@ Vale sozinha, sem a onda, e é a primeira issue. "Bater no limite" é como hoje:
 4. WHERE `limits` tem os dois the system SHALL parar no que chegar primeiro, e `resume` libera só aquele
    - um `claude.json` de hoje, com os dois → funciona sem mudar nada
    - uma execução antiga parada em `cost_limit` ou `time_limit` → `resume` libera mais um igual, como hoje
-5. IF uma chamada de modelo passa 15 minutos sem escrever nenhuma linha THEN the system SHALL encerrá-la e gravar `agent_idle`: `o agente ficou 15 minutos sem dar sinal`
+5. IF uma chamada de modelo passa 15 minutos sem escrever nenhuma linha, e sem nenhum comando dela rodando ou na fila, THEN the system SHALL encerrá-la e gravar `agent_idle`: `o agente ficou 15 minutos sem dar sinal`
    - 14 min 59 s → continua; um comando de 10 minutos, que é o prazo dele → continua; 2 horas escrevendo → continua
+   - um comando rodando, ou na fila atrás de outro, não é silêncio: dois pedidos juntos, de 10 minutos cada → continua. Quando o último termina, os 15 minutos começam de novo
 6. IF uma chamada passa de 400 usos de ferramenta THEN the system SHALL encerrá-la e gravar `agent_endless`: `o agente usou ferramentas 400 vezes sem terminar`
    - 400 → continua; 401 → encerra
 7. WHEN uma chamada termina em `agent_idle` ou `agent_endless` THEN the system SHALL contá-la como visita do passo e tentar de novo sozinho, numa conversa nova
