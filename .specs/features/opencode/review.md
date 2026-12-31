@@ -51,5 +51,5 @@ De 27 sabotagens, os testes pegavam 22. Com os testes novos, pegam 26. A que sob
 - **Aceito.** A saída não limita o número de conexões, como `src/commands.ts`. Com um limite de 512 arquivos abertos, 450 conexões deixaram o condutor sem poder abrir outros até elas fecharem.
 - **Aceito.** Se o cliente some e o destino não fecha nem manda nada, a ligação fica aberta até `close()`.
 - **Aceito.** Um pedido recusado muito grande pode perder o texto do `403` pela ponte. A recusa vale do mesmo jeito.
-- **Aceito.** Um programa morto por um sinal de tempo real (34 a 64) sai da ponte com código 0 no teste feito.
+- **Aceito.** Um programa morto por um sinal de tempo real (testados o 34 e o 64) sai da ponte com código 0.
 - **Aceito.** Um `SIGTERM` nos primeiros 40 ms encerra a ponte antes de ela abrir o programa.
