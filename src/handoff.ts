@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type Finding, type Kept, namedFiles } from './findings.ts';
 import type { Project } from './flow.ts';
-import { brokenText, type CaseResult, caseLine, checkLines, type Proof, shorten } from './proof.ts';
+import { brokenText, type CaseResult, caseLine, checkLines, type Proof } from './proof.ts';
 import { evidenceName, readTail } from './prover.ts';
 import type { ProofState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { sha256 } from './versions.ts';
+import { sha256, shorten } from './text.ts';
 
 /** O que um agente recebe do fim da saída de um programa, em caracteres. */
 const MAX_TAIL = 2000;

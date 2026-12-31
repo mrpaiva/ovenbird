@@ -5,7 +5,7 @@ import { type Facts, findOpen, openItems, openSummary, countOpen } from '../src/
 import type { ProofInfo, ReviewerInfo, ShownCheck } from '../src/proof-report.ts';
 import { type Pending, pendingLine, type PullInput, pullText } from '../src/pull-text.ts';
 import { findTemplate, readTemplate, scan } from '../src/template.ts';
-import { sha256 } from '../src/versions.ts';
+import { sha256 } from '../src/text.ts';
 import { assertState, done, proof, read, review } from './proofs.ts';
 import { ENGLISH, english, HabitWorld, TEMPLATE } from './repositories.ts';
 
