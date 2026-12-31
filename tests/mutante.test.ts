@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { test } from 'node:test';
+import { runMutant } from './limitado/mutante.ts';
+
+const RUN = path.join(import.meta.dirname, 'limitado', 'mutante.ts');
+const node = (code: string): string[] => [process.execPath, '-e', code];
+
+test('mutante: estouro de memória, tempo e falha saem separados', async () => {
+  const [memory, time, failed, passed] = [
+    await runMutant(node('Buffer.alloc(2200 * 1024 ** 2, 1); console.log("coube")')),
+    await runMutant(node('setTimeout(() => {}, 60000)'), { seconds: 1 }),
+    await runMutant(node('process.exit(1)')),
+    await runMutant(node('Buffer.alloc(300 * 1024 ** 2, 1); console.log("coube")')),
+  ];
+  assert.deepEqual([memory.over, memory.out], ['memory', '']);
+  assert.equal(time.over, 'time');
+  const deaf = await runMutant(['bash', '-c', 'trap "" TERM; while :; do sleep 0.1; done'], { seconds: 1 });
+  assert.equal(deaf.over, 'time', 'quem ignora o pedido para parar também sai pelo tempo');
+  assert.deepEqual(failed, { code: 1, out: '' });
+  assert.deepEqual(passed, { code: 0, out: 'coube\n' });
+});
+
+test('mutante: o comando diz qual limite o encerrou, e sai com 137 ou com o código do comando', () => {
+  const run = (...command: string[]) => spawnSync(process.execPath, [RUN, ...command], { encoding: 'utf8' });
+  const over = run(...node('Buffer.alloc(2200 * 1024 ** 2, 1)'));
+  assert.equal(over.status, 137, over.stderr);
+  assert.match(over.stderr, /^ESTOUROU A MEMÓRIA: passou de 2G\. Isto não é uma falha de teste\.$/m);
+  const failed = run('bash', '-c', 'exit 7');
+  assert.equal(failed.status, 7);
+  assert.doesNotMatch(failed.stderr, /Isto não é uma falha de teste/);
+  assert.match(failed.stderr, /^limite de cada mutante: 2G de memória, .*, e 60 s$/m);
+  assert.equal(run().status, 2);
+});

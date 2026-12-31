@@ -16,7 +16,6 @@ export const wait = (seconds: number): void => void spawnSync('sleep', [String(s
 export const failsAt: number = 0;
 `;
 const TESTS = `import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +28,6 @@ test('começa com a pasta temporária vazia', () => {
   assert.deepEqual(fs.readdirSync(os.tmpdir()), []);
   fs.writeFileSync(os.tmpdir() + '/resto', '');
 });
-test('tem limite de memória', () => assert.equal(execFileSync('bash', ['-c', 'ulimit -d'], { encoding: 'utf8' }), '1572864\\n'));
 test('pulado', { skip: true }, () => assert.equal(isOver(3), false));
 test('falha na segunda vez', () => {
   fs.appendFileSync('vezes', 'x');
@@ -148,7 +146,7 @@ test('sabotagem: um teste preso só conta quando a lista diz que é isso que se 
   const temp = ownTemp(t);
   const { results } = await sabotage(root, [stuck(true), stuck(false)], 5);
   const detail = 'o teste não terminou em 5 s';
-  assert.deepEqual(results, [{ kind: 'caught', detail }, { kind: 'invalid_test', detail }]);
+  assert.deepEqual(results, [{ kind: 'caught', detail }, { kind: 'late', detail }]);
   assert.deepEqual(inside(temp), []);
 });
 
@@ -167,11 +165,11 @@ test('sabotagem: cada teste roda com uma pasta temporária só dele', async (t) 
   assert.deepEqual(results.map(({ kind }) => kind), ['survived', 'survived']);
 });
 
-test('sabotagem: cada teste roda com limite de memória', async (t) => {
-  // Um computador de 6 GB: o limite é 1,5, menor que o de quem roda este teste já limitado.
-  t.mock.method(os, 'totalmem', () => 6 * 1024 ** 3);
-  const { results } = await sabotage(project(t), [change('value > limit', 'value >= limit', 'tem limite de memória')]);
-  assert.equal(results[0]!.kind, 'survived', results[0]!.detail);
+test('sabotagem: a que estoura a memória não conta como falha de teste, nem como pega', async (t) => {
+  const greedy = change('isOver = (value: number): boolean => value > limit', 'isOver = (value: number): boolean => Buffer.alloc(2200 * 1024 ** 2, 1).length > value', 'no limite');
+  const { ok, results } = await sabotage(project(t), [greedy]);
+  assert.deepEqual(results, [{ kind: 'memory', detail: 'passou do limite de memória' }]);
+  assert.equal(ok, false);
 });
 
 test('sabotagem: se uma quebra, as que faltam não rodam, e nada fica para trás', async (t) => {

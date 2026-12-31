@@ -2,24 +2,22 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { type Ended, limitText, MUTANT_SECONDS, runMutant } from '../limitado/mutante.ts';
 import { limited } from '../limitado/run.ts';
 import { SABOTAGES, type Sabotage } from './list.ts';
 import type { Report } from './reporter.ts';
 
 /** `caught` é o único bom resultado. Os outros dizem por que a sabotagem não provou nada. */
-export type Result = { kind: 'caught' | 'survived' | 'outdated' | 'not_compiled' | 'invalid_test'; detail: string };
-export type TestRun = { kind: 'passed' | 'failed' | 'late' | 'not_run' | 'file_failed'; detail: string };
+export type Result = { kind: 'caught' | 'survived' | 'outdated' | 'not_compiled' | 'invalid_test' | 'memory' | 'late'; detail: string };
+export type TestRun = { kind: 'passed' | 'failed' | 'memory' | 'late' | 'not_run' | 'file_failed'; detail: string };
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
-/** Mais que os 15 s que um teste espera por uma condição antes de desistir. */
-const TEST_SECONDS = 45;
-
 /**
  * Faz cada sabotagem numa cópia do projeto e exige que o teste indicado falhe.
  * O arquivo de verdade nunca muda: um script morto no meio não pode deixar uma sabotagem no código de alguém.
  */
 export async function sabotageAll(
-  root: string, list: readonly Sabotage[], report: (sabotage: Sabotage, result: Result) => void, testSeconds = TEST_SECONDS,
+  root: string, list: readonly Sabotage[], report: (sabotage: Sabotage, result: Result) => void, testSeconds = MUTANT_SECONDS,
 ): Promise<boolean> {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-sabotagem-'));
   const clean = (): void => {
@@ -72,12 +70,14 @@ async function sabotage(intact: string, dir: string, { edits, test, times = 1, h
   if (problem !== undefined) return { kind: 'not_compiled', detail: problem };
 
   // Uma falha só vale se o mesmo teste passa sem a sabotagem.
-  const before = await runTest(intact, test, seconds);
+  const before = await runTest(intact, test, seconds, true);
   if (before.kind !== 'passed') return { kind: 'invalid_test', detail: `sem a sabotagem: ${before.detail}` };
   for (let time = 1; time <= times; time++) {
-    const after = await runTest(dir, test, seconds);
+    const after = await runTest(dir, test, seconds, true);
     if (after.kind === 'failed') return { kind: 'caught', detail: after.detail };
     if (after.kind === 'late' && hangs) return { kind: 'caught', detail: after.detail };
+    // O limite que encerra não prova que o teste pega a sabotagem, e não é uma falha dele.
+    if (after.kind === 'memory' || after.kind === 'late') return { kind: after.kind, detail: after.detail };
     if (after.kind !== 'passed') return { kind: 'invalid_test', detail: after.detail };
   }
   return { kind: 'survived', detail: `com o código sabotado, o teste passou ${times} vez(es)` };
@@ -96,8 +96,8 @@ function compileProblem(dir: string): string | undefined {
   return result.status === 0 ? undefined : oneLine(result.error?.message ?? result.stdout + result.stderr);
 }
 
-/** Roda um teste pelo nome. Só conta a falha do próprio teste: a do arquivo inteiro é erro de import ou de sintaxe. */
-export async function runTest(dir: string, { file, name }: Sabotage['test'], seconds: number): Promise<TestRun> {
+/** Roda um teste pelo nome. Só conta a falha do próprio teste: a do arquivo inteiro é erro de import ou de sintaxe. `mutant`: com os limites de um código sabotado. */
+export async function runTest(dir: string, { file, name }: Sabotage['test'], seconds: number, mutant = false): Promise<TestRun> {
   // As pastas que este teste cria ficam numa só dele: é por ela que se acha o que ele deixar para trás.
   const temp = fs.mkdtempSync(`${dir}-tmp-`);
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
@@ -105,18 +105,14 @@ export async function runTest(dir: string, { file, name }: Sabotage['test'], sec
     '--test', `--test-reporter=${path.join(path.dirname(dir), 'reporter.ts')}`,
     `--test-name-pattern=^${name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`, file,
   ];
-  // Um código sabotado pode fazer o teste ocupar a memória toda.
-  const child = spawn(...limited([process.execPath, ...args]), { cwd: dir, env: { ...env, TMPDIR: temp }, stdio: ['ignore', 'pipe', 'ignore'] });
-  let out = '';
-  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
-  let late = false;
+  const command = [process.execPath, ...args];
+  const options = { cwd: dir, env: { ...env, TMPDIR: temp } };
   // Um teste preso numa leitura não atende a um pedido para parar.
-  const timer = setTimeout(() => {
-    late = true;
-    killAllFrom(temp);
-  }, seconds * 1000);
-  const code = await new Promise((resolve, reject) => child.on('error', reject).on('close', resolve)).finally(() => clearTimeout(timer));
-  if (late) return { kind: 'late', detail: `o teste não terminou em ${seconds} s` };
+  const stop = (): void => killAllFrom(temp);
+  const { code, out, over } = await (mutant ? runMutant(command, { ...options, seconds, onLate: stop }) : runPlain(command, options, seconds, stop));
+  if (over !== undefined) stop();
+  if (over === 'memory') return { kind: 'memory', detail: 'passou do limite de memória' };
+  if (over === 'time') return { kind: 'late', detail: `o teste não terminou em ${seconds} s` };
 
   const reports = out.split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as Report);
   const own = reports.find((report) => report.name === name && !report.skipped);
@@ -126,6 +122,20 @@ export async function runTest(dir: string, { file, name }: Sabotage['test'], sec
   if (own !== undefined && code === 0) return { kind: 'passed', detail: 'sem mensagem' };
   if (own !== undefined) return { kind: 'file_failed', detail: `o teste passou, mas o arquivo falhou: ${oneLine(other?.message ?? `saiu com ${code}`)}` };
   return { kind: 'not_run', detail: other === undefined ? `nenhum teste com este nome rodou em ${file}` : `o arquivo de teste falhou: ${oneLine(other.message)}` };
+}
+
+/** Como `runMutant`, para o código que ninguém sabotou: o limite é o de qualquer teste. */
+async function runPlain(command: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv }, seconds: number, onLate: () => void): Promise<Ended> {
+  const child = spawn(...limited(command), { ...options, stdio: ['ignore', 'pipe', 'ignore'] });
+  let out = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (out += chunk));
+  let late = false;
+  const timer = setTimeout(() => {
+    late = true;
+    onLate();
+  }, seconds * 1000);
+  const code = await new Promise<number | null>((resolve, reject) => child.on('error', reject).on('close', resolve)).finally(() => clearTimeout(timer));
+  return { code, out, ...(late ? { over: 'time' as const } : {}) };
 }
 
 /** Encerra todo processo que recebeu uma pasta temporária dentro de `dir`, mesmo o que se soltou do teste. */
@@ -159,6 +169,8 @@ const TITLES: Record<Result['kind'], string> = {
   outdated: 'DESATUALIZADA',
   not_compiled: 'NÃO COMPILA',
   invalid_test: 'TESTE NÃO VALE',
+  memory: 'ESTOUROU A MEMÓRIA',
+  late: 'PASSOU DO TEMPO',
 };
 
 if (import.meta.main) {
@@ -180,6 +192,7 @@ if (import.meta.main) {
   }
   // Sem isto, um Ctrl-C, ou um segundo durante a limpeza, deixaria cópias e processos para trás.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => process.exit(1));
+  console.log(`${limitText()}\n`);
   let caught = 0;
   try {
     const allCaught = await sabotageAll(ROOT, list, ({ id, breaks, test }, { kind, detail }) => {
