@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { runMutant } from './limitado/mutante.ts';
+import { until } from './world.ts';
 
 const RUN = path.join(import.meta.dirname, 'limitado', 'mutante.ts');
+const alive = (pid: string): boolean => fs.existsSync(`/proc/${pid}`);
 const node = (code: string): string[] => [process.execPath, '-e', code];
 
 test('mutante: estouro de memória, tempo e falha saem separados', async () => {
@@ -16,9 +19,13 @@ test('mutante: estouro de memória, tempo e falha saem separados', async () => {
   ];
   assert.deepEqual([memory.over, memory.out], ['memory', '']);
   assert.equal(time.over, 'time');
-  const deaf = await runMutant(['bash', '-c', 'trap "" TERM; while :; do sleep 0.1; done'], { seconds: 1 });
+  const deaf = await runMutant(['bash', '-c', 'trap "" TERM; echo $$; setsid sleep 60 & echo $!; while :; do sleep 0.1; done'], { seconds: 1 });
   assert.equal(deaf.over, 'time', 'quem ignora o pedido para parar também sai pelo tempo');
+  await until(() => deaf.out.trim().split('\n').every((pid) => !alive(pid)));
   assert.deepEqual(failed, { code: 1, out: '' });
+  const heap = await runMutant(node('const kept = []; for (;;) kept.push(new Array(1000).fill({}))'));
+  assert.equal(heap.over, 'memory', 'a memória que o próprio Node administra também conta');
+  assert.deepEqual(await runMutant(node('console.error("erro: out of memory"); process.exit(3)')), { code: 3, out: '' }, 'só falar de memória não é estourar');
   assert.deepEqual(passed, { code: 0, out: 'coube\n' });
 });
 
@@ -32,4 +39,12 @@ test('mutante: o comando diz qual limite o encerrou, e sai com 137 ou com o cód
   assert.doesNotMatch(failed.stderr, /Isto não é uma falha de teste/);
   assert.match(failed.stderr, /^limite de cada mutante: 2G de memória, .*, e 60 s$/m);
   assert.equal(run().status, 2);
+});
+
+test('mutante: encerrar só o comando não deixa o mutante rodando', async () => {
+  const child = spawn(process.execPath, [RUN, 'bash', '-c', 'trap "" TERM INT; echo $$; while :; do sleep 0.1; done'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  const pid = await new Promise<string>((resolve) => child.stdout.once('data', (text) => resolve(String(text).trim())));
+  assert.ok(alive(pid));
+  child.kill('SIGINT');
+  await until(() => !alive(pid));
 });

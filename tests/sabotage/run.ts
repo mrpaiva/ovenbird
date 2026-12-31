@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type Ended, limitText, MUTANT_SECONDS, runMutant } from '../limitado/mutante.ts';
+import { type Ended, killAllWith, limitText, MUTANT_SECONDS, runMutant } from '../limitado/mutante.ts';
 import { limited } from '../limitado/run.ts';
 import { SABOTAGES, type Sabotage } from './list.ts';
 import type { Report } from './reporter.ts';
@@ -109,7 +109,7 @@ export async function runTest(dir: string, { file, name }: Sabotage['test'], sec
   const options = { cwd: dir, env: { ...env, TMPDIR: temp } };
   // Um teste preso numa leitura não atende a um pedido para parar.
   const stop = (): void => killAllFrom(temp);
-  const { code, out, over } = await (mutant ? runMutant(command, { ...options, seconds, onLate: stop }) : runPlain(command, options, seconds, stop));
+  const { code, out, over } = await (mutant ? runMutant(command, { ...options, seconds }) : runPlain(command, options, seconds, stop));
   if (over !== undefined) stop();
   if (over === 'memory') return { kind: 'memory', detail: 'passou do limite de memória' };
   if (over === 'time') return { kind: 'late', detail: `o teste não terminou em ${seconds} s` };
@@ -134,20 +134,13 @@ async function runPlain(command: readonly string[], options: { cwd: string; env:
     late = true;
     onLate();
   }, seconds * 1000);
-  const code = await new Promise<number | null>((resolve, reject) => child.on('error', reject).on('close', resolve)).finally(() => clearTimeout(timer));
+  const code = await new Promise<number>((resolve, reject) => child.on('error', reject).on('close', (status) => resolve(status ?? 1))).finally(() => clearTimeout(timer));
   return { code, out, ...(late ? { over: 'time' as const } : {}) };
 }
 
 /** Encerra todo processo que recebeu uma pasta temporária dentro de `dir`, mesmo o que se soltou do teste. */
 export function killAllFrom(dir: string): void {
-  for (const pid of fs.readdirSync('/proc').map(Number).filter((pid) => pid > 0 && pid !== process.pid)) {
-    try {
-      const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');
-      if (env.some((entry) => entry.startsWith(`TMPDIR=${dir}`))) process.kill(pid, 'SIGKILL');
-    } catch {
-      // De outro usuário, ou terminou durante a leitura.
-    }
-  }
+  killAllWith(`TMPDIR=${dir}`, true);
 }
 
 /** `2/3` é a segunda de três partes. Juntas, as partes têm cada item uma vez só. */

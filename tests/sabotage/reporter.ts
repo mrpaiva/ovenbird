@@ -1,10 +1,12 @@
 import type { TestEvent } from 'node:test/reporters';
 
-export type Report = { name: string; passed: boolean; skipped: boolean; message: string; /** Como o arquivo morreu, se morreu. */ signal?: string };
+export type Report = { name: string; passed: boolean; skipped: boolean; message: string };
 
 /** Uma linha de JSON por teste terminado, para o script ler sem interpretar texto feito para pessoas. */
 export default async function* (events: AsyncIterable<TestEvent>): AsyncGenerator<string> {
   for await (const { type, data } of events) {
+    // O Node escreve ali que ficou sem memória, e quem roda um mutante procura isso.
+    if (type === 'test:stderr') process.stderr.write(data.message);
     if (type !== 'test:pass' && type !== 'test:fail') continue;
     const error = type === 'test:fail' ? data.details.error.cause ?? data.details.error : '';
     const report: Report = {
@@ -13,8 +15,6 @@ export default async function* (events: AsyncIterable<TestEvent>): AsyncGenerato
       skipped: data.skip !== undefined || data.todo !== undefined,
       message: error instanceof Error ? error.message : String(error),
     };
-    const signal = type === 'test:fail' ? (data.details.error as { signal?: string | null }).signal : undefined;
-    if (signal) report.signal = signal;
     yield JSON.stringify(report) + '\n';
   }
 }

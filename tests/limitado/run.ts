@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { memoryLimit } from '../../src/memory.ts';
 
-/** Um quarto da memória do computador, ou o limite que este processo já tem, se for menor: ninguém pode aumentar o próprio. */
-function bytesEach(): number {
+/** `most`, ou o limite que este processo já tem, se for menor: ninguém pode aumentar o próprio. */
+export function allowed(most: number): number {
   const own = /^Max data size +(\S+) +(\S+)/m.exec(fs.readFileSync('/proc/self/limits', 'utf8'))?.slice(1) ?? [];
-  return Math.min(Math.floor(memoryLimit()), ...own.filter((text) => text !== 'unlimited').map(Number));
+  return Math.min(Math.floor(most), ...own.filter((text) => text !== 'unlimited').map(Number));
 }
 
 /**
@@ -14,7 +14,7 @@ function bytesEach(): number {
  * Fora da caixa do Ovenbird, nada mais segura um teste: em 30/12/2026, um só passou de 18 GB e derrubou o computador, duas vezes.
  */
 export function limited(command: readonly string[]): [program: string, args: string[]] {
-  return ['prlimit', [`--data=${bytesEach()}`, '--', ...command]];
+  return ['prlimit', [`--data=${allowed(memoryLimit())}`, '--', ...command]];
 }
 
 if (import.meta.main) {
@@ -23,7 +23,7 @@ if (import.meta.main) {
     console.error('diga o comando: npm run limitado -- node --test <arquivo>');
     process.exit(2);
   }
-  console.error(`limite: ${Math.floor(bytesEach() / 1024 / 1024)} MB de memória por processo`);
+  console.error(`limite: ${Math.floor(allowed(memoryLimit()) / 1024 / 1024)} MB de memória por processo`);
   const child = spawn(...limited(command), { stdio: 'inherit' });
   // Quem encerra só este processo quer encerrar o comando: sem isto, os testes continuariam rodando sozinhos.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => child.kill(signal));
