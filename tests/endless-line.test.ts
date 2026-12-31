@@ -166,3 +166,26 @@ test('linha sem fim: a última linha do log maior que o trecho lido sai com [cor
   assert.equal(tail(700, 'antes\n'), 'x'.repeat(500));
   assert.equal(tail(700, ''), 'x'.repeat(500), 'uma linha só, que coube inteira');
 });
+
+test('saída sem fim: conversa ou pasta sem permissão de leitura é como se não existisse', (t) => {
+  const sessions = new World(t).path('conversas');
+  for (const name of ['fechada', 'aberta']) {
+    fs.mkdirSync(path.join(sessions, name), { recursive: true });
+    fs.writeFileSync(path.join(sessions, name, `${name}.jsonl`), '{"type":"user"}\n');
+  }
+  assert.deepEqual([hasSession(sessions, 'fechada'), hasSession(sessions, 'aberta')], [true, true]);
+  fs.chmodSync(path.join(sessions, 'fechada'), 0);
+  t.after(() => fs.chmodSync(path.join(sessions, 'fechada'), 0o755));
+  assert.deepEqual([hasSession(sessions, 'fechada'), hasSession(sessions, 'aberta')], [false, true]);
+  fs.chmodSync(path.join(sessions, 'aberta', 'aberta.jsonl'), 0);
+  assert.equal(hasSession(sessions, 'aberta'), false);
+});
+
+test('saída sem fim: ler uma saída gravada não deixa o arquivo aberto', (t) => {
+  const file = new World(t).path('saida');
+  fs.writeFileSync(file, '{}\n');
+  const open = (): number => fs.readdirSync('/proc/self/fd').length;
+  const before = open();
+  for (let i = 0; i < 20; i++) readStream(file);
+  assert.equal(open(), before);
+});

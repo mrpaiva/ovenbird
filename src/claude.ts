@@ -714,8 +714,15 @@ export function hasSession(sessions: string, id: string): boolean {
   if (!fs.existsSync(sessions)) return false;
   return fs.readdirSync(sessions, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     .map((folder) => path.join(sessions, folder.name, `${id}.jsonl`))
-    // A caixa escreve nesta pasta: um link ou um fifo com esse nome prenderia o condutor.
-    .some((file) => fs.lstatSync(file, { throwIfNoEntry: false })?.isFile() === true && readLines(file, { user: false }, (seen, line) => {
-      if (line.includes('"type":"user"')) seen.user = true;
-    }).user);
+    .some((file) => {
+      // A caixa escreve nesta pasta: um link ou um fifo com esse nome prenderia o condutor, e ela pode tirar a permissão de
+      // ler. O que não dá para ler não serve para continuar a conversa.
+      try {
+        return fs.lstatSync(file).isFile() && readLines(file, { user: false }, (seen, line) => {
+          if (line.includes('"type":"user"')) seen.user = true;
+        }).user;
+      } catch {
+        return false;
+      }
+    });
 }

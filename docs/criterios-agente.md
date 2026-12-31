@@ -94,7 +94,7 @@ O condutor também lê os arquivos em que o programa do agente escreve (`src/cla
 | O que | Limite | Ao passar |
 | --- | --- | --- |
 | uma linha da saída ou da conversa guardada | 33.554.432 caracteres | a linha não conta, como a que não é um JSON inteiro; as seguintes contam |
-| uma leitura da saída, a cada volta | 100 ms, olhados a cada bloco de 1 MB | o resto fica para a volta seguinte, depois de olhar o prazo e o cancelamento |
+| uma leitura da saída, a cada volta | 100 ms, olhados a cada bloco de 1 MB; um bloco leva até cerca de 1,5 s | o resto fica para a volta seguinte, depois de olhar o prazo e o cancelamento |
 | o id de um pedido, o nome de uma ferramenta ou de um modelo | 200 caracteres | não é guardado |
 | pedidos de ferramenta guardados | 401, um a mais que o limite de uso | o seguinte não é guardado |
 | modelos que responderam | 20 | o seguinte não é guardado |
