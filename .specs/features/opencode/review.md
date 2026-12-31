@@ -111,3 +111,22 @@ De 14 sabotagens, os testes pegavam 13. Com o teste novo, pegam as 14.
 - **Acertado.** Nenhum teste punha o opencode só no caminho completo de um fluxo que também tem o curto. O código estava certo.
 - **Acertado.** Faltava o teste da recusa junto com um erro do fluxo.
 - **Aceito.** Um erro que o Ovenbird acha antes, como um campo desconhecido no `project.json`, sai sozinho, e a recusa só depois do conserto. Já é assim com os erros do `claude.json`.
+
+## Ticket B: a resposta conferida na hora
+
+Revisado: `3ce870b`, da execução `kx6w9g`, sobre `8d76a81`, em 2026-12-31. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 12 | passa | O formato oferecido é o mesmo que o implementador recebe no Claude Code |
+| 2 | 12 | passa | Aceita na hora, também com 100 comandos esperando ou um rodando |
+| 3 | 12 | passa | O motivo volta como erro, e a resposta seguinte é aceita |
+| 4 | 11 | passa | `run` não muda; `tests/connection-limit.test.ts` passa sem mudança |
+| 5 | 16 | passa | `listed()` só vira verdadeiro com `tools/list` |
+
+De 13 sabotagens, os testes pegaram as 13. Com o opencode 2.7.0 de verdade e um provedor falso, duas respostas recusadas e uma aceita chegaram à saída como `src/opencode.ts` espera.
+
+### Achados
+
+- **Acertado.** O motivo da recusa repetia inteiro o veredito recebido: 900 mil caracteres voltavam ao modelo e gastavam o contexto dele. Agora são no máximo 2.000.
+- **Aceito.** `answerTool` confere sempre como se a pessoa ainda não tivesse decidido nada. Para quem escreve o código não muda nada; importa se o opencode atender outros papéis.
