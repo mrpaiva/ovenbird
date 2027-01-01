@@ -90,3 +90,23 @@ Oito quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram o g
 - **Fica como está.** Nenhum teste cobre a pasta que some no meio da leitura nem um erro inesperado ao ler. Os dois dependem de uma corrida no disco.
 - **Para o próximo ticket.** Nada no cabeçalho depende das outras execuções nem de `machine.json`. Os passos e a parada dependem, e o teste vem com eles.
 - **Para a parte 1-4.** O resumo sai como foi escrito: as crases e um comentário HTML do ticket aparecem como texto.
+
+## Parte 1-1, terceiro ticket: os passos
+
+Revisado: `473c22b`, da execução `bmly1q`, sobre `fceeaaa`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 5 | passa, no que toca o leitor | Os passos, o estado e o tempo de cada um, a pergunta atual e a última volta saem como o ticket pede. O motivo da volta vem da mesma conta do cartão, e o quadro sai igual. O desenho é da parte 1-4 |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado.
+
+Doze quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram nove. As outras três estão nos achados.
+
+### Achados
+
+- **Corrigido.** Nenhum teste caía se um evento gravado entre as duas leituras do disco entrasse nos passos. Agora um teste confere isso.
+- **Corrigido.** A spec deixou de dizer que `waitOf` será exportada, e se contradizia sobre quem chama as funções. `docs/arquivos.md` não citava os passos.
+- **Fica como está.** Contar a versão só pela resposta que trouxe o ticket, e não também pela aprovação, não muda nada: nenhum passo roda entre as duas. E um erro ao ler só os eventos depende de uma corrida no disco.
+- **Fica como está.** A volta é a que o fluxo escreve para o resultado. Uma saída do caminho curto por risco, que o motor desvia por conta própria, não aparece como volta.
+- **Para a parte 1-4.** O motivo de uma volta pode ser longo, com duas listas inteiras. O desenho precisa cortá-lo.

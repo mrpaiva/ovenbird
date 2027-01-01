@@ -89,7 +89,7 @@ sequenceDiagram
 | stored data | nada a migrar. Os eventos são os de hoje: `answered`, `resumed` e `ended` |
 | readers | `status`, `pending` e o quadro mostram o que a janela gravou como mostram o que o terminal gravou |
 | shared code | `cancelRun` (`src/control.ts:326`) ganha `{ seen, askedAt }`, opcionais. Com `seen`, passa por `checkSeen` e `takeOver`, como `resumeRun`; sem ele, nada muda. Quem chama (`grep -rn "cancelRun"`): `src/cli.ts`, que não muda, e `tests/control.test.ts` |
-| shared code | `stageOf`, de `src/board.ts`, passa a ser exportada, sem mudar. De `backOf` sai `returnReason`, exportada: o motivo de um resultado, que o quadro e o painel usam, com uma conta só. Hoje só `board.ts` as chama, e `stageOf` e `returnReason` também são usadas por `src/panel.ts` |
+| shared code | `stageOf` e `waitOf`, de `src/board.ts`, passam a ser exportadas, sem mudar; a `waitOf`, só na parte que mostra a parada. De `backOf` sai `returnReason`, também exportada: o motivo de um resultado, numa conta só para o quadro e o painel. Quem usa as exportadas fora de `board.ts` é só `src/panel.ts` |
 | shared code | `followBoard` (`app/src/reader.ts`) e `watch` (`app/src/watch.ts`) passam a servir a dois leitores. Quem chama: `app/src/main.ts` e os testes deles. O quadro continua igual |
 | módulos | `tests/modules.test.ts` ganha o módulo `window`, depois de `control` e `board` (door 3) |
 | spec janela-e-quadro, 11 | a página, além das três ordens da barra, pode abrir um painel e fazer um pedido |
