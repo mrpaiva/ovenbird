@@ -269,7 +269,7 @@ async function run(projectPath: string, ticketPath: string): Promise<void> {
     fs.rmSync(draft.dir, { recursive: true, force: true });
     throw error;
   }
-  launchConductor(started, lock);
+  launchConductor(started.dir, lock);
   console.log(started.id);
 }
 
@@ -588,7 +588,7 @@ function relaunch(run: RunDir, lock: number, now = false): void {
   fs.rmSync(run.cancel, { force: true });
   fs.rmSync(run.now, { force: true });
   if (now) fs.writeFileSync(run.now, '');
-  launchConductor(run, lock);
+  launchConductor(run.dir, lock);
 }
 
 const CANCEL_SECONDS = 5;

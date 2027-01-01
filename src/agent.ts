@@ -4,7 +4,7 @@ import path from 'node:path';
 import {
   type AgentOutcome, agentArgs, answerTool, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, type Reviewed, runClaude, writes,
 } from './claude.ts';
-import { openLog, serveCommands } from './commands.ts';
+import { serveCommands } from './commands.ts';
 import { openExit } from './exit.ts';
 import { callUsage, type OpencodeOutcome, opencodeArgs, turnOutcome } from './opencode.ts';
 import { type CallResult, runOpencode } from './opencode-call.ts';
@@ -14,6 +14,7 @@ import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type
 import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { describeShape } from './habits-report.ts';
 import type { EventBody, Journal, Pause, Usage } from './journal.ts';
+import { openLog } from './log.ts';
 import { activeStop, isPlanLimit, isRetry, type PlanStop, quotaStop, type QuotaStop, readPlanFacts, readQuotaFacts } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
 import { PROOF_DIR } from './paths.ts';

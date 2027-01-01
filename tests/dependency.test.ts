@@ -15,7 +15,7 @@ import { acquireLock } from '../src/lock.ts';
 import { checkTicket } from '../src/check.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, PointingRole, RunEvent, WaitsOn } from '../src/journal.ts';
-import { reasonToNotify } from '../src/notify.ts';
+import { reasonToNotify } from '../src/notice.ts';
 import { balance, type RuntimePlan } from '../src/runtime.ts';
 import { computeState, isAwaiting, nextAction, owesWait, type RunState, startsOver, visitsLeft } from '../src/state.ts';
 import { currentState, readProject, runDir } from '../src/store.ts';

@@ -8,7 +8,7 @@ import type { CaseResult, CheckResult, Finding, Outcome } from './results.ts';
 import { shorten } from './text.ts';
 import { isAdjusted } from './review.ts';
 import { CHECKS_FAILING, isAwaiting, type Result, reviewState, type RunState } from './state.ts';
-import { isExample } from './stats.ts';
+import { isExample } from './store.ts';
 import { toSlug } from './publishing.ts';
 import type { Times } from './times.ts';
 

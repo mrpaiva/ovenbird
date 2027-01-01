@@ -155,4 +155,25 @@ A suíte inteira ficou para o CI.
 | 13 | `src/check.ts`, `src/dependency.ts` e `src/overlap.ts` não importam `src/intake.ts`; as duas exceções saíram, e a lista e o máximo foram de 7 para 5 | em parte | `módulos, critério 13`, em `tests/check.test.ts`, e `tests/modules.test.ts` |
 | 24 | os quatro nomes estão em `src/check.ts`, com o mesmo corpo, e `src/intake.ts` não os declara nem repassa; dos testes que já existiam, só mudaram o caminho de um import de `tests/dependency.test.ts`, o `file` de uma sabotagem, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/check.test.ts` |
 
-Falta do critério 13: a lista de exceções ainda tem 5 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 7 e 12 (4 + 1 = 5), e a soma bate com os 5 pares de `EXCEPTIONS`.
+### Parte 7
+
+Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+O motivo do aviso (`reasonToNotify`) saiu de `src/notify.ts` para `src/notice.ts`, e o log com limite (`openLog` e `MAX_LOG_BYTES`) saiu de `src/commands.ts` para `src/log.ts`, com o mesmo corpo. `isExample` foi para `src/store.ts`, que não importa mais `src/stats.ts`, e `src/stats.ts` passou a importá-lo de lá. `ENDING` continua em `src/notify.ts`, que agora o exporta. `launchConductor` recebe só o caminho da pasta da execução, em texto, e não o objeto `RunDir`.
+
+Rodaram:
+
+- Na caixa: `npm run typecheck`: passou.
+- Na caixa: os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
+- Na caixa: `tests/notice.test.ts` e `tests/modules.test.ts`: 32 testes, nenhuma falha, `skipped 0`.
+- Na caixa: a conferência das sabotagens em dia: passou.
+- Não rodaram na caixa: `tests/a3-boxes.test.ts`, `tests/p10-review.test.ts`, `tests/reprove.test.ts`, `tests/dependency.test.ts` e `tests/notice-ending.test.ts`, que só tiveram o caminho de um import trocado. Ficaram de fora da lista da caixa, e o CI roda a suíte inteira.
+
+A suíte inteira ficou para o CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | `src/notify.ts`, `src/launch.ts` e `src/log.ts` não importam o estado, a execução nem as medidas, e `src/prover.ts` não importa `src/commands.ts`; as quatro exceções saíram, e a lista e o máximo foram de 5 para 1 | em parte | `módulos, critério 13`, em `tests/notice.test.ts`, e `tests/modules.test.ts` |
+| 24 | os quatro nomes estão nos arquivos novos, com o mesmo corpo, e `src/commands.ts`, `src/notify.ts` e `src/stats.ts` não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, o `file` da sabotagem `fluxo-t7`, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/notice.test.ts` |
+
+Falta do critério 13: a lista de exceções ainda tem 1 par, o de `src/cli.ts` com `src/roles.ts`, e o critério só fecha quando não sobrar nenhum. Pelo plano, ele sai na parte 12.
