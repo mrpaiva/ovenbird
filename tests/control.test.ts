@@ -549,7 +549,7 @@ anota(await control.reviewRun(id, { verb: 'recusaria', text: 'ficou errado' }));
   assert.deepEqual(lista, ['disco cheio', false, 4, { seq: 5 }]);
 });
 
-test('módulos, critério 19: as seis recusas de reviewRun vêm com o texto inteiro, e as recusas do texto vêm antes da leitura', async (t) => {
+test('módulos, critério 19: as recusas de reviewRun vêm com o texto inteiro, e as recusas do texto vêm antes da leitura', async (t) => {
   const world = mundoDaPergunta(t);
   const { code, out, err, lista } = outroPrograma(world, ENTREGA + `
 const id = await entrega();

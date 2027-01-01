@@ -236,10 +236,10 @@ Avaliar saiu de `src/cli.ts` para `reviewRun`, em `src/control.ts`, com as mesma
 
 Rodaram:
 
-- Na caixa: `npm run typecheck`, a conferência das sabotagens em dia, e `tests/control.test.ts`, `tests/modules.test.ts` e `tests/deadlines.test.ts`: 55 testes, nenhuma falha. Os quatro casos da prova deram a saída esperada.
-- Não rodaram na caixa: `tests/v1-review.test.ts`, `tests/v2-items.test.ts`, `tests/v4-review.test.ts`, `tests/adjusted.test.ts`, `tests/stacked-review.test.ts`, `tests/seen.test.ts`, `tests/said.test.ts`, `tests/called-at.test.ts`, `tests/stats-overall.test.ts` e `tests/unwritable-run.test.ts`. Eles não estão na lista de testes da caixa. Fora dela: `node --test tests/v1-review.test.ts tests/v2-items.test.ts tests/v4-review.test.ts tests/adjusted.test.ts tests/stacked-review.test.ts tests/seen.test.ts tests/said.test.ts tests/called-at.test.ts tests/stats-overall.test.ts tests/unwritable-run.test.ts`.
+- Fora da caixa, no computador: `npm run typecheck` e 45 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 1.435 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `npm run typecheck`, `tests/control.test.ts`, `tests/v1-review.test.ts` e `tests/v2-items.test.ts`.
 
-A suíte inteira fica para o CI.
+A suíte inteira ficou para o CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
