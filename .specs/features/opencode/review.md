@@ -258,3 +258,23 @@ De 30 sabotagens, os testes pegavam 27. Com um teste a mais, pegam 28. As duas q
 - **Aceito.** O `cancel` pedido entre duas chamadas não tem teste: a janela é curta demais, e o ticket já dizia isso.
 - **Aceito.** Nenhum teste prende a caixa montada de novo antes do lembrete. Ela confere outra vez se o agente trocou por um link uma pasta do caminho de um arquivo protegido. Usar a caixa antiga passaria nos testes.
 - **Aceito.** `src/prover.ts` mudou fora do Scope: `readTail` ganhou um começo opcional. Sem ele, nada muda.
+
+## Ticket I2: a retomada na mesma conversa
+
+Revisado: `508af1d`, da execução `km1zux`, sobre `5e59a9e`, em 2027-01-01, já com a `main` em `f48071b`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 24 e 18 | passa | A conversa continua depois de cota, limite, erro, desvio, troca e `kill -9`, com a mesma chave; sem fala, sem id ou sem pasta, abre outra |
+| 2 | 24 | passa | O texto curto com o motivo do último trecho que falou, e sem ele quando o modelo só foi interrompido |
+| 3 | 24 | passa | A resposta no disco vale sem chamar o programa, com o gasto contado uma vez |
+| 4 | 18 | passa | O `cancel` encerra em até 5 s, com a caixa vazia |
+
+De 27 sabotagens, os testes pegavam 23. Com quatro testes a mais, pegam as 27.
+
+### Achados
+
+- **Acertado.** Faltavam quatro provas, e o código estava certo nas quatro: a troca de conversa na própria retomada; os trechos de uma conversa perdida, que não contam na seguinte; a saída que falta; e o gasto da resposta no disco, que é só o da saída dela.
+- **Aceito.** Depois de uma parada como `ticket_altered`, o total fica certo, mas o `status` segue com `ao menos`. Vem de `src/state.ts`, fora do ticket.
+- **Fora do ticket.** O Claude Code também perde a resposta do disco depois de `ticket_altered`. Já era assim.
+- **Para o J.** `docs/situacao.md` diz que nenhum modelo de verdade passou por uma execução. Um passou, em 2026-12-31, no exemplo da Entrega.

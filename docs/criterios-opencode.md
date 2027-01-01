@@ -242,14 +242,12 @@ No teste, `critério N` é o número deste ticket (1 a 4). Os testes ficam em `t
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
-| 1 | a conversa continua com `--session` depois de `free_limit`, de limite, de falha, de condutor morto, de desvio e de troca; sem fala ou com id ruim, outra conversa; a visita nova abre outra | 24 | falta rodar com bwrap (13 com a caixa); passou (2 puros, "critério 1") | `critério 1` |
-| 2 | o texto curto leva a recusa do último trecho que falou; sem recusa, o texto de hoje; a conversa nova leva o motivo no texto inteiro | 24 | falta rodar com bwrap (4 com a caixa); passou (1 puro, "critério 2") | `critério 2` |
-| 3 | a resposta aceita no último trecho vale sem o programa: com o gasto da saída, o tempo até a última escrita, e zero quando já foi lida; `copy_broken` e `proof_altered` valem de novo; a de input vazio não vale; vale também depois de uma parada que não leu a saída, como `ticket_altered` e `checks_broken` | 24 | falta rodar com bwrap (6 com a caixa); passou (3 puros e 7 com a execução montada à mão, "critério 3") | `critério 3` |
-| 4 | `cancel` no meio da chamada que continua a conversa para em até 5 s, com `changes.patch` e a caixa vazia; com o opencode que ignora o SIGINT também | 18 | falta rodar com bwrap (2 com a caixa); passou (1 puro, "critério 4") | `critério 4` |
+| 1 | a conversa continua com `--session` depois de `free_limit`, de limite, de falha, de condutor morto, de desvio e de troca; sem fala ou com id ruim, outra conversa; a visita nova abre outra | 24 | passou (2 puros e 16 com a caixa) | `critério 1` |
+| 2 | o texto curto leva a recusa do último trecho que falou; sem recusa, o texto de hoje; a conversa nova leva o motivo no texto inteiro | 24 | passou (1 puro e 4 com a caixa) | `critério 2` |
+| 3 | a resposta aceita no último trecho vale sem o programa: com o gasto da saída, o tempo até a última escrita, e zero quando já foi lida; `copy_broken` e `proof_altered` valem de novo; a de input vazio não vale; vale também depois de uma parada que não leu a saída, como `ticket_altered` e `checks_broken` | 24 | passou (3 puros, 7 com a execução montada à mão e 7 com a caixa) | `critério 3` |
+| 4 | `cancel` no meio da chamada que continua a conversa para em até 5 s, com `changes.patch` e a caixa vazia; com o opencode que ignora o SIGINT também | 18 | passou (1 puro e 2 com a caixa) | `critério 4` |
 
-Os 14 testes que não abrem a caixa passaram: 7 puros e 7 que rodam o condutor numa execução montada à mão. Os 25 que abrem a caixa pulam aqui, porque o `bwrap` desta máquina não cria o namespace: ficam como `falta rodar com bwrap`. Comando para rodar tudo, numa máquina com `bwrap`: `npm run limitado -- node --test tests/opencode-resume.test.ts`.
-
-Os testes de `tests/opencode-run.test.ts` (o da queda no meio do passo, o da cota gratuita e o da recusa guardada) e o de `tests/opencode-reminder.test.ts` (as três chamadas sem resposta) mudam com este ticket e pedem a caixa: não rodaram aqui.
+Os 29 que abrem a caixa pulam numa máquina em que o `bwrap` não cria o namespace. Comando para rodar tudo: `npm run limitado -- node --test tests/opencode-resume.test.ts`.
 
 ### O que não deu para testar
 

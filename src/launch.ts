@@ -8,6 +8,8 @@ export function launchConductor(dir: string, lockFd: number): void {
     [WATCH_FILE, NODE_FILE, dir],
     { cwd: dir, detached: true, stdio: ['ignore', 'ignore', 'ignore', lockFd] },
   );
+  // Sem um ouvinte, o evento `error` derrubaria depois o programa que chamou; o erro já é lançado abaixo.
+  child.on('error', () => {});
   if (child.pid === undefined) throw new Error('não consegui iniciar o condutor');
   child.unref();
 }

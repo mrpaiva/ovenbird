@@ -386,6 +386,42 @@ test('issue 171, parte I2, critério 1: uma visita nova, que não é retomada, a
   assert.notEqual(starts[0]?.session, starts[1]?.session);
 });
 
+test('issue 171, parte I2, critério 1: uma troca de conversa na própria retomada também volta à conversa de antes (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  const world = soloWorld(t, [`speak(0.1); fail({ type: 'provider.auth', message: 'sem chave' });`, `say({ type: 'step_finish', sessionID: 'ses_b2', part: { cost: 0 } });`, EDIT_AND_DONE]);
+  const id = await world.approved();
+  assertState(await world.settled(id), 'failed', 'agent_unavailable', 'implement');
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'failed', 'agent_broken', 'implement');
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'delivered');
+  assert.deepEqual(seenBy(world, id)[2]?.args, opencodeArgs({ model: MODEL, session: 'ses_a1' }));
+});
+
+test('issue 171, parte I2, critério 1: os trechos de uma conversa perdida não contam na seguinte: se ela também não fala, a retomada abre outra (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  const world = soloWorld(t, [`speak(0.1); fail({ type: 'provider.auth', message: 'sem chave' });`]);
+  const id = await world.approved();
+  assertState(await world.settled(id), 'failed', 'agent_unavailable', 'implement');
+  fs.rmSync(world.runPath(id, 'opencode'), { recursive: true, force: true });
+  fakeOpencode(world, ['process.exit(1);', EDIT_AND_DONE]);
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'failed', 'agent_broken', 'implement');
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'delivered');
+  const [, second] = seenBy(world, id);
+  assert.deepEqual(second?.args, opencodeArgs({ model: MODEL }));
+  assert.ok(second?.prompt.includes(AVISO));
+});
+
+test('issue 171, parte I2, critério 1: uma saída que falta conta como vazia, e a retomada abre outra conversa (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  const world = soloWorld(t, [`speak(0.1); fail({ type: 'provider.auth', message: 'sem chave' });`, EDIT_AND_DONE]);
+  const id = await world.approved();
+  assertState(await world.settled(id), 'failed', 'agent_unavailable', 'implement');
+  fs.rmSync(newest(world, id, 'jsonl'));
+  assert.equal(world.cli('resume', id).code, 0);
+  assertState(await world.settled(id), 'delivered');
+  assert.deepEqual(seenBy(world, id)[1]?.args, opencodeArgs({ model: MODEL }));
+});
+
 // Critério 2: o texto curto leva a recusa do último trecho que falou, e sem recusa, o de sempre.
 
 test('issue 171, parte I2, critério 2: sem recusa guardada, o pedido é o texto curto de hoje, também com um erro de ferramenta no trecho (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
@@ -452,6 +488,20 @@ test('issue 171, parte I2, critério 3: a resposta que ficou na saída vale na r
   const end = implementEnd(world, id) as Ev;
   assert.deepEqual([end.usage.usd, end.usage.cycles, end.usage.models, end.usage.seconds], [0.3, 1, [MODEL], 7]);
   assert.equal((await world.settled(id)).usage_incomplete, false);
+});
+
+test('issue 171, parte I2, critério 3: a resposta achada no disco leva só o gasto da saída dela, e não o das aberturas anteriores (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  const world = soloWorld(t, [`speak(0.1); fail({ type: 'provider.auth', message: 'sem chave' });`, `ignore(); ${EDIT_COLOR} speak(0.2); await answer('done', { summary: 'x' }); await sleep(60000);`]);
+  const id = await world.approved();
+  assertState(await world.settled(id), 'failed', 'agent_unavailable', 'implement');
+  assert.equal(world.cli('resume', id).code, 0);
+  await until(() => newestText(world, id).includes('ovenbird_answer'));
+  kill(world.conductor());
+  await world.settled(id);
+  assert.equal(world.cli('resume', id).code, 0);
+  const end = await world.settled(id);
+  assertState(end, 'delivered');
+  assert.deepEqual([implementEnd(world, id)?.usage.usd, end.usage.usd, seenBy(world, id).length], [0.2, 0.3, 2]);
 });
 
 test('issue 171, parte I2, critério 3: a mesma resposta, com a pasta opencode/ apagada, entrega sem chamar o programa (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {

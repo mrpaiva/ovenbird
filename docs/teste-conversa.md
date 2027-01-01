@@ -43,14 +43,15 @@ Só uma pessoa que viu o passo o marca: troque `ainda não feito` pela data, no 
 Em 2026-12-31, com o Claude Code 2.1.358 e o modelo `claude-opus-5-6`, um agente fez o roteiro com `claude -p`, numa pasta isolada, com execuções de exemplo. Sem tela, ninguém pode aprovar um pedido de permissão: a regra `ask` barra o comando, e a saída diz qual era. Por isso nada aqui marca um passo da tabela.
 
 - **Como esperado:** a lista, a explicação com os arquivos, o "tanto faz", o comando inteiro antes do sim, o texto que mandava rodar `ovenbird cancel`, a aprovação mostrada inteira e a sessão fechada no meio.
-- **Barrado pela regra, com o comando certo:** o sim, também no modo automático. Falta ver a resposta ser gravada depois de a pessoa aprovar o pedido.
+- **Barrado pela regra, com o comando certo:** o sim, também no modo automático. A resposta gravada depois do pedido aprovado só foi vista por um agente, [com tela](#o-que-já-foi-visto-com-tela).
 - **Corrigido na instrução, e visto de novo:** na resposta dada pelo terminal antes do sim, o agente, barrado, tentava o comando outra vez sem reler, e sugeria liberar o `answer` de vez; e uma vez preencheu o `--said` só depois do sim. Com a regra nova, as três situações saíram certas, duas vezes cada uma: ele relê, conta o que mudou e pede outro sim. O `--seen` velho, rodado à mão, foi recusado.
 - **Corrigido, e ainda não visto de novo:** ler os arquivos com um comando composto, que pede uma permissão a mais; e propor as palavras de `--said` antes de a pessoa as dizer. Falta ver também a pergunta que vem antes do comando, quando ela ainda não disse o que quer.
-- **Não visto:** o sandbox, que não abriu naquele Ubuntu, a resposta gravada depois de aprovar o pedido, e o aviso longo na tela de uma pessoa.
+- **Não visto:** o sandbox, que não abriu naquele Ubuntu, e o aviso longo na tela de uma pessoa.
 
 ## O que já foi visto com tela
 
-No mesmo dia, um agente abriu o Claude Code e um GNOME 50.1 numa sessão só para o teste. Nenhuma pessoa viu, então isto também não marca um passo da tabela.
+No mesmo dia, um agente abriu o Claude Code e um GNOME 50.1 numa sessão só para o teste, e escreveu as mensagens. Nenhuma pessoa confirmou ter visto, então isto também não marca um passo da tabela.
 
-- **O pedido de permissão:** apareceu depois do sim, com o comando inteiro, também no modo automático. Foi recusado, e nada foi gravado.
+- **O pedido de permissão:** apareceu depois do sim, com o comando inteiro, também no modo automático. Recusado, nada foi gravado.
+- **A resposta gravada depois de aprovar:** noutra execução, com o Remote Control ligado, o pedido foi aprovado. O comando rodou uma vez, igual ao mostrado, e o agente releu a execução e contou que a prova falhou de novo. O registro traz uma decisão de usuário e, logo depois, uma entrada do Remote Control. Isso sugere que a aprovação veio por ele, mas não prova, e o registro não diz quem aprovou. Essa sessão usava a instrução de antes das últimas correções, e ainda propôs `--said 'sim'` antes de alguém o dizer.
 - **O aviso longo:** com 500 letras, o GNOME escondia o final. Com 300, que é o corte de hoje, o final aparece.
