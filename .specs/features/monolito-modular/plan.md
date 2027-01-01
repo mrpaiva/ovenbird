@@ -346,6 +346,7 @@ Partes 12 e 13. Outro programa começa e responde uma execução.
 19. IF o pedido é recusado THEN `control` SHALL lançar `Refused` com o mesmo texto que o comando mostra hoje, e quem chamou decide o que fazer com ele
 20. The comandos `run`, `answer`, `resume`, `cancel`, `reprove`, `review` e `publish` SHALL manter a saída, o erro e o código de saída de hoje
     - o `publish` continua mostrando cada linha na hora em que ela acontece, porque enviar demora
+    - sem destino, o `publish` não envia nada, e as linhas dele saem juntas no fim, desde a parte 13
     - uma exceção, na parte 12: depois de `não consegui iniciar o condutor`, some o rastro de um evento de erro que ninguém ouvia, e que derrubaria o programa que chamou
     - a hora do pedido vai como argumento, `askedAt`: num programa que fica aberto, a hora em que o processo nasceu faria todo pedido parecer atrasado
     - `control` nunca deixa a trava da execução aberta em quem o chamou, nem quando falha
