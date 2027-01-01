@@ -17,10 +17,10 @@
 | --- | --- | --- | --- |
 | 1 | `claude.json` e `RuntimePlan` aceitam sem `limits`, só `usd`, só `minutes` ou os dois; os dois de hoje continuam valendo | passou | `tests/optional-limits.test.ts`, `critério 1` |
 | 2 | `limits` inválido recusa `run`, `check` e `ticket` com 1 antes de gastar, com o motivo de cada defeito; campo desconhecido é recusado pelo nome; `ticket.limits` continua obrigatório, e `{}` diz os dois campos que faltam | passou | `tests/optional-limits.test.ts`, `critério 2` (função e recusa de processo) |
-| 3 | sem limite de custo a execução não para em `cost_limit` nem passa `--max-budget-usd`, e sem limite de tempo não para em `time_limit`; a ausência é `Infinity` por dentro e nunca vai para JSON; `grantedLimits` e `RuntimePlan` deixam o campo ausente; o caso da issue 40 (US$ 10,38 e um defeito confirmado na revisão) começa o plano seguinte sem parada e sem `cost_limit`; a regra não cumprida volta ao planejador pelas visitas que restam e, só para o limite que existe, também pela metade do saldo | função e fixture passaram; falta rodar fora da caixa o processo | `tests/optional-limits.test.ts`, `critério 3` (função e processo) |
-| 4 | com só `usd` para em `cost_limit`, nunca em `time_limit`, e `resume` libera só o gasto; com só `minutes` para em `time_limit`, nunca em `cost_limit`, e `resume` libera só o tempo; com os dois para no que chegar primeiro, e `resume` libera só aquele | escrito, falta rodar fora da caixa | `tests/optional-limits.test.ts`, `critério 4` |
-| 5 | a linha `limite:` fica no fim dos avisos do `run`, nos cinco formatos (`nenhum`, `US$ 5`, `45 min`, `US$ 5 e 45 min`, `US$ 1,50 e 0,5 min`), e não aparece em `requestWarnings` nem no `check`; projeto sem `runtime` não a mostra | função passou; falta rodar fora da caixa o processo | `tests/optional-limits.test.ts`, `critério 5` |
-| 6 | `status`, `pending` e o quadro só mostram o limite que existe: ` de <limite>` no status, `usage.limits` com o que existe e ausente se nenhum, `releases` de `pending` só com o limite do plano que parou, e `Continuar libera mais …` no quadro só quando o limite existe; o `resume` continua sem o limite que o plano não tem | função e fixture passaram; falta rodar fora da caixa o processo | `tests/optional-limits.test.ts`, `critério 6`, e `critério 6` em `tests/board.test.ts` e `tests/board-feed.test.ts` |
+| 3 | sem limite de custo a execução não para em `cost_limit` nem passa `--max-budget-usd`, e sem limite de tempo não para em `time_limit`; a ausência é `Infinity` por dentro e nunca vai para JSON; `grantedLimits` e `RuntimePlan` deixam o campo ausente; o caso da issue 40 (US$ 10,38 e um defeito confirmado na revisão) começa o plano seguinte sem parada e sem `cost_limit`; a regra não cumprida volta ao planejador pelas visitas que restam e, só para o limite que existe, também pela metade do saldo | passou | `tests/optional-limits.test.ts`, `critério 3` (função e processo), e `critério 3` em `tests/opencode-run.test.ts` |
+| 4 | com só `usd` para em `cost_limit`, nunca em `time_limit`, e `resume` libera só o gasto; com só `minutes` para em `time_limit`, nunca em `cost_limit`, e `resume` libera só o tempo; com os dois para no que chegar primeiro, e `resume` libera só aquele | passou | `tests/optional-limits.test.ts`, `critério 4` |
+| 5 | a linha `limite:` fica no fim dos avisos do `run`, nos cinco formatos (`nenhum`, `US$ 5`, `45 min`, `US$ 5 e 45 min`, `US$ 1,50 e 0,5 min`), e não aparece em `requestWarnings` nem no `check`; projeto sem `runtime` não a mostra | passou | `tests/optional-limits.test.ts`, `critério 5` |
+| 6 | `status`, `pending` e o quadro só mostram o limite que existe: ` de <limite>` no status, `usage.limits` com o que existe e ausente se nenhum, `releases` de `pending` só com o limite do plano que parou, e `Continuar libera mais …` no quadro só quando o limite existe; o `resume` continua sem o limite que o plano não tem | passou | `tests/optional-limits.test.ts`, `critério 6`, e `critério 6` em `tests/board.test.ts` e `tests/board-feed.test.ts` |
 
 ## Como foi conferido, em 2026-12-30 (parte 1)
 
@@ -30,12 +30,11 @@
 
 ## Como foi conferido, em 2027-01-01 (parte 3)
 
-- Na caixa da prova: `npm run typecheck` passou; os 9 testes de função, fixture e recusa de `run`/`check`/`ticket` de `tests/optional-limits.test.ts` passaram, assim como os 2 testes de `critério 6` em `tests/board.test.ts` e `tests/board-feed.test.ts`.
-- Os 8 programas de `.ovenbird/` (`o-que-aceita`, `o-que-recusa`, `saldo`, `argumentos`, `libera-um`, `a-linha`, `status` e `pending`) conferiram a saída de `checkRuntime`, saldo, argumentos sem `Infinity`, `grantedLimits`, `limitText`, `status`/`usage.limits` e `pending.releases`.
-- Os 11 testes de processo de `tests/optional-limits.test.ts` (o caso da issue 40 e os 4 do retorno da regra no critério 3, os 4 do critério 4, a parada num limite que o plano não tem mais no critério 6 e a linha `limite:` do critério 5) pararam antes de abrir o agente: a caixa não deixa criar namespace de usuário para o `bwrap`. Rodam fora da caixa com `npm run limitado -- node --test --test-reporter=spec tests/optional-limits.test.ts`.
+- No computador, fora da caixa, na entrega do Ovenbird (`125d07b`): 797 testes, nenhum falhou, `skipped 0`. Entram os que abrem o agente com o Claude de mentira, que a caixa da prova não deixa abrir.
+- Na [revisão independente](../.specs/features/onda/review.md), já com a `main` em `280a693`: 34 arquivos de teste ligados, nenhuma falha. Entra um teste novo, em que o opencode de mentira escreve sem limite, recebe um lembrete e a execução vai até a entrega.
+- O código foi escrito pelo opencode com o DeepSeek V4.1 Flash gratuito, na execução `h2ki5g`.
 
 ## O que não deu para testar
 
 - **Esperar 15 minutos de verdade.** Os testes de processo trocam o prazo pelo parâmetro `idleSeconds` de `runClaude`, de 1 s ou 1,5 s; só o teste de função usa os 900 s do código.
 - **Uma parada com a API de verdade.** Só um uso mostra.
-- **Os 11 testes de processo do limite opcional dentro da caixa.** O `bwrap` não abre namespace de usuário aqui; os testes de função, fixture e as recusas que não abrem agente passaram.

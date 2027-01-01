@@ -118,6 +118,7 @@ test('issue 114, parte 3, critério 3: sem limite é Infinity por dentro, e o in
   assert.deepEqual(balance(plan, asState(10.38, 5400)), { usd: Infinity, seconds: Infinity });
   assert.deepEqual(balance({ ...plan, limits: { usd: 5 } }, asState(4.9, 10800)), { usd: 0.1, seconds: Infinity });
   assert.deepEqual(balance({ ...plan, limits: { minutes: 45 } }, asState(20, 2640)), { usd: Infinity, seconds: 60 });
+  assert.deepEqual(balance({ ...plan, limits: { minutes: 45 } }, asState(20, 2700)), { usd: Infinity, seconds: 0 });
   assert.deepEqual(balance({ ...plan, limits: { usd: 5 } }, asState(5, 10800)), { usd: 0, seconds: Infinity });
   assert.deepEqual(grantedLimits(plan, asState(0, 0)), {});
   assert.equal(JSON.stringify(grantedLimits(plan, asState(0, 0))), '{}');
@@ -242,7 +243,7 @@ function pausedRun(world: World, id: string, reason: string, runtime?: object): 
   fs.writeFileSync(`${dir}/events.jsonl`, events.map((event, i) => `${JSON.stringify({ v: 1, seq: i + 1, at: `2026-01-01T12:0${i}:00.000Z`, ...event })}\n`).join(''));
 }
 
-test('issue 114, parte 3, critério 3: status e pending leem limits ausente sem inventar Infinity', (t) => {
+test('issue 114, parte 3, critério 6: status e pending leem limits ausente sem inventar Infinity', (t) => {
   const world = new World(t);
   pausedRun(world, 'aaaaa1', 'cost_limit');
   pausedRun(world, 'aaaaa2', 'cost_limit', { version: 1, roles: {}, limits: { usd: 5 } });
@@ -361,7 +362,7 @@ test('issue 114, parte 3, critério 4: com só minutes para em time_limit, nunca
   assert.deepEqual([end.state, end.usage.limits], ['delivered', { minutes: 0.1 }]);
 });
 
-test('issue 114, parte 3, critério 4: com os dois para no que chegar primeiro, e resume libera só aquele', async (t) => {
+test('issue 114, parte 3, critério 4: com os dois, o gasto que chega primeiro para, e resume libera só o gasto', async (t) => {
   const cost = new AgentWorld(t, { runtime: withLimits({ usd: 1, minutes: 60 }), script: { planner: ['spend(1.5); plan();'] } });
   const costId = await cost.approved();
   const costStatus = await cost.settled(costId);
@@ -371,7 +372,9 @@ test('issue 114, parte 3, critério 4: com os dois para no que chegar primeiro, 
   const costEnd = await cost.settled(costId);
   assert.deepEqual([costEnd.state, costEnd.usage.limits], ['delivered', { usd: 2, minutes: 60 }]);
   assert.equal(flag(cost.calls(costId, 'implementer')[0]!, '--max-budget-usd'), '0.5');
+});
 
+test('issue 114, parte 3, critério 4: com os dois, o tempo que chega primeiro para, e resume libera só o tempo', async (t) => {
   const time = new AgentWorld(t, {
     runtime: withLimits({ usd: 5, minutes: 0.05 }),
     script: { implementer: [`${EDIT} spend(0.3); await sleep(60000);`, `answer('done');`] },

@@ -6,7 +6,7 @@
 | `ovenbird ticket <projeto> <issue> [texto]` | transforma uma issue em ticket conferido, ou recomenda que nada mude; gasta, até o teto que mostra antes |
 | `ovenbird check <fluxo.json>` | imprime `válido`, ou um erro por linha |
 | `ovenbird check <projeto> <ticket.md>` | o mesmo, para projeto, fluxo e ticket, sem começar nada |
-| `ovenbird run <projeto> <ticket.md>` | começa e imprime o identificador da execução |
+| `ovenbird run <projeto> <ticket.md>` | começa e imprime o identificador da execução; os avisos e o limite que vale saem na saída de erro |
 | `ovenbird status [execução] [--json]` | lista todas, ou detalha uma, com o tempo de cada etapa |
 | `ovenbird pending [--json]` | mostra, de todos os projetos, tudo o que espera você, com o mais urgente primeiro; só lê |
 | `ovenbird answer <execução> <resposta> [texto] [--seen <n>] [--said <palavras>]` | responde à pergunta pendente |
