@@ -2068,8 +2068,10 @@ test('quadro, critério 7: sem execve, sem o Node ou sem o script no disco, o le
   await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code']]);
   assert.equal(aberturas(), 1);
   assert.equal(f.saiu, false);
+  const antes2 = quadrosDe(f).length;
   fs.renameSync(world.path('node-longe'), node);
-  await until(() => aberturas() === 2, 10);
+  // A contagem sobe antes de o programa novo carregar o leitor: só o quadro dele diz que o arquivo já foi lido.
+  await until(() => aberturas() === 2 && quadrosDe(f).length > antes2, 10);
   await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'code']]);
 
   // Sem o script: uma pasta no lugar dele, e o leitor segue sem recomeçar, mesmo com outra execução desconhecida.
@@ -2078,9 +2080,10 @@ test('quadro, critério 7: sem execve, sem o Node ou sem o script no disco, o le
   fs.appendFileSync(eventosDe(world, 'aaaaa2'), NOVO_4);
   await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
   assert.equal(aberturas(), 2);
+  const antes3 = quadrosDe(f).length;
   fs.rmSync(motor, { recursive: true });
   fs.renameSync(world.path('script-longe.ts'), motor);
-  await until(() => aberturas() === 3, 10);
+  await until(() => aberturas() === 3 && quadrosDe(f).length > antes3, 10);
   await atColumns(f, [['aaaaa1', 'you'], ['aaaaa2', 'you']]);
   f.child.stdin.end();
   await until(() => f.saiu, 5);

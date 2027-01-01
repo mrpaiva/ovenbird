@@ -103,11 +103,14 @@ export function readerEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('NODE_')));
 }
 
-/** Por que o leitor terminou. Num erro que ninguém tratou, o Node escreve a mensagem no meio, entre o código e a pilha. */
-function reason(ended: string, stderr: string): string {
+/**
+ * Por que um programa terminou: `who` é quem terminou, e `ended` é o sinal ou o código. Num erro que ninguém tratou, o Node escreve
+ * a mensagem no meio, entre o código e a pilha.
+ */
+export function reason(who: string, ended: string, stderr: string): string {
   const lines = stderr.split('\n').map((line) => line.trim()).filter((line) => line !== '' && !/^Node\.js v\d/.test(line));
   const said = lines.map((line) => /^(?:Uncaught )?\w*Error(?: \[\w+\])?: (.+)$/.exec(line)?.[1]).find((text) => text !== undefined) ?? lines.at(-1);
-  return (said ?? `o leitor terminou com ${ended}, sem dizer por quê`).replace(/\.+$/, '');
+  return (said ?? `${who} terminou com ${ended}, sem dizer por quê`).replace(/\.+$/, '');
 }
 
 /**
@@ -143,6 +146,6 @@ export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv
   });
   child.stderr.setEncoding('utf8').on('data', (text: string) => (stderr = (stderr + text).slice(-MAX_ERROR)));
   child.on('error', ({ message }) => finish({ ended: message }));
-  child.on('close', (code, signal) => finish({ ended: reason(signal ?? `o código ${code}`, stderr) }));
+  child.on('close', (code, signal) => finish({ ended: reason('o leitor', signal ?? `o código ${code}`, stderr) }));
   return stop;
 }
