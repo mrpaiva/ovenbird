@@ -14,7 +14,7 @@ O leitor do quadro, `src/board-feed.ts`, sabe ficar aberto: escreve de novo quan
 
 **Acceptance Criteria**
 
-1. WHEN um programa chama `followRuns(read, same)`, de `src/follow.ts`, THEN the system SHALL escrever numa linha JSON o que `read` devolve, e de novo sempre que `same` diz que mudou, até a entrada fechar, e então sair com 0
+1. WHEN um programa chama `followRuns(read, same)`, de `src/follow.ts`, THEN the system SHALL escrever numa linha JSON o que `read` devolve, e de novo sempre que `same(<o último escrito>, <o novo>)` devolve `false`, até a entrada fechar, e então sair com 0
    - `read` recebe todas as execuções, como o leitor do quadro as recebe hoje
    - importar `src/follow.ts` não faz nada
 2. The `node src/board-feed.ts --follow` SHALL continuar igual: o quadro logo, outro em até 2 s depois de uma mudança, um sinal de vida a cada 5 s, e o recomeço diante de um evento que não conhece
@@ -43,12 +43,12 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 
 ## Para quem escreve o código
 
-- Faça só esta mudança e preserve o que já funciona. O código muda de lugar com os comentários, sem ser reescrito: `write`, `READ_MS`, `ALIVE_MS`, `RESTARTED`, `isUsable`, `restart` e `follow` saem de `src/board-feed.ts` para `src/follow.ts`. Lá, `follow` passa a se chamar `followRuns`, e recebe `read`, que ganha a lista de `RunView`, e `same`, no lugar de `read` e `sameBoard` do quadro. `write` também é exportada.
+- Faça só esta mudança e preserve o que já funciona. O código muda de lugar com os comentários, sem ser reescrito; só num comentário, "o quadro" vira o que `read` devolve: `write`, `READ_MS`, `ALIVE_MS`, `RESTARTED`, `isUsable`, `restart` e `follow` saem de `src/board-feed.ts` para `src/follow.ts`. Lá, `follow` passa a se chamar `followRuns`, e recebe `read`, que ganha a lista de `RunView`, e `same`, no lugar de `read` e `sameBoard` do quadro. `write` também é exportada.
 - O recomeço usa `process.argv`, e por isso serve ao programa que o chamou, sem mudar.
 - `src/board-feed.ts` chama `followRuns` com o que já usava. O comentário do topo dele segue dizendo o que o leitor faz.
 - Em `tests/modules.test.ts`, `follow` entra no módulo `board`. Nenhum outro teste que já existe muda: os de `tests/board-feed.test.ts` provam o critério 2.
 - O teste do critério 1 fica em `tests/follow.test.ts`, com `janela, critério 8` no nome: um programa de fora vê uma execução nova, sai com 0 quando a entrada fecha, e importar o arquivo não escreve nada. Não leia o relógio: espere com `until`, de `tests/world.ts`.
-- Em `docs/arquivos.md`, `src/follow.ts` ganha uma linha.
+- Em `docs/arquivos.md`, `src/follow.ts` ganha uma linha. Em `docs/criterios-agir-na-janela.md`, a parte 1-3 ganha a dela: critério 8, em parte, só com o laço.
 - Não deixe na pasta do projeto rascunho nem saída de comando, como `r.txt`. Se criar um, apague, e confira a raiz com `ls -A` antes de terminar. O `git status` não funciona na caixa.
 
 ## Names
@@ -60,10 +60,10 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 
 - title: refactor(board): let another reader follow the runs (#246)
 - changes: O laço do leitor do quadro, que acompanha as execuções até a entrada fechar, sai de `src/board-feed.ts` e vira `src/follow.ts`, para o leitor do painel também o usar. O quadro não muda. É o primeiro ticket da parte 1-3 da issue #246. Refs #246.
-- check: rode `node --test tests/board-feed.test.ts tests/follow.test.ts`: passa.
+- check: rode `npm run limitado -- node --test tests/board-feed.test.ts tests/follow.test.ts`: passa.
 - branch: refactor/follow-runs
 
 ## Scope
 
-- files: src/follow.ts, src/board-feed.ts, tests/follow.test.ts, tests/modules.test.ts, docs/arquivos.md
+- files: src/follow.ts, src/board-feed.ts, tests/follow.test.ts, tests/modules.test.ts, docs/arquivos.md, docs/criterios-agir-na-janela.md
 - risk: none
