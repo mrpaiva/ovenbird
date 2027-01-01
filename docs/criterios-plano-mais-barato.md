@@ -27,8 +27,26 @@ A função pura `chooseTalk` recebe o estado calculado dos eventos e os trechos 
 - `state.visitSeq` guarda o `seq` em que a visita em andamento começou, e é por ele que a decisão reconhece os trechos desta visita, porque o número da visita se repete quando uma nova prova é abandonada.
 - `approve` esquece a última resposta. `giveUp` mantém os trechos e a resposta da prova abandonada, se ela é da mesma versão do ticket.
 
+## A medida dos planos continuados (critério 14)
+
+Conta feita em 2027-01-01, só com a leitura dos registros das execuções comuns desde o [PR 183](https://github.com/mrpaiva/ovenbird/pull/183). Foram 25 planos continuados, em 20 execuções. Os cinco primeiros são os de `f2q5cf` (dois), `g22lnq`, `z25ek1` (o primeiro) e `2miohn` (o primeiro).
+
+| | Antes | Cinco primeiros | Régua | Todos os 25 |
+| --- | --- | --- | --- | --- |
+| Soma dos planos refeitos | | US$ 3,84 | até US$ 5,92: passa | US$ 19,20 |
+| Mediana de um plano refeito | US$ 1,48 | US$ 0,68 | | US$ 0,75 |
+| Foram à entrega sem outra volta | 6 de 10 | 2 de 5 | ao menos 3: não passa | 18 de 25 |
+| Soma com o código, a prova e a revisão | | US$ 10,26 | | US$ 51,89 |
+
+A régua não passou inteira, e por isso a decisão foi do dono do projeto, com estes números à vista: **"Mantém ligada"**.
+
+O que a conta não prova:
+
+- Os tickets não são os mesmos de antes, e parte da queda pode vir de tickets menores. Na mediana, o plano continuado custou 37% do primeiro plano da mesma execução; nos 9 planos refeitos que abriram outra conversa, nas execuções lidas, foram 79%.
+- Nenhum plano com código que já não existia foi visto, mas só os arquivos citados foram comparados com a pasta. Em 10 planos há arquivos que não estavam nela: em 5, abertos, são exemplos montados por testes; nos outros 5, dois deles entre os cinco primeiros, só os nomes foram vistos, e são do mesmo tipo.
+- Três planos refeitos depois do PR 183 abriram outra conversa sem motivo no registro: um de `e7pjhe` e dois de `azgh22`. Talvez o motor fosse de antes dele; o registro não guarda a versão.
+
 ## O que não deu para testar
 
 - Se um planejador de verdade, ao continuar, relê o que mudou. Só dá para ver no uso.
-- Se a conversa que continua compensa: o critério 14 mede os cinco primeiros planos continuados.
 - A pergunta (`ask`) com a pasta alterada não tem caso próprio. A pasta alterada durante uma parada tem (critério 7).
