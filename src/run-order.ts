@@ -1,9 +1,10 @@
-// O programa do pedido: lê pela entrada uma linha JSON com a resposta que outro programa manda a uma execução, confere a forma e a
-// grava com `answerRun`. Sem argumento. Escreve numa linha: `{"v":1,"done":true}` se gravou, ou `{"v":1,"refused":[...]}` se não,
-// com saída 1. Um erro que não é recusa vai para o erro, sem nada na saída. Um pedido que não entende é recusado, nunca ignorado.
+// O programa do pedido: lê pela entrada uma linha JSON com o que outro programa pede a uma execução, a resposta (`answer`) ou a
+// retomada (`resume`), confere a forma e a grava com `answerRun` ou `resumeRun`. Sem argumento. Escreve numa linha: `{"v":1,"done":true}`
+// se gravou, ou `{"v":1,"refused":[...]}` se não, com saída 1. Um erro que não é recusa vai para o erro, sem nada na saída.
+// Um pedido que não entende é recusado, nunca ignorado.
 import { isUtf8 } from 'node:buffer';
 import { buffer } from 'node:stream/consumers';
-import { answerRun } from './control.ts';
+import { answerRun, resumeRun } from './control.ts';
 import { oneLine, Refused } from './errors.ts';
 import { isRecord } from './flow.ts';
 import { calledAt } from './process.ts';
@@ -13,7 +14,7 @@ const TEXT_LIMIT = 10_000;
 /** Os campos do pedido, além de `v`. */
 const FIELDS = ['run', 'seen', 'verb', 'option', 'text'];
 
-type Order = { run: string; seen: number; option: string; text?: string };
+type Order = { run: string; seen: number } & ({ verb: 'answer'; option: string; text?: string } | { verb: 'resume' });
 
 const NOT_JSON = 'pedido não entendido: a entrada não é um JSON inteiro';
 const VERSION = 'pedido não entendido: este motor só entende a versão 1';
@@ -35,13 +36,19 @@ function readOrder(bytes: Buffer): Order {
   const field = (name: string): Refused => new Refused(`pedido não entendido: ${name}`);
   if (typeof run !== 'string') throw field('run');
   if (typeof seen !== 'number' || !Number.isInteger(seen) || seen < 1) throw field('seen');
-  if (verb !== 'answer') throw field('verb');
-  if (typeof option !== 'string') throw field('option');
-  if (text !== undefined && typeof text !== 'string') throw field('text');
-  if (typeof text === 'string' && text.length > TEXT_LIMIT) throw new Refused(`o texto passa de ${TEXT_LIMIT} caracteres; nada foi gravado`);
+  if (verb !== 'answer' && verb !== 'resume') throw field('verb');
+  if (verb === 'resume') {
+    // Retomar não leva resposta: `option` e `text` são recusados, de qualquer valor, também `null`.
+    if (option !== undefined) throw field('option');
+    if (text !== undefined) throw field('text');
+  } else {
+    if (typeof option !== 'string') throw field('option');
+    if (text !== undefined && typeof text !== 'string') throw field('text');
+    if (typeof text === 'string' && text.length > TEXT_LIMIT) throw new Refused(`o texto passa de ${TEXT_LIMIT} caracteres; nada foi gravado`);
+  }
   const extra = Object.keys(value).find((key) => key !== 'v' && !FIELDS.includes(key));
   if (extra !== undefined) throw field(oneLine(extra));
-  return { run, seen, option, text: text as string | undefined };
+  return verb === 'resume' ? { run, seen, verb } : { run, seen, verb, option: option as string, text: text as string | undefined };
 }
 
 // A saída fechada por quem pediu não derruba o programa: `EPIPE` é ignorado, e os outros erros seguem.
@@ -52,9 +59,11 @@ for (const stream of [process.stdout, process.stderr]) {
 }
 
 try {
-  const { run, seen, option, text } = readOrder(await buffer(process.stdin));
-  // `answerRun` confere o número visto, grava com a trava e solta o condutor. Nada é escrito antes de ele responder.
-  await answerRun(run, option, { text, seen: String(seen), askedAt: calledAt() });
+  const order = readOrder(await buffer(process.stdin));
+  // `answerRun` e `resumeRun` conferem o número visto, gravam com a trava e soltam o condutor. Nada é escrito antes de eles responderem.
+  const asked = { seen: String(order.seen), askedAt: calledAt() };
+  if (order.verb === 'resume') await resumeRun(order.run, asked);
+  else await answerRun(order.run, order.option, { text: order.text, ...asked });
   process.stdout.write(`${JSON.stringify({ v: 1, done: true })}\n`);
 } catch (error) {
   process.exitCode = 1;
