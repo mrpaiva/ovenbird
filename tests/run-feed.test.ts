@@ -945,3 +945,172 @@ test('janela, critério 32: o limite do plano traz o why com a hora da volta, e 
     assert.deepEqual(stop.resume, { label: 'Retomar', line: 'Retomar tenta de novo. Se o limite ainda valer, eu paro outra vez.' });
   }
 });
+
+// Janela, critérios 33 e 35: a caixa de uma queda e de uma falha no disco, do que só o terminal resolve, e da nova prova abandonada pela metade.
+
+/** O botão que retoma uma queda ou uma falha, como o leitor o escreve. */
+const RESUME_BUTTON = { label: 'Retomar deste passo', line: 'Retomar não abre limite novo: o gasto e o tempo continuam de onde estavam.' };
+/** A frase de uma parada que o quadro não conhece. */
+const UNKNOWN_STOP = 'A execução parou por um motivo que esta janela não conhece.';
+/** Um passo que começa, e um que termina com o veredito dado. */
+const startsStep = (step: string, extra: Body = {}): Body => ({ type: 'step_started', step, visit: 1, interrupted: false, ...extra });
+const endsStep = (step: string, verdict: string, extra: Body = {}): Body => ({ type: 'step_finished', step, verdict, ...extra });
+
+/** Uma entrega feita com a base `a`, até o fim: a entrega de antes da nova prova. */
+function deliveryOf(world: World): Body[] {
+  return [
+    { ...created(world), base: 'a' },
+    ASKED,
+    APPROVED,
+    startsStep('write_proof'),
+    endsStep('write_proof', 'proof_ready', { data: { proof: { number: 1, cases: [], files: {} } } }),
+    startsStep('prove_old'),
+    endsStep('prove_old', 'ready', { data: { side: 'old', proof: 1, cases: [] } }),
+    startsStep('plan'),
+    endsStep('plan', 'planned', { data: { plan: { files: [], steps: [] } } }),
+    startsStep('implement'),
+    endsStep('implement', 'done', { data: { changed: true } }),
+    startsStep('prove', { tree: 'c' }),
+    endsStep('prove', 'passed', { data: { side: 'new', proof: 1, cases: [], checks: [] } }),
+    startsStep('review'),
+    endsStep('review', 'skipped'),
+    startsStep('deliver'),
+    endsStep('deliver', 'done', { data: { delivery: { branch: 'fix/x', commit: 'b', base: 'a', attention: [] } } }),
+    { type: 'ended', state: 'delivered' },
+  ];
+}
+
+/** A nova prova: a entrega reaberta sobre a base `b`, provada de novo, e entregue outra vez, sem o `ended` final. */
+function newProofOf(world: World): Body[] {
+  return [
+    ...deliveryOf(world),
+    { type: 'reopened', step: 'deliver', base: 'b', tree: 'd' },
+    startsStep('prove_old'),
+    endsStep('prove_old', 'ready_changed', { data: { side: 'old', proof: 1, cases: [] } }),
+    startsStep('prove', { tree: 'd' }),
+    endsStep('prove', 'passed', { data: { side: 'new', proof: 1, cases: [], checks: [] } }),
+    startsStep('review'),
+    endsStep('review', 'skipped'),
+    startsStep('deliver'),
+    endsStep('deliver', 'done', { data: { delivery: { branch: 'fix/x', commit: 'c', base: 'b', attention: [] } } }),
+  ];
+}
+
+test('janela, critério 33: uma execução que caiu traz a hora da queda pelo arquivo, a pergunta, o lugar e o botão que retoma', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING]);
+  const file = world.path('.local', 'state', 'ovenbird', 'runs', RUN, 'events.jsonl');
+  const when = new Date('2026-12-01T14:32:00.000Z');
+  fs.utimesSync(file, when, when);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, 'O Ovenbird caiu em 01/12, às 14:32');
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'resume');
+  assert.equal(stop.question, 'A execução parou sem terminar. Retomo?');
+  assert.equal(stop.why, 'O Ovenbird caiu no meio de Escrever a prova.');
+  assert.equal(stop.since, '2026-12-01T14:32:00.000Z');
+  // `ago` depende da hora em que o teste roda: confere-se só o formato.
+  assert.match(String(stop.ago), /^(agora|há \d+ (min|h|dias?))$/);
+  assert.deepEqual(stop.resume, RESUME_BUTTON);
+});
+
+test('janela, critério 33: uma falha gravada traz o título, a frase do passo, Retomo? com o motivo e o botão que retoma', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, { type: 'failed', step: 'write_proof', reason: 'agent_failed', detail: 'o programa saiu com 1' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, 'A execução falhou em Escrever a prova.');
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'resume');
+  assert.equal(stop.question, 'Retomo?');
+  assert.equal(stop.why, 'o programa saiu com 1');
+  assert.deepEqual(stop.resume, RESUME_BUTTON);
+});
+
+test('janela, critério 33: uma falha de testes do projeto no disco traz a frase do quadro em intro', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, { type: 'failed', step: 'write_proof', reason: 'checks_failing', detail: '' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(line.intro, 'Os testes do projeto já falham antes da mudança.');
+  assert.equal((line.stop as Record<string, unknown>).question, 'Retomo?');
+});
+
+test('janela, critério 35: uma parada que o quadro não conhece traz o motivo gravado, o terminal, e nem botão nem comando', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, { type: 'paused', step: 'write_proof', reason: 'lua_cheia', detail: 'x' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal('intro' in line, false);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, UNKNOWN_STOP);
+  assert.equal(stop.why, 'lua_cheia');
+  assert.equal('resume' in stop, false);
+  assert.equal('hint' in stop, false);
+});
+
+test('janela, critério 35: uma falha gravada sem o passo é terminal, com o motivo gravado e sem botão', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, { type: 'failed', reason: 'agent_failed', detail: 'o programa saiu com 1' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal('intro' in line, false);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, UNKNOWN_STOP);
+  assert.equal(stop.why, 'agent_failed');
+  assert.equal('resume' in stop, false);
+});
+
+test('janela, critério 35: uma nova prova abandonada pela metade traz a pergunta e o comando de terminar, sem título, motivo, intro nem botão', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, newProofOf(world));
+  const dir = world.path('.local', 'state', 'ovenbird', 'runs', RUN);
+  fs.writeFileSync(path.join(dir, 'entrega.md'), 'Entrega nova.\n');
+  fs.mkdirSync(path.join(dir, 'deliveries', '1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'deliveries', '1', 'entrega.md'), 'Entrega nova.\n');
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal('heading' in line, false);
+  assert.equal('intro' in line, false);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, 'A nova prova estava sendo abandonada e parou no meio.');
+  assert.equal(stop.hint, 'Para terminar: ovenbird cancel aaaaaa');
+  assert.equal('why' in stop, false);
+  assert.equal('resume' in stop, false);
+});
+
+test('janela, critério 35: com a entrega de antes diferente, a nova prova não está abandonada, e a linha é a caixa da queda', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, newProofOf(world));
+  const dir = world.path('.local', 'state', 'ovenbird', 'runs', RUN);
+  fs.writeFileSync(path.join(dir, 'entrega.md'), 'Entrega nova.\n');
+  fs.mkdirSync(path.join(dir, 'deliveries', '1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'deliveries', '1', 'entrega.md'), 'Entrega antiga.\n');
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal('heading' in line, false);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'resume');
+  assert.equal(stop.question, 'A execução parou sem terminar. Retomo?');
+});
+
+test('janela, critério 35: com a entrega de antes trocada por um link que aponta para ele mesmo, a conferência falha e a linha é a caixa da queda', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, newProofOf(world));
+  const dir = world.path('.local', 'state', 'ovenbird', 'runs', RUN);
+  fs.writeFileSync(path.join(dir, 'entrega.md'), 'Entrega nova.\n');
+  fs.mkdirSync(path.join(dir, 'deliveries', '1'), { recursive: true });
+  const loop = path.join(dir, 'deliveries', '1', 'entrega.md');
+  fs.symlinkSync(loop, loop);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'resume');
+  assert.equal(stop.question, 'A execução parou sem terminar. Retomo?');
+});

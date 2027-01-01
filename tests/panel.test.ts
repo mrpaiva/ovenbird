@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { board, type Seen } from '../src/board.ts';
 import type { Flow, PersonStep } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { panel, type PanelCell, type PanelDisk, type PanelResume, type PanelStep, type PanelStop, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
+import { panel, type PanelCell, type PanelDisk, type PanelResume, type PanelStep, type PanelStop, type PanelTerminal, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
 import type { Suggestion } from '../src/short-path.ts';
 import { type Attempt, computeState, type ProofState } from '../src/state.ts';
 import { measureTimes, type Times } from '../src/times.ts';
@@ -785,10 +785,9 @@ test('janela, critério 13: since e ago são a espera do cartão até o at de fo
   assert.equal(caixa(seen(WAITING()), AT, TICKET).ago, 'há 11 h');
 });
 
-test('janela, critério 13: sem espera de aprovação, nenhum dos três campos vem: ticket aprovado, outra pergunta, terminada e espera de outra execução', () => {
+test('janela, critério 13: sem espera de aprovação, nenhum dos três campos vem: ticket aprovado, terminada e espera de outra execução', () => {
   const outros: [string, RunEvent[]][] = [
     ['aprovado', story(1, CREATED, ASKED, APPROVED)],
-    ['outra pergunta', story(1, CREATED, ASKED, APPROVED, ASK_OTHER)],
     ['terminada', story(1, CREATED, ASKED, ENDED)],
     ['espera de outra execução', story(1, CREATED, WAIT_TICKET)],
   ];
@@ -798,6 +797,14 @@ test('janela, critério 13: sem espera de aprovação, nenhum dos três campos v
     assert.equal(line.heading, undefined, nome);
     assert.equal(line.intro, undefined, nome);
   }
+});
+
+test('janela, critério 13: uma pergunta que o quadro não conhece não é a caixa de uma aprovação: o título não é Aprovar, o act é terminal, e o intro falta', () => {
+  const line = inteira(seen(story(1, CREATED, ASKED, APPROVED, ASK_OTHER)), AT, TICKET);
+  assert.notEqual(line.heading, 'Aprovar');
+  assert.notEqual(line.stop?.act, 'approve');
+  assert.equal(line.stop?.act, 'terminal');
+  assert.equal(line.intro, undefined);
 });
 
 test('janela, critério 13: uma parada por limite não é a caixa de uma aprovação: o act é resume, e o título não é Aprovar', () => {
@@ -1378,16 +1385,232 @@ test('janela, critério 32: o why é a hora da volta do cartão, no limite do pl
   assert.equal('why' in parada(credito, LIMIT_DISK).stop, false, 'crédito pago');
 });
 
-test('janela, critério 32: a espera por outra execução e um motivo que não é um dos cinco não trazem título, intro, gasto nem caixa', () => {
-  const outros: RunEvent[][] = [
-    story(1, CREATED, WAIT_TICKET),
-    story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('motivo_novo', 'write_proof', USED_OF(0.5, 100))),
-  ];
-  for (const events of outros) {
-    const line = cabecalho(seen(events), AT, TICKET, events, LIMIT_DISK);
-    assert.equal('heading' in line, false);
-    assert.equal('intro' in line, false);
-    assert.equal('usage' in line, false);
-    assert.equal('stop' in line, false);
-  }
+test('janela, critério 32: a espera por outra execução não traz título, intro, gasto nem caixa, e um motivo que não é um dos cinco não traz intro, gasto nem a caixa de aprovação', () => {
+  const espera = story(1, CREATED, WAIT_TICKET);
+  const parado = cabecalho(seen(espera), AT, TICKET, espera, LIMIT_DISK);
+  assert.equal('heading' in parado, false);
+  assert.equal('intro' in parado, false);
+  assert.equal('usage' in parado, false);
+  assert.equal('stop' in parado, false);
+  // Um motivo que o quadro não conhece ganha a caixa que só o terminal resolve: título e caixa, sem intro nem gasto.
+  const motivo = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('motivo_novo', 'write_proof', USED_OF(0.5, 100)));
+  const novo = inteira(seen(motivo), AT, TICKET, motivo, LIMIT_DISK);
+  assert.equal('intro' in novo, false);
+  assert.equal('usage' in novo, false);
+  assert.notEqual(novo.heading, 'Aprovar');
+  assert.equal(novo.stop?.act, 'terminal');
+});
+
+// Janela, critérios 33 e 35: a caixa de uma queda, de uma falha, do que só o terminal resolve, e da nova prova abandonada pela metade.
+
+/** A linha inteira de uma execução que pode ser lida, com a caixa como a união de `RunPanel`. Uma mensagem no lugar dela é um erro do teste. */
+function inteira(one: Seen, at: string, ticket?: string, events?: RunEvent[], disk?: PanelDisk): RunPanel {
+  const line = panel(one, at, ticket, events, disk);
+  if (line.type !== 'run') throw new Error(`o painel devolveu uma mensagem: ${line.text}`);
+  return line;
+}
+
+/** Uma hora local, montada pela data da máquina: a conta de `às HH:MM` e `em DD/MM` não depende do fuso de quem roda o teste. */
+function local(year: number, month: number, day: number, hour: number, minute: number): string {
+  return new Date(year, month, day, hour, minute).toISOString();
+}
+
+/** Uma execução que caiu: o condutor morreu, e o estado é a falha por interrupção, como `state.ts` a grava. */
+function caiu(events: RunEvent[], extra: Partial<Seen> = {}): Seen {
+  const one = seen(events, extra);
+  return { ...one, state: { ...one.state!, status: 'failed', reason: 'interrupted', detail: 'o condutor morreu' } };
+}
+
+/** O botão que retoma uma queda ou uma falha: retomar não abre limite novo. */
+const RESUME = { label: 'Retomar deste passo', line: 'Retomar não abre limite novo: o gasto e o tempo continuam de onde estavam.' };
+/** Uma falha gravada no passo de escrever a prova, com o motivo dado e o texto dado. */
+const FAILED_WRITE = (detail: string, reason = 'agent_failed'): EventBody => ({ type: 'failed', step: 'write_proof', reason, detail }) as EventBody;
+/** A espera de outra execução no passo de escrever a prova. */
+const WAIT_WRITING: EventBody = { ...WAIT_TICKET, step: 'write_proof' } as EventBody;
+/** A entrada numa fila de vaga de agente, no passo de escrever a prova. */
+const QUEUED: EventBody = { type: 'queued', step: 'write_proof', slot: 'agent' } as EventBody;
+/** O texto da pergunta de uma nova prova abandonada pela metade. */
+const HALF_QUESTION = 'A nova prova estava sendo abandonada e parou no meio.';
+/** A frase de uma parada que o quadro não conhece. */
+const UNKNOWN = 'A execução parou por um motivo que esta janela não conhece.';
+
+test('janela, critério 33: uma queda no mesmo dia põe a hora na frase, a pergunta e o lugar do cartão, e o botão que retoma', () => {
+  const now = local(2026, 0, 1, 18, 0);
+  const one = caiu(story(1, CREATED, ASKED, APPROVED, WRITE), { diedAt: local(2026, 0, 1, 14, 32) });
+  const line = inteira(one, now);
+  const card = board([one], now).cards[0]?.wait;
+  const stop = line.stop as PanelResume;
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, 'O Ovenbird caiu às 14:32');
+  assert.equal(stop.act, 'resume');
+  assert.equal(stop.question, 'A execução parou sem terminar. Retomo?');
+  assert.equal(stop.question, card?.question);
+  assert.equal(stop.why, 'O Ovenbird caiu no meio de Escrever a prova.');
+  assert.equal(stop.why, card?.why);
+  assert.equal(stop.since, local(2026, 0, 1, 14, 32));
+  assert.equal(stop.ago, 'há 3 h');
+  assert.deepEqual(stop.resume, RESUME);
+});
+
+test('janela, critério 33: uma queda em outro dia põe o dia e a hora na frase', () => {
+  const one = caiu(story(1, CREATED, ASKED, APPROVED, WRITE), { diedAt: local(2026, 0, 1, 14, 32) });
+  assert.equal(inteira(one, local(2026, 0, 2, 9, 0)).intro, 'O Ovenbird caiu em 01/01, às 14:32');
+});
+
+test('janela, critério 33: uma queda numa aprovação tem o título Aprovar, a frase de queda e o botão que retoma', () => {
+  const one = caiu(story(1, CREATED, ASKED), { diedAt: local(2026, 0, 1, 14, 32) });
+  const line = inteira(one, local(2026, 0, 1, 18, 0));
+  const stop = line.stop as PanelResume;
+  assert.equal(line.heading, 'Aprovar');
+  assert.equal(line.intro, 'O Ovenbird caiu às 14:32');
+  assert.equal(stop.act, 'resume');
+  assert.deepEqual(stop.resume, RESUME);
+});
+
+test('janela, critério 33: uma queda antes de uma pergunta de passo de pessoa tem o título Decidir o que apareceu, e retoma', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, WRITE, finished('write_proof', 'product_question'));
+  const line = inteira(caiu(events, { diedAt: local(2026, 0, 1, 14, 32) }), local(2026, 0, 1, 18, 0));
+  assert.equal(line.heading, 'Decidir o que apareceu');
+  assert.equal(line.intro, 'O Ovenbird caiu às 14:32');
+  assert.equal((line.stop as PanelResume).act, 'resume');
+});
+
+test('janela, critério 33: uma queda no fim da entrega não tem título, e traz a hora e a frase de terminar', () => {
+  const events = story(1, ...DELIVERED.slice(0, -1));
+  const line = inteira(caiu(events, { diedAt: local(2026, 0, 1, 14, 32) }), local(2026, 0, 1, 18, 0));
+  assert.equal('heading' in line, false);
+  assert.equal(line.intro, 'O Ovenbird caiu às 14:32');
+  assert.equal((line.stop as PanelResume).why, 'O Ovenbird caiu ao terminar.');
+});
+
+test('janela, critério 33: uma queda sem hora não tem intro, since nem ago, e traz a pergunta e o botão', () => {
+  const one = caiu(story(1, CREATED, ASKED, APPROVED, WRITE));
+  const sem = { ...one, state: { ...one.state!, lastAt: '' } };
+  const line = inteira(sem, AT);
+  const stop = line.stop as PanelResume;
+  assert.equal('intro' in line, false);
+  assert.equal('since' in stop, false);
+  assert.equal('ago' in stop, false);
+  assert.equal(stop.question, 'A execução parou sem terminar. Retomo?');
+  assert.deepEqual(stop.resume, RESUME);
+});
+
+test('janela, critério 33: uma falha que o quadro sabe dizer traz o título, a frase do passo, Retomo? com o detalhe e o botão', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, WRITE, FAILED_WRITE('o programa saiu com 1'));
+  const line = inteira(seen(events, { failedStep: 'write_proof' }), AT);
+  const stop = line.stop as PanelResume;
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, 'A execução falhou em Escrever a prova.');
+  assert.equal(stop.act, 'resume');
+  assert.equal(stop.question, 'Retomo?');
+  assert.equal(stop.why, 'o programa saiu com 1');
+  assert.equal(stop.since, events.at(-1)?.at);
+  assert.equal(stop.ago, 'há 11 h');
+  assert.deepEqual(stop.resume, RESUME);
+});
+
+test('janela, critério 33: uma falha sem detalhe não traz o motivo, e o resto segue', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, WRITE, FAILED_WRITE(''));
+  const stop = inteira(seen(events, { failedStep: 'write_proof' }), AT).stop as PanelResume;
+  assert.equal('why' in stop, false);
+  assert.equal(stop.question, 'Retomo?');
+});
+
+test('janela, critério 33: uma falha de testes do projeto põe a frase do quadro em intro, e a pergunta Retomo?', () => {
+  const one = seen(story(1, CREATED, ASKED, APPROVED, WRITE, FAILED_WRITE('', 'checks_failing')), { failedStep: 'write_proof' });
+  const line = inteira(one, AT);
+  assert.equal(line.intro, 'Os testes do projeto já falham antes da mudança.');
+  assert.equal(line.intro, board([one], AT).cards[0]?.wait?.question);
+  assert.equal((line.stop as PanelResume).question, 'Retomo?');
+});
+
+test('janela, critério 35: uma falha sem o passo gravado é terminal: a pergunta de motivo desconhecido, o motivo, e sem intro, botão nem comando', () => {
+  const line = inteira(seen(story(1, CREATED, ASKED, APPROVED, WRITE, FAILED_WRITE('o programa saiu com 1'))), AT);
+  const stop = line.stop as PanelTerminal;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, UNKNOWN);
+  assert.equal(stop.why, 'agent_failed');
+  assert.equal(line.intro, undefined);
+  assert.equal('resume' in stop, false);
+  assert.equal('hint' in stop, false);
+});
+
+test('janela, critério 35: um erro na conta do quadro é terminal, e a linha segue com a caixa que só o terminal resolve', () => {
+  const good = seen(story(1, CREATED, ASKED, APPROVED, WRITE, FAILED_WRITE('o programa saiu com 1')), { failedStep: 'write_proof' });
+  // O fluxo muda depois de o estado ser calculado: o passo gravado não pode mais ser lido pela regra do quadro.
+  const flow = structuredClone(FLOW);
+  (flow.steps as Record<string, unknown>).write_proof = null;
+  const stop = inteira({ ...good, flow }, AT).stop as PanelTerminal;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, UNKNOWN);
+  assert.equal('resume' in stop, false);
+});
+
+test('janela, critério 35: uma parada que o quadro não conhece é terminal, com o motivo gravado e sem intro, botão nem comando', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, SESSION_OF('write_proof', 's1'), PAUSE_AT('lua_cheia', 'write_proof'));
+  const line = inteira(seen(events), AT);
+  const stop = line.stop as PanelTerminal;
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, undefined);
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, UNKNOWN);
+  assert.equal(stop.why, 'lua_cheia');
+  assert.equal('resume' in stop, false);
+  assert.equal('options' in stop, false);
+  assert.equal('hint' in stop, false);
+});
+
+test('janela, critério 35: a espera de outra execução em Escrever a prova tem a pergunta, o motivo do cartão e o comando; sem caminho presa, não tem caixa', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, WRITE, WAIT_WRITING);
+  const presa = inteira(seen(events, { awaited: ['Rode a execução bbbbbb antes.'] }), AT);
+  const stop = presa.stop as PanelTerminal;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, 'A espera por outra execução precisa de você.');
+  assert.equal(stop.why, 'Rode a execução bbbbbb antes.');
+  assert.equal(stop.hint, 'Para cancelar: ovenbird cancel aaaaaa');
+  const anda = cabecalho(seen(events, { awaited: [null] }), AT);
+  assert.equal('heading' in anda, false);
+  assert.equal('intro' in anda, false);
+  assert.equal('stop' in anda, false);
+});
+
+test('janela, critério 35: uma fila presa por machine.json é terminal, com o erro do cartão e o comando; sem o erro, a fila segue sem caixa', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, QUEUED);
+  const presa = inteira(seen(events, { hasBadMachine: true, machineProblem: 'machine.json: não é JSON' }), AT);
+  const stop = presa.stop as PanelTerminal;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, 'A fila parou: machine.json tem um erro.');
+  assert.equal(stop.why, 'machine.json: não é JSON');
+  assert.equal(stop.hint, 'Para cancelar: ovenbird cancel aaaaaa');
+  assert.equal(cabecalho(seen(events), AT).stop, undefined);
+});
+
+test('janela, critério 35: uma nova prova abandonada pela metade é terminal antes da parada por limite, com o comando de terminar', () => {
+  const events = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof', USED_OF(1.12, 1859)));
+  const line = inteira(seen(events), AT, undefined, events, { ...LIMIT_DISK, halfAbandoned: true });
+  const stop = line.stop as PanelTerminal;
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, undefined);
+  assert.equal(line.usage, undefined);
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, HALF_QUESTION);
+  assert.equal(stop.since, events.at(-1)?.at);
+  assert.equal(stop.ago, 'há 11 h');
+  assert.equal(stop.hint, 'Para terminar: ovenbird cancel aaaaaa');
+  assert.equal('why' in stop, false);
+  assert.equal('resume' in stop, false);
+  assert.equal('options' in stop, false);
+  // Sem a conferência, a mesma parada segue com o botão que retoma.
+  const parado = inteira(seen(events), AT, undefined, events, { ...LIMIT_DISK, halfAbandoned: false });
+  assert.equal((parado.stop as PanelResume).act, 'resume');
+});
+
+test('janela, critério 35: a nova prova abandonada vale antes de uma queda e de uma aprovação, e uma execução que anda não tem caixa', () => {
+  const queda = inteira(caiu(story(1, CREATED, ASKED, APPROVED, WRITE), { diedAt: local(2026, 0, 1, 14, 32) }), AT, undefined, undefined, { halfAbandoned: true });
+  assert.equal((queda.stop as PanelTerminal).question, HALF_QUESTION);
+  const aprova = inteira(seen(story(1, CREATED, ASKED)), AT, undefined, undefined, { halfAbandoned: true });
+  assert.equal((aprova.stop as PanelTerminal).question, HALF_QUESTION);
+  assert.equal((aprova.stop as PanelTerminal).act, 'terminal');
+  const andando = story(1, CREATED, ASKED, APPROVED, WRITE);
+  assert.equal(inteira(seen(andando), AT, undefined, andando, { halfAbandoned: true }).stop, undefined);
 });

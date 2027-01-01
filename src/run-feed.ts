@@ -1,11 +1,13 @@
 // O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos, o que o ticket diz, o que
-// cada prova viu e, numa espera de aprovação, o que a aprovação oferece, e numa parada por limite, o que retomar libera, numa linha
-// JSON, com o que `src/panel.ts` decide. Sem
+// cada prova viu e, numa espera de aprovação, o que a aprovação oferece; numa parada por limite, o que retomar libera; numa queda ou
+// falha, quando e onde foi e o que retomar faz; no que só o terminal resolve, a pergunta e o comando; e numa nova prova abandonada
+// pela metade, o comando que a termina. Tudo numa linha JSON, com o que `src/panel.ts` decide. Sem
 // `--follow`, lê uma vez e sai. Com `--follow` depois da execução, fica aberto: escreve de novo quando a linha muda, com um sinal de
 // vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não
 // importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
 import { followRuns, write } from './follow.ts';
 import { oneLine } from './errors.ts';
+import { isHalfAbandoned } from './ending.ts';
 import type { RunEvent } from './journal.ts';
 import { type PanelDisk, type PanelProblem, type RunPanel, panel, samePanel, waitsApproval } from './panel.ts';
 import { readMachine } from './slots.ts';
@@ -97,6 +99,20 @@ function eventsOf(run: RunDir): RunEvent[] | undefined {
 }
 
 /**
+ * Se uma nova prova foi abandonada pela metade, como `isHalfAbandoned` a confere no disco. Sem estado, não há nova prova. Um erro ao
+ * conferir conta como não abandonada, e a linha segue com as caixas de sempre.
+ */
+function halfAbandonedOf(view: RunView): boolean {
+  const { run, state } = view;
+  if (state === undefined) return false;
+  try {
+    return isHalfAbandoned(run, state);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Diz o que o painel mostra da execução `id`, com as execuções que `viewsNow` dá. Quem chama traz a lista; uma execução que não está
  * nela é a que não existe. Um erro ao ler tira a linha para a mensagem de problema, e não sai dele. A conferência da pasta é a última
  * coisa lida: uma pasta que sumiu durante a leitura vira "não existe mais".
@@ -107,6 +123,7 @@ function read(id: string, viewsNow: () => RunView[]): RunPanel | PanelProblem {
   let runtime: Pick<PanelDisk, 'limits' | 'given' | 'program'> = {};
   let events: RunEvent[] | undefined;
   let suggestion: Suggestion | undefined;
+  let halfAbandoned = false;
   try {
     const views = viewsNow();
     const view = views.find(({ run }) => run.id === id);
@@ -118,17 +135,19 @@ function read(id: string, viewsNow: () => RunView[]): RunPanel | PanelProblem {
       runtime = runtimeOf(view);
       events = eventsOf(view.run);
       suggestion = suggestionOf(view, ticket.text);
+      halfAbandoned = halfAbandonedOf(view);
     }
   } catch (error) {
     one = { run: id, title: '', hasEvidence: false, problem: (error as Error).message };
     ticket = {};
     runtime = {};
     suggestion = undefined;
+    halfAbandoned = false;
   }
   // A hora é lida depois do disco, e a conferência da pasta é a última coisa lida.
   const at = new Date().toISOString();
   if (findRun(id) === undefined) return panel(undefined, at);
-  return panel(one, at, ticket.text, events, { source: ticket.source, ...runtime, problem: ticket.problem, suggestion });
+  return panel(one, at, ticket.text, events, { source: ticket.source, ...runtime, problem: ticket.problem, suggestion, halfAbandoned });
 }
 
 const [id, follow, ...rest] = process.argv.slice(2);
