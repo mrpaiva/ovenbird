@@ -1,11 +1,12 @@
-// O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela numa linha JSON, com o que
-// `src/panel.ts` decide. Só lê: não grava nada, e não importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
+// O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela e os passos numa linha JSON, com o
+// que `src/panel.ts` decide. Só lê: não grava nada, e não importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
 import fs from 'node:fs';
 import { write } from './follow.ts';
 import { oneLine } from './errors.ts';
+import type { RunEvent } from './journal.ts';
 import { type PanelProblem, type RunPanel, panel } from './panel.ts';
 import { readMachine } from './slots.ts';
-import { findRun, listRuns, type RunDir, viewRun } from './store.ts';
+import { findRun, listRuns, readEvents, type RunDir, viewRun } from './store.ts';
 import type { RunState } from './state.ts';
 import { look, workOf } from './seen.ts';
 import type { Seen } from './board.ts';
@@ -23,12 +24,22 @@ function ticketOf(run: RunDir, state: RunState | undefined): string | undefined 
   }
 }
 
+/** Os eventos da execução para os passos. Um erro ao ler tira só os passos, e não a linha. */
+function eventsOf(run: RunDir): RunEvent[] | undefined {
+  try {
+    return readEvents(run);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Lê a execução `id` agora e diz o que o painel mostra. Uma pasta que sumiu durante a leitura vira "não existe mais", conferida por último. */
 function read(id: string): RunPanel | PanelProblem {
   const run = findRun(id);
   if (run === undefined) return panel(undefined, new Date().toISOString());
   let one: Seen;
   let ticket: string | undefined;
+  let events: RunEvent[] | undefined;
   try {
     const views = listRuns().map((item) => viewRun(item));
     const view = views.find(({ run: item }) => item.id === run.id) ?? viewRun(run);
@@ -36,6 +47,7 @@ function read(id: string): RunPanel | PanelProblem {
     const machineProblem = 'problem' in machine ? machine.problem : undefined;
     one = { ...look(view, views, machineProblem), ...workOf(view) };
     ticket = ticketOf(view.run, view.state);
+    events = eventsOf(view.run);
   } catch (error) {
     one = { run: id, title: '', hasEvidence: false, problem: (error as Error).message };
     ticket = undefined;
@@ -43,7 +55,7 @@ function read(id: string): RunPanel | PanelProblem {
   // A hora é lida depois do disco, e a conferência da pasta é a última coisa lida.
   const at = new Date().toISOString();
   if (!fs.existsSync(run.dir)) return panel(undefined, at);
-  return panel(one, at, ticket);
+  return panel(one, at, ticket, events);
 }
 
 const args = process.argv.slice(2);
