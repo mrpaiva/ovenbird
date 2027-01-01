@@ -8,7 +8,10 @@ import { oneLine, Refused, shellWord } from './errors.ts';
 import { findProject } from './configured.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, proveStep, ticketChanges } from './flow.ts';
 import { copyFlow, loadNextVersion, loadRequest, type Request, suggest } from './intake.ts';
-import { type Conversation, Journal, type Prepared } from './journal.ts';
+import { type Compared, type Conversation, type EventBody, Journal, type Prepared } from './journal.ts';
+import { compareDelivery } from './adjusted.ts';
+import { currentCommit, findCase } from './cases.ts';
+import { findItem, fits, itemText, type ReviewRequest } from './review.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
 import { overlapWarnings } from './overlap.ts';
@@ -372,6 +375,92 @@ export async function reproveRun(id: string, { askedAt = Date.now() }: { askedAt
   }
 }
 
+/** O que `reviewRun` gravou e devolve para o comando mostrar. Um campo que não cabe nesta avaliação fica de fora. */
+export type Reviewed = {
+  seq: number;
+  compared?: Compared;
+  found?: { file: string; warnings: string[] };
+  withdrawn?: string;
+};
+
+/**
+ * Avalia uma entrega. Não imprime nada: quem mostra as frases é o comando. Devolve `undefined` quando nada mudaria,
+ * e sem gravar. `askedAt` é a hora do pedido, como em `answerRun`. Sempre fecha a trava que pegou, com ou sem erro.
+ */
+export async function reviewRun(id: string, request: ReviewRequest, { seen, conversation, askedAt = Date.now() }: { seen?: string; conversation?: Conversation; askedAt?: number } = {}): Promise<Reviewed | undefined> {
+  checkReviewText(request);
+  const { run, state } = readable(id);
+  checkSeen(id, state, seen);
+  if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
+  // Só um aceite novo é comparado: com um registro contra a entrega, o aceite nem entra.
+  // A comparação grava objetos do git na pasta da execução, antes da trava: por isso a conferência vem antes dela.
+  const compares = request.verb === 'aceitaria' && state.review.items.length === 0;
+  if (compares) checkWritable(run);
+  const compared = compares ? compareDelivery(run, readProject(run), state) : undefined;
+  if (!fits(id, state.review, request, compared)) return undefined;
+  const { body, result } = toRecord(run, state, request, compared);
+  const { lock, journal } = await takeOver(run, state, askedAt);
+  try {
+    // Um só lugar para as seis formas: as palavras entram no evento e em nenhum outro arquivo.
+    const { seq } = journal.append({ ...body, ...(conversation === undefined ? {} : { conversation }) });
+    return { seq, ...result };
+  } finally {
+    // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
+    fs.closeSync(lock);
+  }
+}
+
+/** O comando já recusa isso em `parseReview`, e quem chama `reviewRun` direto não passa por ele. Não apara o texto. */
+function checkReviewText(request: ReviewRequest): void {
+  switch (request.verb) {
+    case 'recusaria':
+    case 'sem-caso':
+    case 'engano':
+      if (request.text.trim() === '') throw new Refused('falta o motivo');
+      return;
+    case 'defeito':
+      if (request.text.trim() === '') throw new Refused('falta dizer o que aconteceu');
+      return;
+    case 'aceitaria':
+    case 'caso':
+      return;
+  }
+}
+
+/** O evento a gravar, e os dados que `reviewRun` devolve, sem o número que ele ganha. */
+function toRecord(run: RunDir, { review, base }: RunState, request: ReviewRequest, compared?: Compared): { body: EventBody; result: Omit<Reviewed, 'seq'> } {
+  switch (request.verb) {
+    case 'aceitaria':
+      // Repetir sem texto mantém o texto do aceite anterior.
+      return {
+        body: { type: 'reviewed', result: 'accepted', text: request.text || (review.accepted?.text ?? ''), ...(compared === undefined ? {} : { compared }) },
+        result: compared === undefined ? {} : { compared },
+      };
+    case 'recusaria':
+    case 'defeito': {
+      const commit = currentCommit(readProject(run));
+      const result = request.verb === 'recusaria' ? 'refused' : 'defect';
+      return {
+        body: { type: 'reviewed', result, text: request.text, ...(commit === undefined ? {} : { commit }) },
+        result: {},
+      };
+    }
+    case 'caso': {
+      const item = findItem(run.id, review.items, request.item);
+      const delivered = { ...(base === undefined ? {} : { start: base }), ...(fs.existsSync(run.changes) ? { patch: run.changes } : {}) };
+      const { file, commit, warnings } = findCase(request.file, readProject(run), item, delivered);
+      return { body: { type: 'case_recorded', item: item.seq, file, commit }, result: { found: { file, warnings } } };
+    }
+    case 'sem-caso':
+      return { body: { type: 'case_recorded', item: request.item, none: request.text }, result: {} };
+    case 'engano': {
+      const { accepted, items } = review;
+      const gone = accepted?.seq === request.item ? `#${accepted.seq} (aceite): ${oneLine(accepted.text)}`.replace(/: $/, '') : itemText(findItem(run.id, items, request.item));
+      return { body: { type: 'review_withdrawn', review: request.item, text: request.text }, result: { withdrawn: gone } };
+    }
+  }
+}
+
 const UNWRITABLE: Record<string, string> = {
   EACCES: 'sem permissão de escrita',
   EPERM: 'sem permissão de escrita',
@@ -382,7 +471,7 @@ const UNWRITABLE: Record<string, string> = {
  * Confere que a pasta, a trava e o registro aceitam escrita. Só confere: não cria nem muda arquivo. Vem antes de
  * qualquer gravação e antes de `acquireIdle`, que encerra processos largados.
  */
-export function checkWritable(run: RunDir): void {
+function checkWritable(run: RunDir): void {
   for (const file of [run.dir, run.lock, run.events]) {
     try {
       fs.accessSync(file, fs.constants.W_OK);
@@ -422,7 +511,7 @@ export async function takeOver(run: RunDir, seen: RunState, askedAt: number): Pr
  * A conferência de `--seen`: vem logo depois da leitura da execução, antes de qualquer outra recusa sobre o estado dela.
  * `takeOver` recusa o que mudar entre a leitura e a trava.
  */
-export function checkSeen(id: string, { lastSeq }: RunState, seen: string | undefined): void {
+function checkSeen(id: string, { lastSeq }: RunState, seen: string | undefined): void {
   if (seen === undefined || seen === String(lastSeq)) return;
   throw new Refused(`a execução ${id} mudou desde que você a viu: era #${seen} e agora está em #${lastSeq}; nada foi gravado`, `veja de novo: ovenbird status ${id}`);
 }
@@ -437,7 +526,7 @@ export function readable(id: string): { run: RunDir; flow: Flow; state: RunState
   return { run, flow, state };
 }
 
-export function describe(state: RunState): string {
+function describe(state: RunState): string {
   return state.reason === undefined ? state.status : `${state.status} (${state.reason})`;
 }
 
