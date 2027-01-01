@@ -44,7 +44,7 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 
 ## O que falta
 
-- Os passos da parte 1-1, e o desenho do painel, são do próximo ticket.
+- Os passos são do último ticket da parte 1-1, e o desenho do painel é da parte 1-4.
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
