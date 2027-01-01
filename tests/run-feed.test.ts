@@ -393,3 +393,35 @@ test('janela, critério 7: num fluxo sem aprovação, ticket traz whole, cases, 
   assert.equal(code, 0);
   assert.deepEqual(line.ticket, { whole: TICKET, cases: [], warnings: [], limits: FRASE });
 });
+
+test('janela, critério 6: o leitor põe em proof o que cada prova viu, com Hoje e a tentativa provada, e o sinal de cada caso', (t) => {
+  const world = feed(t);
+  const step = (name: string, extra: Body = {}): Body => ({ type: 'step_started', step: name, visit: 1, interrupted: false, ...extra });
+  const done = (name: string, verdict: string, extra: Body = {}): Body => ({ type: 'step_finished', step: name, verdict, ...extra });
+  writeRun(
+    world,
+    RUN,
+    [
+      created(world, FULL),
+      ASKED,
+      APPROVED,
+      step('write_proof'),
+      done('write_proof', 'proof_ready', { data: { proof: { number: 1, cases: [{ case: 'um', command: ['x'], expected: 'certo' }], files: {} } } }),
+      step('prove_old'),
+      done('prove_old', 'ready', { data: { side: 'old', proof: 1, cases: [{ case: 'um', outcome: 'failed', why: 'different', expected: 'certo', observed: 'errado' }] } }),
+      step('plan'),
+      done('plan', 'planned'),
+      step('implement', { tree: 'c' }),
+      done('implement', 'done'),
+      step('prove', { tree: 'c' }),
+      done('prove', 'passed', { data: { side: 'new', proof: 1, cases: [{ case: 'um', outcome: 'passed', expected: 'certo', observed: 'certo\n' }], checks: [] } }),
+    ],
+    { ticket: FULL },
+  );
+  const { code, line, err } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.deepEqual(line.proof, {
+    labels: ['Hoje', '1ª'],
+    rows: [{ id: 'um', expected: 'certo', cells: [{ mark: '✕', text: 'errado' }, { mark: '✓', text: 'certo' }] }],
+  });
+});
