@@ -9,7 +9,22 @@
 | 17 | uma entrada que não é um JSON inteiro, de outra versão, com campo que falta, sobra ou tem a forma errada, é recusada; um texto de 10.001 caracteres também; 10.000 passam | passou | `janela, critério 17` |
 | 23 | com a saída fechada por quem pediu, o programa grava do mesmo jeito e sai com 0; uma recusa não grava nada; um erro que não é recusa vai para o erro, com saída 1 | passou | `janela, critério 23` |
 
+## Parte 2-3, primeira metade: abrir o programa do pedido
+
+`app/src/order.ts` abre o programa do pedido solto da janela, com o ambiente da pessoa, e diz o que ele respondeu. Nada na janela o usa ainda.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 18 | o programa recebe o pedido numa linha, sem argumento; uma recusa volta com as linhas como vieram; o resultado sai só no fim, e uma saída maior que 64 KB ou fora das duas formas é ilegível | passou | `app/tests/order.test.ts`, `janela, critério 18` e `janela, critérios 18 e 20` |
+| 20 | um programa que termina sem resposta dá o motivo, pela regra do leitor; uma resposta que não é uma das duas formas vira "a resposta do motor não pôde ser lida"; a promessa nunca é recusada | passou | `app/tests/order.test.ts`, `janela, critério 20` |
+| 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
+| 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
+
+Esta metade prova a regra com o Node, e não com o Electron. Falta ver o ambiente que chega ao programa dentro do Electron de verdade, na parte 2-4.
+
 ## O que falta
 
-- O lado do aplicativo (o clique, a conferência no processo principal, os avisos e abrir o programa solto da janela) é da parte 2-3.
+- Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
+- O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
+- Falta ver o ambiente que chega ao programa dentro do Electron de verdade, na parte 2-4.
 - Retomar e cancelar entram em outras partes: hoje o programa recusa `resume` e `cancel` em `verb`.
