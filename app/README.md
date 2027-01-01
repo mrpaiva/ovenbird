@@ -1,6 +1,8 @@
 # A janela do Ovenbird
 
-Um quadro com as execuções de todos os projetos, cada uma na etapa em que está. No menu ou nas abas, um clique num projeto mostra só o que é dele, e o botão no alto, à esquerda, recolhe o menu; nada disso é gravado, e a janela abre sempre com todos. Ele só lê, e acompanha sozinho: o que muda numa execução aparece em até 2 s, sem perder o projeto escolhido nem a rolagem. No pé do menu ficam as vagas de agente e de prova em uso e o gasto de hoje, estimado a preço de API. Se ela ficar mais de 10 s sem notícia do leitor das execuções, ou se ele parar, um aviso no alto diz desde que horas o quadro pode estar velho, e some sozinho na primeira notícia. O resto da tela vem nas próximas partes da [spec](../.specs/features/janela-e-quadro/plan.md). Só Linux, em x86_64.
+Um quadro com as execuções de todos os projetos, cada uma na etapa em que está. No menu ou nas abas, um clique num projeto mostra só o que é dele, e o botão no alto, à esquerda, recolhe o menu; nada disso é gravado, e a janela abre sempre com todos. Ele só lê, e acompanha sozinho: o que muda numa execução aparece em até 2 s, sem perder o projeto escolhido nem a rolagem. No pé do menu ficam as vagas de agente e de prova em uso e o gasto de hoje, estimado a preço de API. Se ela ficar mais de 10 s sem notícia do leitor das execuções, ou se ele parar, um aviso no alto diz desde que horas o quadro pode estar velho, e some sozinho na primeira notícia. Só Linux, em x86_64.
+
+Um clique num cartão, ou Enter com o foco nele, abre o painel da execução sobre o quadro: o resumo do ticket, os passos, a tabela dos casos com o que cada prova viu, o que fica de fora e o ticket inteiro. Um texto cortado em quatro linhas abre com um clique. "Fechar o painel", Esc ou um clique no quadro escurecido voltam ao quadro como ele estava; em "Sua vez", as setas levam à pergunta anterior e à próxima. O painel também acompanha sozinho e avisa quando pode estar velho. Ele ainda não responde: numa execução que espera você, mostra o comando do terminal. Responder por ele vem nas próximas partes da [spec](../.specs/features/agir-na-janela/plan.md).
 
 ## Abrir
 
@@ -52,6 +54,8 @@ Um terminal aberto de dentro de um programa que já tem essa permissão, como o 
 node src/board-feed.ts < /dev/null
 ```
 
+No painel, a mesma falha diz "Não consegui ler a execução: <erro>. Tentando de novo.", e o leitor dele é `node src/run-feed.ts <execução>`.
+
 ## Mudar o aplicativo
 
 `npm run check` confere os tipos, compila e roda os testes que não abrem janela.
@@ -70,12 +74,12 @@ A variável só vale para os testes. O `npm start` abre sempre o de `/opt`, e ne
 | --- | --- |
 | `start.mjs` | confere o Node e chama `src/start.ts` |
 | `src/start.ts` | abre o Electron e diz por que a janela não abriu |
-| `src/main.ts` | roda no Electron: cria a janela e fecha tudo o que a página não usa |
-| `src/reader.ts` | abre o leitor do quadro, `src/board-feed.ts` do motor, com o Node da pessoa, deixa-o aberto e confere cada linha dele; também sabe conferir a linha do leitor do painel, `src/run-feed.ts` |
+| `src/main.ts` | roda no Electron: cria a janela, abre o leitor do quadro e o da execução que a página pede, e fecha tudo o que a página não usa |
+| `src/reader.ts` | abre o leitor do quadro e o do painel, `src/board-feed.ts` e `src/run-feed.ts` do motor, com o Node da pessoa, deixa-os abertos e confere cada linha deles |
 | `src/order.ts` | abre o programa do pedido, `src/run-order.ts` do motor, solto da janela e com o ambiente da pessoa, e diz se ele aceitou, recusou ou não respondeu |
-| `src/news.ts` | do que chegou do leitor e da hora, o que a janela mostra: o quadro, o aviso de quadro velho ou o erro |
+| `src/news.ts` | do que chegou do leitor e da hora, o que a janela mostra: o quadro ou a execução, o aviso de que pode estar velho ou o erro |
 | `src/watch.ts` | mede o silêncio do leitor e abre outro quando ele termina |
-| `src/preload.ts`, `src/controls.ts` | o que passa entre a página e a janela: os botões da barra, e o quadro, só de ida |
+| `src/preload.ts`, `src/controls.ts` | o que passa entre a página e a janela: os botões da barra, o pedido de abrir uma execução, e o quadro e a execução, só de ida |
 | `src/package.ts` | que endereço é do pacote, e que arquivo sai dele |
 | `src/page/` | a página |
 | `instalar-electron.sh` | o passo do administrador |

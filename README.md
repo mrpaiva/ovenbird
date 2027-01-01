@@ -144,15 +144,19 @@ Você lê a branch e diz se [aceitaria a entrega](docs/entrega.md#avaliar-uma-en
 
 ### Na janela
 
-A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Por enquanto ela só mostra: você responde no terminal.
+A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Por enquanto ela só mostra: você lê tudo nela e responde no terminal.
 
-<img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, dois cartões mostram a pergunta, há quanto tempo ela espera e o comando para ver o resto" width="457">
+<img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, dois cartões mostram a pergunta, há quanto tempo ela espera e o botão que abre o painel" width="457">
 
 O cartão diz por que a última tentativa voltou e quanto tempo e dinheiro a execução já levou. Em **Sua vez**, ele mostra a pergunta que espera você.
 
+<img src="docs/imagens/painel.webp" alt="O painel de uma execução sobre o quadro. À esquerda, o resumo e os passos, com a seta da tentativa que voltou: esperado 4,5, veio 4,1. À direita, a tabela com o que cada caso tem que dar, o que dá hoje e o que deu na primeira tentativa" width="100%">
+
+Um clique num cartão abre o painel da execução: o que foi pedido, em que passo ela está, por que voltou e o que cada prova viu, caso a caso.
+
 <img src="docs/imagens/projeto.webp" alt="O quadro no tema claro, só com as execuções do projeto loja" width="100%">
 
-Um clique mostra só um projeto. A janela segue o tema claro ou escuro do sistema. Como instalar e abrir está em [app/README.md](app/README.md).
+Um clique num projeto mostra só o que é dele. A janela segue o tema claro ou escuro do sistema. Como instalar e abrir está em [app/README.md](app/README.md).
 
 ### No terminal
 
