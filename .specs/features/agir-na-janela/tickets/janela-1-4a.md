@@ -95,6 +95,7 @@ Um caso roda na raiz do repositório, com `app/node_modules` já instalado e sem
 
 ## Names
 
+- app/src/page/run-page.tsx: arquivo novo, que exporta `RunView`
 - RunView: componente novo de `app/src/page/run-page.tsx`
 
 ## Delivery
