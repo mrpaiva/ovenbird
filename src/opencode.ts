@@ -55,8 +55,15 @@ export type OpencodeOutcome =
   | { kind: 'paused'; reason: 'free_limit'; detail: string; resets_at?: string }
   | { kind: 'failed'; reason: 'agent_unavailable'; detail: string };
 
-export function emptyTurn(): Turn {
-  return { events: false, switched: false, spoke: false, usd: 0, cycles: 0, edited: false, others: 0, retries: 0 };
+/**
+ * O resumo de um trecho vazio. Com `session`, é o id da conversa que a chamada continua: um evento com outro id já marca
+ * `switched`, como o primeiro id de um trecho novo. Sem argumento, o objeto é o de sempre.
+ */
+export function emptyTurn(session?: string): Turn {
+  return {
+    events: false, switched: false, spoke: false, usd: 0, cycles: 0, edited: false, others: 0, retries: 0,
+    ...(session === undefined ? {} : { session }),
+  };
 }
 
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento não muda nada. */
@@ -195,6 +202,45 @@ export function turnUsage(turn: Turn, model: string): { usd: number; models: str
 export function callUsage({ turn, seconds }: { turn: Turn; seconds: number }, model: string): Usage {
   const { usd, models, cycles } = turnUsage(turn, model);
   return { usd: Number(usd.toFixed(6)), seconds: Number(seconds.toFixed(1)), models, cycles };
+}
+
+/** Quantos lembretes um passo manda a um modelo que terminou sem resposta, antes de chamar a pessoa. */
+const MAX_REMINDERS = 2;
+
+/**
+ * O que fazer com o desfecho de uma chamada: só `invalid_verdict` pode virar lembrete, e só até `MAX_REMINDERS` vezes por
+ * abertura do passo. O lembrete leva o motivo da recusa; depois do último, o passo termina com a mensagem do passo.
+ */
+export function afterTurn(outcome: OpencodeOutcome, reminders: number): { remind: string } | { end: OpencodeOutcome } {
+  if (outcome.kind !== 'failed' || outcome.reason !== 'invalid_verdict') return { end: outcome };
+  if (reminders < MAX_REMINDERS) return { remind: outcome.detail };
+  return { end: { kind: 'failed', reason: 'invalid_verdict', detail: `o modelo terminou ${MAX_REMINDERS + 1} vezes sem uma resposta válida` } };
+}
+
+/**
+ * A soma dos gastos das chamadas de um passo: o custo com seis casas, o tempo com uma, os ciclos somados e cada modelo
+ * uma vez, na ordem em que aparece. Sem chamadas, tudo zero.
+ */
+export function sumUsage(usages: readonly Usage[]): Usage {
+  const models: string[] = [];
+  let usd = 0;
+  let seconds = 0;
+  let cycles = 0;
+  for (const usage of usages) {
+    usd += usage.usd;
+    seconds += usage.seconds;
+    cycles += usage.cycles ?? 0;
+    for (const model of usage.models) if (!models.includes(model)) models.push(model);
+  }
+  return { usd: Number(usd.toFixed(6)), seconds: Number(seconds.toFixed(1)), models, cycles };
+}
+
+/** O que sobra da execução depois do gasto somado das chamadas: nunca menos que zero, e sem erro de ponto flutuante. */
+export function leftAfter(left: { usd: number; seconds: number }, spent: Usage): { usd: number; seconds: number } {
+  return {
+    usd: Math.max(0, Number((left.usd - spent.usd).toFixed(6))),
+    seconds: Math.max(0, Number((left.seconds - spent.seconds).toFixed(6))),
+  };
 }
 
 /** O id a continuar: o do trecho mais novo que tem um, se algum trecho terminou uma fala. */

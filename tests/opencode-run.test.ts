@@ -503,17 +503,18 @@ test('issue 171, parte F2, critério 4: a cota gratuita pausa o passo com o mode
 });
 
 test('issue 171, parte F2, critério 4: a recusa guardada entra no pedido seguinte, e o gasto da primeira parada fica no evento (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
-  const world = soloWorld(t, ['speak(0.25);', 'process.exit(1);', `${EDIT_COLOR} await answer('done', { summary: 'x' }); speak(0);`]);
+  // As três primeiras chamadas terminam sem resposta: a primeira e os dois lembretes. A visita falha na terceira.
+  const world = soloWorld(t, ['speak(0.25);', 'speak(0.25);', 'speak(0.25);', 'process.exit(1);', `${EDIT_COLOR} await answer('done', { summary: 'x' }); speak(0);`]);
   const id = await world.approved();
   assertState(await world.settled(id), 'failed', 'invalid_verdict', 'implement');
-  assert.equal((implementFailure(world, id)?.usage as Ev).usd, 0.25);
+  assert.equal((implementFailure(world, id)?.usage as Ev).usd, 0.75);
 
   // A segunda visita morre sem dizer nada: a recusa da primeira não pode se perder com ela.
   assert.equal(world.cli('resume', id).code, 0);
   assertState(await world.settled(id), 'failed', 'agent_broken', 'implement');
   assert.equal(world.cli('resume', id).code, 0);
   assertState(await world.settled(id), 'delivered');
-  const [, second, third] = seenBy(world, id);
-  assert.ok(second?.prompt.includes('o modelo terminou sem chamar ovenbird_answer'));
-  assert.ok(third?.prompt.includes('o modelo terminou sem chamar ovenbird_answer'));
+  const [, , , fourth, fifth] = seenBy(world, id);
+  assert.ok(fourth?.prompt.includes('o modelo terminou 3 vezes sem uma resposta válida'));
+  assert.ok(fifth?.prompt.includes('o modelo terminou 3 vezes sem uma resposta válida'));
 });

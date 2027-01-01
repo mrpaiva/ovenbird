@@ -238,3 +238,23 @@ De 26 sabotagens, os testes pegavam 23. Com três testes a mais, pegam as 26.
 - **Acertado.** O nome de um teste falava da lista de ferramentas, e ele prova a troca de conversa.
 - **Aceito.** Nenhum teste prende a ligação do silêncio ao `ovenbird run`, porque o limite não se troca de fora. Foi vista uma vez, com o limite em 3 s numa cópia do código.
 - **Para o J.** `docs/fluxo.md` e `docs/design.md` só falam dos 15 minutos do Claude Code.
+
+## Ticket I1: o lembrete na mesma conversa
+
+Revisado: `9121fb4`, da execução `xm4y0k`, sobre `ece9a4b`, em 2026-12-31, já com a `main` em `51200dc`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 14 | passa | Dois lembretes e a terceira falha; o motivo de cada recusa; sem id, o texto inteiro com o aviso; os outros desfechos encerram como hoje |
+| 2 | 24 | passa | Outro `sessionID` é `agent_broken`; vazio não conta |
+| 3 | 15 | passa | Um começo e um fim, o gasto somado, a vaga na mão, a saída e o log lidos só no trecho de cada chamada |
+| 4 | 15 | passa | O `cancel`, os US$ e os minutos; entre duas chamadas, o `cancel` só foi lido |
+
+De 30 sabotagens, os testes pegavam 27. Com um teste a mais, pegam 28. As duas que sobram estão em "Aceito".
+
+### Achados
+
+- **Acertado.** Faltava a prova do opencode que some do PATH entre a primeira chamada e o lembrete: `agent_broken`, com o gasto da primeira.
+- **Aceito.** O `cancel` pedido entre duas chamadas não tem teste: a janela é curta demais, e o ticket já dizia isso.
+- **Aceito.** Nenhum teste prende a caixa montada de novo antes do lembrete. Ela confere outra vez se o agente trocou por um link uma pasta do caminho de um arquivo protegido. Usar a caixa antiga passaria nos testes.
+- **Aceito.** `src/prover.ts` mudou fora do Scope: `readTail` ganhou um começo opcional. Sem ele, nada muda.

@@ -173,7 +173,7 @@ Os testes que abrem a caixa precisam de `bwrap`: `npm run limitado -- node --tes
 
 A cota gratuita de um modelo do opencode que acaba numa execução pausa as outras antes de elas chamarem esse modelo, com a hora em que ela volta. A regra fica em `src/plan-limit.ts`, separada da do limite do plano do Claude: a da cota compara o nome inteiro do modelo e não olha o login, porque o opencode não usa conta. O `limitWarnings` do `ovenbird ticket` continua só com o plano do Claude.
 
-No teste, `critério N` é o número deste ticket (1 a 4). Os critérios 1 e 2 são da spec 19; o 3, da 18 (a conversa retomada é do I); o 4, da 20. Os testes ficam em `tests/plan-limit.test.ts`, com `parte G` no nome, e em `tests/opencode-quota.test.ts`, que abre a caixa.
+No teste, `critério N` é o número deste ticket (1 a 4). Os critérios 1 e 2 são da spec 19; o 3, da 18 (a conversa retomada é do I2); o 4, da 20. Os testes ficam em `tests/plan-limit.test.ts`, com `parte G` no nome, e em `tests/opencode-quota.test.ts`, que abre a caixa.
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
@@ -208,3 +208,26 @@ Comando para rodar tudo, numa máquina com `bwrap`: `npm run limitado -- node --
 - A espera de 10 minutos de verdade: nenhum teste espera isso. O limite de 600 s é conferido pelos números escritos nos testes puros, e os de caixa trocam o limite para 1.5 s.
 - A ligação por `ovenbird run` até o silêncio: o limite não se troca de fora da chamada, e nenhum teste a prende. Foi vista uma vez na revisão, com o limite trocado para 3 s numa cópia do código: o programa calado encerrou, e um comando de 5 s segurou a chamada.
 - O `opencode.ai` de verdade fora do ar. Na revisão, o opencode 2.7.0 de verdade, com um provedor falso que só responde 500 e o limite em 8 s, encerrou com `provider.internal: boom do servidor`.
+
+## Ticket I1: o lembrete na mesma conversa
+
+Um modelo que termina sem chamar `ovenbird_answer`, ou que responde com uma resposta que não serve, recebe um lembrete na mesma conversa: até duas vezes por abertura do passo. Na terceira falha, o passo grava `failed` com `invalid_verdict`, e a pessoa decide pelo `resume`. A chamada com lembrete leva `--session` com o id da conversa que veio da saída; sem id que sirva, abre outra com o texto inteiro, o aviso de que a conversa se perdeu e o motivo. O gasto do passo é a soma das chamadas, e o lembrete não passa por cima do cancelamento nem dos limites.
+
+As contas são funções puras em `src/opencode.ts`: `afterTurn` (lembrete ou fim, com `MAX_REMINDERS`), `sumUsage` e `leftAfter`, além de `emptyTurn` com o id da conversa continuada. O laço fica em `talkToOpencode`, em `src/agent.ts`, e `runOpencode` (em `src/opencode-call.ts`) acrescenta à saída com `--- ovenbird: lembrete N ---` e lê só o que a chamada escreveu. `readTail`, `follow` e `exitProblem` ganham o ponto de partida, opcional: sem ele, nada muda.
+
+No teste, `critério N` é o número deste ticket (1 a 4). Os testes ficam em `tests/opencode-reminder.test.ts`, com `issue 171, parte I1` no nome. Os de texto, que não abrem a caixa, rodam em qualquer máquina; os que abrem a caixa pulam sem `bwrap` com o namespace.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | o lembrete duas vezes, o motivo da recusa, o texto da terceira falha; os outros desfechos encerram como hoje; na caixa, a conversa continua com `--session`, o lembrete sem id vai com o texto inteiro, e a cota na chamada do lembrete pausa | 14 | passou (12 testes, 9 com a caixa) | `critério 1` |
+| 2 | um evento com outro `sessionID` é `agent_broken`, também contra a conversa que a chamada levou em `--session`; um id vazio não conta | 24 | passou (4 testes, 2 com a caixa) | `critério 2` |
+| 3 | um `step_started` e um fim só para o passo, com a soma das chamadas, inclusive na falha e na pausa; a vaga fica na mão; as linhas de aviso; o motivo do segundo lembrete; a linha que cada chamada escreveu no log | 15 | passou (10 testes, 6 com a caixa) | `critério 3` |
+| 4 | o que sobra é o de antes menos o gasto, nunca menos que zero; o `cancel` e o limite de US$ ou de minutos, na chamada do lembrete | 15 | passou (4 testes, 3 com a caixa) | `critério 4` |
+
+Comando para rodar tudo, numa máquina com `bwrap` que cria o namespace: `npm run limitado -- node --test tests/opencode-reminder.test.ts`. Fora dela, os testes com `(abre a caixa)` pulam.
+
+### O que não deu para testar
+
+- O `cancel` e os minutos que acabam **entre** duas chamadas: a janela é curta demais para um teste controlar, porque uma chamada em andamento já para sozinha nos dois casos. Os testes pegam o `cancel` durante a chamada do lembrete, e uma segunda chamada que para no tempo que sobrou, com o texto de hoje, `no meio do passo`.
+- O opencode de verdade: o lembrete foi testado só com o opencode de mentira de `tests/fake-opencode.mjs`. Se o programa de verdade repete o id em cada evento, ou escreve a resposta de um jeito que o de mentira não escreve, isso não foi visto.
+- A caixa montada de novo antes do lembrete, que confere outra vez os links: nenhum teste falha se a antiga for usada.

@@ -40,7 +40,10 @@ process.on('SIGINT', () => {
   process.exit(130);
 });
 
-const say = (event) => fs.writeSync(1, JSON.stringify({ ...event, sessionID: 'ses_a1' }) + '\n');
+// A conversa que o programa diz ter: a que veio depois de `--session`, ou `ses_a1` numa conversa nova. Um evento pode trazer o seu.
+const sessionArg = args.indexOf('--session');
+const session = sessionArg === -1 ? 'ses_a1' : args[sessionArg + 1];
+const say = (event) => fs.writeSync(1, JSON.stringify({ ...event, sessionID: event.sessionID ?? session }) + '\n');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const ignore = () => {
   deaf = true;
