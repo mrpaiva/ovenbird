@@ -24,7 +24,7 @@ const MODULES: Module[] = [
   { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
   { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: ['adjusted', 'figures', 'pending', 'redone-merge', 'review', 'stats'] },
   { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notice'] },
-  { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: [] },
+  { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: ['control'] },
   { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board', 'board-feed'] },
   { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli', 'report'] },
 ];
@@ -33,10 +33,8 @@ const MODULES: Module[] = [
 const APART = ['src/relay.ts', 'src/bridge.ts'];
 
 /** Pares que importam fora da regra, com o motivo no PR. A lista só pode encolher; uma linha nova pede o sim do dono do projeto. */
-const EXCEPTIONS: Exception[] = [
-  ['src/cli.ts', 'src/roles.ts'],
-];
-const MAX_EXCEPTIONS = 1;
+const EXCEPTIONS: Exception[] = [];
+const MAX_EXCEPTIONS = 0;
 
 /** Os textos que valem como código: o resto (como `watch.sh`) só conta como arquivo, sem import. */
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;

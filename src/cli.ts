@@ -3,34 +3,28 @@ import fs from 'node:fs';
 import { tipOf } from './branch.ts';
 import { currentCommit, findCase } from './cases.ts';
 import { findProject, setup } from './configured.ts';
-import { draftTicket, readPrepared } from './drafting.ts';
-import { currentCopy, endRun, isHalfAbandoned, keepDelivery } from './ending.ts';
+import { draftTicket } from './drafting.ts';
+import { currentCopy } from './ending.ts';
 import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
-import { planReopening } from './reprove.ts';
-import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
+import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
 import { shortId } from './text.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
-import { dependencyLines } from './after.ts';
-import { namesOf, releasedNow } from './dependency.ts';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { copyFlow, loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
+import { loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
-import { deliveryWarnings, overlapWarnings } from './overlap.ts';
-import { type Compared, type Conversation, type EventBody, Journal } from './journal.ts';
-import { launchConductor } from './launch.ts';
-import { acquireIdle, acquireLock } from './lock.ts';
+import { deliveryWarnings } from './overlap.ts';
+import type { Compared, Conversation, EventBody } from './journal.ts';
+import { cancelRun, checkSeen, checkWritable, describe, existing, prepareRun, readable, relaunch, reproveRun, requestWarnings, resumeNow, resumeRun, startRun, takeOver } from './control.ts';
 import { unproven } from './proof.ts';
 import { casesIfThere } from './figures.ts';
 import { comparedText, printOverall, printPending, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
-import { saveRoles } from './roles.ts';
 import { requireMachine } from './slots.ts';
-import { computeState, isAwaiting, type RunState } from './state.ts';
+import { isAwaiting, type RunState } from './state.ts';
 import { calledAt, isBoxed } from './process.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
 import { LOCKED } from './short-path.ts';
-import { diedAt, draftRun, findRun, lastWrite, listRuns, publishRun, readEvents, readProject, type RunDir, viewRun } from './store.ts';
+import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
 import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
@@ -197,15 +191,6 @@ function toConversation(said: string | undefined): { conversation?: Conversation
   return { conversation: { said } };
 }
 
-/**
- * A conferência de `--seen`: vem logo depois da leitura da execução, antes de qualquer outra recusa sobre o estado dela.
- * `takeOver` recusa o que mudar entre a leitura e a trava.
- */
-function checkSeen(id: string, { lastSeq }: RunState, seen: string | undefined): void {
-  if (seen === undefined || seen === String(lastSeq)) return;
-  throw new Refused(`a execução ${id} mudou desde que você a viu: era #${seen} e agora está em #${lastSeq}; nada foi gravado`, `veja de novo: ovenbird status ${id}`);
-}
-
 function warn({ warnings = [] }: { warnings?: string[] }): void {
   for (const line of warnings) console.error(line);
 }
@@ -224,53 +209,16 @@ function check(flowPath: string): void {
 
 async function checkRequest(projectPath: string, ticketPath: string): Promise<void> {
   const request = await loadRequest(findProject(projectPath), ticketPath);
-  warn(request);
-  warn({ warnings: dependencyLines(request.after ?? []) });
-  warn({ warnings: request.pendingNames ?? [] });
-  warn({ warnings: overlapWarnings(request, ticketPath) });
+  warn({ warnings: requestWarnings(request, ticketPath) });
   for (const line of request.habits ?? []) console.log(line);
   console.log('válido');
 }
 
 async function run(projectPath: string, ticketPath: string): Promise<void> {
-  requireMachine();
-  const request = await loadRequest(findProject(projectPath), ticketPath);
-  const prepared = readPrepared(ticketPath);
-  warn(request);
-  warn({ warnings: dependencyLines(request.after ?? []) });
-  warn({ warnings: request.pendingNames ?? [] });
-  warn({ warnings: overlapWarnings(request, ticketPath) });
-  const draft = draftRun();
-  let started: RunDir;
-  let lock: number | undefined;
-  try {
-    lock = acquireLock(draft.lock);
-    // O arquivo é só deste processo: sem a trava, foi o `flock` que um sinal matou. Começar assim deixaria a execução sem dono.
-    if (lock === undefined) throw new Error('não consegui usar o flock: ele foi morto por um sinal; tente de novo');
-    if (request.version !== undefined) saveVersion(draft.ticketVersion(1), request.ticket);
-    // Antes das cópias: gravar em disco depois delas esperaria também por todos os arquivos copiados.
-    new Journal(draft.events).append({
-      type: 'run_created',
-      project: request.project.name,
-      flow: request.flow.flow,
-      ...(request.base === undefined ? {} : { base: request.base }),
-      ...(request.from === undefined ? {} : { from: request.from }),
-      ...(request.prefixes === undefined ? {} : { branches: request.prefixes }),
-      ...(request.version === undefined ? {} : { ticket: request.version }),
-      ...(prepared === undefined ? {} : { prepared }),
-    });
-    copyFlow(request, draft.flowDir);
-    fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');
-    if (request.runtime !== undefined) fs.writeFileSync(draft.runtime, JSON.stringify(request.runtime, null, 2) + '\n');
-    if (request.roleFiles !== undefined) saveRoles(request.roleFiles, draft.roles);
-    if (request.version === undefined) fs.writeFileSync(draft.ticket, request.ticket);
-    started = publishRun(draft);
-  } catch (error) {
-    fs.rmSync(draft.dir, { recursive: true, force: true });
-    throw error;
-  }
-  launchConductor(started.dir, lock);
-  console.log(started.id);
+  // Os avisos saem antes de a execução ser criada, e continuam saindo se a criação falhar.
+  const ready = await prepareRun(projectPath, ticketPath);
+  warn(ready);
+  console.log(startRun(ready));
 }
 
 function status(args: string[]): void {
@@ -312,7 +260,7 @@ async function review(id: string, request: ReviewRequest, seen: string | undefin
     return;
   }
   const { body, say } = toRecord(run, state, request, compared);
-  const { lock, journal } = await takeOver(run, state);
+  const { lock, journal } = await takeOver(run, state, calledAt());
   // Um só lugar para as seis formas: as palavras entram no evento e em nenhum outro arquivo.
   const { seq } = journal.append({ ...body, ...conversation });
   // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
@@ -378,7 +326,7 @@ async function publishDelivery(args: string[]): Promise<void> {
     for (const line of lines) console.log(line);
     return;
   }
-  const { lock, journal } = await takeOver(run, state);
+  const { lock, journal } = await takeOver(run, state, calledAt());
   describeShipment(run, flow, project, state);
   const { event, opened } = publish(shipment, slug, into, console.log);
   if (!state.published.some(({ url }) => url === event.url)) journal.append(event);
@@ -446,7 +394,7 @@ async function answer(id: string, verdict: string, text: string, seen: string | 
   }
   if (hasProof(flow)) checkRedo(id, flow, state, step, verdict, text);
   const next = ticketChanges(flow, step).includes(verdict) ? await nextTicket(run, flow, state, text) : undefined;
-  const { lock, journal } = await takeOver(run, state);
+  const { lock, journal } = await takeOver(run, state, calledAt());
   if (isApproval(step) && isApproving(verdict)) checkApprovable(run, flow, state);
   if (isApproval(step) && verdict === APPROVED_SHORT) checkShort(run, state);
   if (hasProof(flow) && state.copied && !isApproval(step) && next === undefined && step.next[verdict] !== 'cancelled') checkByHand(run, state);
@@ -567,184 +515,27 @@ function checkShort(run: RunDir, { ticket, base }: RunState): void {
 }
 
 async function resume(id: string, now: boolean, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
-  requireMachine();
-  if (now) return resumeNow(id, seen);
-  const { run, state } = readable(id);
-  checkSeen(id, state, seen);
-  if (isAwaiting(state)) throw new Refused(`a execução ${id} continua sozinha; para seguir sem esperar: ovenbird resume ${id} --now`);
-  const paused = state.status === 'waiting' && state.reason !== undefined;
-  if (state.status !== 'failed' && !paused) throw new Refused(`só dá para retomar uma execução failed ou parada num limite; ${id} está ${state.status}`);
-  if (isHalfAbandoned(run, state)) throw new Refused(`a nova prova da execução ${id} estava sendo abandonada; para terminar: ovenbird cancel ${id}`);
-  const died = diedAt(run, state);
-  const { lock, journal } = await takeOver(run, state);
-  journal.append({ type: 'resumed', step: state.current, reason: state.reason ?? '', ...died, ...conversation });
-  relaunch(run, lock);
+  // `resumeNow` e `resumeRun` conferem a máquina antes de tudo, como antes.
+  if (now) {
+    const names = await resumeNow(id, { seen });
+    console.log(`a execução ${id} vai seguir sem esperar ${names}`);
+    warnBoxed();
+    return;
+  }
+  await resumeRun(id, { seen, ...conversation, askedAt: calledAt() });
   console.log(`a execução ${id} foi retomada`);
   warnBoxed();
 }
 
-/** Um pedido de cancelamento, ou de seguir sem esperar, que ninguém atendeu não vale para o novo condutor. `now` deixa o pedido de seguir para ele. */
-function relaunch(run: RunDir, lock: number, now = false): void {
-  fs.rmSync(run.cancel, { force: true });
-  fs.rmSync(run.now, { force: true });
-  if (now) fs.writeFileSync(run.now, '');
-  launchConductor(run.dir, lock);
-}
-
-const CANCEL_SECONDS = 5;
-const RESUME_NOW_SECONDS = 5;
-
-/**
- * Pede para seguir sem esperar pelas dependências. Se o condutor que espera está vivo, ele vê o pedido e grava o fim da
- * espera; se caiu, este comando abre outro com o pedido na mão. Decide só pelos eventos, e não pelo que o `status` mostra.
- */
-async function resumeNow(id: string, expected: string | undefined): Promise<void> {
-  const { run, flow } = readable(id);
-  const first = computeState(flow, readEvents(run));
-  checkSeen(id, first, expected);
-  if (first.awaits === undefined || isTerminal(first.status)) throw new Refused(`a execução ${id} não espera outra execução`);
-  checkWritable(run);
-  const since = first.lastSeq;
-  const deadline = performance.now() + RESUME_NOW_SECONDS * 1000;
-  let asked = false;
-  for (;;) {
-    const lock = await acquireIdle(run.lock, 0);
-    const journal = new Journal(run.events);
-    const seen = computeState(flow, journal.events);
-    if (seen.lastSeq !== since) {
-      if (lock !== undefined) fs.closeSync(lock);
-      // O condutor que esperava já gravou o fim da espera, e segue sozinho.
-      if (seen.awaits === undefined) {
-        const over = journal.events.findLast((event) => event.type === 'wait_over');
-        console.log(`a execução ${id} vai seguir sem esperar ${namesOf(over?.on ?? first.awaits.on)}`);
-        warnBoxed();
-        return;
-      }
-      throw changed(run);
-    }
-    if (lock !== undefined) {
-      const names = namesOf(releasedNow(run, readProject(run), seen));
-      // Ninguém mais tem a trava: o condutor caiu. O pedido vai com o condutor que se abre agora.
-      // Uma execução que falhou por outro motivo, como a cópia quebrada, guarda esse motivo; só a queda grava `interrupted`.
-      if (seen.status === 'failed') journal.append({ type: 'resumed', step: seen.current, reason: seen.reason ?? '' });
-      else journal.append({ type: 'resumed', step: seen.current, reason: 'interrupted', died_at: new Date(lastWrite(run)).toISOString() });
-      relaunch(run, lock, true);
-      console.log(`a execução ${id} vai seguir sem esperar ${names}`);
-      warnBoxed();
-      return;
-    }
-    if (performance.now() >= deadline) throw new Refused(`o condutor não atendeu em ${RESUME_NOW_SECONDS} segundos; o pedido continua valendo para ele`);
-    if (!asked) {
-      fs.writeFileSync(run.now, '');
-      asked = true;
-    }
-    await sleep(100);
-  }
-}
-
 async function cancel(id: string): Promise<void> {
-  const { run, flow, state } = readable(id);
-  if (isTerminal(state.status)) throw new Refused(`a execução ${id} já terminou: ${state.status}`);
-
-  const died = diedAt(run, state);
-  checkWritable(run);
-  // Ter a trava prova que não há condutor nem passo vivo. Enquanto ela tem dono, é ele quem encerra.
-  const lock = await acquireIdle(run.lock, CANCEL_SECONDS, () => fs.writeFileSync(run.cancel, ''));
-  if (lock === undefined) {
-    throw new Refused(`o condutor não atendeu em ${CANCEL_SECONDS} segundos; o pedido continua valendo para ele`);
-  }
-  const journal = new Journal(run.events);
-  const now = computeState(flow, journal.events);
-  // Uma nova prova que o condutor já abandonou: a entrega de antes voltou, e não há o que cancelar.
-  if (now.abandoned === true) return keptDelivery(now);
-  const { status } = now;
-  if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);
-  if (status !== 'cancelled') endRun(run, flow, journal, 'cancelled', undefined, died);
-  const end = computeState(flow, journal.events);
-  if (end.abandoned === true) return keptDelivery(end);
-  if (end.status !== 'cancelled') throw new Refused(`a execução ${id} não foi encerrada: ${oneLine(end.detail ?? describe(end))}`);
-  console.log(`a execução ${id} foi cancelada`);
+  const { kept } = await cancelRun(id);
+  if (kept === undefined) console.log(`a execução ${id} foi cancelada`);
+  else console.log(`a nova prova foi abandonada; continua valendo a entrega ${kept}`);
 }
 
-/** O que `cancel` diz quando a nova prova foi abandonada: a entrega de antes continua valendo. */
-function keptDelivery({ delivery }: RunState): void {
-  console.log(`a nova prova foi abandonada; continua valendo a entrega ${delivery!.branch}`);
-}
-
-/**
- * Refaz a prova de uma entrega na base de hoje. A entrega de antes fica no repositório, e volta se a nova prova for
- * cancelada. Só confere com a trava na mão: a conta escreve nos objetos da execução, que outro condutor pode estar usando.
- */
 async function reprove(id: string): Promise<void> {
-  requireMachine();
-  const { run, flow, state } = readable(id);
-  if (state.status !== 'delivered') throw new Refused(`só dá para refazer a prova de uma entrega; a execução ${id} está ${describe(state)}`);
-  const { lock, journal } = await takeOver(run, state);
-  const { step, base, tree, name } = planReopening(run, flow, readProject(run), state);
-  keepDelivery(run, state.earlier.length + 1);
-  journal.append({ type: 'reopened', step, base, tree });
-  relaunch(run, lock);
+  const { name, base } = await reproveRun(id, { askedAt: calledAt() });
   console.log(`a execução ${id} vai ser provada na ${name} de hoje (${shortId(base)})`);
-}
-
-const UNWRITABLE: Record<string, string> = {
-  EACCES: 'sem permissão de escrita',
-  EPERM: 'sem permissão de escrita',
-  EROFS: 'o disco é só de leitura',
-};
-
-/**
- * Confere que a pasta, a trava e o registro aceitam escrita. Só confere: não cria nem muda arquivo. Vem antes de
- * qualquer gravação e antes de `acquireIdle`, que encerra processos largados.
- */
-function checkWritable(run: RunDir): void {
-  for (const file of [run.dir, run.lock, run.events]) {
-    try {
-      fs.accessSync(file, fs.constants.W_OK);
-    } catch (error) {
-      const { code = '' } = error as NodeJS.ErrnoException;
-      if (code === 'ENOENT') continue;
-      throw new Refused(`não consigo gravar na pasta da execução ${run.id}: ${UNWRITABLE[code] ?? code}; rode num terminal comum`);
-    }
-  }
-}
-
-/**
- * Pega a trava de uma execução parada. A decisão foi tomada sobre `seen`; se algo aconteceu desde então,
- * recusa, para uma resposta atrasada não cair na pergunta seguinte.
- */
-async function takeOver(run: RunDir, seen: RunState): Promise<{ lock: number; journal: Journal }> {
-  // Chamado antes de a execução parar neste ponto, o comando era para uma parada anterior, que outro já resolveu.
-  // Um evento no futuro só quer dizer que o relógio da máquina foi atrasado.
-  const stoppedAt = Date.parse(seen.writtenAt);
-  if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);
-  checkWritable(run);
-  // Um condutor que acabou de parar pode levar um instante para soltar a trava.
-  const lock = await acquireIdle(run.lock, 1);
-  if (lock === undefined) throw new Refused(`a execução ${run.id} já tem um condutor ou passo vivo`);
-  const journal = new Journal(run.events);
-  if (journal.events.length !== seen.lastSeq) throw changed(run);
-  return { lock, journal };
-}
-
-function changed(run: RunDir): Refused {
-  return new Refused(`a execução ${run.id} mudou agora há pouco; veja o status`);
-}
-
-function readable(id: string): { run: RunDir; flow: Flow; state: RunState } {
-  const { run, flow, state, problem } = viewRun(existing(id));
-  if (flow === undefined || state === undefined) throw new Refused(`não consigo ler a execução ${id}: ${problem}`);
-  return { run, flow, state };
-}
-
-function describe(state: RunState): string {
-  return state.reason === undefined ? state.status : `${state.status} (${state.reason})`;
-}
-
-function existing(id: string): RunDir {
-  const found = findRun(id);
-  if (found === undefined) throw new Refused(`a execução ${id} não existe`);
-  return found;
 }
 
 try {

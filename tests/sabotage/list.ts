@@ -58,8 +58,8 @@ export const SABOTAGES: Sabotage[] = [
     id: 'fluxo-3a',
     breaks: 'o run grava o registro em disco depois de copiar a pasta do fluxo',
     edits: [
-      { file: 'src/cli.ts', find: '    copyFlow(request, draft.flowDir);\n', put: '' },
-      { file: 'src/cli.ts', find: '    // Antes das cópias: gravar em disco', put: '    copyFlow(request, draft.flowDir);\n    // Antes das cópias: gravar em disco' },
+      { file: 'src/control.ts', find: '      copyFlow(request, draft.flowDir);\n', put: '' },
+      { file: 'src/control.ts', find: '      // Antes das cópias: gravar em disco', put: '      copyFlow(request, draft.flowDir);\n      // Antes das cópias: gravar em disco' },
     ],
     test: { file: 'tests/s1-run.test.ts', name: '1: run não espera o disco depois de começar a copiar a pasta do fluxo, e não usa a cópia lenta' },
   },
@@ -96,7 +96,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-7',
     breaks: 'uma resposta chamada antes de a pergunta existir vale para ela',
-    edits: [{ file: 'src/cli.ts', find: '  if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\n', put: '' }],
+    edits: [{ file: 'src/control.ts', find: '  if (askedAt < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\n', put: '' }],
     test: { file: 'tests/s4-person.test.ts', name: '22: resposta chamada antes de a pergunta existir não vale para ela, por mais que demore a começar' },
   },
   {
@@ -132,7 +132,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t6',
     breaks: 'cancel grava outro fim numa execução que terminou enquanto ele esperava',
-    edits: [{ file: 'src/cli.ts', find: "  if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);\n", put: '' }],
+    edits: [{ file: 'src/control.ts', find: "    if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);\n", put: '' }],
     test: { file: 'tests/s5-cancel.test.ts', name: '29: se a execução termina enquanto cancel espera, ele sai com 1 e não grava outro fim' },
   },
   {
