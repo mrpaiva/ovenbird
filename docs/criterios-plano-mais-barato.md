@@ -29,7 +29,7 @@ A função pura `chooseTalk` recebe o estado calculado dos eventos e os trechos 
 
 ## A medida dos planos continuados (critério 14)
 
-Conta feita em 2027-01-01, só com a leitura dos registros das execuções comuns desde o [PR 183](https://github.com/mrpaiva/ovenbird/pull/183). Foram 25 planos continuados, em 20 execuções. Os cinco primeiros são os de `f2q5cf` (dois), `g22lnq`, `z25ek1` (o primeiro) e `2miohn` (o primeiro).
+Conta feita em 2027-01-01, só com a leitura dos registros das execuções comuns desde o [PR 183](https://github.com/mrpaiva/ovenbird/pull/183). Foram 25 planos continuados, em 20 execuções. Os cinco primeiros são os de `f2q5cf` (dois), `g22lnq`, `z25ek1` (o primeiro) e `2miohn` (o primeiro), tanto pela hora do começo como pela do desfecho. O sexto, que foi à entrega, terminou 88 segundos depois do quinto: cinco planos são uma amostra pequena.
 
 | | Antes | Cinco primeiros | Régua | Todos os 25 |
 | --- | --- | --- | --- | --- |
@@ -42,8 +42,8 @@ A régua não passou inteira, e por isso a decisão foi do dono do projeto, com 
 
 O que a conta não prova:
 
-- Os tickets não são os mesmos de antes, e parte da queda pode vir de tickets menores. Na mediana, o plano continuado custou 37% do primeiro plano da mesma execução; nos 9 planos refeitos que abriram outra conversa, nas execuções lidas, foram 79%.
-- Nenhum plano com código que já não existia foi visto, mas só os arquivos citados foram comparados com a pasta. Em 10 planos há arquivos que não estavam nela: em 5, abertos, são exemplos montados por testes; nos outros 5, dois deles entre os cinco primeiros, só os nomes foram vistos, e são do mesmo tipo.
+- Os tickets não são os mesmos de antes, e parte da queda pode vir de tickets menores. Na mediana, o plano continuado custou 37% do primeiro plano da mesma execução; nos 9 planos refeitos que abriram outra conversa, nas execuções lidas, foram 79%. Esses 9 vêm de só 6 execuções, e 4 são de `azgh22`.
+- Nenhum plano com código que já não existia foi visto, mas só os arquivos citados foram comparados com a pasta. Em 10 planos há arquivos que não estavam nela: em 5, abertos, são exemplos montados por testes; nos outros 5, dois deles entre os cinco primeiros, só os nomes foram vistos, e parecem do mesmo tipo.
 - Três planos refeitos depois do PR 183 abriram outra conversa sem motivo no registro: um de `e7pjhe` e dois de `azgh22`. Talvez o motor fosse de antes dele; o registro não guarda a versão.
 
 ## O que não deu para testar
