@@ -1,9 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, screen, session } from 'electron';
-import { isOrder, MAXIMIZED_CHANNEL, ORDER_CHANNEL, type Reading, READING_CHANNEL } from './controls.ts';
+import { app, BrowserWindow, ipcMain, type IpcMainEvent, Menu, nativeTheme, protocol, screen, session } from 'electron';
+import type { Board } from '../../src/board.ts';
+import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import { isOrder, MAXIMIZED_CHANNEL, OPEN_CHANNEL, ORDER_CHANNEL, type Reading, READING_CHANNEL, RUN_CHANNEL, type RunReading } from './controls.ts';
+import { RUN_WORDS } from './news.ts';
 import { find, HEADERS, isOurs, PAGE, type PackageFile, SCHEME, typeOf } from './package.ts';
-import { followBoard, NODE_VARIABLE } from './reader.ts';
+import { followBoard, followRun, NODE_VARIABLE } from './reader.ts';
 import { initialSize, MINIMUM } from './size.ts';
 import type { Notice } from './start.ts';
 import { watch } from './watch.ts';
@@ -55,10 +58,15 @@ function closeSession(files: ReadonlyMap<string, PackageFile>): void {
   defaultSession.on('will-download', (event) => event.preventDefault());
 }
 
-/** Atende os botões da barra. Só a página desta janela, no quadro principal dela, manda. */
+/** Só a página desta janela, no quadro principal dela, manda. */
+function isFromPage(window: BrowserWindow, { sender, senderFrame }: IpcMainEvent): boolean {
+  return sender === window.webContents && senderFrame !== null && senderFrame.parent === null && isOurs(senderFrame.url);
+}
+
+/** Atende os botões da barra. */
 function obey(window: BrowserWindow): void {
-  ipcMain.on(ORDER_CHANNEL, ({ sender, senderFrame }, order: unknown) => {
-    if (sender !== window.webContents || senderFrame === null || senderFrame.parent !== null || !isOurs(senderFrame.url) || !isOrder(order)) {
+  ipcMain.on(ORDER_CHANNEL, (event, order: unknown) => {
+    if (!isFromPage(window, event) || !isOrder(order)) {
       process.stderr.write('recusei uma ordem para a janela que não veio dos botões dela\n');
       return;
     }
@@ -74,10 +82,19 @@ function obey(window: BrowserWindow): void {
   window.webContents.on('did-finish-load', tell);
 }
 
-/** Acompanha as execuções e manda à página o que ela mostra. Uma página que fica pronta depois recebe o último estado. */
-function showBoard(window: BrowserWindow): void {
+/** O Node da pessoa, com que os leitores abrem. */
+function nodeOfPerson(): string {
   const node = process.env[NODE_VARIABLE];
   if (node === undefined) throw new Error('falta saber qual é o Node da pessoa. Abra com npm start, em app/');
+  return node;
+}
+
+/** Um arquivo do motor, na pasta ao lado de `app/`. */
+const engine = (name: string): string => path.join(__dirname, '../../src', name);
+
+/** Acompanha as execuções e manda à página o que ela mostra. Uma página que fica pronta depois recebe o último estado. Cada execução mostrada entra em `given`. */
+function showBoard(window: BrowserWindow, given: Set<string>): void {
+  const node = nodeOfPerson();
   let reading: Reading | undefined;
   let loaded = false;
   const tell = (): void => {
@@ -87,12 +104,38 @@ function showBoard(window: BrowserWindow): void {
     loaded = true;
     tell();
   });
-  const script = path.join(__dirname, '../../src/board-feed.ts');
-  const stop = watch((hear) => followBoard(node, script, process.env, hear), (next) => {
+  const stop = watch<{ board: Board }>((hear) => followBoard(node, engine('board-feed.ts'), process.env, hear), (next) => {
     reading = next;
+    if ('board' in next) for (const { run } of next.board.cards) given.add(run);
     tell();
   });
   window.on('closed', stop);
+}
+
+/**
+ * Lê a execução que a página pede e manda à página o que ela mostra. Só vale uma das que o quadro já mostrou: uma que sumiu depois ganha a
+ * resposta do leitor. Há um leitor por vez, e ele termina quando o painel fecha, quando a página recomeça e com a janela.
+ */
+function showRun(window: BrowserWindow, given: ReadonlySet<string>): void {
+  const node = nodeOfPerson();
+  let stop = (): void => {};
+  const close = (): void => {
+    stop();
+    stop = () => {};
+  };
+  ipcMain.on(OPEN_CHANNEL, (event, id: unknown) => {
+    if (!isFromPage(window, event) || (id !== null && (typeof id !== 'string' || !given.has(id)))) {
+      process.stderr.write('recusei um pedido de abrir uma execução que não está no quadro\n');
+      return;
+    }
+    close();
+    if (id === null) return;
+    stop = watch<{ run: RunPanel | PanelProblem }>((hear) => followRun(node, engine('run-feed.ts'), id, process.env, hear), (reading) => {
+      if (!window.isDestroyed()) window.webContents.send(RUN_CHANNEL, { id, reading } satisfies RunReading);
+    }, RUN_WORDS);
+  });
+  window.webContents.on('did-start-loading', close);
+  window.on('closed', close);
 }
 
 async function openWindow(): Promise<void> {
@@ -109,7 +152,9 @@ async function openWindow(): Promise<void> {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, devTools: false },
   });
   obey(window);
-  showBoard(window);
+  const given = new Set<string>();
+  showBoard(window, given);
+  showRun(window, given);
   app.on('second-instance', () => {
     if (window.isMinimized()) window.restore();
     window.show();

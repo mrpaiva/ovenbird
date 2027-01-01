@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Board } from '../../src/board.ts';
-import { type Facts, hear, type News, shown } from '../src/news.ts';
+import { type Facts, hear, type News, RUN_WORDS, shown } from '../src/news.ts';
 
 const BOARD = { v: 1, type: 'board', at: '2026-01-01T12:00:00.000Z', cards: [], projects: [] } as Board;
 const OTHER = { ...BOARD, at: '2026-01-01T12:00:09.000Z' };
@@ -58,4 +58,13 @@ test('critério 45: uma linha que a janela não entende tira o quadro, e nada do
   const strange = after([0, { board: BOARD }], [1, 'strange']);
   assert.deepEqual(shown(strange, 1000), DIFFERENT);
   for (const news of [{ board: OTHER }, 'alive', { ended: 'x' }] as News[]) assert.deepEqual(shown(hear(strange, news, { clock: 2000, wall: new Date() }), 60_000), DIFFERENT);
+});
+
+test('janela, critério 8: no painel, os 10 s e a hora são os mesmos do quadro, e as frases são as dele', () => {
+  const run = { v: 1 as const, type: 'problem' as const, text: 'x' };
+  const now = { clock: 0, wall: new Date(2026, 0, 1, 9, 5) };
+  const facts = hear({}, { run }, now);
+  assert.deepEqual(shown(facts, 10_000, RUN_WORDS), { run });
+  assert.deepEqual(shown(facts, 10_001, RUN_WORDS), { run, stale: 'Sem notícias do Ovenbird desde 09:05. O painel pode estar velho.' });
+  assert.deepEqual(shown(hear({}, { ended: 'caiu' }, now), 0, RUN_WORDS), { error: 'Não consegui ler a execução: caiu. Tentando de novo.' });
 });

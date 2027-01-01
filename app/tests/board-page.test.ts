@@ -207,17 +207,20 @@ test('critério 2: um projeto que não está na lista aparece como projeto desco
   assert.deepEqual(inside(laneNamed(html, 'proof').body, 'article').map((one) => text(inside(one, 'p')[0])), ['projeto desconhecido']);
 });
 
-test('critério 2: o article não tem botão, link, role fora de img, tabindex nem cursor; só o h3 e o motivo têm title, e em Sua vez também o projeto e a pergunta, e o CSS não tem cursor, nem :hover fora do que se clica', () => {
+test('critério 2 e janela, critérios 1 e 2: o article recebe o foco, sem link nem campo, e só em Sua vez tem botão, um; não tem role fora de img; só o h3 e o motivo têm title, e em Sua vez também o projeto e a pergunta, e o CSS não tem cursor, nem :hover fora do que se clica', () => {
   const html = draw(quadro([...SEIS_CARDS, FULL, { title: 'w', column: 'you', wait: WAIT }]));
   const articles = html.match(/<article[\s\S]*?<\/article>/g) ?? [];
   assert.equal(articles.length, 10);
   for (const one of articles) {
-    assert.doesNotMatch(one, /<button|<a[\s>]|<input|<textarea|<select|tabindex|cursor/);
+    assert.doesNotMatch(one, /<a[\s>]|<input|<textarea|<select|cursor/);
+    assert.match(one, /^<article tabindex="0" data-run="r\d+">/);
+    assert.equal(one.match(/tabindex/g)?.length, 1);
     for (const [, role] of one.matchAll(/role="([^"]*)"/g)) assert.equal(role, 'img', `role=${role}`);
   }
   const titledIn = (body: string): string[] => tagsOf(body).filter(({ attrs }) => /\stitle="/.test(attrs)).map(labelOf);
   for (const lane of lanes(html)) {
     const titled = titledIn(lane.body);
+    for (const one of inside(lane.body, 'article')) assert.equal(one.match(/<button/g)?.length ?? 0, lane.klass === 'you' ? 1 : 0, lane.klass);
     if (lane.klass === 'you') {
       // Os cartões de Sua vez na ordem recebida: b, f (counted falso) e w, o único com espera.
       assert.deepEqual(titled, ['p.project', 'h3', 'p.project', 'h3', 'p.project', 'h3', 'p.question', 'p.why'], 'Sua vez');
@@ -230,7 +233,7 @@ test('critério 2: o article não tem botão, link, role fora de img, tabindex n
   for (const sheet of [CLARO, ESCURO]) {
     for (const [selector, decls] of sheet) {
       assert.equal(decls.has('cursor'), false, `${selector} tem cursor`);
-      if (selector.includes(':hover')) assert.ok(['header button:hover', 'nav button:hover', '.tabs button:hover'].includes(selector), `${selector} tem :hover fora dos botões`);
+      if (selector.includes(':hover')) assert.ok(['header button:hover', 'nav button:hover', '.tabs button:hover', 'article:hover', 'article button:hover', '.sheet-actions button:hover:enabled'].includes(selector), `${selector} tem :hover fora dos botões`);
     }
   }
 });
@@ -511,8 +514,8 @@ test('critério 22: cada campo sozinho só põe os elementos dele, e campo vazio
 
 test('critério 22: um cartão em Sua vez não mostra a frase, os casos, o motivo da volta nem o pé, mesmo com todos os campos', () => {
   const card = cardOf(draw(quadro([{ ...ORDEM, column: 'you' }])));
-  assert.deepEqual(shape(card), ['article', 'div.head', 'p.project', 'h3', 'p.terminal', 'code']);
-  assert.equal(visible(card), 'loja Botão some No terminal: ovenbird status r1');
+  assert.deepEqual(shape(card), ['article', 'div.head', 'p.project', 'h3', 'button']);
+  assert.equal(visible(card), 'loja Botão some Ver a parada');
 });
 
 // critério 23
@@ -748,8 +751,8 @@ test('critério 22: a avaliação vem depois do motivo da volta e antes do tempo
   const card = cardOf(draw(quadro([{ ...ORDEM, column: 'delivered', review: 'Falta avaliar' }])));
   assert.equal(visible(card), 'loja Botão some O revisor relê a 2ª tentativa. 1ª Voltou: C1: esperado 4,5, veio 4,1 Falta avaliar 5 min · US$ 0,41');
   const you = cardOf(draw(quadro([{ ...ORDEM, column: 'you', review: 'Falta avaliar' }])));
-  assert.deepEqual(shape(you), ['article', 'div.head', 'p.project', 'h3', 'p.terminal', 'code']);
-  assert.equal(visible(you), 'loja Botão some No terminal: ovenbird status r1');
+  assert.deepEqual(shape(you), ['article', 'div.head', 'p.project', 'h3', 'button']);
+  assert.equal(visible(you), 'loja Botão some Ver a parada');
 });
 
 // critério 17
@@ -765,17 +768,17 @@ const titleOfTag = (html: string, opening: RegExp): string | undefined => attr(h
 // critério 29
 test('critério 29: a ordem e o texto do cartão de Sua vez, como o caso ordem', () => {
   const card = cardOf(draw(quadro([{ title: 'Foto some', column: 'you', run: 'aaaaa1', wait: WAIT }])));
-  assert.deepEqual(shape(card), ['article', 'div.head', 'p.ago', 'span', 'p.project', 'h3', 'p.question', 'p.why', 'p.terminal', 'code']);
-  assert.equal(visible(card), 'há 17 min loja Foto some Como seguir? um resumo No terminal: ovenbird status aaaaa1');
+  assert.deepEqual(shape(card), ['article', 'div.head', 'p.ago', 'span', 'p.project', 'h3', 'p.question', 'p.why', 'button']);
+  assert.equal(visible(card), 'há 17 min loja Foto some Como seguir? um resumo Ver a parada');
 });
 
-test('critério 29: sem why nada no lugar; sem wait só o projeto, o título e a linha do terminal; os mesmos campos num cartão de código não mudam o HTML dele', () => {
+test('critério 29: sem why nada no lugar; sem wait só o projeto, o título e o botão; os mesmos campos num cartão de código não mudam o HTML dele', () => {
   const noWhy = cardOf(draw(quadro([{ title: 'T', column: 'you', wait: { question: 'q', ago: 'há 1 min' } }])));
-  assert.deepEqual(shape(noWhy), ['article', 'div.head', 'p.ago', 'span', 'p.project', 'h3', 'p.question', 'p.terminal', 'code']);
-  assert.equal(visible(noWhy), 'há 1 min loja T q No terminal: ovenbird status r1');
+  assert.deepEqual(shape(noWhy), ['article', 'div.head', 'p.ago', 'span', 'p.project', 'h3', 'p.question', 'button']);
+  assert.equal(visible(noWhy), 'há 1 min loja T q Ver a parada');
   const bare = cardOf(draw(quadro([{ title: 'T', column: 'you' }])));
-  assert.deepEqual(shape(bare), ['article', 'div.head', 'p.project', 'h3', 'p.terminal', 'code']);
-  assert.equal(visible(bare), 'loja T No terminal: ovenbird status r1');
+  assert.deepEqual(shape(bare), ['article', 'div.head', 'p.project', 'h3', 'button']);
+  assert.equal(visible(bare), 'loja T Ver a parada');
   const code = cardOf(draw(quadro([{ title: 'T', column: 'code', wait: WAIT }])));
   assert.equal(code, cardOf(draw(quadro([{ title: 'T', column: 'code' }]))));
 });
@@ -802,12 +805,22 @@ test('critério 28: os cartões de Sua vez saem na ordem recebida, e a contagem 
 });
 
 // critério 32
-test('critério 32: a linha do terminal é o último elemento do cartão, com o comando num code, e não há botão, link nem campo', () => {
-  const card = cardOf(draw(quadro([{ title: 'T', column: 'you', run: 'aaaaa1', wait: WAIT }])));
-  assert.deepEqual(shape(card).slice(-2), ['p.terminal', 'code']);
-  assert.ok(card.includes('<p class="terminal">No terminal: <code>ovenbird status aaaaa1</code></p></article>'));
-  assert.equal(text(inside(card, 'code')[0]), 'ovenbird status aaaaa1');
-  assert.equal(/<(button|a|input|textarea|select)[\s>]/.test(card), false);
+test('critério 32 e janela, critério 2: o cartão de Sua vez termina no botão do que a pessoa vai fazer, sem a linha do terminal', () => {
+  const says = (act?: 'approve' | 'answer', wait: Card['wait'] | undefined = WAIT): string => {
+    const card = cardOf(draw(quadro([{ title: 'T', column: 'you', wait, ...(act === undefined ? {} : { act }) }])));
+    assert.match(card, /<button type="button">[^<]+<\/button><\/article>$/);
+    assert.doesNotMatch(card, /No terminal|ovenbird status|<code/);
+    return text(inside(card, 'button')[0]);
+  };
+  assert.deepEqual([says('approve'), says('answer'), says()], ['Ler e aprovar', 'Ler e responder', 'Ver a parada']);
+});
+
+test('janela, critério 2: o botão tem as medidas e as cores das telas aprovadas', () => {
+  for (const [prop, expected] of [['height', '24px'], ['padding', '0 8px'], ['border-radius', '6px'], ['font-size', '12px'], ['font-weight', '500'], ['line-height', '16px'], ['justify-self', 'start']] as const) {
+    assert.equal(style('claro', 'article button', prop), expected, prop);
+  }
+  assert.deepEqual([style('claro', 'article button', 'background'), style('escuro', 'article button', 'background')], ['#d9dff4', '#272346']);
+  assert.deepEqual([style('claro', 'article button', 'color'), style('escuro', 'article button', 'color')], ['#0d0b1e', '#f0f4ff']);
 });
 
 // critério 27
@@ -829,13 +842,13 @@ test('critério 27: os textos do caso texto-inteiro chegam inteiros ao title, co
 });
 
 // critério 17
-test('critério 17: HTML, quebra de linha e \\u202e na pergunta, no motivo, na espera, no projeto e no comando saem como texto, também no title, sem elemento novo', () => {
+test('critério 17: HTML, quebra de linha e \\u202e na pergunta, no motivo, na espera, e no projeto saem como texto, também no title, sem elemento novo', () => {
   const card = cardOf(draw(quadro(
     [{ title: 't', column: 'you', run: '<b>r1</b>\u202e', wait: { question: '<img src=x>\nfim', why: '<b>voltou</b>\u202e', since: '<s>', ago: '<i>há</i>\u2028 1 min' } }],
     [{ key: 'k1', name: '<b>loja</b>\n' }],
   )));
-  assert.deepEqual(shape(card), ['article', 'div.head', 'p.ago', 'span', 'p.project', 'h3', 'p.question', 'p.why', 'p.terminal', 'code']);
-  assert.equal(visible(card), '<i>há</i> 1 min <b>loja</b> t <img src=x> fim <b>voltou</b><U+202E> No terminal: ovenbird status <b>r1</b><U+202E>');
+  assert.deepEqual(shape(card), ['article', 'div.head', 'p.ago', 'span', 'p.project', 'h3', 'p.question', 'p.why', 'button']);
+  assert.equal(visible(card), '<i>há</i> 1 min <b>loja</b> t <img src=x> fim <b>voltou</b><U+202E> Ver a parada');
   assert.equal(titleOfTag(card, /<p class="question"[^>]*>/), '<img src=x> fim');
   assert.equal(titleOfTag(card, /<p class="why"[^>]*>/), '<b>voltou</b><U+202E>');
   assert.equal(titleOfTag(card, /<p class="project"[^>]*>/), '<b>loja</b>');
@@ -885,10 +898,7 @@ test('critério 27: a pergunta corta em 6 linhas, o motivo em 3 e o projeto em 1
 });
 
 // critério 32, no CSS
-test('critério 32: .you code tem a fonte do CSS e a cor do texto nos dois temas; nenhum seletor tem user-select nem pointer-events', () => {
-  assert.equal(style('claro', '.you code', 'font-family'), "'JetBrains Mono Variable', monospace");
-  assert.equal(style('claro', '.you code', 'color'), '#0d0b1e');
-  assert.equal(style('escuro', '.you code', 'color'), '#f0f4ff');
+test('critério 32: nenhum seletor tem user-select nem pointer-events, e o texto do cartão pode ser copiado', () => {
   assert.doesNotMatch(SHEET.light + SHEET.dark, /user-select|pointer-events/);
 });
 
