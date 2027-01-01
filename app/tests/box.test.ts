@@ -117,6 +117,11 @@ test('janela, critério 20: uma leitura que não espera a pessoa libera os botõ
   assert.deepEqual(summary(box), [3, 3, false, false, null, [UNKNOWN]]);
 });
 
+test('janela, critério 20: a frase some quando a execução, já andando, para em outra pergunta', () => {
+  const walked = after(openBox(reading(2)), sent('approved'), answered({ unknown: 'caiu' }), read(walking(3)));
+  assert.deepEqual(after(walked, read(reading(4))), openBox(reading(4)));
+});
+
 test('janela, critério 20: uma leitura com outra pergunta trava a caixa, com a frase e "A execução mudou."', () => {
   const box = after(openBox(reading(2)), sent('approved'), answered({ unknown: 'caiu' }), read(reading(4)));
   assert.deepEqual(summary(box), [2, 4, true, true, null, [UNKNOWN, CHANGED]]);

@@ -28,7 +28,7 @@ function lock(box: Box): Box {
 }
 
 /** Uma mensagem espera a pessoa quando traz `stop`. */
-const isWaiting = (run: RunPanel): boolean => 'stop' in run;
+const isWaiting = (run: RunPanel): boolean => run.stop !== undefined;
 
 /** Uma leitura que chega. Com um pedido a caminho, ou travada, só troca `latest`; o resto segue as regras do critério 1. Depois de gravado, só uma leitura de outro `seen` abre a caixa de novo; uma de mesmo `seen` não chega às regras do critério 1. */
 function onRead(box: Box, run: RunPanel): Box {

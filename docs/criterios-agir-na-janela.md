@@ -85,6 +85,16 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Um clique no car
 | 11 | abrir, ler e fechar o painel não muda nenhum arquivo das execuções nem da configuração | passou | `app/tests/window.ts`, `janela, critérios 1, 3, 4, 8, 11 e 12` |
 | 12 | em 960 × 600, o painel cabe na janela, e cada coluna rola sozinha; com "Hoje" e 3 tentativas, cada célula tem lugar para uma palavra, e a tabela rola para o lado; a caixa de "Sua vez" chega na parte 2-4 | passou, no que já existe | `app/tests/window.ts`, `janela, critérios 1, 3, 4, 8, 11 e 12` |
 
+## Parte 2-1: a caixa de uma aprovação
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa espera de aprovação, a pergunta, as respostas que o motor aceita, o caminho que ele sugere e o que impede a aprovação. O desenho e o clique são da parte 2-4.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | provado: o leitor põe na caixa a pergunta (`Aprova este caso?`, `Aprova estes N casos?` ou `Aprova este ticket?`), com `since` e `ago` como no cartão; falta o desenho da caixa, que é da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 13`; `tests/run-feed.test.ts`, `janela, critério 13` |
+| 14 | provado: as respostas que o motor aceita (`Curto`, `Completo`, `Aprovar e começar`, `Ler o ticket de novo`), a linha do caminho sugerido com o porquê, o curto trancado por risco ou por falta de `## Scope`, e a sugestão guardada até a base ou o ticket mudarem; falta o bloco "Caminho" na janela, com o clique, que é da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 14`; `tests/run-feed.test.ts`, `janela, critério 14` |
+| 25 | provado: a frase "Para mudar o ticket, edite <caminho> e clique aqui." com o caminho do arquivo, e os erros do motor, da cópia ou do arquivo de origem mudado, no lugar dos caminhos e da aprovação; falta o botão "Ler o ticket de novo" e o pedido da versão nova ao motor, que são da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 25`; `tests/run-feed.test.ts`, `janela, critério 25` |
+
 ## Parte 2-2: o programa do pedido
 
 Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `src/run-order.ts` recebe pela entrada a resposta a uma execução.
@@ -113,10 +123,20 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 18 | a função dá a caixa da recusa, com as linhas como vieram e os botões de volta quando a execução não mudou; o desenho e o texto da pessoa são da parte 2-4 | passou | `app/tests/box.test.ts`, `janela, critério 18` |
-| 19 | a função desliga os botões com o pedido a caminho, não aceita outro, põe a frase de espera só depois de `slow` e a de "Gravado" até a leitura de outro `seen`; o "Enviando…" e o relógio de 10 s são da parte 2-4 | passou | `app/tests/box.test.ts`, `janela, critério 19` |
-| 20 | a função mostra a frase de falta de resposta e só libera os botões numa leitura que venha depois; o aviso no alto da janela é da parte 2-4 | passou | `app/tests/box.test.ts`, `janela, critério 20` |
-| 21 | a função trava a caixa com "A execução mudou." e "Ver o que mudou", e só esse clique traz a caixa nova; a confirmação de cancelar e o texto não enviado são da parte 2-4 | passou | `app/tests/box.test.ts`, `janela, critério 21` |
+| 18 | a função dá a caixa da recusa, com as linhas como vieram e os botões de volta quando a execução não mudou; o desenho e o texto da pessoa são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 18` |
+| 19 | a função desliga os botões com o pedido a caminho, não aceita outro, põe a frase de espera só depois de `slow` e a de "Gravado" até a leitura de outro `seen`; o "Enviando…" e o relógio de 10 s são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 19` |
+| 20 | a função mostra a frase de falta de resposta e só libera os botões numa leitura que venha depois; o aviso no alto da janela é da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 20` |
+| 21 | a função trava a caixa com "A execução mudou." e "Ver o que mudou", e só esse clique traz a caixa nova; a confirmação de cancelar e o texto não enviado são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 21` |
+
+## Parte 4-1, primeira metade: o programa do pedido retoma
+
+Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `src/run-order.ts` também recebe `resume` e chama `resumeRun`. O botão e o que o painel diz de uma parada são de outras partes.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 16 | um `seen` velho e uma execução que não dá para retomar são recusados com as frases do motor, com saída 1 e nada gravado | passou | `tests/run-order.test.ts`, `janela, critério 16` |
+| 17 | `resume` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois; `cancel` continua recusado em `verb` | passou | `tests/run-order.test.ts`, `janela, critério 17` |
+| 34 | uma execução que caiu é retomada uma vez, com o mesmo evento de `ovenbird resume`, também com dois pedidos ao mesmo tempo e com a saída fechada, e segue sozinha; falta o botão e o que ele diz que libera | em parte | `tests/run-order.test.ts`, `janela, critério 34` |
 
 ## O que falta
 
@@ -128,4 +148,5 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
   - pedir a leitura de novo, com `openRun`, quando ninguém sabe a resposta, porque o leitor não repete uma linha igual;
   - guardar a caixa de uma execução enquanto o pedido dela está a caminho, também com o painel fechado ou com uma mensagem `problem`.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
-- Retomar e cancelar entram em outras partes: hoje o programa recusa `resume` e `cancel` em `verb`.
+- Da parte 4-1, falta o que o painel diz de uma parada, critérios 31 a 35 da spec; o botão de retomar é da parte 4-2.
+- Cancelar entra na parte 5-1: hoje o programa recusa `cancel` em `verb`.

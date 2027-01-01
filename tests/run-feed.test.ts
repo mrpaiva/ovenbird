@@ -72,8 +72,11 @@ test('janela, critério 5: o leitor escreve uma linha com o cabeçalho de uma es
   assert.equal(err, '');
   assert.equal(out.trimEnd().split('\n').length, 1);
   assert.match(String(line.at), ISO);
+  // `ago` depende da hora de quando o teste roda: confere-se à parte, e sai da comparação da linha.
+  const { ago, ...stop } = line.stop as Record<string, unknown>;
+  assert.match(String(ago), /^(agora|há \d+ (min|h|dias?))$/);
   assert.deepEqual(
-    { ...line, at: undefined },
+    { ...line, at: undefined, stop },
     {
       v: 1,
       type: 'run',
@@ -94,7 +97,18 @@ test('janela, critério 5: o leitor escreve uma linha com o cabeçalho de uma es
         { name: 'Revisar', kind: 'agent', state: 'todo' },
         { name: 'Entregar', kind: 'script', state: 'todo' },
       ],
+      heading: 'Aprovar',
+      intro: 'Você confere o que tem que dar. Depois do sim, isso não muda sem você.',
       ticket: { version: 1, path: world.path('ticket.md'), whole: TICKET, cases: [], source: `Do arquivo ${world.path('ticket.md')}.`, warnings: [] },
+      stop: {
+        since: AT,
+        question: 'Aprova este ticket?',
+        act: 'approve',
+        options: [
+          { verdict: 'approved', title: 'Aprovar e começar' },
+          { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: `Para mudar o ticket, edite ${world.path('ticket.md')} e clique aqui.` },
+        ],
+      },
     },
   );
 });
@@ -563,4 +577,207 @@ test('janela, critério 8: --follow só vale depois da execução, e qualquer ou
     assert.equal(out, '', args.join(' '));
     assert.equal(err, `${msg}\n`, args.join(' '));
   }
+});
+
+// A caixa `Sua vez` de uma aprovação (critérios 13, 14 e 25), lida do disco. O repositório tem `src/a.js`, e o ticket tem um caso e
+// `## Scope`, com um arquivo e sem risco: o caminho que o motor sugere é o curto, salvo quando o ticket muda isso.
+
+const SCOPED = '# Lista em ordem\n\n## Problem\n\nA lista sai fora de ordem.\n\n## Cases\n\n### um\n\n- criterion: 1\n- level: command\n- action: pedir\n- expected: ok\n- uses: none\n\n## Scope\n\n- files: src/a.js\n- risk: none\n';
+const SHORT_LINE = 'Sugiro o curto: 1 arquivo previsto, 1 caso e nenhum risco.';
+const WHY_SAME = 'Os passos são os mesmos nos dois. Se a mudança sair maior que o previsto, eu passo para o completo e aviso.';
+const SOURCE_CHANGED = 'O arquivo do ticket mudou depois desta versão, e eu só aprovo a que está nele.';
+
+/** O evento que cria a execução, com a base e a versão 1 do ticket guardadas. */
+const createdOn = (world: World, base: string, text = SCOPED): Body => ({
+  type: 'run_created',
+  project: 'loja',
+  flow: 'f',
+  base,
+  ticket: { version: 1, sha256: sha256(text), found: {}, source: world.path('ticket.md') },
+});
+
+/** Um repositório com `src/a.js` no commit de partida. Devolve o commit, que a execução guarda como base. */
+function repoWithA(world: World): string {
+  commit(world, { 'src/a.js': 'export const a = 1;\n' });
+  return spawnSync('git', ['rev-parse', 'HEAD'], { cwd: world.path('repo'), env: world.env, encoding: 'utf8' }).stdout.trim();
+}
+
+/** A caixa da última linha `run` que o leitor aberto escreveu. */
+function caixaDaUltima(f: { lido: Record<string, unknown>[] }): Record<string, unknown> | undefined {
+  return f.lido.filter((linha) => linha.type === 'run').at(-1)?.stop as Record<string, unknown> | undefined;
+}
+
+/** Fecha o leitor aberto e confere que ele saiu com 0 e sem erro. */
+async function fecha(f: { child: { stdin: { end(): void } }; saiu: boolean; codigo: number | null; err: string }): Promise<void> {
+  f.child.stdin.end();
+  await until(() => f.saiu, 10);
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+}
+
+test('janela, critério 13: o leitor põe na caixa a pergunta com o número de casos do ticket', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal((line.stop as Record<string, unknown>).question, 'Aprova este caso?');
+});
+
+test('janela, critério 14: com o curto sugerido, a caixa traz o caminho curto e as respostas Curto, Completo e Ler o ticket de novo', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as Record<string, unknown>;
+  assert.deepEqual(stop.paths, { chosen: 'short', locked: false, line: SHORT_LINE, why: WHY_SAME });
+  assert.deepEqual((stop.options as { verdict: string }[]).map(({ verdict }) => verdict), ['approved_short', 'approved', 'change_ticket']);
+});
+
+test('janela, critério 14: com quatro arquivos previstos, o caminho sugerido é o completo, com a frase dos arquivos', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  const text = SCOPED.replace('- files: src/a.js', '- files: src/a.js, src/b.js, src/c.js, src/d.js');
+  writeRun(world, RUN, [createdOn(world, base, text), ASKED], { ticket: text });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal((line.stop as { paths: { line: string } }).paths.line, 'Sugiro o completo: são 4 arquivos previstos, fora testes e documentação, e o curto é para até 3.');
+});
+
+test('janela, critério 14: com risco de dinheiro no ticket, o completo fica trancado e a linha diz Só o completo', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  const text = SCOPED.replace('- risk: none', '- risk: money');
+  writeRun(world, RUN, [createdOn(world, base, text), ASKED], { ticket: text });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const paths = (line.stop as { paths: Record<string, unknown> }).paths;
+  assert.equal(paths.locked, true);
+  assert.equal(paths.line, 'Só o completo: o ticket declara risco de dinheiro.');
+});
+
+test('janela, critério 14: sem a pasta do repositório, a linha segue com stop e sem paths', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [createdOn(world, 'a'.repeat(40)), ASKED], { ticket: SCOPED });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal((line.stop as Record<string, unknown>).question, 'Aprova este caso?');
+  assert.equal((line.stop as Record<string, unknown>).paths, undefined);
+});
+
+test('janela, critério 25: com a cópia do ticket alterada, a caixa diz o que houve e só deixa ler o ticket de novo', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: `${SCOPED}\nmudou\n` });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as { question: string; errors: string[]; options: { verdict: string }[]; paths?: unknown };
+  assert.equal(stop.question, 'Aprova este ticket?');
+  assert.equal(stop.errors.length, 1);
+  assert.match(stop.errors[0]!, /^a cópia da versão 1 do ticket foi alterada: /);
+  assert.equal(stop.paths, undefined);
+  assert.deepEqual(stop.options.map(({ verdict }) => verdict), ['change_ticket']);
+});
+
+test('janela, critério 25: com a cópia do ticket ausente, a frase diz que ela sumiu', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED });
+  fs.rmSync(world.path('.local', 'state', 'ovenbird', 'runs', RUN, 'ticket.md'));
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.match(String((line.stop as { errors: string[] }).errors[0]), /^a cópia da versão 1 do ticket sumiu: /);
+});
+
+test('janela, critério 25: com o arquivo de origem mudado, a caixa diz a frase e não deixa aprovar o curto', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED });
+  fs.writeFileSync(world.path('ticket.md'), `${SCOPED}\nmudou\n`);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as { errors: string[]; paths?: unknown; options: { verdict: string }[] };
+  assert.deepEqual(stop.errors, [SOURCE_CHANGED]);
+  assert.equal(stop.paths, undefined);
+  assert.deepEqual(stop.options.map(({ verdict }) => verdict), ['change_ticket']);
+});
+
+test('janela, critério 25: com o arquivo de origem apagado, não há erro e a caixa deixa aprovar', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as { errors?: string[]; options: { verdict: string }[] };
+  assert.equal(stop.errors, undefined);
+  assert.deepEqual(stop.options.map(({ verdict }) => verdict), ['approved_short', 'approved', 'change_ticket']);
+});
+
+test('janela, critério 25: os erros que o motor gravou num wait_over saem um por item, sem paths e sem resposta de aprovar', (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [
+    createdOn(world, base),
+    ASKED,
+    { type: 'answered', step: 'approve', verdict: 'approved', text: '' },
+    { type: 'waiting_on', step: 'approve', by: 'ticket', reason: 'dependency', on: [] },
+    { type: 'wait_over', step: 'approve', how: 'ready', on: [], found: {}, errors: ['o ticket ficou sem caso', 'o caminho mudou'] },
+    ASKED,
+  ], { ticket: SCOPED });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as { errors: string[]; paths?: unknown; options: { verdict: string }[] };
+  assert.deepEqual(stop.errors, ['o ticket ficou sem caso', 'o caminho mudou']);
+  assert.equal(stop.paths, undefined);
+  assert.deepEqual(stop.options.map(({ verdict }) => verdict), ['change_ticket']);
+});
+
+test('janela, critério 14: a sugestão guardada não é lida de novo enquanto a base e o ticket não mudam; com o erro, a caixa volta igual', async (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED });
+  const f = follower(world);
+  await until(() => caixaDaUltima(f)?.paths !== undefined, 10);
+  const primeiro = caixaDaUltima(f)!.paths;
+  // Sem o repositório, a sugestão guardada continua valendo: o que muda a linha é a origem.
+  fs.rmSync(world.path('repo'), { recursive: true });
+  fs.writeFileSync(world.path('ticket.md'), `${SCOPED}\nmudou\n`);
+  await until(() => caixaDaUltima(f)?.errors !== undefined, 10);
+  assert.equal(caixaDaUltima(f)!.paths, undefined);
+  fs.rmSync(world.path('ticket.md'));
+  await until(() => caixaDaUltima(f)?.paths !== undefined, 10);
+  assert.deepEqual(caixaDaUltima(f)!.paths, primeiro);
+  await fecha(f);
+});
+
+test('janela, critério 14: um erro ao ler a sugestão não fica guardado: a leitura seguinte tenta de novo e traz o caminho', async (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  fs.renameSync(world.path('repo'), world.path('repo-longe'));
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED });
+  const f = follower(world);
+  await until(() => caixaDaUltima(f) !== undefined, 10);
+  assert.equal(caixaDaUltima(f)!.paths, undefined);
+  fs.renameSync(world.path('repo-longe'), world.path('repo'));
+  await until(() => caixaDaUltima(f)?.paths !== undefined, 10);
+  assert.equal((caixaDaUltima(f)!.paths as { chosen: string }).chosen, 'short');
+  await fecha(f);
+});
+
+test('janela, critério 14: uma versão nova do ticket muda a sugestão: o risco de dinheiro da versão 2 tranca o caminho', async (t) => {
+  const world = feed(t);
+  const base = repoWithA(world);
+  const dois = SCOPED.replace('- risk: none', '- risk: money');
+  writeRun(world, RUN, [createdOn(world, base), ASKED], { ticket: SCOPED, copies: { 2: dois } });
+  const f = follower(world);
+  await until(() => (caixaDaUltima(f)?.paths as { locked?: boolean } | undefined)?.locked === false, 10);
+  // A versão 2 entra numa gravação só: a resposta que pede o ticket de novo, e a pergunta de aprovar outra vez.
+  const eventos = world.path('.local', 'state', 'ovenbird', 'runs', RUN, 'events.jsonl');
+  fs.appendFileSync(eventos, [
+    JSON.stringify({ v: 1, seq: 3, at: AT, type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: sha256(dois), found: {} } }),
+    JSON.stringify({ v: 1, seq: 4, at: AT, ...ASKED }),
+  ].join('\n') + '\n');
+  await until(() => (caixaDaUltima(f)?.paths as { locked?: boolean } | undefined)?.locked === true, 10);
+  await fecha(f);
 });
