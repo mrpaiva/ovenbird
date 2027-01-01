@@ -147,6 +147,7 @@
         "project": "[\"demo\",\"<casa>/repo\"]",
         "title": "O frete de 100 reais é cobrado",
         "column": "you",
+        "act": "approve",
         "wait": {
           "question": "O ticket está pronto, com 2 casos. Aprova?",
           "since": "2026-12-30T22:36:49.737Z",
