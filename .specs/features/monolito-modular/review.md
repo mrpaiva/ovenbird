@@ -253,3 +253,23 @@ Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar, `conve
 - **Acertado.** A tabela de critérios dizia que dez arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram.
 - **Acertado.** O nome de um teste falava em seis recusas, e ele confere nove.
 - **Fica como está.** `reviewRun` não tira os espaços das pontas do texto, como o comando faz ao ler os argumentos. Quem o chamar direto entrega o texto já pronto.
+
+## Parte 13, terceiro ticket: publicar fora do terminal
+
+Revisado: `65ec548`, da execução `s709fy`, sobre `5e7c49e`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 18 | passa | Um programa à parte vê o que iria num PR e publica uma entrega, sem nada na saída dele. No erro, só o que o `git` e os ganchos da pessoa escrevem durante o envio, como no comando |
+| 19 | passa | As recusas têm o texto do comando de hoje, e todas são `Refused`. Uma resposta do `gh` que não é JSON passa como estava |
+| 20 | passa | Com destino, cada linha sai na hora, e a ordem e os textos são os de antes. Sem destino, elas saem juntas no fim, e a spec passou a dizer isso |
+| 24 | passa | Nenhum teste antigo mudou |
+| 25 | em parte | `ihd3xr`, `wogvyb` e `2miohn`, paradas, listam arquivos deste ticket e ficaram como estavam: o trabalho delas já foi entregue por outro caminho. A documentação do opencode, feita ao mesmo tempo, só divide `docs/arquivos.md` |
+
+Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar, a hora do pedido valendo 0, a descrição mostrada só depois do envio, o evento gravado de novo, `opened` perdido, o remoto escolhido ignorado, e a prévia sem os PRs já abertos. Os testes pegaram todas, menos a última, que ganhou uma conferência.
+
+### Achados
+
+- **Acertado.** Nenhum teste caía se a prévia deixasse de mostrar os PRs já abertos. O teste que publica agora confere isso.
+- **Acertado.** A tabela de critérios dizia que os testes ligados não rodaram. Eles rodaram fora da caixa e passaram.
+- **Fica como está.** Se a descrição falhar no meio, a prévia não mostra as linhas que já estavam prontas. Nada foi enviado, e o erro aparece inteiro.

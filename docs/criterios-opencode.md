@@ -167,7 +167,7 @@ Os testes que abrem a caixa precisam de `bwrap`: `npm run limitado -- node --tes
 
 ### O que não deu para testar
 
-- Uma execução inteira com o opencode de verdade. Nos testes ele é um programa de mentira, `tests/fake-opencode.mjs`. O de verdade só foi usado numa chamada avulsa, nos tickets B e F1.
+- Nos testes, o opencode é o programa de mentira `tests/fake-opencode.mjs`; fora dos testes, em 2026-12-31, o exemplo da Entrega foi até o fim com o DeepSeek gratuito, uma vez.
 
 ## Ticket G: a cota de um modelo vale para todas as execuções
 
@@ -256,3 +256,24 @@ Os 29 que abrem a caixa pulam numa máquina em que o `bwrap` não cria o namespa
 - `proof_altered` depois de uma resposta: só visto com o motivo trocado à mão em `events.jsonl`, com a execução parada. O implementador não chega a esse motivo sozinho depois de responder.
 - Depois de uma parada sem gasto, como `copy_broken` ou `ticket_altered`, o `status` continua dizendo `ao menos`, mesmo com o total já completo depois que a resposta é lida. A marca vem de `src/state.ts`, que ficou fora deste ticket; o total está certo.
 - `checks_broken` depois de uma resposta só foi visto com o evento gravado à mão, num fluxo sem prova.
+
+## Ticket J: a documentação
+
+A documentação diz como ligar o opencode para escrever o código, o que ele pede, o que sai do computador e o que acontece quando a cota acaba; um teste exige uma linha em `docs/arquivos.md` para cada arquivo de `src/`.
+
+Os testes ficam em `tests/opencode-docs.test.ts`, com `issue 171, parte J, critério N` no nome. No teste, `critério N` é o número deste ticket (1 a 6).
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | `docs/instalacao.md` diz a versão 2.6.7, que é a de `src/preflight.ts`, e o endereço `https://opencode.ai` | — (vem do ticket) | passou | 1 teste, "critério 1" |
+| 2 | a Seção de `docs/fluxo.md` tem um bloco `json` que `checkRuntime` aceita, só o implementador usa o opencode, e o aviso de saída traz só endereços que a Seção diz | — (vem do ticket) | passou | 1 teste, "critério 2" |
+| 3 | os 10 minutos, os dois lembretes, `invalid_verdict`, `agent_unavailable` e `ovenbird resume` estão na Seção, com os números do código; o `Quanto gasta` aponta para ela | — (vem do ticket) | passou | 1 teste, "critério 3" |
+| 4 | 15 minutos e 400 usos de ferramenta são do Claude Code, e as linhas que os dizem também dizem o que vale para o opencode | — (vem do ticket) | passou | 1 teste, "critério 4" |
+| 5 | cada arquivo de `src/` tem uma linha em `docs/arquivos.md`; um arquivo novo sem linha faz o teste falhar com o nome dele; a conversa fica na pasta `opencode/` | — (vem do ticket) | passou | 4 testes, "critério 5" |
+| 6 | visão, design e situação apontam para a Seção, e o Contrato do design diz `opencode.ai` | — (vem do ticket) | passou | 1 teste, "critério 6" |
+
+Comando para rodar: `npm run limitado -- node --test tests/opencode-docs.test.ts`.
+
+### O que não deu para testar
+
+- Se o texto basta para uma pessoa ligar o opencode sozinha, e se cada frase é fiel ao código. Os testes conferem o exemplo, os números, os nomes e a lista de arquivos; as frases só a leitura confere.

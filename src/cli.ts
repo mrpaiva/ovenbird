@@ -1,23 +1,16 @@
 #!/usr/bin/env node
-import fs from 'node:fs';
 import { findProject, setup } from './configured.ts';
 import { draftTicket } from './drafting.ts';
 import { BadUsage, oneLine, Refused } from './errors.ts';
-import type { Flow, Project } from './flow.ts';
 import { shortId } from './text.ts';
-import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
-import { checkDelivered, destinations, publish } from './publishing.ts';
 import { loadFlow, loadRequest } from './intake.ts';
-import { deliveryWarnings } from './overlap.ts';
 import type { Conversation } from './journal.ts';
-import { answerRun, cancelRun, existing, prepareRun, readable, reproveRun, requestWarnings, resumeNow, resumeRun, reviewRun, startRun, takeOver, type Reviewed } from './control.ts';
-import { casesIfThere } from './figures.ts';
-import { comparedText, printOverall, printPending, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
+import { answerRun, cancelRun, existing, prepareRun, previewPublish, publishDelivery, readable, reproveRun, requestWarnings, resumeNow, resumeRun, reviewRun, startRun, type Reviewed } from './control.ts';
+import { comparedText, printOverall, printPending, printRun, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { isAdjusted, missingCase, parseReview, type ReviewRequest } from './review.ts';
-import type { RunState } from './state.ts';
 import { calledAt, isBoxed } from './process.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
-import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
+import { listRuns, readProject, viewRun } from './store.ts';
 
 const USAGE = `uso:
   ovenbird setup <repositório>
@@ -92,7 +85,7 @@ async function main(args: string[]): Promise<void> {
     case 'review':
       return review(rest[0]!, parseReview(rest.slice(1)), seen, toConversation(said));
     case 'publish':
-      return publishDelivery(rest);
+      return publish(rest);
     case 'stats':
       return stats(rest);
     case 'help':
@@ -275,35 +268,16 @@ function reviewLines(id: string, request: ReviewRequest, { seq, compared, found,
 }
 
 /** Sem o destino, só mostra o que iria e para onde. Com ele, envia: é o único comando que fala com a rede. */
-async function publishDelivery(args: string[]): Promise<void> {
+async function publish(args: string[]): Promise<void> {
   const { id, slug, into } = publishArgs(args);
-  const { run, flow, state } = readable(id);
-  const delivery = checkDelivered(run, state);
-  const project = readProject(run);
-  const shipment = { run, project, state, delivery };
   if (slug === undefined) {
-    const lines = destinations(shipment, into);
-    describeShipment(run, flow, project, state);
-    for (const { url } of state.published) console.log(`PR: ${url}`);
-    for (const line of lines) console.log(line);
+    for (const line of previewPublish(id, { into })) console.log(line);
     return;
   }
-  const { lock, journal } = await takeOver(run, state, calledAt());
-  describeShipment(run, flow, project, state);
-  const { event, opened } = publish(shipment, slug, into, console.log);
-  if (!state.published.some(({ url }) => url === event.url)) journal.append(event);
-  fs.closeSync(lock);
+  const { url, opened } = await publishDelivery(id, slug, { into, say: console.log, askedAt: calledAt() });
   // O convite do GitHub apareceu neste envio ou no de uma chamada anterior, e este aviso fica colado ao link.
   if (opened) console.error('o PR já foi aberto pelo Ovenbird; ignore o convite do GitHub para abrir outro');
-  console.log(`PR: ${event.url}`);
-}
-
-function describeShipment(run: RunDir, flow: Flow, project: Project, state: RunState): void {
-  console.log(`branch: ${state.delivery!.branch}`);
-  const promise = promiseIfThere(run, state);
-  if (promise !== undefined) console.log(`título: ${oneLine(promise.title)}`);
-  for (const line of summaryLines(toDeliveryInfo(run, flow, project, state, casesIfThere(run, state))!)) console.log(line);
-  for (const line of deliveryWarnings(run.id, project.repository, state)) console.log(line);
+  console.log(`PR: ${url}`);
 }
 
 function publishArgs(args: string[]): { id: string; slug?: string; into?: string } {

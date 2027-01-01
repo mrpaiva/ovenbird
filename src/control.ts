@@ -6,7 +6,7 @@ import { readPrepared } from './drafting.ts';
 import { currentCopy, endRun, isHalfAbandoned, keepDelivery } from './ending.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { findProject } from './configured.ts';
-import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, proveStep, ticketChanges } from './flow.ts';
+import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
 import { copyFlow, loadNextVersion, loadRequest, type Request, suggest } from './intake.ts';
 import { type Compared, type Conversation, type EventBody, Journal, type Prepared } from './journal.ts';
 import { compareDelivery } from './adjusted.ts';
@@ -14,11 +14,14 @@ import { currentCommit, findCase } from './cases.ts';
 import { findItem, fits, itemText, type ReviewRequest } from './review.ts';
 import { launchConductor } from './launch.ts';
 import { acquireIdle, acquireLock } from './lock.ts';
-import { overlapWarnings } from './overlap.ts';
+import { deliveryWarnings, overlapWarnings } from './overlap.ts';
 import { unproven } from './proof.ts';
 import { planReopening } from './reprove.ts';
 import { LOCKED } from './short-path.ts';
 import { saveRoles } from './roles.ts';
+import { casesIfThere, promiseIfThere } from './figures.ts';
+import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
+import { checkDelivered, destinations, publish } from './publishing.ts';
 import { requireMachine } from './slots.ts';
 import { computeState, isAwaiting, type RunState } from './state.ts';
 import { tipOf } from './branch.ts';
@@ -461,6 +464,47 @@ function toRecord(run: RunDir, { review, base }: RunState, request: ReviewReques
   }
 }
 
+/** O que `publishDelivery` mostraria, e para onde: as linhas do comando, sem enviar nem gravar nada. */
+export function previewPublish(id: string, { into }: { into?: string } = {}): string[] {
+  const { run, flow, state } = readable(id);
+  const delivery = checkDelivered(run, state);
+  const project = readProject(run);
+  const where = destinations({ run, project, state, delivery }, into);
+  const lines: string[] = [];
+  describeShipment(run, flow, project, state, (line) => lines.push(line));
+  return [...lines, ...state.published.map(({ url }) => `PR: ${url}`), ...where];
+}
+
+/**
+ * Envia a branch, abre o PR e grava o evento. Não imprime nada: cada linha vai a `say` na hora em que acontece, e as que vêm
+ * antes do envio chegam mesmo se ele falha. `askedAt` é a hora do pedido, como em `reviewRun`. A trava é sempre fechada.
+ * Durante o envio, o `git` e os ganchos da pessoa escrevem no erro do programa, como no comando.
+ */
+export async function publishDelivery(id: string, slug: string, { into, say = () => {}, askedAt = Date.now() }: { into?: string; say?: (line: string) => void; askedAt?: number } = {}): Promise<{ url: string; opened: boolean }> {
+  const { run, flow, state } = readable(id);
+  const delivery = checkDelivered(run, state);
+  const project = readProject(run);
+  const shipment = { run, project, state, delivery };
+  const { lock, journal } = await takeOver(run, state, askedAt);
+  try {
+    describeShipment(run, flow, project, state, say);
+    const { event, opened } = publish(shipment, slug, into, say);
+    if (!state.published.some(({ url }) => url === event.url)) journal.append(event);
+    return { url: event.url, opened };
+  } finally {
+    fs.closeSync(lock);
+  }
+}
+
+/** As linhas que descrevem o envio, na ordem em que o comando as mostra. */
+function describeShipment(run: RunDir, flow: Flow, project: Project, state: RunState, say: (line: string) => void): void {
+  say(`branch: ${state.delivery!.branch}`);
+  const promise = promiseIfThere(run, state);
+  if (promise !== undefined) say(`título: ${oneLine(promise.title)}`);
+  for (const line of summaryLines(toDeliveryInfo(run, flow, project, state, casesIfThere(run, state))!)) say(line);
+  for (const line of deliveryWarnings(run.id, project.repository, state)) say(line);
+}
+
 const UNWRITABLE: Record<string, string> = {
   EACCES: 'sem permissão de escrita',
   EPERM: 'sem permissão de escrita',
@@ -488,7 +532,7 @@ function checkWritable(run: RunDir): void {
  * recusa, para uma resposta atrasada não cair na pergunta seguinte. `askedAt` é a hora do pedido.
  * Se lança depois de pegar a trava, fecha a trava antes.
  */
-export async function takeOver(run: RunDir, seen: RunState, askedAt: number): Promise<{ lock: number; journal: Journal }> {
+async function takeOver(run: RunDir, seen: RunState, askedAt: number): Promise<{ lock: number; journal: Journal }> {
   // Chamado antes de a execução parar neste ponto, o comando era para uma parada anterior, que outro já resolveu.
   // Um evento no futuro só quer dizer que o relógio da máquina foi atrasado.
   const stoppedAt = Date.parse(seen.writtenAt);

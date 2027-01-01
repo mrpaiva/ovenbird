@@ -104,8 +104,39 @@ O projeto ganha estes campos:
 
 **O que ele recebe.** As instruções de cada papel ficam em [roles/](../roles), e cada execução usa até o fim a cópia que fez delas. Todos sabem o que a caixa dos comandos não permite; os papéis da execução recebem também a lista de `checks`: o implementador é instruído a não rodar a suíte inteira se ela não está ali, e a anotar nas decisões o que falta rodar fora, sem parar por isso; o revisor, a rodar só os testes ligados à mudança, e a anotar nas observações o que falta. O ticket, as respostas, o plano, a lista de [regras do repositório](regras.md#seguir-as-regras-do-repositório), os `checks`, a diferença e a saída dos comandos vão marcados como dado. A marca ajuda o modelo a não tomar aquilo por ordem, mas quem garante papel, limite e arquivo protegido é o Ovenbird.
 
-**Quanto gasta.** O agente usa o login do Claude Code que já existe na máquina, e sai do limite do plano. O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. Quando um plano é refeito, o planejador também continua a conversa do plano anterior, com a lista dos arquivos que mudaram, em vez de reler o projeto; depois de 55 minutos parada, ou se a base, a prova ou o ticket mudaram, ele abre outra. Isso vale também quando `ovenbird resume` retoma um plano que estava sendo refeito. Quando o limite do plano acaba numa execução, as outras do mesmo login e da mesma família de modelo pausam antes de chamar um modelo, sem gastar nem perder tentativa; se foi crédito pago em uso, pausam as de qualquer família. O `status` diz em que execução o limite acabou e, se o Claude informou, quando volta. Nenhuma volta sozinha: `ovenbird resume` sempre tenta uma vez, e `ovenbird ticket` avisa antes de tentar. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
+**Quanto gasta.** O Claude Code usa o login que já existe na máquina e sai do limite do plano; o login e esse limite são só dele. O gasto e a cota do opencode estão em [Escrever com o opencode](#escrever-com-o-opencode). O valor em dólares é uma estimativa a preço de API. Ao chegar no limite de gasto, de tempo ou do plano, ou se o programa começar a usar créditos pagos, a execução espera, e `ovenbird resume` continua a mesma conversa. Quando um plano é refeito, o planejador também continua a conversa do plano anterior, com a lista dos arquivos que mudaram, em vez de reler o projeto; depois de 55 minutos parada, ou se a base, a prova ou o ticket mudaram, ele abre outra. Isso vale também quando `ovenbird resume` retoma um plano que estava sendo refeito. Quando o limite do plano acaba numa execução, as outras do mesmo login e da mesma família de modelo pausam antes de chamar um modelo, sem gastar nem perder tentativa; se foi crédito pago em uso, pausam as de qualquer família. O `status` diz em que execução o limite acabou e, se o Claude informou, quando volta. Nenhuma volta sozinha: `ovenbird resume` sempre tenta uma vez, e `ovenbird ticket` avisa antes de tentar. O `status --json` separa o gasto, o tempo e os ciclos de editar e rodar por papel, em `usage.by_role`.
 
-**Quando uma chamada trava.** Uma chamada de modelo que fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou que passa de 400 usos de ferramenta, é encerrada. Se a resposta já tinha chegado, ela vale; senão, a execução para em `failed (agent_idle)` ou `failed (agent_endless)`, com o motivo em `detalhe`, e `ovenbird resume` continua a mesma conversa. No pedido mínimo do começo, o motivo é `agent_unavailable`. O `ovenbird ticket` termina com o motivo na tela.
+**Quando uma chamada trava.** Uma chamada do Claude Code que fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou que passa de 400 usos de ferramenta, é encerrada. Se a resposta já tinha chegado, ela vale; senão, a execução para em `failed (agent_idle)` ou `failed (agent_endless)`, com o motivo em `detalhe`, e `ovenbird resume` continua a mesma conversa. No pedido mínimo do começo, o motivo é `agent_unavailable`. O `ovenbird ticket` termina com o motivo na tela. Para o opencode valem [10 minutos sem nada do provedor](#escrever-com-o-opencode), e não há teto de usos de ferramenta.
 
 **O que sai.** No fim, a mudança fica em `changes.patch`, na pasta da execução, e o `status` mostra onde. Para usá-la: `git apply <arquivo>` no seu repositório. Um fluxo com prova pode também entregá-la numa branch, como está em [Receber a mudança numa branch](entrega.md#receber-a-mudança-numa-branch).
+
+## Escrever com o opencode
+
+O opencode pode escrever o código de uma execução, no lugar do Claude Code, com um modelo gratuito na nuvem. O que ele pede está em [Instalação](instalacao.md). Para ligá-lo, troque o `implementer` no arquivo de `runtime`, que o `setup` grava em `~/.config/ovenbird/<projeto>/claude.json`, e deixe o resto como está. O exemplo abaixo é um arquivo inteiro e curto, sem `short` nem `ticket`; num projeto já configurado, não apague o que já existe.
+
+```json
+{
+  "version": 1,
+  "roles": {
+    "planner": { "program": "claude-code", "model": "claude-opus-5-6", "effort": "high" },
+    "tester": { "program": "claude-code", "model": "claude-opus-5-6", "effort": "high" },
+    "implementer": { "program": "opencode", "model": "opencode/deepseek-v4.1-flash-free" },
+    "reviewer": { "program": "claude-code", "model": "claude-opus-5-6", "effort": "high" }
+  },
+  "limits": { "usd": 2, "minutes": 30 }
+}
+```
+
+Só o `implementer` aceita o opencode, em `roles` e em `short`, e ele não tem `effort`. Os outros papéis são do Claude Code.
+
+**O que sai do computador.** O ticket, o plano e o que o modelo ler do projeto vão para `opencode.ai`. `check` e `run` avisam, com o nome do modelo. O que cada modelo faz com os dados está em https://opencode.ai/docs/zen/.
+
+**Quando a cota gratuita acaba.** A execução espera, e as outras que usam o mesmo modelo também. O limite do plano do Claude é outro e não para o opencode. Nenhuma volta sozinha: `ovenbird resume` tenta de novo e continua a mesma conversa quando ela foi guardada; senão, abre outra.
+
+**Quando ele termina sem responder.** Recebe até dois lembretes na mesma conversa, a cada abertura do passo. Na terceira vez, a execução para com `failed (invalid_verdict)`.
+
+**Quando o provedor não responde.** 10 minutos sem nada do provedor, ou só com tentativas recusadas, sem comando rodando, dão `failed (agent_unavailable)`. Não há teto de usos de ferramenta.
+
+**O gasto dele.** É o que o opencode informa: zero num modelo gratuito. O tempo conta no limite de minutos.
+
+**Trocar o modelo.** Mudar o `claude.json` vale para as execuções novas; uma que já começou segue com o que tinha.

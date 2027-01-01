@@ -231,12 +231,6 @@ function ticketCases(run: RunDir, state: RunState): Case[] {
   return casesIfThere(run, state) ?? [];
 }
 
-/** O que o ticket aprovado promete, se a cópia dele ainda é a mesma. */
-export function promiseIfThere(run: RunDir, { ticket }: RunState): Promised | undefined {
-  const copy = ticket === undefined ? undefined : readCopy(run, ticket);
-  return copy?.state === 'ok' ? readTicket(copy.text).promise : undefined;
-}
-
 function toReview({ review }: RunState): ReviewInfo {
   const items = newest(review.items);
   const valid = items.find(({ kind }) => kind === 'refusal') ?? review.accepted;
