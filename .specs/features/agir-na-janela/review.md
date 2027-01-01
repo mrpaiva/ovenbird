@@ -377,3 +377,21 @@ Treze quebras de propósito: os testes pegaram dez. Uma não muda nada, uma ganh
 - **Corrigido.** "Fechar o aviso", pelo teclado, perdia o foco.
 - **Fica como está.** O leitor também recebe os canais do Electron, mas termina com a janela.
 - **Fica como está.** O aviso no alto diz "Confira abaixo como a execução ficou." também com o painel fechado. O texto é o da spec, e o título do ticket vem junto.
+
+## Parte 4-1, segunda metade: a caixa de uma parada por limite
+
+Revisado: `62eb2b7`, da execução `xbjgmo`, sobre `2cf2036`, em 2027-01-01, e depois junto com a primeira metade da 5-1. Só o leitor mudou: a janela ainda não desenha esta caixa.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 31 | passa no leitor | Tempo e gasto trazem a frase, o que já foi usado contra o que já foi liberado, e o que retomar soma, pelo `runtime.json` da execução |
+| 32 | passa no leitor | O plano, a cota gratuita e o crédito pago trazem a pergunta do quadro, a hora da volta, quando há, e "Retomar", sem número |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado. Dezessete quebras de propósito: os testes pegaram onze.
+
+### Achados
+
+- **Para a parte 4-2.** Nenhum teste vê o programa do papel mudar com o caminho: no curto, com o opencode só nele, a frase da mesma conversa não vale.
+- **Aceito.** Das outras cinco quebras, quatro não mudam o que a pessoa vê: um limite gravado só existe com a execução parada, a conversa só existe num passo que começou, a resposta guardada é só de quem planeja, e a falta de limites vira "Retomar", sem número, dos dois jeitos. A quinta contaria um gasto gravado depois da leitura do estado, e a linha seguinte do leitor o acertaria.
+- **Para a 4-1, no ticket das quedas.** Uma nova prova abandonada pela metade e parada num limite ainda recebe "Retomar", que o motor recusaria.
+- **Para a parte 4-2.** O gasto pode passar um pouco do limite, como 20,08 de 20: o desenho precisa prever isso.

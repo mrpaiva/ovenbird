@@ -264,8 +264,8 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
 
 31. WHEN a pessoa abre uma parada por gasto ou por tempo THEN the system SHALL mostrar `captures/parada-limite-claro.png` (`captures/parada-limite-escuro.png`), menos o que Differences listar, com o botão que diz o que libera
     - tempo: "Parei no limite de tempo. O que já foi feito está guardado.", "Retomar com mais 30 min"; gasto: "Parei no limite de gasto. O que já foi feito está guardado.", "Retomar com mais US$ 2,00"
-    - "Tempo de trabalho" e "Gasto" contra o limite já liberado: depois de um retomar, "31 min de 60 min"; com gasto perdido numa queda, "ao menos"
-    - a frase: "Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro." se um agente do Claude Code parou no meio; senão, "Retomar segue de <etapa>, com um limite igual ao primeiro."
+    - "Tempo de trabalho" e "Gasto" contra o limite já liberado: depois de um retomar, "31 min de 60 min"; com gasto perdido numa queda, "ao menos". O `usage` conta o trabalho dos agentes, que é o que o limite mede; a etiqueta de tempo do painel conta também as provas, e pode ser maior
+    - a frase: "Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro." se um agente do Claude Code parou no meio; senão, "Retomar segue de <etapa>, com um limite igual ao primeiro." Para quem planeja, a frase da mesma conversa só vale se essa conversa ainda não teve uma resposta, porque depois dela o motor pode abrir outra
     - sem um dos limites, a linha dele mostra só o que foi gasto, sem o "de"
     - limites ilegíveis → "Retomar", sem número
 32. WHEN a parada é do limite do plano, da cota gratuita ou de crédito pago THEN the system SHALL mostrar a pergunta do quadro, a hora da volta, quando há, "Retomar" e "Retomar tenta de novo. Se o limite ainda valer, eu paro outra vez."
