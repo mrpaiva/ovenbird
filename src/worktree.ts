@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
+import { waitForLock } from './lock.ts';
 import { PROOF_DIR, stateRoot } from './paths.ts';
 import { findOnPath } from './sandbox.ts';
 import type { RunDir } from './store.ts';
@@ -328,26 +329,17 @@ function oneAtATime<T>(commonDir: string, work: () => T, wait = true): T {
 }
 
 /**
- * Espera a vez e devolve o descritor da trava. A trava é do kernel: cai com o processo, até num `kill -9`. O Node abre o
- * arquivo sem deixá-lo passar aos filhos, então um git que sobreviva à queda não a segura. O `realpathSync` faz dois
+ * Espera a vez e devolve o descritor da trava. O `realpathSync` faz dois
  * caminhos do mesmo repositório darem a mesma trava. O arquivo nunca é apagado, porque apagá-lo deixaria dois processos
  * com travas diferentes. Quem está com a trava não pode pedi-la de novo, porque esperaria por si mesmo.
  */
 function waitTurn(commonDir: string, wait: boolean): number {
-  let fd: number | undefined;
   try {
     const locks = path.join(stateRoot(), 'locks');
     fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
-    fd = fs.openSync(path.join(locks, `copies-${sha256(fs.realpathSync(commonDir)).slice(0, 16)}`), 'a');
     // Sem `wait` (só a limpeza do início usa), a trava ocupada e a que não pode ser usada dão o mesmo erro.
-    const { status, error, stderr } = spawnSync(findOnPath('flock') ?? 'flock', wait ? ['3'] : ['-n', '3'], {
-      cwd: '/', env: personEnv(), stdio: ['ignore', 'ignore', 'pipe', fd], encoding: 'utf8',
-    });
-    if (error) throw error;
-    if (status !== 0) throw new Error(oneLine(stderr) || `o flock saiu com ${status}`);
-    return fd;
+    return waitForLock(path.join(locks, `copies-${sha256(fs.realpathSync(commonDir)).slice(0, 16)}`), wait, personEnv());
   } catch (error) {
-    if (fd !== undefined) fs.closeSync(fd);
     throw new BrokenCopy(`não consegui usar a trava das cópias: ${(error as Error).message}`, { cause: error });
   }
 }

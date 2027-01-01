@@ -176,3 +176,19 @@ Quebras feitas nesta revisão, com `npm run mutante`: a pasta pessoal lida uma v
 - **Acertado.** A tabela de critérios dizia que cinco arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram.
 - **Acertado.** O comentário sobre as instruções dos papéis tinha ficado em cima de outra constante de `roles.ts`. Ele foi para `ROLES_DIR`, em `paths.ts`.
 - **Fica como está.** Uma linha de comentário de bloco sem espaço depois do `*` seria acusada pela regra nova. É a leitura de comentário que o teste já tinha, erra para o lado seguro, e nenhum arquivo tem uma linha assim.
+
+## Parte 10, segunda metade: a conferência da máquina e a trava das cópias ficam no sistema
+
+Revisado: `f739418`, da execução `zeuuo4`, sobre `f02fb64`, em 2026-12-31, com a `main` em `f37fe4a` junta.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 14 | passa | Comparadas todas as linhas de `src/`: os corpos movidos são os mesmos. `waitForLock` faz o que `waitTurn` fazia, com o mesmo erro e fechando o arquivo quando falha. O `flock` é procurado no `PATH` do ambiente que ela recebe, só com pastas absolutas, e é o mesmo programa de antes. Fora de `system`, nenhuma linha de código traz os cinco textos nem abre um `sh` |
+| 25 | em parte | Os tickets I1 e I2 da #171 andavam ao mesmo tempo e não mudam arquivo de `src/` desta parte. `wogvyb` e `2miohn`, paradas, listam arquivos dela e ficaram como estavam: as issues delas já foram entregues por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: `waitForLock` sem fechar o arquivo no erro, `waitForLock` nunca esperando, `waitForLock` esperando sempre, `preflight.ts` procurando o `bwrap` por conta própria, `conductor.ts` abrindo um `sh`, e a regra sem o `/proc/`. Os testes pegaram as seis; a espera que não acaba foi encerrada pelo prazo.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que os testes ligados não rodaram, e citava um passo de um plano que não está no repositório. Eles rodaram fora da caixa e passaram.
+- **Fica como está.** A regra do `sh` não vê um primeiro argumento que traz parênteses ou colchetes antes do `'sh'`, como `spawnSync(nome(x) ?? 'sh')`. Nenhum arquivo usa essa forma, e cobrir todas pediria um leitor de código no teste.

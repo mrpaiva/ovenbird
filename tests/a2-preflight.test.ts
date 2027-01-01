@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { freeSpaceProblem } from '../src/preflight.ts';
+import { freeSpaceProblem } from '../src/machine.ts';
 import { agent, agentSteps, AgentWorld, flag, RUNTIME } from './agents.ts';
 import { NO_RULES } from './tickets.ts';
 import { flow, script, World } from './world.ts';

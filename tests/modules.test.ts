@@ -13,7 +13,7 @@ type Exception = [file: string, target: string];
 
 /** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
 const MODULES: Module[] = [
-  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'log', 'memory', 'notify', 'paths', 'process', 'runner', 'sandbox', 'text'] },
+  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'log', 'machine', 'memory', 'notify', 'paths', 'process', 'runner', 'sandbox', 'text'] },
   { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'results', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
   { name: 'repository', uses: ['system', 'run'], files: ['attention', 'branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
   { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['check', 'planned', 'short-path', 'ticket'] },
@@ -201,6 +201,25 @@ function strayPaths(all: Source[]): string[] {
       // O ponto do texto é literal, e `matches` já deixa de fora as linhas de comentário.
       if (matches(new RegExp(machine.replaceAll('.', '\\.'), 'g'), text).length > 0) found.push(`${file} usa ${machine}: o caminho sai de src/paths.ts`);
     }
+  }
+  return found;
+}
+
+/** Os textos que só `src/system` pode trazer: os programas do Linux pelo nome, o sinal de matar e a pasta dos processos. */
+const SYSTEM_TEXTS = ["'bwrap'", "'flock'", "'notify-send'", 'process.kill', '/proc/'];
+/** `spawn` ou `execFile`, com ou sem `Sync`, cujo primeiro argumento é `'sh'`, mesmo na linha de baixo. O primeiro argumento vai até a vírgula: uma lista, que começa por `[`, não conta. */
+const SHELL = new RegExp(String.raw`\b(?:spawn|execFile)(?:Sync)?${GAP}\((?:${COMMENT}|[^,;[/)])*?'sh'`, 'g');
+
+/** Uma frase por texto do sistema, e uma por `sh`, que um arquivo de `src/` fora do módulo `system` traz numa linha de código. */
+function straySystem(all: Source[]): string[] {
+  const found: string[] = [];
+  for (const { file, text } of all) {
+    if (!file.startsWith('src/') || homeOf(file, MODULES)?.name === 'system') continue;
+    for (const system of SYSTEM_TEXTS) {
+      // O ponto do texto é literal, e `matches` já deixa de fora as linhas de comentário.
+      if (matches(new RegExp(system.replaceAll('.', '\\.'), 'g'), text).length > 0) found.push(`${file} usa ${system}: o que é do sistema operacional fica no módulo system`);
+    }
+    if (matches(SHELL, text).length > 0) found.push(`${file} abre um sh: o que é do sistema operacional fica no módulo system`);
   }
   return found;
 }
@@ -436,4 +455,43 @@ test('módulos, critério 15: cada um dos três textos é acusado fora de src/pa
   assert.deepEqual(strayPaths([at('src/paths.ts', 'const a = [import.meta.dirname, process.execPath, homedir];')]), []);
   assert.deepEqual(strayPaths([at('src/base/a.ts', 'const a = os.homedir();')]), ['src/base/a.ts usa homedir: o caminho sai de src/paths.ts']);
   assert.deepEqual(strayPaths([at('app/src/x.ts', 'const a = os.homedir();')]), []);
+});
+
+test('módulos, critério 14: só o módulo system chama os programas do sistema operacional', () => {
+  // A busca precisa achar os textos num arquivo de mentira, ou não prova nada.
+  const sample = ['src/lock.ts', 'src/notify.ts', 'src/process.ts', 'src/launch.ts'].map((file) => realSources().find((source) => source.file === file)!.text).join('\n');
+  assert.deepEqual(straySystem([at('src/outro.ts', sample)]), [
+    ...SYSTEM_TEXTS.map((system) => `src/outro.ts usa ${system}: o que é do sistema operacional fica no módulo system`),
+    'src/outro.ts abre um sh: o que é do sistema operacional fica no módulo system',
+  ]);
+  report(straySystem(realSources()));
+});
+
+test('módulos, critério 14: cada texto do sistema é acusado fora de system, e um comentário não', () => {
+  const sysMsg = (file: string, system: string) => `${file} usa ${system}: o que é do sistema operacional fica no módulo system`;
+  const shMsg = (file: string) => `${file} abre um sh: o que é do sistema operacional fica no módulo system`;
+  const times = (text: string) => straySystem([at('src/times.ts', text)]);
+  const CODE_LINES: [string, string][] = [
+    ["const a = 'bwrap';", "'bwrap'"],
+    ["const a = 'flock';", "'flock'"],
+    ["const a = 'notify-send';", "'notify-send'"],
+    ['process.kill(1);', 'process.kill'],
+    ["const a = '/proc/self';", '/proc/'],
+  ];
+  for (const [line, system] of CODE_LINES) assert.deepEqual(times(line), [sysMsg('src/times.ts', system)], line);
+  assert.deepEqual(times("const a = 'bwrap';\nconst b = 'bwrap';"), [sysMsg('src/times.ts', "'bwrap'")]);
+  assert.deepEqual(times("const a = 1; // 'bwrap'"), [sysMsg('src/times.ts', "'bwrap'")]);
+  assert.deepEqual(straySystem([at('src/relay.ts', "const a = 'bwrap';")]), [sysMsg('src/relay.ts', "'bwrap'")]);
+  for (const call of ["spawn('sh', []);", "spawnSync('sh', []);", "execFile('sh', []);", "execFileSync('sh', []);"]) {
+    assert.deepEqual(times(call), [shMsg('src/times.ts')], call);
+  }
+  assert.deepEqual(times("spawnSync(\n  'sh', ['-c', 'true']);"), [shMsg('src/times.ts')]);
+  assert.deepEqual(times("const a = 1; // spawn('sh', [])"), [shMsg('src/times.ts')]);
+  // Uma linha só de comentário, começada por `//`, `/*` ou ` * `, não conta.
+  assert.deepEqual(times("// 'bwrap'\n/* 'flock' */\n * 'notify-send'\n// process.kill\n/* /proc/ */\n// spawn('sh', [])\n/* spawn('sh', []) */\n * spawn('sh', [])"), []);
+  // O mesmo código, no módulo system e fora do motor, não é acusado.
+  const all = [...CODE_LINES.map(([line]) => line), "spawn('sh', []);", "spawnSync(\n  'sh', ['-c', 'true']);", "const a = 1; // spawn('sh', [])"].join('\n');
+  for (const file of ['src/lock.ts', 'src/system/lock.ts', 'app/src/x.ts']) assert.deepEqual(straySystem([at(file, all)]), [], file);
+  // `sh` como item de uma lista, ou depois de uma vírgula, não é o primeiro argumento.
+  assert.deepEqual(times("const a = ['sh', '-c', 'x'];\nspawnSync(program, ['sh', '-c', 'x']);\nrunInBox(box, ['sh', '-c', 'x']);"), []);
 });

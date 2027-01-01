@@ -188,8 +188,18 @@ Rodaram:
 
 A suíte inteira ficou para o CI, com `tests/connection-limit.test.ts`, que também usa um arquivo que mudou.
 
+Parte 10, segunda metade. Resultado de 2026-12-31, numa caixa Linux.
+
+A conferência do disco e da caixa (`freeBytes`, `freeSpaceProblem`, `bwrapProblem`, `checkIsolation` e `runInBox`) saiu de `src/preflight.ts` para `src/machine.ts`, e a espera pela trava das cópias virou `waitForLock`, em `src/lock.ts`. `tests/modules.test.ts` acusa um texto do sistema ou um `sh` fora do módulo `system`.
+
+Rodaram:
+
+- Fora da caixa, no computador, com a `main` em `f37fe4a` junta: `npm run typecheck` e 26 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 535 testes, nenhuma falha, `skipped 0`.
+- Na revisão, também com a `main` junta: `npm run typecheck`, `tests/machine.test.ts` e `tests/modules.test.ts`.
+
+A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa um arquivo que mudou.
+
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
+| 14 | fora do módulo `system`, uma linha de código com `'bwrap'`, `'flock'`, `'notify-send'`, `process.kill` ou `/proc/`, ou que abre um `sh`, falha; a conferência do disco e da caixa fica em `src/machine.ts`, e a espera pela trava das cópias, em `src/lock.ts` | passou | `módulos, critério 14`, em `tests/modules.test.ts` e `tests/machine.test.ts` |
 | 15 | só `src/paths.ts` usa `import.meta.dirname`, `process.execPath` ou `homedir`; a pasta pessoal é lida a cada chamada | passou | `módulos, critério 15`, em `tests/modules.test.ts` e `tests/paths.test.ts` |
-
-Falta o critério 14, que é a outra metade da parte 10.
