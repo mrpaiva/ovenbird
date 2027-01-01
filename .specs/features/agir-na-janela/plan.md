@@ -122,6 +122,8 @@ stateDiagram-v2
     Recusado --> Pronta : o texto da pessoa fica
     SemResposta --> Pronta : o leitor mostra como ficou
     Pronta --> Travada : a execução mudou por fora
+    Recusado --> Travada : a execução mudou por fora
+    SemResposta --> Travada : a leitura traz outra pergunta
     Travada --> Pronta : a pessoa clicou em Ver o que mudou
 ```
 
@@ -207,6 +209,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
     - outro painel pode ser aberto, e fazer o pedido dele, enquanto isso
 20. IF o programa termina sem responder THEN the system SHALL mostrar "Não sei se o pedido foi gravado: <motivo>. Confira abaixo como a execução ficou." e liberar os botões depois da próxima leitura
     - a resposta chega com o painel fechado ou em outra execução → a recusa, ou esta frase, aparece no alto da janela com o título do ticket, até a pessoa a fechar; o sim não mostra nada
+    - se a leitura seguinte traz outra pergunta, vale o critério 21: a pessoa clica em "Ver o que mudou" antes de responder
 21. IF a execução muda por fora enquanto a caixa está aberta, por outro terminal por exemplo, THEN the system SHALL manter a caixa antiga com os botões desligados e mostrar "A execução mudou." e o botão "Ver o que mudou"; só o clique nele traz a caixa nova
     - não há tempo que a destrave: a versão 2 do ticket não pode ser aprovada por quem ainda lê a 1
     - a confirmação de cancelar que estava aberta fecha, sem pedir nada
