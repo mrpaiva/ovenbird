@@ -26,5 +26,9 @@
     "issue 171, parte F2, critério 2: no caminho curto, o opencode escreve no lugar do Claude quando o curto o põe (abre a caixa)": "roda a execução inteira, com prova, revisão e entrega, no caminho curto: passa de 5 s pelo que prova.",
     "issue 171, parte F2, critério 2: no caminho curto, o Claude escreve quando o curto o põe, e o opencode fica de fora (abre a caixa)": "roda a execução inteira, com prova, revisão e entrega, no caminho curto: passa de 5 s pelo que prova.",
     "issue 171, parte F2, critério 5: o limite de minutos gasto pelo Claude barra o passo do opencode, com o tempo já usado (abre a caixa)": "o limite de 0,05 minuto só é passado com o sono de 3 s do planejador de mentira: o teste precisa gastar esse tempo."
+  },
+  "opencode-reminder.test.ts": {
+    "issue 171, parte I1, critério 1: três chamadas sem resposta gravam invalid_verdict com o texto final, e um resume abre outro passo, com a primeira chamada sem --session (abre a caixa)": "seis chamadas na caixa de verdade: três da visita que falha e três do resume, cada uma com a sua ida e volta pelo opencode de mentira.",
+    "issue 171, parte I1, critério 4: o limite de minutos acabado entre as chamadas para no tempo que sobrou, com o texto de hoje (abre a caixa)": "o limite de 0,06 minuto, 3,6 s, só é passado inteiro: a primeira chamada dorme 1,5 s e a segunda precisa gastar o que sobrou."
   }
 }

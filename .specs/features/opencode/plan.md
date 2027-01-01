@@ -132,7 +132,7 @@ stateDiagram-v2
   [*] --> trabalhando
   trabalhando --> respondeu : answer aceita
   trabalhando --> lembrado : terminou sem resposta válida
-  lembrado --> trabalhando : até 2 vezes por visita
+  lembrado --> trabalhando : até 2 vezes por abertura do passo
   lembrado --> falhou : na terceira
   trabalhando --> pausada : cota ou tempo
   pausada --> trabalhando : resume, mesma conversa
@@ -218,8 +218,8 @@ O mesmo contrato do implementador de hoje, com outro programa.
     - `contradiction` sem motivo da lista, `blocked` sem `tried`, `reviewed`, `no_change` ou nada em `answer` → a ferramenta devolve erro, com o texto que hoje vai em `invalid_verdict`, e o modelo pode corrigir na mesma conversa
 13. WHEN a saída mostra uma `ovenbird_answer` aceita THEN the system SHALL encerrar o programa com `SIGINT`, sem esperar outra fala do modelo, e seguir com a conferência da cópia que já existe
     - `done` sem mudança → `no_change`; arquivo protegido mudado → `blocked`; duas respostas aceitas → vale a última
-14. IF o programa termina sem uma resposta aceita, e sem erro, THEN the system SHALL continuar a mesma conversa com um lembrete, no máximo 2 vezes por visita, e depois gravar `failed` com `invalid_verdict`: `o modelo terminou 3 vezes sem uma resposta válida`
-    - o lembrete é o texto `Ao continuar` de hoje, com o motivo da recusa: `o modelo terminou sem chamar ovenbird_answer`, ou o último erro da ferramenta
+14. IF o programa termina sem uma resposta aceita, e sem erro, THEN the system SHALL continuar a mesma conversa com um lembrete, no máximo 2 vezes por abertura do passo, e depois gravar `failed` com `invalid_verdict`: `o modelo terminou 3 vezes sem uma resposta válida`
+    - o lembrete é o texto `Depois de uma resposta recusada`, com o motivo da recusa: `o modelo terminou sem chamar ovenbird_answer`, o último erro da ferramenta, ou o que `turnOutcome` diz de uma resposta que não serve
     - os três trechos ficam na mesma saída do passo; o tempo soma
 15. WHEN um passo do opencode termina, para ou falha THEN the system SHALL somar o tempo dele, a soma dos custos que os eventos trazem, que é 0 num modelo gratuito, os ciclos e o modelo pedido, com `opencode/` no nome
     - `status` → o gasto continua o do Claude, sem "ao menos"; `agente em andamento: implementer, com opencode/deepseek-v4.1-flash-free`
@@ -260,7 +260,7 @@ A execução diz o motivo, a hora e o que fazer, e nada do trabalho se perde.
     - `provider.no-route` → `agent_unavailable`: `o opencode não oferece mais opencode/xyz; troque o model do implementer em claude.json e rode o ticket de novo: esta execução segue com o modelo que tinha`
     - outro tipo que começa por `provider.`, como `provider.auth` → `agent_unavailable`: `o opencode.ai recusou o pedido (<tipo>: <mensagem>); tente ovenbird resume <id>. Se repetir, o modelo pode ter saído do ar: troque o model do implementer em claude.json e rode o ticket de novo`
     - qualquer outro → `agent_broken`: `<tipo>: <mensagem>`; saiu sem evento nenhum → `agent_broken`, com a última linha do log
-24. WHEN uma visita do opencode é retomada THEN the system SHALL continuar a mesma conversa, com o id lido da saída, se um trecho dela já terminou uma fala e a pasta `opencode/` existe; senão, abrir outra com o texto inteiro e o aviso de que a cópia já tem trabalho
+24. WHEN uma visita do opencode é retomada THEN the system SHALL continuar a mesma conversa, com o id lido da saída, se um trecho dela já terminou uma fala e a pasta `opencode/` existe; senão, abrir outra com o texto inteiro e o aviso de que a cópia já tem trabalho. Um evento com outro `sessionID` vale também contra o que a chamada com lembrete levou em `--session`
     - o id vem do trecho mais novo da conversa que tem um: a primeira retomada morreu sem evento nenhum → a segunda usa o id do trecho anterior
     - morreu antes do primeiro evento, ou a cota acabou no primeiro pedido → nenhuma fala terminou: outra conversa
     - `sessionID` vazio, ausente ou que não é `ses_` seguido só de letras e números → não vale como id; o lembrete do 14 sem id → outra conversa, com o texto inteiro
@@ -323,10 +323,11 @@ Uma mudança só em cada um, um PR por ticket.
 | F2 | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16, e a parte do 20 que trata do limite do Claude | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `src/cli.ts`, `src/runtime.ts`, `src/plan-limit.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts`, `tests/opencode-config.test.ts`, `tests/opencode-check.test.ts`, `tests/plan-limit.test.ts` | B, E2, F1 |
 | G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18 menos continuar a mesma conversa, 19, e o resto do 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/opencode-call.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts`, `tests/opencode-call.test.ts` | F2 |
-| I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 e a conversa do 18 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F2 |
-| J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
+| I1 | o lembrete: continuar a mesma conversa até duas vezes, antes de chamar a pessoa | 14 | `src/opencode.ts`, `src/opencode-call.ts`, `src/claude.ts`, `src/prover.ts`, `src/agent.ts`, `tests/opencode-reminder.test.ts` | F2 |
+| I2 | retomada: continuar a mesma conversa depois de um `resume`, com o id lido da saída | 24 e a conversa do 18 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | I1 |
+| J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I2 |
 
-A, B, C, D e E1 podem andar ao mesmo tempo. G, H e I mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.
+A, B, C, D e E1 podem andar ao mesmo tempo. G, H, I1 e I2 mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.
 
 ## Out of scope
 

@@ -445,10 +445,12 @@ const READ_MS = 100;
  * `end` só serve depois que o programa terminou: lê o que sobrou, inclusive a última linha sem quebra. Quem lê a
  * linha ignora o que não é um JSON completo, então uma linha cortada não conta.
  */
-export function follow<T>(file: string, summary: T, add: (summary: T, line: string) => void): { read: () => T; end: () => T; lineAt: () => number; close: () => void } {
+export function follow<T>(file: string, summary: T, add: (summary: T, line: string) => void, from = 0): { read: () => T; end: () => T; lineAt: () => number; close: () => void } {
   const fd = fs.openSync(file, 'r');
   const decoder = new StringDecoder('utf8');
   const buffer = Buffer.alloc(1024 * 1024);
+  // Onde a próxima leitura começa. Com `from`, o arquivo já tem texto de outras chamadas, que não entra no resumo.
+  let position = from;
   let rest = '';
   // A linha de agora já passou do limite: o que falta dela é jogado fora até a próxima quebra.
   let tooLong = false;
@@ -456,8 +458,9 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
   let lineAt = performance.now();
   const drain = (ms: number): void => {
     for (const until = performance.now() + ms; performance.now() < until;) {
-      const size = fs.readSync(fd, buffer);
+      const size = fs.readSync(fd, buffer, 0, buffer.length, position);
       if (size === 0) return;
+      position += size;
       const lines = (rest + decoder.write(buffer.subarray(0, size))).split('\n');
       rest = lines.pop()!;
       if (lines.length > 0) {
@@ -499,8 +502,8 @@ function readLines<T>(file: string, summary: T, add: (summary: T, line: string) 
 
 const LOG_TAIL_CHARS = 64 * 1024;
 
-function lastLine(file: string): string {
-  const tail = readTail(file, LOG_TAIL_CHARS);
+function lastLine(file: string, from: number): string {
+  const tail = readTail(file, LOG_TAIL_CHARS, from);
   const lines = tail.split('\n').map((line) => oneLine(line));
   const at = lines.findLastIndex((line) => line !== '');
   // Uma linha maior que o trecho lido chega sem o começo.
@@ -508,9 +511,12 @@ function lastLine(file: string): string {
   return `${cut}${(lines[at] ?? '').slice(0, 500)}`;
 }
 
-/** O que o log diz do fim de um programa: a última linha, ou, com o log vazio, como ele saiu. */
-export function exitProblem(logPath: string, { code, signal }: { code: number | null; signal: string | null }): string {
-  return lastLine(logPath) || (code === null ? `morreu com ${signal}` : `saiu com ${code}`);
+/**
+ * O que o log diz do fim de um programa: a última linha, ou, com o log vazio, como ele saiu. Com `from`, só conta o que o
+ * programa escreveu depois desse byte, porque o log pode ser dividido por várias chamadas do mesmo passo.
+ */
+export function exitProblem(logPath: string, { code, signal }: { code: number | null; signal: string | null }, from = 0): string {
+  return lastLine(logPath, from) || (code === null ? `morreu com ${signal}` : `saiu com ${code}`);
 }
 
 /** O que o revisor aponta, antes de alguém conferir. */

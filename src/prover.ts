@@ -151,14 +151,17 @@ function isFull(dir: string): boolean {
   return bavail * bsize < MIN_FREE_BYTES;
 }
 
-/** Os últimos `limit` caracteres do que um programa imprimiu. */
-export function readTail(file: string, limit: number): string {
+/**
+ * Os últimos `limit` caracteres do que um programa imprimiu. Com `from`, só o que vem depois desse byte: uma chamada que
+ * acrescenta ao arquivo não lê o que as anteriores escreveram.
+ */
+export function readTail(file: string, limit: number, from = 0): string {
   if (!fs.existsSync(file)) return '';
   const fd = fs.openSync(file, 'r');
   try {
     const { size } = fs.fstatSync(fd);
     // Um caractere ocupa até quatro bytes.
-    const buffer = Buffer.alloc(Math.min(size, limit * 4));
+    const buffer = Buffer.alloc(Math.min(Math.max(0, size - from), limit * 4));
     fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
     return [...buffer.toString('utf8')].slice(-limit).join('');
   } finally {

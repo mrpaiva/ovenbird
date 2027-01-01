@@ -6,7 +6,7 @@ import {
 } from './claude.ts';
 import { openLog, serveCommands } from './commands.ts';
 import { openExit } from './exit.ts';
-import { callUsage, type OpencodeOutcome, opencodeArgs, turnOutcome } from './opencode.ts';
+import { afterTurn, callUsage, leftAfter, type OpencodeOutcome, opencodeArgs, sumUsage, talkId, turnOutcome, type Turn } from './opencode.ts';
 import { type CallResult, runOpencode } from './opencode-call.ts';
 import { oneLine } from './errors.ts';
 import { findingProblem, judgeAgain, judgeFinding, judgeReview } from './findings.ts';
@@ -170,13 +170,14 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     }
     // O id da conversa é do Ovenbird: o opencode nunca o recebe.
     const id = talk.how === 'new' ? randomUUID() : talk.session;
-    const briefing = (): Briefing => ({
+    // Montado uma vez, antes do texto: o lembrete do opencode usa o mesmo, e não lê a cópia de novo (um erro ali perderia o gasto das chamadas).
+    const briefing: Briefing | undefined = talk.how === 'go_on' ? undefined : {
       lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
       ...(rejected === undefined ? {} : { rejected }),
       ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, returned?.tree ?? tree), ...(worker === 'reviewer' ? {} : briefOthers(run, work.flow, work.project, state)) })),
-    });
-    const text = talk.how === 'go_on' ? writeContinue(instructions, rejected)
-      : returned !== undefined ? writeReturn(instructions, briefing(), returned.changed) : writePrompt(instructions, briefing());
+    };
+    const text = briefing === undefined ? writeContinue(instructions, rejected)
+      : returned !== undefined ? writeReturn(instructions, briefing, returned.changed) : writePrompt(instructions, briefing);
     const { seq } = journal.append({
       type: 'step_started', step: action.step, visit: action.visit, interrupted: action.interrupted, session: id,
       ...(tree === undefined ? {} : { tree }), ...withUsage(probes),
@@ -187,12 +188,14 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       box: () => commandBox({ boxDir: run.box, work: mounted, readonly, tools, ...(state.proof === undefined && worker !== 'tester' ? {} : { out: 'empty' as const }) }),
     };
     let usage: Usage | undefined;
-    let outcome: OpencodeOutcome;
+    let outcome: OpencodeOutcome | Halted;
     if (chosen.program === 'opencode') {
-      const called = await callOpencode({ run, box, model, prompt: opencodePrompt(text), seconds: left.seconds, seq, step: action.step, exit: exitSocket, commands: commandsAt });
+      const talked = await talkToOpencode({
+        run, runtime, state, left, model, instructions, briefing: briefing!, text, box, mounted, socket, exit: exitSocket, seq, step: action.step, commands: commandsAt,
+      });
       release();
-      usage = callUsage(called, model);
-      outcome = turnOutcome({ ...called, model, run: run.id });
+      usage = talked.usage;
+      outcome = talked.outcome;
     } else {
       const commands = writes(worker) ? await serveCommands(commandsAt) : undefined;
       const finished = await runClaude({
@@ -566,8 +569,9 @@ type CommandsAt = Omit<Parameters<typeof serveCommands>[0], 'answer'>;
  * na ordem inversa. O registro fecha por último, depois da saída, para nada escrever num descritor já fechado. O
  * silêncio conta o último byte do provedor e o último comando do agente: comando rodando não é silêncio.
  */
-async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit: exitSocket, commands: at }: {
+async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit: exitSocket, commands: at, session, reminder }: {
   run: RunDir; box: string[]; model: string; prompt: string; seconds: number; seq: number; step: string; exit: string; commands: CommandsAt;
+  session?: string; reminder?: number;
 }): Promise<CallResult> {
   const log = openLog(run.log(seq, step));
   try {
@@ -576,9 +580,9 @@ async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit:
       const commands = await serveCommands({ ...at, answer: answerTool('implementer') });
       try {
         return await runOpencode({
-          box, args: opencodeArgs({ model }), prompt, streamPath: run.stream(seq, step), logPath: run.log(seq, step), lockPath: run.lock,
+          box, args: opencodeArgs({ model, session }), prompt, streamPath: run.stream(seq, step), logPath: run.log(seq, step), lockPath: run.lock,
           cwd: run.dir, seconds, isCancelled: () => fs.existsSync(run.cancel), listed: commands.listed,
-          heardAt: () => Math.max(exit.heardAt(), commands.activeAt()),
+          heardAt: () => Math.max(exit.heardAt(), commands.activeAt()), session, reminder,
         });
       } finally {
         await commands.close();
@@ -588,6 +592,52 @@ async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit:
     }
   } finally {
     log.close();
+  }
+}
+
+/**
+ * A visita do opencode: chama o programa, e se ele termina sem uma resposta válida, continua a mesma conversa com um
+ * lembrete, até `afterTurn` encerrar. Uma chamada com lembrete leva `--session` com o id da conversa; sem id, abre outra
+ * com o texto inteiro e o aviso de que a conversa se perdeu. O gasto é a soma das chamadas, e cada uma só tem o tempo
+ * que sobrou depois das anteriores.
+ */
+async function talkToOpencode({ run, runtime, state, left, model, instructions, briefing, text, box, mounted, socket, exit, seq, step, commands }: {
+  run: RunDir; runtime: RuntimePlan; state: RunState; left: { usd: number; seconds: number }; model: string; instructions: Instructions;
+  briefing: Briefing; text: string; box: string[]; mounted: Mounted; socket: string; exit: string; seq: number; step: string; commands: CommandsAt;
+}): Promise<{ usage: Usage; outcome: OpencodeOutcome | Halted }> {
+  const turns: Turn[] = [];
+  const spent: Usage[] = [];
+  let current = box;
+  let prompt = text;
+  let seconds = left.seconds;
+  let reminders = 0;
+  let session: string | undefined;
+  for (;;) {
+    const called = await callOpencode({
+      run, box: current, model, prompt: opencodePrompt(prompt), seconds, seq, step, exit, commands,
+      ...(session === undefined ? {} : { session }),
+      ...(reminders === 0 ? {} : { reminder: reminders }),
+    });
+    turns.push(called.turn);
+    spent.push(callUsage(called, model));
+    const usage = sumUsage(spent);
+    const decided = afterTurn(turnOutcome({ ...called, model, run: run.id }), reminders);
+    if ('end' in decided) return { usage, outcome: decided.end };
+    // Um cancelamento pedido entre duas chamadas vale sem abrir o programa outra vez.
+    if (fs.existsSync(run.cancel)) return { usage, outcome: { kind: 'cancelled' } };
+    const rest = leftAfter(left, usage);
+    const spentOut = limitReached(runtime, state, rest);
+    if (spentOut !== undefined) return { usage, outcome: spentOut };
+    seconds = rest.seconds;
+    // A caixa é montada de novo: o agente pode ter trocado uma pasta por um link na chamada anterior, e a caixa que já abriu não confere isso.
+    const reopened = openOpencode(run, mounted, exit, socket);
+    if (typeof reopened === 'string') return { usage, outcome: { kind: 'failed', reason: 'agent_broken', detail: reopened } };
+    current = reopened;
+    reminders += 1;
+    session = talkId(turns);
+    prompt = session === undefined
+      ? writePrompt(instructions, { ...briefing, lost: true, rejected: decided.remind })
+      : writeContinue(instructions, decided.remind);
   }
 }
 
