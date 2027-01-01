@@ -87,7 +87,15 @@ const EXAMPLES: Example[] = [
     events: [...proofReady(22, 'x.', 0.1), started(20, 'plan'), finished(17, 'plan', 'product_question', { summary: 'Caneca azul e caneca verde: uma linha ou duas?', ...spent(0.09, 180) }),
       { ago: 17, type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['continue', 'cancel'] }],
   },
-  { id: 'm1d7us', project: 'agenda', title: 'Repetir um evento toda semana', approves: 4, events: [{ ago: 2, type: 'asked', step: 'approve', question: 'Aprova o ticket e o roteiro?', options: ['approved', 'cancel'] }] },
+  {
+    id: 'm1d7us', project: 'agenda', title: 'Repetir um evento toda semana', approves: 4,
+    written: {
+      problem: 'O evento passa a se repetir no mesmo dia da semana, até a data escolhida.',
+      cases: [['toda-terca', 'repetir toda terça, até 19 de janeiro', '3 eventos: dias 5, 12 e 19'], ['virada-do-ano', 'começar na terça, 29 de dezembro', 'o próximo cai em 5 de janeiro'], ['apagar-um', 'apagar só o do dia 12', 'os dias 5 e 19 continuam'], ['sem-repeticao', 'criar um evento sem repetição', '1 evento, como hoje']],
+      outside: 'Repetir a cada duas semanas ou todo mês.',
+    },
+    events: [{ ago: 2, type: 'asked', step: 'approve', question: 'Aprova o ticket e o roteiro?', options: ['approved', 'cancel'] }],
+  },
   { id: 'b9q4lt', project: 'loja', title: 'Exportar pedidos em CSV', events: [...proofReady(40, 'x..', 0.2), ...attempt(38, 1, '...', 0.39), ...delivered(36, 0.3)] },
   {
     id: 'x2n5go', project: 'loja', title: 'Cupom vencido ainda vale',
@@ -121,7 +129,7 @@ function write(home: string, { id, project, title, events, holds, approves = 0, 
   fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name: project, repository: `/exemplo/${project}`, flow: 'flow.json' }));
   fs.writeFileSync(path.join(dir, 'flow/flow.json'), JSON.stringify(isVersioned ? FLOW : { ...FLOW, start: 'write_proof' }));
   const first = events[0]!.ago;
-  const approved: Past[] = written === undefined ? [] : [{ ago: first, type: 'asked', step: 'approve', question: 'q', options: ['approved'] }, { ago: first, type: 'answered', step: 'approve', verdict: 'approved', text: '' }];
+  const approved: Past[] = written === undefined || approves > 0 ? [] : [{ ago: first, type: 'asked', step: 'approve', question: 'q', options: ['approved'] }, { ago: first, type: 'answered', step: 'approve', verdict: 'approved', text: '' }];
   const version = isVersioned ? { ticket: { version: 1, sha256: createHash('sha256').update(text).digest('hex'), found: {}, source: 'ticket.md' } } : {};
   const all: Past[] = [{ ago: first, type: 'run_created', project, flow: 'com-entrega', ...version }, ...approved, ...(approves > 0 ? [] : [{ ago: first, ...BASELINE }]), ...events];
   /** Os eventos chamam os casos de `case-1`, `case-2`; num ticket escrito por inteiro, cada um tem o nome dele. */

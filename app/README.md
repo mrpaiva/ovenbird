@@ -1,8 +1,10 @@
 # A janela do Ovenbird
 
-Um quadro com as execuções de todos os projetos, cada uma na etapa em que está. No menu ou nas abas, um clique num projeto mostra só o que é dele, e o botão no alto, à esquerda, recolhe o menu; nada disso é gravado, e a janela abre sempre com todos. Ele só lê, e acompanha sozinho: o que muda numa execução aparece em até 2 s, sem perder o projeto escolhido nem a rolagem. No pé do menu ficam as vagas de agente e de prova em uso e o gasto de hoje, estimado a preço de API. Se ela ficar mais de 10 s sem notícia do leitor das execuções, ou se ele parar, um aviso no alto diz desde que horas o quadro pode estar velho, e some sozinho na primeira notícia. Só Linux, em x86_64.
+Um quadro com as execuções de todos os projetos, cada uma na etapa em que está. No menu ou nas abas, um clique num projeto mostra só o que é dele, e o botão no alto, à esquerda, recolhe o menu; nada disso é gravado, e a janela abre sempre com todos. Ele acompanha sozinho: o que muda numa execução aparece em até 2 s, sem perder o projeto escolhido nem a rolagem. No pé do menu ficam as vagas de agente e de prova em uso e o gasto de hoje, estimado a preço de API. Se ela ficar mais de 10 s sem notícia do leitor das execuções, ou se ele parar, um aviso no alto diz desde que horas o quadro pode estar velho, e some sozinho na primeira notícia. Só Linux, em x86_64.
 
-Um clique num cartão, ou Enter com o foco nele, abre o painel da execução sobre o quadro: o resumo do ticket, os passos, a tabela dos casos com o que cada prova viu, o que fica de fora e o ticket inteiro. Um texto cortado em quatro linhas abre com um clique. "Fechar o painel", Esc ou um clique no quadro escurecido voltam ao quadro como ele estava; em "Sua vez", as setas levam à pergunta anterior e à próxima. O painel também acompanha sozinho e avisa quando pode estar velho. Ele ainda não responde: numa execução que espera você, mostra o comando do terminal. Responder por ele vem nas próximas partes da [spec](../.specs/features/agir-na-janela/plan.md).
+Um clique num cartão, ou Enter com o foco nele, abre o painel da execução sobre o quadro: o resumo do ticket, os passos, a tabela dos casos com o que cada prova viu, o que fica de fora e o ticket inteiro. Um texto cortado em quatro linhas abre com um clique. "Fechar o painel", Esc ou um clique no quadro escurecido voltam ao quadro como ele estava; em "Sua vez", as setas levam à pergunta anterior e à próxima. O painel também acompanha sozinho e avisa quando pode estar velho.
+
+Num ticket que espera aprovação, o painel traz a caixa "Sua vez", com "Aprovar e começar", a escolha do caminho, quando há, e "Ler o ticket de novo", para depois de editar o arquivo. Quem grava é o motor, que recusa se a execução mudou desde o que você leu; a caixa mostra a recusa com as palavras dele. Depois do sim, a execução segue sem a janela. Nas outras paradas, o painel ainda mostra o comando do terminal: responder, retomar e cancelar vêm nas próximas partes da [spec](../.specs/features/agir-na-janela/plan.md).
 
 ## Abrir
 
@@ -74,12 +76,14 @@ A variável só vale para os testes. O `npm start` abre sempre o de `/opt`, e ne
 | --- | --- |
 | `start.mjs` | confere o Node e chama `src/start.ts` |
 | `src/start.ts` | abre o Electron e diz por que a janela não abriu |
-| `src/main.ts` | roda no Electron: cria a janela, abre o leitor do quadro e o da execução que a página pede, e fecha tudo o que a página não usa |
+| `src/main.ts` | roda no Electron: cria a janela, abre o leitor do quadro e o da execução que a página pede, entrega ao motor a resposta da pessoa, e fecha tudo o que a página não usa |
 | `src/reader.ts` | abre o leitor do quadro e o do painel, `src/board-feed.ts` e `src/run-feed.ts` do motor, com o Node da pessoa, deixa-os abertos e confere cada linha deles |
-| `src/order.ts` | abre o programa do pedido, `src/run-order.ts` do motor, solto da janela e com o ambiente da pessoa, e diz se ele aceitou, recusou ou não respondeu; `orderFrom` confere se o pedido da página cabe no que o painel ofereceu, e nada o chama ainda |
+| `src/order.ts` | abre o programa do pedido, `src/run-order.ts` do motor, solto da janela e com o ambiente da pessoa, e diz se ele aceitou, recusou ou não respondeu; `orderFrom` confere se o pedido da página cabe no que o painel ofereceu |
 | `src/news.ts` | do que chegou do leitor e da hora, o que a janela mostra: o quadro ou a execução, o aviso de que pode estar velho ou o erro |
 | `src/watch.ts` | mede o silêncio do leitor e abre outro quando ele termina |
-| `src/preload.ts`, `src/controls.ts` | o que passa entre a página e a janela: os botões da barra, o pedido de abrir uma execução, e o quadro e a execução, só de ida |
+| `src/preload.ts`, `src/controls.ts` | o que passa entre a página e a janela: os botões da barra, o pedido de abrir uma execução, a resposta da pessoa, e o quadro e a execução, só de ida |
 | `src/package.ts` | que endereço é do pacote, e que arquivo sai dele |
 | `src/page/` | a página |
+| `src/page/desk.ts` | de cada execução, o que a caixa "Sua vez" mostra: pedido a caminho, recusa, sem resposta ou uma leitura que mudou por fora |
+| `src/page/stop-box.tsx` | a caixa da aprovação |
 | `instalar-electron.sh` | o passo do administrador |

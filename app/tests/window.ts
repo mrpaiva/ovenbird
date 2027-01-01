@@ -10,6 +10,8 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ELECTRON } from '../src/start.ts';
+import { AgentWorld } from '../../tests/agents.ts';
+import { ticket } from '../../tests/tickets.ts';
 import { ASKED, CODING, conduct, DELIVERED, isConducted, lines, REPOSITORY, runsOf, snapshot, writeRun } from './runs.ts';
 
 const APP = path.join(import.meta.dirname, '..');
@@ -165,8 +167,8 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
     assert.equal(seen.minimized, true);
     assert.equal(code, 0, err);
   });
-  await t.test('critério 16: a página só ganha os botões, os avisos e o pedido de abrir uma execução, e outra página não manda na janela', () => {
-    assert.deepEqual(seen.exposed, { api: ['close', 'closeRun', 'minimize', 'onMaximized', 'onReading', 'onRun', 'openRun', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
+  await t.test('critério 16: a página só ganha os botões, os avisos, o pedido de abrir uma execução e a resposta da pessoa, e outra página não manda na janela', () => {
+    assert.deepEqual(seen.exposed, { api: ['ask', 'close', 'closeRun', 'minimize', 'onMaximized', 'onReading', 'onRun', 'openRun', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
     assert.deepEqual(seen.stranger, [false, false, false]);
     assert.equal((out + err).match(/recusei uma ordem para a janela que não veio dos botões dela/g)?.length, 3, 'cada ordem recusada fica dita');
   });
@@ -688,6 +690,7 @@ async function withFake(t: TestContext, first: string) {
   fs.copyFileSync(path.join(APP, 'package.json'), path.join(app, 'package.json'));
   fs.copyFileSync(FOLLOW, path.join(app, 'tests/probe-follow.cjs'));
   for (const name of ['board-feed.ts', 'run-feed.ts']) fs.copyFileSync(path.join(APP, 'tests/fake-feed.ts'), path.join(src, name));
+  fs.copyFileSync(path.join(APP, 'tests/fake-order.ts'), path.join(src, 'run-order.ts'));
   const turn = (mode: string, whose: '' | 'painel-' = ''): void => {
     fs.writeFileSync(path.join(src, 'novo'), mode);
     fs.renameSync(path.join(src, 'novo'), path.join(src, `${whose}modo`));
@@ -716,7 +719,7 @@ async function withFake(t: TestContext, first: string) {
     assert.equal((await ended).code, 0);
     assert.deepEqual(living(), []);
   };
-  return { ask, look, until: until20s, turn, openings, living, close };
+  return { ask, look, until: until20s, turn, openings, living, close, src };
 }
 const HAS_NOTICE = `document.querySelector('.stale').innerText !== ''`;
 const NOTICE = /^Sem notícias do Ovenbird desde \d\d:\d\d\. O quadro pode estar velho\.$/;
@@ -818,6 +821,8 @@ test('janela, critérios 1, 3, 4, 8, 11 e 12: o cartão abre o painel da execuç
     await inPage(`new Promise((done) => { const end = Date.now() + 10000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? done(1e15) : setTimeout(look, 5); look(); })`) as number;
   const shows = async (code: string, what: string): Promise<void> => assert.ok(await when(code) < 1e15, `${what}: ${await inPage('document.body.innerText')}`);
   const panelReaders = (): number => processes().filter(({ command }) => command[1]?.endsWith('src/run-feed.ts')).length;
+  /** Ao trocar de execução, o leitor anterior ainda leva um instante para terminar. */
+  const oneReader = (): Promise<unknown> => until(() => panelReaders() === 1 || undefined, 'sobrar um leitor do painel');
   const files = snapshot(path.join(home, '.local'));
 
   await ask({ size: [960, 600] });
@@ -876,7 +881,7 @@ test('janela, critérios 1, 3, 4, 8, 11 e 12: o cartão abre o painel da execuç
     await shows(`${PANEL_TEXT}.startsWith('loja ${order[10]} Sua vez, 11 de 12')`, '11 de 12');
     await ask({ click: buttonNamed('Próxima pergunta') });
     await shows(`${PANEL_TEXT}.startsWith('loja ${order[11]} Sua vez, 12 de 12') && ${buttonNamed('Próxima pergunta')}.disabled`, '12 de 12');
-    assert.equal(panelReaders(), 1);
+    await oneReader();
     assert.equal(await inPage(`document.activeElement === ${PANEL}`), true, 'o botão da ponta se desligou, e o foco volta ao painel');
     // Pelo teclado, o foco fica no botão: dois Enter andam duas vezes.
     await inPage(`${buttonNamed('Pergunta anterior')}.focus()`);
@@ -914,12 +919,16 @@ test('janela, critérios 1, 3, 4, 8, 11 e 12: o cartão abre o painel da execuç
   await t.test('critério 8: a mudança chega ao painel em até 2 s, sem perder a rolagem, e o lugar acompanha o quadro', async () => {
     const asks = `document.querySelector('.run-step[data-state="you"]') !== null`;
     assert.equal(await inPage(asks), false);
+    // O nome do passo entra acima da tabela: o que não pode sair do lugar é o caso que a pessoa lê.
+    const reading = `document.querySelectorAll('.run-case')[3].getBoundingClientRect().top`;
+    const before = await inPage(reading);
     const since = Date.now();
     fs.writeFileSync(path.join(moving, 'events.jsonl'), lines([...CODING, { type: 'step_finished', step: 'implement', verdict: 'contradiction' }, ...ASKED]));
     const at = await when(asks);
     t.diagnostic(`muda: ${at - since} ms`);
     assert.ok(at - since <= CHANGE + DRAW, `${at - since} ms`);
-    assert.equal(await inPage(`document.querySelector('.run-main').scrollTop`), 150);
+    assert.equal(await inPage(reading), before);
+    assert.ok(Number(await inPage(`document.querySelector('.run-main').scrollTop`)) >= 150);
     await shows(`${PANEL_TEXT}.startsWith('loja Anda Sua vez, ')`, 'o lugar novo');
   });
   await t.test('critério 1: o menu continua à vista, e escolher um projeto nele volta ao quadro', async () => {
@@ -936,7 +945,7 @@ test('janela, critérios 1, 3, 4, 8, 11 e 12: o cartão abre o painel da execuç
     assert.equal(panelReaders(), 0);
     await ask({ click: cardNamed('Do blog') });
     await shows(`${PANEL_TEXT}.startsWith('blog Do blog')`, 'o do blog');
-    assert.equal(panelReaders(), 1);
+    await oneReader();
     const ended = finish(screen);
     const since = Date.now();
     process.kill(starter.pid, 'SIGTERM');
@@ -978,4 +987,279 @@ test('janela, critérios 1, 6, 8 e 12: lendo, o painel diz isso; com o leitor ca
   assert.deepEqual([fake.openings('painel-').length, fake.living('painel-').length], [1, 1]);
   await fake.close();
   assert.deepEqual(fake.living('painel-'), []);
+});
+
+const TURN = `${PANEL}.querySelector('.run-turn')`;
+const TURN_TEXT = `(${PANEL}?.querySelector('.run-turn')?.innerText ?? '').replace(/\\s+/g, ' ')`;
+const turnButton = (name: string): string => `[...${PANEL}.querySelectorAll('.run-turn button')].find((one) => one.textContent === '${name}')`;
+/** Quantos botões e escolhas da caixa aceitam um clique. */
+const FREE = `${TURN}.querySelectorAll('button:not(:disabled), input:not(:disabled)').length`;
+
+// Passa de 5 s pelo que prova: 10 s sem resposta do motor.
+test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquanto espera, na recusa e sem resposta, e o aviso com o painel fechado', { timeout: 120_000 }, async (t) => {
+  const fake = await withFake(t, 'calado');
+  const { ask, src } = fake;
+  const mode = (name: string, run = ''): void => {
+    fs.writeFileSync(path.join(src, 'novo-modo'), name);
+    fs.renameSync(path.join(src, 'novo-modo'), path.join(src, `pedido-modo${run}`));
+  };
+  const orders = (): string[] => (fs.existsSync(path.join(src, 'pedidos')) ? fs.readFileSync(path.join(src, 'pedidos'), 'utf8').trimEnd().split('\n') : []);
+  const arrive = (count: number): Promise<unknown> => until(() => orders().length === count || undefined, `${count} pedidos`);
+  fs.writeFileSync(path.join(src, 'duas'), '');
+  fake.turn('vivo');
+  fake.turn('aprova-3', 'painel-');
+  mode('calado');
+  await fake.until(`${cardNamed('Outra')} !== undefined`);
+  await ask({ click: cardNamed('Leitor 1') });
+  await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?')`);
+
+  await t.test('critério 17: um pedido que não cabe no painel, ou de outra página, é recusado sem abrir programa', async () => {
+    const fits = { run: 'aaaaa1', seen: 3, verb: 'answer', option: 'approved' };
+    const wrong = [{ ...fits, run: 'bbbbb1' }, { ...fits, seen: 2 }, { ...fits, verb: 'cancel' }, { ...fits, option: 'outra' }, { ...fits, text: 7 }, { ...fits, text: 'a'.repeat(10_001) }, null];
+    const said = await ask({ page: `Promise.all(${JSON.stringify(wrong)}.map((one) => window.ovenbird.ask(one)))` });
+    assert.deepEqual(said, wrong.map(() => ({ refused: ['o pedido não é um dos que o painel oferece; nada foi gravado'] })));
+    await ask({ stranger: `void window.ovenbird.ask(${JSON.stringify(fits)})` });
+    // Com o painel fechado, nada está oferecido, nem o que ele mostrou por último.
+    await ask({ press: ['Escape'] });
+    await fake.until(`${PANEL} === null`);
+    assert.deepEqual(await ask({ page: `window.ovenbird.ask(${JSON.stringify(fits)})` }), (said as unknown[])[0]);
+    assert.deepEqual(orders(), []);
+    await ask({ click: cardNamed('Leitor 1') });
+    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?')`);
+  });
+  await t.test('critério 19: o clique manda o caminho marcado, a caixa se desliga com Enviando…, e o segundo clique não abre outro programa', async () => {
+    assert.equal(await ask({ page: FREE }), 4);
+    await ask({ page: `${TURN}.querySelectorAll('input')[0].click()` });
+    await ask({ page: `{ const go = ${turnButton('Aprovar e começar')}; go.focus(); go.click(); go.click(); }` });
+    await fake.until(`${turnButton('Enviando…')} !== undefined`);
+    assert.equal(await ask({ page: FREE }), 0);
+    await arrive(1);
+    // Mesmo um pedido feito por fora dos botões espera o primeiro.
+    assert.deepEqual(await ask({ page: `window.ovenbird.ask({ run: 'aaaaa1', seen: 3, verb: 'answer', option: 'approved' })` }), { refused: ['já há um pedido a caminho para esta execução'] });
+    assert.deepEqual(orders().map((line) => JSON.parse(line) as object), [{ v: 1, run: 'aaaaa1', seen: 3, verb: 'answer', option: 'approved' }]);
+    assert.equal(await ask({ page: `document.activeElement === ${PANEL}` }), true, 'o botão se desligou, e o foco volta ao painel');
+  });
+  await t.test('critério 19: outro painel abre e faz o pedido dele enquanto isso, e a caixa do primeiro volta como estava', async () => {
+    mode('feito', '-bbbbb1');
+    await ask({ press: ['Escape'] });
+    await fake.until(`${PANEL} === null`);
+    await ask({ click: cardNamed('Outra') });
+    await fake.until(`${PANEL_TEXT}.startsWith('loja Ticket bbbbb1') && ${FREE} === 4`);
+    await ask({ click: turnButton('Aprovar e começar') });
+    await fake.until(`${TURN_TEXT}.includes('Gravado. O Ovenbird segue daqui.')`);
+    assert.equal(await ask({ page: FREE }), 0);
+    await arrive(2);
+    await ask({ press: ['Escape'] });
+    await ask({ click: cardNamed('Leitor 1') });
+    await fake.until(`${PANEL_TEXT}.startsWith('loja Ticket aaaaa1') && ${turnButton('Enviando…')} !== undefined`);
+    assert.equal(await ask({ page: FREE }), 0);
+    assert.equal(await ask({ page: `${TURN}.querySelectorAll('input')[0].checked` }), true, 'o caminho mandado continua marcado');
+  });
+  await t.test('critério 19: passados 10 s sem resposta, a caixa diz que ainda espera', async () => {
+    await fake.until(`${TURN_TEXT}.includes('Ainda estou esperando o motor. Não precisa clicar de novo.')`);
+  });
+  await t.test('critério 18: a recusa aparece linha por linha, e os botões voltam', async () => {
+    mode('recusa');
+    await fake.until(`${FREE} === 4`);
+    assert.deepEqual(await ask({ page: `[...${TURN}.querySelectorAll('.run-notes p')].map((one) => one.textContent)` }), ['O Ovenbird não aceitou:', 'a execução já tem um condutor vivo', 'veja: ovenbird status']);
+  });
+  await t.test('critério 20: sem resposta, a caixa diz o motivo, lê a execução de novo e só então libera os botões', async () => {
+    const before = fake.openings('painel-').length;
+    mode('morre');
+    await ask({ click: turnButton('Aprovar e começar') });
+    await arrive(3);
+    await fake.until(`${TURN_TEXT}.includes('Não sei se o pedido foi gravado: ') && ${FREE} === 4`);
+    assert.match(await ask({ page: TURN_TEXT }) as string, /EACCES: sem permissão\. Confira abaixo como a execução ficou\./);
+    assert.equal(fake.openings('painel-').length, before + 1);
+  });
+  await t.test('critério 20: com o painel fechado, a recusa aparece no alto da janela com o título, até a pessoa a fechar', async () => {
+    mode('calado');
+    await ask({ click: turnButton('Aprovar e começar') });
+    await arrive(4);
+    await ask({ press: ['Escape'] });
+    await fake.until(`${PANEL} === null`);
+    mode('recusa');
+    await fake.until(`document.querySelector('.notices').innerText !== ''`);
+    assert.deepEqual(await ask({ page: `[...document.querySelectorAll('.notices p')].map((one) => one.textContent)` }), ['Ticket aaaaa1', 'O Ovenbird não aceitou:', 'a execução já tem um condutor vivo', 'veja: ovenbird status']);
+    await ask({ click: cardNamed('Outra') });
+    await fake.until(`${TURN_TEXT} !== ''`);
+    await ask({ page: `{ const shut = document.querySelector('.notices button'); shut.focus(); shut.click(); }` });
+    await fake.until(`document.querySelector('.notices').innerText === ''`);
+    assert.equal(await ask({ page: `document.activeElement === ${PANEL}` }), true, 'o botão sumiu, e o foco vai para o painel');
+    await ask({ press: ['Escape'] });
+    await fake.until(`${PANEL} === null`);
+  });
+  await t.test('critério 21: a execução muda por fora: a caixa antiga fica desligada, e só Ver o que mudou traz a nova', async () => {
+    await ask({ click: cardNamed('Leitor 1') });
+    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?')`);
+    fake.turn('aprova-5', 'painel-');
+    await fake.until(`${TURN_TEXT}.includes('A execução mudou.')`);
+    await sleep(1500);
+    assert.match(await ask({ page: TURN_TEXT }) as string, /Aprova no evento 3\?/);
+    assert.equal(await ask({ page: FREE }), 1);
+    await ask({ click: turnButton('Ver o que mudou') });
+    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 5?') && ${FREE} === 4`);
+    assert.equal(orders().length, 4);
+  });
+  await t.test('critério 14: um erro do ticket que vai e volta não troca o caminho sugerido pelo outro', async () => {
+    const suggested = `[...${TURN}.querySelectorAll('.run-path')].find((one) => one.textContent.includes('Sugerido')).querySelector('input').checked`;
+    assert.equal(await ask({ page: suggested }), true);
+    fake.turn('erro-5', 'painel-');
+    await fake.until(`${TURN_TEXT}.includes('o arquivo mudou')`);
+    fake.turn('aprova-5', 'painel-');
+    await fake.until(`${TURN}.querySelectorAll('input').length === 2`);
+    assert.equal(await ask({ page: suggested }), true);
+  });
+  await t.test('critério 12: em 960 × 600, a caixa com os dois caminhos não fica por cima dos casos', async () => {
+    const position = `getComputedStyle(${TURN}).position`;
+    assert.equal(await ask({ page: position }), 'sticky');
+    await ask({ size: [960, 600] });
+    await fake.until(`innerHeight <= 600 && ${position} === 'static'`);
+  });
+  await fake.close();
+});
+
+/** O que o `npm start` põe no ambiente, e que não pode chegar ao motor. */
+const FROM_NPM = { npm_config_x: '1', npm_lifecycle_event: 'start', INIT_CWD: '/x', NODE: '/x/node', COLOR: '1', NODE_ENV: 'production', ELECTRON_NO_ATTACH_CONSOLE: '1' };
+const environOf = (pid: number): Record<string, string> => Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter((pair) => pair !== '').map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]));
+const isAlive = (pid: number): boolean => processes().some((one) => one.pid === pid);
+/** Um agente que demora: a janela termina com ele no meio. */
+const SLOW_PLANNER = 'await sleep(4000); plan();';
+
+// Passa de 5 s pelo que prova: a janela de verdade, o condutor de verdade e três jeitos de terminar.
+test('janela, critérios 15, 16 e 21 a 25: com o motor de verdade, a janela aprova, e a execução segue sem ela', { timeout: 240_000 }, async (t) => {
+  const world = new AgentWorld(t, { script: { planner: [SLOW_PLANNER] } });
+  // `npm run check:window` põe pastas dele no `PATH`, e a janela as tira: a conta parte de um `PATH` sem elas.
+  world.env.PATH = world.env.PATH!.split(':').filter((dir) => !/(node_modules\/\.bin|node-gyp-bin)\/*$/.test(dir)).join(':');
+  const waiting = async (title: string): Promise<string> => {
+    fs.writeFileSync(world.path('ticket.md'), ticket({ title }));
+    const id = world.run();
+    await until(() => world.status(id).state === 'waiting' || undefined, 'a aprovação');
+    return id;
+  };
+  const open = async () => {
+    const dir = folder(t);
+    const window = await opened(t, [process.execPath, OPEN, USED, FOLLOW], world.home, { ...FROM_NPM, MINHA: 'sim', PATH: `/x/node_modules/.bin:${world.env.PATH}`, PROBE_DIR: dir });
+    const ask = asker(dir);
+    const shows = async (code: string): Promise<number> =>
+      await ask({ page: `new Promise((done, fail) => { const end = Date.now() + 15000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? fail(new Error(document.body.innerText)) : setTimeout(look, 10); look(); })` }) as number;
+    return { ...window, ask, shows };
+  };
+  const first = await waiting('Primeiro');
+
+  await t.test('critérios 16, 21 e 25: o ticket lido de novo mostra a versão nova; a execução que muda entre a tela e o clique é recusada pelo motor, e a caixa nova só vem com um clique', async () => {
+    const { ask, shows, screen, starter } = await open();
+    await shows(`${cardNamed('Primeiro')} !== undefined`);
+    await ask({ click: cardNamed('Primeiro') });
+    await shows(`${TURN_TEXT}.includes('Aprova estes 2 casos?')`);
+    assert.ok((await ask({ page: TURN_TEXT }) as string).includes(`Para mudar o ticket, edite ${world.path('ticket.md')} e clique aqui.`));
+    await ask({ click: turnButton('Ler o ticket de novo') });
+    await shows(`${TURN_TEXT}.includes('O Ovenbird não aceitou:') && ${turnButton('Aprovar e começar')}.disabled === false`);
+    assert.deepEqual(world.story(first), ['run_created', 'asked approve']);
+    fs.writeFileSync(world.path('ticket.md'), ticket({ title: 'Primeiro, na versão 2' }));
+    await shows(`${TURN_TEXT}.includes('O arquivo do ticket mudou depois desta versão')`);
+    await ask({ click: turnButton('Ler o ticket de novo') });
+    await shows(`${PANEL}.innerText.includes('Primeiro, na versão 2')`);
+    assert.equal(world.status(first).state, 'waiting');
+
+    // Critérios 16 e 21: a execução muda entre a tela e o clique.
+    if (await ask({ page: `${turnButton('Ver o que mudou')} !== undefined` })) await ask({ click: turnButton('Ver o que mudou') });
+    await shows(`${turnButton('Aprovar e começar')}?.disabled === false`);
+    // Com o leitor parado, a tela fica para trás, e quem confere é o motor.
+    const reader = processes().find(({ command }) => command[1]?.endsWith('src/run-feed.ts') && command[2] === first)!;
+    process.kill(reader.pid, 'SIGSTOP');
+    fs.writeFileSync(world.path('ticket.md'), ticket({ title: 'Primeiro, na versão 3' }));
+    const other = world.cli('answer', first, 'change_ticket');
+    assert.equal(other.code, 0, other.err);
+    await until(() => world.status(first).state === 'waiting' || undefined, 'a versão 3');
+    const before = world.events(first);
+    await ask({ click: turnButton('Aprovar e começar') });
+    await shows(`${TURN_TEXT}.includes('mudou desde que você a viu')`);
+    assert.deepEqual(world.events(first), before);
+    process.kill(reader.pid, 'SIGCONT');
+    await shows(`${TURN_TEXT}.includes('A execução mudou.') && ${turnButton('Aprovar e começar')}.disabled`);
+    await ask({ click: turnButton('Ver o que mudou') });
+    await shows(`${PANEL}.innerText.includes('Primeiro, na versão 3') && ${turnButton('Aprovar e começar')}?.disabled === false`);
+    const ended = finish(screen);
+    process.kill(starter.pid, 'SIGTERM');
+    await ended;
+  });
+
+  const ways: [string, (pids: { starter: number; electron: number }) => void][] = [
+    ['fechar a janela', ({ starter }) => process.kill(starter, 'SIGTERM')],
+    ['Ctrl+C no terminal do npm start', ({ starter, electron }) => [starter, electron].forEach((pid) => process.kill(pid, 'SIGINT'))],
+    ['kill -9 na janela', ({ electron }) => process.kill(electron, 'SIGKILL')],
+  ];
+  for (const [index, [name, end]] of ways.entries()) {
+    await t.test(`critérios 15, 22 e 24: aprovada pela janela, a execução segue com o mesmo condutor depois de ${name}`, async () => {
+      const title = `Jeito ${index + 1}`;
+      const id = await waiting(title);
+      const { ask, shows, screen, starter, electron } = await open();
+      await shows(`${cardNamed(title)} !== undefined`);
+      await ask({ click: cardNamed(title) });
+      await shows(`${turnButton('Aprovar e começar')}?.disabled === false`);
+      await ask({ click: turnButton('Aprovar e começar') });
+      const at = await shows(`${PANEL}.querySelector('.run-step[data-state="now"]')?.innerText.includes('Planejar')`);
+      const [created, asked, answered] = world.events(id) as unknown as { at: string; [field: string]: unknown }[];
+      t.diagnostic(`${title}: ${at - Date.parse(answered!.at)} ms`);
+      assert.ok(at - Date.parse(answered!.at) <= CHANGE + DRAW, `${at - Date.parse(answered!.at)} ms`);
+      assert.deepEqual([created!.type, asked!.type, answered!.type, answered!.step, answered!.verdict, answered!.text], ['run_created', 'asked', 'answered', 'approve', 'approved', '']);
+
+      const conductor = world.conductor();
+      const env = environOf(conductor);
+      assert.equal(env.MINHA, 'sim');
+      assert.deepEqual(Object.keys(env).filter((key) => /^(npm_|NODE_(?!COMPILE_CACHE)|ELECTRON_|OVENBIRD_APP_)|^(INIT_CWD|CHROME_DESKTOP|NODE|COLOR)$/.test(key)), []);
+      assert.equal(env.PATH, world.env.PATH);
+      // Os canais internos do Chromium não chegam ao condutor, que os passaria ao agente.
+      const held = (pid: number): string[] => fs.readdirSync(`/proc/${pid}/fd`).flatMap((fd) => {
+        try {
+          return /^(socket|pipe):/.test(fs.readlinkSync(`/proc/${pid}/fd/${fd}`)) ? [fs.readlinkSync(`/proc/${pid}/fd/${fd}`)] : [];
+        } catch {
+          return []; // Fechou no meio da leitura.
+        }
+      });
+      const ofWindow = new Set(electron.slice(0, 1).flatMap(({ pid }) => held(pid)));
+      assert.ok(ofWindow.size > 0);
+      assert.deepEqual(held(conductor).filter((channel) => ofWindow.has(channel)), []);
+      const group = (pid: number): string => fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]!.split(' ')[2]!;
+      assert.notEqual(group(conductor), group(electron[0]!.pid), 'um Ctrl+C no terminal alcançaria o condutor');
+
+      const ended = finish(screen);
+      end({ starter: starter.pid, electron: electron[0]!.pid });
+      await ended;
+      assert.equal(isAlive(electron[0]!.pid), false);
+      assert.equal(world.conductor(), conductor);
+      await until(() => world.story(id).includes('step_finished plan planned') || undefined, 'o passo seguinte');
+      assert.equal(world.story(id).includes('resumed'), false);
+      await until(() => ['delivered', 'failed', 'waiting'].includes(world.status(id).state as string) || undefined, 'a entrega');
+      assert.equal(world.status(id).state, 'delivered');
+    });
+  }
+
+  await t.test('critério 23: a janela morta no meio do pedido não o desfaz nem deixa trava, e ao abrir de novo ela mostra como ficou', async () => {
+    // As outras execuções gravaram o mesmo arquivo: com outro texto, esta não pode ser aprovada.
+    fs.writeFileSync(world.path('ticket.md'), ticket({ title: 'Primeiro, na versão 3' }));
+    const { ask, shows, screen, electron } = await open();
+    await shows(`${cardNamed('Primeiro, na versão 3')} !== undefined`);
+    await ask({ click: cardNamed('Primeiro, na versão 3') });
+    await shows(`${turnButton('Aprovar e começar')}?.disabled === false`);
+    // A trava presa segura o pedido no meio, como um condutor que acabou de parar.
+    const holder = await conduct(t, world.runPath(first));
+    await ask({ click: turnButton('Aprovar e começar') });
+    await until(() => processes().some(({ command }) => command[1]?.endsWith('src/run-order.ts')) || undefined, 'o programa do pedido');
+    const ended = finish(screen);
+    process.kill(electron[0]!.pid, 'SIGKILL');
+    process.kill(-holder.pid!, 'SIGKILL');
+    await ended;
+    await until(() => world.story(first).includes('answered approve approved') || undefined, 'a aprovação gravada');
+    const again = await open();
+    await again.shows(`${cardNamed('Primeiro, na versão 3')} !== undefined`);
+    await again.ask({ click: cardNamed('Primeiro, na versão 3') });
+    await again.shows(`${PANEL_TEXT}.includes('Planejar') && ${TURN} === null`);
+    await until(() => world.status(first).state === 'delivered' || undefined, 'a entrega');
+    assert.equal(world.story(first).filter((line) => line.startsWith('answered approve approved')).length, 1);
+    const closing = finish(again.screen);
+    process.kill(again.starter.pid, 'SIGTERM');
+    await closing;
+  });
 });

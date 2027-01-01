@@ -1,8 +1,9 @@
 // O painel de uma execução: o projeto, o título, o resumo, as etiquetas e os passos, ou o aviso de que ela não pode ser lida; e, na
 // coluna da direita, a tabela dos casos com o que cada prova viu, o que fica de fora, os limites, a origem, os avisos e o ticket inteiro.
-// Quem o abre sobre o quadro é `run-panel.tsx`.
+// Numa aprovação, a caixa de "Sua vez", de `stop-box.tsx`, fica embaixo dela. Quem o abre sobre o quadro é `run-panel.tsx`.
 import { type ReactNode, useState } from 'react';
 import type { PanelCell, PanelProblem, PanelProof, PanelStep, PanelTicket, RunPanel } from '../../../src/panel.ts';
+import { ApprovalBox, Notes, type Turn } from './stop-box.tsx';
 import { type Arrow, arrowsOf, clean, cleanLines } from './view.ts';
 
 /** O traço de `ICONS.arrow`, de `board-page.tsx`, copiado porque aquele arquivo não o exporta. */
@@ -177,12 +178,18 @@ function Head({ run, mark, actions }: Frame & { run?: RunPanel }) {
   );
 }
 
-/** Os passos à esquerda; à direita, a tabela e o resto do ticket, e por último a linha do terminal. */
-function Columns({ run }: { run: RunPanel }) {
+/**
+ * Os passos à esquerda; à direita, o passo atual, a tabela e o resto do ticket, e por último a caixa de "Sua vez", ou a linha do
+ * terminal onde a janela ainda não sabe responder. As frases de um pedido ficam no alto quando a caixa dele já não está.
+ */
+function Columns({ run, turn }: { run: RunPanel; turn?: Turn }) {
   const summary = clean(run.summary ?? '');
   const chips = run.chips.map(clean).filter((chip) => chip !== '');
   const arrows = arrowsOf(run.steps);
   const hasYou = run.steps.some((step) => step.state === 'you');
+  const heading = clean(run.heading ?? '');
+  const intro = clean(run.intro ?? '');
+  const approval = run.stop?.act === 'approve' ? run.stop : undefined;
   return (
     <div className="run-columns">
       <div className="run-side">
@@ -210,9 +217,16 @@ function Columns({ run }: { run: RunPanel }) {
         )}
       </div>
       <div className="run-main">
+        {turn === undefined || approval !== undefined ? null : <Notes {...turn} />}
+        {heading === '' && intro === '' ? null : (
+          <div className="run-now">
+            {heading === '' ? null : <h3>{heading}</h3>}
+            {intro === '' ? null : <p>{intro}</p>}
+          </div>
+        )}
         <CasesTable ticket={run.ticket} proof={run.proof} />
         <TicketRest ticket={run.ticket} />
-        {hasYou ? (
+        {turn !== undefined && approval !== undefined ? <ApprovalBox key={`${run.run} ${run.seen}`} stop={approval} {...turn} /> : hasYou ? (
           <p className="run-terminal">
             No terminal: <code>{`ovenbird status ${clean(run.run)}`}</code>
           </p>
@@ -234,11 +248,17 @@ function Note({ run }: { run?: PanelProblem }) {
 }
 
 /** O painel. O cabeçalho fica no mesmo lugar lendo, com um problema e com a execução: se fosse refeito, os botões dele perderiam o foco. */
-export function RunView({ run, ...frame }: Frame & { run?: RunPanel | PanelProblem }) {
+export function RunView({ run, turn, ...frame }: Frame & { run?: RunPanel | PanelProblem; turn?: Turn }) {
   return (
     <div className="run-view">
       <Head run={run?.type === 'run' ? run : undefined} {...frame} />
-      {run?.type === 'run' ? <Columns run={run} /> : <Note run={run} />}
+      {run?.type === 'run' ? <Columns run={run} turn={turn} /> : (
+        <>
+          {/* Sem a caixa à vista, o que houve com o pedido continua dito. O botão dela não teria o que mostrar. */}
+          {turn === undefined || turn.box.notes.length === 0 ? null : <Notes {...turn} box={{ ...turn.box, canLook: false }} />}
+          <Note run={run} />
+        </>
+      )}
     </div>
   );
 }

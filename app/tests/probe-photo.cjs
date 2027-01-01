@@ -48,6 +48,12 @@ app.on('browser-window-created', (_, window) => {
       if (!(await isOpen())) throw new Error('o painel não apareceu em 10 s');
       await shoot('painel.webp');
       await inPage(`document.querySelector('[aria-label="Fechar o painel"]').click()`);
+      await inPage(`[...document.querySelectorAll('article')].find((card) => card.textContent.includes('Repetir um evento')).click()`);
+      const isAsking = () => inPage(`document.querySelector('.run-turn') !== null`);
+      for (let i = 0; i < 100 && !(await isAsking()); i++) await sleep(100);
+      if (!(await isAsking())) throw new Error('a caixa de aprovar não apareceu em 10 s');
+      await shoot('aprovar.webp');
+      await inPage(`document.querySelector('[aria-label="Fechar o painel"]').click()`);
       await inPage(`[...document.querySelectorAll('.tabs button')].find((tab) => tab.textContent.startsWith('loja')).click()`);
       nativeTheme.themeSource = 'light';
       await shoot('projeto.webp');

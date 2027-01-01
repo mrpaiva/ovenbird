@@ -23,7 +23,7 @@ Os três arquivos têm 512 × 512 pixels e fundo transparente. Os originais, de 
 | --- | --- |
 | [capa.webp](imagens/capa.webp) | no topo do README |
 | [compartilhamento.png](imagens/compartilhamento.png) | na prévia de um link do repositório. O dono a envia à mão, nas configurações do GitHub, em Social preview |
-| [quadro.webp](imagens/quadro.webp), [cartoes.webp](imagens/cartoes.webp), [painel.webp](imagens/painel.webp) e [projeto.webp](imagens/projeto.webp) | no README: a janela de verdade, com execuções de exemplo. Quando a janela mudar, [`npm run photo`](../app/README.md#mudar-o-aplicativo) tira as quatro de novo |
+| [quadro.webp](imagens/quadro.webp), [cartoes.webp](imagens/cartoes.webp), [painel.webp](imagens/painel.webp), [aprovar.webp](imagens/aprovar.webp) e [projeto.webp](imagens/projeto.webp) | no README: a janela de verdade, com execuções de exemplo. Quando a janela mudar, [`npm run photo`](../app/README.md#mudar-o-aplicativo) tira as cinco de novo |
 
 A capa e a de compartilhamento usam o ninho original de 2048 px, o fundo Obsidian Navy com Deep Indigo, o nome em Space Grotesk e a frase em Inter.
 

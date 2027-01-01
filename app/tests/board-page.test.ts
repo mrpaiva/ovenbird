@@ -345,7 +345,7 @@ test('critério 9: os desenhos das colunas têm os atributos da spec', () => {
 
 test('critério 9: as medidas da barra, do menu, das colunas, dos cartões, das letras e do ninho', () => {
   const MEDIDAS: [string, string, string][] = [
-    ['body', 'grid-template', '40px minmax(0, 1fr) / 244px minmax(0, 1fr)'],
+    ['body', 'grid-template', '40px auto minmax(0, 1fr) / 244px minmax(0, 1fr)'],
     ['body', 'font', "13px/1.4 'Inter Variable', sans-serif"],
     ['.brand', 'height', '36px'],
     ['.brand', 'padding-left', '18px'],
@@ -1124,7 +1124,8 @@ test('critério 34: ao abrir, o filtro é Todos, marcado nas abas, com Quadro ma
   assert.deepEqual(tabsOf(html), [['Todos 5', 'true'], ['blog 2', 'false'], ['loja (ana) 3', 'false']]);
   assert.deepEqual(currentOf(html), ['Quadro 5']);
   assert.equal(visible(inside(html, 'h1')[0]!), 'Quadro Todos os projetos');
-  assert.equal(html, drawChosen(VARIOS));
+  // Antes dela, só o lugar dos avisos, vazio.
+  assert.equal(html.replace('<div class="notices" role="status"></div>', ''), drawChosen(VARIOS));
 });
 
 test('critério 34: o menu conta sempre todos os projetos, e as abas têm os mesmos, na mesma ordem, com o mesmo número e ponto', () => {
