@@ -462,17 +462,17 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 | Prova falha | o forte recebe a falha e o que foi mudado, e revisa o plano | nova tentativa do barato |
 | Limite de custo ou de tempo atingido | para e mostra até onde chegou | `waiting` |
 | Limite de uso da assinatura esgotado | para sem gastar tentativa | `waiting` |
-| Uma chamada de modelo fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta | é encerrada, e a execução para com o motivo; `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless` |
+| Uma chamada do Claude Code fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta; no opencode, são [10 minutos sem nada do provedor](fluxo.md#escrever-com-o-opencode), sem teto de usos de ferramenta | é encerrada, e a execução para com o motivo; `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless`; no opencode, `agent_unavailable` |
 
 **Contrato**
 
-O condutor entrega ao agente o papel, o ticket congelado, a última falha e a worktree. Recebe de volta um veredito, um resumo, as decisões pequenas que ele tomou e, quando para, o motivo e o que já tentou. O programa do agente fala com o modelo e guarda o login; os comandos do projeto rodam à parte, isolados e sem rede. O rascunho já separa os dois assim no Linux. Cada programa de agente tem um adaptador que cumpre esse contrato, e o primeiro é o Claude Code já logado na máquina, com o resto da pasta pessoal dele coberto. Um script do fluxo que roda código escrito pelo agente entra na mesma caixa sem rede (`isolated`).
+O condutor entrega ao agente o papel, o ticket congelado, a última falha e a worktree. Recebe de volta um veredito, um resumo, as decisões pequenas que ele tomou e, quando para, o motivo e o que já tentou. O programa do agente fala com o modelo e guarda o login, quando tem um; os comandos do projeto rodam à parte, isolados e sem rede. O rascunho já separa os dois assim no Linux. Cada programa de agente tem um adaptador que cumpre esse contrato, e o primeiro é o Claude Code já logado na máquina, com o resto da pasta pessoal dele coberto. O segundo é o opencode, só para escrever o código, sem login e com uma única saída, para `opencode.ai`. Um script do fluxo que roda código escrito pelo agente entra na mesma caixa sem rede (`isolated`).
 
 **Dados**
 
 | Campo ou restrição | O que significa |
 |---|---|
-| `RuntimePlan.roles` | programa, modelo e esforço de cada papel: planejador, testador, implementador e revisor |
+| `RuntimePlan.roles` | programa e modelo de cada papel: planejador, testador, implementador e revisor; o esforço é só do Claude Code |
 | `Plan` | arquivos a mudar, passos na ordem, o que não mexer e que solução pronta foi procurada; cada revisão guarda a anterior e o motivo |
 | `RuntimePlan.limits` | custo e tempo de agente máximos por ticket; ao chegar neles a `Run` espera, e `resume` libera mais um igual |
 | `Project.protected` | arquivos que o agente não pode mudar, como configuração de testes e de CI |
@@ -484,7 +484,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 
 **Confirmado pelo dono do projeto em 2026-12-24**
 
-1. Qual modelo forte usar. **Default: Opus 5.6 para planejar, provar e revisar.** O executor já está decidido: Haiku 5.5 pela assinatura, escolha do dono do projeto em 2026-12-23. Modelo aberto por API ou no PC fica para depois, e exigiria outro programa de agente.
+1. Qual modelo forte usar. **Default: Opus 5.6 para planejar, provar e revisar.** O executor já está decidido: Haiku 5.5 pela assinatura, escolha do dono do projeto em 2026-12-23. Depois disso, o opencode passou a permitir um modelo aberto na nuvem para escrever; o modelo local fica para depois.
 2. Limite por ticket. **Default: US$ 5 estimados.** É arbitrário e deve ser trocado pelos dados das primeiras execuções.
 
 ---

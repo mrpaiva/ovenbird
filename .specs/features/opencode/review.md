@@ -278,3 +278,24 @@ De 27 sabotagens, os testes pegavam 23. Com quatro testes a mais, pegam as 27.
 - **Aceito.** Depois de uma parada como `ticket_altered`, o total fica certo, mas o `status` segue com `ao menos`. Vem de `src/state.ts`, fora do ticket.
 - **Fora do ticket.** O Claude Code também perde a resposta do disco depois de `ticket_altered`. Já era assim.
 - **Para o J.** `docs/situacao.md` diz que nenhum modelo de verdade passou por uma execução. Um passou, em 2026-12-31, no exemplo da Entrega.
+
+## Ticket J: a documentação
+
+Revisado: `a493f5b`, da execução `6bpfh5`, sobre `5e7c49e`, em 2027-01-01. Os critérios são os do ticket.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 1 | passa | A versão, o endereço e a recusa de `check` são os de `opencodeProblems` |
+| 2 | passa | O exemplo passa em `checkRuntime`, e o que sai do computador é o que `cloudWarnings` diz |
+| 3 | passa | A cota por modelo, os dois lembretes, os 10 minutos e a sequência de recusas conferem com `plan-limit.ts` e `opencode.ts` |
+| 4 | passa | As duas páginas dizem de quem são os 15 minutos e os 400 usos, e o que vale para o opencode |
+| 5 | passa | Os quatro arquivos que faltavam têm linha, e um arquivo novo sem linha faz o teste falhar |
+| 6 | passa | As três páginas dizem o que vale agora, sem ir além do que foi provado |
+
+Onze trechos da documentação estragados de propósito: os testes pegaram os onze. Os seis casos do ticket passam.
+
+### Achados
+
+- **Acertado.** O teste que pede uma linha para cada arquivo lia só o primeiro nível de `src/`, e falharia quando um módulo virasse pasta, nas partes 14 a 23 da issue 76.
+- **Acertado.** `docs/projeto.md` explica o `claude.json` e não apontava para a seção nova.
+- **Fica como está.** As frases só a leitura confere: os testes prendem os números, os nomes, o exemplo e os endereços.
