@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { approval, ticket } from './tickets.ts';
+import { flow, person, until, World } from './world.ts';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const PROGRAM = path.join(ROOT, 'src', 'run-order.ts');
+const DONE = '{"v":1,"done":true}\n';
+
+type Outcome = { code: number | null; out: string; err: string };
+
+const ask = () => flow('ask', { ask: person({ yes: 'delivered', no: 'cancelled' }) });
+
+/** Começa uma execução e espera a pergunta. O evento 2 é o último que a pessoa viu. */
+async function waiting(world: World): Promise<string> {
+  const id = world.run();
+  await until(() => world.status(id).state === 'waiting');
+  return id;
+}
+
+/** O pedido como a janela o manda: `text` só aparece se a pessoa escreveu. Um campo `undefined` some, e um `null` fica. */
+function order(id: string, fields: Record<string, unknown> = {}): string {
+  return JSON.stringify({ v: 1, run: id, seen: 2, verb: 'answer', option: 'yes', ...fields });
+}
+
+/** Manda a entrada ao programa do pedido e espera ele sair. Com `gone`, fecha a saída antes de mandar a entrada. */
+async function send(world: World, input: string | Buffer, { gone = false } = {}): Promise<Outcome> {
+  const child = spawn(process.execPath, [PROGRAM], { cwd: world.home, env: world.env });
+  const result = { code: null as number | null, out: '', err: '' };
+  child.stdout.on('data', (chunk) => (result.out += chunk));
+  child.stderr.on('data', (chunk) => (result.err += chunk));
+  // Uma entrada que chega depois de o programa sair não é erro de quem testa.
+  child.stdin.on('error', () => {});
+  const exited = once(child, 'close');
+  if (gone) {
+    const closed = Promise.all([once(child.stdout, 'close'), once(child.stderr, 'close')]);
+    child.stdout.destroy();
+    child.stderr.destroy();
+    await closed;
+  }
+  child.stdin.end(input);
+  const [code] = await exited;
+  return { ...result, code };
+}
+
+/** Os eventos `answered` da execução, sem `seq` e sem `at`: o resto tem de ser igual ao que `ovenbird answer` grava. */
+function answers(world: World, id: string): Record<string, unknown>[] {
+  return world.events(id).filter((event) => event.type === 'answered').map(({ seq, at, ...rest }) => rest);
+}
+
+/** Uma recusa: código 1, nada no erro, nada gravado, e a lista `refused` de volta. */
+async function refusal(world: World, id: string, input: string | Buffer): Promise<string[]> {
+  const before = fs.readFileSync(world.runPath(id, 'events.jsonl'), 'utf8');
+  const result = await send(world, input);
+  assert.equal(result.code, 1, result.err);
+  assert.equal(result.err, '');
+  assert.equal(fs.readFileSync(world.runPath(id, 'events.jsonl'), 'utf8'), before);
+  const { v, refused } = JSON.parse(result.out);
+  assert.equal(v, 1);
+  return refused;
+}
+
+test('janela, critério 15: um pedido com texto grava a resposta, a saída diz feito, e a execução segue sozinha', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const result = await send(world, order(id, { text: '--seen 9' }));
+  assert.equal(result.out, DONE);
+  assert.equal(result.code, 0);
+  assert.equal(result.err, '');
+  assert.deepEqual(answers(world, id), [{ v: 1, type: 'answered', step: 'ask', verdict: 'yes', text: '--seen 9' }]);
+  assert.equal((await world.settled(id)).state, 'delivered');
+});
+
+test('janela, critério 15: sem `text`, a resposta grava o texto vazio', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const result = await send(world, order(id));
+  assert.equal(result.out, DONE);
+  assert.equal(result.code, 0);
+  assert.deepEqual(answers(world, id), [{ v: 1, type: 'answered', step: 'ask', verdict: 'yes', text: '' }]);
+});
+
+test('janela, critério 15: uma aprovação de ticket grava o mesmo evento que `ovenbird answer`', async (t) => {
+  const world = new World(t).write({ flow: flow('approve', { approve: approval({ approved: 'delivered' }) }), ticket: ticket() });
+  const byCli = world.run();
+  const byProgram = world.run();
+  await until(() => world.status(byCli).state === 'waiting' && world.status(byProgram).state === 'waiting');
+  assert.equal(world.cli('answer', byCli, 'approved', '--seen', '2').code, 0);
+  const result = await send(world, order(byProgram, { option: 'approved' }));
+  assert.equal(result.out, DONE);
+  assert.equal(result.code, 0);
+  assert.equal(answers(world, byCli).length, 1);
+  assert.deepEqual(answers(world, byProgram), answers(world, byCli));
+  await world.settledAlone(byCli);
+  await world.settledAlone(byProgram);
+});
+
+test('janela, critério 16: um `seen` velho é recusado com as duas linhas do motor, e nada é gravado', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  assert.deepEqual(await refusal(world, id, order(id, { seen: 1 })), [
+    `a execução ${id} mudou desde que você a viu: era #1 e agora está em #2; nada foi gravado`,
+    `veja de novo: ovenbird status ${id}`,
+  ]);
+});
+
+test('janela, critério 16: uma opção que não existe e uma execução que não existe são recusadas com as frases do motor', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  assert.deepEqual(await refusal(world, id, order(id, { option: 'talvez' })), ['"talvez" não é uma resposta possível', 'respostas possíveis: yes, no']);
+  assert.deepEqual(await refusal(world, id, order('zzzzzz')), ['a execução zzzzzz não existe']);
+  assert.equal(world.events(id).length, 2);
+});
+
+test('janela, critério 16: dois pedidos iguais ao mesmo tempo gravam uma só resposta', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const results = await Promise.all([send(world, order(id)), send(world, order(id))]);
+  assert.deepEqual(results.map((result) => result.code).sort(), [0, 1]);
+  assert.equal(results.filter((result) => result.out === DONE).length, 1);
+  const refused = results.filter((result) => result.out !== DONE);
+  assert.equal(refused.length, 1);
+  assert.ok('refused' in JSON.parse(refused[0]!.out));
+  assert.equal(answers(world, id).length, 1);
+  assert.equal((await world.settled(id)).state, 'delivered');
+});
+
+test('janela, critério 17: uma entrada que não é um JSON inteiro é recusada, e nada é lido sem conferir', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const notJson = ['pedido não entendido: a entrada não é um JSON inteiro'];
+  assert.deepEqual(await refusal(world, id, ''), notJson);
+  assert.deepEqual(await refusal(world, id, order(id).slice(0, -5)), notJson);
+  assert.deepEqual(await refusal(world, id, '[]'), notJson);
+  assert.deepEqual(await refusal(world, id, 'null'), notJson);
+  assert.deepEqual(await refusal(world, id, '5'), notJson);
+  assert.deepEqual(await refusal(world, id, Buffer.from('{"v":1,"x":"\xff"}', 'latin1')), notJson);
+});
+
+test('janela, critério 17: a versão que não é 1 é recusada com a frase da versão', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const version = ['pedido não entendido: este motor só entende a versão 1'];
+  assert.deepEqual(await refusal(world, id, order(id, { v: 2 })), version);
+  assert.deepEqual(await refusal(world, id, order(id, { v: '1' })), version);
+  assert.deepEqual(await refusal(world, id, order(id, { v: undefined })), version);
+});
+
+test('janela, critério 17: cada campo que falta ou tem a forma errada sai com o nome dele', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const cases: [Record<string, unknown>, string][] = [
+    [{ run: undefined }, 'run'],
+    [{ run: 7 }, 'run'],
+    [{ seen: undefined }, 'seen'],
+    [{ seen: '2' }, 'seen'],
+    [{ seen: 0 }, 'seen'],
+    [{ seen: -1 }, 'seen'],
+    [{ seen: 1.5 }, 'seen'],
+    [{ verb: undefined }, 'verb'],
+    [{ verb: 'resume' }, 'verb'],
+    [{ option: undefined }, 'option'],
+    [{ option: null }, 'option'],
+    [{ text: null }, 'text'],
+    [{ text: 5 }, 'text'],
+    [{ extra: 'x' }, 'extra'],
+  ];
+  const results = await Promise.all(cases.map(([fields]) => refusal(world, id, order(id, fields))));
+  results.forEach((refused, index) => assert.deepEqual(refused, [`pedido não entendido: ${cases[index]![1]}`]));
+});
+
+test('janela, critério 17: com mais de um campo errado, sai o primeiro na ordem do pedido', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const cases: [Record<string, unknown>, string][] = [
+    [{ seen: '2', verb: 'resume' }, 'seen'],
+    [{ text: 5, extra: 1 }, 'text'],
+    [{ extra: 1, run: 7 }, 'run'],
+  ];
+  const results = await Promise.all(cases.map(([fields]) => refusal(world, id, order(id, fields))));
+  results.forEach((refused, index) => assert.deepEqual(refused, [`pedido não entendido: ${cases[index]![1]}`]));
+});
+
+test('janela, critério 17: um nome de campo com quebra de linha sai numa linha só', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  assert.deepEqual(await refusal(world, id, order(id, { 'a\nb': 1 })), ['pedido não entendido: a b']);
+});
+
+test('janela, critério 17: um texto de 10.001 caracteres é recusado, e um de 10.000 passa', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  assert.deepEqual(await refusal(world, id, order(id, { text: 'a'.repeat(10_001) })), ['o texto passa de 10000 caracteres; nada foi gravado']);
+  const result = await send(world, order(id, { text: 'a'.repeat(10_000) }));
+  assert.equal(result.out, DONE);
+  assert.equal(result.code, 0);
+  assert.equal(answers(world, id)[0]!.text, 'a'.repeat(10_000));
+});
+
+test('janela, critério 23: com a saída fechada, o pedido certo grava a resposta e sai com 0', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const result = await send(world, order(id), { gone: true });
+  assert.equal(result.code, 0);
+  assert.equal(result.err, '');
+  assert.equal((await world.settled(id)).state, 'delivered');
+  assert.equal(answers(world, id).length, 1);
+});
+
+test('janela, critério 23: com a saída fechada, um pedido recusado sai com 1 e não grava nada', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const before = fs.readFileSync(world.runPath(id, 'events.jsonl'), 'utf8');
+  const result = await send(world, order(id, { seen: 1 }), { gone: true });
+  assert.equal(result.code, 1);
+  assert.equal(fs.readFileSync(world.runPath(id, 'events.jsonl'), 'utf8'), before);
+});
+
+test('janela, critério 23: um erro que não é recusa sai com 1, vai para o erro, e a resposta já gravada fica', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  // Uma pasta onde o arquivo do pedido de cancelamento deveria estar faz o relançamento falhar, depois da gravação.
+  fs.mkdirSync(world.runPath(id, 'cancel'));
+  const result = await send(world, order(id));
+  assert.equal(result.code, 1);
+  assert.equal(result.out, '');
+  assert.notEqual(result.err, '');
+  assert.equal(answers(world, id).length, 1);
+});

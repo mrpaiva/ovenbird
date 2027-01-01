@@ -26,6 +26,7 @@ const MODULES: Module[] = [
   { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notice'] },
   { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: ['control'] },
   { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board', 'board-feed'] },
+  { name: 'window', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control', 'board'], files: ['run-order'] },
   { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli', 'report'] },
 ];
 
