@@ -592,3 +592,276 @@ h3,
   font-size: 13px;
   font-weight: 500;
 }
+
+/* O painel de uma execução, da parte 1-4. As regras são `run-`: as do quadro não valem aqui, e as daqui não valem lá. */
+.run-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--panel);
+  font-weight: 450;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.run-note {
+  display: grid;
+  gap: 4px;
+  padding: 24px;
+  color: var(--support);
+  overflow-wrap: anywhere;
+}
+
+.run-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--card-edge);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.run-head svg {
+  flex: none;
+  color: var(--support);
+}
+
+.run-project {
+  display: -webkit-box;
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--support);
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+/* Desfaz as medidas da regra `h2`, que são as do quadro. */
+.run-title {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.run-columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.run-side {
+  flex: none;
+  width: 288px;
+  padding: 16px 12px;
+  border-right: 1px solid var(--card-edge);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--support) transparent;
+}
+
+.run-main {
+  flex: 1;
+  min-width: 0;
+  padding: 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--support) transparent;
+}
+
+.run-about {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 8px 14px;
+}
+
+.run-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--icon);
+  font-size: 13px;
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.run-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.run-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--card-edge-you);
+  border-radius: 6px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.run-heading {
+  height: 28px;
+  padding: 6px 8px 0;
+  color: var(--support);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.run-terminal {
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.run-terminal code {
+  color: var(--text);
+  font-family: 'JetBrains Mono Variable', monospace;
+}
+
+.run-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  isolation: isolate;
+}
+
+.run-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto auto;
+  align-content: start;
+  align-items: start;
+  min-height: 32px;
+  padding: 6px 8px 6px 28px;
+  border-radius: 8px;
+  color: var(--icon);
+}
+
+.run-step[aria-current] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.run-step[data-state='todo'] {
+  color: var(--support);
+}
+
+.run-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--card-edge-you);
+  border-radius: 50%;
+  background: var(--panel);
+}
+
+.run-step[data-state='todo'] .run-mark {
+  border-style: dashed;
+}
+
+.run-name {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 20px;
+}
+
+.run-step[aria-current] .run-name {
+  font-weight: 500;
+}
+
+.run-time {
+  margin-left: 8px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.run-dot {
+  width: 6px;
+  height: 6px;
+  margin: 7px 0 0 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.run-back {
+  display: -webkit-box;
+  grid-column: 2 / -1;
+  margin-left: 8px;
+  overflow: hidden;
+  color: var(--error);
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 16px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* A linha que liga os círculos: vai do círculo de um passo ao do seguinte, por cima do fundo do atual. */
+.run-step:not(:last-child)::before {
+  position: absolute;
+  top: 26px;
+  bottom: -6px;
+  left: 37px;
+  z-index: 1;
+  border-left: 1px solid var(--card-edge-you);
+  content: '';
+}
+
+.run-step:has(+ [data-state='todo'])::before {
+  border-left-style: dashed;
+}
+
+/* A seta da volta, um pedaço por passo: sai do `start`, sobe pelos `middle` e termina com a ponta no `end`. */
+.run-step[data-arrow]::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 10px;
+  border: 0 dashed var(--error);
+  border-left-width: 1.25px;
+  content: '';
+}
+
+.run-step[data-arrow='start']::after {
+  bottom: auto;
+  width: 14px;
+  height: 16px;
+  border-bottom-width: 1.25px;
+  border-bottom-left-radius: 5px;
+}
+
+.run-step[data-arrow='end']::after {
+  top: 16px;
+  width: 12px;
+  border-top-width: 1.25px;
+  border-top-left-radius: 5px;
+}
+
+.run-tip {
+  position: absolute;
+  top: 11.5px;
+  left: 18.5px;
+  color: var(--error);
+}

@@ -1,5 +1,6 @@
-// O que a página mostra de um quadro, com todos os projetos ou com um só. Funções puras, sem React nem janela.
+// O que a página mostra de um quadro e de uma execução, com todos os projetos ou com um só. Funções puras, sem React nem janela.
 import type { Board, Card, Column } from '../../../src/board.ts';
+import type { PanelStep } from '../../../src/panel.ts';
 
 type Project = Board['projects'][number];
 /** O projeto escolhido. O nome fica junto da chave, porque um quadro novo pode não trazer mais o projeto. */
@@ -66,4 +67,20 @@ export function projectsOf(board: Board, chosen?: Chosen): ProjectView[] {
     .filter(({ project, cards }) => cards.length > 0 || project.key === chosen?.key)
     .sort((a, b) => ORDER.compare(clean(a.project.name), clean(b.project.name)) || ORDER.compare(clean(a.project.beside ?? ''), clean(b.project.beside ?? '')))
     .map(({ project, cards }) => ({ project, name: projectName(project), count: cards.length, isWaiting: waitingIn(cards) > 0 }));
+}
+
+/** A parte da seta de uma volta num passo: `start` no que voltou, `end` no que recebeu, `middle` nos que estão entre os dois. */
+export type Arrow = 'start' | 'middle' | 'end';
+
+/**
+ * A seta da última volta, passo a passo. Vale o último passo com `to` inteiro, de 0 em diante, para um passo antes dele; o motor manda
+ * só uma volta, e esta conta só tem de dar uma resposta definida quando vierem mais. Sem volta, todos vêm `undefined`.
+ */
+export function arrowsOf(steps: readonly Pick<PanelStep, 'to'>[]): (Arrow | undefined)[] {
+  const arrows: (Arrow | undefined)[] = steps.map(() => undefined);
+  const from = steps.findLastIndex(({ to }, index) => to !== undefined && Number.isInteger(to) && to >= 0 && to < index);
+  if (from === -1) return arrows;
+  const to = steps[from]!.to!;
+  for (let index = to; index <= from; index++) arrows[index] = index === from ? 'start' : index === to ? 'end' : 'middle';
+  return arrows;
 }

@@ -110,3 +110,21 @@ Doze quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram nov
 - **Fica como está.** Contar a versão só pela resposta que trouxe o ticket, e não também pela aprovação, não muda nada: nenhum passo roda entre as duas. E um erro ao ler só os eventos depende de uma corrida no disco.
 - **Fica como está.** A volta é a que o fluxo escreve para o resultado. Uma saída do caminho curto por risco, que o motor desvia por conta própria, não aparece como volta.
 - **Para a parte 1-4.** O motivo de uma volta pode ser longo, com duas listas inteiras. O desenho precisa cortá-lo.
+
+## Parte 1-4, primeiro ticket: o resumo e os passos na página
+
+Revisado: `6caecdf`, da execução `2u92oy`, sobre `0ce1f55`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 5 | passa, no que toca o desenho | O resumo, as etiquetas, os passos e a última volta foram vistos no Chromium, com a página compilada, no claro e no escuro, e comparados com a tela aprovada |
+| 9 | passa, no que toca o desenho | As duas mensagens e a espera saem como texto, sem botão |
+| 10 | passa, no que aparece aqui | HTML em qualquer campo da mensagem sai como texto |
+
+Sete quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as sete. Os testes que abrem o Electron não mudam: nada abre este desenho ainda.
+
+### Achados
+
+- **Corrigido.** Nenhum teste conferia a cor do projeto nem a do nome do passo. Um teste dizia três textos e conferia quatro.
+- **Fica como está.** O traço horizontal da seta fica a menos de 1 px do centro do círculo, e não se vê.
+- **Para a parte 1-5.** `RunView` espera a leitura com `undefined`, e não com `null`.

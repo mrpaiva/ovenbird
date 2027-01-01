@@ -8,8 +8,8 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). O leitor do pain
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 5 | provado: o título, o resumo do ticket, a tentativa, o tempo e o gasto saem no cabeçalho; os passos saem com o estado e o tempo de cada um, a pergunta atual e a última volta com o motivo; falta só o desenho, da parte 1-4 | em parte | `tests/panel.test.ts`, `tests/run-feed.test.ts` e `tests/seen.test.ts`, `janela, critério 5` |
-| 9 | provado: as duas mensagens, a de que a execução não existe e a de que não consigo ler, com o erro do motor; falta a janela mostrá-las, sem botão de pedido | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 9` |
+| 5 | provado: o título, o resumo do ticket, a tentativa, o tempo e o gasto saem no cabeçalho; os passos saem com o estado e o tempo de cada um, a pergunta atual e a última volta com o motivo; o desenho está na parte 1-4, abaixo, e a janela o mostra só na parte 1-5 | em parte | `tests/panel.test.ts`, `tests/run-feed.test.ts` e `tests/seen.test.ts`, `janela, critério 5` |
+| 9 | provado: as duas mensagens, a de que a execução não existe e a de que não consigo ler, com o erro do motor; a página já as desenha (parte 1-4); falta a janela mostrá-las, na parte 1-5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 9` |
 | 11 | provado: o leitor não grava nada e não alcança `src/control.ts`, `src/launch.ts` nem `src/cli.ts`; falta conferir com o painel aberto na janela | em parte | `tests/run-feed.test.ts`, `janela, critério 11` |
 
 ## Parte 1-3: acompanhar uma execução
@@ -19,6 +19,16 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Por ora, só o l
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 8 | um programa de fora acompanha as execuções com `followRuns`, vê uma nova e sai com 0 quando a entrada fecha; importar o arquivo não escreve nada; falta o leitor do painel usá-lo, e a rolagem e o aviso de falta de notícias na janela | em parte | `tests/follow.test.ts`, `janela, critério 8` |
+
+## Parte 1-4, primeiro ticket: o resumo e os passos
+
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `RunView`, de `app/src/page/run-page.tsx`, desenha a mensagem `run` ou `problem` do painel: o projeto, o título, o resumo, as etiquetas, os passos e a última volta. Nada o abre ainda: ele só aparece na janela na parte 1-5.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 5 | o painel sai na ordem do ticket, cada passo com os atributos, a seta da última volta e a linha do terminal; o que não veio não deixa elemento; as medidas e as cores estão no CSS; falta a janela mostrá-lo | em parte | `app/tests/run-page.test.ts`, `janela, critério 5` |
+| 9 | sem execução, a página mostra só `Lendo a execução…`; uma mensagem de problema sai só como texto, num `p`, com o motivo num segundo `p` quando há | em parte | `app/tests/run-page.test.ts`, `janela, critério 9` |
+| 10 | todo texto da mensagem sai como texto, limpo, sem botão, link nem campo; o título, o resumo e o motivo estão inteiros no `title` | em parte | `app/tests/run-page.test.ts`, `janela, critério 10` |
 
 ## Parte 2-2: o programa do pedido
 
@@ -44,7 +54,8 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 
 ## O que falta
 
-- O desenho do painel é da parte 1-4.
+- Da parte 1-4 faltam conferir a linha do leitor e desenhar a coluna do ticket.
+- A revisão da parte 1-4 viu o desenho no Chromium, no claro e no escuro, com um motivo de 3 linhas, e ele é o das telas. Na parte 1-5, falta ver no Electron, no claro e no escuro: a seta da volta inteira, também com um motivo de 3 linhas, as cores, os três desenhos dos passos, os cortes com reticências e a rolagem de cada coluna.
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
