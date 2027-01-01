@@ -1129,6 +1129,8 @@ const SLOW_PLANNER = 'await sleep(4000); plan();';
 // Passa de 5 s pelo que prova: a janela de verdade, o condutor de verdade e três jeitos de terminar.
 test('janela, critérios 15, 16 e 21 a 25: com o motor de verdade, a janela aprova, e a execução segue sem ela', { timeout: 240_000 }, async (t) => {
   const world = new AgentWorld(t, { script: { planner: [SLOW_PLANNER] } });
+  // `npm run check:window` põe pastas dele no `PATH`, e a janela as tira: a conta parte de um `PATH` sem elas.
+  world.env.PATH = world.env.PATH!.split(':').filter((dir) => !/(node_modules\/\.bin|node-gyp-bin)\/*$/.test(dir)).join(':');
   const waiting = async (title: string): Promise<string> => {
     fs.writeFileSync(world.path('ticket.md'), ticket({ title }));
     const id = world.run();
