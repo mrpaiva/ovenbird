@@ -1,0 +1,58 @@
+// O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela numa linha JSON, com o que
+// `src/panel.ts` decide. Só lê: não grava nada, e não importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
+import fs from 'node:fs';
+import { write } from './follow.ts';
+import { oneLine } from './errors.ts';
+import { type PanelProblem, type RunPanel, panel } from './panel.ts';
+import { readMachine } from './slots.ts';
+import { findRun, listRuns, type RunDir, viewRun } from './store.ts';
+import type { RunState } from './state.ts';
+import { look, workOf } from './seen.ts';
+import type { Seen } from './board.ts';
+import { readCopy, readIfThere } from './versions.ts';
+
+/** O texto do ticket que o painel mostra: o da cópia da versão atual, ou o `ticket.md` de uma execução sem aprovação. Só vem se a cópia confere. Um erro ao ler tira o texto, e não a linha. */
+function ticketOf(run: RunDir, state: RunState | undefined): string | undefined {
+  try {
+    if (state === undefined) return undefined;
+    if (state.ticket === undefined) return readIfThere(run.ticket);
+    const copy = readCopy(run, state.ticket);
+    return copy.state === 'ok' ? copy.text : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Lê a execução `id` agora e diz o que o painel mostra. Uma pasta que sumiu durante a leitura vira "não existe mais", conferida por último. */
+function read(id: string): RunPanel | PanelProblem {
+  const run = findRun(id);
+  if (run === undefined) return panel(undefined, new Date().toISOString());
+  let one: Seen;
+  let ticket: string | undefined;
+  try {
+    const views = listRuns().map((item) => viewRun(item));
+    const view = views.find(({ run: item }) => item.id === run.id) ?? viewRun(run);
+    const machine = readMachine();
+    const machineProblem = 'problem' in machine ? machine.problem : undefined;
+    one = { ...look(view, views, machineProblem), ...workOf(view) };
+    ticket = ticketOf(view.run, view.state);
+  } catch (error) {
+    one = { run: id, title: '', hasEvidence: false, problem: (error as Error).message };
+    ticket = undefined;
+  }
+  // A hora é lida depois do disco, e a conferência da pasta é a última coisa lida.
+  const at = new Date().toISOString();
+  if (!fs.existsSync(run.dir)) return panel(undefined, at);
+  return panel(one, at, ticket);
+}
+
+const args = process.argv.slice(2);
+if (args.length === 0) {
+  process.stderr.write('falta a execução: node src/run-feed.ts <execução>\n');
+  process.exitCode = 1;
+} else if (args.length > 1) {
+  process.stderr.write(`argumento inesperado: ${oneLine(args[1]!)}\n`);
+  process.exitCode = 1;
+} else {
+  write(read(args[0]!));
+}

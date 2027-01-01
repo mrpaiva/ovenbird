@@ -319,16 +319,23 @@ export function sameBoard(a: Board, b: Board): boolean {
 type Place = 'old' | 'cancelled' | { column: Column; line?: string; review?: string; counted?: false };
 
 /**
- * O tempo de trabalho e o gasto de um cartão: `6 min · US$ 0,22`. O tempo é o `total` do `status`, em segundos; o quadro escreve
- * minutos para baixo. Sem nenhuma etapa, não há pé; sem gasto gravado, sai só o tempo.
+ * As partes do pé do cartão, na ordem: o tempo de trabalho e, se há, o gasto: `6 min` e `US$ 0,22`. O tempo é o `total` do
+ * `status`, em segundos; o quadro escreve minutos para baixo. Sem nenhuma etapa, não há partes; sem gasto gravado, sai só o
+ * tempo. O painel usa as mesmas partes como etiquetas; `footOf` as junta com ` · `, para não haver duas contas.
  */
-function footOf({ times, spent }: Seen): string | undefined {
-  if (times === undefined || times.stages.length === 0) return undefined;
+export function footParts({ times, spent }: Seen): string[] {
+  if (times === undefined || times.stages.length === 0) return [];
   // Abaixo de um minuto, "ao menos menos de 1 min" não diz nada.
   const late = times.total >= 60 && times.stages.some(({ at_least: atLeast }) => atLeast === true);
   const worked = `${late ? 'ao menos ' : ''}${workedText(times.total)}`;
-  if (spent === undefined) return worked;
-  return `${worked} · ${spent.incomplete ? 'ao menos ' : ''}US$ ${spent.usd}`;
+  if (spent === undefined) return [worked];
+  return [worked, `${spent.incomplete ? 'ao menos ' : ''}US$ ${spent.usd}`];
+}
+
+/** O pé do cartão: as partes de `footParts` juntadas com ` · `, ou `undefined` quando não há nenhuma. */
+function footOf(one: Seen): string | undefined {
+  const parts = footParts(one);
+  return parts.length === 0 ? undefined : parts.join(' · ');
 }
 
 /** Minutos para baixo: `menos de 1 min`, `6 min`, `1 h`, `1 h 2 min`. Os segundos não entram. */
@@ -529,7 +536,7 @@ export function originOf(url: string, repository: string): Named | undefined {
  * O projeto de uma execução: pela origem, se o git deu uma que se entende; senão, pelo nome e pela pasta do `project.json`, como
  * em `projectKey` de `stats.ts`. Sem nome, é `unknown`, que não coincide com nenhum. Um projeto sem origem mostra a pasta dele.
  */
-function projectOf(project: Seen['project']): Named {
+export function projectOf(project: Seen['project']): Named {
   const unknown = { key: 'unknown', name: 'projeto desconhecido' };
   if (project === undefined) return unknown;
   const origin = project.origin === undefined ? undefined : originOf(project.origin, project.repository);

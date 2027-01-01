@@ -4,12 +4,13 @@ O que já está provado da [spec da fatia](../.specs/features/agir-na-janela/pla
 
 ## Parte 1-1: ler uma execução
 
-Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Por ora, só a leitura que o quadro e o painel dividem, em `src/seen.ts`.
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). O leitor do painel, `src/run-feed.ts`, já escreve o cabeçalho de uma execução numa linha JSON, com o que `src/panel.ts` decide; a leitura que ele usa é a que o quadro divide, em `src/seen.ts`.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 5 | a leitura do título, do estado, do tempo e do gasto de uma execução pode ser usada fora do leitor do quadro; faltam o leitor do painel e o desenho | em parte | `tests/seen.test.ts`, `janela, critério 5` |
-| 11 | importar `src/seen.ts` não escreve nada; falta o leitor do painel, `run-feed`, e o teste do que ele importa | em parte | `janela, critério 11` |
+| 5 | provado: o título, o resumo do ticket, a tentativa, o tempo e o gasto saem no cabeçalho; faltam os passos e o desenho | em parte | `tests/panel.test.ts`, `tests/run-feed.test.ts` e `tests/seen.test.ts`, `janela, critério 5` |
+| 9 | provado: as duas mensagens, a de que a execução não existe e a de que não consigo ler, com o erro do motor; falta a janela mostrá-las, sem botão de pedido | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 9` |
+| 11 | provado: o leitor não grava nada e não alcança `src/control.ts`, `src/launch.ts` nem `src/cli.ts`; falta conferir com o painel aberto na janela | em parte | `tests/run-feed.test.ts`, `janela, critério 11` |
 
 ## Parte 1-3: acompanhar uma execução
 
@@ -43,6 +44,7 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 
 ## O que falta
 
+- Os passos da parte 1-1, e o desenho do painel, são do próximo ticket.
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
