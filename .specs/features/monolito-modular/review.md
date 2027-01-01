@@ -273,3 +273,20 @@ Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar, a hora
 - **Acertado.** Nenhum teste caía se a prévia deixasse de mostrar os PRs já abertos. O teste que publica agora confere isso.
 - **Acertado.** A tabela de critérios dizia que os testes ligados não rodaram. Eles rodaram fora da caixa e passaram.
 - **Fica como está.** Se a descrição falhar no meio, a prévia não mostra as linhas que já estavam prontas. Nada foi enviado, e o erro aparece inteiro.
+
+## Parte 11, primeiro ticket: a caixa do Claude Code
+
+Revisado: `1916b43`, da execução `461e7w`, sobre `c701959`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 | em parte | A caixa, as variáveis, a montagem do login e a pasta padrão ficam em `src/claude-box.ts`. Cada linha que saiu de `src/sandbox.ts` está lá, igual. `src/sandbox.ts` só passou a exportar quatro nomes. A regra que acusa o nome fora de `agent` fica para o segundo ticket, depois da #114 |
+| 24 | passa | Nos testes antigos só mudou o lugar de onde se importa |
+| 25 | passa | `wogvyb`, parada, também prevê mudar `src/agent.ts` e `src/drafting.ts`, e ficou como estava: o trabalho dela já foi entregue por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: a atualização automática ligada, um arquivo do login sem cobertura, as conversas sem montar, o comando de entrar trocado, o nome `claude` de volta em `src/machine.ts`, e a pasta própria errada nas duas conferências da caixa. Os testes pegaram as cinco primeiras.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que testes ligados não rodaram, e que as variáveis desligam o programa.
+- **Fica como está.** Nenhum teste cai se `src/preflight.ts` passar outra pasta como própria da caixa. Já era assim. Só faria diferença para quem tem a pasta pessoal em `/home/agent`.

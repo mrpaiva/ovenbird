@@ -208,13 +208,15 @@ A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa 
 
 Parte 11, primeira metade. Resultado de 2027-01-01, com Node 24.18.0, numa caixa Linux.
 
-O que é do Claude Code saiu de `src/sandbox.ts`, do módulo `system`, e foi para `src/claude-box.ts`, do módulo `agent`: a caixa do programa (`programBox`, com `PROGRAM` e as variáveis que o desligam), a montagem do login (`loginArgs`) e a pasta do login padrão (`defaultLogin`, lida a cada chamada). A caixa, o login e os textos são os mesmos. `checkIsolation` agora pede `own` obrigatório: `src/preflight.ts` passa `'.claude'` e o opencode passa `'.local'`. `src/sandbox.ts`, `src/machine.ts` e `src/intake.ts` não trazem mais `claude` fora de comentário e de import.
+O que é do Claude Code saiu de `src/sandbox.ts`, do módulo `system`, e foi para `src/claude-box.ts`, do módulo `agent`: a caixa do programa (`programBox`, com `PROGRAM` e as variáveis que desligam o que ele faria por conta própria), a montagem do login (`loginArgs`) e a pasta do login padrão (`defaultLogin`, lida a cada chamada). A caixa, o login e os textos são os mesmos. `checkIsolation` agora pede `own` obrigatório: `src/preflight.ts` passa `'.claude'` e o opencode passa `'.local'`. `src/sandbox.ts`, `src/machine.ts` e `src/intake.ts` não trazem mais `claude` fora de comentário e de import.
 
 Rodaram:
 
 - Na caixa: `npm run typecheck`; `node --test tests/claude-box.test.ts`, com 3 testes e nenhuma falha; os 3 programas da prova em `.ovenbird/`, com a saída igual à esperada; a conferência `testes`, com 112 casos e nenhuma falha; e a conferência `sabotagens em dia`, sem trecho desatualizado.
+- Fora da caixa, no computador: `npm run typecheck` e 33 arquivos de teste, os ligados e os três fixos, com 900 testes, nenhuma falha e `skipped 0`. Entre eles estão `tests/opencode-box.test.ts` e `tests/stalled-call.test.ts`, que mudaram e não rodam inteiros na caixa.
+- Na revisão: `tests/paths.test.ts`, que passou.
 
-`tests/machine.test.ts`, `tests/paths.test.ts` e `tests/opencode-docs.test.ts` não rodaram nesta caixa, porque ela não os tem na lista: ficam para quem revisa, com `node --test tests/machine.test.ts tests/paths.test.ts tests/opencode-docs.test.ts`. A suíte inteira fica para o CI.
+A suíte inteira ficou para o CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
