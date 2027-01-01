@@ -1,6 +1,6 @@
 // Um leitor falso, que o teste põe no lugar de `src/board-feed.ts` e, com os arquivos dele começados por `painel-`, no de `src/run-feed.ts`. Faz o que está escrito em `modo`, na pasta dele, e muda junto com o arquivo:
-// `vivo` manda um quadro e um sinal de vida por segundo; `calado` fica vivo sem dizer nada; `morre` termina com erro; `versao` manda uma linha de outra versão; `prova`, só no painel, manda uma execução com quatro colunas de prova.
-// Anota em `aberturas` a hora em que abriu e quantos outros leitores estavam vivos.
+// `vivo` manda um quadro e um sinal de vida por segundo; `calado` fica vivo sem dizer nada; `morre` termina com erro; `versao` manda uma linha de outra versão; `prova`, só no painel, manda uma execução com quatro colunas de prova; `aprova-N`, só no painel, manda uma à espera da aprovação, no evento N.
+// Com um arquivo `duas`, o quadro tem também a execução `bbbbb1`. Anota em `aberturas` a hora em que abriu e quantos outros leitores estavam vivos.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -29,9 +29,18 @@ const look = (): void => {
     const cells = Array.from({ length: 4 }, () => ({ mark: '✕', text: 'frete cobrado errado' }));
     say({ type: 'run', run, seen: 2, project: 'loja', title: `Ticket ${run}`, chips: [], steps: [], ticket: { cases: [{ id: 'um', action: 'pedir', expected: '0' }] }, proof: { labels: ['Hoje', '1ª', '2ª', '3ª'], rows: [{ id: 'um', expected: '0', cells }] } });
   }
+  if (now.startsWith('aprova-') && mode !== now) {
+    const options = [{ verdict: 'approved', title: 'Completo', help: 'planeja antes' }, { verdict: 'approved_short', title: 'Curto', help: 'vai direto ao código' }, { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: 'Para mudar o ticket, edite /x/ticket.md e clique aqui.' }];
+    const paths = { chosen: 'short', locked: false, line: 'Sugiro o curto: 1 caso.', why: 'O completo planeja antes.' };
+    say({ type: 'run', at: new Date().toISOString(), run, seen: Number(now.slice(7)), project: 'loja', title: `Ticket ${run}`, chips: [], steps: [], heading: 'Aprovar', stop: { question: `Aprova no evento ${now.slice(7)}?`, act: 'approve', options, paths } });
+  }
+  if (now.startsWith('aprova-') && Date.now() - spoke >= 1000) {
+    say({ type: 'alive' });
+    spoke = Date.now();
+  }
   if (now === 'vivo') {
     if (spoke === 0 && run !== undefined) say({ type: 'run', run, seen: 1, project: 'loja', title: `Ticket ${run}`, chips: [], steps: [] });
-    else if (spoke === 0) say({ type: 'board', cards: [{ run: 'aaaaa1', project: 'k', title: `Leitor ${before.length + 1}`, column: 'code' }], projects: [{ key: 'k', name: 'loja', cancelled: 0, old: 0 }] });
+    else if (spoke === 0) say({ type: 'board', cards: [{ run: 'aaaaa1', project: 'k', title: `Leitor ${before.length + 1}`, column: 'code' }, ...(fs.existsSync(at('duas')) ? [{ run: 'bbbbb1', project: 'k', title: 'Outra', column: 'code' }] : [])], projects: [{ key: 'k', name: 'loja', cancelled: 0, old: 0 }] });
     else if (Date.now() - spoke >= 1000) say({ type: 'alive' });
     if (spoke === 0 || Date.now() - spoke >= 1000) spoke = Date.now();
   }

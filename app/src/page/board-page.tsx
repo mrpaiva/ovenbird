@@ -2,7 +2,10 @@ import logo from '../../../docs/marca/logo.png';
 import nest from '../../../docs/marca/ninho.png';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
+import type { RunReading } from '../controls.ts';
 import { RunPanel } from './run-panel.tsx';
+import { useDesk } from './use-desk.ts';
+import type { Notice } from './desk.ts';
 import { type Chosen, clean, type LaneView, lanesOf, placeOf, projectName, projectsOf, type ProjectView, waitingIn } from './view.ts';
 
 /** Sem `board` nem `error`, o leitor ainda não respondeu. */
@@ -367,25 +370,43 @@ export function BoardView({ board, stale, error, isMenuHidden = false, chosen, c
 
 const NOTHING = (): void => {};
 
+/** Os avisos de pedidos cuja resposta chegou com o painel fechado ou em outra execução, no alto da janela. O lugar fica sempre na página. */
+export function Notices({ notices, dismiss }: { notices: readonly Notice[]; dismiss: (id: number) => void }) {
+  return (
+    <div className="notices" role="status">
+      {notices.map(({ id, title, lines }) => (
+        <div key={id}>
+          <div>
+            <p className="notice-title">{clean(title)}</p>
+            {lines.map((line, index) => <p key={index}>{clean(line)}</p>)}
+          </div>
+          <button type="button" onClick={() => dismiss(id)}>Fechar o aviso</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /**
- * A página inteira, menos a barra da janela. O projeto escolhido e a execução aberta vivem só aqui: não são gravados, e ao processo principal
- * só vai o identificador da execução. `onTitle` recebe o título do ticket aberto, e nada quando o painel fecha.
+ * A página inteira, menos a barra da janela. O projeto escolhido, a execução aberta e os pedidos vivem só aqui, e não são gravados. `onTitle` recebe o título do ticket aberto, e nada quando o painel fecha.
  */
 export function BoardPage({ onTitle = NOTHING, ...props }: Props & { onTitle?: (title?: string) => void }) {
   const [chosen, setChosen] = useState<Chosen>();
-  const [opened, setOpened] = useState<string>();
+  const { desk, tell, send } = useDesk();
+  const { opened } = desk;
   const last = useRef<string>(undefined);
   const { board } = props;
   const show = (run: string): void => {
     last.current = run;
     const title = clean(board?.cards.find((card) => card.run === run)?.title ?? '');
     onTitle(title === '' ? undefined : title);
-    setOpened(run);
+    tell({ type: 'open', run });
   };
   const close = useCallback((): void => {
-    setOpened(undefined);
+    tell({ type: 'close' });
     onTitle(undefined);
-  }, [onTitle]);
+  }, [onTitle, tell]);
+  const hear = useCallback((news: RunReading) => tell({ type: 'news', ...news }), [tell]);
   // O foco volta ao cartão depois de o quadro voltar a responder, sem rolar nada.
   useEffect(() => {
     if (opened !== undefined || last.current === undefined) return;
@@ -401,11 +422,16 @@ export function BoardPage({ onTitle = NOTHING, ...props }: Props & { onTitle?: (
     setChosen(project);
   };
   const place = board === undefined || opened === undefined ? undefined : placeOf(board, opened, chosen);
+  const box = opened === undefined ? undefined : desk.boxes.get(opened);
+  const turn = box && { box, send: (option: string) => send(box, option), look: () => tell({ type: 'look' }) };
   return (
-    <BoardView {...props} chosen={chosen} choose={choose} open={show}>
-      {opened === undefined ? undefined : (
-        <RunPanel run={opened} place={place} mark={place && <Where column={place.column} />} open={show} close={close} onTitle={onTitle} />
-      )}
-    </BoardView>
+    <>
+      <Notices notices={desk.notices} dismiss={(id) => tell({ type: 'dismiss', id })} />
+      <BoardView {...props} chosen={chosen} choose={choose} open={show}>
+        {opened === undefined ? undefined : (
+          <RunPanel run={opened} place={place} mark={place && <Where column={place.column} />} open={show} close={close} onTitle={onTitle} reading={desk.reading} turn={turn} onNews={hear} />
+        )}
+      </BoardView>
+    </>
   );
 }
