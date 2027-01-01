@@ -743,15 +743,24 @@ function actOf({ flow, state }: Seen): Card['act'] {
   return isApproval(step) ? 'approve' : 'answer';
 }
 
-/** A data de volta de um limite, na hora do computador: `às HH:MM` no mesmo dia do quadro, e `em DD/MM, às HH:MM` nos outros. */
+/**
+ * Uma data como hora de quadro, na hora do computador: `às HH:MM` no mesmo dia de `at`, e `em DD/MM, às HH:MM` nos outros. Um texto
+ * que não é data devolve `undefined`. O painel também a usa, para a hora da queda e a da volta de um limite (`src/panel.ts`).
+ */
+export function dayHour(when: string, at: string): string | undefined {
+  const date = new Date(when);
+  if (Number.isNaN(date.valueOf())) return undefined;
+  const two = (n: number): string => String(n).padStart(2, '0');
+  const hour = `${two(date.getHours())}:${two(date.getMinutes())}`;
+  if (date.toDateString() === new Date(at).toDateString()) return `às ${hour}`;
+  return `em ${two(date.getDate())}/${two(date.getMonth() + 1)}, às ${hour}`;
+}
+
+/** A data de volta de um limite, na hora do computador, na frase do cartão: `O limite volta às HH:MM.`, ou com o dia. */
 function resetText(resetsAt: unknown, at: string): string | undefined {
   if (typeof resetsAt !== 'string') return undefined;
-  const reset = new Date(resetsAt);
-  if (Number.isNaN(reset.valueOf())) return undefined;
-  const two = (n: number): string => String(n).padStart(2, '0');
-  const hour = `${two(reset.getHours())}:${two(reset.getMinutes())}`;
-  if (reset.toDateString() === new Date(at).toDateString()) return `O limite volta às ${hour}.`;
-  return `O limite volta em ${two(reset.getDate())}/${two(reset.getMonth() + 1)}, às ${hour}.`;
+  const when = dayHour(resetsAt, at);
+  return when === undefined ? undefined : `O limite volta ${when}.`;
 }
 
 /** A pergunta de uma parada por limite, e o que ela libera: o limite inteiro do `runtime.json`, sem somar o que já foi liberado. */
@@ -850,6 +859,20 @@ function knownWait(one: Seen, flow: Flow, state: RunState, at: string): Wait | u
 }
 
 /**
+ * A espera de uma execução pela regra da parada, ou `undefined` quando a regra não a cobre, ou ela dá erro. O quadro e o painel
+ * usam esta mesma resposta para saber se conhecem a parada (`src/panel.ts`), e um erro conta como parada desconhecida nos dois.
+ */
+export function knownStop(one: Seen, at: string): Wait | undefined {
+  const { flow, state } = one;
+  if (flow === undefined || state === undefined) return undefined;
+  try {
+    return knownWait(one, flow, state, at);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * A espera de um cartão em `you`. Sem fluxo ou estado, a execução não pôde ser lida: a pergunta diz isso, e o motivo é o erro da
  * leitura. Com os dois, a regra da parada; uma parada que ela não cobre ganha a pergunta de motivo desconhecido, com o motivo
  * gravado. Um erro dentro da regra conta como não coberta, e o cartão segue. A caixa de uma parada por limite do painel usa esta
@@ -861,13 +884,7 @@ export function waitOf(one: Seen, at: string): Wait {
     const question = one.isConducted === true ? 'Esta execução anda, mas a janela não consegue lê-la. Atualize o Ovenbird e abra de novo.' : 'Não consigo ler esta execução.';
     return waitWith(question, one.problem);
   }
-  let known: Wait | undefined;
-  try {
-    known = knownWait(one, flow, state, at);
-  } catch {
-    known = undefined;
-  }
-  return known ?? waitWith('A execução parou por um motivo que esta janela não conhece.', state.status === 'delivered' ? undefined : state.reason);
+  return knownStop(one, at) ?? waitWith('A execução parou por um motivo que esta janela não conhece.', state.status === 'delivered' ? undefined : state.reason);
 }
 
 /** Como a frase chama a mudança: `mudança` sem tentativa, e a tentativa atual com ela. */

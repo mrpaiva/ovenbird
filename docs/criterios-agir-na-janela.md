@@ -155,6 +155,15 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `
 | 31 | provado: o leitor põe a caixa de uma parada por tempo ou gasto, com o título, a frase, a pergunta, a espera, o botão com o limite de `runtime.json` e o gasto (`usage`, que conta o trabalho dos agentes); falta o desenho e o botão, que são da parte 4-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 31` |
 | 32 | provado: o leitor põe, no plano, na cota gratuita e no crédito pago, a pergunta, o botão que tenta de novo e a hora da volta quando o cartão a tem; falta o desenho e o botão, que são da parte 4-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 32` |
 
+## Parte 4-1, última parte: a queda, a falha e o que só o terminal resolve
+
+Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa execução que caiu ou falhou, quando e onde ela parou e o que retomar faz; no que a janela não resolve, a pergunta e o comando do terminal; e numa nova prova abandonada pela metade, o comando que a termina. O desenho e o botão são da parte 4-2. O cancelar da nova prova é da parte 5.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 33 | provado: o leitor põe a hora da queda na frase (no mesmo dia ou em outro), a pergunta e o lugar do cartão; nas falhas, a frase do quadro e `Retomo?`; e o botão `Retomar deste passo`, com a linha que diz que retomar não abre limite novo; falta o desenho e o botão, que são da parte 4-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 33` |
+| 35 | provado: no que a janela não resolve, a pergunta e o motivo; com o condutor vivo (espera de outra execução presa e fila presa por `machine.json`), também `Para cancelar`; numa parada que o quadro não conhece, sem ele; na nova prova abandonada pela metade, a pergunta e `Para terminar: ovenbird cancel <execução>`, que vale antes de uma parada por limite; falta o desenho e a conferência dos campos na janela, que são da parte 4-2, e o botão que cancela a nova prova, que é da parte 5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 35` |
+
 ## Parte 3-1: a caixa de uma pergunta
 
 Da [issue 248](https://github.com/mrpaiva/ovenbird/issues/248), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa pergunta de passo de pessoa, o que foi perguntado, por que o agente parou, o que ele tentou, as respostas que o motor aceita e para qual delas vai o texto livre. O desenho, as teclas, o clique e a conferência dos campos novos na janela são da parte 3-2.
@@ -196,5 +205,5 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247). O painel de uma 
 
 - Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
 - O desenho da aprovação foi visto numa tela virtual, e ainda não na tela da pessoa.
-- Da parte 4-1, falta o que o painel diz de uma queda ou falha (critério 33), das paradas que a janela não resolve e da nova prova abandonada pela metade (critério 35); a parte 4-2 faz o desenho, o botão de retomar (critérios 31, 32 e 34) e a conferência dos campos novos, `usage` e `resume`, na janela.
+- Da parte 4-1, falta só a janela: a parte 4-2 faz o desenho, o botão de retomar (critérios 31 a 34), as linhas do terminal (critério 35) e a conferência na janela dos campos novos, `usage`, `resume` e `hint`. O botão que cancela a nova prova é da parte 5.
 - O programa já aceita `cancel`, mas `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`. Faltam os textos da confirmação, critério 38, na outra metade da parte 5-1, e a confirmação na janela, na parte 5-2.
