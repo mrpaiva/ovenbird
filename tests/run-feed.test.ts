@@ -765,7 +765,7 @@ test('janela, critério 14: um erro ao ler a sugestão não fica guardado: a lei
   await fecha(f);
 });
 
-test('janela, critério 14: uma versão nova do ticket muda a sugestão: o risco de dinheiro da versão 2 trança o caminho', async (t) => {
+test('janela, critério 14: uma versão nova do ticket muda a sugestão: o risco de dinheiro da versão 2 tranca o caminho', async (t) => {
   const world = feed(t);
   const base = repoWithA(world);
   const dois = SCOPED.replace('- risk: none', '- risk: money');

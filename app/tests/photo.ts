@@ -20,22 +20,24 @@ type Past = { ago: number; type: string; [field: string]: unknown };
 const started = (ago: number, step: string, visit = 1): Past => ({ ago, type: 'step_started', step, visit, interrupted: false, ...(step === 'prove' ? { tree: `t${visit}` } : {}) });
 const finished = (ago: number, step: string, verdict: string, more: object = {}): Past => ({ ago, type: 'step_finished', step, verdict, ...more });
 const spent = (usd: number, seconds: number): object => ({ usage: { usd, seconds, models: ['claude-opus-5-6'] } });
+/** O que se esperava e o que veio num caso que falha, e o que veio num que passa. */
+type Results = { expected: string; observed: string; right: string };
 /** `x` falha, e qualquer outra letra passa. */
-const cases = (marks: string, seen = { expected: '0', observed: '15' }): object[] =>
-  [...marks].map((mark, i) => ({ case: `case-${i + 1}`, outcome: mark === 'x' ? 'failed' : 'passed', ...(mark === 'x' ? { why: 'different', ...seen } : {}) }));
+const cases = (marks: string, { expected, observed, right }: Results = { expected: '0', observed: '15', right: '0' }): object[] =>
+  [...marks].map((mark, i) => ({ case: `case-${i + 1}`, ...(mark === 'x' ? { outcome: 'failed', why: 'different', expected, observed } : { outcome: 'passed', observed: right }) }));
 
 /** Do começo até a prova no código de hoje. */
-function proofReady(ago: number, marks: string, usd: number): Past[] {
+function proofReady(ago: number, marks: string, usd: number, seen?: Results): Past[] {
   return [
     started(ago, 'write_proof'),
     finished(ago - 1, 'write_proof', 'proof_ready', { data: { proof: { number: 1, programs: {}, unwritten: [], changed: [], replaced: {} } }, ...spent(usd, 60) }),
     started(ago - 1, 'prove_old'),
-    finished(ago - 1, 'prove_old', 'ready', { data: { side: 'old', proof: 1, cases: cases(marks) } }),
+    finished(ago - 1, 'prove_old', 'ready', { data: { side: 'old', proof: 1, cases: cases(marks, seen) } }),
   ];
 }
 
 /** Uma tentativa inteira, do plano à prova dela, em 2 minutos. */
-function attempt(ago: number, visit: number, marks: string, usd: number, seen?: { expected: string; observed: string }): Past[] {
+function attempt(ago: number, visit: number, marks: string, usd: number, seen?: Results): Past[] {
   const verdict = marks.includes('x') ? 'failed' : 'passed';
   return [
     started(ago, 'plan', visit),
@@ -56,7 +58,9 @@ const delivered = (ago: number, usd: number): Past[] => [
 ];
 const accepted = (ago: number): Past => ({ ago, type: 'reviewed', result: 'accepted', text: '', compared: { files: [] } });
 
-type Example = { id: string; project: string; title: string; events: Past[]; holds?: 'agent' | 'proof'; approves?: number };
+type Example = { id: string; project: string; title: string; events: Past[]; holds?: 'agent' | 'proof'; approves?: number; written?: Written };
+/** O ticket escrito por inteiro, para a foto do painel: `cases` traz o nome, a ação e o resultado de cada caso, na ordem da prova. */
+type Written = { problem: string; cases: [string, string, string][]; outside: string };
 const BASELINE = { type: 'baseline', checks: [], evidence: 'x' };
 
 /** Os mesmos projetos e pedidos dos desenhos da janela. */
@@ -70,7 +74,12 @@ const EXAMPLES: Example[] = [
   },
   {
     id: 'c4j6vy', project: 'loja', title: 'Botão some no tema escuro', holds: 'proof',
-    events: [...proofReady(8, 'x.', 0.09), ...attempt(7, 1, 'x.', 0.17, { expected: '4,5', observed: '4,1' }), started(5, 'plan', 2),
+    written: {
+      problem: 'No tema escuro, o botão de comprar fica da cor do fundo, e quem compra à noite não o acha.',
+      cases: [['contraste', 'abrir o produto no tema escuro e medir o contraste do botão', 'ao menos 4,5'], ['tema-claro', 'abrir o produto no tema claro', 'igual']],
+      outside: 'As cores dos outros botões.',
+    },
+    events: [...proofReady(8, 'x.', 0.09, { expected: '4,5', observed: '1,1', right: 'igual' }), ...attempt(7, 1, 'x.', 0.17, { expected: '4,5', observed: '4,1', right: 'igual' }), started(5, 'plan', 2),
       finished(3, 'plan', 'planned', spent(0.08, 120)), started(3, 'implement', 2), finished(1, 'implement', 'done', spent(0.07, 120)), started(1, 'prove', 2)],
   },
   {
@@ -89,6 +98,9 @@ const EXAMPLES: Example[] = [
 
 const TICKET_CASES = (count: number): string => Array.from({ length: count }, (_, i) =>
   `### case-${i + 1}\n\n- criterion: 1\n- level: api\n- action: chamar \`repetir(${i + 1})\`\n- expected: devolve \`${i + 1}\`\n`).join('\n');
+/** O ticket de `written`, com as seções que o painel mostra. */
+const whole = (title: string, { problem, cases, outside }: Written): string =>
+  `# ${title}\n\n**Kind**: fix\n\n## Problem\n\n${problem}\n\n## Cases\n\n${cases.map(([name, action, expected]) => `### ${name}\n\n- criterion: 1\n- level: command\n- action: ${action}\n- expected: ${expected}\n`).join('\n')}\n## Out of scope\n\n${outside}\n`;
 const ticket = (title: string, count: number): string =>
   `# ${title}\n\n**Kind**: feature\n\n## Problem\n\nExemplo.\n\n## Criteria\n\n### S1: Exemplo (P1)\n\n**Acceptance Criteria**\n\n1. WHEN pedido THEN the system SHALL responder\n\n## Cases\n\n${TICKET_CASES(count)}`;
 
@@ -99,19 +111,24 @@ function hold(file: string): void {
   holders.push(spawn('flock', [file, 'sleep', '120'], { stdio: 'ignore', detached: true }));
 }
 
-function write(home: string, { id, project, title, events, holds, approves = 0 }: Example, index: number): void {
+function write(home: string, { id, project, title, events, holds, approves = 0, written }: Example, index: number): void {
   const dir = path.join(runsOf(home), id);
   fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
-  const text = ticket(title, approves);
+  // Só num ticket com versão o painel mostra o que cada prova viu.
+  const isVersioned = approves > 0 || written !== undefined;
+  const text = written === undefined ? ticket(title, approves) : whole(title, written);
   fs.writeFileSync(path.join(dir, 'ticket.md'), text);
   fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name: project, repository: `/exemplo/${project}`, flow: 'flow.json' }));
-  fs.writeFileSync(path.join(dir, 'flow/flow.json'), JSON.stringify(approves > 0 ? FLOW : { ...FLOW, start: 'write_proof' }));
+  fs.writeFileSync(path.join(dir, 'flow/flow.json'), JSON.stringify(isVersioned ? FLOW : { ...FLOW, start: 'write_proof' }));
   const first = events[0]!.ago;
-  const version = approves > 0 ? { ticket: { version: 1, sha256: createHash('sha256').update(text).digest('hex'), found: {}, source: 'ticket.md' } } : {};
-  const all: Past[] = [{ ago: first, type: 'run_created', project, flow: 'com-entrega', ...version }, ...(approves > 0 ? [] : [{ ago: first, ...BASELINE }]), ...events];
+  const approved: Past[] = written === undefined ? [] : [{ ago: first, type: 'asked', step: 'approve', question: 'q', options: ['approved'] }, { ago: first, type: 'answered', step: 'approve', verdict: 'approved', text: '' }];
+  const version = isVersioned ? { ticket: { version: 1, sha256: createHash('sha256').update(text).digest('hex'), found: {}, source: 'ticket.md' } } : {};
+  const all: Past[] = [{ ago: first, type: 'run_created', project, flow: 'com-entrega', ...version }, ...approved, ...(approves > 0 ? [] : [{ ago: first, ...BASELINE }]), ...events];
+  /** Os eventos chamam os casos de `case-1`, `case-2`; num ticket escrito por inteiro, cada um tem o nome dele. */
+  const named = (line: string): string => line.replace(/"case-(\d+)"/g, (name, n) => (written === undefined ? name : JSON.stringify(written.cases[Number(n) - 1]![0])));
   // Meio minuto a mais, para um tempo não cair na virada do minuto enquanto a janela abre.
   fs.writeFileSync(path.join(dir, 'events.jsonl'), all.map(({ ago, ...event }, i) =>
-    `${JSON.stringify({ v: 1, seq: i + 1, at: new Date(NOW - (ago + 0.3) * MINUTE).toISOString(), ...event })}\n`).join(''));
+    named(`${JSON.stringify({ v: 1, seq: i + 1, at: new Date(NOW - (ago + 0.3) * MINUTE).toISOString(), ...event })}\n`)).join(''));
   if (holds === undefined) return void fs.writeFileSync(path.join(dir, 'lock'), '');
   hold(path.join(dir, 'lock'));
   const slots = path.join(runsOf(home), '../slots', holds);

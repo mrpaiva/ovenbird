@@ -42,6 +42,12 @@ app.on('browser-window-created', (_, window) => {
         const end = Math.max(...[...document.querySelectorAll('.check article, .you article')].map((card) => card.getBoundingClientRect().bottom));
         return { x: Math.floor(check.left), y: Math.floor(check.top), width: Math.ceil(you.right - check.left), height: Math.ceil(end - check.top) + 12 };
       })()`));
+      await inPage(`[...document.querySelectorAll('article')].find((card) => card.textContent.includes('Botão some')).click()`);
+      const isOpen = () => inPage(`document.querySelector('.run-cases') !== null`);
+      for (let i = 0; i < 100 && !(await isOpen()); i++) await sleep(100);
+      if (!(await isOpen())) throw new Error('o painel não apareceu em 10 s');
+      await shoot('painel.webp');
+      await inPage(`document.querySelector('[aria-label="Fechar o painel"]').click()`);
       await inPage(`[...document.querySelectorAll('.tabs button')].find((tab) => tab.textContent.startsWith('loja')).click()`);
       nativeTheme.themeSource = 'light';
       await shoot('projeto.webp');

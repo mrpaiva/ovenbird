@@ -10,7 +10,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ELECTRON } from '../src/start.ts';
-import { CODING, conduct, DELIVERED, isConducted, lines, REPOSITORY, runsOf, snapshot, writeRun } from './runs.ts';
+import { ASKED, CODING, conduct, DELIVERED, isConducted, lines, REPOSITORY, runsOf, snapshot, writeRun } from './runs.ts';
 
 const APP = path.join(import.meta.dirname, '..');
 const OPEN = path.join(APP, 'tests/open.ts');
@@ -165,8 +165,8 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
     assert.equal(seen.minimized, true);
     assert.equal(code, 0, err);
   });
-  await t.test('critério 16: a página só ganha os botões, e outra página não manda na janela', () => {
-    assert.deepEqual(seen.exposed, { api: ['close', 'minimize', 'onMaximized', 'onReading', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
+  await t.test('critério 16: a página só ganha os botões, os avisos e o pedido de abrir uma execução, e outra página não manda na janela', () => {
+    assert.deepEqual(seen.exposed, { api: ['close', 'closeRun', 'minimize', 'onMaximized', 'onReading', 'onRun', 'openRun', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
     assert.deepEqual(seen.stranger, [false, false, false]);
     assert.equal((out + err).match(/recusei uma ordem para a janela que não veio dos botões dela/g)?.length, 3, 'cada ordem recusada fica dita');
   });
@@ -354,7 +354,7 @@ test('critérios 1, 10, 18 e 19: com 60 execuções, a janela mostra o quadro de
 });
 
 test('critério 8: sem execução nenhuma, as seis colunas vazias, o ninho e "Nenhum projeto ainda"', { timeout: 60_000 }, async (t) => {
-  assert.equal((await look(folder(t))).text, 'ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda Agentes: 0 de 3 vagas Provas: 0 de 2 vagas US$ 0,00 hoje Quadro Todos os projetos Todos 0 Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
+  assert.equal((await look(folder(t))).text, 'Ovenbird ovenbird Sua vez 0 Quadro 0 Nenhum projeto ainda Agentes: 0 de 3 vagas Provas: 0 de 2 vagas US$ 0,00 hoje Quadro Todos os projetos Todos 0 Na fila 0 Prova 0 Código 0 Conferência 0 Sua vez 0 Nada espera você aqui Quando um ticket parar para perguntar, ele aparece nesta coluna. Entregue 0');
 });
 
 type Shown = {
@@ -444,7 +444,7 @@ test('critério 1: quando o leitor falha, a janela diz por quê, e não mostra u
   fs.mkdirSync(path.dirname(runsOf(home)), { recursive: true });
   fs.writeFileSync(runsOf(home), '');
   const { text, lanes } = await look(home);
-  assert.deepEqual([text, lanes], [`ovenbird Não consegui ler as execuções: ENOTDIR: not a directory, scandir '${runsOf(home)}'. Tentando de novo.`, []]);
+  assert.deepEqual([text, lanes], [`Ovenbird ovenbird Não consegui ler as execuções: ENOTDIR: not a directory, scandir '${runsOf(home)}'. Tentando de novo.`, []]);
 });
 
 /** Espera acontecer por até 20 s, e devolve o que `find` achou. */
@@ -477,7 +477,7 @@ test('critérios 1, 8 e 16: enquanto o leitor lê, a janela diz isso, e ele é o
   const screen = onScreen('1920x1080', [process.execPath, OPEN, USED, BOARD], env);
   const ended = finish(screen);
   const shown = await until(() => fs.existsSync(first) ? JSON.parse(fs.readFileSync(first, 'utf8')) as string : undefined, 'a página carregar');
-  assert.equal(shown, 'ovenbird Lendo as execuções…');
+  assert.equal(shown, 'Ovenbird ovenbird Lendo as execuções…');
 
   const reader = readerIn(screen);
   assert.ok(reader, 'o leitor precisa estar vivo, ou o teste não prova nada');
@@ -538,7 +538,8 @@ function readersOf(home: string): number[] {
   });
 }
 
-type Request = { page?: string; size?: [number, number]; close?: true };
+/** `click` é o código que acha o elemento na página, e `press`, os nomes das teclas. */
+type Request = { page?: string; size?: [number, number]; press?: string[]; click?: string; drag?: string; send?: unknown; stranger?: string; close?: true };
 /** Como pedir algo à janela aberta com `probe-follow.cjs`, um pedido por vez. */
 function asker(dir: string): (request: Request) => Promise<unknown> {
   let asked = 0;
@@ -582,7 +583,7 @@ test('critérios 13, 39, 40 e 46: com a janela aberta, o quadro acompanha as exe
 
   await ask({ size: [960, 600] });
   assert.ok(await shows(`innerWidth === 960 && ${laneOf('ficaa1')} === 'code'`, Date.now()) < 10_000, 'o primeiro quadro não veio');
-  // O que a pessoa fez: escolheu um projeto, rolou tudo, pôs o foco num item do menu e selecionou o comando de um cartão.
+  // O que a pessoa fez: escolheu um projeto, rolou tudo, pôs o foco num item do menu e selecionou o título de um cartão.
   await inPage(`(() => {
     const at = (selector) => document.querySelector(selector);
     [...document.querySelectorAll('nav .list button')].find((b) => b.textContent.startsWith('loja')).click();
@@ -591,7 +592,7 @@ test('critérios 13, 39, 40 e 46: com a janela aberta, o quadro acompanha as exe
       at('nav .list button').focus({ preventScroll: true });
       const lane = at('.you .cards').getBoundingClientRect();
       window.card = [...document.querySelectorAll('.you article')].find((one) => one.getBoundingClientRect().top >= lane.top);
-      getSelection().selectAllChildren(window.card.querySelector('code'));
+      getSelection().selectAllChildren(window.card.querySelector('h3'));
       window.kept = [window.card, ...document.querySelectorAll('section, nav, nav .list button, .tabs button, .code article')].filter((one) => !one.textContent.includes('andaa1') && !one.textContent.includes('morre1') || one.tagName !== 'ARTICLE');
       setTimeout(done, 200);
     }, 200));
@@ -607,7 +608,7 @@ test('critérios 13, 39, 40 e 46: com a janela aberta, o quadro acompanha as exe
   })()`);
   const before = await look() as Record<string, unknown>;
   assert.deepEqual([before.chosen, before.heading, before.scrolls, before.isColumnScrolled, before.kept], ['loja', 'Quadroloja', [200, 120, 90], true, true]);
-  assert.match(before.selected as string, /^ovenbird status loja\d\d$/);
+  assert.match(before.selected as string, /^Loja \d+$/);
 
   await t.test('critério 39: uma execução nasce, muda de coluna e some, cada mudança em até 2 s', async () => {
     let since = Date.now();
@@ -686,12 +687,13 @@ async function withFake(t: TestContext, first: string) {
   fs.cpSync(path.join(APP, 'dist'), path.join(app, 'dist'), { recursive: true });
   fs.copyFileSync(path.join(APP, 'package.json'), path.join(app, 'package.json'));
   fs.copyFileSync(FOLLOW, path.join(app, 'tests/probe-follow.cjs'));
-  fs.copyFileSync(path.join(APP, 'tests/fake-feed.ts'), path.join(src, 'board-feed.ts'));
-  const turn = (mode: string): void => {
+  for (const name of ['board-feed.ts', 'run-feed.ts']) fs.copyFileSync(path.join(APP, 'tests/fake-feed.ts'), path.join(src, name));
+  const turn = (mode: string, whose: '' | 'painel-' = ''): void => {
     fs.writeFileSync(path.join(src, 'novo'), mode);
-    fs.renameSync(path.join(src, 'novo'), path.join(src, 'modo'));
+    fs.renameSync(path.join(src, 'novo'), path.join(src, `${whose}modo`));
   };
   turn(first);
+  turn('vivo', 'painel-');
   const { screen, starter } = await opened(t, [process.execPath, OPEN, USED, path.join(app, 'tests/probe-follow.cjs')], folder(t), { PROBE_DIR: dir });
   const ask = asker(dir);
   /** O aviso, a frase no lugar do quadro e os cartões, como estão na tela. */
@@ -700,13 +702,13 @@ async function withFake(t: TestContext, first: string) {
   const until20s = async (code: string): Promise<number> =>
     await ask({ page: `new Promise((done, fail) => { const end = Date.now() + 20000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? fail(new Error(document.body.innerText)) : setTimeout(look, 10); look(); })` }) as number;
   /** Uma linha por leitor aberto: a hora, e quantos outros viviam. */
-  const openings = (): { pid: number; at: number; others: number }[] => fs.readFileSync(path.join(src, 'aberturas'), 'utf8').trimEnd().split('\n').map((line) => {
+  const openings = (whose: '' | 'painel-' = ''): { pid: number; at: number; others: number }[] => fs.readFileSync(path.join(src, `${whose}aberturas`), 'utf8').trimEnd().split('\n').map((line) => {
     const [pid, at, others] = line.split(' ').map(Number) as [number, number, number];
     return { pid, at, others };
   });
-  const living = (): number[] => {
+  const living = (whose: '' | 'painel-' = ''): number[] => {
     const alive = new Set(processes().map(({ pid }) => pid));
-    return openings().map(({ pid }) => pid).filter((pid) => alive.has(pid));
+    return openings(whose).map(({ pid }) => pid).filter((pid) => alive.has(pid));
   };
   const close = async (): Promise<void> => {
     const ended = finish(screen);
@@ -788,4 +790,192 @@ test('critérios 44 e 45: sem nenhum quadro, a janela diz o erro e tenta de novo
   assert.deepEqual(fake.openings().map(({ others }) => others), [0, 0]);
   assert.deepEqual((await fake.look() as string[])[2], '');
   await fake.close();
+});
+
+const PANEL = `document.querySelector('[role="dialog"]')`;
+/** O texto do painel, com um espaço no lugar de cada quebra, ou nada se ele está fechado. */
+const PANEL_TEXT = `(${PANEL}?.innerText ?? '').replace(/\\s+/g, ' ')`;
+const cardNamed = (title: string): string => `[...document.querySelectorAll('article')].find((one) => one.querySelector('h3').textContent === '${title}')`;
+const buttonNamed = (name: string): string => `${PANEL}.querySelector('[aria-label="${name}"]')`;
+
+test('janela, critérios 1, 3, 4, 8, 11 e 12: o cartão abre o painel da execução, que acompanha o que muda e fecha sem mexer no quadro nem nas execuções', { timeout: 90_000 }, async (t) => {
+  const home = folder(t);
+  const dir = folder(t);
+  for (let i = 0; i < 12; i++) writeRun(home, `loja${String(i).padStart(2, '0')}`, { title: `Loja ${String(i).padStart(2, '0')}` });
+  writeRun(home, 'blog01', { project: 'blog', title: 'Do blog' });
+  const moving = writeRun(home, 'andaa1', { title: 'Anda', events: CODING });
+  await conduct(t, moving);
+  writeRun(home, 'pronto', { title: 'Pronto', events: DELIVERED });
+  // Um ticket comprido, para a coluna da direita rolar numa janela de 960 × 600.
+  const cases = Array.from({ length: 40 }, (_, i) => `### caso-${i}\n\n- criterion: 1\n- level: command\n- action: pedir ${i}\n- expected: ${i === 0 ? 'um resultado comprido, '.repeat(30) : i}\n- uses: none\n`).join('\n');
+  fs.writeFileSync(path.join(moving, 'ticket.md'), `# Anda\n\n## Problem\n\n${'Um motivo comprido para o resumo. '.repeat(20)}\n\n## Cases\n\n${cases}`);
+
+  const { screen, starter } = await opened(t, [process.execPath, OPEN, USED, FOLLOW], home, { PROBE_DIR: dir });
+  const ask = asker(dir);
+  const inPage = (page: string): Promise<unknown> => ask({ page });
+  /** A hora em que a página mostrou o que `code` diz, ou infinito depois de 10 s. */
+  const when = async (code: string): Promise<number> =>
+    await inPage(`new Promise((done) => { const end = Date.now() + 10000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? done(1e15) : setTimeout(look, 5); look(); })`) as number;
+  const shows = async (code: string, what: string): Promise<void> => assert.ok(await when(code) < 1e15, `${what}: ${await inPage('document.body.innerText')}`);
+  const panelReaders = (): number => processes().filter(({ command }) => command[1]?.endsWith('src/run-feed.ts')).length;
+  const files = snapshot(path.join(home, '.local'));
+
+  await ask({ size: [960, 600] });
+  await shows(`innerWidth === 960 && ${cardNamed('Do blog')} !== undefined`, 'o quadro');
+  await inPage(`[...document.querySelectorAll('.tabs button')].find((one) => one.textContent.startsWith('loja')).click()`);
+  await shows(`${cardNamed('Do blog')} === undefined`, 'o filtro');
+  await inPage(`document.querySelector('.scroll').scrollLeft = 200; document.querySelector('.you .cards').scrollTop = 300`);
+  const board = `[document.querySelector('.scroll').scrollLeft, document.querySelector('.you .cards').scrollTop, document.querySelector('[aria-pressed="true"] .label').textContent]`;
+  const before = await inPage(board);
+  assert.deepEqual(before, [200, 300, 'loja']);
+  /** Os cartões de Sua vez, na ordem da coluna. */
+  const order = await inPage(`[...document.querySelectorAll('.you h3')].map((one) => one.textContent)`) as string[];
+  assert.equal(order.length, 12);
+  const closed = `${PANEL} === null && document.title === 'Ovenbird' && document.querySelector('.opened').textContent === 'Ovenbird'`;
+
+  await t.test('critérios 1 e 3: o clique no cartão abre o painel em até 1 s, e Esc o fecha com o quadro e o foco no lugar', async () => {
+    const title = order[5]!;
+    await inPage(`window.clicked = undefined; document.addEventListener('mousedown', () => (window.clicked ??= Date.now()), { capture: true })`);
+    await ask({ click: cardNamed(title) });
+    const at = await when(`${PANEL_TEXT}.startsWith('loja ${title} ')`);
+    const since = await inPage('window.clicked') as number;
+    t.diagnostic(`abre: ${at - since} ms`);
+    assert.ok(at - since <= 1000 + DRAW, `${at - since} ms`);
+    assert.deepEqual(await inPage(`[document.title, document.querySelector('.opened').textContent, document.activeElement === ${PANEL}, document.querySelectorAll('[inert]').length]`), [title, title, true, 3]);
+    await ask({ press: ['Escape'] });
+    await shows(closed, 'Esc');
+    assert.deepEqual(await inPage(board), before);
+    assert.equal(await inPage(`document.activeElement === ${cardNamed(title)}`), true);
+  });
+  await t.test('critérios 1 e 3: o Enter no cartão abre, e o botão e o clique no quadro escurecido fecham', async () => {
+    await ask({ press: ['Enter'] });
+    await shows(`${PANEL_TEXT}.startsWith('loja ${order[5]} ')`, 'Enter');
+    await ask({ click: buttonNamed('Fechar o painel') });
+    await shows(closed, 'o botão');
+    await ask({ click: `${cardNamed(order[4]!)}.querySelector('button')` });
+    await shows(`${PANEL_TEXT}.startsWith('loja ${order[4]} ')`, 'o botão do cartão');
+    await ask({ click: `document.querySelector('.sheet-scrim')` });
+    await shows(closed, 'o quadro escurecido');
+    assert.deepEqual(await inPage(board), before);
+    assert.equal(await inPage(`document.activeElement === ${cardNamed(order[4]!)}`), true);
+  });
+  await t.test('critério 1: selecionar um texto do cartão não abre o painel, e o clique seguinte no texto abre', async () => {
+    const heading = `${cardNamed(order[5]!)}.querySelector('h3')`;
+    await ask({ drag: heading });
+    await shows(`String(getSelection()) !== ''`, 'a seleção');
+    await sleep(200);
+    assert.equal(await inPage(closed), true);
+    await ask({ click: heading });
+    await shows(`${PANEL_TEXT}.startsWith('loja ${order[5]} ')`, 'o clique no texto selecionado');
+    await ask({ press: ['Escape'] });
+    await shows(closed, 'Esc');
+  });
+  await t.test('critério 4: Sua vez, N de N, com as vizinhas na ordem da coluna e com o filtro', async () => {
+    await inPage(`document.querySelector('.you .cards').scrollTop = 1e6`);
+    await ask({ click: cardNamed(order[10]!) });
+    await shows(`${PANEL_TEXT}.startsWith('loja ${order[10]} Sua vez, 11 de 12')`, '11 de 12');
+    await ask({ click: buttonNamed('Próxima pergunta') });
+    await shows(`${PANEL_TEXT}.startsWith('loja ${order[11]} Sua vez, 12 de 12') && ${buttonNamed('Próxima pergunta')}.disabled`, '12 de 12');
+    assert.equal(panelReaders(), 1);
+    assert.equal(await inPage(`document.activeElement === ${PANEL}`), true, 'o botão da ponta se desligou, e o foco volta ao painel');
+    // Pelo teclado, o foco fica no botão: dois Enter andam duas vezes.
+    await inPage(`${buttonNamed('Pergunta anterior')}.focus()`);
+    await ask({ press: ['Enter'] });
+    await shows(`${PANEL_TEXT}.startsWith('loja ${order[10]} Sua vez, 11 de 12')`, 'o primeiro Enter');
+    await ask({ press: ['Enter'] });
+    await shows(`${PANEL_TEXT}.startsWith('loja ${order[9]} Sua vez, 10 de 12')`, 'o segundo Enter');
+    assert.equal(await inPage(`document.activeElement === ${buttonNamed('Pergunta anterior')}`), true);
+    await ask({ press: ['Escape'] });
+    await shows(closed, 'Esc');
+    assert.equal(await inPage(`document.activeElement === ${cardNamed(order[9]!)}`), true);
+  });
+  await t.test('critérios 11 e 12: em 960 × 600, o painel cabe na largura, cada coluna rola sozinha, e nada foi gravado', async () => {
+    await inPage(`${cardNamed('Anda')}.click()`);
+    await shows(`${PANEL_TEXT}.startsWith('loja Anda Código')`, 'o nome da coluna');
+    const fit = await inPage(`(() => {
+      const box = ${PANEL}.getBoundingClientRect(), around = document.querySelector('main').getBoundingClientRect();
+      const [side, main] = ['.run-side', '.run-main'].map((name) => document.querySelector(name));
+      side.scrollTop = 40; main.scrollTop = 150;
+      const rolls = [side, main].map((one) => getComputedStyle(one).overflowY);
+      return { rolls, inside: box.left >= around.left && box.right <= around.right && box.bottom <= around.bottom, wide: ${PANEL}.scrollWidth <= ${PANEL}.clientWidth, main: main.scrollTop, page: document.documentElement.scrollWidth - innerWidth };
+    })()`);
+    assert.deepEqual(fit, { inside: true, wide: true, rolls: ['auto', 'auto'], main: 150, page: 0 });
+    assert.deepEqual(snapshot(path.join(home, '.local')), files);
+  });
+  await t.test('critério 6: o clique num texto cortado em 4 linhas o abre inteiro', async () => {
+    const cut = `document.querySelector('.run-cases td .run-cut')`;
+    const size = `[${cut}.clientHeight, ${cut}.scrollHeight > ${cut}.clientHeight]`;
+    await inPage(`document.querySelector('.run-main').scrollTop = 0`);
+    assert.deepEqual(await inPage(size), [80, true]);
+    await ask({ click: cut });
+    await shows(`${cut}.clientHeight > 80 && ${cut}.scrollHeight === ${cut}.clientHeight`, 'o texto inteiro');
+    await inPage(`document.querySelector('.run-main').scrollTop = 150`);
+  });
+  await t.test('critério 8: a mudança chega ao painel em até 2 s, sem perder a rolagem, e o lugar acompanha o quadro', async () => {
+    const asks = `document.querySelector('.run-step[data-state="you"]') !== null`;
+    assert.equal(await inPage(asks), false);
+    const since = Date.now();
+    fs.writeFileSync(path.join(moving, 'events.jsonl'), lines([...CODING, { type: 'step_finished', step: 'implement', verdict: 'contradiction' }, ...ASKED]));
+    const at = await when(asks);
+    t.diagnostic(`muda: ${at - since} ms`);
+    assert.ok(at - since <= CHANGE + DRAW, `${at - since} ms`);
+    assert.equal(await inPage(`document.querySelector('.run-main').scrollTop`), 150);
+    await shows(`${PANEL_TEXT}.startsWith('loja Anda Sua vez, ')`, 'o lugar novo');
+  });
+  await t.test('critério 1: o menu continua à vista, e escolher um projeto nele volta ao quadro', async () => {
+    await inPage(`[...document.querySelectorAll('nav .list button')].find((one) => one.textContent.startsWith('blog')).click()`);
+    await shows(`${closed} && ${cardNamed('Do blog')} !== undefined && ${cardNamed(order[0]!)} === undefined`, 'o menu');
+    await until(() => panelReaders() === 0 || undefined, 'o leitor do painel terminar');
+  });
+  await t.test('critério 1: uma execução que o quadro não mostrou, ou pedida por outra página, não é aberta, e fechar a janela com o painel aberto encerra o leitor', async () => {
+    await inPage(`window.ovenbird.openRun('nao-existe')`);
+    await sleep(300);
+    assert.equal(panelReaders(), 0);
+    // Outra página não abre nem uma que o quadro mostrou: o leitor ficaria aberto por 300 ms.
+    await ask({ stranger: `window.ovenbird.openRun('blog01')` });
+    assert.equal(panelReaders(), 0);
+    await ask({ click: cardNamed('Do blog') });
+    await shows(`${PANEL_TEXT}.startsWith('blog Do blog')`, 'o do blog');
+    assert.equal(panelReaders(), 1);
+    const ended = finish(screen);
+    const since = Date.now();
+    process.kill(starter.pid, 'SIGTERM');
+    await until(() => panelReaders() === 0 || undefined, 'o leitor do painel terminar');
+    assert.ok(Date.now() - since <= 2000, `${Date.now() - since} ms`);
+    assert.equal((await ended).code, 0);
+  });
+});
+
+// Passa de 5 s pelo que prova: 10 s sem notícia.
+test('janela, critérios 1, 6, 8 e 12: lendo, o painel diz isso; com o leitor calado por mais de 10 s, avisa, e a primeira notícia tira o aviso; a de outra execução não entra, e a tabela das provas se lê na menor janela', { timeout: 90_000 }, async (t) => {
+  const fake = await withFake(t, 'vivo');
+  fake.turn('calado', 'painel-');
+  await fake.until(`document.querySelector('h3')?.textContent === 'Leitor 1'`);
+  await fake.ask({ click: `document.querySelector('article')` });
+  await fake.until(`${PANEL_TEXT} === 'Código Lendo a execução…'`);
+  fake.turn('vivo', 'painel-');
+  await fake.until(`${PANEL_TEXT} === 'loja Ticket aaaaa1 Código'`);
+  fake.turn('calado', 'painel-');
+  const since = Date.now();
+  const at = await fake.until(`${PANEL}.querySelector('.stale').innerText !== ''`);
+  assert.ok(at - since > 8500 && at - since <= 10_000 + 2 * DRAW, `${at - since} ms`);
+  assert.match(await fake.ask({ page: `${PANEL}.querySelector('.stale').innerText` }) as string, /^Sem notícias do Ovenbird desde \d\d:\d\d\. O painel pode estar velho\.$/);
+  // O leitor do quadro está vivo: o aviso é só do painel.
+  assert.equal(await fake.ask({ page: `document.querySelector('main > .stale').innerText` }), '');
+  fake.turn('vivo', 'painel-');
+  await fake.until(`${PANEL}.querySelector('.stale').innerText === ''`);
+  // Uma notícia atrasada, de outra execução, não aparece no lugar desta.
+  const late = { v: 1, type: 'run', run: 'bbbbb1', seen: 1, project: 'loja', title: 'Atrasada', chips: [], steps: [] };
+  await fake.ask({ send: { id: 'bbbbb1', reading: { run: late } } });
+  await sleep(200);
+  assert.equal(await fake.ask({ page: PANEL_TEXT }), 'loja Ticket aaaaa1 Código');
+  // Na menor janela, com quatro colunas de prova, cada célula tem lugar para uma palavra, e só a tabela rola para o lado.
+  await fake.ask({ size: [960, 600] });
+  fake.turn('prova', 'painel-');
+  await fake.until(`innerWidth === 960 && document.querySelectorAll('.run-cell').length === 4`);
+  const fit = await fake.ask({ page: `(() => { const at = (name) => document.querySelector(name); return [Math.min(...[...document.querySelectorAll('.run-cell .run-cut')].map((one) => one.clientWidth)) >= 50, at('.run-table').scrollWidth > at('.run-table').clientWidth, at('.run-main').scrollWidth === at('.run-main').clientWidth]; })()` });
+  assert.deepEqual(fit, [true, true, true]);
+  assert.deepEqual([fake.openings('painel-').length, fake.living('painel-').length], [1, 1]);
+  await fake.close();
+  assert.deepEqual(fake.living('painel-'), []);
 });

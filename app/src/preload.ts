@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { type Controls, MAXIMIZED_CHANNEL, type Order, ORDER_CHANNEL, type Reading, READING_CHANNEL } from './controls.ts';
+import { type Controls, MAXIMIZED_CHANNEL, OPEN_CHANNEL, type Order, ORDER_CHANNEL, type Reading, READING_CHANNEL, RUN_CHANNEL, type RunReading } from './controls.ts';
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -13,6 +13,11 @@ const readers = new Set<(reading: Reading) => void>();
 ipcRenderer.on(READING_CHANNEL, (_, now: Reading) => {
   reading = now;
   for (const reader of readers) reader(now);
+});
+
+const runReaders = new Set<(reading: RunReading) => void>();
+ipcRenderer.on(RUN_CHANNEL, (_, now: RunReading) => {
+  for (const reader of runReaders) reader(now);
 });
 
 const order = (name: Order) => (): void => ipcRenderer.send(ORDER_CHANNEL, name);
@@ -31,6 +36,12 @@ const controls: Controls = {
     readers.add(listener);
     if (reading !== undefined) listener(reading);
     return () => void readers.delete(listener);
+  },
+  openRun: (run) => ipcRenderer.send(OPEN_CHANNEL, String(run)),
+  closeRun: () => ipcRenderer.send(OPEN_CHANNEL, null),
+  onRun(listener) {
+    runReaders.add(listener);
+    return () => void runReaders.delete(listener);
   },
 };
 contextBridge.exposeInMainWorld('ovenbird', controls);

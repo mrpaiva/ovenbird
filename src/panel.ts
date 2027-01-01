@@ -122,7 +122,7 @@ const APPROVAL_HEADING = 'Aprovar';
 const APPROVAL_INTRO = 'Você confere o que tem que dar. Depois do sim, isso não muda sem você.';
 /** A frase de um arquivo de origem que mudou depois da versão guardada. */
 const SOURCE_CHANGED = 'O arquivo do ticket mudou depois desta versão, e eu só aprovo a que está nele.';
-/** O fim de `line` quando a sugestão não pode ser trocada: os passos são os mesmos, então só o motivo muda. */
+/** O `why` de `paths`: o que muda entre os dois caminhos e, com o curto trancado, por que ele não é oferecido. */
 const SAME_STEPS = 'Os passos são os mesmos nos dois. Se a mudança sair maior que o previsto, eu passo para o completo e aviso.';
 const LOCKED_WHY = 'Não ofereço quando há risco: login, permissão, dinheiro, dados ou dependência.';
 /** Uma lista de motivos em português: vírgulas, e ` e ` antes do último. */
