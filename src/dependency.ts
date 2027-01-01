@@ -9,7 +9,7 @@ import { dropCopies, retireCopies, saveWork, workVersion } from './ending.ts';
 import { oneLine, Refused } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Journal, PointingRole, WaitsOn } from './journal.ts';
-import { checkTicket } from './intake.ts';
+import { checkTicket } from './check.ts';
 import { notify } from './notify.ts';
 import { isAwaiting, type RunState, startsOver } from './state.ts';
 import { currentTitle, markAlive, type RunDir, type RunView } from './store.ts';

@@ -137,4 +137,24 @@ A suíte inteira ficou para o CI.
 | 13 | `src/attention.ts`, `src/branch.ts` e `src/planned.ts` não importam a entrega, e `src/habits.ts` não importa o ticket; as quatro exceções saíram, e a lista e o máximo foram de 11 para 7 | em parte | `módulos, critério 13`, em `tests/attention.test.ts`, e `tests/modules.test.ts` |
 | 24 | os onze nomes estão nos arquivos novos, com o mesmo corpo; `src/delivery.ts` e `src/habits-report.ts` não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, o `file` de quatro sabotagens, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/attention.test.ts` |
 
-Falta do critério 13: a lista de exceções ainda tem 7 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 6, 7 e 12 (2 + 4 + 1 = 7), e a soma bate com os 7 pares de `EXCEPTIONS`.
+### Parte 6
+
+Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+A conferência do ticket (`checkTicket`, `checkUnwritten`, `privateDirs` e a classe `Blocked`) saiu de `src/intake.ts` para `src/check.ts`, com o mesmo corpo. `takenStart` e `describeTaken` foram junto, porque só eles as usam. A espera por outra execução (`src/dependency.ts`) e o aviso de arquivos em comum (`src/overlap.ts`) não dependem mais da entrada da execução. `overlapWarnings` declara só os campos que lê, no tipo `Starting`, no lugar de `Request`.
+
+Rodaram:
+
+- Dentro da caixa, `npm run typecheck`: passou.
+- Dentro da caixa, os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
+- Dentro da caixa, `tests/check.test.ts` e `tests/modules.test.ts`: 31 casos, nenhuma falha, `skipped 0`.
+- Dentro da caixa, as sabotagens em dia: passou.
+
+Não rodou na caixa: `tests/dependency.test.ts`, que não está na lista de testes da caixa. Roda fora dela com `node --test tests/dependency.test.ts`. A suíte inteira ficou para o CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | `src/check.ts`, `src/dependency.ts` e `src/overlap.ts` não importam `src/intake.ts`; as duas exceções saíram, e a lista e o máximo foram de 7 para 5 | em parte | `módulos, critério 13`, em `tests/check.test.ts`, e `tests/modules.test.ts` |
+| 24 | os quatro nomes estão em `src/check.ts`, com o mesmo corpo, e `src/intake.ts` não os declara nem repassa; dos testes que já existiam, só mudaram o caminho de um import de `tests/dependency.test.ts`, o `file` de uma sabotagem, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/check.test.ts` |
+
+Falta do critério 13: a lista de exceções ainda tem 5 pares, e o critério só fecha quando sobrar nenhum. Pelo plano, eles saem nas partes 7 e 12 (4 + 1 = 5), e a soma bate com os 5 pares de `EXCEPTIONS`.

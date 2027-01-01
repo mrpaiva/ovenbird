@@ -707,7 +707,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-4b',
     breaks: 'uma seção livre num ticket gerado passa sem ninguém ver',
-    edits: [{ file: 'src/intake.ts', find: 'if (generated) errors.push(...others.map(', put: 'if (generated && text === \'\') errors.push(...others.map(' }],
+    edits: [{ file: 'src/check.ts', find: 'if (generated) errors.push(...others.map(', put: 'if (generated && text === \'\') errors.push(...others.map(' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C19: um campo do ticket gerado não consegue abrir outra seção, e uma em ## Problem é recusada' },
   },
   {
