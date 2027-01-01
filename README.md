@@ -201,6 +201,7 @@ para mudar o ticket: edite ~/.config/ovenbird/loja/tickets/25.md e rode ovenbird
 | [Dois caminhos](docs/projeto.md#escolher-o-caminho) | o completo, e um curto para mudança pequena e sem risco |
 | [Base que andou](docs/entrega.md#receber-a-mudança-numa-branch) | se a `main` muda no meio do trabalho, a mudança vai para a base nova e é provada de novo. Se há conflito, ela pergunta |
 | [Retomada](docs/comandos.md) | uma execução que falhou, ou parou num limite, continua com `ovenbird resume` |
+| [Conversa](docs/conversa.md) | um agente, na sessão que você já usa, mostra o que espera você e responde depois do seu sim. Falta testá-la com um agente de verdade |
 | [Medidas](docs/entrega.md#avaliar-uma-entrega) | `ovenbird stats` mostra as entregas aceitas, as recusadas e a sequência de aceites |
 
 Nem tudo isso já rodou com o Claude de verdade. [O que está pronto](docs/situacao.md) diz, por parte do projeto, o que rodou e o que falta ver.
