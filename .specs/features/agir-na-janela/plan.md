@@ -1,7 +1,7 @@
 # Agir na janela: abrir o cartão, aprovar, responder, retomar e cancelar
 
 **Approved**: 2027-01-01 - pelo dono do projeto. Pergunta: "Aprovar a spec de aprovar e responder pela janela, com as três escolhas recomendadas?"; escolha: "Aprovar como recomendado": as 5 issues e as 15 partes, um PR por parte, com revisão e CI verde
-**Settled mid-build:** none
+**Settled mid-build:** parte 1-5: o painel cobre só a área do quadro (1); a conta de "Sua vez" é de todos os cartões da coluna (4); a tabela das provas rola para o lado quando não cabe (6); o cartão do quadro diz se a pessoa aprova ou responde, em `act` (2)
 **Review:** pendente
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 1, high: 2, todos aceitos - "Enviar" gravaria uma objeção como "Aceitar sem prova", e agora só usa resposta que leva a quem planeja ou a quem escreve a prova (29); uma pausa de 1 s deixaria aprovar uma versão que a pessoa não leu, e agora a caixa antiga fica travada até ela clicar em "Ver o que mudou" (8, 17, 21, 39); cancelar nunca funcionaria com o condutor vivo à espera, e essas duas paradas mostram o comando do terminal (35, 36)
@@ -90,7 +90,8 @@ sequenceDiagram
 | readers | `status`, `pending` e o quadro mostram o que a janela gravou como mostram o que o terminal gravou |
 | shared code | `cancelRun` (`src/control.ts:326`) ganha `{ seen, askedAt }`, opcionais. Com `seen`, passa por `checkSeen` e `takeOver`, como `resumeRun`; sem ele, nada muda. Quem chama (`grep -rn "cancelRun"`): `src/cli.ts`, que não muda, e `tests/control.test.ts` |
 | shared code | `stageOf` e `waitOf`, de `src/board.ts`, passam a ser exportadas, sem mudar; a `waitOf`, só na parte que mostra a parada. De `backOf` sai `returnReason`, também exportada: o motivo de um resultado, numa conta só para o quadro e o painel. Quem usa as exportadas fora de `board.ts` é só `src/panel.ts` |
-| shared code | `followBoard` (`app/src/reader.ts`) e `watch` (`app/src/watch.ts`) passam a servir a dois leitores. Quem chama: `app/src/main.ts` e os testes deles. O quadro continua igual |
+| shared code | `followBoard` (`app/src/reader.ts`) e `watch` (`app/src/watch.ts`) passam a servir a dois leitores. Quem chama: `app/src/main.ts` e os testes deles. O quadro continua igual. A frase do erro do leitor, no painel, é "Não consegui ler a execução: <erro>. Tentando de novo." |
+| shared code | o cartão do quadro (`Card`, em `src/board.ts`) ganha `act`, opcional: `approve` numa aprovação, `answer` numa pergunta, e ausente no resto. É o que escolhe o nome do botão do critério 2. Quem lê: a página e a conferência da linha, em `app/src/reader.ts` |
 | módulos | `tests/modules.test.ts` ganha o módulo `window`, depois de `control` e `board` (door 3) |
 | spec janela-e-quadro, 11 | a página, além das três ordens da barra, pode abrir um painel e fazer um pedido |
 | spec janela-e-quadro, 18 | continua para a janela, para o leitor do quadro e para o do painel. Só `run-order` grava |
@@ -132,7 +133,7 @@ None - nothing consumed outside. Nenhum comando do `ovenbird` muda. Os dois cont
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. O leitor do painel, `src/run-feed.ts <execução> [--follow]`, com uma linha JSON por mensagem | `{"v":1,"type":"run","at","run","seen","project","title","summary","chips":[],"steps":[{"name","kind","state","time","back","to"}],"heading","intro","ticket":{"version","path","whole","cases":[{"id","action","expected"}],"outside","limits","source","warnings":[]},"proof":{"labels":[],"rows":[{"id","expected","cells":[{"mark","text"}]}]},"usage":{"minutes","of_minutes","usd","of_usd","at_least"},"stop":{"since","ago","question","why","tried":[],"act","options":[{"verdict","title","help"}],"paths":{"chosen","locked","line","why"},"textGoesTo","resume":{"label","line"},"cancel":{"title","line","points":[],"button"}}}`, mais as mensagens `alive` e `problem` do quadro; `problem` traz `text` e, quando a execução não pode ser lida, também `why`, com o erro do motor. `act` é `approve`, `answer`, `resume` ou `terminal`. Campo que não se aplica não vem; em `steps`, `kind` é `person`, `agent` ou `script`; `state` é `you` no atual que está em "Sua vez", `now` no atual nos outros casos, `done` no que já deu resultado nesta versão do ticket e `todo` no resto; `back`, no passo a que se voltou, é o motivo, e pode ser vazio; `to`, no passo que mandou voltar, é a posição do outro em `steps`, a partir de 0 | aumentar a linha do quadro: cada ticket, de até 27 KB hoje, iria a cada mudança de qualquer execução. Ler `status --json`: traz nomes crus, e a regra do texto iria para a página, fora dos testes do motor |
+| 1. O leitor do painel, `src/run-feed.ts <execução> [--follow]`, com uma linha JSON por mensagem | `{"v":1,"type":"run","at","run","seen","project","title","summary","chips":[],"steps":[{"name","kind","state","time","back","to"}],"heading","intro","ticket":{"version","path","whole","cases":[{"id","action","expected"}],"outside","limits","source","warnings":[]},"proof":{"labels":[],"rows":[{"id","expected","cells":[{"mark","text"}]}]},"usage":{"minutes","of_minutes","usd","of_usd","at_least"},"stop":{"since","ago","question","why","tried":[],"act","options":[{"verdict","title","help"}],"paths":{"chosen","locked","line","why"},"errors":[],"textGoesTo","resume":{"label","line"},"cancel":{"title","line","points":[],"button"}}}`, mais as mensagens `alive` e `problem` do quadro; `problem` traz `text` e, quando a execução não pode ser lida, também `why`, com o erro do motor. `act` é `approve`, `answer`, `resume` ou `terminal`. Campo que não se aplica não vem; em `steps`, `kind` é `person`, `agent` ou `script`; `state` é `you` no atual que está em "Sua vez", `now` no atual nos outros casos, `done` no que já deu resultado nesta versão do ticket e `todo` no resto; `back`, no passo a que se voltou, é o motivo, e pode ser vazio; `to`, no passo que mandou voltar, é a posição do outro em `steps`, a partir de 0 | aumentar a linha do quadro: cada ticket, de até 27 KB hoje, iria a cada mudança de qualquer execução. Ler `status --json`: traz nomes crus, e a regra do texto iria para a página, fora dos testes do motor |
 | 2. O programa do pedido, `src/run-order.ts`, com uma linha na entrada e uma na saída | entrada: `{"v":1,"run","seen","verb","option","text"}`, com `verb` igual a `answer`, `resume` ou `cancel`; `option` e `text` só em `answer`. Saída: `{"v":1,"done":true}`, com `"kept":"<branch>"` quando só a nova prova foi abandonada, ou `{"v":1,"refused":["<linha>"]}` | os comandos de `src/cli.ts`, pela tabela acima. Um serviço sempre aberto: seria mais um processo com estado, e o pedido morreria com ele |
 | 3. O módulo `window` | arquivos `panel`, `run-feed` e `run-order`; usa `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control` e `board`. Como em AD-010, `src/run-feed.ts` e `src/run-order.ts` nunca saem de `src/` | pôr no módulo `board`: o leitor do quadro ganharia licença para usar `control` |
 
@@ -150,10 +151,13 @@ A pessoa vê o ticket, os casos, os passos e a parada sem sair da janela. Nada a
 
 1. WHEN a pessoa clica num cartão de qualquer coluna, ou aperta Enter com o foco nele, THEN the system SHALL abrir o painel dessa execução sobre o quadro, que escurece, em até 1 s
    - enquanto a leitura não chega: "Lendo a execução…"
+   - o painel cobre só a área do quadro: o menu e a barra continuam a responder, e escolher um projeto no menu fecha o painel
+   - o processo principal só abre uma execução que o quadro já mostrou, e só a pedido da página
    - o título do ticket vai para a barra da janela e volta a "Ovenbird" ao fechar
 2. The system SHALL terminar cada cartão de "Sua vez" com um botão que abre o painel, no lugar da linha do terminal: "Ler e aprovar" numa aprovação, "Ler e responder" numa pergunta, "Ver a parada" no resto
 3. WHEN a pessoa clica em "Fechar o painel", aperta Esc ou clica no quadro escurecido THEN the system SHALL fechar o painel, com o filtro e a rolagem do quadro como estavam, e o foco no cartão
 4. WHILE o painel mostra uma execução de "Sua vez" the system SHALL mostrar "Sua vez, N de N" e ir à anterior e à próxima por "Pergunta anterior" e "Próxima pergunta", na ordem da coluna e com o filtro do quadro
+   - a conta é de todos os cartões da coluna, também os de "Ver a parada"
    - nas pontas, o botão fica desligado; fora de "Sua vez", o lugar mostra o nome da coluna, sem os botões
 5. The system SHALL mostrar na coluna da esquerda o primeiro parágrafo de `## Problem`, as etiquetas e "Passos"
    - etiquetas: "Ticket novo" na primeira versão sem aprovação, "Ticket, versão N" nas seguintes, "Nª tentativa" depois que há uma; o tempo e o gasto do pé do cartão
@@ -162,7 +166,7 @@ A pessoa vê o ticket, os casos, os passos e a parada sem sair da janela. Nada a
    - a última volta aparece embaixo da etapa a que se voltou, com o motivo do critério 25 do quadro sem o "Voltou:", e a seta tracejada entre as duas
 6. The system SHALL mostrar os casos numa tabela: "Caso" e "Tem que dar" antes da primeira prova; depois, mais "Hoje" e uma coluna por tentativa provada, com ✓, ✕ ou – e o que se viu
    - "Caso" é o identificador, com a ação embaixo; um texto com mais de 4 linhas é cortado, e o clique nele o abre inteiro
-   - mais de 3 tentativas → "Hoje" e as 3 últimas
+   - mais de 3 tentativas → "Hoje" e as 3 últimas; quando não cabem, cada coluna de prova fica com 100 px, e a tabela rola para o lado
    - o que o programa mostrou e o "Tem que dar" saem numa linha só, com as quebras de linha trocadas por espaço; um texto com mais de 2.000 letras sai cortado, com ` [cortado]` no fim
 7. The system SHALL mostrar "Fica de fora", "Limite" e "De onde veio", e "Ler o ticket inteiro", que abre o texto guardado do ticket, sem formatar
    - "Fica de fora" traz a seção `## Out of scope` ou `## Fora do escopo`; sem ela, não aparece
@@ -185,8 +189,9 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
 **Acceptance Criteria**
 
 13. WHEN a pessoa abre uma aprovação num fluxo sem caminho curto THEN the system SHALL mostrar `captures/aprovar-claro.png` (no escuro, `captures/aprovar-escuro.png`), menos o que Differences listar
-    - "Aprova estes N casos?"; com 1, "Aprova este caso?"
+    - "Aprova estes N casos?"; com 1, "Aprova este caso?"; sem nenhum caso, ou sem a cópia do ticket, "Aprova este ticket?"
 14. WHEN o fluxo oferece o curto THEN the system SHALL mostrar o bloco "Caminho", com o sugerido pelo motor já marcado: `captures/aprovar-caminho-claro.png` (`captures/aprovar-caminho-escuro.png`); se o motor o tranca, o curto fica desligado, como em `captures/aprovar-sem-caminho-curto-claro.png` (`captures/aprovar-sem-caminho-curto-escuro.png`)
+    - se o arquivo do ticket mudou depois da versão guardada, no lugar dos caminhos e de aprovar aparece "O arquivo do ticket mudou depois desta versão, e eu só aprovo a que está nele."; com o arquivo apagado, dá para aprovar
     - "Sugiro o curto: <motivos>."; "Sugiro o completo: <motivos>."; trancado, "Só o completo: <motivos>.". Os motivos são os do motor
     - sem sugestão legível → sem o bloco, e vai o completo
 15. WHEN a pessoa clica em "Aprovar e começar" THEN the system SHALL gravar a aprovação do caminho marcado, para o último evento que o painel mostrou, e o passo seguinte aparecer em até 2 s depois do sim do motor

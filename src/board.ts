@@ -54,6 +54,8 @@ export type Card = {
   foot?: string;
   /** Só vem em `you`, em todo cartão de lá: a pergunta do que a pessoa resolve, o motivo quando há, e desde quando espera. Falta nas outras colunas. */
   wait?: Wait;
+  /** Só vem em `you`, e só quando a execução espera uma resposta: `approve` no passo que aprova o ticket, e `answer` nos outros. */
+  act?: 'approve' | 'answer';
 };
 export type Board = {
   v: 1;
@@ -264,7 +266,8 @@ export function board(seen: readonly Seen[], at: string, slots?: SeenSlots, toda
       const back = place.column === 'you' || place.column === 'delivered' ? undefined : backOf(one);
       const foot = place.column === 'you' ? undefined : footOf(one);
       const when = whenOf(place.column, one);
-      const wait = place.column === 'you' ? { ...waitOf(one, at), ...(when === undefined ? {} : { since: when, ago: agoText(when, at) }) } : undefined;
+      const wait = place.column === 'you' ? { ...waitOf(one, at), ...sinceOf(one, at) } : undefined;
+      const act = place.column === 'you' ? actOf(one) : undefined;
       const card: Card = {
         run: one.run,
         project: project.key,
@@ -274,6 +277,7 @@ export function board(seen: readonly Seen[], at: string, slots?: SeenSlots, toda
         ...(back === undefined ? {} : { back }),
         ...(foot === undefined ? {} : { foot }),
         ...(wait === undefined ? {} : { wait }),
+        ...(act === undefined ? {} : { act }),
       };
       shown.push({ card, when });
     }
@@ -450,6 +454,15 @@ function agoText(since: string, at: string): string {
   if (minutes < 1440) return `há ${Math.floor(minutes / 60)} h`;
   const days = Math.floor(minutes / 1440);
   return days === 1 ? 'há 1 dia' : `há ${days} dias`;
+}
+
+/**
+ * Desde quando uma espera de `you` dura, e o tempo dela até `at`, como o cartão os mostra. Sem hora, nenhum dos dois. A caixa da
+ * aprovação do painel usa esta mesma conta.
+ */
+export function sinceOf(one: Seen, at: string): Pick<Wait, 'since' | 'ago'> {
+  const since = whenOf('you', one);
+  return since === undefined ? {} : { since, ago: agoText(since, at) };
 }
 
 /** A ordem da tela: pela coluna; dentro dela, pela hora, e no empate, pelo identificador. */
@@ -720,6 +733,14 @@ function questionWait(flow: Flow, state: RunState, cases: number | undefined): W
   if (question === undefined) return undefined;
   const why = shownText(state.lastWork?.result.summary);
   return why === undefined ? { question } : { question, why };
+}
+
+/** O que a pessoa faz num cartão de `you`: aprova o ticket ou responde a uma pergunta. Nada numa parada, nem numa execução que não pode ser lida. */
+function actOf({ flow, state }: Seen): Card['act'] {
+  if (flow === undefined || state === undefined || state.status !== 'waiting' || state.reason !== undefined || isAwaiting(state)) return undefined;
+  const step = own(flow.steps, state.current);
+  if (step === undefined || step.kind !== 'person') return undefined;
+  return isApproval(step) ? 'approve' : 'answer';
 }
 
 /** A data de volta de um limite, na hora do computador: `às HH:MM` no mesmo dia do quadro, e `em DD/MM, às HH:MM` nos outros. */

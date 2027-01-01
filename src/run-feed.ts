@@ -1,33 +1,62 @@
-// O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos, o que o ticket diz e o que
-// cada prova viu numa linha JSON, com o que `src/panel.ts` decide. Sem `--follow`, lê uma vez e sai. Com `--follow` depois da execução,
-// fica aberto: escreve de novo quando a linha muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não
+// O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos, o que o ticket diz, o que
+// cada prova viu e, numa espera de aprovação, o que a aprovação oferece, numa linha JSON, com o que `src/panel.ts` decide. Sem
+// `--follow`, lê uma vez e sai. Com `--follow` depois da execução, fica aberto: escreve de novo quando a linha muda, com um sinal de
+// vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não
 // importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
 import { followRuns, write } from './follow.ts';
 import { oneLine } from './errors.ts';
 import type { RunEvent } from './journal.ts';
-import { type PanelProblem, type RunPanel, panel, samePanel } from './panel.ts';
+import { type PanelProblem, type RunPanel, panel, samePanel, waitsApproval } from './panel.ts';
 import { readMachine } from './slots.ts';
-import { findRun, listRuns, readEvents, type RunDir, type RunView, viewRun } from './store.ts';
+import { findRun, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 import type { RunState } from './state.ts';
 import { look, workOf } from './seen.ts';
 import type { Seen } from './board.ts';
 import { runtimeIfThere } from './figures.ts';
 import { grantedLimits, type Limits } from './runtime.ts';
-import { readCopy, readIfThere, type SourceState, sourceState } from './versions.ts';
+import { offersShort } from './flow.ts';
+import { suggest } from './intake.ts';
+import type { Suggestion } from './short-path.ts';
+import { copyProblem, readCopy, readIfThere, type SourceState, sourceState } from './versions.ts';
 
 /**
  * O texto do ticket que o painel mostra, e o estado do arquivo de origem: o da cópia da versão atual, ou o `ticket.md` de uma execução
- * sem aprovação (sem estado de origem). Só vem se a cópia confere; uma cópia alterada ou ausente não traz nada. Um erro ao ler tira o
- * texto, e não a linha.
+ * sem aprovação (sem estado de origem). Só vem se a cópia confere. Uma cópia alterada ou ausente não traz texto, e traz o `problem`
+ * com a frase que diz o que houve. Um erro ao ler tira o texto, e não a linha.
  */
-function ticketOf(run: RunDir, state: RunState | undefined): { text?: string; source?: SourceState } {
+function ticketOf(run: RunDir, state: RunState | undefined): { text?: string; source?: SourceState; problem?: string } {
   try {
     if (state === undefined) return {};
     if (state.ticket === undefined) return { text: readIfThere(run.ticket) };
     const copy = readCopy(run, state.ticket);
-    return copy.state === 'ok' ? { text: copy.text, source: sourceState(state.ticket, copy) } : {};
+    return copy.state === 'ok' ? { text: copy.text, source: sourceState(state.ticket, copy) } : { problem: copyProblem(run, state.ticket, copy) };
   } catch {
     return {};
+  }
+}
+
+/**
+ * A última sugestão de caminho que o leitor leu, com a chave da execução, a base e o `sha256` do ticket. O leitor relê a cada segundo
+ * com `--follow`, e a sugestão abre o git: só se lê de novo quando a chave muda. Só a última fica guardada, e um erro não fica.
+ */
+let lastSuggestion: { key: string; suggestion: Suggestion } | undefined;
+
+/**
+ * O caminho que o motor sugere para a aprovação, com a mesma conta do `status`. Só vem numa espera de aprovação de um fluxo que
+ * oferece o curto, com base e texto. Um erro ao ler tira só o caminho, e não a linha.
+ */
+function suggestionOf(view: RunView, text: string | undefined): Suggestion | undefined {
+  try {
+    const { flow, state } = view;
+    if (flow === undefined || state === undefined || text === undefined || state.ticket === undefined || state.base === undefined) return undefined;
+    if (!waitsApproval(flow, state) || !offersShort(flow)) return undefined;
+    const key = JSON.stringify([view.run.id, state.base, state.ticket.sha256]);
+    if (lastSuggestion?.key === key) return lastSuggestion.suggestion;
+    const suggestion = suggest(readProject(view.run).repository, state.base, text);
+    lastSuggestion = { key, suggestion };
+    return suggestion;
+  } catch {
+    return undefined;
   }
 }
 
@@ -54,9 +83,10 @@ function eventsOf(run: RunDir): RunEvent[] | undefined {
  */
 function read(id: string, viewsNow: () => RunView[]): RunPanel | PanelProblem {
   let one: Seen | undefined;
-  let ticket: { text?: string; source?: SourceState } = {};
+  let ticket: { text?: string; source?: SourceState; problem?: string } = {};
   let limits: Limits | undefined;
   let events: RunEvent[] | undefined;
+  let suggestion: Suggestion | undefined;
   try {
     const views = viewsNow();
     const view = views.find(({ run }) => run.id === id);
@@ -67,16 +97,18 @@ function read(id: string, viewsNow: () => RunView[]): RunPanel | PanelProblem {
       ticket = ticketOf(view.run, view.state);
       limits = limitsOf(view.run, view.state);
       events = eventsOf(view.run);
+      suggestion = suggestionOf(view, ticket.text);
     }
   } catch (error) {
     one = { run: id, title: '', hasEvidence: false, problem: (error as Error).message };
     ticket = {};
     limits = undefined;
+    suggestion = undefined;
   }
   // A hora é lida depois do disco, e a conferência da pasta é a última coisa lida.
   const at = new Date().toISOString();
   if (findRun(id) === undefined) return panel(undefined, at);
-  return panel(one, at, ticket.text, events, { source: ticket.source, limits });
+  return panel(one, at, ticket.text, events, { source: ticket.source, limits, problem: ticket.problem, suggestion });
 }
 
 const [id, follow, ...rest] = process.argv.slice(2);

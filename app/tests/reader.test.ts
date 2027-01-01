@@ -234,6 +234,12 @@ test('critério 1: beside é aceito como texto ou ausente, e com outro tipo recu
   }
 });
 
+test('janela, critério 2: act é aceito como approve, answer ou ausente, e outro valor recusa o quadro inteiro', () => {
+  const withAct = (act: unknown): object => ({ ...BOARD, cards: [BOARD.cards[0], { ...BOARD.cards[0], act }] });
+  for (const act of ['approve', 'answer']) assert.deepEqual(understand(line(withAct(act))), { board: withAct(act) });
+  for (const act of ['toString', 'resume', '', 1, null, {}]) assert.equal(understand(line(withAct(act))), undefined, JSON.stringify(act));
+});
+
 test('critério 1: wait com outro tipo recusa o quadro inteiro, mesmo com um cartão bom ao lado', () => {
   const good = { ...CARD, column: 'you', wait: { question: 'q' } };
   const bad: unknown[] = ['q', null, [], {}, { question: 1 }, { question: 'q', why: 1 }, { question: 'q', since: 1 }, { question: 'q', ago: null }];

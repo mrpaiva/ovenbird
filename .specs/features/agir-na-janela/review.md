@@ -220,3 +220,46 @@ Nove quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram sei
 - **Fica como está.** Nenhum teste cai sem a última conferência da pasta, nem sem o motivo de um erro no meio da leitura: as duas só contam se algo muda no disco durante a leitura, e já eram assim antes deste ticket.
 - **Fica como está.** Se a pasta das execuções perde a permissão de leitura com o leitor aberto, ele termina com erro, e não com a mensagem do critério 9. O laço é o do quadro. Quem cobre isso é a janela, que mostra o erro e abre outro leitor a cada 5 s.
 - **Para a parte 1-5.** Uma linha igual pode sair duas vezes quando o leitor recomeça. A janela deve aceitar.
+
+## Parte 1-5: o painel na janela
+
+Revisado duas vezes, por um agente que não construiu a parte, em 2027-01-01: antes das correções abaixo e, com elas, em `b19418b`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 1 a 4 | passa | No Electron de verdade, com o mouse e o teclado: abrir em 240 ms, as três formas de fechar, as vizinhas, o filtro, a rolagem e o foco. Vinte pedidos seguidos deixam um leitor aberto; fechar, recarregar e encerrar a janela deixam nenhum |
+| 5 a 7 | passa | A tabela se lê em 960 × 600 com até quatro colunas de prova, e uma leitura nova mantém as rolagens e o texto aberto |
+| 8 e 9 | passa | Uma mudança aparece em cerca de 530 ms, com o leitor de verdade; o aviso, o problema e o erro do leitor |
+| 10 | passa | HTML e caracteres que invertem o texto saem como texto em todo lugar do painel |
+| 11 | passa | Nenhum arquivo muda. Um pedido de outra página, de um subquadro, com outro tipo ou de uma execução que o quadro não mostrou é recusado, sem abrir leitor |
+| 12 | passa, no que já existe | Em 960 × 600, nada vaza, e cada coluna rola |
+
+Dez quebras na segunda revisão, uma de cada vez, com o Electron de verdade. Os testes pegaram as dez.
+
+### Achados
+
+- **Corrigido.** O foco do teclado se perdia ao trocar de execução e quando a leitura chegava: o cabeçalho era refeito.
+- **Corrigido.** Em 960 × 600, com "Hoje" e duas tentativas ou mais, a tabela cortava as palavras no meio.
+- **Corrigido.** Um clique num cartão com texto selecionado não abria o painel.
+- **Corrigido.** Uma notícia atrasada, de outra execução, tirava a atual do lugar até a leitura seguinte. Apareceu num teste pedido pela revisão.
+- **Fica como está.** O foco vai para a página, e não para um lugar certo, em dois casos raros: fechar o painel de um cartão que já saiu do quadro, e a execução dar problema com o foco em "Ler o ticket inteiro". Esc e Tab continuam a funcionar.
+- **Fica como está.** Nenhum teste pede a abertura por um subquadro ou com um valor que não é texto. A revisão provou que os dois são recusados.
+
+## Parte 2-1: a caixa de uma aprovação
+
+Revisado: `eca31c7`, da execução `6vm92p`, sobre `70c6384`, em 2027-01-01, e depois a junção com a `main` (`db2c3c1`). Os critérios valem aqui só no que toca o leitor; o desenho e o clique são da parte 2-4.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | passa | A pergunta conta os casos, e sem casos ou sem a cópia fala do ticket; a caixa some com o ticket aprovado, em outra pergunta, num limite e à espera de outra execução |
+| 14 | passa | O curto, o completo e o trancado por risco, com os motivos do motor; sem a pasta do repositório, sai só o caminho; a sugestão guardada não é lida de novo, e um erro não fica guardado |
+| 25 | passa | `Ler o ticket de novo` traz o caminho do arquivo, e vem com qualquer nome de resposta; os erros do motor, a cópia alterada e o arquivo mudado tiram as respostas de aprovar |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado. Quinze quebras de propósito: os testes pegaram catorze.
+
+### Achados
+
+- **Corrigido.** O comentário do texto dos dois caminhos descrevia outro campo, e o nome de um teste dizia `trança`.
+- **Corrigido na junção.** A parte 1-5 mexeu na linha de baixo em `src/board.ts`: ficaram as duas mudanças.
+- **Aceito.** A décima quinta quebra, uma lista de erros vazia contar como erro, não derruba teste. O motor só grava a lista quando há erro.
+- **Para a parte 2-4.** Um arquivo de ticket que existe e não pode ser lido deixa a caixa oferecer a aprovação. O motor a recusa, e a janela mostra a recusa.

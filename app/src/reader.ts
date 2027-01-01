@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import type { Board, Column, Mark } from '../../src/board.ts';
-import type { PanelProblem, PanelStep, RunPanel } from '../../src/panel.ts';
-import type { News } from './news.ts';
+import type { Board, Card, Column, Mark } from '../../src/board.ts';
+import type { PanelCell, PanelProblem, PanelStep, RunPanel } from '../../src/panel.ts';
+import type { News, Said } from './news.ts';
 
 /** Diz ao Electron qual é o Node da pessoa. Quem a escreve é `start`, por cima de qualquer valor que já exista. */
 export const NODE_VARIABLE = 'OVENBIRD_APP_NODE';
@@ -13,11 +13,11 @@ const MAX_ERROR = 64 * 1024;
 const NEWLINE = 0x0a;
 
 const COLUMNS: Record<Column, true> = { queue: true, proof: true, code: true, check: true, you: true, delivered: true };
+const ACTS: Record<NonNullable<Card['act']>, true> = { approve: true, answer: true };
 const MARKS: Record<Mark, true> = { passed: true, failed: true, unknown: true };
 const KINDS: Record<PanelStep['kind'], true> = { person: true, agent: true, script: true };
 const STATES: Record<PanelStep['state'], true> = { you: true, now: true, done: true, todo: true };
-// As marcas de uma célula da prova. `RunPanel` ainda não tem o tipo delas: outro ticket o acrescenta.
-const CELLS = { '✓': true, '✕': true, '–': true };
+const CELLS: Record<PanelCell['mark'], true> = { '✓': true, '✕': true, '–': true };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -43,6 +43,7 @@ function isCard(value: unknown): boolean {
     && isMissingOrText(value.review) && isMissingOrText(value.line) && isMissingOrText(value.back) && isMissingOrText(value.foot)
     && (value.rows === undefined || (Array.isArray(value.rows) && value.rows.every(isRow)))
     && (value.wait === undefined || isWait(value.wait))
+    && (value.act === undefined || (isText(value.act) && Object.hasOwn(ACTS, value.act)))
     && (value.counted === undefined || value.counted === false);
 }
 
@@ -182,13 +183,13 @@ export function reason(who: string, ended: string, stderr: string): string {
 }
 
 /**
- * Abre o leitor do quadro, `src/board-feed.ts`, com o Node da pessoa, e conta cada notícia dele, até ele terminar. Com
+ * Abre um leitor do motor com o Node da pessoa, e conta cada notícia dele, lida por `understand`, até ele terminar. Com
  * `process.execPath` quem o abriria seria o Electron. A entrada dele fica aberta enquanto a janela existe: se a janela morre, ela
  * fecha, e o leitor termina sozinho. O fim dele, ou uma linha que a janela não entende, é contado uma vez, e é a última notícia.
  * Devolve como encerrar o leitor, sem contar mais nada.
  */
-export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv, tell: (news: News) => void): () => void {
-  const child = spawn(node, [script, '--follow'], { env: readerEnvironment(env), stdio: 'pipe' });
+function follow<S extends Said>(understand: (line: string) => S | 'alive' | undefined, node: string, args: string[], env: NodeJS.ProcessEnv, tell: (news: News<S>) => void): () => void {
+  const child = spawn(node, args, { env: readerEnvironment(env), stdio: 'pipe' });
   let isOver = false;
   let stderr = '';
   const stop = (): void => {
@@ -196,7 +197,7 @@ export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv
     child.stdin.end();
     child.kill();
   };
-  const finish = (last: News): void => {
+  const finish = (last: News<S>): void => {
     if (isOver) return;
     stop();
     tell(last);
@@ -217,3 +218,11 @@ export function followBoard(node: string, script: string, env: NodeJS.ProcessEnv
   child.on('close', (code, signal) => finish({ ended: reason('o leitor', signal ?? `o código ${code}`, stderr) }));
   return stop;
 }
+
+/** O leitor do quadro, `src/board-feed.ts`, que fica aberto enquanto a janela existe. */
+export const followBoard = (node: string, script: string, env: NodeJS.ProcessEnv, tell: (news: News) => void): (() => void) =>
+  follow(understand, node, [script, '--follow'], env, tell);
+
+/** O leitor do painel, `src/run-feed.ts`, que fica aberto enquanto o painel mostra a execução `run`. */
+export const followRun = (node: string, script: string, run: string, env: NodeJS.ProcessEnv, tell: (news: News<{ run: RunPanel | PanelProblem }>) => void): (() => void) =>
+  follow(understandRun, node, [script, run, '--follow'], env, tell);

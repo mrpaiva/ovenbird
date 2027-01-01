@@ -21,6 +21,8 @@
   --you: #c3005f;
   --error: #c52525;
   --passed: #007756;
+  --scrim: rgba(13, 11, 30, 0.28);
+  --float: 0 4px 40px rgba(13, 11, 30, 0.16), 0 3px 12px rgba(13, 11, 30, 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,6 +43,8 @@
     --you: #ff2a85;
     --error: #ff7c64;
     --passed: #00ffcc;
+    --scrim: rgba(3, 2, 10, 0.56);
+    --float: 0 4px 40px rgba(0, 0, 0, 0.4), 0 3px 12px rgba(0, 0, 0, 0.32), 0 0 0 0.5px rgba(0, 0, 0, 0.5);
   }
 }
 
@@ -60,6 +64,7 @@ body {
 }
 
 header {
+  position: relative;
   display: flex;
   grid-column: 1 / -1;
   justify-content: flex-end;
@@ -94,6 +99,24 @@ header .panel {
   margin: 0 auto 0 37px;
   border-radius: 6px;
   color: var(--support);
+}
+
+/* O nome do que está aberto, no meio da barra. Ele não sai do caminho dos botões, e a barra se arrasta também por ele. */
+.opened {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  display: -webkit-box;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--support);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  word-break: break-all;
+  transform: translateX(-50%);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
 }
 
 .brand {
@@ -244,6 +267,7 @@ nav footer {
 }
 
 main {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -439,6 +463,35 @@ article {
   border-color: var(--card-edge-you);
 }
 
+article:hover {
+  border-color: var(--card-edge-you);
+}
+
+article:focus-visible,
+article button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+/* O botão que abre o painel, no fim do cartão de Sua vez. */
+article button {
+  justify-self: start;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tab-chosen);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+article button:hover {
+  background: var(--hover);
+}
+
 article p {
   color: var(--support);
   font-size: 12px;
@@ -533,11 +586,6 @@ h3,
   -webkit-box-orient: vertical;
 }
 
-.you code {
-  color: var(--text);
-  font-family: 'JetBrains Mono Variable', monospace;
-}
-
 /* Um caso por desenho: o rótulo tem 30 px, e 3 px separam cada coisa. Os desenhos quebram sem cortar. */
 .row {
   display: grid;
@@ -593,9 +641,100 @@ h3,
   font-weight: 500;
 }
 
+/* O quadro escurecido e o painel sobre ele, na área do quadro: o menu e a barra da janela continuam à vista. */
+.sheet-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+}
+
+.sheet {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  width: min(940px, calc(100% - 16px));
+  overflow: hidden;
+  border: 1px solid var(--card-edge-you);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--float);
+}
+
+.sheet:focus-visible {
+  outline: none;
+}
+
+.sheet-column {
+  display: grid;
+  flex: none;
+  margin-right: 2px;
+}
+
+.sheet-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 12px;
+}
+
+.sheet-place {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 2px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sheet-turn {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sheet-gap {
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--card-edge);
+}
+
+.sheet-actions button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--support);
+}
+
+.sheet-actions button:hover:enabled {
+  background: var(--hover);
+}
+
+.sheet-actions button:disabled {
+  opacity: 0.45;
+}
+
+.sheet-actions button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
 /* O painel de uma execução, da parte 1-4. As regras são `run-`: as do quadro não valem aqui, e as daqui não valem lá. */
 .run-view {
   display: flex;
+  flex: 1;
   flex-direction: column;
   height: 100%;
   min-height: 0;
@@ -690,6 +829,13 @@ h3,
   flex: none;
 }
 
+/* Com provas demais para a largura, a tabela rola sozinha para o lado. */
+.run-table {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--support) transparent;
+}
+
 /* A tabela dos casos: a largura toda, com o contorno e o canto da tela. As larguras das colunas estão abaixo. */
 .run-cases {
   width: 100%;
@@ -741,6 +887,19 @@ h3,
   width: 18%;
 }
 
+/* Cada coluna de prova tem ao menos 100 px: menos que isso corta as palavras no meio. */
+.run-proof:has(thead th:nth-child(4)) {
+  min-width: 385px;
+}
+
+.run-proof:has(thead th:nth-child(5)) {
+  min-width: 577px;
+}
+
+.run-proof:has(thead th:nth-child(6)) {
+  min-width: 770px;
+}
+
 .run-case {
   color: var(--text);
   font-weight: 500;
@@ -760,6 +919,11 @@ h3,
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
+}
+
+/* Aberto com um clique. */
+.run-cut[data-open] {
+  display: block;
 }
 
 .run-cell {
