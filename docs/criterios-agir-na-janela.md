@@ -18,8 +18,8 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). O leitor já esc
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 6 | provado: os casos saem na ordem do ticket, com o identificador, a ação e o que tem que dar; o "Hoje" e as tentativas estão na segunda metade desta parte; falta o desenho da tabela, que é da parte 1-4 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 6` |
-| 7 | provado: saem o que fica de fora, os limites já liberados, o arquivo de origem, o texto inteiro e os dois avisos; falta o desenho e abrir o ticket inteiro na janela | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 7` |
+| 6 | provado: os casos saem na ordem do ticket, com o identificador, a ação e o que tem que dar; o "Hoje" e as tentativas estão na segunda metade desta parte; o desenho está na parte 1-4, abaixo, e a janela o mostra só na parte 1-5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 6` |
+| 7 | provado: saem o que fica de fora, os limites já liberados, o arquivo de origem, o texto inteiro e os dois avisos; o desenho está na parte 1-4, abaixo, e a janela o mostra só na parte 1-5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 7` |
 
 ## Parte 1-2, segunda metade: as provas
 
@@ -27,7 +27,7 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `proofTable`, em
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 6 | provado: `Hoje` e até 3 tentativas, com o sinal e o que se viu em cada caso, os textos cortados, a prova refeita e o resultado de outra forma; o desenho da tabela é da parte 1-4, e a janela a mostra na parte 1-5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 6` |
+| 6 | provado: `Hoje` e até 3 tentativas, com o sinal e o que se viu em cada caso, os textos cortados, a prova refeita e o resultado de outra forma; o desenho está na parte 1-4, abaixo, e a janela o mostra só na parte 1-5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 6` |
 
 ## Parte 1-3: acompanhar uma execução
 
@@ -58,6 +58,16 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `understandRun`,
 | 7 | a linha confere o resto do ticket, com cada campo sozinho ou todos ausentes; falta a janela usá-la | em parte | `app/tests/reader.test.ts`, `janela, critério 7` |
 | 9 | a linha confere `problem` e `alive`, e recusa a que não se entende; falta a janela usá-la | em parte | `app/tests/reader.test.ts`, `janela, critério 9` |
 
+## Parte 1-4, terceiro ticket: o ticket e as provas
+
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `RunView`, de `app/src/page/run-page.tsx`, desenha a tabela dos casos com o que cada prova viu, e embaixo dela o que fica de fora, os limites, a origem, os avisos e o ticket inteiro. Nada o abre ainda: o desenho só aparece na janela na parte 1-5, e o clique que abre um texto cortado também é dela.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 6 | provado: a tabela tem as colunas, uma linha por item de `proof.rows`, com o sinal e o nome de cada um, e sem prova ela tem só `Caso` e `Tem que dar`; um id sem caso sai sem ação; um `expected` que falta deixa a célula vazia; sem linha não há tabela; falta a janela mostrá-la, na parte 1-5 | em parte | `app/tests/run-page.test.ts`, `janela, critério 6` |
+| 7 | provado: o que fica de fora mantém as quebras, os limites e a origem saem numa linha, cada aviso é um parágrafo, e o ticket inteiro abre fechado, num `pre`, com os recuos como vieram; falta a janela mostrá-lo, na parte 1-5 | em parte | `app/tests/run-page.test.ts`, `janela, critério 7` |
+| 10 | todo texto do ticket e da prova sai como texto, sem botão, link nem campo; a ação, `Tem que dar` e o texto de cada célula estão inteiros no `title`; falta ver o corte de 4 linhas no Electron, na parte 1-5 | em parte | `app/tests/run-page.test.ts`, `janela, critério 10` |
+
 ## Parte 2-2: o programa do pedido
 
 Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `src/run-order.ts` recebe pela entrada a resposta a uma execução.
@@ -82,7 +92,8 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 
 ## O que falta
 
-- Da parte 1-4 falta desenhar a coluna do ticket e a tabela das provas. A conferência da linha está pronta, e quem a liga é a parte 1-5.
+- A parte 1-4 está pronta. A parte 1-5 liga a conferência da linha e o desenho, e faz o clique que abre um texto cortado.
+- Na parte 1-5, no Electron, no claro e no escuro: as larguras da tabela com e sem prova, os cortes em 4 linhas, as cores de `✓`, `✕` e `–`, os três textos lado a lado e quebrando de linha, e o ticket inteiro aberto, com recuos e rolagem.
 - A revisão da parte 1-4 viu o desenho no Chromium, no claro e no escuro, com um motivo de 3 linhas, e ele é o das telas. Na parte 1-5, falta ver no Electron, no claro e no escuro: a seta da volta inteira, também com um motivo de 3 linhas, as cores, os três desenhos dos passos, os cortes com reticências e a rolagem de cada coluna.
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.

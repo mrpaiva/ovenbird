@@ -1,7 +1,8 @@
-// O painel de uma execução: o projeto, o título, o resumo, as etiquetas e os passos, ou o aviso de que ela não pode ser lida. Nada aqui
-// abre o painel ainda; a janela o liga na parte 1-5.
-import type { PanelProblem, PanelStep, RunPanel } from '../../../src/panel.ts';
-import { type Arrow, arrowsOf, clean } from './view.ts';
+// O painel de uma execução: o projeto, o título, o resumo, as etiquetas e os passos, ou o aviso de que ela não pode ser lida; e, na
+// coluna da direita, a tabela dos casos com o que cada prova viu, o que fica de fora, os limites, a origem, os avisos e o ticket inteiro.
+// Nada aqui abre o painel ainda; a janela o liga na parte 1-5.
+import type { PanelCell, PanelProblem, PanelProof, PanelStep, PanelTicket, RunPanel } from '../../../src/panel.ts';
+import { type Arrow, arrowsOf, clean, cleanLines } from './view.ts';
 
 /** O traço de `ICONS.arrow`, de `board-page.tsx`, copiado porque aquele arquivo não o exporta. */
 const ARROW = 'M9 18l6-6-6-6';
@@ -16,12 +17,114 @@ const KINDS: Record<PanelStep['kind'], string> = {
   script: 'M12 19h8M4 17l6-6-6-6',
 };
 
-/** Um desenho de 12 × 12, só com traço e sem texto. */
-function Icon({ d }: { d: string }) {
+/** Os traços de certo e de errado, de `MARKS`, em `board-page.tsx`, copiados porque aquele arquivo não os exporta. */
+const SIGNS: Partial<Record<PanelCell['mark'], { d: string; label: string }>> = {
+  '✓': { d: 'M20 6 9 17l-5-5', label: 'passou' },
+  '✕': { d: 'M18 6 6 18M6 6l12 12', label: 'falhou' },
+};
+
+/** Um desenho de 12 × 12, só com traço e sem texto. Sem `label` ele é enfeite, escondido de quem lê; com ele, é uma imagem com esse nome. */
+function Icon({ d, label }: { d: string; label?: string }) {
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role={label === undefined ? undefined : 'img'} aria-label={label} aria-hidden={label === undefined ? 'true' : undefined}>
       <path d={d} />
     </svg>
+  );
+}
+
+/** Um texto que cabe em 4 linhas: o que passa sai cortado com reticências, e o texto inteiro vai no `title`. Vazio não deixa elemento. */
+function Cut({ text, className }: { text?: string; className?: string }) {
+  const shown = clean(text ?? '');
+  if (shown === '') return null;
+  return <p className={className === undefined ? 'run-cut' : `run-cut ${className}`} title={shown}>{shown}</p>;
+}
+
+/** Uma célula da tabela das provas: o sinal, com o nome dele para quem lê, e o que se viu. */
+function SeenCell({ cell }: { cell: PanelCell }) {
+  const sign = SIGNS[cell.mark];
+  return (
+    <td data-mark={cell.mark}>
+      <div className="run-cell">
+        {sign === undefined ? <span>{cell.mark}</span> : <Icon d={sign.d} label={sign.label} />}
+        <Cut text={cell.text} />
+      </div>
+    </td>
+  );
+}
+
+/**
+ * A tabela dos casos. Com `proof`, uma linha por item de `proof.rows`, na ordem dela, com a ação do caso de mesmo `id` no ticket; sem
+ * `proof`, uma linha por caso do ticket, só com o `Caso` e o `Tem que dar`. Sem linha nenhuma, não há tabela.
+ */
+function CasesTable({ ticket, proof }: Pick<RunPanel, 'ticket' | 'proof'>) {
+  const cases = ticket?.cases ?? [];
+  const rows: (PanelProof['rows'][number] & { action?: string })[] =
+    proof === undefined
+      ? cases.map(({ id, action, expected }) => ({ id, action, expected, cells: [] }))
+      : proof.rows.map((row) => ({ ...row, action: cases.find((item) => item.id === row.id)?.action }));
+  if (rows.length === 0) return null;
+  return (
+    <table className={proof === undefined ? 'run-cases' : 'run-cases run-proof'}>
+      <thead>
+        <tr>
+          <th scope="col">Caso</th>
+          <th scope="col">Tem que dar</th>
+          {(proof?.labels ?? []).map((label, index) => (
+            <th scope="col" key={index}>{clean(label)}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, index) => (
+          <tr key={index}>
+            <th scope="row">
+              {clean(row.id) === '' ? null : <p className="run-case">{clean(row.id)}</p>}
+              <Cut className="run-action" text={row.action} />
+            </th>
+            <td>
+              <Cut text={row.expected} />
+            </td>
+            {(row.cells ?? []).map((cell, cellIndex) => (
+              <SeenCell key={cellIndex} cell={cell} />
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Abaixo da tabela, só o que veio: o que fica de fora, os limites, a origem, os avisos e o ticket inteiro, que abre sem código. */
+function TicketRest({ ticket }: { ticket?: PanelTicket }) {
+  const facts = [
+    { name: 'Fica de fora', text: cleanLines(ticket?.outside ?? ''), className: 'run-outside' },
+    { name: 'Limite', text: clean(ticket?.limits ?? ''), className: undefined },
+    { name: 'De onde veio', text: clean(ticket?.source ?? ''), className: undefined },
+  ].filter((fact) => fact.text !== '');
+  const warnings = (ticket?.warnings ?? []).map(clean).filter((warning) => warning !== '');
+  const whole = cleanLines(ticket?.whole ?? '');
+  return (
+    <>
+      {facts.length === 0 ? null : (
+        <div className="run-facts">
+          {facts.map((fact) => (
+            <div className="run-fact" key={fact.name}>
+              <p className="run-fact-name">{fact.name}</p>
+              <p className={fact.className === undefined ? 'run-fact-text' : `run-fact-text ${fact.className}`}>{fact.text}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {warnings.map((warning, index) => (
+        <p className="run-warning" key={index}>{warning}</p>
+      ))}
+      {whole === '' ? null : (
+        <details className="run-whole">
+          <summary>Ler o ticket inteiro</summary>
+          <pre>{whole}</pre>
+        </details>
+      )}
+    </>
   );
 }
 
@@ -47,7 +150,7 @@ function StepItem({ step, arrow }: { step: PanelStep; arrow?: Arrow }) {
   );
 }
 
-/** Sem execução, a espera; com um problema, o texto e, se veio, o motivo; com uma execução, o cabeçalho, os passos e a linha do terminal. */
+/** Sem execução, a espera; com um problema, o texto e, se veio, o motivo; com uma execução, o cabeçalho, os passos, à direita a tabela e o resto do ticket, e por último a linha do terminal. */
 export function RunView({ run }: { run?: RunPanel | PanelProblem }) {
   if (run === undefined) {
     return (
@@ -108,6 +211,8 @@ export function RunView({ run }: { run?: RunPanel | PanelProblem }) {
           )}
         </div>
         <div className="run-main">
+          <CasesTable ticket={run.ticket} proof={run.proof} />
+          <TicketRest ticket={run.ticket} />
           {hasYou ? (
             <p className="run-terminal">
               No terminal: <code>{`ovenbird status ${clean(run.run)}`}</code>

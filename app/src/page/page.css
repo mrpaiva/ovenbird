@@ -680,6 +680,162 @@ h3,
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--support) transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* A tabela, o resto do ticket e a linha do terminal não encolhem quando a coluna rola. */
+.run-main > * {
+  flex: none;
+}
+
+/* A tabela dos casos: a largura toda, com o contorno e o canto da tela. As larguras das colunas estão abaixo. */
+.run-cases {
+  width: 100%;
+  table-layout: fixed;
+  overflow: clip;
+  border: 1px solid var(--card-edge);
+  border-spacing: 0;
+  border-radius: 10px;
+}
+
+.run-cases th,
+.run-cases td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--card-edge);
+  color: var(--icon);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 20px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.run-cases thead th {
+  padding: 6px 12px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.run-cases tbody tr:last-child th,
+.run-cases tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Sem prova, `Caso` tem 52% e `Tem que dar` 48%. Com prova, 30% e 18%; as outras colunas dividem o resto por igual. */
+.run-cases thead th:nth-child(1) {
+  width: 52%;
+}
+
+.run-cases thead th:nth-child(2) {
+  width: 48%;
+}
+
+.run-proof thead th:nth-child(1) {
+  width: 30%;
+}
+
+.run-proof thead th:nth-child(2) {
+  width: 18%;
+}
+
+.run-case {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.run-action {
+  color: var(--support);
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 16px;
+}
+
+/* O corte em 4 linhas: o que passa disso sai com reticências. */
+.run-cut {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.run-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.run-cell svg {
+  flex: none;
+  margin-top: 4px;
+}
+
+.run-cases td[data-mark='✓'] {
+  color: var(--passed);
+}
+
+.run-cases td[data-mark='✕'] {
+  color: var(--error);
+}
+
+.run-cases td[data-mark='–'] {
+  color: var(--support);
+}
+
+/* Fica de fora, Limite e De onde veio: lado a lado, e quebram para a linha de baixo. */
+.run-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(172px, 100%), 1fr));
+  gap: 16px 24px;
+}
+
+.run-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.run-fact-name {
+  color: var(--support);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.run-fact-text {
+  color: var(--icon);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* O que fica de fora mantém as quebras de linha. */
+.run-outside {
+  white-space-collapse: preserve;
+}
+
+.run-warning,
+.run-whole {
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* O ticket inteiro aberto: quebras, recuos e espaços como vieram, e a quebra na largura. */
+.run-whole pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--card-edge);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: 'JetBrains Mono Variable', monospace;
+  font-size: 12px;
+  line-height: 16px;
+  white-space-collapse: preserve;
+  text-wrap-mode: wrap;
 }
 
 .run-about {

@@ -295,7 +295,7 @@ Cada parte é um PR e um ticket pequeno. A ordem serve para uma vaga só. "Sess�
 | 2 | 1 | 1-2 ticket, casos, provas, fora, limite e origem | 6, 7 | Ovenbird |
 | 3 | 1 | 1-3 `--follow` | 8 | Ovenbird |
 | 4 | 1 | 1-4 no aplicativo: conferir a linha e desenhar o painel, sem ligá-lo | 5, 6, 7, 9, 10 | Ovenbird |
-| 5 | 1 | 1-5 ligar: clique, fechar, anterior e próxima, 960 × 600 | 1 a 4, 8, 12 | sessão |
+| 5 | 1 | 1-5 ligar: clique, fechar, anterior e próxima, 960 × 600 | 1 a 4, 6, 8, 12 | sessão |
 | 6 | 2. Aprovar | 2-1 `panel`: a caixa de aprovação e o caminho | 13, 14, 25 | Ovenbird |
 | 7 | 2 | 2-2 `run-order` com `answer` | 15, 16, 17, 23 | Ovenbird |
 | 8 | 2 | 2-3 no aplicativo: conferir o pedido, abrir o programa e os estados da caixa | 17 a 21, 24 | Ovenbird |
