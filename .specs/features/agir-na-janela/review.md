@@ -111,6 +111,24 @@ Doze quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram nov
 - **Fica como está.** A volta é a que o fluxo escreve para o resultado. Uma saída do caminho curto por risco, que o motor desvia por conta própria, não aparece como volta.
 - **Para a parte 1-4.** O motivo de uma volta pode ser longo, com duas listas inteiras. O desenho precisa cortá-lo.
 
+## Parte 1-2, primeiro ticket: o que o ticket diz
+
+Revisado: `f5ecbf3`, da execução `myf2n2`, sobre `0ce1f55`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 6 | passa, no que toca o leitor | Os casos saem na ordem do ticket, só com o identificador, a ação e o que tem que dar. O resultado das provas é do próximo ticket, e o desenho é da parte 1-4 |
+| 7 | passa, no que toca o leitor | O que fica de fora, os limites com o que já foi liberado, a origem, o texto inteiro e os dois avisos saem como o ticket pede. Com a cópia alterada, só os campos que não dependem do texto saem |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado.
+
+Doze quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as doze, uma delas com o teste novo abaixo.
+
+### Achados
+
+- **Corrigido.** Nenhum teste caía se um título de nível 1 chamado "Fora do escopo" fosse lido como a seção. Agora um teste confere isso.
+- **Fica como está.** Os minutos saem com até quatro casas: um limite de 0,00001 minuto apareceria como `0 min`. Nenhum limite de verdade é tão pequeno.
+
 ## Parte 1-4, primeiro ticket: o resumo e os passos na página
 
 Revisado: `6caecdf`, da execução `2u92oy`, sobre `0ce1f55`, em 2027-01-01.

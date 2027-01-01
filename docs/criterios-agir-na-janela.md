@@ -12,6 +12,15 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). O leitor do pain
 | 9 | provado: as duas mensagens, a de que a execução não existe e a de que não consigo ler, com o erro do motor; a página já as desenha (parte 1-4); falta a janela mostrá-las, na parte 1-5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 9` |
 | 11 | provado: o leitor não grava nada e não alcança `src/control.ts`, `src/launch.ts` nem `src/cli.ts`; falta conferir com o painel aberto na janela | em parte | `tests/run-feed.test.ts`, `janela, critério 11` |
 
+## Parte 1-2, primeira metade: o ticket
+
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). O leitor já escreve o que o ticket diz: os casos, o que fica de fora, os limites que valem, de onde ele veio, o texto inteiro e os avisos.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 6 | provado: os casos saem na ordem do ticket, com o identificador, a ação e o que tem que dar; falta o "Hoje", as colunas das tentativas e o desenho | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 6` |
+| 7 | provado: saem o que fica de fora, os limites já liberados, o arquivo de origem, o texto inteiro e os dois avisos; falta o desenho e abrir o ticket inteiro na janela | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 7` |
+
 ## Parte 1-3: acompanhar uma execução
 
 Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Por ora, só o laço, em `src/follow.ts`, que o leitor do quadro já usa.
@@ -54,6 +63,7 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 
 ## O que falta
 
+- O resultado das provas na tabela de casos é da segunda metade da parte 1-2.
 - Da parte 1-4 faltam conferir a linha do leitor e desenhar a coluna do ticket.
 - A revisão da parte 1-4 viu o desenho no Chromium, no claro e no escuro, com um motivo de 3 linhas, e ele é o das telas. Na parte 1-5, falta ver no Electron, no claro e no escuro: a seta da volta inteira, também com um motivo de 3 linhas, as cores, os três desenhos dos passos, os cortes com reticências e a rolagem de cada coluna.
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.

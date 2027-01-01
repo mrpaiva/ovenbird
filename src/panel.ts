@@ -1,12 +1,16 @@
-// O cabeçalho do painel de uma execução, como o leitor o escreve, e a lista dos passos dela. Só funções puras: quem chama lê o disco e
-// diz a hora; aqui não se lê nada, e o relógio não entra.
+// O cabeçalho do painel de uma execução, como o leitor o escreve, a lista dos passos dela, e o que o ticket diz (os casos, o que fica de
+// fora, os limites, de onde ele veio, o texto inteiro e os avisos). Só funções puras: quem chama lê o disco e diz a hora; aqui não se
+// lê nada, e o relógio não entra.
 import { columnOf, footParts, projectOf, returnReason, type Seen, stageOf } from './board.ts';
 import { oneLine } from './errors.ts';
 import { approvalStep, type Flow, isApproval, isApproving, isTerminal, own, type Step } from './flow.ts';
+import { money } from './figures.ts';
 import type { RunEvent } from './journal.ts';
 import type { RunState } from './state.ts';
+import type { Limits } from './runtime.ts';
 import { duration } from './times.ts';
-import { readTicket } from './ticket.ts';
+import { type Case, OUTSIDE, readTicket } from './ticket.ts';
+import type { SourceState } from './versions.ts';
 
 /** Um passo do painel: o nome como a janela o chama, o tipo, onde ele está, e o tempo, a volta e a posição quando há. */
 export type PanelStep = {
@@ -24,17 +28,40 @@ export type PanelStep = {
   to?: number;
 };
 
-/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. */
-export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[] };
+/**
+ * O que o ticket diz, para a janela. Cada campo falta quando não pôde ser lido: `version`, `path` e `source` vêm só numa execução com
+ * versão de ticket; `whole` falta sem o texto; `cases`, `outside` e `warnings` faltam sem a leitura do texto; `limits` falta sem
+ * `runtime.json` que se possa ler. `outside` falta sem a seção, ou com ela vazia.
+ */
+export type PanelTicket = {
+  version?: number;
+  path?: string;
+  /** O texto inteiro da cópia da versão atual, como está. */
+  whole?: string;
+  cases?: Pick<Case, 'id' | 'action' | 'expected'>[];
+  outside?: string;
+  /** A frase dos limites que valem agora, com o que já foi liberado. */
+  limits?: string;
+  source?: string;
+  /** Os avisos, por ordem: as seções que o painel não mostra à parte, e o arquivo de origem mudado. Vazia quando não há aviso. */
+  warnings?: string[];
+};
+
+/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. */
+export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; ticket?: PanelTicket };
+
+/** O que vem do disco além do texto do ticket: o estado do arquivo de origem e os limites já liberados. Cada um falta quando não se pôde ler. */
+export type PanelDisk = { source?: SourceState; limits?: Limits };
 
 /** O que o painel mostra no lugar do cabeçalho quando a execução não existe, ou não pode ser lida. `why` é o erro do motor, numa linha. */
 export type PanelProblem = { v: 1; type: 'problem'; text: string; why?: string };
 
 /**
  * Decide a linha do painel de uma execução. `ticket` é o texto guardado do ticket, ou nada se ele não pôde ser lido. `events` são
- * os eventos da execução, como `readEvents` os dá; sem eles, `steps` vem vazio.
+ * os eventos da execução, como `readEvents` os dá; sem eles, `steps` vem vazio. `disk` traz o que o ticket precisa do disco além do texto:
+ * `source` é o estado do arquivo de origem, e `limits` são os limites já liberados. Sem eles, o campo do ticket que depende deles falta.
  */
-export function panel(one: Seen | undefined, at: string, ticket?: string, events?: readonly RunEvent[]): RunPanel | PanelProblem {
+export function panel(one: Seen | undefined, at: string, ticket?: string, events?: readonly RunEvent[], disk: PanelDisk = {}): RunPanel | PanelProblem {
   if (one === undefined) return { v: 1, type: 'problem', text: 'Esta execução não existe mais.' };
   const { flow, state } = one;
   if (flow === undefined || state === undefined) {
@@ -43,6 +70,7 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
   }
   const summary = summaryOf(ticket);
   const tag = tagOf(state);
+  const part = ticketOf(state, ticket, disk);
   return {
     v: 1,
     type: 'run',
@@ -54,7 +82,67 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     ...(summary === undefined ? {} : { summary }),
     chips: [...(tag === undefined ? [] : [tag]), ...footParts(one)],
     steps: stepsOf(one, flow, state, events),
+    ...(part === undefined ? {} : { ticket: part }),
   };
+}
+
+/**
+ * O que o ticket diz, na ordem dos campos. Cada parte lê o que precisa e, se não pode ler, tira só os seus campos: a origem sai
+ * com `version`, `path` e `source`; o texto, com `cases`, `outside` e `warnings`; o resto segue. Sem nenhum campo, não há ticket.
+ */
+function ticketOf(state: RunState, text: string | undefined, disk: PanelDisk): PanelTicket | undefined {
+  const origin = originOf(state);
+  const content: Pick<PanelTicket, 'cases' | 'outside' | 'warnings'> = text === undefined ? {} : contentOf(text, state.ticket?.version, disk.source);
+  const limits = disk.limits === undefined ? undefined : limitLine(disk.limits);
+  const part = { version: origin.version, path: origin.path, whole: text, cases: content.cases, outside: content.outside, limits, source: origin.source, warnings: content.warnings };
+  const kept = Object.fromEntries(Object.entries(part).filter(([, value]) => value !== undefined));
+  return Object.keys(kept).length === 0 ? undefined : (kept as PanelTicket);
+}
+
+/** A versão, o caminho e a frase de origem do ticket. Uma execução sem versão de ticket não tem nada aqui; um erro tira os três. */
+function originOf(state: RunState): Pick<PanelTicket, 'version' | 'path' | 'source'> {
+  try {
+    const { ticket } = state;
+    if (ticket === undefined) return {};
+    return { version: ticket.version, path: ticket.source, source: `Do arquivo ${oneLine(ticket.source)}.` };
+  } catch {
+    return {};
+  }
+}
+
+/** Os casos, o que fica de fora e os avisos, lidos do texto. Um erro tira só estes três. */
+function contentOf(text: string, version: number | undefined, source: SourceState | undefined): Pick<PanelTicket, 'cases' | 'outside' | 'warnings'> {
+  try {
+    const read = readTicket(text);
+    return {
+      cases: read.ticket.cases.map(({ id, action, expected }) => ({ id, action, expected })),
+      ...(read.outside === undefined ? {} : { outside: read.outside }),
+      warnings: warningsOf(read.others, version, source),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Os avisos do ticket. Primeiro, as seções que o painel não mostra à parte, sem `Out of scope` e `Fora do escopo`, com os nomes sem o
+ * `#` e na ordem do ticket. Depois, só quando o arquivo de origem mudou, a versão que está guardada. Um título sem nome não entra.
+ */
+export function warningsOf(others: readonly string[], version: number | undefined, source: SourceState | undefined): string[] {
+  const names = others.filter((other) => !OUTSIDE.some((name) => other.toLowerCase() === `## ${name}`)).map((other) => other.replace(/^#+\s*/, '')).filter((name) => name !== '');
+  return [
+    ...(names.length === 0 ? [] : [`O ticket também diz: ${names.join(', ')}. Os agentes leem tudo.`]),
+    ...(version !== undefined && source === 'changed' ? [`O arquivo do ticket mudou. Aqui está a versão ${version}.`] : []),
+  ];
+}
+
+/** A frase dos limites que valem: o gasto e o tempo, só os que existem, com o dinheiro com duas casas e o tempo com vírgula. */
+export function limitLine({ usd, minutes }: Limits): string {
+  const parts = [
+    ...(usd === undefined ? [] : [`US$ ${money(usd)}`]),
+    ...(minutes === undefined ? [] : [`${String(Number(minutes.toFixed(4))).replace('.', ',')} min`]),
+  ];
+  return parts.length === 0 ? 'Sem limite de gasto nem de tempo.' : `${parts.join(' e ')} de trabalho. Se passar, eu paro e pergunto.`;
 }
 
 /** O primeiro parágrafo de `## Problem`, numa linha só. Um texto que não pode ser lido tira só o campo. */
