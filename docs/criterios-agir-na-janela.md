@@ -117,6 +117,14 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 | 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
 | 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
 
+## Parte 2-3, segunda metade: conferir o pedido
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247): `understandRun`, de `app/src/reader.ts`, confere o que a caixa oferece, e `orderFrom`, de `app/src/order.ts`, só devolve um pedido que cabe na última mensagem entregue à página. A janela já usa `understandRun` em cada linha do painel; nada chama `orderFrom` ainda.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 17 | provado na forma do pedido: a execução, o número, o verbo, a resposta oferecida, o texto de até 10.000 caracteres, nenhuma chave a mais, e a forma de `heading`, `intro` e `stop`; falta ligar a conferência e recusar o pedido de outra página ou quadro, na parte 2-4 | em parte | `app/tests/reader.test.ts` e `app/tests/order.test.ts`, `janela, critério 17` |
+
 ## Parte 2-3, segunda metade: os estados da caixa
 
 `openBox` e `nextBox`, de `app/src/page/box.ts`, decidem o que a caixa mostra e quando ela para de aceitar cliques. Nada na janela as chama ainda.
@@ -140,8 +148,8 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `s
 
 ## O que falta
 
-- Na parte 2-3, ainda falta conferir o que a página pede, critério 17 da spec.
 - Na parte 2-4, fica para o desenho da caixa:
+  - ligar a conferência do pedido (`orderFrom`), recusar o pedido de outra página ou quadro, e responder sempre à página, também quando o pedido não cabe e nenhum programa abre, com `{ refused: [...] }`, porque nada foi gravado;
   - os cliques, "Enviando…" e o texto da pessoa mantido;
   - o relógio de 10 s que manda `slow`, parado a cada resposta;
   - o aviso no alto da janela quando a resposta chega com o painel fechado ou em outra execução;

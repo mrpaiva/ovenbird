@@ -299,3 +299,20 @@ Os cinco casos do ticket foram refeitos por outro script, com o mesmo resultado.
 - **Corrigido.** Nenhum teste via a frase de falta de resposta sumir quando a execução anda e para em outra pergunta.
 - **Corrigido na junção.** A conferência de "espera a pessoa" passou a olhar o valor de `stop`, e não se o campo existe: o tipo dele chegou com a parte 2-1.
 - **Corrigido.** O documento de critérios dizia `passou` onde o desenho ainda falta: agora diz `em parte`.
+
+## Parte 2-3: a conferência do pedido
+
+Revisado: `c0552d4`, da execução `2ddg97`, sobre `3764828`, em 2027-01-01, e depois junto com os estados da caixa e a primeira metade da 4-1. Nada na janela chama `orderFrom` ainda.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 17 | passa na forma do pedido | Os quinze pedidos errados do ticket são recusados; o que cabe sai num objeto novo. Falta ligar a conferência e recusar outra página ou quadro, na parte 2-4 |
+
+Os três casos do ticket foram refeitos por outro script, com o mesmo resultado. Dezessete quebras de propósito: os testes pegaram dezesseis.
+
+### Achados
+
+- **Corrigido.** O nome de um caso, `caixa de terminar`, confundia: agora é `caixa que só o terminal resolve`.
+- **Aceito.** A quebra que não derruba teste devolve `option` do pedido, e não do item: os dois já foram comparados, e são o mesmo texto.
+- **Aceito.** `orderFrom` não trata um campo herdado nem um que lança erro ao ser lido: o Electron entrega à janela uma cópia simples do que a página mandou.
+- **Para a parte 2-4.** Num computador ocupado, o teste da janela que abre o painel contou uma vez um leitor a mais, porque não espera o anterior terminar. Ele passou nas outras cinco vezes, com e sem esta mudança.
