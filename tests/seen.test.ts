@@ -413,3 +413,74 @@ test('issue 65, critério 4: pending --json mantém as chaves de hoje, com seen,
   assert.equal(item.seen, 2);
   assert.equal(Object.hasOwn(item, 'dir'), false);
 });
+
+// Daqui para baixo se testa `src/seen.ts`: a leitura de uma execução fora do leitor do quadro. Um programa de fora importa o arquivo e grava o que viu.
+
+const SRC = path.join(import.meta.dirname, '..', 'src');
+
+/** Grava o programa na pasta do teste, aponta o mundo para ele e roda. */
+function programa(world: World, corpo: string): void {
+  fs.writeFileSync(world.path('programa.mjs'), corpo);
+  world.program = world.path('programa.mjs');
+}
+
+test('janela, critério 11: importar src/seen.ts não escreve nada, e look e workOf são funções', (t) => {
+  const world = new World(t);
+  world.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  programa(
+    world,
+    [
+      "import fs from 'node:fs';",
+      `import * as seen from ${JSON.stringify(path.join(SRC, 'seen.ts'))};`,
+      `fs.writeFileSync(${JSON.stringify(world.path('resposta.json'))}, JSON.stringify([typeof seen.look, typeof seen.workOf]));`,
+      '',
+    ].join('\n'),
+  );
+  assert.deepEqual(world.cli(), { code: 0, out: '', err: '' });
+  assert.equal(fs.readFileSync(world.path('resposta.json'), 'utf8'), '["function","function"]');
+});
+
+test('janela, critério 5: look e workOf leem uma execução fora do leitor do quadro', (t) => {
+  const world = new World(t);
+  world.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  const dir = world.runPath(ID);
+  fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ticket.md'), '# Um ticket\n');
+  fs.writeFileSync(path.join(dir, 'lock'), '');
+  fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name: 'loja', repository: world.path('repo'), flow: 'flow.json' }));
+  fs.writeFileSync(
+    path.join(dir, 'flow', 'flow.json'),
+    JSON.stringify({
+      version: 1,
+      flow: 'f',
+      start: 'a',
+      steps: {
+        a: { kind: 'script', command: ['true'], next: { done: 'b' } },
+        b: { kind: 'person', question: 'Segue?', next: { yes: 'delivered', cancel: 'cancelled' } },
+      },
+    }),
+  );
+  const events = [
+    { at: '2026-12-01T12:00:00.000Z', type: 'run_created', project: 'loja', flow: 'f' },
+    { at: '2026-12-01T12:00:00.000Z', type: 'step_started', step: 'a', visit: 1, interrupted: false },
+    { at: '2026-12-01T12:01:30.000Z', type: 'step_finished', step: 'a', verdict: 'done', summary: 'feito' },
+    { at: '2026-12-01T12:01:30.000Z', type: 'asked', step: 'b' },
+  ];
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((event, i) => `${JSON.stringify({ v: 1, seq: i + 1, ...event })}\n`).join(''));
+  programa(
+    world,
+    [
+      "import fs from 'node:fs';",
+      `import { look, workOf } from ${JSON.stringify(path.join(SRC, 'seen.ts'))};`,
+      `import { findRun, viewRun } from ${JSON.stringify(path.join(SRC, 'store.ts'))};`,
+      `const view = viewRun(findRun(${JSON.stringify(ID)}));`,
+      'const one = look(view, [view], undefined);',
+      'const work = workOf(view);',
+      `fs.writeFileSync(${JSON.stringify(world.path('resposta.json'))}, JSON.stringify([one.run, one.title, one.project?.name, one.state?.status, one.state?.current, work.times?.total, work.spent === undefined]));`,
+      '',
+    ].join('\n'),
+  );
+  const result = world.cli();
+  assert.equal(result.code, 0, result.err);
+  assert.equal(fs.readFileSync(world.path('resposta.json'), 'utf8'), '["aaaaaa","Um ticket","loja","waiting","b",90,true]');
+});
