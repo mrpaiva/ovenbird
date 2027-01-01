@@ -10,7 +10,7 @@
 | [Conversar com um agente](conversa.md) | ligar a instrução ao seu agente, a regra de permissão, e o que fazer sem agente nenhum |
 | [Receber e avaliar a entrega](entrega.md) | a branch, o texto, o PR, provar de novo e a sequência de entregas aceitas |
 | [Várias execuções ao mesmo tempo](execucoes.md) | as vagas e a fila |
-| [A janela](../app/README.md) | o aplicativo que mostra as execuções de todos os projetos num quadro. Ele só lê, e acompanha sozinho |
+| [A janela](../app/README.md) | o aplicativo que mostra as execuções de todos os projetos num quadro, e cada uma num painel. Ele só lê, e acompanha sozinho |
 | [Limites conhecidos](limites.md) | o que ele não faz, ou faz com ressalva |
 
 ## Entender e configurar

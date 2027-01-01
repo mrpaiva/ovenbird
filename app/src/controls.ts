@@ -1,4 +1,5 @@
 import type { Board } from '../../src/board.ts';
+import type { PanelProblem, RunPanel } from '../../src/panel.ts';
 
 /** As três ordens que a página pode dar à janela. Nenhuma outra existe. */
 const ORDERS = ['minimize', 'toggleMaximize', 'close'] as const;
@@ -7,9 +8,15 @@ export type Order = (typeof ORDERS)[number];
 export const ORDER_CHANNEL = 'window-order';
 export const MAXIMIZED_CHANNEL = 'window-maximized';
 export const READING_CHANNEL = 'reading';
+/** A página pede uma execução pelo identificador, ou diz com `null` que fechou o painel. */
+export const OPEN_CHANNEL = 'open-run';
+export const RUN_CHANNEL = 'run-reading';
 
-/** O que a página mostra: um quadro, com o aviso de que ele pode estar velho, se for o caso, ou a frase que fica no lugar dele. */
-export type Reading = { board: Board; stale?: string } | { error: string };
+/** O que a página mostra de um leitor: o que ele escreveu, com o aviso de que pode estar velho, se for o caso, ou a frase que fica no lugar. */
+export type Shown<S> = (S & { stale?: string }) | { error: string };
+export type Reading = Shown<{ board: Board }>;
+/** `id` é a execução que a página pediu: uma notícia da anterior pode chegar depois de ela pedir outra. */
+export type RunReading = { id: string; reading: Shown<{ run: RunPanel | PanelProblem }> };
 
 export function isOrder(value: unknown): value is Order {
   return ORDERS.some((order) => order === value);
@@ -24,6 +31,11 @@ export type Controls = {
   onMaximized(listener: (maximized: boolean) => void): () => void;
   /** Avisa agora, se o leitor já respondeu, e a cada resposta. Devolve como parar de avisar. */
   onReading(listener: (reading: Reading) => void): () => void;
+  /** Pede a leitura de uma execução que o quadro mostrou. Só há uma por vez: a anterior termina. */
+  openRun(run: string): void;
+  closeRun(): void;
+  /** Avisa a cada notícia da execução aberta. Devolve como parar de avisar. */
+  onRun(listener: (reading: RunReading) => void): () => void;
 };
 
 declare global {

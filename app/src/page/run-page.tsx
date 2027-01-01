@@ -1,6 +1,7 @@
 // O painel de uma execução: o projeto, o título, o resumo, as etiquetas e os passos, ou o aviso de que ela não pode ser lida; e, na
 // coluna da direita, a tabela dos casos com o que cada prova viu, o que fica de fora, os limites, a origem, os avisos e o ticket inteiro.
-// Nada aqui abre o painel ainda; a janela o liga na parte 1-5.
+// Quem o abre sobre o quadro é `run-panel.tsx`.
+import { type ReactNode, useState } from 'react';
 import type { PanelCell, PanelProblem, PanelProof, PanelStep, PanelTicket, RunPanel } from '../../../src/panel.ts';
 import { type Arrow, arrowsOf, clean, cleanLines } from './view.ts';
 
@@ -32,11 +33,12 @@ function Icon({ d, label }: { d: string; label?: string }) {
   );
 }
 
-/** Um texto que cabe em 4 linhas: o que passa sai cortado com reticências, e o texto inteiro vai no `title`. Vazio não deixa elemento. */
+/** Um texto que cabe em 4 linhas: o que passa sai cortado com reticências, e o clique nele o abre inteiro, que também vai no `title`. Vazio não deixa elemento. */
 function Cut({ text, className }: { text?: string; className?: string }) {
+  const [isOpen, setOpen] = useState(false);
   const shown = clean(text ?? '');
   if (shown === '') return null;
-  return <p className={className === undefined ? 'run-cut' : `run-cut ${className}`} title={shown}>{shown}</p>;
+  return <p className={className === undefined ? 'run-cut' : `run-cut ${className}`} title={shown} data-open={isOpen || undefined} onClick={() => setOpen(true)}>{shown}</p>;
 }
 
 /** Uma célula da tabela das provas: o sinal, com o nome dele para quem lê, e o que se viu. */
@@ -64,33 +66,35 @@ function CasesTable({ ticket, proof }: Pick<RunPanel, 'ticket' | 'proof'>) {
       : proof.rows.map((row) => ({ ...row, action: cases.find((item) => item.id === row.id)?.action }));
   if (rows.length === 0) return null;
   return (
-    <table className={proof === undefined ? 'run-cases' : 'run-cases run-proof'}>
-      <thead>
-        <tr>
-          <th scope="col">Caso</th>
-          <th scope="col">Tem que dar</th>
-          {(proof?.labels ?? []).map((label, index) => (
-            <th scope="col" key={index}>{clean(label)}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row, index) => (
-          <tr key={index}>
-            <th scope="row">
-              {clean(row.id) === '' ? null : <p className="run-case">{clean(row.id)}</p>}
-              <Cut className="run-action" text={row.action} />
-            </th>
-            <td>
-              <Cut text={row.expected} />
-            </td>
-            {(row.cells ?? []).map((cell, cellIndex) => (
-              <SeenCell key={cellIndex} cell={cell} />
+    <div className="run-table">
+      <table className={proof === undefined ? 'run-cases' : 'run-cases run-proof'}>
+        <thead>
+          <tr>
+            <th scope="col">Caso</th>
+            <th scope="col">Tem que dar</th>
+            {(proof?.labels ?? []).map((label, index) => (
+              <th scope="col" key={index}>{clean(label)}</th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={index}>
+              <th scope="row">
+                {clean(row.id) === '' ? null : <p className="run-case">{clean(row.id)}</p>}
+                <Cut className="run-action" text={row.action} />
+              </th>
+              <td>
+                <Cut text={row.expected} />
+              </td>
+              {(row.cells ?? []).map((cell, cellIndex) => (
+                <SeenCell key={cellIndex} cell={cell} />
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -150,76 +154,91 @@ function StepItem({ step, arrow }: { step: PanelStep; arrow?: Arrow }) {
   );
 }
 
-/** Sem execução, a espera; com um problema, o texto e, se veio, o motivo; com uma execução, o cabeçalho, os passos, à direita a tabela e o resto do ticket, e por último a linha do terminal. */
-export function RunView({ run }: { run?: RunPanel | PanelProblem }) {
-  if (run === undefined) {
-    return (
-      <div className="run-note">
-        <p>Lendo a execução…</p>
-      </div>
-    );
-  }
-  if (run.type === 'problem') {
-    const why = clean(run.why ?? '');
-    return (
-      <div className="run-note">
-        <p>{clean(run.text)}</p>
-        {why === '' ? null : <p>{why}</p>}
-      </div>
-    );
-  }
-  const project = clean(run.project);
-  const title = clean(run.title);
+/** O que a janela põe no cabeçalho, antes do projeto e no fim da linha. */
+export type Frame = { mark?: ReactNode; actions?: ReactNode };
+
+/** O cabeçalho. Sem execução, só o que a janela põe; sem nada, não há cabeçalho. */
+function Head({ run, mark, actions }: Frame & { run?: RunPanel }) {
+  if (run === undefined && mark === undefined && actions === undefined) return null;
+  const project = clean(run?.project ?? '');
+  const title = clean(run?.title ?? '');
+  return (
+    <div className="run-head">
+      {mark}
+      {project === '' ? null : <span className="run-project" title={project}>{project}</span>}
+      {title === '' ? null : (
+        <>
+          <Icon d={ARROW} />
+          <h2 className="run-title" title={title}>{title}</h2>
+        </>
+      )}
+      {actions}
+    </div>
+  );
+}
+
+/** Os passos à esquerda; à direita, a tabela e o resto do ticket, e por último a linha do terminal. */
+function Columns({ run }: { run: RunPanel }) {
   const summary = clean(run.summary ?? '');
   const chips = run.chips.map(clean).filter((chip) => chip !== '');
   const arrows = arrowsOf(run.steps);
   const hasYou = run.steps.some((step) => step.state === 'you');
   return (
-    <div className="run-view">
-      <div className="run-head">
-        {project === '' ? null : <span className="run-project" title={project}>{project}</span>}
-        {title === '' ? null : (
+    <div className="run-columns">
+      <div className="run-side">
+        {summary === '' && chips.length === 0 ? null : (
+          <div className="run-about">
+            {summary === '' ? null : <p className="run-summary" title={summary}>{summary}</p>}
+            {chips.length === 0 ? null : (
+              <div className="run-chips">
+                {chips.map((chip, index) => (
+                  <span className="run-chip" key={index}>{chip}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {run.steps.length === 0 ? null : (
           <>
-            <Icon d={ARROW} />
-            <h2 className="run-title" title={title}>{title}</h2>
+            <p className="run-heading">Passos</p>
+            <ol className="run-steps">
+              {run.steps.map((step, index) => (
+                <StepItem key={index} step={step} arrow={arrows[index]} />
+              ))}
+            </ol>
           </>
         )}
       </div>
-      <div className="run-columns">
-        <div className="run-side">
-          {summary === '' && chips.length === 0 ? null : (
-            <div className="run-about">
-              {summary === '' ? null : <p className="run-summary" title={summary}>{summary}</p>}
-              {chips.length === 0 ? null : (
-                <div className="run-chips">
-                  {chips.map((chip, index) => (
-                    <span className="run-chip" key={index}>{chip}</span>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          {run.steps.length === 0 ? null : (
-            <>
-              <p className="run-heading">Passos</p>
-              <ol className="run-steps">
-                {run.steps.map((step, index) => (
-                  <StepItem key={index} step={step} arrow={arrows[index]} />
-                ))}
-              </ol>
-            </>
-          )}
-        </div>
-        <div className="run-main">
-          <CasesTable ticket={run.ticket} proof={run.proof} />
-          <TicketRest ticket={run.ticket} />
-          {hasYou ? (
-            <p className="run-terminal">
-              No terminal: <code>{`ovenbird status ${clean(run.run)}`}</code>
-            </p>
-          ) : null}
-        </div>
+      <div className="run-main">
+        <CasesTable ticket={run.ticket} proof={run.proof} />
+        <TicketRest ticket={run.ticket} />
+        {hasYou ? (
+          <p className="run-terminal">
+            No terminal: <code>{`ovenbird status ${clean(run.run)}`}</code>
+          </p>
+        ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Em vez das colunas, só texto: a espera, ou o problema com o motivo, se veio. */
+function Note({ run }: { run?: PanelProblem }) {
+  const why = clean(run?.why ?? '');
+  return (
+    <div className="run-note">
+      <p>{run === undefined ? 'Lendo a execução…' : clean(run.text)}</p>
+      {why === '' ? null : <p>{why}</p>}
+    </div>
+  );
+}
+
+/** O painel. O cabeçalho fica no mesmo lugar lendo, com um problema e com a execução: se fosse refeito, os botões dele perderiam o foco. */
+export function RunView({ run, ...frame }: Frame & { run?: RunPanel | PanelProblem }) {
+  return (
+    <div className="run-view">
+      <Head run={run?.type === 'run' ? run : undefined} {...frame} />
+      {run?.type === 'run' ? <Columns run={run} /> : <Note run={run} />}
     </div>
   );
 }

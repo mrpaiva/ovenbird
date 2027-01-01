@@ -1,8 +1,9 @@
 import logo from '../../../docs/marca/logo.png';
 import nest from '../../../docs/marca/ninho.png';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
-import { type Chosen, clean, type LaneView, lanesOf, projectName, projectsOf, type ProjectView, waitingIn } from './view.ts';
+import { RunPanel } from './run-panel.tsx';
+import { type Chosen, clean, type LaneView, lanesOf, placeOf, projectName, projectsOf, type ProjectView, waitingIn } from './view.ts';
 
 /** Sem `board` nem `error`, o leitor ainda não respondeu. */
 type Props = { board?: Board; stale?: string; error?: string; isMenuHidden?: boolean };
@@ -54,6 +55,11 @@ function Drawing({ column }: { column: Column }) {
       )}
     </svg>
   );
+}
+
+/** O desenho da coluna no cabeçalho do painel, na cor dela. */
+function Where({ column }: { column: Column }) {
+  return <span className="sheet-column" style={column === 'you' ? YOURS : undefined}><Drawing column={column} /></span>;
 }
 
 /** Um desenho de 12 × 12 px: certo, xis ou traço. Sem `className`, ele herda a cor de apoio. */
@@ -109,14 +115,45 @@ function Details({ line, rows = [], back, review, foot }: Card) {
   );
 }
 
-/** O cartão de `Sua vez`: há quanto tempo a execução espera, o projeto, o título, a pergunta, o motivo e o comando para ver o resto. Cada texto que não veio não deixa elemento. */
-function YourTurn({ card, name }: { card: Card; name: string }) {
+/** O que o botão de um cartão de `Sua vez` diz: o que a pessoa vai fazer no painel. */
+const DOES = { approve: 'Ler e aprovar', answer: 'Ler e responder', look: 'Ver a parada' };
+
+type Open = (run: string) => void;
+
+/** Até quantos px o ponteiro pode andar entre apertar e soltar, e ainda ser um clique. */
+const CLICK_PX = 4;
+
+/**
+ * Um cartão, que abre o painel com o clique em qualquer ponto dele, também no botão, e com o Enter quando tem o foco. Arrastar o
+ * ponteiro para selecionar um texto do cartão não é um clique.
+ */
+function Opener({ run, open, children }: { run: string; open: Open; children: ReactNode }) {
+  const pressed = useRef({ x: 0, y: 0 });
+  const click = ({ currentTarget, target, clientX, clientY }: MouseEvent<HTMLElement>): void => {
+    const selection = getSelection();
+    const isSelected = selection !== null && !selection.isCollapsed && selection.containsNode(currentTarget, true);
+    const isDrag = Math.hypot(clientX - pressed.current.x, clientY - pressed.current.y) > CLICK_PX;
+    if (!(isSelected && isDrag) || (target as Element).closest('button') !== null) open(run);
+  };
+  // O Enter no botão já vira um clique.
+  const press = ({ key, currentTarget, target }: KeyboardEvent<HTMLElement>): void => {
+    if (key === 'Enter' && target === currentTarget) open(run);
+  };
+  return (
+    <article tabIndex={0} data-run={run} onMouseDown={({ clientX, clientY }) => (pressed.current = { x: clientX, y: clientY })} onClick={click} onKeyDown={press}>
+      {children}
+    </article>
+  );
+}
+
+/** O cartão de `Sua vez`: há quanto tempo a execução espera, o projeto, o título, a pergunta, o motivo e o botão que abre o painel. Cada texto que não veio não deixa elemento. */
+function YourTurn({ card, name, open }: { card: Card; name: string; open: Open }) {
   const title = clean(card.title);
   const ago = clean(card.wait?.ago ?? '');
   const question = clean(card.wait?.question ?? '');
   const why = clean(card.wait?.why ?? '');
   return (
-    <article>
+    <Opener run={card.run} open={open}>
       <div className="head">
         {ago !== '' && <p className="ago"><span aria-hidden="true" />{ago}</p>}
         <p className="project" title={name}>{name}</p>
@@ -124,8 +161,8 @@ function YourTurn({ card, name }: { card: Card; name: string }) {
       <h3 title={title}>{title}</h3>
       {question !== '' && <p className="question" title={question}>{question}</p>}
       {why !== '' && <p className="why" title={why}>{why}</p>}
-      <p className="terminal">No terminal: <code>{`ovenbird status ${clean(card.run)}`}</code></p>
-    </article>
+      <button type="button">{DOES[card.act ?? 'look']}</button>
+    </Opener>
   );
 }
 
@@ -219,9 +256,9 @@ function Tab({ label, title, count, isChosen, onClick, children }: { label: stri
 }
 
 /** As abas: os mesmos projetos do menu, na mesma ordem, depois de `Todos`. */
-function Tabs({ board, projects, chosen, choose }: Choice) {
+function Tabs({ board, projects, chosen, choose, isCovered }: Choice & { isCovered: boolean }) {
   return (
-    <div className="tabs" role="group" aria-label="Projetos">
+    <div className="tabs" role="group" aria-label="Projetos" inert={isCovered}>
       <Tab label="Todos" count={board.cards.length} isChosen={chosen === undefined} onClick={() => choose()} />
       {projects.map(({ project, name, count, isWaiting }) => (
         <Tab key={project.key} label={name} title={name} count={count} isChosen={project.key === chosen?.key} onClick={() => choose(project)}>
@@ -233,9 +270,9 @@ function Tabs({ board, projects, chosen, choose }: Choice) {
 }
 
 /** O caminho no alto do quadro: `Quadro`, a setinha, e o que está à vista. */
-function Heading({ name }: { name?: string }) {
+function Heading({ name, isCovered }: { name?: string; isCovered: boolean }) {
   return (
-    <h1>
+    <h1 inert={isCovered}>
       <Icon icon="board" />
       <span>Quadro</span>
       <Icon icon="arrow" size={12} />
@@ -244,7 +281,7 @@ function Heading({ name }: { name?: string }) {
   );
 }
 
-function Lane({ lane: { column, name, cards, count, outside }, projects, isFiltered }: { lane: LaneView; projects: Board['projects']; isFiltered: boolean }) {
+function Lane({ lane: { column, name, cards, count, outside }, projects, isFiltered, open }: { lane: LaneView; projects: Board['projects']; isFiltered: boolean; open: Open }) {
   return (
     <section className={column}>
       <h2>
@@ -263,13 +300,13 @@ function Lane({ lane: { column, name, cards, count, outside }, projects, isFilte
           {cards.map((card) => {
             const found = projects.find((one) => one.key === card.project);
             const project = found === undefined ? 'projeto desconhecido' : projectName(found);
-            if (column === 'you') return <YourTurn key={card.run} card={card} name={project} />;
+            if (column === 'you') return <YourTurn key={card.run} card={card} name={project} open={open} />;
             return (
-              <article key={card.run}>
+              <Opener key={card.run} run={card.run} open={open}>
                 <p>{project}</p>
                 <h3 title={clean(card.title)}>{clean(card.title)}</h3>
                 <Details {...card} />
-              </article>
+              </Opener>
             );
           })}
         </div>
@@ -279,8 +316,11 @@ function Lane({ lane: { column, name, cards, count, outside }, projects, isFilte
   );
 }
 
-/** A página de um quadro com a escolha já feita. Só desenha: quem guarda a escolha é `BoardPage`. */
-export function BoardView({ board, stale, error, isMenuHidden = false, chosen, choose }: Props & { chosen?: Chosen; choose: Choose }) {
+type ViewProps = Props & { chosen?: Chosen; choose: Choose; open?: Open; children?: ReactNode };
+
+/** A página de um quadro com a escolha já feita. Só desenha: quem guarda a escolha é `BoardPage`. Com `children`, o painel cobre o quadro, que não responde. */
+export function BoardView({ board, stale, error, isMenuHidden = false, chosen, choose, open = NOTHING, children }: ViewProps) {
+  const isCovered = children !== undefined;
   const main = useRef<HTMLElement>(null);
   const projects = board === undefined ? [] : projectsOf(board, chosen);
   const showYours = (): void => {
@@ -306,26 +346,66 @@ export function BoardView({ board, stale, error, isMenuHidden = false, chosen, c
         <div className="stale" role="status">{stale}</div>
         {board !== undefined && (
           <>
-            <Heading name={projects.find(({ project }) => project.key === chosen?.key)?.name} />
-            <Tabs board={board} projects={projects} chosen={chosen} choose={choose} />
+            <Heading name={projects.find(({ project }) => project.key === chosen?.key)?.name} isCovered={isCovered} />
+            <Tabs board={board} projects={projects} chosen={chosen} choose={choose} isCovered={isCovered} />
           </>
         )}
-        <div className="scroll">
+        <div className="scroll" inert={isCovered}>
           <div className="board">
             {board === undefined ? (
               <p className="reading">{error === undefined ? 'Lendo as execuções…' : clean(error)}</p>
             ) : (
-              lanesOf(board, chosen).map((lane) => <Lane key={lane.column} lane={lane} projects={board.projects} isFiltered={chosen !== undefined} />)
+              lanesOf(board, chosen).map((lane) => <Lane key={lane.column} lane={lane} projects={board.projects} isFiltered={chosen !== undefined} open={open} />)
             )}
           </div>
         </div>
+        {children}
       </main>
     </>
   );
 }
 
-/** A página inteira, menos a barra da janela. O projeto escolhido vive só aqui: não vai ao processo principal nem é gravado. */
-export function BoardPage(props: Props) {
-  const [chosen, choose] = useState<Chosen>();
-  return <BoardView {...props} chosen={chosen} choose={choose} />;
+const NOTHING = (): void => {};
+
+/**
+ * A página inteira, menos a barra da janela. O projeto escolhido e a execução aberta vivem só aqui: não são gravados, e ao processo principal
+ * só vai o identificador da execução. `onTitle` recebe o título do ticket aberto, e nada quando o painel fecha.
+ */
+export function BoardPage({ onTitle = NOTHING, ...props }: Props & { onTitle?: (title?: string) => void }) {
+  const [chosen, setChosen] = useState<Chosen>();
+  const [opened, setOpened] = useState<string>();
+  const last = useRef<string>(undefined);
+  const { board } = props;
+  const show = (run: string): void => {
+    last.current = run;
+    const title = clean(board?.cards.find((card) => card.run === run)?.title ?? '');
+    onTitle(title === '' ? undefined : title);
+    setOpened(run);
+  };
+  const close = useCallback((): void => {
+    setOpened(undefined);
+    onTitle(undefined);
+  }, [onTitle]);
+  // O foco volta ao cartão depois de o quadro voltar a responder, sem rolar nada.
+  useEffect(() => {
+    if (opened !== undefined || last.current === undefined) return;
+    [...document.querySelectorAll<HTMLElement>('article')].find((card) => card.dataset.run === last.current)?.focus({ preventScroll: true });
+    last.current = undefined;
+  }, [opened]);
+  const choose = (project?: Chosen): void => {
+    // O menu continua à vista com o painel aberto, e leva de volta ao quadro: o foco fica nele.
+    if (opened !== undefined) {
+      last.current = undefined;
+      close();
+    }
+    setChosen(project);
+  };
+  const place = board === undefined || opened === undefined ? undefined : placeOf(board, opened, chosen);
+  return (
+    <BoardView {...props} chosen={chosen} choose={choose} open={show}>
+      {opened === undefined ? undefined : (
+        <RunPanel run={opened} place={place} mark={place && <Where column={place.column} />} open={show} close={close} onTitle={onTitle} />
+      )}
+    </BoardView>
+  );
 }

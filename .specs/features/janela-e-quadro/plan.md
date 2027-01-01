@@ -186,7 +186,7 @@ A pessoa abre o aplicativo e vê todas as execuções reais, cada uma na etapa e
    - magenta só no ponto, na contagem e no tempo de espera de "Sua vez" ("há 17 min") e nos pontos dos projetos que esperam a pessoa
 10. WHILE o computador está no tema claro the system SHALL usar o claro, e no escuro, o escuro; a troca vale com a janela aberta, sem reiniciar
 11. WHEN a pessoa clica em "Minimizar", "Maximizar" ou "Fechar", na barra THEN the system SHALL minimizar, maximizar ou fechar; maximizada, o botão vira "Restaurar"; arrastar a barra move a janela
-    - a página só pode dar essas três ordens, e o processo principal confere que vieram dela
+    - a página só pode dar essas três ordens, e o processo principal confere que vieram dela; desde a fatia [agir-na-janela](../agir-na-janela/plan.md), ela também pede para abrir uma execução que o quadro mostrou
     - os desenhos dos botões são os das telas, e não ícones do Lucide, que têm outra forma; o de "Restaurar", que as telas não trazem, segue o mesmo traço
 12. The system SHALL abrir com 1440 × 900, ou o tamanho da tela se ela for menor, e não ficar menor que 960 × 600
     - o quadro nunca fica mais estreito que 1160 px: abaixo disso ele rola na horizontal, e o menu e a barra ficam parados
@@ -220,7 +220,7 @@ A pessoa entende a etapa, as tentativas e o motivo de uma volta sem abrir nada.
 **Acceptance Criteria**
 
 22. The system SHALL mostrar em cada cartão fora de "Sua vez", nesta ordem: projeto, título do ticket, uma frase, os casos, o motivo da volta, a avaliação, tempo e custo
-    - o que não existe ainda não ocupa lugar; clicar no cartão não faz nada, e ele não parece clicável
+    - o que não existe ainda não ocupa lugar; clicar no cartão não faz nada, e ele não parece clicável. Trocado pelo critério 1 da fatia [agir-na-janela](../agir-na-janela/plan.md): o clique abre o painel
 23. WHILE uma execução está rodando the system SHALL mostrar a frase da etapa
 
     | Situação | Frase |
@@ -313,6 +313,7 @@ A pessoa vê a pergunta, o motivo e há quanto tempo espera, a mais antiga prime
     - condutor morto → desde a última escrita dele; ilegível → sem espera; fila presa → desde que entrou na fila
 31. IF ninguém espera a pessoa THEN the system SHALL mostrar em "Sua vez" o ninho vazio, "Nada espera você aqui" e "Quando um ticket parar para perguntar, ele aparece nesta coluna."; com um projeto escolhido, "Quando um ticket deste projeto parar para perguntar, ele aparece nesta coluna."
 32. The system SHALL terminar cada cartão de "Sua vez" com "No terminal: ovenbird status <execução>", com o comando em JetBrains Mono, que dá para selecionar e copiar, e não ter botão nem campo de resposta
+    - trocado pelo critério 2 da fatia [agir-na-janela](../agir-na-janela/plan.md): o cartão termina num botão que abre o painel
 
 ### S4: Menu lateral e filtro por projeto (P2)
 

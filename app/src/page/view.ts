@@ -63,6 +63,19 @@ export function lanesOf(board: Board, chosen?: Chosen): LaneView[] {
   });
 }
 
+/** Onde uma execução está no quadro à vista. Em `Sua vez`, o lugar dela na coluna, a partir de 1, e as vizinhas; nas outras, só a coluna. */
+export type Place = { column: Column; name: string; turn?: { at: number; of: number; previous?: string; next?: string } };
+
+/** O lugar de uma execução, com o filtro do quadro; nada, se nenhum cartão à vista é o dela. */
+export function placeOf(board: Board, run: string, chosen?: Chosen): Place | undefined {
+  const lane = lanesOf(board, chosen).find(({ cards }) => cards.some((card) => card.run === run));
+  if (lane === undefined) return undefined;
+  const { column, name, cards } = lane;
+  if (column !== 'you') return { column, name };
+  const at = cards.findIndex((card) => card.run === run);
+  return { column, name, turn: { at: at + 1, of: cards.length, previous: cards[at - 1]?.run, next: cards[at + 1]?.run } };
+}
+
 /** A ordem dos projetos: sem diferenciar maiúsculas nem acentos, como no português. */
 const ORDER = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 
