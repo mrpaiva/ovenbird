@@ -1,6 +1,10 @@
 # Os critérios da fatia Agir na janela
 
-É a parte 2-2 da [spec da fatia](../.specs/features/agir-na-janela/plan.md) e da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: o programa `src/run-order.ts` recebe pela entrada a resposta a uma execução. Os testes têm `janela, critério N` no nome, e o N é o da spec.
+O que já está provado da [spec da fatia](../.specs/features/agir-na-janela/plan.md). Os testes têm `janela, critério N` no nome, e o N é o da spec.
+
+## Parte 2-2: o programa do pedido
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `src/run-order.ts` recebe pela entrada a resposta a uma execução.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
@@ -20,11 +24,9 @@
 | 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
 | 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
 
-Esta metade prova a regra com o Node, e não com o Electron. Falta ver o ambiente que chega ao programa dentro do Electron de verdade, na parte 2-4.
-
 ## O que falta
 
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
-- Falta ver o ambiente que chega ao programa dentro do Electron de verdade, na parte 2-4.
+- A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
 - Retomar e cancelar entram em outras partes: hoje o programa recusa `resume` e `cancel` em `verb`.
