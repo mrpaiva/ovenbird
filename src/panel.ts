@@ -1,16 +1,18 @@
 // O cabeçalho do painel de uma execução, como o leitor o escreve: a lista dos passos dela, o que o ticket diz (os casos, o que fica de
-// fora, os limites, de onde ele veio, o texto inteiro e os avisos) e a tabela das provas (o que cada caso viu no código de hoje e em
-// cada tentativa). Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
-import { columnOf, footParts, projectOf, returnReason, type Seen, stageOf } from './board.ts';
+// fora, os limites, de onde ele veio, o texto inteiro e os avisos), a tabela das provas (o que cada caso viu no código de hoje e em
+// cada tentativa) e, numa espera de aprovação, a caixa `Sua vez`: a pergunta, as respostas que o motor aceita, o caminho que ele sugere
+// ou o que impede a aprovação. Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
+import { columnOf, footParts, projectOf, returnReason, type Seen, sinceOf, stageOf } from './board.ts';
 import { oneLine } from './errors.ts';
-import { approvalStep, type Flow, hasProof, isApproval, isApproving, isRecord, isTerminal, own, type Step } from './flow.ts';
+import { APPROVED, APPROVED_SHORT, approvalStep, type Flow, hasProof, isApproval, isApproving, isRecord, isTerminal, offersShort, own, type Step, ticketChanges } from './flow.ts';
 import { money } from './figures.ts';
 import type { RunEvent } from './journal.ts';
 import { caseLine, silenceText, untestedText } from './proof.ts';
 import type { CaseResult, Outcome } from './results.ts';
 import type { Attempt, ProofState, RunState } from './state.ts';
 import type { Limits } from './runtime.ts';
-import { normalize, shorten } from './text.ts';
+import type { Suggestion } from './short-path.ts';
+import { joinSome, normalize, shorten } from './text.ts';
 import { duration } from './times.ts';
 import { type Case, OUTSIDE, readTicket } from './ticket.ts';
 import type { SourceState } from './versions.ts';
@@ -56,11 +58,26 @@ export type PanelCell = { mark: '✓' | '✕' | '–'; text?: string };
 /** A tabela das provas: as colunas na ordem (`Hoje`, e as tentativas provadas), e uma linha por caso, com uma célula por coluna. `expected` falta quando nem a prova nem o ticket trazem o valor. */
 export type PanelProof = { labels: string[]; rows: { id: string; expected?: string; cells: PanelCell[] }[] };
 
-/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. */
-export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; ticket?: PanelTicket; proof?: PanelProof };
+/**
+ * A caixa `Sua vez` de uma aprovação. `since` e `ago` são a espera, como no cartão do quadro. `question` é a pergunta. `options` são as
+ * respostas que a pessoa pode dar agora, na ordem da tela. `paths` é o caminho que o motor sugere, e falta sem a sugestão ou
+ * quando o fluxo não oferece o curto. `errors` vem, sem `paths` nem resposta de aprovar, quando o ticket não pode ser aprovado.
+ */
+export type PanelStop = {
+  since?: string;
+  ago?: string;
+  question: string;
+  act: 'approve';
+  options: { verdict: string; title: string; help?: string }[];
+  paths?: { chosen: 'short' | 'full'; locked: boolean; line: string; why?: string };
+  errors?: string[];
+};
 
-/** O que vem do disco além do texto do ticket: o estado do arquivo de origem e os limites já liberados. Cada um falta quando não se pôde ler. */
-export type PanelDisk = { source?: SourceState; limits?: Limits };
+/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. `heading`, `intro` e `stop` só vêm numa espera de aprovação; o `stop` é a caixa `Sua vez`. */
+export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; heading?: string; intro?: string; ticket?: PanelTicket; proof?: PanelProof; stop?: PanelStop };
+
+/** O que vem do disco além do texto do ticket: o estado do arquivo de origem, os limites já liberados, o problema da cópia da versão atual, e a sugestão do caminho. Cada um falta quando não se pôde ler. */
+export type PanelDisk = { source?: SourceState; limits?: Limits; problem?: string; suggestion?: Suggestion };
 
 /** O que o painel mostra no lugar do cabeçalho quando a execução não existe, ou não pode ser lida. `why` é o erro do motor, numa linha. */
 export type PanelProblem = { v: 1; type: 'problem'; text: string; why?: string };
@@ -81,6 +98,7 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
   const tag = tagOf(state);
   const part = ticketOf(state, ticket, disk);
   const proof = proofOf(flow, state, part?.cases);
+  const stop = stopOf(one, flow, state, at, ticket, part?.cases, disk);
   return {
     v: 1,
     type: 'run',
@@ -92,9 +110,105 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     ...(summary === undefined ? {} : { summary }),
     chips: [...(tag === undefined ? [] : [tag]), ...footParts(one)],
     steps: stepsOf(one, flow, state, events),
+    ...(stop === undefined ? {} : { heading: APPROVAL_HEADING, intro: APPROVAL_INTRO }),
     ...(part === undefined ? {} : { ticket: part }),
     ...(proof === undefined ? {} : { proof }),
+    ...(stop === undefined ? {} : { stop }),
   };
+}
+
+/** O título e a frase de abertura da caixa de uma aprovação. */
+const APPROVAL_HEADING = 'Aprovar';
+const APPROVAL_INTRO = 'Você confere o que tem que dar. Depois do sim, isso não muda sem você.';
+/** A frase de um arquivo de origem que mudou depois da versão guardada. */
+const SOURCE_CHANGED = 'O arquivo do ticket mudou depois desta versão, e eu só aprovo a que está nele.';
+/** O `why` de `paths`: o que muda entre os dois caminhos e, com o curto trancado, por que ele não é oferecido. */
+const SAME_STEPS = 'Os passos são os mesmos nos dois. Se a mudança sair maior que o previsto, eu passo para o completo e aviso.';
+const LOCKED_WHY = 'Não ofereço quando há risco: login, permissão, dinheiro, dados ou dependência.';
+/** Uma lista de motivos em português: vírgulas, e ` e ` antes do último. */
+const LIST = new Intl.ListFormat('pt-BR', { type: 'conjunction' });
+
+/**
+ * Diz se a execução espera a aprovação do ticket: parada no passo que aprova, e não por outra execução nem por limite (essas têm
+ * `reason`). É a mesma condição que `askedOf`, de `seen.ts`, usa para a pergunta.
+ */
+export function waitsApproval(flow: Flow, state: RunState): boolean {
+  if (state.status !== 'waiting' || state.reason !== undefined) return false;
+  const step = own(flow.steps, state.current);
+  return step !== undefined && isApproval(step);
+}
+
+/**
+ * A caixa `Sua vez` de uma aprovação, ou `undefined` quando a execução não espera uma. Um erro ao montá-la tira só `heading`, `intro`
+ * e `stop`, como as outras partes do painel: a linha segue.
+ */
+function stopOf(one: Seen, flow: Flow, state: RunState, at: string, text: string | undefined, cases: PanelTicket['cases'], disk: PanelDisk): PanelStop | undefined {
+  try {
+    if (!waitsApproval(flow, state)) return undefined;
+    const step = own(flow.steps, state.current)!;
+    const errors = errorsOf(state.ticket, disk);
+    const paths = errors === undefined && offersShort(flow) && disk.suggestion !== undefined ? pathsOf(disk.suggestion, text) : undefined;
+    return {
+      ...sinceOf(one, at),
+      question: questionOf(cases),
+      act: 'approve',
+      options: optionsOf(flow, step, state, errors, paths),
+      ...(paths === undefined ? {} : { paths }),
+      ...(errors === undefined ? {} : { errors }),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A pergunta da aprovação: pelo número de casos que o painel mostra; sem casos, ou sem a cópia do ticket, é do ticket inteiro. */
+function questionOf(cases: PanelTicket['cases']): string {
+  const count = cases?.length ?? 0;
+  if (count === 0) return 'Aprova este ticket?';
+  return count === 1 ? 'Aprova este caso?' : `Aprova estes ${count} casos?`;
+}
+
+/**
+ * Por que o ticket não pode ser aprovado como está, com o primeiro motivo que vale, nesta ordem: a conferência que o motor gravou, a
+ * cópia da versão atual que sumiu ou mudou, e o arquivo de origem mudado. Sem motivo, `undefined`. Os erros gravados são um por item.
+ */
+function errorsOf(ticket: RunState['ticket'], disk: PanelDisk): string[] | undefined {
+  if (ticket?.errors !== undefined && ticket.errors.length > 0) return ticket.errors.map((error) => oneLine(error));
+  if (disk.problem !== undefined) return [oneLine(disk.problem)];
+  if (disk.source === 'changed') return [SOURCE_CHANGED];
+  return undefined;
+}
+
+/**
+ * O caminho sugerido: o escolhido, se está trancado, e a linha com os motivos. Os motivos passam por `oneLine`; mais de 5 viram os
+ * 5 primeiros e ` e mais N`. Trancado por falta de `## Scope`, o `why` não vem, porque o risco não existe.
+ */
+function pathsOf(suggestion: Suggestion, text: string | undefined): NonNullable<PanelStop['paths']> {
+  const reasons = suggestion.reasons.map((reason) => oneLine(reason));
+  const list = reasons.length > 5 ? joinSome(reasons) : LIST.format(reasons);
+  const start = suggestion.locked ? 'Só o completo' : suggestion.path === 'short' ? 'Sugiro o curto' : 'Sugiro o completo';
+  const noScope = text !== undefined && readTicket(text).scope === undefined;
+  const why = suggestion.locked ? (noScope ? undefined : LOCKED_WHY) : SAME_STEPS;
+  return { chosen: suggestion.path, locked: suggestion.locked, line: `${start}: ${list}.`, ...(why === undefined ? {} : { why }) };
+}
+
+/**
+ * As respostas que a pessoa pode dar agora, na ordem: o caminho curto, o completo (ou o único aprovar, sem caminho), e a que lê o
+ * ticket de novo, que é a primeira de `ticketChanges`. Com erros, só essa última. Cancelar nunca entra. Sem ticket, não há resposta.
+ */
+function optionsOf(flow: Flow, step: Step, state: RunState, errors: string[] | undefined, paths: PanelStop['paths']): PanelStop['options'] {
+  if (state.ticket === undefined) return [];
+  const options: PanelStop['options'] = [];
+  if (errors === undefined) {
+    if (paths !== undefined && !paths.locked) options.push({ verdict: APPROVED_SHORT, title: 'Curto', help: 'Modelos mais rápidos. A revisão olha só o que a mudança tocou e quem chama.' });
+    options.push(paths === undefined ? { verdict: APPROVED, title: 'Aprovar e começar' } : { verdict: APPROVED, title: 'Completo', help: 'Os modelos de sempre. A revisão olha o projeto.' });
+  }
+  const [change] = ticketChanges(flow, step);
+  if (change !== undefined) {
+    const source = state.ticket.source;
+    options.push({ verdict: change, title: 'Ler o ticket de novo', ...(typeof source === 'string' ? { help: `Para mudar o ticket, edite ${oneLine(source)} e clique aqui.` } : {}) });
+  }
+  return options;
 }
 
 /**

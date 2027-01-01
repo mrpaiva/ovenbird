@@ -244,3 +244,22 @@ Dez quebras na segunda revisão, uma de cada vez, com o Electron de verdade. Os 
 - **Corrigido.** Uma notícia atrasada, de outra execução, tirava a atual do lugar até a leitura seguinte. Apareceu num teste pedido pela revisão.
 - **Fica como está.** O foco vai para a página, e não para um lugar certo, em dois casos raros: fechar o painel de um cartão que já saiu do quadro, e a execução dar problema com o foco em "Ler o ticket inteiro". Esc e Tab continuam a funcionar.
 - **Fica como está.** Nenhum teste pede a abertura por um subquadro ou com um valor que não é texto. A revisão provou que os dois são recusados.
+
+## Parte 2-1: a caixa de uma aprovação
+
+Revisado: `eca31c7`, da execução `6vm92p`, sobre `70c6384`, em 2027-01-01, e depois a junção com a `main` (`db2c3c1`). Os critérios valem aqui só no que toca o leitor; o desenho e o clique são da parte 2-4.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | passa | A pergunta conta os casos, e sem casos ou sem a cópia fala do ticket; a caixa some com o ticket aprovado, em outra pergunta, num limite e à espera de outra execução |
+| 14 | passa | O curto, o completo e o trancado por risco, com os motivos do motor; sem a pasta do repositório, sai só o caminho; a sugestão guardada não é lida de novo, e um erro não fica guardado |
+| 25 | passa | `Ler o ticket de novo` traz o caminho do arquivo, e vem com qualquer nome de resposta; os erros do motor, a cópia alterada e o arquivo mudado tiram as respostas de aprovar |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado. Quinze quebras de propósito: os testes pegaram catorze.
+
+### Achados
+
+- **Corrigido.** O comentário do texto dos dois caminhos descrevia outro campo, e o nome de um teste dizia `trança`.
+- **Corrigido na junção.** A parte 1-5 mexeu na linha de baixo em `src/board.ts`: ficaram as duas mudanças.
+- **Aceito.** A décima quinta quebra, uma lista de erros vazia contar como erro, não derruba teste. O motor só grava a lista quando há erro.
+- **Para a parte 2-4.** Um arquivo de ticket que existe e não pode ser lido deixa a caixa oferecer a aprovação. O motor a recusa, e a janela mostra a recusa.

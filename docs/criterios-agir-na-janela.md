@@ -85,6 +85,16 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Um clique no car
 | 11 | abrir, ler e fechar o painel não muda nenhum arquivo das execuções nem da configuração | passou | `app/tests/window.ts`, `janela, critérios 1, 3, 4, 8, 11 e 12` |
 | 12 | em 960 × 600, o painel cabe na janela, e cada coluna rola sozinha; com "Hoje" e 3 tentativas, cada célula tem lugar para uma palavra, e a tabela rola para o lado; a caixa de "Sua vez" chega na parte 2-4 | passou, no que já existe | `app/tests/window.ts`, `janela, critérios 1, 3, 4, 8, 11 e 12` |
 
+## Parte 2-1: a caixa de uma aprovação
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa espera de aprovação, a pergunta, as respostas que o motor aceita, o caminho que ele sugere e o que impede a aprovação. O desenho e o clique são da parte 2-4.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | provado: o leitor põe na caixa a pergunta (`Aprova este caso?`, `Aprova estes N casos?` ou `Aprova este ticket?`), com `since` e `ago` como no cartão; falta o desenho da caixa, que é da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 13`; `tests/run-feed.test.ts`, `janela, critério 13` |
+| 14 | provado: as respostas que o motor aceita (`Curto`, `Completo`, `Aprovar e começar`, `Ler o ticket de novo`), a linha do caminho sugerido com o porquê, o curto trancado por risco ou por falta de `## Scope`, e a sugestão guardada até a base ou o ticket mudarem; falta o bloco "Caminho" na janela, com o clique, que é da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 14`; `tests/run-feed.test.ts`, `janela, critério 14` |
+| 25 | provado: a frase "Para mudar o ticket, edite <caminho> e clique aqui." com o caminho do arquivo, e os erros do motor, da cópia ou do arquivo de origem mudado, no lugar dos caminhos e da aprovação; falta o botão "Ler o ticket de novo" e o pedido da versão nova ao motor, que são da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 25`; `tests/run-feed.test.ts`, `janela, critério 25` |
+
 ## Parte 2-2: o programa do pedido
 
 Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `src/run-order.ts` recebe pela entrada a resposta a uma execução.

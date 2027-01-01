@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import { board, type Seen } from '../src/board.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { panel, type PanelCell, type PanelDisk, type PanelStep, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
+import { panel, type PanelCell, type PanelDisk, type PanelStep, type PanelStop, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
+import type { Suggestion } from '../src/short-path.ts';
 import { type Attempt, computeState, type ProofState } from '../src/state.ts';
 import { measureTimes, type Times } from '../src/times.ts';
 import { single, story } from './reviews.ts';
@@ -57,9 +58,21 @@ test('janela, critério 5: a linha do cabeçalho de uma espera de aprovação sa
     summary: 'Quem compra R$ 100 paga o frete.',
     chips: ['Ticket novo', '6 min', 'US$ 0,22'],
     steps: [],
+    heading: 'Aprovar',
+    intro: 'Você confere o que tem que dar. Depois do sim, isso não muda sem você.',
     ticket: { version: 1, path: '/x/ticket.md', whole: TICKET, cases: [], source: 'Do arquivo /x/ticket.md.', warnings: [] },
+    stop: {
+      since: '2026-01-01T00:02:00.000Z',
+      ago: 'há 11 h',
+      question: 'Aprova este ticket?',
+      act: 'approve',
+      options: [
+        { verdict: 'approved', title: 'Aprovar e começar' },
+        { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: 'Para mudar o ticket, edite /x/ticket.md e clique aqui.' },
+      ],
+    },
   });
-  assert.deepEqual(Object.keys(line), ['v', 'type', 'at', 'run', 'seen', 'project', 'title', 'summary', 'chips', 'steps', 'ticket']);
+  assert.deepEqual(Object.keys(line), ['v', 'type', 'at', 'run', 'seen', 'project', 'title', 'summary', 'chips', 'steps', 'heading', 'intro', 'ticket', 'stop']);
 });
 
 test('janela, critério 5: sem título, o título é o identificador; sem projeto, o nome é projeto desconhecido', () => {
@@ -701,4 +714,189 @@ test('janela, critério 9: samePanel compara as mensagens de problema', () => {
   // A de que não existe e a de que não consigo ler são mensagens diferentes, e uma mensagem não é uma linha de execução.
   assert.equal(samePanel(panel(undefined, AT), panel(unreadable('x'), AT)), false);
   assert.equal(samePanel(panel(undefined, AT), cabecalho(seen(WAITING()), AT, TICKET)), false);
+});
+
+// A caixa `Sua vez` de uma aprovação (critérios 13, 14 e 25). Os horários vêm dos eventos ou de `at`; nenhum lê o relógio.
+
+/** Um caso do ticket, como o `## Cases` o lê. */
+const CASE = (name: string) => `### ${name}\n\n- criterion: 1\n- level: command\n- action: pedir\n- expected: ok\n- uses: none\n`;
+/** Um ticket com os casos dados e o escopo que o motor lê. */
+const WITH_CASES = (...names: string[]) => `# Lista em ordem\n\n## Problem\n\nA lista sai fora de ordem.\n\n## Cases\n\n${names.map(CASE).join('\n')}\n## Scope\n\n- files: src/a.js\n- risk: none\n`;
+/** O caminho que o motor sugere, curto e sem risco. */
+const SHORT: Suggestion = { path: 'short', locked: false, reasons: ['1 arquivo previsto', '1 caso', 'nenhum risco'] };
+/** O caminho trancado por um risco que o ticket declara. */
+const RISKY: Suggestion = { path: 'full', locked: true, reasons: ['o ticket declara risco de dinheiro'] };
+/** O texto de `source` do arquivo de origem que o motor gravou. */
+const SOURCE_CHANGED = 'O arquivo do ticket mudou depois desta versão, e eu só aprovo a que está nele.';
+const WHY_SAME = 'Os passos são os mesmos nos dois. Se a mudança sair maior que o previsto, eu passo para o completo e aviso.';
+const WHY_LOCKED = 'Não ofereço quando há risco: login, permissão, dinheiro, dados ou dependência.';
+const ENDED: EventBody = { type: 'ended', state: 'cancelled' };
+const PAUSED: EventBody = { type: 'paused', step: 'approve', reason: 'usage_limit', detail: 'limite' };
+const WAIT_TICKET: EventBody = { type: 'waiting_on', step: 'approve', by: 'ticket', reason: 'dependency', on: [] };
+const ASK_OTHER: EventBody = { type: 'asked', step: 'ask_proof', question: 'Como seguir?', options: ['redo_proof'] };
+const CREATED_BASE: EventBody = { type: 'run_created', project: 'loja', flow: 'f', base: 'abc123', ticket: { version: 1, sha256: 'a', found: {}, source: '/x/ticket.md' } };
+/** Uma espera de aprovação que o motor recusou: a conferência gravou dois erros, e a execução voltou a perguntar. */
+const REFUSED = story(
+  1,
+  CREATED_BASE,
+  ASKED,
+  APPROVED,
+  WAIT_TICKET,
+  { type: 'wait_over', step: 'approve', how: 'ready', on: [], found: {}, errors: ['o ticket ficou sem caso', 'o caminho mudou'] },
+  ASKED,
+);
+
+/** A caixa de uma espera de aprovação, com o texto do ticket e o que o disco traz. Sem caixa, o teste falha aqui. */
+function caixa(one: Seen, at: string, ticket?: string, disk?: PanelDisk): PanelStop {
+  const stop = cabecalho(one, at, ticket, undefined, disk).stop;
+  if (stop === undefined) throw new Error('a linha não traz a caixa da aprovação');
+  return stop;
+}
+
+/** O fluxo do exemplo sem a resposta de caminho curto no passo de aprovar. */
+function semCurto(): Flow {
+  const flow = structuredClone(FLOW);
+  delete (flow.steps.approve as { next: Record<string, string> }).next.approved_short;
+  return flow;
+}
+
+/** O fluxo do exemplo com outro nome para a resposta que lê o ticket de novo. */
+function outroNome(): Flow {
+  const flow = structuredClone(FLOW);
+  const next = (flow.steps.approve as { next: Record<string, string> }).next;
+  next.reabrir = next.change_ticket!;
+  delete next.change_ticket;
+  return flow;
+}
+
+test('janela, critério 13: a pergunta é Aprova este caso? com 1 caso, Aprova estes 2 casos? com 2, e Aprova este ticket? sem casos ou sem texto', () => {
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um')).question, 'Aprova este caso?');
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um', 'dois')).question, 'Aprova estes 2 casos?');
+  assert.equal(caixa(seen(WAITING()), AT, TICKET).question, 'Aprova este ticket?');
+  assert.equal(caixa(seen(WAITING()), AT).question, 'Aprova este ticket?');
+});
+
+test('janela, critério 13: since e ago são a espera do cartão até o at de fora, e ago muda com o at', () => {
+  const stop = caixa(seen(WAITING()), '2026-01-01T00:05:00.000Z', TICKET);
+  assert.equal(stop.since, '2026-01-01T00:02:00.000Z');
+  assert.equal(stop.ago, 'há 3 min');
+  assert.equal(caixa(seen(WAITING()), AT, TICKET).ago, 'há 11 h');
+});
+
+test('janela, critério 13: sem espera de aprovação, nenhum dos três campos vem: ticket aprovado, outra pergunta, terminada, limite e espera de outra execução', () => {
+  const outros: [string, RunEvent[]][] = [
+    ['aprovado', story(1, CREATED, ASKED, APPROVED)],
+    ['outra pergunta', story(1, CREATED, ASKED, APPROVED, ASK_OTHER)],
+    ['terminada', story(1, CREATED, ASKED, ENDED)],
+    ['parada por limite', story(1, CREATED, ASKED, PAUSED)],
+    ['espera de outra execução', story(1, CREATED, WAIT_TICKET)],
+  ];
+  for (const [nome, events] of outros) {
+    const line = cabecalho(seen(events), AT, TICKET);
+    assert.equal(line.stop, undefined, nome);
+    assert.equal(line.heading, undefined, nome);
+    assert.equal(line.intro, undefined, nome);
+  }
+});
+
+test('janela, critério 13: num fluxo sem approved_short, a única resposta de aprovar é Aprovar e começar, mesmo com uma sugestão', () => {
+  const stop = caixa(seen(WAITING(), { flow: semCurto() }), AT, WITH_CASES('um'), { suggestion: SHORT });
+  assert.deepEqual(stop.options, [
+    { verdict: 'approved', title: 'Aprovar e começar' },
+    { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: 'Para mudar o ticket, edite /x/ticket.md e clique aqui.' },
+  ]);
+  assert.equal(stop.paths, undefined);
+});
+
+test('janela, critério 14: com o curto sugerido, as respostas são Curto, Completo e Ler o ticket de novo, com os textos inteiros', () => {
+  const stop = caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: SHORT });
+  assert.deepEqual(stop.options, [
+    { verdict: 'approved_short', title: 'Curto', help: 'Modelos mais rápidos. A revisão olha só o que a mudança tocou e quem chama.' },
+    { verdict: 'approved', title: 'Completo', help: 'Os modelos de sempre. A revisão olha o projeto.' },
+    { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: 'Para mudar o ticket, edite /x/ticket.md e clique aqui.' },
+  ]);
+});
+
+test('janela, critério 14: com o completo trancado, o curto não vem; a resposta de aprovar é Completo, e cancelar nunca entra', () => {
+  const stop = caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: RISKY });
+  assert.deepEqual(stop.options, [
+    { verdict: 'approved', title: 'Completo', help: 'Os modelos de sempre. A revisão olha o projeto.' },
+    { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: 'Para mudar o ticket, edite /x/ticket.md e clique aqui.' },
+  ]);
+});
+
+test('janela, critério 14: sem sugestão legível num fluxo que oferece o curto, só vem Aprovar e começar, sem help', () => {
+  const stop = caixa(seen(WAITING()), AT, WITH_CASES('um'));
+  assert.deepEqual(stop.options[0], { verdict: 'approved', title: 'Aprovar e começar' });
+  assert.equal(stop.paths, undefined);
+});
+
+test('janela, critério 14: a linha diz Sugiro o curto, Sugiro o completo ou Só o completo, com os motivos', () => {
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: SHORT }).paths!.line, 'Sugiro o curto: 1 arquivo previsto, 1 caso e nenhum risco.');
+  const completo: Suggestion = { path: 'full', locked: false, reasons: ['são 4 arquivos previstos'] };
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: completo }).paths!.line, 'Sugiro o completo: são 4 arquivos previstos.');
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: RISKY }).paths!.line, 'Só o completo: o ticket declara risco de dinheiro.');
+});
+
+test('janela, critério 14: os motivos de 1 e 2 saem com e entre eles; com 5 vai e antes do último; com 6 vão 5 e e mais 1', () => {
+  const linha = (reasons: string[]) => caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: { path: 'full', locked: false, reasons } }).paths!.line;
+  assert.equal(linha(['a']), 'Sugiro o completo: a.');
+  assert.equal(linha(['a', 'b']), 'Sugiro o completo: a e b.');
+  assert.equal(linha(['a', 'b', 'c', 'd', 'e']), 'Sugiro o completo: a, b, c, d e e.');
+  assert.equal(linha(['a', 'b', 'c', 'd', 'e', 'f']), 'Sugiro o completo: a, b, c, d, e e mais 1.');
+});
+
+test('janela, critério 14: um motivo com quebra de linha sai numa linha só', () => {
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: { path: 'full', locked: false, reasons: ['linha um\nlinha dois'] } }).paths!.line, 'Sugiro o completo: linha um linha dois.');
+});
+
+test('janela, critério 14: why é o dos passos iguais, o de risco com ## Scope, e falta trancado sem ## Scope', () => {
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: SHORT }).paths!.why, WHY_SAME);
+  assert.equal(caixa(seen(WAITING()), AT, WITH_CASES('um'), { suggestion: RISKY }).paths!.why, WHY_LOCKED);
+  const semEscopo: Suggestion = { path: 'full', locked: true, reasons: ['o ticket não tem a seção ## Scope, com os arquivos previstos'] };
+  const paths = caixa(seen(WAITING()), AT, TICKET, { suggestion: semEscopo }).paths!;
+  assert.equal(paths.line, 'Só o completo: o ticket não tem a seção ## Scope, com os arquivos previstos.');
+  assert.equal('why' in paths, false);
+});
+
+test('janela, critério 25: a resposta que lê o ticket de novo é a primeira de ticketChanges, com outro nome; sem ela no fluxo, não vem', () => {
+  const renomeada = caixa(seen(WAITING(), { flow: outroNome() }), AT, TICKET);
+  assert.deepEqual(renomeada.options, [{ verdict: 'approved', title: 'Aprovar e começar' }, { verdict: 'reabrir', title: 'Ler o ticket de novo', help: 'Para mudar o ticket, edite /x/ticket.md e clique aqui.' }]);
+  const sem = structuredClone(FLOW);
+  delete (sem.steps.approve as { next: Record<string, string> }).next.change_ticket;
+  const semResposta = caixa(seen(WAITING(), { flow: sem }), AT, TICKET);
+  assert.equal(semResposta.options.some(({ title }) => title === 'Ler o ticket de novo'), false);
+});
+
+test('janela, critério 25: o caminho do arquivo de origem com quebra de linha sai numa linha só no help', () => {
+  const quebrado = story(1, { ...CREATED_BASE, ticket: { version: 1, sha256: 'a', found: {}, source: '/x/ticket\nnovo.md' } }, ASKED);
+  const stop = caixa(seen(quebrado), AT, TICKET);
+  assert.equal(stop.options[1]!.help, 'Para mudar o ticket, edite /x/ticket novo.md e clique aqui.');
+});
+
+test('janela, critério 25: os erros gravados pelo motor saem um por item, sem paths e sem resposta de aprovar', () => {
+  const stop = caixa(seen(REFUSED), AT, TICKET, { suggestion: SHORT });
+  assert.deepEqual(stop.errors, ['o ticket ficou sem caso', 'o caminho mudou']);
+  assert.equal(stop.paths, undefined);
+  assert.deepEqual(stop.options.map(({ verdict }) => verdict), ['change_ticket']);
+});
+
+test('janela, critério 25: a cópia que sumiu ou mudou dá um item com a frase do motor; sem ela, não há erro', () => {
+  const frase = 'a cópia da versão 1 do ticket sumiu: /x/v1.md';
+  const stop = caixa(seen(WAITING()), AT, undefined, { problem: frase, suggestion: SHORT });
+  assert.deepEqual(stop.errors, [frase]);
+  assert.equal(stop.paths, undefined);
+  assert.equal(caixa(seen(WAITING()), AT, TICKET).errors, undefined);
+});
+
+test('janela, critério 25: o arquivo de origem mudado dá a frase exata; apagado e igual não dão erro', () => {
+  assert.deepEqual(caixa(seen(WAITING()), AT, TICKET, { source: 'changed' }).errors, [SOURCE_CHANGED]);
+  assert.equal(caixa(seen(WAITING()), AT, TICKET, { source: 'missing' }).errors, undefined);
+  assert.equal(caixa(seen(WAITING()), AT, TICKET, { source: 'same' }).errors, undefined);
+});
+
+test('janela, critério 25: com os três motivos, vale o primeiro: o do motor, depois a cópia, depois a origem mudada', () => {
+  assert.deepEqual(caixa(seen(REFUSED), AT, TICKET, { problem: 'P', source: 'changed' }).errors, ['o ticket ficou sem caso', 'o caminho mudou']);
+  assert.deepEqual(caixa(seen(WAITING()), AT, TICKET, { problem: 'P', source: 'changed' }).errors, ['P']);
+  assert.deepEqual(caixa(seen(WAITING()), AT, TICKET, { source: 'changed' }).errors, [SOURCE_CHANGED]);
 });
