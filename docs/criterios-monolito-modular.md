@@ -141,16 +141,14 @@ A suíte inteira ficou para o CI.
 
 Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
 
-A conferência do ticket (`checkTicket`, `checkUnwritten`, `privateDirs` e a classe `Blocked`) saiu de `src/intake.ts` para `src/check.ts`, com o mesmo corpo. `takenStart` e `describeTaken` foram junto, porque só eles as usam. A espera por outra execução (`src/dependency.ts`) e o aviso de arquivos em comum (`src/overlap.ts`) não dependem mais da entrada da execução. `overlapWarnings` declara só os campos que lê, no tipo `Starting`, no lugar de `Request`.
+A conferência do ticket (`checkTicket`, `checkUnwritten`, `privateDirs` e a classe `Blocked`) saiu de `src/intake.ts` para `src/check.ts`, com o mesmo corpo. `takenStart` e `describeTaken` foram junto, porque só `checkTicket` e `checkUnwritten` as usam. A espera por outra execução (`src/dependency.ts`) e o aviso de arquivos em comum (`src/overlap.ts`) não dependem mais da entrada da execução. `overlapWarnings` declara só os campos que lê, no tipo `Starting`, no lugar de `Request`.
 
 Rodaram:
 
-- Dentro da caixa, `npm run typecheck`: passou.
-- Dentro da caixa, os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
-- Dentro da caixa, `tests/check.test.ts` e `tests/modules.test.ts`: 31 casos, nenhuma falha, `skipped 0`.
-- Dentro da caixa, as sabotagens em dia: passou.
+- Fora da caixa, no computador: `npm run typecheck` e 18 arquivos de teste, os ligados, com `tests/dependency.test.ts`, e os três fixos do `AGENTS.md`: 435 testes, nenhuma falha, `skipped 0`.
+- Na revisão, com a `main` em `ff22376` junta: `npm run typecheck`, `tests/check.test.ts`, `tests/modules.test.ts` e a sabotagem que mudou de arquivo. Os testes a pegaram.
 
-Não rodou na caixa: `tests/dependency.test.ts`, que não está na lista de testes da caixa. Roda fora dela com `node --test tests/dependency.test.ts`. A suíte inteira ficou para o CI.
+A suíte inteira ficou para o CI.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |

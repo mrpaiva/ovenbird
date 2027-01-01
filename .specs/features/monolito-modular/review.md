@@ -126,3 +126,19 @@ Quebras feitas nesta revisão, com `npm run mutante`: `short-path.ts` voltando a
 
 - **Acertado.** A tabela de critérios dizia que oito arquivos de teste não rodaram por importarem nomes movidos. Só quatro importam, e os oito passaram fora da caixa. O texto agora traz esse resultado.
 - **Fica como está.** `docs/criterios-entrega.md` ainda põe a sabotagem `entrega-13` em `src/delivery.ts`. Pela spec, os critérios já escritos dizem onde a coisa estava naquele dia.
+
+## Parte 6: a conferência do ticket sai da entrada da execução
+
+Revisado: `b751af2`, da execução `b57iwa`, sobre `df9ebac`, em 2026-12-31, com a `main` em `ff22376` junta.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | em parte, como previsto | A conta refeita com o leitor do TypeScript dá 5 pares fora da regra, os mesmos da lista. Faltam as partes 7 e 12 |
+| 24 | passa | Comparadas todas as linhas de `src/`: fora os imports e comentários novos, só mudou a assinatura de `overlapWarnings`, que declara os campos que lê, como a spec pede. Nos testes antigos, só mudaram um caminho de import, o arquivo de uma sabotagem, e o mapa, as exceções e o máximo de `tests/modules.test.ts` |
+| 25 | em parte | O ticket H da #171 andava ao mesmo tempo e não muda arquivo desta parte. `ihd3xr` lista `intake.ts`, e `wogvyb` lista `drafting.ts`: as duas pararam no limite de custo e ficaram como estavam, porque as issues delas já foram entregues por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: `dependency.ts` voltando a importar a entrada, `overlap.ts` importando o tipo `Request`, `intake.ts` repassando `Blocked`, `Blocked` deixando de ser uma recusa, e `checkUnwritten` com a condição trocada. Os testes pegaram as cinco. A sabotagem que mudou de arquivo também foi pega.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que `tests/dependency.test.ts` não rodou. Ele rodou fora da caixa, inteiro, e passou. O texto agora traz esse resultado.
