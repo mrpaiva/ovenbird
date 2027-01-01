@@ -233,3 +233,23 @@ Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar na recu
 
 - **Acertado.** A tabela de critérios dizia que nove arquivos de teste não foram provados. Eles rodaram fora da caixa e passaram.
 - **Fica como está.** Nenhum teste cai se `resumeRun` deixar a trava aberta quando gravar o evento falha. O caminho pede um disco que falha só nessa hora, e a leitura mostra que ele a fecha.
+
+## Parte 13, segundo ticket: avaliar fora do terminal
+
+Revisado: `4bf8b3b`, da execução `4h2veo`, sobre `f48071b`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 18 | passa | Um programa à parte avalia uma entrega e recebe o resultado em dados, sem nada na saída nem no erro |
+| 19 | passa, no que cabe a este ticket | As recusas têm o texto do comando de hoje, e todas são `Refused`. Um motivo vazio, que o comando recusa ao ler os argumentos, também é recusado para quem chama direto |
+| 20 | passa, no que cabe a este ticket | Lidas as seis formas: cada frase sai com o mesmo texto e na mesma ordem. Os testes do comando não mudaram e passam |
+| 24 | passa | Nenhum teste antigo mudou |
+| 25 | em parte | O I2 da #171 andava ao mesmo tempo e não muda arquivo deste ticket. `ihd3xr` e `2miohn`, paradas, listam arquivos deste ticket e ficaram como estavam: o trabalho delas já foi entregue por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar, `conversation` solta no evento, a hora do pedido valendo 0, o texto vazio aceito, a comparação fora do resultado, e os avisos do caso perdidos. Os testes pegaram as seis.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que dez arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram.
+- **Acertado.** O nome de um teste falava em seis recusas, e ele confere nove.
+- **Fica como está.** `reviewRun` não tira os espaços das pontas do texto, como o comando faz ao ler os argumentos. Quem o chamar direto entrega o texto já pronto.

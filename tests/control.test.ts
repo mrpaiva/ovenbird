@@ -437,3 +437,156 @@ grava(resultados);
   ]);
   assert.deepEqual(lista.map(([, classe]: [string, boolean]) => classe), [true, true, true, true]);
 });
+
+/** Um programa à parte começa uma entrega: espera a pergunta, responde `yes` e espera `delivered`. */
+const ENTREGA = `
+async function entrega() {
+  const id = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+  await espera(id, 'waiting');
+  await control.answerRun(id, 'yes');
+  await espera(id, 'delivered');
+  return id;
+}
+const ultimo = (id) => store.readEvents(store.findRun(id)).at(-1);
+`;
+
+test('módulos, critério 18: avaliar uma entrega devolve os dados, e a trava não fica aberta', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, ENTREGA + `
+const id = await entrega();
+anota(await control.reviewRun(id, { verb: 'recusaria', text: 'ficou errado' }));
+anota([ultimo(id).type, ultimo(id).result, ultimo(id).text]);
+anota(travaAberta(id));
+anota((await control.reviewRun(id, { verb: 'recusaria', text: 'ficou errado' })) === undefined);
+anota(store.readEvents(store.findRun(id)).length);
+anota(await control.reviewRun(id, { verb: 'engano', item: 5, text: 'li errado' }));
+anota(ultimo(id).type);
+anota(travaAberta(id));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [
+    { seq: 5 },
+    ['reviewed', 'refused', 'ficou errado'],
+    false,
+    true,
+    5,
+    { seq: 6, withdrawn: '#5 (recusa): ficou errado' },
+    'review_withdrawn',
+    false,
+  ]);
+});
+
+test('módulos, critério 18: um aceite devolve a comparação, e a conversa entra inteira no evento', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, ENTREGA + `
+const id = await entrega();
+anota(await control.reviewRun(id, { verb: 'aceitaria', text: 'bom' }, { seen: '4', conversation: { said: 'ficou bom, aceito' } }));
+anota(ultimo(id).compared);
+anota(ultimo(id).conversation);
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [
+    { seq: 5, compared: { problem: 'a execução não criou uma branch' } },
+    { problem: 'a execução não criou uma branch' },
+    { said: 'ficou bom, aceito' },
+  ]);
+});
+
+test('módulos, critério 18: depois de um aceite, defeito e caso sem caso devolvem o número de cada evento, com a trava fechada', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, ENTREGA + `
+const id = await entrega();
+anota((await control.reviewRun(id, { verb: 'aceitaria', text: 'bom' })).seq);
+anota(await control.reviewRun(id, { verb: 'defeito', text: 'quebrou' }));
+anota([ultimo(id).type, ultimo(id).result, ultimo(id).text]);
+anota(travaAberta(id));
+anota(await control.reviewRun(id, { verb: 'sem-caso', item: 6, text: 'não dá para repetir' }));
+anota([ultimo(id).type, ultimo(id).item, ultimo(id).none]);
+anota(travaAberta(id));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [
+    5,
+    { seq: 6 },
+    ['reviewed', 'defect', 'quebrou'],
+    false,
+    { seq: 7 },
+    ['case_recorded', 6, 'não dá para repetir'],
+    false,
+  ]);
+});
+
+test('módulos, critério 18: se a gravação falha com a trava na mão, a trava fecha e nada é gravado; com a original de volta, a mesma chamada grava', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, ENTREGA + `
+const id = await entrega();
+const abrir = fs.openSync;
+fs.openSync = (arquivo, modo, ...resto) => {
+  if (String(arquivo).endsWith('/events.jsonl') && modo === 'a') throw new Error('disco cheio');
+  return abrir(arquivo, modo, ...resto);
+};
+let erro;
+try {
+  await control.reviewRun(id, { verb: 'recusaria', text: 'ficou errado' });
+} catch (e) {
+  erro = e.message;
+}
+anota(erro);
+anota(travaAberta(id));
+anota(store.readEvents(store.findRun(id)).length);
+fs.openSync = abrir;
+anota(await control.reviewRun(id, { verb: 'recusaria', text: 'ficou errado' }));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, ['disco cheio', false, 4, { seq: 5 }]);
+});
+
+test('módulos, critério 19: as recusas de reviewRun vêm com o texto inteiro, e as recusas do texto vêm antes da leitura', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, ENTREGA + `
+const id = await entrega();
+const tenta = async (chamada) => {
+  try {
+    await chamada();
+    return ['sem recusa', false];
+  } catch (erro) {
+    return [erro.message.replaceAll(id, 'X'), erro instanceof Refused];
+  }
+};
+const resultados = [];
+resultados.push(await tenta(() => control.reviewRun('zzzzzz', { verb: 'aceitaria', text: '' })));
+resultados.push(await tenta(() => control.reviewRun(id, { verb: 'defeito', text: 'x' })));
+resultados.push(await tenta(() => control.reviewRun(id, { verb: 'caso', item: 9, file: 'a' })));
+resultados.push(await tenta(() => control.reviewRun(id, { verb: 'aceitaria', text: '' }, { seen: '1' })));
+resultados.push(await tenta(() => control.reviewRun(id, { verb: 'aceitaria', text: '' }, { askedAt: 0 })));
+resultados.push(await tenta(() => control.reviewRun(id, { verb: 'recusaria', text: ' ' })));
+resultados.push(await tenta(() => control.reviewRun('zzzzzz', { verb: 'defeito', text: ' ' })));
+resultados.push(await tenta(() => control.reviewRun('zzzzzz', { verb: 'sem-caso', item: 5, text: '' })));
+resultados.push(await tenta(() => control.reviewRun('zzzzzz', { verb: 'engano', item: 5, text: ' ' })));
+resultados.push(store.readEvents(store.findRun(id)).length);
+grava(resultados);
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [
+    ['a execução zzzzzz não existe', true],
+    ['a entrega X ainda não foi aceita; o que há de errado nela entra com: ovenbird review X recusaria <motivo>', true],
+    ['a entrega X não tem o registro #9', true],
+    ['a execução X mudou desde que você a viu: era #1 e agora está em #4; nada foi gravado\nveja de novo: ovenbird status X', true],
+    ['a execução X mudou agora há pouco; veja o status', true],
+    ['falta o motivo', true],
+    ['falta dizer o que aconteceu', true],
+    ['falta o motivo', true],
+    ['falta o motivo', true],
+    4,
+  ]);
+});

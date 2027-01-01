@@ -230,8 +230,19 @@ Rodaram:
 
 A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa um arquivo que mudou.
 
+Parte 13, segundo de três tickets. Resultado de 2027-01-01, com Node 24.18.0, numa caixa Linux.
+
+Avaliar saiu de `src/cli.ts` para `reviewRun`, em `src/control.ts`, com as mesmas conferências e na mesma ordem. Ele devolve os dados e não imprime nada, e a trava é fechada também quando a gravação falha. A saída do comando não muda. Falta publicar.
+
+Rodaram:
+
+- Fora da caixa, no computador: `npm run typecheck` e 45 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 1.435 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `npm run typecheck`, `tests/control.test.ts`, `tests/v1-review.test.ts` e `tests/v2-items.test.ts`.
+
+A suíte inteira ficou para o CI.
+
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 18 | um programa começa, responde, acompanha até `delivered` e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor | passou | `módulos, critério 18`, em `tests/control.test.ts` |
-| 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas de retomar, cancelar e refazer, e nas quatro recusas de `answerRun`; faltam avaliar e publicar | em parte | `módulos, critério 19`, em `tests/control.test.ts` |
-| 20 | `run`, `resume`, `cancel`, `reprove` e `answer` mantêm a saída, o erro e o código de saída de hoje; `review` e `publish` ficam para os outros dois tickets da parte 13 | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts`, `tests/reprove.test.ts`, `tests/s4-person.test.ts`, `tests/t1-approval.test.ts`, `tests/seen.test.ts` e `tests/said.test.ts` |
+| 18 | um programa começa, responde, acompanha até `delivered`, avalia uma entrega e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor | passou | `módulos, critério 18`, em `tests/control.test.ts` |
+| 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas de retomar, cancelar e refazer, nas quatro recusas de `answerRun` e nas recusas de `reviewRun`; falta publicar | em parte | `módulos, critério 19`, em `tests/control.test.ts` |
+| 20 | `run`, `resume`, `cancel`, `reprove`, `answer` e `review` mantêm a saída, o erro e o código de saída de hoje; `publish` fica para o último ticket da parte 13 | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts`, `tests/reprove.test.ts`, `tests/s4-person.test.ts`, `tests/t1-approval.test.ts`, `tests/seen.test.ts`, `tests/said.test.ts`, `tests/v1-review.test.ts`, `tests/v2-items.test.ts`, `tests/adjusted.test.ts`, `tests/stats-overall.test.ts` e `tests/unwritable-run.test.ts` |

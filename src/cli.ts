@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { currentCommit, findCase } from './cases.ts';
 import { findProject, setup } from './configured.ts';
 import { draftTicket } from './drafting.ts';
 import { BadUsage, oneLine, Refused } from './errors.ts';
@@ -9,13 +8,12 @@ import { shortId } from './text.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
 import { loadFlow, loadRequest } from './intake.ts';
-import { compareDelivery } from './adjusted.ts';
 import { deliveryWarnings } from './overlap.ts';
-import type { Compared, Conversation, EventBody } from './journal.ts';
-import { answerRun, cancelRun, checkSeen, checkWritable, describe, existing, prepareRun, readable, reproveRun, requestWarnings, resumeNow, resumeRun, startRun, takeOver } from './control.ts';
+import type { Conversation } from './journal.ts';
+import { answerRun, cancelRun, existing, prepareRun, readable, reproveRun, requestWarnings, resumeNow, resumeRun, reviewRun, startRun, takeOver, type Reviewed } from './control.ts';
 import { casesIfThere } from './figures.ts';
 import { comparedText, printOverall, printPending, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
-import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
+import { isAdjusted, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import type { RunState } from './state.ts';
 import { calledAt, isBoxed } from './process.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
@@ -240,25 +238,13 @@ function oneAndJson(args: string[]): [string | undefined, boolean] {
 }
 
 async function review(id: string, request: ReviewRequest, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
-  const { run, state } = readable(id);
-  checkSeen(id, state, seen);
-  if (state.status !== 'delivered') throw new Refused(`só dá para avaliar uma entrega; a execução ${id} está ${describe(state)}`);
-  // Só um aceite novo é comparado: com um registro contra a entrega, o aceite nem entra.
-  // A comparação grava objetos do git na pasta da execução, antes da trava: por isso a conferência vem antes dela.
-  const compares = request.verb === 'aceitaria' && state.review.items.length === 0;
-  if (compares) checkWritable(run);
-  const compared = compares ? compareDelivery(run, readProject(run), state) : undefined;
-  if (!fits(id, state.review, request, compared)) {
+  const reviewed = await reviewRun(id, request, { seen, ...conversation, askedAt: calledAt() });
+  if (reviewed === undefined) {
     console.log('nada mudou');
     return;
   }
-  const { body, say } = toRecord(run, state, request, compared);
-  const { lock, journal } = await takeOver(run, state, calledAt());
-  // Um só lugar para as seis formas: as palavras entram no evento e em nenhum outro arquivo.
-  const { seq } = journal.append({ ...body, ...conversation });
-  // Ler as outras execuções demora, e quem vier depois não precisa esperar por isso.
-  fs.closeSync(lock);
-  for (const line of say(seq)) console.log(line);
+  for (const line of reviewLines(id, request, reviewed)) console.log(line);
+  const { run, state } = readable(id);
   const repository = readProject(run).repository;
   const { projects, unreadable, overall } = readStats();
   const mine = projects.find((one) => one.project === state.project && one.repository === repository);
@@ -267,41 +253,24 @@ async function review(id: string, request: ReviewRequest, seen: string | undefin
   printUnreadable(unreadable);
 }
 
-/** O evento a gravar, e o que dizer depois, com o número que ele ganhou. */
-function toRecord(run: RunDir, { review, base }: RunState, request: ReviewRequest, compared?: Compared): { body: EventBody; say: (seq: number) => string[] } {
-  const saved = (seq: number): string => `avaliação gravada: ${request.verb} (#${seq})`;
+/** As frases que o `review` mostra depois de gravar, montadas do pedido e do que `reviewRun` devolveu. */
+function reviewLines(id: string, request: ReviewRequest, { seq, compared, found, withdrawn }: Reviewed): string[] {
+  const saved = `avaliação gravada: ${request.verb} (#${seq})`;
   switch (request.verb) {
     case 'aceitaria':
-      // Repetir sem texto mantém o texto do aceite anterior.
-      return {
-        body: { type: 'reviewed', result: 'accepted', text: request.text || (review.accepted?.text ?? ''), ...(compared === undefined ? {} : { compared }) },
-        say: (seq) => [
-          isAdjusted(compared) ? `avaliação gravada: aceitaria, com ajuste (#${seq})` : saved(seq),
-          ...(compared === undefined ? [] : [comparedText(compared)]),
-        ],
-      };
+      return [
+        isAdjusted(compared) ? `avaliação gravada: aceitaria, com ajuste (#${seq})` : saved,
+        ...(compared === undefined ? [] : [comparedText(compared)]),
+      ];
     case 'recusaria':
-    case 'defeito': {
-      const commit = currentCommit(readProject(run));
-      const result = request.verb === 'recusaria' ? 'refused' : 'defect';
-      return {
-        body: { type: 'reviewed', result, text: request.text, ...(commit === undefined ? {} : { commit }) },
-        say: (seq) => [saved(seq), missingCase(run.id, seq)],
-      };
-    }
-    case 'caso': {
-      const item = findItem(run.id, review.items, request.item);
-      const delivered = { ...(base === undefined ? {} : { start: base }), ...(fs.existsSync(run.changes) ? { patch: run.changes } : {}) };
-      const { file, commit, warnings } = findCase(request.file, readProject(run), item, delivered);
-      return { body: { type: 'case_recorded', item: item.seq, file, commit }, say: () => [`caso de #${item.seq}: ${oneLine(file)}`, ...warnings] };
-    }
+    case 'defeito':
+      return [saved, missingCase(id, seq)];
+    case 'caso':
+      return [`caso de #${request.item}: ${oneLine(found!.file)}`, ...found!.warnings];
     case 'sem-caso':
-      return { body: { type: 'case_recorded', item: request.item, none: request.text }, say: () => [`#${request.item} fica sem caso: ${oneLine(request.text)}`] };
-    case 'engano': {
-      const { accepted, items } = review;
-      const gone = accepted?.seq === request.item ? `#${accepted.seq} (aceite): ${oneLine(accepted.text)}`.replace(/: $/, '') : itemText(findItem(run.id, items, request.item));
-      return { body: { type: 'review_withdrawn', review: request.item, text: request.text }, say: () => [`retirado: ${gone}`] };
-    }
+      return [`#${request.item} fica sem caso: ${oneLine(request.text)}`];
+    case 'engano':
+      return [`retirado: ${withdrawn}`];
   }
 }
 
