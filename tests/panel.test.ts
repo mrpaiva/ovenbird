@@ -430,6 +430,12 @@ test('janela, critério 7: outside junta as duas seções de fora com uma linha 
   assert.equal(only?.outside, 'O cupom.');
 });
 
+test('janela, critério 7: um título de nível 1 com o nome de Fora do escopo não entra em outside, e sai no aviso', () => {
+  const ticket = cabecalho(seen(WAITING()), AT, '# Frete grátis\n\n# Fora do escopo\n\nOutro texto.\n\n## Fora do escopo\n\nO cupom.\n').ticket;
+  assert.equal(ticket?.outside, 'O cupom.');
+  assert.deepEqual(ticket?.warnings, ['O ticket também diz: Fora do escopo. Os agentes leem tudo.']);
+});
+
 test('janela, critério 7: outside falta sem a seção, e falta quando ela está vazia', () => {
   assert.equal('outside' in cabecalho(seen(WAITING()), AT, TICKET).ticket!, false);
   assert.equal('outside' in cabecalho(seen(WAITING()), AT, '# Frete grátis\n\n## Fora do escopo\n\n\n## Notas\n\nNada.\n').ticket!, false);
