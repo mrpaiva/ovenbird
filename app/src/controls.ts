@@ -1,5 +1,6 @@
 import type { Board } from '../../src/board.ts';
 import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import type { Order as Asked, Outcome } from './order.ts';
 
 /** As três ordens que a página pode dar à janela. Nenhuma outra existe. */
 const ORDERS = ['minimize', 'toggleMaximize', 'close'] as const;
@@ -11,6 +12,8 @@ export const READING_CHANNEL = 'reading';
 /** A página pede uma execução pelo identificador, ou diz com `null` que fechou o painel. */
 export const OPEN_CHANNEL = 'open-run';
 export const RUN_CHANNEL = 'run-reading';
+/** A página faz um pedido e recebe o que o motor respondeu. */
+export const ASK_CHANNEL = 'ask';
 
 /** O que a página mostra de um leitor: o que ele escreveu, com o aviso de que pode estar velho, se for o caso, ou a frase que fica no lugar. */
 export type Shown<S> = (S & { stale?: string }) | { error: string };
@@ -36,6 +39,8 @@ export type Controls = {
   closeRun(): void;
   /** Avisa a cada notícia da execução aberta. Devolve como parar de avisar. */
   onRun(listener: (reading: RunReading) => void): () => void;
+  /** Pede ao motor uma das respostas que o painel ofereceu. Sempre responde, também quando o pedido é recusado aqui. */
+  ask(order: Asked): Promise<Outcome>;
 };
 
 declare global {

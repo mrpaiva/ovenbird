@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { type Controls, MAXIMIZED_CHANNEL, OPEN_CHANNEL, type Order, ORDER_CHANNEL, type Reading, READING_CHANNEL, RUN_CHANNEL, type RunReading } from './controls.ts';
+import { ASK_CHANNEL, type Controls, MAXIMIZED_CHANNEL, OPEN_CHANNEL, type Order, ORDER_CHANNEL, type Reading, READING_CHANNEL, RUN_CHANNEL, type RunReading } from './controls.ts';
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -43,5 +43,6 @@ const controls: Controls = {
     runReaders.add(listener);
     return () => void runReaders.delete(listener);
   },
+  ask: (asked) => ipcRenderer.invoke(ASK_CHANNEL, asked),
 };
 contextBridge.exposeInMainWorld('ovenbird', controls);

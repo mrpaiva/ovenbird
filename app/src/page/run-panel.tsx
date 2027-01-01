@@ -1,7 +1,8 @@
-// O painel aberto sobre o quadro: a execução lida, o lugar dela no quadro e os botões que trocam de execução e fecham. Nada aqui faz pedido.
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+// O painel aberto sobre o quadro: a execução lida, o lugar dela no quadro e os botões que trocam de execução e fecham. Quem guarda a leitura e faz o pedido é `use-desk.ts`.
+import { type ReactNode, useEffect, useRef } from 'react';
 import type { RunReading } from '../controls.ts';
 import { RunView } from './run-page.tsx';
+import type { Turn } from './stop-box.tsx';
 import { clean, type Place } from './view.ts';
 
 /** Os desenhos dos botões, em 24 × 24: as setas para cima e para baixo, e o xis. */
@@ -20,7 +21,7 @@ function Button({ name, drawing, isOff = false, onClick }: { name: string; drawi
   );
 }
 
-type Props = { reading?: RunReading['reading']; place?: Place; mark?: ReactNode; open: (run: string) => void; close: () => void };
+type Props = { reading?: RunReading['reading']; turn?: Turn; place?: Place; mark?: ReactNode; open: (run: string) => void; close: () => void };
 
 /** O fim do cabeçalho: o lugar no quadro, com as vizinhas em `Sua vez`, e o botão que fecha. */
 function Actions({ place, open, close }: Pick<Props, 'place' | 'open' | 'close'>) {
@@ -46,44 +47,43 @@ function Actions({ place, open, close }: Pick<Props, 'place' | 'open' | 'close'>
   );
 }
 
-/** Só desenha o que recebe: quem pede a leitura é `RunPanel`. */
-export function PanelView({ reading, mark, ...actions }: Props) {
+/**
+ * Só desenha o que recebe: quem pede a leitura é `RunPanel`. Com uma caixa, mostra a execução dela, que pode ser a de antes de uma
+ * mudança que a pessoa ainda não viu. Um erro ou um problema da leitura vem antes.
+ */
+export function PanelView({ reading, mark, turn, ...actions }: Props) {
   const isUnread = reading !== undefined && 'error' in reading;
-  const run = isUnread ? { v: 1 as const, type: 'problem' as const, text: reading.error } : reading?.run;
+  const read = isUnread ? { v: 1 as const, type: 'problem' as const, text: reading.error } : reading?.run;
+  const run = read?.type === 'problem' ? read : turn?.box.run ?? read;
   return (
     <>
       {/* Fica sempre na página: o leitor de tela só anuncia o texto que entra num lugar que ele já conhece. */}
       <div className="stale" role="status">{isUnread ? undefined : reading?.stale}</div>
-      <RunView run={run} mark={mark} actions={<Actions {...actions} />} />
+      <RunView run={run} turn={turn} mark={mark} actions={<Actions {...actions} />} />
     </>
   );
 }
 
 /** Pede a leitura de `run`, e a encerra ao sair. Muda de execução sem sair do lugar. */
-export function RunPanel({ run, onTitle, ...rest }: Omit<Props, 'reading'> & { run: string; onTitle: (title: string) => void }) {
-  const [read, setRead] = useState<RunReading>();
+export function RunPanel({ run, onTitle, onNews, ...rest }: Props & { run: string; onTitle: (title: string) => void; onNews: (news: RunReading) => void }) {
   const panel = useRef<HTMLDivElement>(null);
-  const { close, place } = rest;
+  const { close, place, reading } = rest;
   const turn = place?.turn;
-  // Ao trocar de execução, o que foi lido da anterior não serve: volta a "Lendo…".
-  const reading = read?.id === run ? read.reading : undefined;
+  const isOff = rest.turn?.box.isOff;
   const title = reading !== undefined && 'run' in reading && reading.run.type === 'run' ? clean(reading.run.title) : '';
 
   useEffect(() => {
-    // Uma notícia atrasada, da execução anterior, não tira a atual do lugar.
-    const stop = window.ovenbird.onRun((next) => {
-      if (next.id === run) setRead(next);
-    });
+    const stop = window.ovenbird.onRun(onNews);
     window.ovenbird.openRun(run);
     return stop;
-  }, [run]);
+  }, [run, onNews]);
   useEffect(() => () => window.ovenbird.closeRun(), []);
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
-    // Na ponta, o botão que a pessoa usou se desliga, ou some com a coluna: o foco volta ao painel, e não se perde na página.
+    // O botão que a pessoa usou se desliga, na ponta ou com o pedido a caminho, ou some: o foco volta ao painel, e não se perde na página.
     const at = document.activeElement;
     if (at === document.body || at?.matches(':disabled') === true) panel.current?.focus({ preventScroll: true });
-  }, [run, turn?.previous, turn?.next]);
+  }, [run, turn?.previous, turn?.next, isOff]);
   useEffect(() => {
     if (title !== '') onTitle(title);
   }, [title, onTitle]);
@@ -100,7 +100,7 @@ export function RunPanel({ run, onTitle, ...rest }: Omit<Props, 'reading'> & { r
       <div className="sheet-scrim" aria-hidden="true" onClick={close} />
       <div className="sheet" role="dialog" aria-label="Ticket" tabIndex={-1} ref={panel}>
         {/* Sem `key`: outra execução começa do alto porque passa por "Lendo…", e os botões do cabeçalho guardam o foco. */}
-        <PanelView reading={reading} {...rest} />
+        <PanelView {...rest} />
       </div>
     </>
   );

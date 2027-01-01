@@ -184,16 +184,26 @@ Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no motor: `s
 | 17 | `cancel` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois | passou | `tests/run-order.test.ts`, `janela, critério 17` |
 | 39 | encerra como `ovenbird cancel`, com `kept` e `died_at`; recusa um condutor vivo e uma mudança antes da trava, sem deixar o arquivo `cancel`; vale com a saída fechada; falta a janela mostrar a recusa | em parte | `tests/run-order.test.ts`, `janela, critério 39`; `tests/control.test.ts`, `janela, critério 39`; `tests/reprove.test.ts`, `janela, critério 39` |
 
+## Parte 2-4: aprovar pela janela
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247). O painel de uma aprovação ganha a caixa "Sua vez", e o clique chega ao motor. Os testes que abrem o Electron são os de `app/tests/window.ts`; os dos critérios 15, 16 e 21 a 25 usam o condutor de verdade, com um agente de mentira.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 12 | em 960 × 600, a caixa com os dois caminhos fica no fim da coluna, e não por cima dos casos | passou | `app/tests/window.ts`, `janela, critérios 17 a 21` |
+| 13 | a caixa com a pergunta, "Aprovar e começar", os erros e "Ler o ticket de novo" | passou; visto no Electron em 1440 × 900, no claro, e em 960 × 600, no escuro, igual às telas aprovadas | `app/tests/stop-box.test.ts`, `janela, critério 13` |
+| 14 | o bloco "Caminho", com o sugerido marcado; trancado, o curto aparece desligado, com o motivo | passou | `app/tests/stop-box.test.ts`, `janela, critério 14` |
+| 15 | o clique grava a aprovação do caminho marcado, e o passo seguinte aparece em menos de 1 s | passou | `app/tests/window.ts`, `janela, critérios 15, 16 e 21 a 25` |
+| 16 | a execução que mudou entre a tela e o clique: nada é gravado, e a recusa do motor aparece | passou | `app/tests/window.ts`, `janela, critérios 15, 16 e 21 a 25` |
+| 17 a 20 | um pedido que não cabe no que foi mostrado, ou que vem de outra página, é recusado; a recusa, "Enviando…", o segundo clique, os 10 s sem resposta, o programa que termina calado e a resposta que chega com o painel fechado ou em outra execução | passou | `app/tests/window.ts`, `janela, critérios 17 a 21`; `app/tests/desk.test.ts` |
+| 21 | o que mudou por fora trava a caixa antiga, e "Ver o que mudou" mostra a nova | passou | `app/tests/window.ts`, `app/tests/desk.test.ts` e `app/tests/stop-box.test.ts`, `janela, critério 21` |
+| 22 e 24 | fechar, Ctrl+C e `kill -9` na janela não param a execução, e nada que o Electron tinha aberto chega ao condutor | passou | `app/tests/window.ts`; `tests/run-order.test.ts`, `janela, critério 24` |
+| 23 | o pedido termina sozinho se a janela morre no meio, e não deixa trava | passou | `app/tests/window.ts`, `janela, critérios 15, 16 e 21 a 25` |
+| 25 | "Ler o ticket de novo" traz a versão nova, ou os erros dela | passou | `app/tests/window.ts`, `janela, critérios 15, 16 e 21 a 25` |
+
 ## O que falta
 
-- Na parte 2-4, fica para o desenho da caixa:
-  - ligar a conferência do pedido (`orderFrom`), recusar o pedido de outra página ou quadro, e responder sempre à página, também quando o pedido não cabe e nenhum programa abre, com `{ refused: [...] }`, porque nada foi gravado;
-  - os cliques, "Enviando…" e o texto da pessoa mantido;
-  - o relógio de 10 s que manda `slow`, parado a cada resposta;
-  - o aviso no alto da janela quando a resposta chega com o painel fechado ou em outra execução;
-  - pedir a leitura de novo, com `openRun`, quando ninguém sabe a resposta, porque o leitor não repete uma linha igual;
-  - guardar a caixa de uma execução enquanto o pedido dela está a caminho, também com o painel fechado ou com uma mensagem `problem`.
 - Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
-- A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
+- O desenho da aprovação foi visto numa tela virtual, e ainda não na tela da pessoa.
 - Da parte 4-1, falta só a janela: a parte 4-2 faz o desenho, o botão de retomar (critérios 31 a 34), as linhas do terminal (critério 35) e a conferência na janela dos campos novos, `usage`, `resume` e `hint`. O botão que cancela a nova prova é da parte 5.
 - O programa já aceita `cancel`, mas `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`. Faltam os textos da confirmação, critério 38, na outra metade da parte 5-1, e a confirmação na janela, na parte 5-2.

@@ -3,9 +3,10 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { approval, ticket } from './tickets.ts';
-import { flow, person, until, World } from './world.ts';
+import { flow, person, script, until, World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const PROGRAM = path.join(ROOT, 'src', 'run-order.ts');
@@ -456,4 +457,21 @@ test('janela, critério 17: `cancel` com `option` ou `text` é recusado com o no
   const results = await Promise.all(cases.map(([fields]) => refusal(world, id, cancel(id, fields))));
   results.forEach((refused, index) => assert.deepEqual(refused, [`pedido não entendido: ${cases[index]![1]}`]));
   assert.equal(world.events(id).length, 2);
+});
+
+test('janela, critério 24: o que quem pediu deixou aberto não chega ao condutor nem ao passo, e fecha com a execução ainda rodando', async (t) => {
+  const steps = { ask: person({ yes: 'build', no: 'cancelled' }), build: script('build', { done: 'delivered' }) };
+  const world = new World(t).write({ flow: flow('ask', steps), scripts: { build: `while (!fs.existsSync(process.env.HOME + '/segue')) await new Promise((done) => setTimeout(done, 20)); reply({ verdict: 'done' });` } });
+  const id = await waiting(world);
+  // Dois canais a mais, com números altos, como os que o Electron deixa passar aos programas que abre.
+  const stdio = Array.from({ length: 62 }, (_, fd) => (fd <= 2 || fd === 40 || fd === 61 ? 'pipe' : 'ignore'));
+  const child = spawn(process.execPath, [PROGRAM], { cwd: world.home, env: world.env, stdio });
+  const extras = [40, 61].map((fd) => (child.stdio as unknown as Readable[])[fd]!.resume());
+  const closed = extras.map((extra) => once(extra, 'close').then(() => 'fechou'));
+  child.stdin!.end(order(id));
+  assert.deepEqual(await once(child, 'exit'), [0, null]);
+  assert.deepEqual(await Promise.race([Promise.all(closed), new Promise((done) => setTimeout(done, 3000, 'o condutor ficou com eles'))]), ['fechou', 'fechou']);
+  assert.equal(world.status(id).state, 'running');
+  fs.writeFileSync(world.path('segue'), '');
+  await until(() => world.status(id).state === 'delivered');
 });

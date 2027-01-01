@@ -49,7 +49,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/errors.ts` | os erros de pedido recusado e de uso errado, e a limpeza do texto que vem de fora: uma linha só, sem sequências de controle do terminal, e o jeito de citar caminhos e textos na tela |
 | `src/text.ts` | os textos de base: cortar, comparar, juntar nomes, encurtar um commit, o resumo sha256 e as línguas da entrega; funções puras |
 | `src/paths.ts` | todo caminho da máquina: a pasta pessoal, as pastas do Ovenbird dentro dela, os arquivos do motor que são abertos pelo caminho e o programa do Node; e o nome da pasta da prova dentro da pasta de trabalho |
-| `src/process.ts` | identificar e encerrar processos |
+| `src/process.ts` | identificar e encerrar processos, e fechar o que um programa herdou aberto de quem o chamou |
 | `src/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
 | `src/log.ts` | o log de um passo, que para de crescer em 10 MB ou se o disco encher |
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
