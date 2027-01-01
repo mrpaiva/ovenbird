@@ -491,7 +491,7 @@ export function follow<T>(file: string, summary: T, add: (summary: T, line: stri
 }
 
 /** Lê um arquivo inteiro que ninguém mais escreve, sem guardar mais que uma linha por vez. */
-function readLines<T>(file: string, summary: T, add: (summary: T, line: string) => void): T {
+export function readLines<T>(file: string, summary: T, add: (summary: T, line: string) => void): T {
   const reader = follow(file, summary, add);
   try {
     return reader.end();

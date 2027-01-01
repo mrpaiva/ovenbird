@@ -260,7 +260,10 @@ A execução diz o motivo, a hora e o que fazer, e nada do trabalho se perde.
     - `provider.no-route` → `agent_unavailable`: `o opencode não oferece mais opencode/xyz; troque o model do implementer em claude.json e rode o ticket de novo: esta execução segue com o modelo que tinha`
     - outro tipo que começa por `provider.`, como `provider.auth` → `agent_unavailable`: `o opencode.ai recusou o pedido (<tipo>: <mensagem>); tente ovenbird resume <id>. Se repetir, o modelo pode ter saído do ar: troque o model do implementer em claude.json e rode o ticket de novo`
     - qualquer outro → `agent_broken`: `<tipo>: <mensagem>`; saiu sem evento nenhum → `agent_broken`, com a última linha do log
-24. WHEN uma visita do opencode é retomada THEN the system SHALL continuar a mesma conversa, com o id lido da saída, se um trecho dela já terminou uma fala e a pasta `opencode/` existe; senão, abrir outra com o texto inteiro e o aviso de que a cópia já tem trabalho. Um evento com outro `sessionID` vale também contra o que a chamada com lembrete levou em `--session`
+24. WHEN uma visita do opencode é retomada THEN the system SHALL continuar a mesma conversa, com `--session` e o id lido da saída, se um trecho dela já terminou uma fala, o id serve e a pasta `opencode/` existe e não está vazia; senão, abrir outra com o texto inteiro, o aviso de que a conversa se perdeu e uma chave nova. Um evento com outro `sessionID` vale também contra o que a chamada com lembrete levou em `--session`
+    - a resposta já lida no disco, com a visita parada por `copy_broken` ou `proof_altered`, vale de novo com gasto zero; uma resposta aceita no último trecho vale mesmo sem a pasta `opencode/`; se a execução parou antes de lê-la, por qualquer motivo, como `ticket_altered` ou `checks_broken`, e nenhum evento disse o gasto dela, ela vale com o gasto das chamadas dessa saída
+    - uma conversa que parou por desvio ou por troca de conversa também continua, no id de antes
+    - quem continua recebe só o texto curto de `writeContinue`, com o motivo do último trecho que falou, se havia recusa guardada
     - o id vem do trecho mais novo da conversa que tem um: a primeira retomada morreu sem evento nenhum → a segunda usa o id do trecho anterior
     - morreu antes do primeiro evento, ou a cota acabou no primeiro pedido → nenhuma fala terminou: outra conversa
     - `sessionID` vazio, ausente ou que não é `ses_` seguido só de letras e números → não vale como id; o lembrete do 14 sem id → outra conversa, com o texto inteiro
@@ -324,7 +327,7 @@ Uma mudança só em cada um, um PR por ticket.
 | G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18 menos continuar a mesma conversa, 19, e o resto do 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/opencode-call.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts`, `tests/opencode-call.test.ts` | F2 |
 | I1 | o lembrete: continuar a mesma conversa até duas vezes, antes de chamar a pessoa | 14 | `src/opencode.ts`, `src/opencode-call.ts`, `src/claude.ts`, `src/prover.ts`, `src/agent.ts`, `tests/opencode-reminder.test.ts` | F2 |
-| I2 | retomada: continuar a mesma conversa depois de um `resume`, com o id lido da saída | 24 e a conversa do 18 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | I1 |
+| I2 | retomada: continuar a mesma conversa depois de um `resume`, com o id lido da saída | 24 e a conversa do 18 | `src/agent.ts`, `src/opencode.ts`, `src/claude.ts`, `src/opencode-call.ts`, `tests/opencode-resume.test.ts` | I1 |
 | J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I2 |
 
 A, B, C, D e E1 podem andar ao mesmo tempo. G, H, I1 e I2 mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.

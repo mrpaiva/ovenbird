@@ -2,7 +2,7 @@
 import { oneLine } from './errors.ts';
 import { type Fields, isRecord } from './flow.ts';
 import { type AgentOutcome, emptyStream, mayBeEvent, readAnswer, readOutcome } from './claude.ts';
-import type { Usage } from './journal.ts';
+import type { RunEvent, Usage } from './journal.ts';
 
 /** A ferramenta com que o modelo entrega a resposta, e a de comando, com as de edição. */
 const ANSWER_TOOL = 'ovenbird_answer';
@@ -247,6 +247,77 @@ export function leftAfter(left: { usd: number; seconds: number }, spent: Usage):
 export function talkId(turns: Turn[]): string | undefined {
   if (!turns.some((turn) => turn.spoke)) return undefined;
   return turns.findLast((turn) => turn.session !== undefined && SESSION.test(turn.session))?.session;
+}
+
+/** A linha que separa um lembrete do texto anterior na saída. Quem grava e quem lê usam esta mesma definição. */
+export function reminderLine(n: number): string {
+  return `--- ovenbird: lembrete ${n} ---`;
+}
+const REMINDER = /^--- ovenbird: lembrete \d+ ---$/;
+
+/**
+ * Acrescenta uma linha da saída de uma abertura. A lista começa com um `emptyTurn()`, e pode trazer os trechos das aberturas
+ * anteriores, só para o id da conversa: uma linha de lembrete abre outro trecho, com o id dela, e as outras vão ao último.
+ */
+export function readPiece(turns: Turn[], line: string): void {
+  if (REMINDER.test(line)) turns.push(emptyTurn(talkId(turns)));
+  else readTurnLine(turns.at(-1)!, line);
+}
+
+/**
+ * O desfecho de um trecho lido do disco. A lista de ferramentas não fica gravada, então o trecho vale como lido com ela, e
+ * só o veredito e o detalhe de `invalid_verdict` saem daqui: nada que precise do modelo ou da execução.
+ */
+export function outcomeOnDisk(turn: Turn): OpencodeOutcome {
+  return turnOutcome({ turn, listed: true, model: '', run: '', problem: '' });
+}
+
+/** O que retomar faz: responder com a resposta do disco, continuar a conversa com o id, ou abrir outra. */
+export type Resumed = { how: 'answered'; turn: Turn } | { how: 'go_on'; id: string } | { how: 'new' };
+
+/**
+ * Decide como retomar uma visita do opencode. Uma resposta aceita no último trecho, ainda não lida, vale sem chamar o
+ * programa, mesmo sem a pasta. Senão, continua a conversa se um trecho terminou uma fala, o id serve e a pasta tem algo.
+ */
+export function resumeTalk({ turns, kept, unread }: { turns: Turn[]; kept: boolean; unread: boolean }): Resumed {
+  const last = turns.at(-1);
+  if (unread && last !== undefined && outcomeOnDisk(last).kind === 'verdict') return { how: 'answered', turn: last };
+  const id = talkId(turns);
+  if (kept && id !== undefined) return { how: 'go_on', id };
+  return { how: 'new' };
+}
+
+/**
+ * O motivo a dizer ao modelo, quando a visita continua: a recusa do último trecho que falou, se ele foi recusado por
+ * `invalid_verdict`; senão a recusa guardada. Sem recusa guardada, `undefined`.
+ */
+export function lastRefusal(turns: Turn[], kept: string | undefined): string | undefined {
+  if (kept === undefined) return undefined;
+  const turn = turns.findLast((one) => one.spoke);
+  if (turn === undefined) return kept;
+  const outcome = outcomeOnDisk(turn);
+  return outcome.kind === 'failed' && outcome.reason === 'invalid_verdict' ? outcome.detail : kept;
+}
+
+/**
+ * Se algum evento depois do `step_started` de número `started` já disse o gasto daquela saída. Uma parada que veio antes de a
+ * resposta ser lida, como a cópia que sumiu, não traz gasto. O `usage` do próprio `step_started` é o do pedido mínimo, e não conta.
+ */
+export function spentTold(events: readonly RunEvent[], started: number): boolean {
+  return events.some((event) => tells(event, started));
+}
+
+function tells(event: RunEvent, started: number): boolean {
+  return event.seq > started && 'usage' in event && event.usage !== undefined;
+}
+
+/**
+ * Se a saída do `step_started` de número `started` ainda não virou resultado nem falha. Quem a lê grava o gasto dela, e por isso
+ * uma parada sem gasto, como a cópia do ticket alterada, não a leu. Com `copy_broken` ou `proof_altered` ela foi lida, e continua
+ * valendo: o gasto dela já foi dito, e `spentTold` o conta uma vez só.
+ */
+export function outputUnread(events: readonly RunEvent[], started: number): boolean {
+  return !events.some((event) => tells(event, started) && !(event.type === 'failed' && (event.reason === 'copy_broken' || event.reason === 'proof_altered')));
 }
 
 /** Os argumentos do programa numa conversa: nova, ou a continuada com `--session`. O pedido vai pela entrada. */

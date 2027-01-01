@@ -218,7 +218,7 @@ test('issue 171, parte I1, critério 1: a primeira chamada termina muda, e o lem
   assert.equal(second?.prompt.includes('# Ticket aprovado'), false);
 });
 
-test('issue 171, parte I1, critério 1: três chamadas sem resposta gravam invalid_verdict com o texto final, e um resume abre outro passo, com a primeira chamada sem --session (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+test('issue 171, parte I1, critério 1: três chamadas sem resposta gravam invalid_verdict com o texto final, e um resume abre outro passo, com a primeira chamada na mesma conversa (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   // Sem o último roteiro, o opencode de mentira repete a fala muda: cada visita tem três chamadas.
   const world = soloWorld(t, ['speak(0.1);']);
   const id = await world.approved();
@@ -231,7 +231,7 @@ test('issue 171, parte I1, critério 1: três chamadas sem resposta gravam inval
   const seen = seenBy(world, id);
   assert.equal(seen.length, 6);
   assert.deepEqual(seen[1]?.args, opencodeArgs({ model: MODEL, session: 'ses_a1' }));
-  assert.deepEqual(seen[3]?.args, opencodeArgs({ model: MODEL }));
+  assert.deepEqual(seen[3]?.args, opencodeArgs({ model: MODEL, session: 'ses_a1' }));
   assert.deepEqual(seen[4]?.args, opencodeArgs({ model: MODEL, session: 'ses_a1' }));
 });
 
