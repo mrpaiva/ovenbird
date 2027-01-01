@@ -17,7 +17,7 @@ O leitor do painel, `src/run-feed.ts`, já diz o que uma aprovação oferece, no
 1. WHEN a execução espera a resposta de um passo de pessoa que não aprova o ticket THEN the system SHALL pôr na linha `heading`, igual a `Decidir o que apareceu`, e `stop`, com `act` igual a `answer`, `question`, com a pergunta do fluxo, `since`, `ago` e `options`; e, quando há, `why`, `reason` e `tried`
    - `why` é o resumo do último trabalho, o mesmo do cartão do quadro
    - `reason` e `tried` só vêm se foi o último passo que chamou a pessoa, e ele parou: depois de outra resposta, não valem mais
-   - `reason` é o texto que o motor já tem para o motivo, com a primeira letra maiúscula e ponto no fim; `tried` são os itens gravados, na ordem, sem os vazios; sem nenhum, não vem
+   - `reason` é o texto que o motor já tem para o motivo, com a primeira letra maiúscula e ponto no fim; `tried` são os itens gravados, na ordem, sem os vazios; sem nenhum, não vem; com um motivo gravado que o motor não conhece, não vêm os dois
 2. The system SHALL dar em `options` uma opção por resposta do passo, na ordem do fluxo, com `verdict`, `title` e `help`, menos a que leva a `cancelled`. Vale a primeira linha que serve:
 
    | A resposta | `title` | `help` |
@@ -39,7 +39,7 @@ O leitor do painel, `src/run-feed.ts`, já diz o que uma aprovação oferece, no
 4. WHEN a execução espera uma dessas respostas e alguma tentativa tem casos provados THEN the system SHALL pôr na linha `intro`, igual a `N de N casos passaram na Nª tentativa.`
    - vale a última tentativa com casos, com o número que a tabela das provas lhe dá; o primeiro número é o dos que passaram, e o segundo, o de todos, contados no que a prova gravou, e não no ticket
    - com um caso só, `1 de 1 caso passou na 1ª tentativa.` ou `0 de 1 caso passou na 1ª tentativa.`
-   - sem nenhuma, também com a prova já rodada só no código de hoje, o campo não vem
+   - sem nenhuma, também com a prova já rodada só no código de hoje, o campo não vem; num fluxo sem prova, também não
 
 ## Como montar os casos
 
@@ -97,13 +97,13 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 
 - Faça só esta mudança e preserve o que já funciona. O que o leitor já escreve fica igual, também na aprovação, e o quadro e o `status` também.
 - A decisão é pura, em `src/panel.ts`, que já decide a caixa da aprovação: use a mesma condição de "espera a resposta". Uma execução à espera de outra, ou parada por limite, não espera uma resposta, também num passo de pergunta.
-- O que o agente tentou e por que parou já sai no `status`, por `toHalt`, em `src/report.ts`, que o painel não pode importar. Mude a função, o que só ela usa e o tipo dela para `src/state.ts`, exporte-os de lá e use-os nos dois lugares, sem copiar a conta. O `status` não muda.
+- O que o agente tentou e por que parou já sai no `status`, por `toHalt`, em `src/report.ts`, que o painel não pode importar. Mude `toHalt`, `triedOf` e o tipo `HaltInfo` para `src/state.ts`, exporte os três de lá e use-os nos dois lugares, sem copiar a conta; `toAttempts`, que também usa `triedOf`, fica onde está. O `status` não muda.
 - Use `declaredVerdicts`, `ticketChanges`, `isProve`, `isDeliver` e as constantes `ACCEPT` e `AS_IS`, de `src/flow.ts`, e `stageOf`, de `src/board.ts`. A contagem dos casos sai da mesma leitura que dá a tabela das provas: uma prova fora da forma tira só o `intro`.
-- Todo texto que vem do fluxo, do ticket ou do agente passa por `oneLine`.
+- Todo texto que vem do fluxo, do ticket ou do agente passa por `oneLine`, menos `verdict` e `textGoesTo`, que saem como o fluxo os escreve, porque o motor os compara.
 - O painel não recusa nada aqui: quem diz que uma resposta não aceita texto, ou pede um, é o motor.
-- Na porta 1 da tabela Landing da spec, acrescente `reason` a `stop`, e diga no critério 26 que o motivo sai com maiúscula e ponto, e o singular de "casos passaram".
-- Os testes ficam em `tests/panel.test.ts` e em `tests/run-feed.test.ts`, com `janela, critério 26`, `27` ou `29` no nome. Todo critério deste ticket e toda linha dele, também cada linha da tabela, ganham um, também quando um caso já os cobre. Além deles: uma parada sem motivo, só com o que foi tentado; uma pergunta que volta depois de outra resposta, sem `reason` nem `tried`; duas tentativas em que só a primeira tem casos provados; e uma execução à espera de outra num passo de pergunta. Nenhum lê o relógio. Dos testes que já existem, só mudam os que comparam a linha inteira de uma pergunta, e só com os campos novos.
-- Em `docs/criterios-agir-na-janela.md`, diga o que ficou provado dos critérios 26, 27 e 29, que o desenho, as teclas, o clique e a conferência dos campos novos na janela são da parte 3-2, e acerte "O que falta". Em `docs/arquivos.md`, a linha de `src/panel.ts` passa a citar a caixa da pergunta.
+- Na porta 1 da tabela Landing da spec, acrescente `reason` a `stop`, e diga no critério 26 que o motivo sai com maiúscula e ponto, e o singular de "casos passaram"; no 27, que em "Seguir para <etapa>" o nome da resposta já é o apoio, e não se repete.
+- Os testes ficam em `tests/panel.test.ts` e em `tests/run-feed.test.ts`, com `janela, critério 26`, `27` ou `29` no nome. Todo critério deste ticket e toda linha dele, também cada linha da tabela, ganham um, também quando um caso já os cobre. Além deles: uma parada sem motivo, só com o que foi tentado; uma pergunta que volta depois de outra resposta, sem `reason` nem `tried`; duas tentativas em que só a primeira tem casos provados; uma execução à espera de outra num passo de pergunta; e um fluxo sem prova cujo script grava `cases`, sem `intro`. Nenhum lê o relógio. Nenhum teste que já existe muda.
+- Em `docs/criterios-agir-na-janela.md`, diga o que ficou provado dos critérios 26, 27 e 29, que o desenho, as teclas, o clique e a conferência dos campos novos na janela são da parte 3-2, e acerte "O que falta". Registre ali que `Provar de novo` também aparece quando a mudança ainda não foi provada, com o texto fixo da spec. Em `docs/arquivos.md`, a linha de `src/panel.ts` passa a citar a caixa da pergunta.
 - Não deixe na pasta do projeto rascunho nem saída de comando, como `r.txt`. Se criar um, apague, e confira a raiz com `ls -A` antes de terminar. O `git status` não funciona na caixa.
 
 ## Delivery
