@@ -5,8 +5,6 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { World, until } from './world.ts';
 
-// Daqui para baixo se testa `src/follow.ts`: o laço de um leitor aberto, usado por um programa de fora.
-
 const FOLLOW = path.join(import.meta.dirname, '..', 'src', 'follow.ts');
 const ID = 'aaaaaa';
 const NOVA = 'aaaaab';

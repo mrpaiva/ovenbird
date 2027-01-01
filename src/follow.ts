@@ -47,8 +47,8 @@ async function restart(ids: readonly string[]): Promise<void> {
 }
 
 /**
- * O leitor aberto: escreve logo o que `read` devolve, e de novo sempre que `same` diz que mudou, até a entrada fechar. Um sinal de vida sai a cada
- * `ALIVE_MS`. Os ouvintes da entrada e da saída só existem aqui: sem `--follow`, o leitor não toca na entrada.
+ * O leitor aberto: escreve logo o que `read` devolve, e de novo sempre que `same` diz que mudou, até a entrada fechar. Um sinal
+ * de vida sai a cada `ALIVE_MS`. Os ouvintes da entrada e da saída só existem aqui: quem não a chama não toca na entrada.
  */
 export async function followRuns<T extends object>(read: (views: RunView[]) => T, same: (shown: T, next: T) => boolean): Promise<void> {
   process.stdout.on('error', (error: NodeJS.ErrnoException) => {
