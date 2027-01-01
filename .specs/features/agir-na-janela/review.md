@@ -128,3 +128,21 @@ Doze quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as 
 
 - **Corrigido.** Nenhum teste caía se um título de nível 1 chamado "Fora do escopo" fosse lido como a seção. Agora um teste confere isso.
 - **Fica como está.** Os minutos saem com até quatro casas: um limite de 0,00001 minuto apareceria como `0 min`. Nenhum limite de verdade é tão pequeno.
+
+## Parte 1-4, primeiro ticket: o resumo e os passos na página
+
+Revisado: `6caecdf`, da execução `2u92oy`, sobre `0ce1f55`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 5 | passa, no que toca o desenho | O resumo, as etiquetas, os passos e a última volta foram vistos no Chromium, com a página compilada, no claro e no escuro, e comparados com a tela aprovada |
+| 9 | passa, no que toca o desenho | As duas mensagens e a espera saem como texto, sem botão |
+| 10 | passa, no que aparece aqui | HTML em qualquer campo da mensagem sai como texto |
+
+Sete quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as sete. Os testes que abrem o Electron não mudam: nada abre este desenho ainda.
+
+### Achados
+
+- **Corrigido.** Nenhum teste conferia a cor do projeto nem a do nome do passo. Um teste dizia três textos e conferia quatro.
+- **Fica como está.** O traço horizontal da seta fica a menos de 1 px do centro do círculo, e não se vê.
+- **Para a parte 1-5.** `RunView` espera a leitura com `undefined`, e não com `null`.
