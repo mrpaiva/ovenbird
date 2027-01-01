@@ -25,7 +25,7 @@ export const WATCH_FILE = path.join(import.meta.dirname, 'watch.sh');
 export const RELAY_FILE = path.join(import.meta.dirname, 'relay.ts');
 /** A ponte que a caixa do opencode abre pelo caminho. */
 export const BRIDGE_FILE = path.join(import.meta.dirname, 'bridge.ts');
-/** Os papéis, um arquivo por papel. */
+/** As instruções dos papéis moram fora do código, um arquivo por papel e um com o que vale para todos. */
 export const ROLES_DIR = path.join(import.meta.dirname, '..', 'roles');
 /** O fluxo e os modelos de que toda configuração parte. */
 export const EXAMPLE_DIR = path.join(import.meta.dirname, '..', 'examples', 'entrega');

@@ -181,14 +181,12 @@ Parte 10, primeira metade. Resultado de 2026-12-31, com Node 24.18.0, numa caixa
 
 A pasta pessoal (`homeDir`, lida a cada chamada), as pastas do Ovenbird dentro dela (`stateRoot` e `configRoot`), os caminhos que o motor abre e o programa do Node saíram para `src/paths.ts`. Os treze arquivos de `src/` que os procuravam por conta própria usam esse arquivo agora, e `tests/modules.test.ts` acusa outro que traga um desses textos fora de comentário.
 
-Rodaram na caixa:
+Rodaram:
 
-- Os arquivos da lista fixa (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof` e `state`): 110 casos, nenhuma falha.
-- `tests/paths.test.ts`: passou.
-- `npm run typecheck`: passou.
-- A conferência das sabotagens em dia: passou.
+- Fora da caixa, no computador, com a `main` em `51200dc` junta: `npm run typecheck` e 38 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 943 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `npm run typecheck`, `tests/paths.test.ts` e `tests/modules.test.ts`.
 
-Não rodaram na caixa: `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado e abrem outra caixa; e `tests/text.test.ts`, `tests/notice.test.ts` e `tests/check.test.ts`, que não estão na lista da caixa. A suíte inteira fica para o CI.
+A suíte inteira ficou para o CI, com `tests/connection-limit.test.ts`, que também usa um arquivo que mudou.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |

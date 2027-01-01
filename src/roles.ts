@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ROLES_DIR } from './paths.ts';
 import type { Role } from './runtime.ts';
 
-/** As instruções dos papéis moram fora do código, um arquivo por papel e um com o que vale para todos. */
+/** O que vale para todos os papéis. */
 const COMMON = 'comum.md';
 /** O que a revisão do caminho curto acrescenta à do completo. */
 const LIGHT = 'reviewer-curto.md';
