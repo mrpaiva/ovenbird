@@ -15,7 +15,8 @@ import {
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, type Flow, isRecord, offersShort, type Project } from './flow.ts';
 import { habitsLines, toHabitsInfo } from './habits-report.ts';
-import { Blocked, checkTicket, checkUnwritten, loadProject, suggest } from './intake.ts';
+import { Blocked, checkTicket, checkUnwritten } from './check.ts';
+import { loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';
 import type { Prefixes } from './results.ts';
 import type { Prepared } from './journal.ts';

@@ -11,6 +11,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/results.ts` | os tipos dos resultados que uma execução grava, da prova, da revisão e da entrega, e a lista dos casos e testes que terminaram de um jeito; funções puras |
 | `src/runtime.ts` | formato do `RuntimePlan`, papéis e saldo dos limites; funções puras |
 | `src/ticket.ts` | formato do ticket e a conferência; funções puras |
+| `src/check.ts` | confere um ticket contra o repositório e o fluxo: as seções, os nomes que ele cita e a branch que ocuparia o nome da entrega; diz também que pastas não podem ir para um texto publicado |
 | `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
 | `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
 | `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro do teto, e grava |
@@ -33,7 +34,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
 | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
-| `src/intake.ts` | leitura, conferência e cópia do que uma execução recebe |
+| `src/intake.ts` | o que uma execução recebe: lê e confere o fluxo, o projeto e o pedido inteiro, lê a versão nova do ticket e copia a pasta do fluxo |
 | `src/store.ts` | pasta da execução e leitura do estado atual |
 | `src/journal.ts` | gravação e leitura de `events.jsonl` |
 | `src/lock.ts` | trava da execução |

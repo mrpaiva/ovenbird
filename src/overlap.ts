@@ -6,7 +6,6 @@ import { contains, shortName, tipOf, tryMerge } from './branch.ts';
 import { count } from './delivery.ts';
 import { oneLine, shellWord } from './errors.ts';
 import { approvalStep } from './flow.ts';
-import type { Request } from './intake.ts';
 import { someNames } from './proof.ts';
 import { originSlug } from './publishing.ts';
 import { type Delivery, type Moved, type RunState, reviewState } from './state.ts';
@@ -20,6 +19,8 @@ export type Place = { repository: string; common: string; slug?: string };
 /** Uma ponta de branch num lugar: o commit de onde a conta parte. */
 export type Target = { place: Place; tip: string };
 type Context = { comparison: Comparison; here: Place; start?: Target; planned?: string[]; ticketPath: string };
+/** O que o aviso lê do pedido que está para começar. De `version`, só se existe. */
+type Starting = { project: { repository: string }; ticket: string; version?: unknown; base?: string; after?: readonly { run?: string }[] };
 
 /** Uma leitura que o git não consegue fazer deixa de contar, sem derrubar o comando. Outros erros seguem. */
 export function attempt<T>(work: () => T): T | undefined {
@@ -165,7 +166,7 @@ export const byId = (a: RunDir, b: RunDir): number => (a.id < b.id ? -1 : a.id >
  * Os avisos de outras execuções e entregas do mesmo repositório que mexem nos arquivos previstos. Só num fluxo que aprova o ticket.
  * As execuções que o ticket põe em `after` não geram aviso: ele já diz de que depende.
  */
-export function overlapWarnings({ project, ticket, version, base, after = [] }: Pick<Request, 'project' | 'ticket' | 'version' | 'base' | 'after'>, ticketPath: string): string[] {
+export function overlapWarnings({ project, ticket, version, base, after = [] }: Starting, ticketPath: string): string[] {
   // Sem aprovação, o ticket é texto livre: não há o que comparar.
   if (version === undefined) return [];
   const comparison = new Comparison();
