@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { News } from '../src/news.ts';
-import { followBoard, readerEnvironment, splitLines, understand } from '../src/reader.ts';
+import { followBoard, readerEnvironment, splitLines, understand, understandRun } from '../src/reader.ts';
 import { REPOSITORY, writeRun } from './runs.ts';
 
 const FEED = path.join(REPOSITORY, 'src/board-feed.ts');
@@ -262,4 +264,189 @@ test('critérios 47, 48, 49 e 50: as vagas ou o gasto com outro tipo recusam o q
   // Um número que passa de `Number.MAX_VALUE` vira infinito no JSON.parse, e não sai de `JSON.stringify`.
   const infinite = line({ ...BOARD, today: { usd: 12345 } }).replace('12345', '1e999');
   assert.equal(understand(infinite), undefined, 'usd infinito');
+});
+
+// Janela, critérios 5, 6, 7 e 9: a linha do leitor do painel, conferida antes de ir para a página.
+const RUN_FEED = path.join(REPOSITORY, 'src/run-feed.ts');
+const MINIMAL = { v: 1, type: 'run', at: '2026-01-01T12:00:00.000Z', run: 'aaaaaa', seen: 9, project: 'loja', title: 'Frete', chips: [], steps: [] };
+const COMPLETE = {
+  ...MINIMAL,
+  summary: 's',
+  chips: ['5 min'],
+  steps: [{ name: 'Aprovar', kind: 'person', state: 'done' }, { name: 'Planejar', kind: 'agent', state: 'now', time: '1 s', back: 'b', to: 0 }],
+  ticket: { version: 2, path: '/x/t.md', whole: 'w', cases: [{ id: 'a', action: 'x', expected: '0' }], outside: 'o', limits: 'l', source: 'f', warnings: ['w'] },
+  proof: { labels: ['Hoje', '1ª'], rows: [{ id: 'a', expected: '0', cells: [{ mark: '✕', text: '15' }, { mark: '–' }] }] },
+};
+const STEP = { name: 'Planejar', kind: 'agent', state: 'now' };
+const CASE = { id: 'a', action: 'x', expected: '0' };
+const ROW = { id: 'a', cells: [{ mark: '✓' }] };
+
+/** A mínima com uma troca; um campo `undefined` some da linha, como se nunca tivesse existido. */
+const run = (change: object): unknown => ({ ...MINIMAL, ...change });
+const step = (change: object): object => ({ ...STEP, ...change });
+const onlyStep = (change: object): unknown => run({ steps: [step(change)] });
+const beside = (other: unknown): unknown => run({ steps: [STEP, other] });
+const withTicket = (change: object): unknown => run({ ticket: change });
+const proofRows = (...rows: unknown[]): unknown => run({ proof: { labels: ['Hoje'], rows } });
+
+/** Diz que a janela aceita a mensagem, e que a devolve igual, sem copiar nem filtrar campos. */
+function accepted(message: unknown, name: string): void {
+  assert.deepEqual(understandRun(JSON.stringify(message)), { run: JSON.parse(JSON.stringify(message)) }, name);
+}
+
+/** Diz que a janela recusa a mensagem: nada volta. */
+function refused(message: unknown, name: string): void {
+  assert.equal(understandRun(JSON.stringify(message)), undefined, name);
+}
+
+/** Roda o leitor do painel de verdade, com o Node da pessoa, na pasta pessoal dada, e devolve o que ele escreveu. */
+function readPanel(home: string, id: string): string {
+  const { XDG_STATE_HOME: _, XDG_CONFIG_HOME: __, ...env } = process.env;
+  const result = spawnSync(process.execPath, [RUN_FEED, id], { env: { ...env, HOME: home }, encoding: 'utf8', timeout: 20_000 });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
+test('janela, critério 5: uma execução com a forma certa é entendida, e sai igual, com os campos que a janela não conhece', () => {
+  accepted(MINIMAL, 'mínima');
+  accepted(COMPLETE, 'completa');
+  accepted(run({ novo: 1 }), 'com um campo novo');
+  accepted(run({ summary: '' }), 'resumo vazio');
+  for (const kind of ['person', 'agent', 'script']) accepted(onlyStep({ kind }), `tipo ${kind}`);
+  for (const state of ['you', 'now', 'done', 'todo']) accepted(onlyStep({ state }), `estado ${state}`);
+  accepted(run({ steps: [{ name: 'a', kind: 'script', state: 'todo' }] }), 'passo só com o obrigatório');
+  accepted(onlyStep({ time: '1 s' }), 'tempo sozinho');
+  accepted(onlyStep({ back: '' }), 'volta vazia');
+  accepted(onlyStep({ to: 0 }), 'posição sozinha');
+});
+
+test('janela, critério 5: uma execução com campo que falta ou tem outro tipo é recusada', () => {
+  const bad: [string, unknown][] = [
+    ['at ausente', run({ at: undefined })], ['at número', run({ at: 1 })],
+    ['run ausente', run({ run: undefined })], ['run número', run({ run: 1 })],
+    ['project ausente', run({ project: undefined })], ['project número', run({ project: 1 })],
+    ['title ausente', run({ title: undefined })], ['title número', run({ title: 1 })],
+    ['seen ausente', run({ seen: undefined })], ['seen texto', run({ seen: '9' })], ['seen fracionado', run({ seen: 1.5 })],
+    ['chips ausente', run({ chips: undefined })], ['chips objeto', run({ chips: {} })], ['chips com número', run({ chips: [1] })], ['chips com nulo', run({ chips: ['a', null] })],
+    ['steps ausente', run({ steps: undefined })], ['steps objeto', run({ steps: {} })], ['steps nulo', run({ steps: null })],
+    ['summary número', run({ summary: 1 })], ['summary nulo', run({ summary: null })],
+  ];
+  for (const [name, message] of bad) refused(message, name);
+});
+
+test('janela, critério 5: um passo com outra forma tira a execução inteira, mesmo com um passo bom ao lado', () => {
+  const bad: [string, unknown][] = [
+    ['passo nulo', null], ['sem nome', step({ name: undefined })], ['nome número', step({ name: 1 })],
+    ['sem tipo', step({ kind: undefined })], ['tipo novo', step({ kind: 'outro' })], ['tipo herdado', step({ kind: 'toString' })], ['tipo numa lista', step({ kind: ['agent'] })],
+    ['sem estado', step({ state: undefined })], ['estado novo', step({ state: 'outro' })], ['estado herdado', step({ state: 'toString' })], ['estado numa lista', step({ state: ['now'] })],
+    ['tempo número', step({ time: 1 })], ['tempo nulo', step({ time: null })],
+    ['volta número', step({ back: 1 })], ['volta nula', step({ back: null })],
+    ['posição texto', step({ to: '0' })], ['posição fracionada', step({ to: 1.5 })], ['posição nula', step({ to: null })],
+  ];
+  for (const [name, other] of bad) refused(beside(other), name);
+});
+
+test('janela, critério 6: os casos e a prova são aceitos com as formas que o painel escreve', () => {
+  accepted(withTicket({ cases: [] }), 'sem casos');
+  accepted(withTicket({ cases: [CASE] }), 'um caso');
+  accepted(run({ proof: { labels: [], rows: [] } }), 'prova vazia');
+  accepted(run({ proof: { labels: ['Hoje'], rows: [] } }), 'prova sem linhas');
+  for (const mark of ['✓', '✕', '–']) {
+    accepted(proofRows({ id: 'a', cells: [{ mark }] }), `marca ${mark}`);
+    accepted(proofRows({ id: 'a', cells: [{ mark, text: 't' }] }), `marca ${mark} com texto`);
+  }
+  accepted(proofRows({ id: 'a', expected: '0', cells: [{ mark: '✓' }] }), 'com o que tem que dar');
+});
+
+test('janela, critério 6: casos e prova com outra forma são recusados, com uma linha boa antes', () => {
+  const bad: [string, unknown][] = [
+    ['casos objeto', withTicket({ cases: {} })], ['casos nulos', withTicket({ cases: null })], ['caso nulo', withTicket({ cases: [null] })],
+    ['prova nula', run({ proof: null })], ['prova lista', run({ proof: [] })],
+    ['sem labels', run({ proof: { rows: [] } })], ['labels com número', run({ proof: { labels: [1], rows: [] } })],
+    ['sem rows', run({ proof: { labels: ['Hoje'] } })], ['rows objeto', run({ proof: { labels: ['Hoje'], rows: {} } })], ['rows com nulo', run({ proof: { labels: ['Hoje'], rows: [null] } })],
+  ];
+  for (const [name, message] of bad) refused(message, name);
+  for (const field of [undefined, 1]) refused(withTicket({ cases: [CASE, { ...CASE, id: field }] }), `caso com id ${field}`);
+  for (const field of ['action', 'expected']) {
+    for (const value of [undefined, 1]) refused(withTicket({ cases: [CASE, { ...CASE, [field]: value }] }), `caso com ${field} ${value}`);
+  }
+  const rows: [string, unknown][] = [
+    ['linha sem id', { id: undefined, cells: [{ mark: '✓' }] }], ['id número', { id: 1, cells: [{ mark: '✓' }] }],
+    ['expected número', { ...ROW, expected: 1 }], ['expected nulo', { ...ROW, expected: null }],
+    ['sem cells', { id: 'a' }], ['cells objeto', { id: 'a', cells: {} }],
+    ['uma célula a menos', { id: 'a', cells: [] }], ['uma célula a mais', { id: 'a', cells: [{ mark: '✓' }, { mark: '✓' }] }],
+    ['célula nula', { id: 'a', cells: [null] }], ['célula sem marca', { id: 'a', cells: [{ text: 'x' }] }],
+    ['marca x', { id: 'a', cells: [{ mark: 'x' }] }], ['marca herdada', { id: 'a', cells: [{ mark: 'toString' }] }], ['marca numa lista', { id: 'a', cells: [{ mark: ['✓'] }] }],
+    ['texto número', { id: 'a', cells: [{ mark: '✓', text: 1 }] }], ['texto nulo', { id: 'a', cells: [{ mark: '✓', text: null }] }],
+  ];
+  for (const [name, row] of rows) refused(proofRows(ROW, row), name);
+});
+
+test('janela, critério 7: o ticket com um só campo, ou sem nenhum, é aceito', () => {
+  accepted(withTicket({}), 'ticket vazio');
+  for (const field of [{ version: 2 }, { path: 'p' }, { whole: 'w' }, { outside: 'o' }, { limits: 'l' }, { source: 's' }, { warnings: [] }, { warnings: ['w'] }]) {
+    accepted(withTicket(field), JSON.stringify(field));
+  }
+});
+
+test('janela, critério 7: o ticket com outro tipo, num campo só, é recusado', () => {
+  const bad: [string, unknown][] = [['ticket nulo', run({ ticket: null })], ['ticket lista', run({ ticket: [] })], ['ticket texto', run({ ticket: 'x' })]];
+  for (const value of ['2', 1.5, null]) bad.push([`version ${JSON.stringify(value)}`, withTicket({ version: value })]);
+  for (const field of ['path', 'whole', 'outside', 'limits', 'source']) {
+    for (const value of [1, null]) bad.push([`${field} ${value}`, withTicket({ [field]: value })]);
+  }
+  for (const value of ['x', null, [1], ['a', null]]) bad.push([`warnings ${JSON.stringify(value)}`, withTicket({ warnings: value })]);
+  for (const [name, message] of bad) refused(message, name);
+});
+
+test('janela, critério 9: o problema e o sinal de vida são aceitos com as formas que o leitor escreve', () => {
+  accepted({ v: 1, type: 'problem', text: 't' }, 'problema');
+  accepted({ v: 1, type: 'problem', text: 't', why: 'w' }, 'problema com motivo');
+  assert.equal(understandRun(JSON.stringify({ v: 1, type: 'alive', at: 'x' })), 'alive');
+});
+
+test('janela, critério 9: o problema, o sinal de vida e a linha que não se entende são recusados', () => {
+  const bad: [string, unknown][] = [
+    ['problema sem texto', { v: 1, type: 'problem' }], ['texto número', { v: 1, type: 'problem', text: 1 }],
+    ['motivo número', { v: 1, type: 'problem', text: 't', why: 1 }], ['motivo nulo', { v: 1, type: 'problem', text: 't', why: null }],
+    ['problema de outra versão', { v: 2, type: 'problem', text: 't' }],
+    ['vivo sem hora', { v: 1, type: 'alive' }], ['hora número', { v: 1, type: 'alive', at: 1 }], ['vivo de outra versão', { v: 2, type: 'alive', at: 'x' }],
+    ['versão 2', run({ v: 2 })], ['sem versão', run({ v: undefined })], ['tipo board', run({ type: 'board' })],
+    ['tipo herdado', run({ type: 'toString' })], ['sem tipo', run({ type: undefined })],
+  ];
+  for (const [name, message] of bad) refused(message, name);
+  const texts: [string, string][] = [
+    ['vazia', ''], ['lixo', 'lixo'], ['null', 'null'], ['lista', '[]'], ['pela metade', JSON.stringify(MINIMAL).slice(0, 40)],
+  ];
+  for (const [name, text] of texts) assert.equal(understandRun(text), undefined, name);
+});
+
+test('janela, critérios 5, 6 e 7: o leitor do painel de verdade, com uma execução com ticket, diz o que a janela confere', (t) => {
+  const home = folder(t);
+  const dir = writeRun(home, 'aaaaaa');
+  const text = '# Frete grátis\n\n## Problem\n\nPaga frete.\n\n## Cases\n\n### um\n- criterion: 1\n- level: command\n- action: pedir\n- expected: ok\n- uses: none\n';
+  const source = path.join(home, 'ticket.md');
+  fs.writeFileSync(path.join(dir, 'ticket.md'), text);
+  fs.writeFileSync(path.join(dir, 'runtime.json'), JSON.stringify({ version: 1, roles: {}, limits: { usd: 5, minutes: 30 } }));
+  const events = [
+    { type: 'run_created', project: 'loja', flow: 'f', ticket: { version: 1, sha256: createHash('sha256').update(text).digest('hex'), found: {}, source } },
+    { type: 'asked', step: 'approve', question: 'q', options: [] },
+  ];
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((event, i) => `${JSON.stringify({ v: 1, seq: i + 1, at: '2026-01-01T12:00:00.000Z', ...event })}\n`).join(''));
+  const out = readPanel(home, 'aaaaaa');
+  assert.deepEqual(understandRun(out), { run: JSON.parse(out) });
+  const message = JSON.parse(out);
+  assert.equal(message.type, 'run');
+  assert.equal(message.summary, 'Paga frete.');
+  assert.equal(message.ticket.version, 1);
+  assert.equal(message.ticket.path, source);
+  assert.equal(message.ticket.source, `Do arquivo ${source}.`);
+  assert.equal(message.ticket.limits, 'US$ 5,00 e 30 min de trabalho. Se passar, eu paro e pergunto.');
+  assert.deepEqual(message.ticket.cases, [{ id: 'um', action: 'pedir', expected: 'ok' }]);
+  assert.ok(message.steps.length > 0, 'a lista de passos não veio');
+});
+
+test('janela, critério 9: o leitor do painel de verdade, com uma execução que não existe, diz que ela não existe', (t) => {
+  const out = readPanel(folder(t), 'zzzzzz');
+  assert.deepEqual(understandRun(out), { run: { v: 1, type: 'problem', text: 'Esta execução não existe mais.' } });
 });
