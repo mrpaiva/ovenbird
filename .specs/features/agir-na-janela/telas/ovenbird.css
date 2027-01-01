@@ -1,0 +1,39 @@
+/* Ovenbird: valores do sistema visual, para as telas deste quadro */
+:root,[data-theme="dark"]{--bg:#060512;--panel:#0d0b1e;--panel-line:#1c1a2f;--col:#110f23;--card:#16142a;--line:#201e36;--line-strong:#2c2a46;--hover:#141227;--selected:#201c3d;--option:#211e3c;--pill:#18162d;--pill-on:#272346;--menu:#1c1a34;--menu-line:#343252;--text:#f0f4ff;--text-2:#dbdfed;--text-3:#9a9db4;--text-4:#5a5a77;--accent:#6d4ad5;--on-accent:#f0f4ff;--you:#ff2a85;--you-soft:#3d1326;--on-you:#0d0b1e;--link:#00e5ff;--ok:#00ffcc;--ok-soft:#00251f;--bad:#ff7c64;--bad-soft:#351012;--warn:#f2c94c;--focus:#00e5ff;--scrim:rgba(3, 2, 10, 0.56);--shadow-panel:0px 0.5px 1px 1px rgba(0, 0, 0, 0.30);--shadow-float:0px 4px 40px rgba(0, 0, 0, 0.40), 0px 3px 12px rgba(0, 0, 0, 0.32), 0px 0px 0px 0.5px rgba(0, 0, 0, 0.50);color-scheme:dark}
+[data-theme="light"]{--bg:#f0f4ff;--panel:#f9fbff;--panel-line:#dadfef;--col:#eff2fc;--card:#ffffff;--line:#dfe3f2;--line-strong:#ccd2e6;--hover:#e4e9f9;--selected:#d9dff6;--option:#ecf0fb;--pill:#eaeefa;--pill-on:#d9dff4;--menu:#ffffff;--menu-line:#d0d5e8;--text:#0d0b1e;--text-2:#32324e;--text-3:#5d5f7b;--text-4:#a2a6be;--accent:#6d4ad5;--on-accent:#ffffff;--you:#c3005f;--you-soft:#ffe8f1;--on-you:#ffffff;--link:#00708c;--ok:#007756;--ok-soft:#d4fbeb;--bad:#c52525;--bad-soft:#ffe9e8;--warn:#8a6100;--focus:#0084a3;--scrim:rgba(13, 11, 30, 0.28);--shadow-panel:0px 0.5px 1px rgba(13, 11, 30, 0.06);--shadow-float:0px 4px 40px rgba(13, 11, 30, 0.16), 0px 3px 12px rgba(13, 11, 30, 0.08);color-scheme:light}
+/* as cores que foram comparadas para o botão de ação; só o quadro de opções usa data-acao */
+[data-acao="magenta"]{--accent:#ff2a85;--on-accent:#0d0b1e}
+[data-acao="ciano"]{--accent:#00e5ff;--on-accent:#0d0b1e}
+[data-acao="violeta"]{--accent:#6d4ad5;--on-accent:#f0f4ff}
+[data-theme="light"][data-acao="violeta"]{--accent:#6d4ad5;--on-accent:#ffffff}
+[data-acao="branco"]{--accent:#f0f4ff;--on-accent:#0d0b1e}
+[data-theme="light"][data-acao="branco"]{--accent:#0d0b1e;--on-accent:#f0f4ff}
+[data-acao="suave"]{--accent:#4a1530;--on-accent:#ff77b0;--accent-line:#ff2a8573}
+[data-theme="light"][data-acao="suave"]{--accent:#ffe8f1;--on-accent:#b00055;--accent-line:#ff2a8566}
+.ob,.ob *{box-sizing:border-box}
+.ob{font-family:"Inter Variable",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;line-height:20px;font-weight:450;color:var(--text-2);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.ob h1,.ob h2,.ob h3,.ob h4,.ob p,.ob ul,.ob ol,.ob figure,.ob pre{margin:0;padding:0}
+.ob ul,.ob ol{list-style:none}
+.ob a{color:inherit;text-decoration:none}
+.ob button,.ob input,.ob textarea,.ob select{font:inherit;color:inherit;margin:0}
+.ob button,.ob a{cursor:default}
+.ob *{scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent}
+.ob.cel *{scrollbar-width:none}
+.ob ::placeholder{color:var(--text-3);opacity:1}
+.ob :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.ob .si:hover{background:var(--hover)!important}
+.ob .si[aria-current="page"]:hover,.ob .si[aria-pressed="true"]:hover{background:var(--selected)!important}
+.ob .bt:hover{background:var(--selected)!important}
+.ob .op:hover{background:var(--pill-on)!important}
+.ob .wc:hover{background:var(--selected)!important}
+.ob .wc.cl:hover{background:#e5484d!important;color:#ffffff!important}
+.ob .pl:hover{filter:brightness(1.16)}
+.ob[data-theme="light"] .pl:hover{filter:brightness(.96)}
+.ob .go:hover{filter:brightness(1.1)}
+.ob .cd:hover{border-color:var(--line-strong)!important}
+.ob .mono{font-variant-ligatures:none;font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;font-weight:400}
+.ob table.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid var(--line);border-radius:10px;font-size:13px;line-height:20px;text-align:left}
+.ob table.t th,.ob table.t td{padding:7px 12px;border-bottom:1px solid var(--line);font-weight:450;vertical-align:top;color:var(--text-2)}
+.ob table.t thead th{padding:6px 12px;font-size:12px;line-height:16px;color:var(--text-3)}
+.ob table.t tbody th{color:var(--text);font-weight:500}
+.ob table.t tbody tr:last-child th,.ob table.t tbody tr:last-child td{border-bottom:0}
