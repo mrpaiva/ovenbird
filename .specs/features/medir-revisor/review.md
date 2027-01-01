@@ -142,3 +142,11 @@ Corrigido à mão depois da revisão, em outro commit:
 1. O comentário de `shellWord` dizia que `$'...'` vale no `ksh`. Ali `\x` consome mais de dois algarismos: só `\n` e `\t` valem.
 2. `docs/criterios-revisor.md` dizia que os dois defeitos anotados continuam no código de hoje.
 3. Os testes ganharam os caracteres das seis sabotagens que escapavam, como o `\x01` seguido de `4`, que prova o zero da frente. As seis caem agora.
+
+## Depois da medida: os espaços da segunda leitura (issue #82)
+
+Revisão da entrega `lckkns`, commit a8326d1, feita em 2027-01-01 por outro agente, que não escreveu o código. **Os três critérios do ticket passam, sem defeito.**
+
+- **Sorteios, contra 9d2341d:** em 100 mil textos com espaços seguidos, juntar as linhas sem o recuo devolve o texto inteiro, e nenhuma linha acaba em espaço. Em 100 mil sem espaços seguidos, a saída é igual à de antes.
+- **Sabotagens:** 9 em `wrap`, e 7 caíram. Uma que escapou, contar o emoji como duas letras, ganhou um teste na junção. A outra só muda algo num espaço comum depois de um espaço que não quebra linha, e fica sem teste.
+- **Na junção com a #81:** a abertura da lista em `docs/criterios-revisor.md` e os dois itens dizem agora que os defeitos foram corrigidos depois da medida.
