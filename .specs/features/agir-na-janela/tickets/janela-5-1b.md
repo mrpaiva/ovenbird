@@ -28,7 +28,7 @@ A janela vai pedir uma confirmação antes de cancelar. O leitor do painel, `src
 
 Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `GIT_CONFIG_GLOBAL=/dev/null`. Nenhum muda a pasta do projeto. **O leitor** é `node src/run-feed.ts <id>`, com a entrada ligada a `/dev/null`, que escreve uma linha JSON. Se ela não traz `stop`, o caso grava `[]`.
 
-**Uma execução** é `.local/state/ovenbird/runs/<id>/`, escrita à mão, com um `lock` vazio, `project.json` (`version` 1, `name` igual a `loja`, `repository` igual ao caminho de uma pasta vazia, `repo`, e `flow` igual a `flow.json`), `flow/flow.json`, igual a `examples/entrega/flow/flow.json`, `ticket.md`, com `# Um ticket`, e `events.jsonl`. O título da linha é `Um ticket`, porque a cópia do ticket está em `tickets/1.md`, com o mesmo texto.
+**Uma execução** é `.local/state/ovenbird/runs/<id>/`, escrita à mão, com um `lock` vazio, `project.json` (`version` 1, `name` igual a `loja`, `repository` igual ao caminho de uma pasta vazia, `repo`, e `flow` igual a `flow.json`), `flow/flow.json`, igual a `examples/entrega/flow/flow.json`, `ticket.md`, com `# Um ticket`, e `events.jsonl`.
 
 Cada evento tem `v` 1, `seq` a partir de 1 e `at`, 2026-12-01 às 12:00:00 em UTC. **O começo** são três: `run_created`, com `project` igual a `loja`, `flow` igual a `f`, `base` igual a `b0` e, em `ticket`, `version` 1, `sha256` do texto e `source` igual ao caminho inteiro de `t.md`, na pasta temporária; `asked`, com `step` igual a `approve`, `question` igual a `Aprova?` e `options` igual a `["approved"]`; e `answered`, com o mesmo `step`, `verdict` igual a `approved` e `text` vazio. **Uma parada** é `paused`, com `step` igual ao passo atual, `reason` igual a `paid_credits` e `detail` igual a `acabou`.
 
@@ -46,7 +46,7 @@ Cada evento tem `v` 1, `seq` a partir de 1 e `at`, 2026-12-01 às 12:00:00 em UT
 
 - criterion: 2
 - level: command
-- action: com o começo; `step_started` de `prove`, com `visit` 1, `interrupted` falso e `tree` igual a `T1`; `step_finished` de `prove`, com `verdict` igual a `passed` e `data` igual a `{}`; os mesmos dois de `deliver`, sem `tree`, com `verdict` igual a `done` e `data` igual a `{"delivery":{"branch":"fix/x","commit":"c1","base":"b0","from":"refs/heads/main","attention":[]}}`; `ended`, com `state` igual a `delivered`; `reopened`, com `step` igual a `deliver`, `base` igual a `b1` e `tree` igual a `T2`; e uma parada em `prove_old`, rodar o leitor. Gravar uma lista JSON com `act` e `cancel` de `stop`
+- action: com o começo; `step_started` de `write_proof`, com `visit` 1 e `interrupted` falso, e `step_finished` dele, com `verdict` igual a `proof_ready` e `data` igual a `{"proof":{"number":1}}`; os mesmos dois de `prove`, o primeiro também com `tree` igual a `T1`, com `verdict` igual a `passed` e `data` igual a `{}`; os mesmos dois de `deliver`, sem `tree`, com `verdict` igual a `done` e `data` igual a `{"delivery":{"branch":"fix/x","commit":"c1","base":"b0","from":"refs/heads/main","attention":[]}}`; `ended`, com `state` igual a `delivered`; `reopened`, com `step` igual a `deliver`, `base` igual a `b1` e `tree` igual a `T2`; e uma parada em `prove_old`, rodar o leitor. Gravar uma lista JSON com `act` e `cancel` de `stop`
 - expected: `["resume",{"title":"Abandonar a nova prova?","line":"“Um ticket” volta a valer como foi entregue, na branch fix/x. O que a nova prova fez não fica guardado.","button":"Abandonar a nova prova"}]`
 - uses: src/run-feed.ts, examples/entrega/flow/flow.json
 
