@@ -19,6 +19,7 @@ A janela vai pedir uma confirmação antes de cancelar. O leitor do painel, `src
    - `line` é `“<título>” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.`, com o título da linha, entre as aspas curvas
    - `points` são, nesta ordem, `O ticket, o registro e a mudança feita até aqui ficam guardados.`, `Nenhuma branch é criada.` e `O gasto até aqui, US$ <N>, continua contado.`
    - o gasto é o da etiqueta do painel, também com o `ao menos` na frente do `US$`, quando ela o tem; sem etiqueta de gasto, esse item não vem
+   - se a execução já gravou uma branch, como numa queda no meio da entrega, o item `Nenhuma branch é criada.` não vem: cancelar não apaga a que existe
 2. WHEN a execução é a nova prova de uma entrega e a linha traz `stop` com um desses três `act` THEN `cancel` SHALL ter só `title`, igual a `Abandonar a nova prova?`, `line`, igual a `“<título>” volta a valer como foi entregue, na branch <branch>. O que a nova prova fez não fica guardado.`, e `button`, igual a `Abandonar a nova prova`
    - `<branch>` é a da entrega que volta a valer, e não a que a nova prova possa ter criado
    - a nova prova abandonada pela metade ganha o mesmo `cancel`, e deixa de trazer `hint`: o `act` dela continua `terminal`
@@ -61,10 +62,10 @@ Cada evento tem `v` 1, `seq` a partir de 1 e `at`, 2026-12-01 às 12:00:00 em UT
 ## Para quem escreve o código
 
 - Faça só esta mudança e preserve o que já funciona: os outros campos da linha ficam iguais, e o quadro também.
-- A decisão é pura, em `src/panel.ts`. O texto do gasto sai da mesma conta da etiqueta, de `src/board.ts`, sem outra conta. O título é o que a linha já mostra.
+- A decisão é pura, em `src/panel.ts`. O texto do gasto sai da mesma conta da etiqueta, de `src/board.ts`, sem outra conta: separe lá a parte do gasto da do tempo, sem mudar o que o quadro mostra. As branches gravadas são as de `state.branches`. O título é o que a linha já mostra.
 - A nova prova é a de `state.reopened`, e a branch que volta a valer é a da última de `state.earlier`. O nome de uma branch passa por `oneLine`.
-- No critério 35 da spec, tire a linha `Para terminar: ovenbird cancel <execução>`, que o botão do critério 38 substitui.
-- Os testes ficam em `tests/panel.test.ts` e em `tests/run-feed.test.ts`, com `janela, critério 36` ou `38` no nome. Todo critério deste ticket e toda linha dele ganham um, também quando um caso já os cobre. Além deles: uma aprovação, uma pergunta, um limite, uma queda e uma falha, cada uma com `cancel`; o gasto com `ao menos`; uma nova prova que já criou outra branch; e a nova prova abandonada pela metade, sem `hint`. Nenhum lê o relógio. Os testes que já existem só mudam onde comparam o `stop` inteiro, que ganha o campo novo, ou onde conferem o `hint` da nova prova abandonada.
+- No critério 35 da spec, tire a linha `Para terminar: ovenbird cancel <execução>`, que o botão do critério 38 substitui. Em Differences, diga que o item `Nenhuma branch é criada.` não vem quando já há uma.
+- Os testes ficam em `tests/panel.test.ts` e em `tests/run-feed.test.ts`, com `janela, critério 36` ou `38` no nome. Todo critério deste ticket e toda linha dele ganham um, também quando um caso já os cobre. Além deles: uma aprovação, uma pergunta, um limite, uma queda e uma falha, cada uma com `cancel`; o gasto com `ao menos`; uma queda depois de a branch ser gravada, sem o item dela; uma nova prova que já criou outra branch; e a nova prova abandonada pela metade, sem `hint`. Nenhum lê o relógio. Os testes que já existem só mudam onde comparam o `stop` inteiro, que ganha o campo novo, ou onde conferem o `hint` da nova prova abandonada.
 - Em `docs/criterios-agir-na-janela.md`, diga o que ficou provado dos critérios 36 e 38, que o desenho e o clique são da parte 5-2, e acerte "O que falta". Em `docs/arquivos.md`, a linha de `src/panel.ts` passa a citar a confirmação de cancelar.
 - Não deixe na pasta do projeto rascunho nem saída de comando, como `r.txt`. Se criar um, apague, e confira a raiz com `ls -A` antes de terminar. O `git status` não funciona na caixa.
 
@@ -77,5 +78,5 @@ Cada evento tem `v` 1, `seq` a partir de 1 e `at`, 2026-12-01 às 12:00:00 em UT
 
 ## Scope
 
-- files: src/panel.ts, tests/panel.test.ts, tests/run-feed.test.ts, docs/criterios-agir-na-janela.md, docs/arquivos.md, .specs/features/agir-na-janela/plan.md
+- files: src/panel.ts, src/board.ts, tests/panel.test.ts, tests/run-feed.test.ts, docs/criterios-agir-na-janela.md, docs/arquivos.md, .specs/features/agir-na-janela/plan.md
 - risk: none
