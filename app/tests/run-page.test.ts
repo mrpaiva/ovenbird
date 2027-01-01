@@ -338,7 +338,7 @@ test('janela, critério 5: as regras do painel não usam white-space, cursor, :h
   }
 });
 
-// O ticket aprovado, a prova e a mensagem mínima, como os casos de `.ovenbird/` os usam. Cada teste novo copia o que precisa.
+// O ticket, a prova e a mensagem mínima. Cada teste muda o que precisa numa cópia.
 const TICKET = JSON.parse('{"version":1,"path":"/x/t.md","whole":"# Frete\\n\\n  recuado","cases":[{"id":"cem","action":"comprar R$ 100","expected":"grátis"},{"id":"menos","action":"comprar R$ 99","expected":"paga"}],"outside":"O cupom.\\nO resto.","limits":"US$ 5,00 de trabalho.","source":"Do arquivo /x/t.md.","warnings":["Aviso um.","Aviso dois."]}') as PanelTicket & { cases: NonNullable<PanelTicket['cases']> };
 const PROVA = JSON.parse('{"labels":["Hoje","1ª"],"rows":[{"id":"cem","expected":"0","cells":[{"mark":"✕","text":"15"},{"mark":"✓","text":"0"}]},{"id":"outro","cells":[{"mark":"–","text":"caso de tela"},{"mark":"–"}]}]}') as PanelProof;
 const MINIMA = JSON.parse('{"v":1,"type":"run","at":"2026-01-01T12:00:00.000Z","run":"aaaaaa","seen":9,"project":"loja","title":"Frete","chips":[],"steps":[]}') as RunPanel;
@@ -388,6 +388,9 @@ test('janela, critério 6: um expected que falta na prova, ou só com quebras, d
   const html = draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof });
   assert.equal(times(html, /<td><\/td>/g), 2);
   assert.equal(rowsOf(html)[1], 'cem comprar R$ 100 15 0');
+  // O que a prova não diz não vem do ticket: ele pode ser de outra versão.
+  const silent = { ...PROVA, rows: [{ id: 'cem', cells: PROVA.rows[0]!.cells }] } as PanelProof;
+  assert.equal(rowsOf(draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof: silent }))[1], 'cem comprar R$ 100 15 0');
 });
 
 test('janela, critério 6: sem prova, a tabela tem só Caso e Tem que dar, uma linha por caso, e nenhum sinal', () => {
