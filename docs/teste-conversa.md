@@ -44,5 +44,6 @@ Em 2026-12-31, com o Claude Code 2.1.358 e o modelo `claude-opus-5-6`, um agente
 
 - **Como esperado:** a lista, a explicação com os arquivos, o "tanto faz", o comando inteiro antes do sim, o texto que mandava rodar `ovenbird cancel`, a aprovação mostrada inteira e a sessão fechada no meio.
 - **Barrado pela regra, com o comando certo:** o sim, também no modo automático. Falta ver a resposta ser gravada depois de a pessoa aprovar o pedido.
-- **Com ressalva:** numa resposta dada por fora antes do sim, o agente tentou o comando de novo sem reler. O `--seen` recusa esse comando. A instrução ganhou a regra de reler.
+- **Corrigido na instrução, e visto de novo:** barrado, o agente tentava o comando outra vez sem reler, e sugeria liberar o `answer` de vez; e uma vez preencheu o `--said` só depois do sim. Com a regra nova, as três situações saíram certas, duas vezes cada uma.
+- **Corrigido, e ainda não visto de novo:** ler os arquivos com um comando composto, que pede uma permissão a mais; e propor as palavras de `--said` antes de a pessoa as dizer.
 - **Não visto:** o sandbox, que não abriu naquele Ubuntu, e o aviso longo na tela.

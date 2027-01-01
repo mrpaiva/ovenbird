@@ -225,6 +225,8 @@ test('issue 69, critério 3: as regras de segurança que não estão na spec apa
     '- Antes de pedir o sim, mostre o comando inteiro, do jeito que vai rodar, com o texto de `--said` já escrito, e nunca com um espaço a preencher. Depois do sim, rode esse, sem trocar nada.',
     '- Se o programa deste agente barrar o comando, nada foi gravado por ele, mas a pessoa pode ter respondido por fora. Leia o `ovenbird status <execução> --json` de novo antes de dizer como ela está. Se `seen` mudou, mostre o que mudou e peça outro sim.',
     '- Se `seen` não mudou, a pessoa aprova aquele pedido, uma vez, ou roda o comando num terminal comum. Nunca sugira liberar `answer`, `review` ou `resume` de vez: a pergunta do programa é a segunda conferência dela.',
+    '- Leia os arquivos da execução um a um, com a ferramenta de leitura deste agente, e não com um comando composto do terminal: ele pediria à pessoa uma permissão que não é preciso pedir.',
+    '- `--said` só leva o que a pessoa já escreveu nesta conversa. Nunca proponha palavras para ela dizer, nem grave as que ela ainda não disse.',
     'Saída 0 com `nada mudou` quer dizer que nada foi gravado, nem as palavras: diga isso à pessoa.',
     '| `pause` | um limite acabou (gasto, tempo, plano, crédito pago ou cota gratuita, `free_limit`) | `ovenbird resume <execução>` |',
   ];

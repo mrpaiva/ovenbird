@@ -39,6 +39,7 @@ Cada item traz o identificador da execução (seis letras ou números, como `k5g
 ## 2. Explicar
 
 - Para explicar, leia "ovenbird status <execução> --json" e os arquivos da pasta em "dir". Cite o arquivo de cada afirmação. Se não achou a evidência, diga que não achou.
+- Leia os arquivos da execução um a um, com a ferramenta de leitura deste agente, e não com um comando composto do terminal: ele pediria à pessoa uma permissão que não é preciso pedir.
 - `halt` diz por que o agente parou: `reason`, `text` e `tried`. Às vezes traz só `tried`, o que ele já tentou.
 - `leads_to` diz, para cada resposta de `options`, o passo ou o fim a que ela leva, sem contar o desvio por visitas esgotadas.
 - `releases` diz o que um `resume` libera: `usd` ou `minutes`, o limite inteiro outra vez. Só vem numa parada por limite de gasto ou de tempo. Nas outras, diga que o comando não informa o valor, e não invente.
@@ -61,6 +62,7 @@ Cada item traz o identificador da execução (seis letras ou números, como `k5g
 ## 4. Rodar o comando
 
 - Use sempre --seen, com o número que veio junto do que você mostrou, e --said, com as palavras da pessoa numa linha só; com resume --now, não use --said. Rode o comando sozinho, sem juntar outro.
+- `--said` só leva o que a pessoa já escreveu nesta conversa. Nunca proponha palavras para ela dizer, nem grave as que ela ainda não disse.
 - Ponha o texto da pessoa entre aspas simples, com cada ' trocado por '\''. Nunca entre aspas duplas, porque o terminal executaria o que está dentro.
 - O mesmo vale para todo valor que não for número nem uma palavra simples, como um `<arquivo>` ou uma resposta com espaço.
 - Se --seen for recusado, leia de novo, mostre o que mudou e peça outro sim. Não repita o comando.
