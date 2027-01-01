@@ -128,3 +128,17 @@ Notas:
 - Não rodou: a suíte inteira, a sabotagem, a conferência dos defeitos e os programas dos achados, que foram apagados com as tentativas.
 
 Os ajustes de texto desta leitura não passaram por outra.
+
+## Depois da medida: o comando com quebra de linha (issue #81)
+
+Revisão da entrega `ewuw2v`, commit dcae608, feita em 2027-01-01 por outro agente, que não escreveu o código. **Os quatro critérios do ticket passam, sem defeito de comportamento no `bash`.**
+
+- **Ida e volta:** 121.456 palavras, com todos os códigos de 1 a 0x2fff em cinco posições e 60 mil sorteios. O `bash` devolveu todas byte por byte, também com a expansão de `!` ligada. Nenhuma saiu em mais de uma linha.
+- **O que já valia:** contra 5e7c49e, um argumento sem caractere que não se vê só mudou nos espaços das pontas, e `oneLine` não mudou.
+- **Sabotagens:** 12 em `src/errors.ts` e `src/handoff.ts`; 5 caíram, uma é equivalente e 6 escaparam.
+
+Corrigido à mão depois da revisão, em outro commit:
+
+1. O comentário de `shellWord` dizia que `$'...'` vale no `ksh`. Ali `\x` consome mais de dois algarismos: só `\n` e `\t` valem.
+2. `docs/criterios-revisor.md` dizia que os dois defeitos anotados continuam no código de hoje.
+3. Os testes ganharam os caracteres das seis sabotagens que escapavam, como o `\x01` seguido de `4`, que prova o zero da frente. As seis caem agora.
