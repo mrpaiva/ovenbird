@@ -19,7 +19,8 @@ O leitor do painel, `src/run-feed.ts`, lê a execução uma vez e sai. Com o pai
    - uma linha que só difere na hora `at` não é escrita de novo
    - uma mudança em outra execução, que não aparece neste painel, não escreve nada
 2. IF a execução some ou deixa de poder ser lida com o leitor aberto THEN the system SHALL escrever a mensagem `problem` que já escreve hoje, uma vez, e continuar; WHEN ela volta, SHALL escrever a linha dela
-3. The system SHALL recusar qualquer argumento além de um identificador e de um `--follow` depois dele, como hoje: uma mensagem no erro, nada na saída e o código 1
+3. The system SHALL recusar qualquer argumento além de um identificador e de um `--follow` depois dele, com uma mensagem no erro, nada na saída e o código 1
+   - `--follow` sozinho também é recusado; qualquer outro texto sozinho, como `../x`, continua sendo uma execução que não existe
 
 ## Como montar os casos
 
@@ -58,8 +59,9 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 - Faça só esta mudança e preserve o que já funciona. Sem `--follow`, o leitor continua igual.
 - Use `followRuns`, de `src/follow.ts`, que já faz o laço, o sinal de vida, a saída e o recomeço com o motor novo. Ele entrega todas as execuções, que é o que `look` precisa: a deste painel sai da lista pelo identificador, e uma que não está nela é a que não existe. Não leia as execuções uma segunda vez.
 - A comparação das linhas ignora só `at`, e fica numa função pura de `src/panel.ts`.
-- O tempo de um passo que roda muda a cada segundo, e cada mudança sai: não invente outra pausa.
-- Os testes ficam em `tests/run-feed.test.ts`, com `janela, critério 8` ou `janela, critério 9` no nome. O prazo de 2 s só se mede com `world.elapsed()`, num mundo criado com `uncached()`, como em `tests/board-feed.test.ts`. Um teste que já existe só muda se recusava `--follow` ou dois argumentos.
+- O tempo nas etiquetas muda a cada minuto, e essa mudança sai: não invente outra pausa nem outro tempo.
+- Um erro ao ler continua virando a mensagem `problem`, também com `--follow`: `followRuns` não trata erro de quem o chama.
+- Os testes ficam em `tests/run-feed.test.ts`, com `janela, critério 8` ou `janela, critério 9` no nome. Um deles estraga `events.jsonl` com o leitor aberto e confere uma única linha `problem`. O prazo de 2 s só se mede com `world.elapsed()`, num mundo criado com `uncached()`, como em `tests/board-feed.test.ts`. Um teste que já existe só muda se recusava `--follow` ou dois argumentos.
 - Em `docs/criterios-agir-na-janela.md`, diga o que ficou provado dos critérios 8 e 9, e que o aviso de painel velho e a rolagem são das partes 1-4 e 1-5. Em `docs/arquivos.md`, a linha de `src/run-feed.ts` passa a citar `--follow`.
 - Não deixe na pasta do projeto rascunho nem saída de comando, como `r.txt`. Se criar um, apague, e confira a raiz com `ls -A` antes de terminar. O `git status` não funciona na caixa.
 

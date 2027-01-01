@@ -54,15 +54,17 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 
 - Faça só esta mudança e preserve o que já funciona. O que o leitor já escreve fica igual, e o quadro também.
 - `proofTable` é pura, fica em `src/panel.ts`, e `panel` a chama com o que já recebe da execução. Não leia `events.jsonl` de novo: a tentativa provada é a que tem `check`, e o número dela é o lugar na lista, como faz `rowsOf`, de `src/board.ts`. As tentativas de uma versão anterior do ticket já não estão na lista.
-- Um resultado com outra forma, de uma execução antiga, não derruba a linha: a coluna dele não vem. `casesOf`, de `src/board.ts`, já confere isso para o quadro: exporte-a, sem mudar, se servir.
-- As frases sem resposta são `silenceText` e `untestedText`, de `src/proof.ts`; para a máquina que não rodou, use a de `caseLine`, sem o identificador do caso. O que o programa mostrou passa por `normalize` e por `shorten`, de `src/text.ts`.
-- Os testes ficam em `tests/panel.test.ts`, com `janela, critério 6` no nome, e um em `tests/run-feed.test.ts` confere `proof` numa execução gravada, pelo programa. Nenhum lê o relógio, e nenhum teste que já existe muda.
-- Em `docs/criterios-agir-na-janela.md`, diga o que ficou provado do critério 6, e que o desenho da tabela é da parte 1-4.
+- Um resultado com outra forma, de uma execução antiga, não derruba a linha: a coluna dele não vem. `casesOf`, de `src/board.ts`, confere parte disso para o quadro, mas não serve sozinha: não devolve nada com `cases` vazia, e não confere `observed` nem `detail`.
+- Uma tentativa com `why` igual a `unchanged` tem `cases` vazia e tem coluna, com `–` em todas as linhas. Já a prova do código de partida com `cases` vazia não mostrou nada: a coluna `Hoje` não vem.
+- Uma tentativa provada por uma prova anterior, refeita depois na mesma versão do ticket, continua na tabela, com o que se viu na época. O `expected` da linha é sempre o da prova atual.
+- As frases sem resposta são `silenceText` e `untestedText`, de `src/proof.ts`; para a máquina que não rodou, use a de `caseLine`, sem o identificador do caso. O que o programa mostrou passa por `normalize` e por `shorten`, de `src/text.ts`, e o `expected` da linha também: um texto com mais de 2.000 letras sai cortado, com ` [cortado]` no fim, e as quebras de linha viram espaço. Registre isso no critério 6 da spec `.specs/features/agir-na-janela/plan.md`.
+- Os testes ficam em `tests/panel.test.ts`, com `janela, critério 6` no nome, e um em `tests/run-feed.test.ts` confere `proof` numa execução gravada, pelo programa. Um deles confere a tentativa provada por uma prova anterior, e outro, um resultado com outra forma, sem `observed`. Nenhum lê o relógio, e nenhum teste que já existe muda.
+- Em `docs/criterios-agir-na-janela.md`, diga o que ficou provado do critério 6, e que o desenho da tabela é da parte 1-4. Em `docs/arquivos.md`, a linha de `src/panel.ts` passa a citar a tabela das provas.
 - Não deixe na pasta do projeto rascunho nem saída de comando, como `r.txt`. Se criar um, apague, e confira a raiz com `ls -A` antes de terminar. O `git status` não funciona na caixa.
 
 ## Names
 
-- proofTable: função nova de `src/panel.ts`
+- proofTable: função nova de `src/panel.ts`, que devolve `{ labels, rows }`, ou `undefined` quando não há tabela
 
 ## Delivery
 
@@ -73,5 +75,5 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 
 ## Scope
 
-- files: src/panel.ts, src/run-feed.ts, src/board.ts, tests/panel.test.ts, tests/run-feed.test.ts, docs/criterios-agir-na-janela.md
+- files: src/panel.ts, src/run-feed.ts, src/board.ts, tests/panel.test.ts, tests/run-feed.test.ts, docs/criterios-agir-na-janela.md, docs/arquivos.md, .specs/features/agir-na-janela/plan.md
 - risk: none
