@@ -1,13 +1,16 @@
-// O cabeçalho do painel de uma execução, como o leitor o escreve, a lista dos passos dela, e o que o ticket diz (os casos, o que fica de
-// fora, os limites, de onde ele veio, o texto inteiro e os avisos). Só funções puras: quem chama lê o disco e diz a hora; aqui não se
-// lê nada, e o relógio não entra.
+// O cabeçalho do painel de uma execução, como o leitor o escreve: a lista dos passos dela, o que o ticket diz (os casos, o que fica de
+// fora, os limites, de onde ele veio, o texto inteiro e os avisos) e a tabela das provas (o que cada caso viu no código de hoje e em
+// cada tentativa). Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
 import { columnOf, footParts, projectOf, returnReason, type Seen, stageOf } from './board.ts';
 import { oneLine } from './errors.ts';
-import { approvalStep, type Flow, isApproval, isApproving, isTerminal, own, type Step } from './flow.ts';
+import { approvalStep, type Flow, hasProof, isApproval, isApproving, isRecord, isTerminal, own, type Step } from './flow.ts';
 import { money } from './figures.ts';
 import type { RunEvent } from './journal.ts';
-import type { RunState } from './state.ts';
+import { caseLine, silenceText, untestedText } from './proof.ts';
+import type { CaseResult, Outcome } from './results.ts';
+import type { Attempt, ProofState, RunState } from './state.ts';
 import type { Limits } from './runtime.ts';
+import { normalize, shorten } from './text.ts';
 import { duration } from './times.ts';
 import { type Case, OUTSIDE, readTicket } from './ticket.ts';
 import type { SourceState } from './versions.ts';
@@ -47,8 +50,14 @@ export type PanelTicket = {
   warnings?: string[];
 };
 
-/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. */
-export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; ticket?: PanelTicket };
+/** Uma célula da tabela das provas: o sinal, e o que se viu. `text` falta quando a prova não trouxe o caso. */
+export type PanelCell = { mark: '✓' | '✕' | '–'; text?: string };
+
+/** A tabela das provas: as colunas na ordem (`Hoje`, e as tentativas provadas), e uma linha por caso, com uma célula por coluna. `expected` falta quando nem a prova nem o ticket trazem o valor. */
+export type PanelProof = { labels: string[]; rows: { id: string; expected?: string; cells: PanelCell[] }[] };
+
+/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. */
+export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; ticket?: PanelTicket; proof?: PanelProof };
 
 /** O que vem do disco além do texto do ticket: o estado do arquivo de origem e os limites já liberados. Cada um falta quando não se pôde ler. */
 export type PanelDisk = { source?: SourceState; limits?: Limits };
@@ -71,6 +80,7 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
   const summary = summaryOf(ticket);
   const tag = tagOf(state);
   const part = ticketOf(state, ticket, disk);
+  const proof = proofOf(flow, state, part?.cases);
   return {
     v: 1,
     type: 'run',
@@ -83,6 +93,7 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     chips: [...(tag === undefined ? [] : [tag]), ...footParts(one)],
     steps: stepsOf(one, flow, state, events),
     ...(part === undefined ? {} : { ticket: part }),
+    ...(proof === undefined ? {} : { proof }),
   };
 }
 
@@ -216,6 +227,86 @@ function stepsOf(one: Seen, flow: Flow, state: RunState, events: readonly RunEve
     });
   } catch {
     return [];
+  }
+}
+
+/** O sinal de cada resultado de caso: passou, falhou, ou não deu para testar (`inconclusive` e `environment`). */
+const SIGNS: Record<Outcome, PanelCell['mark']> = { passed: '✓', failed: '✕', inconclusive: '–', environment: '–' };
+
+/** Quantas tentativas provadas a tabela mostra, além de `Hoje`: as 3 últimas. */
+const MAX_TRIED = 3;
+
+/**
+ * Um caso como a prova o grava, com o que a célula precisa: o sinal, e o que se viu conforme o resultado. Um caso fora dessa forma
+ * não entra, e a coluna dele não vem.
+ */
+function isSeen(item: unknown): item is CaseResult {
+  if (!isRecord(item) || typeof item.case !== 'string' || typeof item.outcome !== 'string' || own(SIGNS, item.outcome) === undefined) return false;
+  const { outcome, why, observed, detail, last } = item;
+  if (![observed, detail, last].every((text) => text === undefined || typeof text === 'string')) return false;
+  if (outcome === 'passed') return typeof observed === 'string';
+  if (outcome === 'inconclusive') return why === 'screen' || typeof detail === 'string';
+  if (outcome === 'environment') return typeof detail === 'string';
+  if (why === 'silent') return true;
+  if (why === 'timeout' || why === 'memory') return typeof detail === 'string';
+  return typeof observed === 'string';
+}
+
+/** Os casos de um `data` de prova, na ordem gravada. `undefined` quando não há `cases`, ou quando um item não tem a forma certa: a coluna inteira falta. Uma lista vazia é válida. */
+function seenIn(data: unknown): CaseResult[] | undefined {
+  if (!isRecord(data) || !Array.isArray(data.cases)) return undefined;
+  const cases = data.cases as unknown[];
+  return cases.every(isSeen) ? (cases as CaseResult[]) : undefined;
+}
+
+/**
+ * A célula de um caso numa coluna. Sem o caso, `–` e nenhum texto. Passou mostra o que o programa viu; falhou mostra o que viu ou a
+ * frase de quem não respondeu; não deu para testar, ou a máquina não rodou, mostra o motivo, sem o identificador do caso.
+ */
+function cellOf(result: CaseResult | undefined): PanelCell {
+  if (result === undefined) return { mark: '–' };
+  const silent = result.outcome === 'failed' && (result.why === 'silent' || result.why === 'timeout' || result.why === 'memory');
+  const text = result.outcome === 'inconclusive' ? untestedText(result) : result.outcome === 'environment' ? caseLine(result).slice(`${result.case}: `.length) : silent ? silenceText(result) : normalize(result.observed ?? '');
+  return { mark: SIGNS[result.outcome], text: shorten(text) };
+}
+
+/**
+ * A tabela das provas: `Hoje`, com o que a prova mostrou no código de partida, e depois as tentativas provadas, com o número delas na
+ * lista, só as 3 últimas. Uma coluna que não tem um resultado com a forma certa não entra. Sem prova, ou sem coluna, ou sem linha,
+ * não há tabela. Os casos são os do ticket, na ordem dele; sem eles, os da prova. `expected` é o da prova, e o do ticket se ela não traz.
+ */
+export function proofTable(proves: boolean, proof: ProofState | undefined, attempts: readonly Attempt[], cases?: readonly Pick<Case, 'id' | 'expected'>[]): PanelProof | undefined {
+  if (!proves) return undefined;
+  const today = seenIn(proof?.old);
+  const tried = attempts.flatMap((attempt, i) => {
+    const seen = seenIn(attempt.check?.data);
+    return seen === undefined ? [] : [{ label: `${i + 1}ª`, cases: seen }];
+  });
+  const columns = [...(today === undefined || today.length === 0 ? [] : [{ label: 'Hoje', cases: today }]), ...tried.slice(-MAX_TRIED)];
+  if (columns.length === 0) return undefined;
+  const programs = proof?.proof.cases ?? [];
+  const ids = cases === undefined ? programs.map(({ case: id }) => id) : cases.map(({ id }) => id);
+  const rows = ids.map((id) => {
+    const expected = programs.find((program) => program.case === id)?.expected ?? cases?.find((item) => item.id === id)?.expected;
+    return {
+      id,
+      ...(expected === undefined ? {} : { expected: shorten(normalize(expected)) }),
+      cells: columns.map((column) => cellOf(column.cases.find((one) => one.case === id))),
+    };
+  });
+  return rows.length === 0 ? undefined : { labels: columns.map((column) => column.label), rows };
+}
+
+/**
+ * A tabela das provas de uma execução. Antes da aprovação do ticket, `state.ts` ainda guarda a prova e as tentativas da versão
+ * anterior, e a tabela não mostra isso: não há tabela. Um fluxo ou uma prova fora da forma tira só a tabela, e não a linha.
+ */
+function proofOf(flow: Flow, state: RunState, cases: PanelTicket['cases']): PanelProof | undefined {
+  try {
+    if (state.ticket !== undefined && !state.ticket.approved) return undefined;
+    return proofTable(hasProof(flow), state.proof, state.attempts, cases);
+  } catch {
+    return undefined;
   }
 }
 

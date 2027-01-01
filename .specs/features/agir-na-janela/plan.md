@@ -163,6 +163,7 @@ A pessoa vê o ticket, os casos, os passos e a parada sem sair da janela. Nada a
 6. The system SHALL mostrar os casos numa tabela: "Caso" e "Tem que dar" antes da primeira prova; depois, mais "Hoje" e uma coluna por tentativa provada, com ✓, ✕ ou – e o que se viu
    - "Caso" é o identificador, com a ação embaixo; um texto com mais de 4 linhas é cortado, e o clique nele o abre inteiro
    - mais de 3 tentativas → "Hoje" e as 3 últimas
+   - o que o programa mostrou e o "Tem que dar" saem numa linha só, com as quebras de linha trocadas por espaço; um texto com mais de 2.000 letras sai cortado, com ` [cortado]` no fim
 7. The system SHALL mostrar "Fica de fora", "Limite" e "De onde veio", e "Ler o ticket inteiro", que abre o texto guardado do ticket, sem formatar
    - "Fica de fora" traz a seção `## Out of scope` ou `## Fora do escopo`; sem ela, não aparece
    - "US$ 5,00 e 30 min de trabalho. Se passar, eu paro e pergunto."; "Do arquivo <caminho>."

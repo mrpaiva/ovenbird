@@ -147,6 +147,24 @@ Sete quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as 
 - **Fica como está.** O traço horizontal da seta fica a menos de 1 px do centro do círculo, e não se vê.
 - **Para a parte 1-5.** `RunView` espera a leitura com `undefined`, e não com `null`.
 
+## Parte 1-2, segundo ticket: a tabela das provas
+
+Revisado: `7ab8c5e`, da execução `m5uib8`, sobre `a507b9c`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 6 | passa, no que toca o leitor | `Hoje` e as 3 últimas tentativas provadas saem com o número e a marca certos, e o que se viu. Uma versão do ticket ainda não aprovada não mostra a prova da anterior. O desenho é da parte 1-4 |
+
+Os dois casos do ticket foram refeitos por outro script, com o mesmo resultado. As linhas de 25 execuções de verdade foram entendidas pela conferência da parte 1-4.
+
+Doze quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram onze, uma delas com o teste novo abaixo. A outra está nos achados.
+
+### Achados
+
+- **Corrigido.** Com a cópia do ticket alterada, as linhas são as da prova, e só a função tinha teste. Agora um teste confere isso pelo programa.
+- **Fica como está.** Nenhum teste cai se `panel` deixa de perguntar se o fluxo prova: um fluxo sem prova não grava resultado nenhum, e a tabela não vem do mesmo jeito.
+- **Para a parte 1-4.** Antes da primeira prova, "Tem que dar" vem do ticket como foi escrito, com as quebras de linha e sem corte. Quem o põe numa linha só é a página.
+
 ## Parte 1-4, segundo ticket: a conferência da linha
 
 Revisado: `d646030`, da execução `2r1jps`, sobre `a507b9c`, em 2027-01-01.

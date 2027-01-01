@@ -1,5 +1,5 @@
-// O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos e o que o ticket diz numa
-// linha JSON, com o que `src/panel.ts` decide. Só lê: não grava nada, e não importa o que grava (`src/control.ts`, `src/launch.ts` e
+// O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos, o que o ticket diz e o que
+// cada prova viu numa linha JSON, com o que `src/panel.ts` decide. Só lê: não grava nada, e não importa o que grava (`src/control.ts`, `src/launch.ts` e
 // `src/cli.ts`).
 import fs from 'node:fs';
 import { write } from './follow.ts';

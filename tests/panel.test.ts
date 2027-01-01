@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import { board, type Seen } from '../src/board.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { panel, type PanelDisk, type PanelStep, type RunPanel, warningsOf } from '../src/panel.ts';
-import { computeState } from '../src/state.ts';
+import { panel, type PanelCell, type PanelDisk, type PanelStep, proofTable, type RunPanel, warningsOf } from '../src/panel.ts';
+import { type Attempt, computeState, type ProofState } from '../src/state.ts';
 import { measureTimes, type Times } from '../src/times.ts';
 import { single, story } from './reviews.ts';
 
@@ -506,4 +506,178 @@ test('janela, critério 7: num fluxo sem aprovação não há versão, caminho, 
     limits: 'US$ 5,00 de trabalho. Se passar, eu paro e pergunto.',
   });
   assert.equal('ticket' in cabecalho(seen(events, { flow: single }), AT), false);
+});
+
+// A tabela das provas: o que cada caso viu no código de hoje e em cada tentativa provada (critério 6).
+
+/** Um estado de prova, com o código de hoje se houver, e os casos da prova (`a` e `b` por padrão). */
+function proofState(old?: unknown, programs: unknown[] = [{ case: 'a', command: ['x'], expected: '0' }, { case: 'b', command: ['x'], expected: '15' }]): ProofState {
+  return { proof: { number: 1, cases: programs, files: {} } as unknown as ProofState['proof'], late: false, flaky: [], ...(old === undefined ? {} : { old: old as ProofState['old'] }) };
+}
+
+/** Uma tentativa provada: o `check` da prova da mudança, com os casos que ela viu e o que mais o resultado trouxer. */
+function tried(cases: unknown[], more: Record<string, unknown> = {}): Attempt {
+  return { step: 'implement', check: { step: 'prove', verdict: 'failed', summary: '', data: { side: 'new', proof: 1, cases, checks: [], ...more } } };
+}
+
+/** O começo do implementador, com a árvore da cópia: sem ela, a prova da mudança não tem com o que se comparar. */
+const IMPLEMENT_TREE: EventBody = { type: 'step_started', step: 'implement', visit: 1, interrupted: false, tree: 'c' } as EventBody;
+/** O começo da prova da mudança com a mesma árvore: um começo sem `tree` apaga a árvore da cópia. */
+const PROVE_TREE: EventBody = { type: 'step_started', step: 'prove', visit: 1, interrupted: false, tree: 'c' } as EventBody;
+
+/** Uma tentativa em que `a` e `b` passaram e viram `n`. */
+const passedAs = (n: number): Attempt => tried([{ case: 'a', outcome: 'passed', expected: '0', observed: String(n) }, { case: 'b', outcome: 'passed', expected: '15', observed: String(n) }]);
+
+const HOJE = { side: 'old', proof: 1, cases: [{ case: 'a', outcome: 'failed', why: 'different', expected: '0', observed: '15' }, { case: 'b', outcome: 'passed', expected: '15', observed: '15' }] };
+/** Os casos do ticket: `b` com um `expected` que a prova contradiz, `a`, e `t`, que a prova não traz. */
+const WANTED = [{ id: 'b', expected: '99' }, { id: 'a', expected: '0' }, { id: 't', expected: 'do ticket' }];
+
+/** A célula de um caso na coluna `Hoje`, com o resultado dado para o caso `a`. */
+function celulaDe(result: Record<string, unknown>): PanelCell | undefined {
+  return proofTable(true, proofState({ side: 'old', proof: 1, cases: [result] }), [], [{ id: 'a', expected: '0' }])?.rows[0]?.cells[0];
+}
+
+test('janela, critério 6: a tabela tem Hoje e as 3 últimas tentativas provadas, com o número de cada uma na lista', () => {
+  const table = proofTable(true, proofState(HOJE), [passedAs(1), passedAs(2), { step: 'implement' }, passedAs(4), passedAs(5)], WANTED);
+  assert.deepEqual(table?.labels, ['Hoje', '2ª', '4ª', '5ª']);
+  assert.deepEqual(
+    table?.rows.map(({ id, expected }) => [id, expected]),
+    [
+      ['b', '15'],
+      ['a', '0'],
+      ['t', 'do ticket'],
+    ],
+  );
+  assert.deepEqual(table?.rows.find(({ id }) => id === 'a')?.cells.map(({ text }) => text), ['15', '2', '4', '5']);
+});
+
+test('janela, critério 6: exatamente 3 tentativas provadas saem todas, e a quarta tira a primeira', () => {
+  assert.deepEqual(proofTable(true, proofState(HOJE), [passedAs(1), passedAs(2), passedAs(3)], WANTED)?.labels, ['Hoje', '1ª', '2ª', '3ª']);
+  assert.deepEqual(proofTable(true, proofState(HOJE), [passedAs(1), passedAs(2), passedAs(3), passedAs(4)], WANTED)?.labels, ['Hoje', '2ª', '3ª', '4ª']);
+});
+
+test('janela, critério 6: sem prova, sem coluna, ou num fluxo que não prova, não há tabela; sem Hoje, só falta a coluna dele', () => {
+  assert.equal(proofTable(false, proofState(HOJE), [passedAs(1)], WANTED), undefined);
+  assert.equal(proofTable(true, proofState(undefined), [], WANTED), undefined);
+  assert.equal(proofTable(true, proofState({ side: 'old', proof: 1, cases: [] }), [], WANTED), undefined);
+  assert.deepEqual(proofTable(true, proofState({ side: 'old', proof: 1, cases: [] }), [passedAs(1)], WANTED)?.labels, ['1ª']);
+});
+
+test('janela, critério 6: sem os casos do ticket, as linhas são os da prova, e um caso sem expected sai sem o campo', () => {
+  const programs = [{ case: 'c', command: ['x'], cannot: 'sem tela' }, { case: 'a', command: ['x'], expected: '0' }];
+  const table = proofTable(true, proofState(HOJE, programs), [passedAs(1)], undefined);
+  assert.deepEqual(table?.rows.map(({ id }) => id), ['c', 'a']);
+  assert.equal('expected' in table!.rows[0]!, false);
+  assert.equal(table!.rows[1]!.expected, '0');
+});
+
+test('janela, critério 6: passou mostra ✓ e o que se viu; falhou mostra ✕, com o que se viu ou a frase de quem não respondeu', () => {
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'passed', expected: '0', observed: '0\n' }), { mark: '✓', text: '0' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'failed', why: 'different', expected: '0', observed: '15' }), { mark: '✕', text: '15' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'failed', why: 'missing_code', expected: '0', observed: 'x' }), { mark: '✕', text: 'x' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'failed', why: 'timeout', expected: '0', detail: '120', last: 'espera' }), { mark: '✕', text: 'passou de 120 segundos: espera' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'failed', why: 'timeout', expected: '0', detail: '120' }), { mark: '✕', text: 'passou de 120 segundos' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'failed', why: 'silent', expected: '0', detail: 'caiu' }), { mark: '✕', text: 'não respondeu: caiu' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'failed', why: 'memory', expected: '0', detail: 'sem memória\nhá mais' }), { mark: '✕', text: 'sem memória há mais' });
+});
+
+test('janela, critério 6: não deu para testar ou a máquina não rodou mostra –, com o motivo e sem o identificador do caso', () => {
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'inconclusive', why: 'screen' }), { mark: '–', text: 'caso de tela' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'inconclusive', why: 'cannot', detail: 'sem ambiente' }), { mark: '–', text: 'sem ambiente' });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'environment', why: 'not_started', detail: 'sem docker' }), { mark: '–', text: 'a máquina não conseguiu rodar: sem docker' });
+});
+
+test('janela, critério 6: um caso que a prova não traz sai só com –; uma tentativa unchanged tem coluna com – em todas as linhas', () => {
+  const table = proofTable(true, proofState(undefined), [tried([{ case: 'b', outcome: 'passed', expected: '15', observed: '15' }]), tried([], { why: 'unchanged' })], WANTED);
+  assert.deepEqual(table?.labels, ['1ª', '2ª']);
+  assert.deepEqual(table?.rows.find(({ id }) => id === 'a')?.cells, [{ mark: '–' }, { mark: '–' }]);
+  assert.deepEqual(table?.rows.find(({ id }) => id === 'b')?.cells, [{ mark: '✓', text: '15' }, { mark: '–' }]);
+});
+
+test('janela, critério 6: um texto de 2.000 letras sai inteiro, com 2.001 sai cortado com " [cortado]", e quebras de linha viram espaço', () => {
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'passed', expected: '0', observed: 'x'.repeat(2000) }), { mark: '✓', text: 'x'.repeat(2000) });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'passed', expected: '0', observed: 'x'.repeat(2001) }), { mark: '✓', text: `${'x'.repeat(2000)} [cortado]` });
+  assert.deepEqual(celulaDe({ case: 'a', outcome: 'passed', expected: '0', observed: 'linha um\nlinha dois' }), { mark: '✓', text: 'linha um linha dois' });
+  const long = proofTable(true, proofState(HOJE), [], [{ id: 'z', expected: 'y'.repeat(2001) }]);
+  assert.equal(long?.rows[0]?.expected, `${'y'.repeat(2000)} [cortado]`);
+  const exact = proofTable(true, proofState(HOJE), [], [{ id: 'z', expected: 'y'.repeat(2000) }]);
+  assert.equal(exact?.rows[0]?.expected, 'y'.repeat(2000));
+  const broken = proofTable(true, proofState(HOJE), [], [{ id: 'z', expected: 'um\noutro' }]);
+  assert.equal(broken?.rows[0]?.expected, 'um outro');
+});
+
+test('janela, critério 6: um resultado com outra forma tira só a coluna dele; as outras ficam com o número que tinham', () => {
+  const table = proofTable(true, proofState(HOJE), [passedAs(1), tried([{ case: 'a', outcome: 'passed', expected: '0' }]), passedAs(3)], WANTED);
+  assert.deepEqual(table?.labels, ['Hoje', '1ª', '3ª']);
+  const oldBadDetail = { side: 'old', proof: 1, cases: [{ case: 'a', outcome: 'failed', why: 'timeout', expected: '0', detail: 120 }] };
+  assert.deepEqual(proofTable(true, proofState(oldBadDetail), [passedAs(2)], WANTED)?.labels, ['1ª']);
+});
+
+test('janela, critério 6: uma tentativa provada por uma prova anterior mostra o que se viu na época, e o expected é o da prova atual', () => {
+  const PROOF_ONE = { number: 1, cases: [{ case: 'zeta', command: ['x'], expected: '0' }, { case: 'alfa', command: ['x'], expected: '15' }], files: {} };
+  const PROOF_TWO = { number: 2, cases: [{ case: 'zeta', command: ['x'], expected: '1' }, { case: 'alfa', command: ['x'], expected: '15' }], files: {} };
+  const written = (visit: number, proof: unknown): EventBody[] => [started('write_proof', visit), finished('write_proof', 'proof_ready', { data: { proof } } as Partial<EventBody>)];
+  const head = [
+    CREATED,
+    ASKED,
+    APPROVED,
+    ...written(1, PROOF_ONE),
+    started('prove_old'),
+    finished('prove_old', 'ready', { data: { side: 'old', proof: 1, cases: [{ case: 'zeta', outcome: 'failed', why: 'different', expected: '0', observed: '7' }, { case: 'alfa', outcome: 'passed', expected: '15', observed: '15' }] } } as Partial<EventBody>),
+    started('plan'),
+    finished('plan', 'planned'),
+    IMPLEMENT_TREE,
+    finished('implement', 'done'),
+    PROVE_TREE,
+    finished('prove', 'failed', { summary: 'Um caso falhou.', data: { side: 'new', proof: 1, cases: [{ case: 'zeta', outcome: 'passed', expected: '0', observed: '0' }, { case: 'alfa', outcome: 'failed', why: 'different', expected: '15', observed: '2' }], checks: [] } } as Partial<EventBody>),
+    started('plan', 2),
+    finished('plan', 'planned'),
+    { ...IMPLEMENT_TREE, visit: 2 },
+    finished('implement', 'contradiction'),
+    ASKED_WORK,
+    { type: 'answered', step: 'ask_work', verdict: 'redo_proof', text: '' } as EventBody,
+    ...written(2, PROOF_TWO),
+  ];
+  const before = story(1, ...head);
+  assert.deepEqual(cabecalho(seen(before), AT, CASES_TICKET, before).proof?.labels, ['1ª']);
+  const tail: EventBody[] = [started('prove_old', 2), finished('prove_old', 'ready_changed', { data: { side: 'old', proof: 2, cases: [{ case: 'zeta', outcome: 'failed', why: 'different', expected: '1', observed: '9' }, { case: 'alfa', outcome: 'passed', expected: '15', observed: '15' }] } } as Partial<EventBody>)];
+  const after = story(1, ...head, ...tail);
+  assert.deepEqual(cabecalho(seen(after), AT, CASES_TICKET, after).proof, {
+    labels: ['Hoje', '1ª'],
+    rows: [
+      { id: 'zeta', expected: '1', cells: [{ mark: '✕', text: '9' }, { mark: '✓', text: '0' }] },
+      { id: 'alfa', expected: '15', cells: [{ mark: '✓', text: '15' }, { mark: '✕', text: '2' }] },
+    ],
+  });
+});
+
+test('janela, critério 6: uma versão nova do ticket, à espera de aprovação, não traz proof; a versão aprovada traz, e num fluxo sem prova não há', () => {
+  const head = [CREATED, ASKED, APPROVED, started('write_proof'), finished('write_proof', 'proof_ready', { data: { proof: { number: 1, cases: [{ case: 'a', command: ['x'], expected: '0' }], files: {} } } } as Partial<EventBody>), started('prove_old'), finished('prove_old', 'ready', { data: { side: 'old', proof: 1, cases: [{ case: 'a', outcome: 'passed', expected: '0', observed: '0' }] } } as Partial<EventBody>)];
+  const events = story(1, ...head);
+  assert.equal('proof' in cabecalho(seen(events), AT, CASES_TICKET, events), true);
+  const changed = story(1, ...head, CHANGED, ASKED);
+  assert.equal('proof' in cabecalho(seen(changed), AT, CASES_TICKET, changed), false);
+  const plain = story(1, { type: 'run_created', project: 'loja', flow: 'teste' }, { type: 'step_started', step: 'build', visit: 1, interrupted: false });
+  assert.equal('proof' in cabecalho(seen(plain, { flow: single }), AT, NOTES_TICKET, plain), false);
+});
+
+test('janela, critério 6: um resultado de prova com outra forma não derruba a linha, e o título e os passos seguem', () => {
+  const events = story(
+    1,
+    CREATED,
+    ASKED,
+    APPROVED,
+    started('write_proof'),
+    finished('write_proof', 'proof_ready', { data: { proof: { number: 1, cases: [{ case: 'zeta', command: ['x'], expected: '0' }], files: {} } } } as Partial<EventBody>),
+    started('prove_old'),
+    finished('prove_old', 'ready', { data: { side: 'old', proof: 1, cases: [{ case: 'zeta', outcome: 'failed', why: 'different', expected: '0', observed: '5' }] } } as Partial<EventBody>),
+    IMPLEMENT_TREE,
+    finished('implement', 'done'),
+    PROVE_TREE,
+    finished('prove', 'failed', { summary: 'x', data: { side: 'new', proof: 1, cases: [{ case: 'zeta', outcome: 'passed', expected: '0' }], checks: [] } } as Partial<EventBody>),
+  );
+  const line = cabecalho(seen(events), AT, CASES_TICKET, events);
+  assert.equal(line.title, 'Frete grátis');
+  assert.equal(line.steps.length, 8);
+  assert.deepEqual(line.proof?.labels, ['Hoje']);
 });
