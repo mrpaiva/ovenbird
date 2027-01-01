@@ -335,3 +335,38 @@ Os cinco casos do ticket foram refeitos por outro script, com o mesmo resultado.
 - **Aceito.** Com a última prova fora da forma e uma anterior certa, a contagem é a da anterior, com o número dela. É a mesma regra da tabela das provas, e nenhum teste a fixa.
 - **Para a parte 3-2.** O resumo de uma revisão pode ser bem longo: o desenho precisa prever isso.
 - **Para a parte 3-2.** O comentário do alto de `src/run-feed.ts` ainda cita só a aprovação, um teste do critério 26 diz no nome que o `intro` sai e confere que ele falta, e sobrou um `e` na linha de `src/panel.ts` em `docs/arquivos.md`.
+
+## Parte 5-1, primeira metade: o programa do pedido cancela
+
+Revisado: `d4453c3`, da execução `okro16`, sobre `1ef231d`, em 2027-01-01, e depois junto com as partes 2-3 e 3-1. A janela ainda não cancela nada.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 | passa | Um número velho e uma execução que já terminou são recusados, e nada é gravado |
+| 17 | passa | `cancel` com `option` ou `text` é recusado com o nome do primeiro, também com `null` |
+| 39 | passa no programa | Encerra como `ovenbird cancel`; com um condutor vivo, recusa sem evento e sem o arquivo `cancel` |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado, e `ovenbird cancel` não mudou. Nove quebras de propósito: os testes pegaram todas.
+
+### Achados
+
+- **Aceito.** Se a execução muda enquanto o programa espera a trava, e a trava continua presa, a recusa é "já tem um condutor ou passo vivo", e não "mudou agora há pouco". Nada é gravado, e a resposta e a retomada fazem o mesmo.
+- **Para a parte 5-2.** Um comentário de `src/run-order.ts` diz que `cancelRun` solta o condutor, mas ele não abre nenhum.
+
+## Parte 4-1, segunda metade: a caixa de uma parada por limite
+
+Revisado: `62eb2b7`, da execução `xbjgmo`, sobre `2cf2036`, em 2027-01-01, e depois junto com a primeira metade da 5-1. Só o leitor mudou: a janela ainda não desenha esta caixa.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 31 | passa no leitor | Tempo e gasto trazem a frase, o que já foi usado contra o que já foi liberado, e o que retomar soma, pelo `runtime.json` da execução |
+| 32 | passa no leitor | O plano, a cota gratuita e o crédito pago trazem a pergunta do quadro, a hora da volta, quando há, e "Retomar", sem número |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado. Dezessete quebras de propósito: os testes pegaram onze.
+
+### Achados
+
+- **Para a parte 4-2.** Nenhum teste vê o programa do papel mudar com o caminho: no curto, com o opencode só nele, a frase da mesma conversa não vale.
+- **Aceito.** Das outras cinco quebras, quatro não mudam o que a pessoa vê: um limite gravado só existe com a execução parada, a conversa só existe num passo que começou, a resposta guardada é só de quem planeja, e a falta de limites vira "Retomar", sem número, dos dois jeitos. A quinta contaria um gasto gravado depois da leitura do estado, e a linha seguinte do leitor o acertaria.
+- **Para a 4-1, no ticket das quedas.** Uma nova prova abandonada pela metade e parada num limite ainda recebe "Retomar", que o motor recusaria.
+- **Para a parte 4-2.** O gasto pode passar um pouco do limite, como 20,08 de 20: o desenho precisa prever isso.

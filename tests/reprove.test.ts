@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -432,6 +432,51 @@ test('issue 44, critério 6: cancelar a nova prova volta à entrega de antes, co
   assert.equal(world.cli('reprove', 'aaaaaa').code, 0);
   await world.settled('aaaaaa');
   assert.equal(world.events('aaaaaa').filter((event) => event.type === 'reopened').length, 2);
+});
+
+const PROGRAM = path.join(import.meta.dirname, '..', 'src', 'run-order.ts');
+
+/** Manda a `src/run-order.ts` o cancelamento conferido, com `seen` igual ao número de eventos que a execução tem. */
+function cancelByProgram(world: World, id: string): { code: number | null; out: string; err: string } {
+  const input = JSON.stringify({ v: 1, run: id, seen: world.events(id).length, verb: 'cancel' });
+  const result = spawnSync(process.execPath, [PROGRAM], { cwd: world.home, env: world.env, input, encoding: 'utf8' });
+  return { code: result.status, out: result.stdout, err: result.stderr };
+}
+
+test('janela, critério 39: cancelar a nova prova pelo programa devolve `kept` com a branch, e a entrega de antes volta', async (t) => {
+  const bench = new Bench(t);
+  const { world } = bench;
+  bench.delivery('aaaaaa', { review: 'accepted', published: true, edited: true });
+  bench.advance();
+  const saved = bench.texts('aaaaaa');
+  assert.equal(world.cli('reprove', 'aaaaaa').code, 0);
+  await world.settled('aaaaaa');
+  const result = cancelByProgram(world, 'aaaaaa');
+  const after = world.status('aaaaaa');
+  assert.equal(result.out, '{"v":1,"done":true,"kept":"fix/aaaaaa"}\n');
+  assert.equal(result.code, 0, result.err);
+  assert.equal(result.err, '');
+  assert.deepEqual([after.state, after.delivery.branch, bench.texts('aaaaaa')], ['delivered', 'fix/aaaaaa', saved]);
+  assert.equal((world.events('aaaaaa').at(-1) as { state?: string }).state, 'cancelled');
+});
+
+test('janela, critério 39: se a cópia da entrega de antes sumiu, o programa recusa com o motivo e grava só a falha', async (t) => {
+  const bench = new Bench(t);
+  const { world } = bench;
+  bench.delivery('aaaaaa', { review: 'accepted', published: true, edited: true });
+  bench.advance();
+  assert.equal(world.cli('reprove', 'aaaaaa').code, 0);
+  await world.settled('aaaaaa');
+  fs.rmSync(world.runPath('aaaaaa', 'deliveries'), { recursive: true, force: true });
+  const before = world.events('aaaaaa').length;
+  const result = cancelByProgram(world, 'aaaaaa');
+  const refused = JSON.parse(result.out).refused as string[];
+  assert.equal(result.code, 1, result.err);
+  assert.equal(result.err, '');
+  assert.match(refused[0]!, /^a execução aaaaaa não foi encerrada: a cópia da entrega anterior sumiu/);
+  const events = world.events('aaaaaa');
+  assert.equal(events.length, before + 1);
+  assert.deepEqual({ type: events.at(-1)!.type, reason: (events.at(-1) as { reason?: string }).reason }, { type: 'failed', reason: 'copy_broken' });
 });
 
 test('issue 44, critério 6: depois de desistir, `caso` compara com o patch da entrega que vale', async (t) => {
