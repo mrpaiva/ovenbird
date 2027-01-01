@@ -241,8 +241,19 @@ Rodaram:
 
 A suíte inteira ficou para o CI.
 
+Parte 13, último de três tickets. Resultado de 2027-01-01, com Node 24.18.0, numa caixa Linux.
+
+Publicar saiu de `src/cli.ts` para `previewPublish` e `publishDelivery`, em `src/control.ts`, com as mesmas conferências e na mesma ordem. Cada linha vai a quem chama na hora em que acontece, e a trava é fechada também quando a descrição, o envio ou a gravação falha. A exceção é que, durante o envio, o `git` e os ganchos da pessoa escrevem no erro do programa, como no comando. A única diferença do comando é que, sem destino, as linhas saem juntas no fim, e não uma a uma. Com isto, os critérios 18, 19 e 20 fecham para `src/control.ts`, com a suíte inteira no CI.
+
+Rodaram:
+
+- Fora da caixa, no computador: `npm run typecheck` e 25 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 547 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `npm run typecheck`, `tests/control.test.ts` e `tests/d7-publish.test.ts`.
+
+A suíte inteira ficou para o CI.
+
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 18 | um programa começa, responde, acompanha até `delivered`, avalia uma entrega e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor | passou | `módulos, critério 18`, em `tests/control.test.ts` |
-| 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas de retomar, cancelar e refazer, nas quatro recusas de `answerRun` e nas recusas de `reviewRun`; falta publicar | em parte | `módulos, critério 19`, em `tests/control.test.ts` |
-| 20 | `run`, `resume`, `cancel`, `reprove`, `answer` e `review` mantêm a saída, o erro e o código de saída de hoje; `publish` fica para o último ticket da parte 13 | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts`, `tests/reprove.test.ts`, `tests/s4-person.test.ts`, `tests/t1-approval.test.ts`, `tests/seen.test.ts`, `tests/said.test.ts`, `tests/v1-review.test.ts`, `tests/v2-items.test.ts`, `tests/adjusted.test.ts`, `tests/stats-overall.test.ts` e `tests/unwritable-run.test.ts` |
+| 18 | um programa começa, responde, acompanha até `delivered`, avalia uma entrega, publica uma, vê o que iria num PR e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor; na publicação, a exceção é o que o `git` e os ganchos escrevem no erro durante o envio | passou | `módulos, critério 18`, em `tests/control.test.ts` |
+| 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas de retomar, cancelar e refazer, nas quatro recusas de `answerRun`, nas recusas de `reviewRun` e nas recusas de `publishDelivery`; a resposta do `gh` que não é JSON passa como erro de JSON | passou | `módulos, critério 19`, em `tests/control.test.ts` |
+| 20 | `run`, `resume`, `cancel`, `reprove`, `answer`, `review` e `publish` mantêm a saída, o erro e o código de saída de hoje; sem destino, as linhas de `publish` saem juntas no fim | passou | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts`, `tests/reprove.test.ts`, `tests/s4-person.test.ts`, `tests/t1-approval.test.ts`, `tests/seen.test.ts`, `tests/said.test.ts`, `tests/v1-review.test.ts`, `tests/v2-items.test.ts`, `tests/adjusted.test.ts`, `tests/stats-overall.test.ts`, `tests/unwritable-run.test.ts`, `tests/d7-publish.test.ts`, `tests/publish-invitation.test.ts`, `tests/outdated-proof.test.ts` e `tests/r3-pull.test.ts` |
