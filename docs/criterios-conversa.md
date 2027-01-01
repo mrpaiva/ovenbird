@@ -1,6 +1,6 @@
-# Os critérios da S1, da S2, da S3, da S4, da S6 e da S7 da Conversa
+# Os critérios da S1, da S2, da S3, da S4, da S5, da S6 e da S7 da Conversa
 
-Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S3, o que o `status <execução> --json` explica de uma parada (critérios 10 a 12), a S4, as palavras da pessoa no registro e no `status` (critérios 13 a 16), a S6, o final do aviso (critérios 22 e 23), e três critérios da S7: o estado certo de dentro de uma caixa (critério 24), o aviso de quem roda numa caixa (critério 25) e a recusa quando a pasta da execução não aceita escrita (critério 26). O resto da fatia não está construído.
+Este arquivo cobre a S1 de [.specs/features/conversa/plan.md](../.specs/features/conversa/plan.md), o `ovenbird pending` (critérios 1 a 6), a S2, a resposta que só vale para o que a pessoa viu (critérios 7 a 9), a S3, o que o `status <execução> --json` explica de uma parada (critérios 10 a 12), a S4, as palavras da pessoa no registro e no `status` (critérios 13 a 16), a S5, a instrução que um agente segue e a página que a liga (critérios 17 a 21), a S6, o final do aviso (critérios 22 e 23), e três critérios da S7: o estado certo de dentro de uma caixa (critério 24), o aviso de quem roda numa caixa (critério 25) e a recusa quando a pasta da execução não aceita escrita (critério 26). Falta o [roteiro à mão](teste-conversa.md), com um agente de verdade.
 
 ## S1: ovenbird pending
 
@@ -54,6 +54,20 @@ O caso `caso` de `review` tem teste próprio, entre as seis formas de "critério
 
 A parte 2 da issue 68, o critério 15, fica no `status`. Resultado de 2026-12-31, com Node 24, com a `main` do dia. `npm run typecheck` passou, e os 11 testes novos em `tests/conversations.test.ts`, com "issue 68, parte 2" no nome, também, sem nenhum pulado. Os cinco casos do ticket deram a saída esperada.
 
+## S5: a instrução que um agente segue
+
+Resultado de 2026-12-31, com Node 24, na caixa da prova. Passaram `npm run typecheck`, os nove arquivos da lista da caixa (76 testes, sem falha) e os testes novos em `tests/skill.test.ts`, com "issue 69, critério N" no nome. Os cinco programas da prova em `.ovenbird/` deram a saída esperada. Na cópia em `/tmp`, trocar `--seen` por `--visto` em `src/cli.ts` fez 3 testes falharem; trocar por `--seen-event` fez 2 falharem; trocar `ovenbird pending` e `'pending'` por `pending-list` fez 2 falharem. Desfeita cada troca, todos passaram de novo. Depois da revisão, entraram mais dois testes, e são 19. O `src/cli.ts` do projeto não mudou.
+
+Os critérios 1 a 5 da issue 69 são os 17 a 21 da spec, nessa ordem. O `tests/readme.test.ts`, que confere o README alterado, passou fora da caixa.
+
+| # | Critério | Resultado | Testes |
+| --- | --- | --- | --- |
+| 17 | `skills/ovenbird/SKILL.md` com `name: ovenbird` igual à pasta, `description` de 1 a 1024 caracteres, nenhum outro campo, menos de 500 linhas, e nenhum nome de programa de agente | passou | 2 em `tests/skill.test.ts`, com "issue 69, critério 1" no nome |
+| 18 | só os comandos e opções que o `help` mostra; os seis que o agente roda aparecem como `ovenbird <comando>`; `run`, `ticket`, `cancel` e `publish` só na frase que os proíbe | passou | 7, com "issue 69, critério 2" no nome. Comandos e opções são comparados inteiros, e um nome trocado no help é acusado mesmo quando o novo começa pelo antigo (`stats-novo`, `--seen-event`); os usos errados também são testados |
+| 19 | as 15 frases da spec, palavra por palavra e inteiras numa linha; os `kind` e os campos citados entre crases | passou | 3, com "issue 69, critério 3" no nome; o terceiro confere, palavra por palavra, as regras de segurança que não estão entre as 15 frases |
+| 20 | a página que liga a instrução ao Claude Code e ao Codex, com o PATH, o que fazer sem agente, o sandbox, e que nenhum dos dois foi testado; os links existem; o roteiro traz os 12 passos da spec | passou | 5, com "issue 69, critério 4" no nome |
+| 21 | a regra de permissão, igual à do critério, que a pessoa cola, e as ressalvas: não é barreira, vale em todas as sessões, `dontAsk` | passou | 2, com "issue 69, critério 5" no nome |
+
 ## S6: o aviso diz onde continuar
 
 Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `npm run typecheck` passou, e os 329 testes ligados à mudança também, sem nenhum pulado. Os 12 novos estão em `tests/notice-ending.test.ts`. Os três casos do ticket passaram na execução que entregou esta mudança: `com-final`, `corte` e `sem-final`.
@@ -99,3 +113,4 @@ O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` n�
 - **O `stats` e o estado de cada execução.** O `stats` não mostra o estado de cada execução, então o teste dele só confere que lê e sai com 0.
 - **O sandbox do Claude Code de verdade.** Só uma pessoa consegue ver a recusa dentro dele. O teste do disco só de leitura usa `bwrap --ro-bind`, que monta o mesmo efeito.
 - **O `EPERM` de verdade.** Ele pede um arquivo imutável e root. O teste usa um módulo que devolve o erro no `fs.accessSync`.
+- **O comportamento de um agente de verdade, no Claude Code e no Codex.** Ninguém viu ainda se o agente lê a instrução, mostra a lista do `pending`, explica com a evidência e espera o sim. O resultado de cada passo fica em [teste-conversa.md](teste-conversa.md), e nenhum passo está marcado.
