@@ -52,6 +52,7 @@ Cada item traz o identificador da execução (seis letras ou números, como `k5g
 - Antes de propor uma resposta que aceita algo sem prova, com defeito ou na base antiga, diga quais casos, testes, defeitos ou conflitos são, um por um.
 - Se as palavras da pessoa servem a mais de uma resposta, ou a nenhuma, pergunte. Nunca escolha por ela.
 - Antes de rodar answer, review ou resume, mostre o comando exato, o texto que vai aos agentes, aonde a resposta leva e o que ela libera de gasto. Rode só depois de um sim a esse comando.
+- Antes de pedir o sim, mostre o comando inteiro, do jeito que vai rodar, com o texto de `--said` já escrito, e nunca com um espaço a preencher. Depois do sim, rode esse, sem trocar nada.
 - Um sim vale para um comando, uma vez. Se o comando mudar, peça outro.
 - Uma resposta que leva a "cancelled" encerra a execução e não se desfaz: diga isso antes do sim.
 - `ticket_changes` é a lista das respostas que pedem a pessoa editar antes o arquivo de `ticket.source`. Uma resposta dessas não leva `[texto]`; `--seen` e `--said` continuam.
@@ -63,6 +64,8 @@ Cada item traz o identificador da execução (seis letras ou números, como `k5g
 - Ponha o texto da pessoa entre aspas simples, com cada ' trocado por '\''. Nunca entre aspas duplas, porque o terminal executaria o que está dentro.
 - O mesmo vale para todo valor que não for número nem uma palavra simples, como um `<arquivo>` ou uma resposta com espaço.
 - Se --seen for recusado, leia de novo, mostre o que mudou e peça outro sim. Não repita o comando.
+- Se o programa deste agente barrar o comando, nada foi gravado por ele, mas a pessoa pode ter respondido por fora. Leia o `ovenbird status <execução> --json` de novo antes de dizer como ela está. Se `seen` mudou, mostre o que mudou e peça outro sim.
+- Se `seen` não mudou, a pessoa aprova aquele pedido, uma vez, ou roda o comando num terminal comum. Nunca sugira liberar `answer`, `review` ou `resume` de vez: a pergunta do programa é a segunda conferência dela.
 
 O número de `--seen` é o `seen`. Cada item do `ovenbird pending --json` traz o da sua execução. Se você mostrou o `ovenbird status`, vale o `seen` do `--json` dele, e não o do pending. O texto do status não traz esse número: sempre que for mostrá-lo, leia primeiro o `--json`, guarde `seen`, e só depois mostre o texto. Cada resposta gravada muda o número, também entre dois itens da mesma entrega: leia de novo antes da próxima.
 

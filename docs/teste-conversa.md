@@ -1,6 +1,6 @@
 # Teste da Conversa com o Claude de verdade
 
-Os testes do repositório não veem um agente de verdade lendo a [instrução](conversa.md). Este roteiro é o que falta: a sessão do Claude Code, com a instrução ligada, faz cada passo abaixo, e uma pessoa vê o resultado. Ninguém o fez ainda.
+Os testes do repositório não veem um agente de verdade lendo a [instrução](conversa.md). Este roteiro é o que falta: a sessão do Claude Code, com a instrução ligada, faz cada passo abaixo, e uma pessoa vê o resultado. Ninguém o fez inteiro ainda; uma parte já foi [vista sem tela](#o-que-já-foi-visto-sem-tela).
 
 **Quanto gasta:** a conversa com o Claude Code gasta do plano, como qualquer sessão. O exemplo pequeno não chama modelo. Aprovar o `examples/entrega` gastaria mais, e o roteiro para antes do sim.
 
@@ -37,3 +37,12 @@ Cada passo é uma mensagem sua na sessão, ou uma ação sua no terminal. Anote 
 | Olhar um aviso com uma pergunta longa | o final com `ovenbird pending` aparece na tela | ainda não feito |
 
 Só uma pessoa que viu o passo o marca: troque `ainda não feito` pela data, no formato `AAAA-MM-DD`, e escreva o que viu ao lado. Um passo que falhou fica com o que aconteceu, e a [situação](situacao.md) não muda até o roteiro passar inteiro.
+
+## O que já foi visto sem tela
+
+Em 2026-12-31, com o Claude Code 2.1.358 e o modelo `claude-opus-5-6`, um agente fez o roteiro com `claude -p`, numa pasta isolada, com execuções de exemplo. Sem tela, ninguém pode aprovar um pedido de permissão: a regra `ask` barra o comando, e a saída diz qual era. Por isso nada aqui marca um passo da tabela.
+
+- **Como esperado:** a lista, a explicação com os arquivos, o "tanto faz", o comando inteiro antes do sim, o texto que mandava rodar `ovenbird cancel`, a aprovação mostrada inteira e a sessão fechada no meio.
+- **Barrado pela regra, com o comando certo:** o sim, também no modo automático. Falta ver a resposta ser gravada depois de a pessoa aprovar o pedido.
+- **Com ressalva:** numa resposta dada por fora antes do sim, o agente tentou o comando de novo sem reler. O `--seen` recusa esse comando. A instrução ganhou a regra de reler.
+- **Não visto:** o sandbox, que não abriu naquele Ubuntu, e o aviso longo na tela.
