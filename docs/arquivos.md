@@ -37,7 +37,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/intake.ts` | o que uma execução recebe: lê e confere o fluxo, o projeto e o pedido inteiro, lê a versão nova do ticket e copia a pasta do fluxo |
 | `src/store.ts` | pasta da execução e leitura do estado atual; também reconhece, pelo nome, os projetos de exemplo |
 | `src/journal.ts` | gravação e leitura de `events.jsonl` |
-| `src/lock.ts` | trava da execução |
+| `src/lock.ts` | trava da execução: pegá-la, ver quem a segura e encerrar o que sobrou do último passo; e a espera por uma trava, que a das cópias usa |
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/plan-limit.ts` | se o limite do plano, ou a cota gratuita de um modelo do opencode, que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
 | `src/text.ts` | os textos de base: cortar, comparar, juntar nomes, encurtar um commit, o resumo sha256 e as línguas da entrega; funções puras |
@@ -76,6 +76,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/repository.ts` | lê do commit de partida o que os três acima precisam |
 | `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos, e como a entrega vai sair, para o planejador |
 | `src/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
-| `src/preflight.ts` | confere a máquina antes de gastar |
+| `src/machine.ts` | confere o espaço em disco, se há `bwrap` e se a caixa isola, e roda nela um comando da conferência |
+| `src/preflight.ts` | confere a máquina antes de gastar: junta o que `src/machine.ts` diz do disco e da caixa com o programa de cada agente (se existe, a versão, o login ou os modelos), e diz que programas a caixa não acha |
 | `src/notify.ts` | envia o aviso na área de trabalho e guarda o final dele, que o corte não alcança |
 | `src/notice.ts` | o motivo do aviso, pelo estado em que a execução parou; função pura |

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { oneLine } from './errors.ts';
 import { holders, isAlive, killProcess, type ProcessId } from './process.ts';
 
 /** Condutor, vigia e `bwrap` recebem a trava sempre neste descritor. */
@@ -18,6 +19,26 @@ export function acquireLock(path: string): number | undefined {
   fs.closeSync(fd);
   if (result.status === 1 || result.signal !== null) return undefined;
   throw new Error(`não consegui usar o flock: ${result.error?.message ?? result.stderr.trim()}`);
+}
+
+/**
+ * Abre o arquivo, espera a trava exclusiva dele e devolve o descritor aberto. A trava é do kernel: cai com o processo, até num
+ * `kill -9`. O Node abre o arquivo sem deixá-lo passar aos filhos, então um git que sobreviva à queda não a segura. Sem `wait`,
+ * uma trava ocupada e uma que não pode ser usada dão o mesmo erro. O `flock` é procurado no `PATH` de `env`.
+ */
+export function waitForLock(file: string, wait: boolean, env: NodeJS.ProcessEnv): number {
+  const fd = fs.openSync(file, 'a');
+  try {
+    const { status, error, stderr } = spawnSync('flock', wait ? ['3'] : ['-n', '3'], {
+      cwd: '/', env, stdio: ['ignore', 'ignore', 'pipe', fd], encoding: 'utf8',
+    });
+    if (error) throw error;
+    if (status !== 0) throw new Error(oneLine(stderr) || `o flock saiu com ${status}`);
+    return fd;
+  } catch (error) {
+    fs.closeSync(fd);
+    throw error;
+  }
 }
 
 /**
