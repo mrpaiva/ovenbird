@@ -182,3 +182,21 @@ Oito quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as 
 
 - **Corrigido.** Nenhum teste dava um tipo, um estado ou uma marca dentro de uma lista, como `["agent"]`, que o JavaScript lê como o nome. Agora três valores conferem isso. `app/README.md` não dizia que `src/reader.ts` também confere a linha do painel.
 - **Para a parte 1-5.** As marcas da prova estão escritas à mão em `reader.ts`, porque o tipo delas ainda não existia. Com a parte 1-2 inteira na `main`, elas podem usar o tipo do motor.
+
+## Parte 1-4, terceiro ticket: o ticket e as provas
+
+Revisado: `46f11c3`, da execução `pip2ha`, sobre `04473fd`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 6 | passa, no que toca o desenho | A tabela com e sem prova, no Chromium, no claro e no escuro, contra `Aprovar.dc.html` e `Pergunta.dc.html`: larguras, cores, sinais e o corte em 4 linhas |
+| 7 | passa, no que toca o desenho | Os três textos lado a lado, os avisos e o ticket inteiro, que começa fechado e guarda os recuos |
+| 10 | passa, no que aparece aqui | HTML em qualquer texto do ticket ou da prova sai como texto |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado.
+
+Nove quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as nove, uma delas com o valor novo abaixo.
+
+### Achados
+
+- **Corrigido.** Nenhum teste caía se um "Tem que dar" que a prova não traz viesse do ticket. Agora um valor confere isso. Um comentário citava uma pasta que não fica no repositório.

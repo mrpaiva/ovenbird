@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { build } from 'esbuild';
-import type { PanelProblem, RunPanel } from '../../src/panel.ts';
-import { arrowsOf } from '../src/page/view.ts';
+import type { PanelProblem, PanelProof, PanelTicket, RunPanel } from '../../src/panel.ts';
+import { arrowsOf, cleanLines } from '../src/page/view.ts';
 
 const APP = path.join(import.meta.dirname, '..');
 const requireFrom = createRequire(import.meta.url);
@@ -336,4 +336,236 @@ test('janela, critério 5: as regras do painel não usam white-space, cursor, :h
     for (const banned of ['white-space', 'cursor', 'user-select', 'pointer-events']) assert.equal(decls.has(banned), false, `${selector} ${banned}`);
     assert.equal(/:hover|footer/.test(selector), false, selector);
   }
+});
+
+// O ticket, a prova e a mensagem mínima. Cada teste muda o que precisa numa cópia.
+const TICKET = JSON.parse('{"version":1,"path":"/x/t.md","whole":"# Frete\\n\\n  recuado","cases":[{"id":"cem","action":"comprar R$ 100","expected":"grátis"},{"id":"menos","action":"comprar R$ 99","expected":"paga"}],"outside":"O cupom.\\nO resto.","limits":"US$ 5,00 de trabalho.","source":"Do arquivo /x/t.md.","warnings":["Aviso um.","Aviso dois."]}') as PanelTicket & { cases: NonNullable<PanelTicket['cases']> };
+const PROVA = JSON.parse('{"labels":["Hoje","1ª"],"rows":[{"id":"cem","expected":"0","cells":[{"mark":"✕","text":"15"},{"mark":"✓","text":"0"}]},{"id":"outro","cells":[{"mark":"–","text":"caso de tela"},{"mark":"–"}]}]}') as PanelProof;
+const MINIMA = JSON.parse('{"v":1,"type":"run","at":"2026-01-01T12:00:00.000Z","run":"aaaaaa","seen":9,"project":"loja","title":"Frete","chips":[],"steps":[]}') as RunPanel;
+
+/** O texto visível de cada `tr`, na ordem. */
+const rowsOf = (html: string): string[] => [...html.matchAll(/<tr(?=[\s>])[^>]*>(.*?)<\/tr>/gs)].map(([, inner]) => visible(inner ?? ''));
+/** Os `data-mark`, na ordem. */
+const marksOf = (html: string): string[] => [...html.matchAll(/ data-mark="([^"]*)"/g)].map(([, mark]) => decode(mark ?? ''));
+/** Os `aria-label`, na ordem. */
+const labelsOf = (html: string): string[] => [...html.matchAll(/ aria-label="([^"]*)"/g)].map(([, label]) => decode(label ?? ''));
+/** Quantas vezes o padrão aparece no HTML. */
+const times = (html: string, pattern: RegExp): number => html.match(pattern)?.length ?? 0;
+
+test('janela, critério 6: com prova, a tabela tem as colunas, uma linha por item de proof.rows e os sinais', () => {
+  const html = draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof: PROVA });
+  assert.deepEqual(rowsOf(html), ['Caso Tem que dar Hoje 1ª', 'cem comprar R$ 100 0 15 0', 'outro – caso de tela –']);
+  assert.deepEqual(marksOf(html), ['✕', '✓', '–', '–']);
+  assert.deepEqual(labelsOf(html), ['falhou', 'passou']);
+});
+
+test('janela, critério 6: as linhas saem na ordem de proof.rows, e não na de ticket.cases', () => {
+  const proof = { ...PROVA, rows: [PROVA.rows[1], PROVA.rows[0]] } as PanelProof;
+  const html = draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof });
+  assert.deepEqual(rowsOf(html).slice(1).map((row) => row.split(' ')[0]), ['outro', 'cem']);
+});
+
+test('janela, critério 6: ✓ e ✕ são desenhos com role img e o nome, sem aria-hidden e sem o sinal no texto; – sai como texto, com e sem texto depois', () => {
+  const html = draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof: PROVA });
+  for (const [mark, name] of [['✓', 'passou'], ['✕', 'falhou']] as const) {
+    const cell = html.match(new RegExp(`<td data-mark="${mark}">.*?</td>`, 's'))?.[0] ?? '';
+    assert.match(cell, new RegExp(`<svg[^>]*role="img"[^>]*aria-label="${name}"`), mark);
+    assert.equal(cell.includes('aria-hidden'), false, mark);
+    assert.equal(visible(cell).includes(mark), false, `${mark} saiu como texto`);
+  }
+  const dashes = [...html.matchAll(/<td data-mark="–">.*?<\/td>/gs)].map(([cell]) => visible(cell));
+  assert.deepEqual(dashes, ['– caso de tela', '–']);
+});
+
+test('janela, critério 6: um id sem caso no ticket sai sem ação, só com o id', () => {
+  const html = draw({ ...MINIMA, ticket: { cases: [TICKET.cases[0]] }, proof: PROVA });
+  assert.equal(rowsOf(html)[2], 'outro – caso de tela –');
+  assert.equal(times(html, /run-action/g), 1);
+});
+
+test('janela, critério 6: um expected que falta na prova, ou só com quebras, deixa a célula vazia, mesmo com caso no ticket', () => {
+  const proof = { ...PROVA, rows: [{ ...PROVA.rows[0], expected: '\n' }, PROVA.rows[1]] } as PanelProof;
+  const html = draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof });
+  assert.equal(times(html, /<td><\/td>/g), 2);
+  assert.equal(rowsOf(html)[1], 'cem comprar R$ 100 15 0');
+  // O que a prova não diz não vem do ticket: ele pode ser de outra versão.
+  const silent = { ...PROVA, rows: [{ id: 'cem', cells: PROVA.rows[0]!.cells }] } as PanelProof;
+  assert.equal(rowsOf(draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof: silent }))[1], 'cem comprar R$ 100 15 0');
+});
+
+test('janela, critério 6: sem prova, a tabela tem só Caso e Tem que dar, uma linha por caso, e nenhum sinal', () => {
+  const html = draw({ ...MINIMA, ticket: { cases: TICKET.cases } });
+  assert.deepEqual(rowsOf(html), ['Caso Tem que dar', 'cem comprar R$ 100 grátis', 'menos comprar R$ 99 paga']);
+  assert.deepEqual(marksOf(html), []);
+  assert.equal(times(html, /<th scope="col"/g), 2);
+});
+
+test('janela, critério 6: sem caso e sem linha da prova não há tabela, nem com o ticket sem casos', () => {
+  assert.equal(draw(MINIMA).includes('<table'), false);
+  assert.equal(draw({ ...MINIMA, ticket: { cases: [] } }).includes('<table'), false);
+  assert.equal(draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof: { labels: ['Hoje'], rows: [] } }).includes('<table'), false);
+});
+
+test('janela, critério 6: cada nome de proof.labels é uma coluna, e cada linha tem uma célula por coluna', () => {
+  const proof = { labels: ['Hoje', '1ª', '2ª', '3ª'], rows: [{ id: 'cem', cells: [{ mark: '✓' }, { mark: '✕' }, { mark: '–' }, { mark: '✓' }] }] } as PanelProof;
+  const html = draw({ ...MINIMA, ticket: { cases: TICKET.cases }, proof });
+  assert.equal(times(html, /<th scope="col"/g), 6);
+  assert.equal(marksOf(html).length, 4);
+  assert.equal(times(html, /<td[ >]/g), 5);
+});
+
+test('janela, critério 6: as medidas, as cores, as larguras e o table-layout da tabela, os 24 px e os 20 px do painel, e o corte de 4 linhas estão no CSS', () => {
+  const MEDIDAS_TABELA: [string, string, string][] = [
+    ['.run-cases', 'width', '100%'],
+    ['.run-cases', 'table-layout', 'fixed'],
+    ['.run-cases', 'overflow', 'clip'],
+    ['.run-cases', 'border', '1px solid var(--card-edge)'],
+    ['.run-cases', 'border-spacing', '0'],
+    ['.run-cases', 'border-radius', '10px'],
+    ['.run-cases th, .run-cases td', 'padding', '7px 12px'],
+    ['.run-cases th, .run-cases td', 'border-bottom', '1px solid var(--card-edge)'],
+    ['.run-cases th, .run-cases td', 'color', 'var(--icon)'],
+    ['.run-cases th, .run-cases td', 'font-size', '13px'],
+    ['.run-cases th, .run-cases td', 'font-weight', '450'],
+    ['.run-cases th, .run-cases td', 'line-height', '20px'],
+    ['.run-cases thead th', 'padding', '6px 12px'],
+    ['.run-cases thead th', 'color', 'var(--support)'],
+    ['.run-cases thead th', 'font-size', '12px'],
+    ['.run-cases thead th', 'line-height', '16px'],
+    ['.run-cases tbody tr:last-child th, .run-cases tbody tr:last-child td', 'border-bottom', '0'],
+    ['.run-cases thead th:nth-child(1)', 'width', '52%'],
+    ['.run-cases thead th:nth-child(2)', 'width', '48%'],
+    ['.run-proof thead th:nth-child(1)', 'width', '30%'],
+    ['.run-proof thead th:nth-child(2)', 'width', '18%'],
+    ['.run-case', 'color', 'var(--text)'],
+    ['.run-case', 'font-weight', '500'],
+    ['.run-action', 'color', 'var(--support)'],
+    ['.run-action', 'font-size', '12px'],
+    ['.run-action', 'line-height', '16px'],
+    ['.run-cut', 'display', '-webkit-box'],
+    ['.run-cut', '-webkit-box-orient', 'vertical'],
+    ['.run-cut', 'overflow', 'hidden'],
+    ['.run-cut', '-webkit-line-clamp', '4'],
+    ['.run-cell', 'gap', '5px'],
+    ['.run-cell svg', 'margin-top', '4px'],
+    [".run-cases td[data-mark='✓']", 'color', 'var(--passed)'],
+    [".run-cases td[data-mark='✕']", 'color', 'var(--error)'],
+    [".run-cases td[data-mark='–']", 'color', 'var(--support)'],
+    ['.run-main', 'display', 'flex'],
+    ['.run-main', 'flex-direction', 'column'],
+    ['.run-main', 'gap', '20px'],
+    ['.run-main', 'padding', '24px'],
+    ['.run-main > *', 'flex', 'none'],
+  ];
+  for (const [selector, prop, expected] of MEDIDAS_TABELA) assert.equal(value(selector, prop), expected, `${selector} ${prop}`);
+});
+
+test('janela, critério 7: a ordem do texto visível, com a tabela antes e No terminal por último', () => {
+  const html = draw({ ...MINIMA, steps: [{ name: 'Aprovar', kind: 'person', state: 'you' }], ticket: TICKET, proof: PROVA });
+  const text = visible(html);
+  assert.equal(text.slice(text.indexOf('Fica de fora')), 'Fica de fora O cupom. O resto. Limite US$ 5,00 de trabalho. De onde veio Do arquivo /x/t.md. Aviso um. Aviso dois. Ler o ticket inteiro # Frete recuado No terminal: ovenbird status aaaaaa');
+  assert.ok(html.indexOf('<table') < html.indexOf('run-facts'), 'a tabela não está antes do resto');
+  assert.ok(text.endsWith('No terminal: ovenbird status aaaaaa'));
+});
+
+test('janela, critério 7: cada campo sozinho só põe o seu, e campo ausente, vazio ou só com quebras não deixa elemento', () => {
+  assert.equal(visible(draw({ ...MINIMA, ticket: { outside: 'O cupom.' } })), 'loja Frete Fica de fora O cupom.');
+  assert.equal(visible(draw({ ...MINIMA, ticket: { limits: 'US$ 5,00 de trabalho.' } })), 'loja Frete Limite US$ 5,00 de trabalho.');
+  assert.equal(visible(draw({ ...MINIMA, ticket: { source: 'Do arquivo /x/t.md.' } })), 'loja Frete De onde veio Do arquivo /x/t.md.');
+  for (const ticket of [{}, { outside: '\n', limits: '', source: '  ' }, { outside: '', limits: '\t', source: '\u0000' }]) {
+    const html = draw({ ...MINIMA, ticket });
+    assert.equal(html.includes('run-fact'), false, JSON.stringify(ticket));
+    assert.equal(html.includes('run-warning'), false, JSON.stringify(ticket));
+    assert.equal(html.includes('run-whole'), false, JSON.stringify(ticket));
+  }
+});
+
+test('janela, critério 7: um parágrafo por aviso, na ordem, e nenhum para um aviso vazio', () => {
+  const html = draw({ ...MINIMA, ticket: { warnings: ['Aviso um.', '', '  \n', 'Aviso dois.'] } });
+  assert.equal(times(html, /<p class="run-warning">/g), 2);
+  assert.equal(visible(html), 'loja Frete Aviso um. Aviso dois.');
+});
+
+test('janela, critério 7: o ticket inteiro abre sem código, fechado, num pre, com as quebras e os recuos como vieram', () => {
+  const whole = '# Frete\n\n  recuado\n\tcom tab\n   fim';
+  const html = draw({ ...MINIMA, ticket: { whole } });
+  assert.ok(html.includes('<details class="run-whole"><summary>Ler o ticket inteiro</summary><pre>'));
+  assert.equal(times(html, /<details[\s>]/g), 1);
+  assert.equal(html.includes(' open'), false);
+  assert.ok(decode(html).includes(`<pre>${whole}</pre>`));
+});
+
+test('janela, critério 7: Fica de fora mantém as quebras; Limite e De onde veio as trocam por espaço', () => {
+  const html = draw({ ...MINIMA, ticket: { outside: 'O cupom.\n  O resto.', limits: 'US$ 5,00\nde trabalho.', source: 'Do arquivo\n/x/t.md.' } });
+  assert.ok(decode(html).includes('O cupom.\n  O resto.'));
+  assert.ok(decode(html).includes('US$ 5,00 de trabalho.'));
+  assert.ok(decode(html).includes('Do arquivo /x/t.md.'));
+  assert.ok(html.includes('class="run-fact-text run-outside"'));
+});
+
+test('janela, critério 7: cleanLines tira as pontas de cada linha, guarda o recuo, e troca o caractere escondido', () => {
+  assert.equal(cleanLines('# a\n\n  b\n\tc'), '# a\n\n  b\n\tc');
+  assert.equal(cleanLines('a\r\n b'), 'a\n b');
+  assert.equal(cleanLines('\u202e'), '<U+202E>');
+  assert.equal(cleanLines('a  \nb '), 'a\nb');
+  assert.equal(cleanLines(' \n\t'), '');
+});
+
+test('janela, critério 7: os textos do ticket aberto e dos fatos têm as medidas, as fontes e as quebras do desenho', () => {
+  const MEDIDAS_RESTO: [string, string, string][] = [
+    ['.run-facts', 'display', 'grid'],
+    ['.run-facts', 'grid-template-columns', 'repeat(auto-fit, minmax(min(172px, 100%), 1fr))'],
+    ['.run-facts', 'gap', '16px 24px'],
+    ['.run-fact', 'flex-direction', 'column'],
+    ['.run-fact', 'gap', '4px'],
+    ['.run-fact', 'min-width', '0'],
+    ['.run-fact-name', 'color', 'var(--support)'],
+    ['.run-fact-name', 'font-size', '12px'],
+    ['.run-fact-name', 'font-weight', '500'],
+    ['.run-fact-name', 'line-height', '16px'],
+    ['.run-fact-text', 'color', 'var(--icon)'],
+    ['.run-fact-text', 'font-size', '13px'],
+    ['.run-fact-text', 'line-height', '20px'],
+    ['.run-outside', 'white-space-collapse', 'preserve'],
+    ['.run-warning, .run-whole', 'color', 'var(--support)'],
+    ['.run-warning, .run-whole', 'font-size', '12px'],
+    ['.run-warning, .run-whole', 'line-height', '16px'],
+    ['.run-whole pre', 'margin', '8px 0 0'],
+    ['.run-whole pre', 'padding', '12px'],
+    ['.run-whole pre', 'border', '1px solid var(--card-edge)'],
+    ['.run-whole pre', 'border-radius', '10px'],
+    ['.run-whole pre', 'color', 'var(--text)'],
+    ['.run-whole pre', 'font-size', '12px'],
+    ['.run-whole pre', 'line-height', '16px'],
+    ['.run-whole pre', 'white-space-collapse', 'preserve'],
+    ['.run-whole pre', 'text-wrap-mode', 'wrap'],
+  ];
+  for (const [selector, prop, expected] of MEDIDAS_RESTO) assert.equal(value(selector, prop), expected, `${selector} ${prop}`);
+  assert.equal(value('.run-whole pre', 'font-family'), value('.run-terminal code', 'font-family'));
+});
+
+test('janela, critério 10: HTML em todos os textos do ticket e da prova sai como texto, sem elemento, e cada texto aparece inteiro', () => {
+  const ticket = { ...TICKET, whole: '<b>w</b>', outside: '<textarea>t</textarea>', limits: '<b>l</b>', source: '<a>s</a>', warnings: ['<select>s</select>', 'Aviso dois.'], cases: [{ id: '<b>c</b>', action: '<button>x</button>', expected: '<input>' }] } as PanelTicket;
+  const proof = { labels: ['<a>l</a>'], rows: [{ id: '<b>c</b>', expected: '<input>', cells: [{ mark: '✓', text: '<b>c</b>' }] }] } as PanelProof;
+  const html = draw({ ...MINIMA, ticket, proof });
+  assert.equal(/<(button|a|input|textarea|select|b)[\s>/]/.test(html), false, 'saiu um elemento');
+  for (const text of ['<b>w</b>', '<textarea>t</textarea>', '<b>l</b>', '<a>s</a>', '<select>s</select>', '<button>x</button>', '<input>', '<a>l</a>', '<b>c</b>']) {
+    assert.ok(decode(html).includes(text), `o texto ${text} não apareceu`);
+  }
+});
+
+test('janela, critério 10: a ação, Tem que dar e o texto da célula longos estão inteiros no title', () => {
+  const long = Array.from({ length: 120 }, (_, i) => `palavra${i}`).join(' ');
+  const html = draw({ ...MINIMA, ticket: { cases: [{ id: 'cem', action: long, expected: 'x' }] }, proof: { labels: ['Hoje'], rows: [{ id: 'cem', expected: long, cells: [{ mark: '✓', text: long }] }] } });
+  assert.equal(html.split(`title="${long}"`).length - 1, 3);
+});
+
+test('janela, critério 10: quebra de linha e \\u202e saem limpos no texto e no title, na ação, no Tem que dar e na célula', () => {
+  const html = draw({ ...MINIMA, ticket: { cases: [{ id: 'cem', action: 'comprar\nR$ 100\u202e', expected: 'grátis\nfinal' }] }, proof: { labels: ['Hoje'], rows: [{ id: 'cem', expected: 'grátis\nfinal', cells: [{ mark: '✓', text: 'sim\n\u202e' }] }] } });
+  assert.ok(html.includes('title="comprar R$ 100&lt;U+202E&gt;"'));
+  assert.ok(html.includes('title="grátis final"'));
+  assert.ok(html.includes('title="sim &lt;U+202E&gt;"'));
+  assert.equal(html.includes('\u202e'), false);
+  assert.ok(visible(html).includes('comprar R$ 100<U+202E>'));
+  assert.ok(visible(html).includes('grátis final'));
 });
