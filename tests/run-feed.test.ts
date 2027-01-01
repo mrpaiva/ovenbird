@@ -35,7 +35,7 @@ function feed(t: TestContext): World {
  * Escreve uma execução à mão, como o disco a guarda: pasta, `lock` vazio, `project.json`, o fluxo, o ticket e os eventos. `copies`
  * são as outras versões do ticket; `raw` troca os eventos por um texto cru.
  */
-function writeRun(world: World, id: string, events: Body[], options: { ticket?: string; copies?: Record<number, string>; flow?: string; raw?: string } = {}): void {
+function writeRun(world: World, id: string, events: Body[], options: { ticket?: string; copies?: Record<number, string>; flow?: string; raw?: string; runtime?: string } = {}): void {
   const dir = world.path('.local', 'state', 'ovenbird', 'runs', id);
   fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'lock'), '');
@@ -43,6 +43,7 @@ function writeRun(world: World, id: string, events: Body[], options: { ticket?: 
   fs.writeFileSync(path.join(dir, 'flow', 'flow.json'), options.flow ?? EXAMPLE);
   fs.writeFileSync(path.join(dir, 'ticket.md'), options.ticket ?? TICKET);
   for (const [version, text] of Object.entries(options.copies ?? {})) fs.writeFileSync(path.join(dir, `ticket-${version}.md`), text);
+  if (options.runtime !== undefined) fs.writeFileSync(path.join(dir, 'runtime.json'), options.runtime);
   const lines = events.map((body, i) => JSON.stringify({ v: 1, seq: i + 1, at: AT, ...body }));
   fs.writeFileSync(path.join(dir, 'events.jsonl'), options.raw ?? `${lines.join('\n')}\n`);
 }
@@ -93,6 +94,7 @@ test('janela, critério 5: o leitor escreve uma linha com o cabeçalho de uma es
         { name: 'Revisar', kind: 'agent', state: 'todo' },
         { name: 'Entregar', kind: 'script', state: 'todo' },
       ],
+      ticket: { version: 1, path: world.path('ticket.md'), whole: TICKET, cases: [], source: `Do arquivo ${world.path('ticket.md')}.`, warnings: [] },
     },
   );
 });
@@ -291,4 +293,103 @@ test('janela, critério 11: o leitor não alcança o que grava: control, launch 
   const writer = reach('src/run-order.ts');
   assert.ok(writer.has('src/control.ts'), 'a busca tem de alcançar src/control.ts a partir de src/run-order.ts');
   assert.ok(writer.has('src/launch.ts'), 'a busca tem de alcançar src/launch.ts a partir de src/run-order.ts');
+});
+
+// O que o ticket diz no leitor: os casos, o que fica de fora, os limites, o texto inteiro e os avisos, numa execução de verdade.
+
+const FULL = '# Frete grátis\n\n## Problem\n\nPaga frete.\n\n## Cases\n\n### um\n\n- criterion: 1\n- level: command\n- action: pedir\n- expected: ok\n- uses: none\n\n## Out of scope\n\nO cupom.\n';
+const RUNTIME = '{"version":1,"roles":{},"limits":{"usd":5,"minutes":30}}';
+const PAUSED: Body = { type: 'paused', step: 'write_proof', reason: 'cost_limit', detail: 'x' };
+const RESUMED: Body = { type: 'resumed', step: 'write_proof', reason: 'cost_limit' };
+const FRASE = 'US$ 5,00 e 30 min de trabalho. Se passar, eu paro e pergunto.';
+
+test('janela, critério 6: um ticket completo dá o texto inteiro, os casos e o que fica de fora', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world, FULL), ASKED], { ticket: FULL });
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.deepEqual(line.ticket, {
+    version: 1,
+    path: world.path('ticket.md'),
+    whole: FULL,
+    cases: [{ id: 'um', action: 'pedir', expected: 'ok' }],
+    outside: 'O cupom.',
+    source: `Do arquivo ${world.path('ticket.md')}.`,
+    warnings: [],
+  });
+});
+
+test('janela, critério 7: o original igual, ou igual a menos o que o TLC anota, não dá aviso; uma linha a mais dá o aviso; apagado não dá', (t) => {
+  const world = feed(t);
+  const source = world.path('ticket.md');
+  writeRun(world, RUN, [created(world), ASKED]);
+  fs.writeFileSync(source, TICKET);
+  assert.deepEqual((readRun(world).line.ticket as Body).warnings, []);
+  fs.writeFileSync(source, `# Frete grátis\n**Approved**: 2026-01-01\n\n## Problem\n\nQuem compra R$ 100\npaga o frete.\n\nOutro parágrafo.\n`);
+  assert.deepEqual((readRun(world).line.ticket as Body).warnings, []);
+  fs.writeFileSync(source, `${TICKET}Uma linha a mais.\n`);
+  assert.deepEqual((readRun(world).line.ticket as Body).warnings, ['O arquivo do ticket mudou. Aqui está a versão 1.']);
+  fs.rmSync(source);
+  const gone = readRun(world);
+  assert.equal(gone.code, 0);
+  assert.deepEqual((gone.line.ticket as Body).warnings, []);
+});
+
+test('janela, critério 7: a versão 2 lê ticket-2.md, e o aviso de arquivo mudado diz versão 2', (t) => {
+  const world = feed(t);
+  const changed: Body = { type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: sha256(SECOND), found: {} } };
+  writeRun(world, RUN, [created(world), ASKED, changed, ASKED], { copies: { 2: SECOND } });
+  fs.writeFileSync(world.path('ticket.md'), 'outro texto\n');
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.equal((line.ticket as Body).whole, SECOND);
+  assert.deepEqual((line.ticket as Body).warnings, ['O arquivo do ticket mudou. Aqui está a versão 2.']);
+});
+
+test('janela, critério 7: com os limites, a frase começa com US$ 5,00 e 30 min; depois de uma pausa e uma retomada pelo gasto, ela soma o que foi liberado', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED], { runtime: RUNTIME });
+  assert.equal((readRun(world).line.ticket as Body).limits, FRASE);
+  const world2 = feed(t);
+  writeRun(world2, RUN, [created(world2), ASKED, APPROVED, PAUSED, RESUMED], { runtime: RUNTIME });
+  assert.equal((readRun(world2).line.ticket as Body).limits, 'US$ 10,00 e 30 min de trabalho. Se passar, eu paro e pergunto.');
+});
+
+test('janela, critério 7: sem runtime.json, ou com um que não é JSON, o limite falta e o resto da linha sai', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED]);
+  const none = readRun(world);
+  assert.equal(none.code, 0);
+  assert.equal('limits' in (none.line.ticket as Body), false);
+  assert.equal(none.line.summary, 'Quem compra R$ 100 paga o frete.');
+  const broken = feed(t);
+  writeRun(broken, RUN, [created(broken), ASKED], { runtime: 'não é json' });
+  const bad = readRun(broken);
+  assert.equal(bad.code, 0);
+  assert.equal('limits' in (bad.line.ticket as Body), false);
+  assert.equal(bad.line.title, 'Frete grátis');
+});
+
+test('janela, critério 7: com a cópia alterada, ou ausente, a saída é 0 e ticket traz só limits, path, source e version', (t) => {
+  const changed = feed(t);
+  // A cópia da versão 1 é o `ticket.md` da execução: trocada, não confere com o `sha256` gravado.
+  writeRun(changed, RUN, [created(changed), ASKED], { runtime: RUNTIME, ticket: 'outro texto, que não é o do arquivo\n' });
+  const altered = readRun(changed);
+  assert.equal(altered.code, 0);
+  assert.deepEqual(Object.keys(altered.line.ticket as Body).sort(), ['limits', 'path', 'source', 'version']);
+  const missing = feed(t);
+  writeRun(missing, RUN, [created(missing), ASKED], { runtime: RUNTIME });
+  fs.rmSync(missing.path('.local', 'state', 'ovenbird', 'runs', RUN, 'ticket.md'));
+  const gone = readRun(missing);
+  assert.equal(gone.code, 0);
+  assert.deepEqual(Object.keys(gone.line.ticket as Body).sort(), ['limits', 'path', 'source', 'version']);
+  assert.equal(gone.line.summary, undefined);
+});
+
+test('janela, critério 7: num fluxo sem aprovação, ticket traz whole, cases, warnings e limits, sem version, path nem source', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [{ type: 'run_created', project: 'loja', flow: 'teste' }], { flow: JSON.stringify(single), runtime: RUNTIME });
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.deepEqual(line.ticket, { whole: TICKET, cases: [], warnings: [], limits: FRASE });
 });

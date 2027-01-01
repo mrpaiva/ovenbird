@@ -41,7 +41,7 @@ type Line = { number: number; text: string; fenced?: true; heading?: { level: nu
  * Dentro das três seções, uma linha que não foi entendida é um erro, e nunca é ignorada:
  * um critério perdido em silêncio chegaria à aprovação sem prova.
  */
-export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[]; scope?: Scope; after?: After; afterErrors: string[]; scopeErrors: string[]; problem?: string; others: string[]; sections: string[] } {
+export function readTicket(text: string, hidden: readonly Hidden[] = []): { ticket: Ticket; errors: string[]; promise: Promised; promiseErrors: string[]; scope?: Scope; after?: After; afterErrors: string[]; scopeErrors: string[]; problem?: string; outside?: string; others: string[]; sections: string[] } {
   const errors: string[] = [];
   const lines = readLines(text, errors);
   const sections = splitSections(lines, errors);
@@ -68,15 +68,29 @@ export function readTicket(text: string, hidden: readonly Hidden[] = []): { tick
 
 /** As seções que têm um lugar próprio na aprovação. */
 const SHOWN = ['problem', 'delivery', 'scope', ...SECTIONS];
+/** Os nomes, em minúsculas, das seções de nível 2 do que fica de fora. */
+export const OUTSIDE: readonly string[] = ['out of scope', 'fora do escopo'];
 
-/** O texto de `## Problem`, o nome de cada seção, em minúsculas, e as que nada aqui lê: elas vão aos agentes do mesmo jeito. */
-function readRest(lines: Line[]): { problem?: string; others: string[]; sections: string[] } {
+/**
+ * O texto de `## Problem` e o de `## Out of scope` ou `## Fora do escopo` (`outside`, quando a seção existe e tem texto), o nome de
+ * cada seção, em minúsculas, e as que nada aqui lê: elas vão aos agentes do mesmo jeito.
+ */
+function readRest(lines: Line[]): { problem?: string; outside?: string; others: string[]; sections: string[] } {
   const starts = lines.flatMap(({ heading }, i) => (heading !== undefined && heading.level <= 2 ? [{ i, ...heading }] : []));
   const isProblem = ({ level, text }: { level: number; text: string }): boolean => level === 2 && text.toLowerCase() === 'problem';
+  const isOutside = ({ level, text }: { level: number; text: string }): boolean => level === 2 && OUTSIDE.includes(oneLine(text).toLowerCase());
   const problem = starts.flatMap((start, at) => (isProblem(start) ? [lines.slice(start.i + 1, starts[at + 1]?.i).map(({ text }) => text).join('\n').trim()] : [])).filter((text) => text !== '').join('\n\n');
+  // Sem as linhas vazias das pontas; o recuo da primeira linha é do texto e fica.
+  const outside = starts.flatMap((start, at) => {
+    if (!isOutside(start)) return [];
+    const body = lines.slice(start.i + 1, starts[at + 1]?.i);
+    const first = body.findIndex(({ text }) => text.trim() !== '');
+    const last = body.findLastIndex(({ text }) => text.trim() !== '');
+    return first === -1 ? [] : [body.slice(first, last + 1).map(({ text }) => text).join('\n')];
+  }).join('\n\n');
   const title = starts.findIndex(({ level }) => level === 1);
   const others = starts.filter(({ level, text }, at) => at !== title && !(level === 2 && SHOWN.includes(text.toLowerCase()))).map(({ level, text }) => `${'#'.repeat(level)} ${oneLine(text)}`.trim());
-  return { ...(problem === '' ? {} : { problem }), others, sections: starts.filter(({ level }) => level === 2).map(({ text }) => text.toLowerCase()) };
+  return { ...(problem === '' ? {} : { problem }), ...(outside === '' ? {} : { outside }), others, sections: starts.filter(({ level }) => level === 2).map(({ text }) => text.toLowerCase()) };
 }
 
 /** O que só aparece olhando o ticket inteiro: critério sem prova, caso sem critério e defeito que não se mostra. */

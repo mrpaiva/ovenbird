@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { board, type Seen } from '../src/board.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { panel, type PanelStep, type RunPanel } from '../src/panel.ts';
+import { panel, type PanelDisk, type PanelStep, type RunPanel, warningsOf } from '../src/panel.ts';
 import { computeState } from '../src/state.ts';
 import { measureTimes, type Times } from '../src/times.ts';
 import { single, story } from './reviews.ts';
@@ -35,8 +35,8 @@ function unreadable(problem?: string): Seen {
 }
 
 /** O cabeçalho de uma execução que pode ser lida. Uma mensagem no lugar dele é um erro do teste. */
-function cabecalho(one: Seen, at: string, ticket?: string, events?: RunEvent[]): RunPanel {
-  const line = panel(one, at, ticket, events);
+function cabecalho(one: Seen, at: string, ticket?: string, events?: RunEvent[], disk?: PanelDisk): RunPanel {
+  const line = panel(one, at, ticket, events, disk);
   if (line.type !== 'run') throw new Error(`o painel devolveu uma mensagem: ${line.text}`);
   return line;
 }
@@ -57,8 +57,9 @@ test('janela, critério 5: a linha do cabeçalho de uma espera de aprovação sa
     summary: 'Quem compra R$ 100 paga o frete.',
     chips: ['Ticket novo', '6 min', 'US$ 0,22'],
     steps: [],
+    ticket: { version: 1, path: '/x/ticket.md', whole: TICKET, cases: [], source: 'Do arquivo /x/ticket.md.', warnings: [] },
   });
-  assert.deepEqual(Object.keys(line), ['v', 'type', 'at', 'run', 'seen', 'project', 'title', 'summary', 'chips', 'steps']);
+  assert.deepEqual(Object.keys(line), ['v', 'type', 'at', 'run', 'seen', 'project', 'title', 'summary', 'chips', 'steps', 'ticket']);
 });
 
 test('janela, critério 5: sem título, o título é o identificador; sem projeto, o nome é projeto desconhecido', () => {
@@ -395,3 +396,108 @@ test('janela, critério 5: sem eventos, ou com um fluxo ou um evento fora da for
 const ASKED_TESTER: EventBody = { type: 'asked', step: 'ask_tester', question: 'Responde?', options: ['continue'] };
 const ANSWERED_CONTINUE: EventBody = { type: 'answered', step: 'ask_tester', verdict: 'continue', text: '' };
 const ASKED_WORK: EventBody = { type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['redo_proof'] };
+
+// O que o ticket diz: os casos, o que fica de fora, os limites, a origem, o texto e os avisos. O texto dos casos e o de fora são fixos.
+
+const CASES_TICKET = ['# Frete grátis', '', '## Problem', '', 'Paga frete.', '', '## Cases', '', '### zeta', '', '- criterion: 1', '- level: command', '- action: pedir', '- expected: ok', '- uses: none', '', '### alfa', '', '- criterion: 1', '- level: command', '- action: pagar', '- expected: linha um', '  linha dois', '- uses: none', ''].join('\n');
+const OUTSIDE_TICKET = ['# Frete grátis', '', '## Problem', '', 'Paga frete.', '', '## OUT OF SCOPE', '', '  recuado', '### sub', 'Fim.', '', '## Fora do escopo', '', 'O cupom.', '', '## Notas', '', 'Nada.', ''].join('\n');
+const NOTES_TICKET = '# Frete grátis\n\n## Problem\n\nPaga frete.\n\n## Notas\n\nNada.\n';
+const CHANGED_SOURCE: PanelDisk = { source: 'changed' };
+
+test('janela, critério 6: os casos saem na ordem do ticket, só com id, action e expected, e o expected de várias linhas sai como está', () => {
+  const cases = cabecalho(seen(WAITING()), AT, CASES_TICKET).ticket?.cases;
+  assert.deepEqual(cases, [
+    { id: 'zeta', action: 'pedir', expected: 'ok' },
+    { id: 'alfa', action: 'pagar', expected: 'linha um\nlinha dois' },
+  ]);
+  assert.deepEqual(Object.keys(cases![0]!), ['id', 'action', 'expected']);
+});
+
+test('janela, critério 6: um ticket sem casos dá a lista vazia, e sem o texto não há casos', () => {
+  assert.deepEqual(cabecalho(seen(WAITING()), AT, TICKET).ticket?.cases, []);
+  assert.equal('cases' in cabecalho(seen(WAITING()), AT, undefined, undefined, CHANGED_SOURCE).ticket!, false);
+});
+
+test('janela, critério 7: whole é o texto da cópia como está, com BOM e CRLF', () => {
+  for (const text of [TICKET, '\uFEFF# Frete grátis\r\n\r\n## Problem\r\n\r\nPaga frete.\r\n']) {
+    assert.equal(cabecalho(seen(WAITING()), AT, text).ticket?.whole, text);
+  }
+});
+
+test('janela, critério 7: outside junta as duas seções de fora com uma linha vazia, mantém o recuo e um ### dentro', () => {
+  assert.equal(cabecalho(seen(WAITING()), AT, OUTSIDE_TICKET).ticket?.outside, '  recuado\n### sub\nFim.\n\nO cupom.');
+  const only = cabecalho(seen(WAITING()), AT, '# Frete grátis\n\n## Fora do escopo\n\nO cupom.\n').ticket;
+  assert.equal(only?.outside, 'O cupom.');
+});
+
+test('janela, critério 7: outside falta sem a seção, e falta quando ela está vazia', () => {
+  assert.equal('outside' in cabecalho(seen(WAITING()), AT, TICKET).ticket!, false);
+  assert.equal('outside' in cabecalho(seen(WAITING()), AT, '# Frete grátis\n\n## Fora do escopo\n\n\n## Notas\n\nNada.\n').ticket!, false);
+});
+
+test('janela, critério 7: os avisos saem em ordem, com os nomes separados por vírgula e sem as seções de fora', () => {
+  const text = '# Frete grátis\n\n## Notas\n\nA.\n\n## Anexo\n\nB.\n\n## Fora do escopo\n\nC.\n\n## Out of scope\n\n## Riscos\n\nD.\n';
+  assert.deepEqual(cabecalho(seen(WAITING()), AT, text).ticket?.warnings, ['O ticket também diz: Notas, Anexo, Riscos. Os agentes leem tudo.']);
+});
+
+test('janela, critério 7: uma seção de fora vazia não entra no aviso, e um # Fora do escopo de nível 1 entra', () => {
+  assert.deepEqual(warningsOf(['## Fora do escopo', '## Out of scope'], undefined, undefined), []);
+  assert.deepEqual(warningsOf(['# Fora do escopo'], undefined, undefined), ['O ticket também diz: Fora do escopo. Os agentes leem tudo.']);
+});
+
+test('janela, critério 7: um título sem nome não entra no aviso, e sem nenhum nome o aviso não vem', () => {
+  assert.deepEqual(warningsOf(['##', '## Notas'], undefined, undefined), ['O ticket também diz: Notas. Os agentes leem tudo.']);
+  assert.deepEqual(warningsOf(['##'], undefined, undefined), []);
+  assert.deepEqual(cabecalho(seen(WAITING()), AT, '# Frete grátis\n\n## \n\nNada.\n').ticket?.warnings, []);
+});
+
+test('janela, critério 7: o aviso de arquivo mudado vem depois do de seção, com a versão guardada; cada outro estado não traz nada', () => {
+  assert.deepEqual(warningsOf(['## Notas'], 2, 'changed'), ['O ticket também diz: Notas. Os agentes leem tudo.', 'O arquivo do ticket mudou. Aqui está a versão 2.']);
+  assert.deepEqual(warningsOf([], 2, 'changed'), ['O arquivo do ticket mudou. Aqui está a versão 2.']);
+  assert.deepEqual(warningsOf(['## Notas'], 2, 'same'), ['O ticket também diz: Notas. Os agentes leem tudo.']);
+  assert.deepEqual(warningsOf(['## Notas'], 2, 'missing'), ['O ticket também diz: Notas. Os agentes leem tudo.']);
+  assert.deepEqual(cabecalho(seen(WAITING()), AT, NOTES_TICKET, undefined, CHANGED_SOURCE).ticket?.warnings, ['O ticket também diz: Notas. Os agentes leem tudo.', 'O arquivo do ticket mudou. Aqui está a versão 1.']);
+});
+
+test('janela, critério 7: os limites dizem os dois, só o gasto, só o tempo, nenhum, 7,5 min, e somem sem limits', () => {
+  const limit = (disk?: PanelDisk): unknown => cabecalho(seen(WAITING()), AT, TICKET, undefined, disk).ticket?.limits;
+  assert.equal(limit({ limits: { usd: 5, minutes: 30 } }), 'US$ 5,00 e 30 min de trabalho. Se passar, eu paro e pergunto.');
+  assert.equal(limit({ limits: { usd: 5 } }), 'US$ 5,00 de trabalho. Se passar, eu paro e pergunto.');
+  assert.equal(limit({ limits: { minutes: 30 } }), '30 min de trabalho. Se passar, eu paro e pergunto.');
+  assert.equal(limit({ limits: {} }), 'Sem limite de gasto nem de tempo.');
+  assert.equal(limit({ limits: { minutes: 7.5 } }), '7,5 min de trabalho. Se passar, eu paro e pergunto.');
+  assert.equal(limit({ limits: { minutes: 0.1 + 0.1 + 0.1 } }), '0,3 min de trabalho. Se passar, eu paro e pergunto.');
+  assert.equal('limits' in cabecalho(seen(WAITING()), AT, TICKET).ticket!, false);
+});
+
+test('janela, critério 7: o caminho com quebra de linha sai cru em path e numa linha só em source', () => {
+  const created: EventBody = { type: 'run_created', project: 'loja', flow: 'f', ticket: { version: 1, sha256: 'a', found: {}, source: '/x/a\nb.md' } };
+  const ticket = cabecalho(seen(story(1, created, ASKED)), AT, TICKET).ticket!;
+  assert.equal(ticket.path, '/x/a\nb.md');
+  assert.equal(ticket.source?.includes('\n'), false);
+  assert.equal(ticket.source?.startsWith('Do arquivo /x/a'), true);
+});
+
+test('janela, critério 7: sem a origem no estado caem só version, path e source, e a linha continua', () => {
+  const created: EventBody = { type: 'run_created', project: 'loja', flow: 'f', ticket: { version: 1, sha256: 'a', found: {} } } as EventBody;
+  const line = cabecalho(seen(story(1, created, ASKED)), AT, TICKET, undefined, { limits: { usd: 5 } });
+  assert.deepEqual(Object.keys(line.ticket!).sort(), ['cases', 'limits', 'warnings', 'whole']);
+  assert.equal(line.summary, 'Quem compra R$ 100 paga o frete.');
+});
+
+test('janela, critério 7: sem texto, só version, path, source e limits, mesmo com a cópia alterada', () => {
+  const ticket = cabecalho(seen(WAITING()), AT, undefined, undefined, { source: 'changed', limits: { usd: 5 } }).ticket;
+  assert.deepEqual(ticket, { version: 1, path: '/x/ticket.md', source: 'Do arquivo /x/ticket.md.', limits: 'US$ 5,00 de trabalho. Se passar, eu paro e pergunto.' });
+});
+
+test('janela, critério 7: num fluxo sem aprovação não há versão, caminho, origem nem aviso de arquivo; sem texto e sem limite, não há ticket', () => {
+  const events = story(1, { type: 'run_created', project: 'loja', flow: 'teste' }, { type: 'step_started', step: 'build', visit: 1, interrupted: false });
+  const withText = cabecalho(seen(events, { flow: single }), AT, NOTES_TICKET, undefined, { source: 'changed', limits: { usd: 5 } }).ticket;
+  assert.deepEqual(withText, {
+    whole: NOTES_TICKET,
+    cases: [],
+    warnings: ['O ticket também diz: Notas. Os agentes leem tudo.'],
+    limits: 'US$ 5,00 de trabalho. Se passar, eu paro e pergunto.',
+  });
+  assert.equal('ticket' in cabecalho(seen(events, { flow: single }), AT), false);
+});
