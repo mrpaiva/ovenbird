@@ -14,11 +14,10 @@ export const WORK = '/work';
 export const OUT = '/out';
 /** A pasta do fluxo, na caixa de um script isolado. */
 export const FLOW = '/flow';
-const HOME = '/home/agent';
+export const HOME = '/home/agent';
 const NODE = '/opt/node';
 /** O que o Ovenbird põe na caixa do agente: o repasse da ferramenta de comando e o socket dela. Na do opencode, também a ponte e o socket da saída. */
 const OVENBIRD = '/opt/ovenbird';
-export const PROGRAM = '/opt/claude/claude';
 /** Onde o opencode aparece na caixa dele. */
 const OPENCODE = '/opt/opencode/opencode';
 
@@ -189,7 +188,7 @@ const ETC = ['alternatives', 'ld.so.cache', 'localtime', 'ssl/certs', 'ssl/opens
  * Começa do zero: nada da máquina aparece se não estiver nesta lista. Vale para todas as caixas, e todas
  * são abertas pelo condutor, porque um `bwrap` dentro de outro falha no perfil do AppArmor feito para ele.
  */
-function closedBox(boxDir: string, env: Record<string, string>, bin: string[]): string[] {
+export function closedBox(boxDir: string, env: Record<string, string>, bin: string[]): string[] {
   const args = ['--unshare-user', '--unshare-all', '--die-with-parent', '--cap-drop', 'ALL', '--clearenv', '--ro-bind', '/usr', '/usr'];
   for (const dir of ['bin', 'sbin', 'lib', 'lib32', 'lib64', 'libx32']) {
     const stat = fs.lstatSync(`/${dir}`, { throwIfNoEntry: false });
@@ -251,7 +250,7 @@ function hasPlace(dir: string, inside: string, source: string): boolean {
   return place === undefined || given === undefined || place.isDirectory() === given.isDirectory();
 }
 
-function workArgs({ dir, locked, proof }: Mounted, boxDir: string, writable: boolean): string[] {
+export function workArgs({ dir, locked, proof }: Mounted, boxDir: string, writable: boolean): string[] {
   return [
     writable ? '--bind' : '--ro-bind', dir, WORK,
     '--ro-bind', path.join(boxDir, 'empty'), `${WORK}/.git`,
@@ -261,42 +260,8 @@ function workArgs({ dir, locked, proof }: Mounted, boxDir: string, writable: boo
   ];
 }
 
-/** Desligam o que o Claude Code faria por conta própria: conectores, páginas, troca de modelo e atualização. */
-const PROGRAM_ENV = {
-  ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
-  CLAUDE_CODE_DISABLE_ARTIFACT: '1',
-  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-  CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: '1',
-  CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: '1',
-  DISABLE_AUTOUPDATER: '1',
-};
-
-/** A caixa do programa do agente: tem o login e a rede, e nenhuma ferramenta que rode comando nela. */
-export function programBox(options: {
-  boxDir: string;
-  /** Programa já resolvido, sem links. */
-  program: string;
-  login: string;
-  /** Para onde vão as conversas. Sem ela, somem com a caixa. */
-  sessions?: string;
-  work?: Mounted;
-  writable?: boolean;
-  /** Socket em que o condutor atende a ferramenta de comando. */
-  socket?: string;
-}): string[] {
-  const { boxDir, program, login, sessions, work, writable = false, socket } = options;
-  return [
-    ...closedBox(boxDir, PROGRAM_ENV, []),
-    '--share-net', '--ro-bind-try', '/etc/resolv.conf', '/etc/resolv.conf',
-    '--ro-bind', program, PROGRAM,
-    ...loginArgs(login, boxDir, sessions),
-    ...(socket === undefined ? [] : relayArgs(socket)),
-    ...(work === undefined ? ['--dir', WORK, '--chdir', WORK] : workArgs(work, boxDir, writable)),
-  ];
-}
-
 /** O repasse da ferramenta de comando, e o socket dela, como o programa do agente os vê. */
-function relayArgs(socket: string): string[] {
+export function relayArgs(socket: string): string[] {
   return ['--ro-bind', RELAY_FILE, `${OVENBIRD}/relay.ts`, '--ro-bind', socket, `${OVENBIRD}/run.sock`];
 }
 
@@ -337,28 +302,6 @@ const OPENCODE_CONFIG = {
     { action: 'ovenbird_*', resource: '*', effect: 'allow' },
   ],
 };
-
-/**
- * A pasta do login entra inteira, porque a trava que protege a renovação dele fica nela: com só o arquivo,
- * a caixa e a sessão do dia a dia se atropelariam. O resto do que há nela é coberto por algo vazio. A cobertura
- * é a do começo do passo: um arquivo que outra sessão crie ou troque depois aparece para o programa. O agente
- * continua sem alcançá-lo, porque `--restricted` prende as ferramentas de arquivo dele à cópia.
- * Um link não precisa de cobertura: aponta para fora da caixa, ou para algo já coberto.
- */
-function loginArgs(login: string, boxDir: string, sessions: string | undefined): string[] {
-  const args = ['--bind', login, `${HOME}/.claude`];
-  for (const entry of fs.readdirSync(login, { withFileTypes: true })) {
-    if (entry.name === '.credentials.json' || entry.name.startsWith('.oauth_refresh.lock') || entry.isSymbolicLink()) continue;
-    const target = `${HOME}/.claude/${entry.name}`;
-    if (entry.isDirectory()) args.push('--tmpfs', target);
-    else args.push('--ro-bind', path.join(boxDir, 'empty'), target);
-  }
-  // Se `projects` é um link, não dá para montar em cima dele: monta-se no lugar para onde ele aponta.
-  const projects = path.join(login, 'projects');
-  const link = fs.lstatSync(projects, { throwIfNoEntry: false })?.isSymbolicLink() === true ? fs.readlinkSync(projects) : 'projects';
-  args.push(...(sessions === undefined ? ['--tmpfs'] : ['--bind', sessions]), path.resolve(HOME, '.claude', link));
-  return args;
-}
 
 /**
  * A caixa do programa opencode: sem rede e sem login, e o único caminho para fora é a ponte e o socket da saída.
