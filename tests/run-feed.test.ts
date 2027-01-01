@@ -435,3 +435,132 @@ test('janela, critério 6: com a cópia do ticket alterada, o leitor põe em pro
   const { rows } = line.proof as { rows: { id: string; expected?: string }[] };
   assert.deepEqual(rows.map(({ id, expected }) => [id, expected]), [['um', 'certo']]);
 });
+
+/**
+ * Um leitor aberto, com a entrada ligada: as linhas inteiras que ele escreve, já lidas como JSON, o que foi para o erro, o código e se
+ * ele saiu. Quem o encerra, também numa falha, é o `t.after` do `World`, que mata todo processo com o `HOME` dele.
+ */
+function follower(world: World, id = RUN) {
+  const child = spawn(process.execPath, [FEED, id, '--follow'], { cwd: world.home, env: world.env });
+  const f = { child, lido: [] as Record<string, unknown>[], err: '', resto: '', codigo: null as number | null, saiu: false };
+  child.stdout.setEncoding('utf8').on('data', (texto: string) => {
+    const partes = (f.resto + texto).split('\n');
+    f.resto = partes.pop()!;
+    for (const linha of partes) f.lido.push(JSON.parse(linha) as Record<string, unknown>);
+  });
+  child.stderr.setEncoding('utf8').on('data', (texto: string) => (f.err += texto));
+  child.on('close', (codigo: number | null) => {
+    f.codigo = codigo;
+    f.saiu = true;
+  });
+  return f;
+}
+type Follower = ReturnType<typeof follower>;
+
+/** Os tipos das linhas que o leitor aberto escreveu, sem os sinais de vida. */
+const tipos = (f: Follower): unknown[] => f.lido.filter((linha) => linha.type !== 'alive').map((linha) => linha.type);
+
+/** O evento que acrescenta a mudança: a execução cancelada, com seq 3, como o Ovenbird a grava. */
+const ENDED_LINE = `${JSON.stringify({ v: 1, seq: 3, at: AT, type: 'ended', state: 'cancelled' })}\n`;
+
+test('janela, critério 8: o leitor aberto escreve a linha logo e outra em até 2 s depois da mudança, com o sinal de vida aos 5 s, e sai com 0 quando a entrada fecha', async (t) => {
+  const world = feed(t).uncached();
+  writeRun(world, RUN, [created(world), ASKED]);
+  writeRun(world, 'aaaaab', [created(world), ASKED]);
+  const f = follower(world);
+  await until(() => f.lido.length === 1, 10);
+  // A mudança de outra execução, que não aparece neste painel, não escreve nada: só o sinal de vida aparece até aqui.
+  const ate = await world.elapsed(() => {
+    fs.appendFileSync(world.path('.local', 'state', 'ovenbird', 'runs', 'aaaaab', 'events.jsonl'), ENDED_LINE);
+    return until(() => f.lido.some((linha) => linha.type === 'alive'), 10);
+  });
+  assert.ok(ate >= 4000 && ate <= 6000, `o sinal de vida saiu em ${ate} ms`);
+  assert.deepEqual(f.lido.map((linha) => linha.type), ['run', 'alive']);
+  const alive = f.lido[1]!;
+  assert.deepEqual(Object.keys(alive).sort(), ['at', 'type', 'v']);
+  assert.equal(alive.v, 1);
+  assert.match(String(alive.at), ISO);
+  // A mudança da execução deste painel aparece em até 2 s.
+  const depois = await world.elapsed(() => {
+    fs.appendFileSync(world.path('.local', 'state', 'ovenbird', 'runs', RUN, 'events.jsonl'), ENDED_LINE);
+    return until(() => f.lido.filter((linha) => linha.type === 'run').length === 2, 10);
+  });
+  assert.ok(depois <= 2000, `a mudança saiu em ${depois} ms`);
+  assert.deepEqual(f.lido.filter((linha) => linha.type === 'run').map((linha) => linha.seen), [2, 3]);
+  f.child.stdin.end();
+  await until(() => f.saiu, 10);
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+});
+
+test('janela, critério 9: com o leitor aberto, a execução que some dá a mensagem uma vez, e a linha volta quando ela volta', async (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED]);
+  const dir = world.path('.local', 'state', 'ovenbird', 'runs', RUN);
+  const f = follower(world);
+  await until(() => tipos(f).length === 1, 10);
+  fs.renameSync(dir, world.path('fora'));
+  await until(() => tipos(f).length === 2, 10);
+  fs.renameSync(world.path('fora'), dir);
+  await until(() => tipos(f).length === 3, 10);
+  f.child.stdin.end();
+  await until(() => f.saiu, 10);
+  assert.deepEqual(tipos(f), ['run', 'problem', 'run']);
+  assert.deepEqual(f.lido.find((linha) => linha.type === 'problem'), { v: 1, type: 'problem', text: 'Esta execução não existe mais.' });
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+});
+
+test('janela, critério 9: com o leitor aberto, um events.jsonl estragado dá uma única linha problem, com o motivo, e a linha volta quando ele é consertado', async (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED]);
+  const file = world.path('.local', 'state', 'ovenbird', 'runs', RUN, 'events.jsonl');
+  const tamanho = fs.statSync(file).size;
+  const f = follower(world);
+  await until(() => tipos(f).length === 1, 10);
+  // Uma linha que não é JSON só conta como erro se outra vem depois dela: a última, sem outra depois, é tida como escrita pela metade.
+  fs.appendFileSync(file, 'nada\nnada\n');
+  // Espera um sinal de vida depois da mensagem: assim várias leituras passam com o arquivo estragado.
+  const alivesDepois = (): number => {
+    const i = f.lido.findIndex((linha) => linha.type === 'problem');
+    return i === -1 ? 0 : f.lido.slice(i + 1).filter((linha) => linha.type === 'alive').length;
+  };
+  await until(() => alivesDepois() >= 1, 10);
+  const problems = f.lido.filter((linha) => linha.type === 'problem');
+  assert.equal(problems.length, 1);
+  assert.equal(problems[0]!.text, 'Não consigo ler esta execução.');
+  assert.ok(typeof problems[0]!.why === 'string' && problems[0]!.why !== '', 'a mensagem traz o motivo');
+  fs.truncateSync(file, tamanho);
+  await until(() => tipos(f).length === 3, 10);
+  f.child.stdin.end();
+  await until(() => f.saiu, 10);
+  assert.deepEqual(tipos(f), ['run', 'problem', 'run']);
+  assert.equal(f.codigo, 0);
+  assert.equal(f.err, '');
+});
+
+test('janela, critério 8: --follow só vale depois da execução, e qualquer outro argumento é recusado', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED]);
+  const acompanha = world.cli(RUN, '--follow');
+  assert.equal(acompanha.code, 0, acompanha.err);
+  assert.equal(acompanha.err, '');
+  assert.equal(JSON.parse(acompanha.out.trimEnd()).type, 'run');
+  const sumiu = world.cli('zzzzzz', '--follow');
+  assert.equal(sumiu.code, 0, sumiu.err);
+  assert.equal(sumiu.err, '');
+  assert.deepEqual(JSON.parse(sumiu.out), { v: 1, type: 'problem', text: 'Esta execução não existe mais.' });
+  const recusados: [string[], string][] = [
+    [['--follow'], 'falta a execução: node src/run-feed.ts <execução> [--follow]'],
+    [['--follow', RUN], 'falta a execução: node src/run-feed.ts <execução> [--follow]'],
+    [[RUN, '--follow', '--follow'], 'argumento inesperado: --follow'],
+    [[RUN, '--outro'], 'argumento inesperado: --outro'],
+    [[RUN, '--outro', '--follow'], 'argumento inesperado: --outro'],
+  ];
+  for (const [args, msg] of recusados) {
+    const { code, out, err } = world.cli(...args);
+    assert.equal(code, 1, args.join(' '));
+    assert.equal(out, '', args.join(' '));
+    assert.equal(err, `${msg}\n`, args.join(' '));
+  }
+});

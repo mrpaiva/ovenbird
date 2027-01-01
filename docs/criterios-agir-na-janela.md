@@ -31,11 +31,12 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `proofTable`, em
 
 ## Parte 1-3: acompanhar uma execução
 
-Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Por ora, só o laço, em `src/follow.ts`, que o leitor do quadro já usa.
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `src/run-feed.ts <execução> --follow` acompanha uma execução com o laço de `src/follow.ts`, o mesmo do quadro.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 8 | um programa de fora acompanha as execuções com `followRuns`, vê uma nova e sai com 0 quando a entrada fecha; importar o arquivo não escreve nada; falta o leitor do painel usá-lo, e a rolagem e o aviso de falta de notícias na janela | em parte | `tests/follow.test.ts`, `janela, critério 8` |
+| 8 | provado: com `--follow`, a linha sai logo e outra em até 2 s depois de cada mudança da execução; a mudança de outra execução, que não aparece no painel, não escreve nada; o sinal de vida sai a cada 5 s, e o leitor sai com 0 quando a entrada fecha. Um programa de fora acompanha as execuções com `followRuns`, e importar o arquivo não escreve nada. O aviso de painel velho e a rolagem são das partes 1-4 e 1-5 | em parte | `tests/follow.test.ts`, `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 8` |
+| 9 | provado: com o leitor aberto, a execução que some ou não pode ser lida dá a mensagem uma vez, e a linha volta quando ela volta; falta a janela mostrá-la, na parte 1-5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 9` |
 
 ## Parte 1-4, primeiro ticket: o resumo e os passos
 

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { board, type Seen } from '../src/board.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { panel, type PanelCell, type PanelDisk, type PanelStep, proofTable, type RunPanel, warningsOf } from '../src/panel.ts';
+import { panel, type PanelCell, type PanelDisk, type PanelStep, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
 import { type Attempt, computeState, type ProofState } from '../src/state.ts';
 import { measureTimes, type Times } from '../src/times.ts';
 import { single, story } from './reviews.ts';
@@ -680,4 +680,25 @@ test('janela, critério 6: um resultado de prova com outra forma não derruba a 
   assert.equal(line.title, 'Frete grátis');
   assert.equal(line.steps.length, 8);
   assert.deepEqual(line.proof?.labels, ['Hoje']);
+});
+
+test('janela, critério 8: samePanel ignora só a hora at', () => {
+  const line = cabecalho(seen(WAITING()), AT, TICKET);
+  assert.equal(samePanel(line, { ...line, at: '2026-01-01T12:05:00.000Z' }), true);
+  // Uma aprovação a mais muda `seen` e o estado: a linha é outra.
+  const approved = cabecalho(seen(story(1, CREATED, ASKED, APPROVED)), AT, TICKET);
+  assert.equal(samePanel(line, approved), false);
+  // Um tempo que muda a etiqueta do cabeçalho também muda a linha.
+  const SEVEN_MINUTES: Times = { ...SIX_MINUTES, total: 420 };
+  const slower = cabecalho(seen(WAITING(), { times: SEVEN_MINUTES }), AT, TICKET);
+  assert.equal(samePanel(cabecalho(seen(WAITING(), { times: SIX_MINUTES }), AT, TICKET), slower), false);
+});
+
+test('janela, critério 9: samePanel compara as mensagens de problema', () => {
+  assert.equal(samePanel(panel(undefined, AT), panel(undefined, AT)), true);
+  assert.equal(samePanel(panel(unreadable('x'), AT), panel(unreadable('x'), AT)), true);
+  assert.equal(samePanel(panel(unreadable('x'), AT), panel(unreadable('y'), AT)), false);
+  // A de que não existe e a de que não consigo ler são mensagens diferentes, e uma mensagem não é uma linha de execução.
+  assert.equal(samePanel(panel(undefined, AT), panel(unreadable('x'), AT)), false);
+  assert.equal(samePanel(panel(undefined, AT), cabecalho(seen(WAITING()), AT, TICKET)), false);
 });

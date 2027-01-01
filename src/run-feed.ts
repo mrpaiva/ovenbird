@@ -1,13 +1,13 @@
 // O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos, o que o ticket diz e o que
-// cada prova viu numa linha JSON, com o que `src/panel.ts` decide. Só lê: não grava nada, e não importa o que grava (`src/control.ts`, `src/launch.ts` e
-// `src/cli.ts`).
-import fs from 'node:fs';
-import { write } from './follow.ts';
+// cada prova viu numa linha JSON, com o que `src/panel.ts` decide. Sem `--follow`, lê uma vez e sai. Com `--follow` depois da execução,
+// fica aberto: escreve de novo quando a linha muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não
+// importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
+import { followRuns, write } from './follow.ts';
 import { oneLine } from './errors.ts';
 import type { RunEvent } from './journal.ts';
-import { type PanelProblem, type RunPanel, panel } from './panel.ts';
+import { type PanelProblem, type RunPanel, panel, samePanel } from './panel.ts';
 import { readMachine } from './slots.ts';
-import { findRun, listRuns, readEvents, type RunDir, viewRun } from './store.ts';
+import { findRun, listRuns, readEvents, type RunDir, type RunView, viewRun } from './store.ts';
 import type { RunState } from './state.ts';
 import { look, workOf } from './seen.ts';
 import type { Seen } from './board.ts';
@@ -47,23 +47,27 @@ function eventsOf(run: RunDir): RunEvent[] | undefined {
   }
 }
 
-/** Lê a execução `id` agora e diz o que o painel mostra. Uma pasta que sumiu durante a leitura vira "não existe mais", conferida por último. */
-function read(id: string): RunPanel | PanelProblem {
-  const run = findRun(id);
-  if (run === undefined) return panel(undefined, new Date().toISOString());
-  let one: Seen;
+/**
+ * Diz o que o painel mostra da execução `id`, com as execuções que `viewsNow` dá. Quem chama traz a lista; uma execução que não está
+ * nela é a que não existe. Um erro ao ler tira a linha para a mensagem de problema, e não sai dele. A conferência da pasta é a última
+ * coisa lida: uma pasta que sumiu durante a leitura vira "não existe mais".
+ */
+function read(id: string, viewsNow: () => RunView[]): RunPanel | PanelProblem {
+  let one: Seen | undefined;
   let ticket: { text?: string; source?: SourceState } = {};
   let limits: Limits | undefined;
   let events: RunEvent[] | undefined;
   try {
-    const views = listRuns().map((item) => viewRun(item));
-    const view = views.find(({ run: item }) => item.id === run.id) ?? viewRun(run);
-    const machine = readMachine();
-    const machineProblem = 'problem' in machine ? machine.problem : undefined;
-    one = { ...look(view, views, machineProblem), ...workOf(view) };
-    ticket = ticketOf(view.run, view.state);
-    limits = limitsOf(view.run, view.state);
-    events = eventsOf(view.run);
+    const views = viewsNow();
+    const view = views.find(({ run }) => run.id === id);
+    if (view !== undefined) {
+      const machine = readMachine();
+      const machineProblem = 'problem' in machine ? machine.problem : undefined;
+      one = { ...look(view, views, machineProblem), ...workOf(view) };
+      ticket = ticketOf(view.run, view.state);
+      limits = limitsOf(view.run, view.state);
+      events = eventsOf(view.run);
+    }
   } catch (error) {
     one = { run: id, title: '', hasEvidence: false, problem: (error as Error).message };
     ticket = {};
@@ -71,17 +75,22 @@ function read(id: string): RunPanel | PanelProblem {
   }
   // A hora é lida depois do disco, e a conferência da pasta é a última coisa lida.
   const at = new Date().toISOString();
-  if (!fs.existsSync(run.dir)) return panel(undefined, at);
+  if (findRun(id) === undefined) return panel(undefined, at);
   return panel(one, at, ticket.text, events, { source: ticket.source, limits });
 }
 
-const args = process.argv.slice(2);
-if (args.length === 0) {
-  process.stderr.write('falta a execução: node src/run-feed.ts <execução>\n');
+const [id, follow, ...rest] = process.argv.slice(2);
+// O que vem depois da execução só pode ser um `--follow`, e nada mais: qualquer outro texto é recusado, e não ignorado.
+const unexpected = follow !== undefined && follow !== '--follow' ? follow : rest[0];
+if (id === undefined || id === '--follow') {
+  process.stderr.write('falta a execução: node src/run-feed.ts <execução> [--follow]\n');
   process.exitCode = 1;
-} else if (args.length > 1) {
-  process.stderr.write(`argumento inesperado: ${oneLine(args[1]!)}\n`);
+} else if (unexpected !== undefined) {
+  process.stderr.write(`argumento inesperado: ${oneLine(unexpected)}\n`);
   process.exitCode = 1;
+} else if (follow === undefined) {
+  // Sem `--follow`, a lista só é lida se a execução existe: uma execução que não existe não lê nada além da pasta que falta.
+  write(read(id, () => (findRun(id) === undefined ? [] : listRuns().map((run) => viewRun(run)))));
 } else {
-  write(read(args[0]!));
+  await followRuns((views) => read(id, () => views), samePanel);
 }

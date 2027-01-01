@@ -200,3 +200,23 @@ Nove quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as 
 ### Achados
 
 - **Corrigido.** Nenhum teste caía se um "Tem que dar" que a prova não traz viesse do ticket. Agora um valor confere isso. Um comentário citava uma pasta que não fica no repositório.
+
+## Parte 1-3, segundo ticket: o leitor do painel acompanha
+
+Revisado: `9885a43`, da execução `5tocpy`, sobre `04473fd`, em 2027-01-01, com a `main` em `961472e` juntada.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 8 | passa, no que toca o leitor | A mudança desta execução sai em até 2 s, a de outra não escreve nada, o sinal de vida sai a cada 5 s, e fechar a entrada encerra com 0 |
+| 9 | passa, no que toca o leitor | A execução que some dá a mensagem uma vez, e a linha volta quando ela volta |
+
+Os três casos do ticket foram refeitos por outro script, com o mesmo resultado.
+
+Nove quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram seis. Uma das outras dava o mesmo resultado nos testes, e as outras duas estão nos achados.
+
+### Achados
+
+- **Corrigido.** `docs/arquivos.md` não dizia que o leitor recomeça diante de um evento que não conhece.
+- **Fica como está.** Nenhum teste cai sem a última conferência da pasta, nem sem o motivo de um erro no meio da leitura: as duas só contam se algo muda no disco durante a leitura, e já eram assim antes deste ticket.
+- **Fica como está.** Se a pasta das execuções perde a permissão de leitura com o leitor aberto, ele termina com erro, e não com a mensagem do critério 9. O laço é o do quadro. Quem cobre isso é a janela, que mostra o erro e abre outro leitor a cada 5 s.
+- **Para a parte 1-5.** Uma linha igual pode sair duas vezes quando o leitor recomeça. A janela deve aceitar.
