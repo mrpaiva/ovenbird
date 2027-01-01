@@ -280,7 +280,7 @@ test('janela, critério 17: o pedido que não cabe não devolve nada, sem lança
     ['problema com os campos da execução', asShown({ v: 1, type: 'problem', text: 't', run: 'aaaaaa', seen: 9, stop: STOP })],
     ['sem caixa', asShown({ ...MESSAGE, stop: undefined })],
     ['caixa de retomar', shownWith({ act: 'resume' })],
-    ['caixa de terminar', shownWith({ act: 'terminal' })],
+    ['caixa que só o terminal resolve', shownWith({ act: 'terminal' })],
     ['caixa sem respostas', shownWith({ options: [] })],
     ['caixa sem o campo de respostas', shownWith({ options: undefined })],
   ];
