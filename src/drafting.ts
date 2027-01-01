@@ -26,7 +26,7 @@ import { stateRoot } from './paths.ts';
 import { type Progress, startProgress } from './progress.ts';
 import { readHabits, readPrefixes } from './repository.ts';
 import { readRole } from './roles.ts';
-import type { RuntimePlan } from './runtime.ts';
+import { limitText, type RuntimePlan } from './runtime.ts';
 import { programBox, writeBoxFiles } from './sandbox.ts';
 import { suggestionLine } from './short-path.ts';
 import { runDir, type RunDir } from './store.ts';
@@ -157,7 +157,9 @@ class Desk {
   }
 
   async ask(worker: 'writer' | 'reader', prompt: string, session: string, resume: boolean): Promise<AgentOutcome> {
-    const { limits, [worker]: { model, effort } } = this.#plan;
+    const { [worker]: { model, effort } } = this.#plan;
+    // O limite que não existe é `Infinity`, só aqui dentro: nunca vai para um JSON.
+    const limits = { usd: Infinity, minutes: Infinity, ...this.#plan.limits };
     const left = { usd: Number((limits.usd - this.spent.usd).toFixed(4)), seconds: limits.minutes * 60 - this.seconds() };
     if (left.usd <= 0) return { kind: 'paused', reason: 'cost_limit', detail: 'o gasto chegou ao teto' };
     if (left.seconds <= 0) return { kind: 'paused', reason: 'time_limit', detail: 'o tempo chegou ao teto' };
@@ -262,7 +264,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   const { project, flow, work: { base, runtime, from } } = await loadProject(projectPath);
   if (approvalStep(flow) === undefined || base === undefined || runtime === undefined) throw new Refused('para escrever um ticket, o fluxo precisa ter aprovação do ticket e um passo agent');
   const { ticket: plan, login } = runtime;
-  if (plan === undefined) throw new Refused(`falta o campo ticket em ${project.runtime}: quem escreve (writer), quem lê (reader) e o teto (limits)`);
+  if (plan === undefined) throw new Refused(`falta o campo ticket em ${project.runtime}: quem escreve (writer) e quem lê (reader)`);
 
   const ref = findIssue(issueGiven, project.repository);
   // O nome do arquivo do ticket: dele sai o número da issue, que `after` não pode apontar.
@@ -328,7 +330,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   if (issue.dropped > 0) say(`aviso: a ${issue.name} é grande demais, e os ${issue.dropped} comentários mais antigos ficaram de fora`);
   // Antes de tentar: se o limite do plano acabou numa execução vizinha, a pessoa fica sabendo. Depois do aviso, tenta como antes.
   for (const line of limitWarnings(login!, [plan.writer.model, plan.reader.model], new Date())) say(line);
-  say(`teto: US$ ${money(plan.limits.usd)} e ${plan.limits.minutes} min`);
+  say(limitText(plan.limits));
 
   const root = path.join(stateRoot(), 'tickets');
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });

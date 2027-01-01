@@ -68,21 +68,6 @@ test('issue 114, parte 3, critério 2: limits inválido diz o motivo, sem aceita
   }
 });
 
-test('issue 114, parte 3, critério 2: ticket.limits continua obrigatório, com os dois campos', () => {
-  const { limits: _limits, ...withoutLimits } = TICKET_RUNTIME.ticket!;
-  assert.deepEqual(checkRuntime({ ...TICKET_RUNTIME, ticket: withoutLimits }, []), ['ticket: falta o campo limits']);
-  assert.deepEqual(checkRuntime({ ...TICKET_RUNTIME, ticket: { ...TICKET_RUNTIME.ticket, limits: {} } }, []), [
-    'ticket: limits: falta o campo usd',
-    'ticket: limits: falta o campo minutes',
-  ]);
-  assert.deepEqual(checkRuntime({ ...TICKET_RUNTIME, ticket: { ...TICKET_RUNTIME.ticket, limits: { usd: 0, minutes: 1 } } }, []), [
-    'ticket: limits: usd precisa ser um número maior que 0',
-  ]);
-  assert.deepEqual(checkRuntime({ ...TICKET_RUNTIME, ticket: { ...TICKET_RUNTIME.ticket, limits: { usd: 1, minutes: 1, horas: 1 } } }, []), [
-    'ticket: limits: campo desconhecido: horas',
-  ]);
-});
-
 test('issue 114, parte 3, critério 2: run, check e ticket recusam limits inválido com 1 antes de gastar', (t) => {
   const cases: [unknown, string][] = [
     [null, 'limits precisa ser um objeto'],

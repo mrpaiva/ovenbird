@@ -18,8 +18,8 @@ export type RuntimePlan = {
   limits?: Limits;
   /** Os papéis que trocam de modelo no caminho curto. O que falta é o mesmo do completo. */
   short?: Partial<Record<Role, RoleRuntime>>;
-  /** Quem escreve e quem lê o ticket, e quanto os dois podem gastar num `ovenbird ticket`. */
-  ticket?: { writer: ClaudeRuntime; reader: ClaudeRuntime; limits: { usd: number; minutes: number } };
+  /** Quem escreve e quem lê o ticket, e quanto os dois podem gastar num `ovenbird ticket`, se há limite. */
+  ticket?: { writer: ClaudeRuntime; reader: ClaudeRuntime; limits?: Limits };
   /** Pasta de configuração do Claude Code com o login a usar. Sem ela, a da pessoa. */
   login?: string;
 };
@@ -158,9 +158,9 @@ function checkLimits(limits: Record<string, unknown>): string[] {
 
 function checkTicketPlan(plan: Record<string, unknown>): string[] {
   return [
-    ...checkFields(plan, { writer: record, reader: record, limits: record }),
+    ...checkFields(plan, { writer: record, reader: record }, { limits: record }),
     ...['writer', 'reader'].flatMap((field) => (isRecord(plan[field]) ? checkWorker(plan[field], false).map((error) => `${field}: ${error}`) : [])),
-    ...(isRecord(plan.limits) ? checkFields(plan.limits, LIMITS).map((error) => `limits: ${error}`) : []),
+    ...(isRecord(plan.limits) ? checkLimits(plan.limits).map((error) => `limits: ${error}`) : []),
   ];
 }
 
@@ -239,7 +239,7 @@ export function balance(runtime: RuntimePlan, state: RunState): { usd: number; s
   };
 }
 
-/** A linha que o `run` diz sobre os limites que valem. */
+/** A linha que o `run` e o `ovenbird ticket` dizem sobre os limites que valem. */
 export function limitText(limits: Limits = {}): string {
   const parts = [
     ...(limits.usd === undefined ? [] : [`US$ ${(Number.isInteger(limits.usd) ? String(limits.usd) : limits.usd.toFixed(2)).replace('.', ',')}`]),

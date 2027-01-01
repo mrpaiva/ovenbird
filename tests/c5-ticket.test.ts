@@ -59,7 +59,7 @@ test('C16, C17, C18: a issue vira um ticket conferido, com o teto antes, o camin
   assert.deepEqual([code, err], [0, '']);
   const lines = out.split('\n');
   assert.deepEqual(lines.filter((line) => !line.startsWith('preparo: ')), [
-    'teto: US$ 1,50 e 10 min',
+    'limite: US$ 1,50 e 10 min',
     'a segunda leitura não achou um conserto errado que passe em todos os casos',
     `ticket gravado em ${world.ticket()}`,
     'caminho sugerido: curto (1 arquivo previsto, 2 casos, nenhum risco)',
@@ -377,9 +377,9 @@ test('issue 33, critério 1: num terminal, cada etapa ganha uma linha, na ordem,
   assert.equal(run.status, 0, run.stdout);
   // Cada linha que a tela reescreveu conta só pelo último trecho, que é o que ficou.
   const lines = run.stdout.split(/\r?\n/).map((line) => line.split('\x1b[K').at(-1)!)
-    .filter((line) => /^(lendo a issue|teto|escrevendo o ticket|conferindo o ticket|corrigindo o ticket|segunda leitura): /.test(line));
-  assert.deepEqual(lines.map((line) => line.split(': ')[0]), ['lendo a issue', 'teto', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura', 'corrigindo o ticket', 'conferindo o ticket']);
-  for (const line of lines.filter((line) => !line.startsWith('teto: '))) assert.match(line, /: \d+ s$/);
+    .filter((line) => /^(lendo a issue|limite|escrevendo o ticket|conferindo o ticket|corrigindo o ticket|segunda leitura): /.test(line));
+  assert.deepEqual(lines.map((line) => line.split(': ')[0]), ['lendo a issue', 'limite', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura', 'corrigindo o ticket', 'conferindo o ticket']);
+  for (const line of lines.filter((line) => !line.startsWith('limite: '))) assert.match(line, /: \d+ s$/);
 });
 
 test('issue 33, critério 1: a linha mostra o tempo da etapa, reescrita no lugar, e nada sai depois do fim nem fora de um terminal', () => {
@@ -424,7 +424,7 @@ test('issue 33, critério 1: no comando, o tempo da etapa anda na mesma linha, n
   // Só o fim de uma etapa passa à linha de baixo.
   assert.equal(terminal.text().split('\n').length - 1, 4, terminal.text());
   const out = read(world.path('saida.txt'));
-  assert.match(out, /^teto: /);
+  assert.match(out, /^limite: /);
   assert.doesNotMatch(out, /\x1b|escrevendo o ticket/);
 });
 
@@ -581,7 +581,7 @@ test('C17: sem o campo ticket, ou com ele errado, o comando diz o que falta', (t
   const { ticket: _, ...runtime } = TICKET_RUNTIME;
   const world = new DraftWorld(t, {}, { runtime });
   const { code, err } = world.cli('ticket', 'loja', '25');
-  assert.deepEqual([code, err], [1, `falta o campo ticket em ${world.path('claude.json')}: quem escreve (writer), quem lê (reader) e o teto (limits)\n`]);
+  assert.deepEqual([code, err], [1, `falta o campo ticket em ${world.path('claude.json')}: quem escreve (writer) e quem lê (reader)\n`]);
 });
 
 test('C16: uma issue grande demais perde os comentários mais antigos, e diz quantos', () => {
@@ -651,7 +651,7 @@ test('C24: a recomendação sai na tela do ticket, na saída de erro, e não gra
   const world = new DraftWorld(t, { writer: [`spend(0.21); ${recommend()}`] });
   const { code, out, err } = world.cli('ticket', 'loja', '25');
   assert.equal(code, 1);
-  assert.match(out, /^teto: US\$ 1,50 e 10 min\npreparo: US\$ 0,21 em \d+ s\n$/);
+  assert.match(out, /^limite: US\$ 1,50 e 10 min\npreparo: US\$ 0,21 em \d+ s\n$/);
   assert.equal(err, [
     ...decisionLines, 'para concordar: ovenbird ticket loja 25 concordo',
     'para escrever mesmo assim: ovenbird ticket loja 25 escreva, ou ovenbird ticket loja 25 "escreva: <motivo>"', '',

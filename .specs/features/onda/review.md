@@ -65,3 +65,14 @@ Revisado: `060f414`, da execução `u4i9v6`, sobre `8a984e8`, em 2027-01-01, por
 **Consertos errados:** de 12, os testes pegaram 9. Os outros três ganharam teste: o ticket novo que não apaga a `tree`, o limite depois do `resume` e a recusa de antes na conversa nova. As correções têm mais quatro, e todos caem.
 
 As correções depois da revisão foram conferidas por testes e sabotagens, e não por outra leitura.
+
+## Issue 114, parte 4: os limites de `ovenbird ticket` são opcionais
+
+Revisado: `9f1adf2`, da execução `5e96o3`, sobre `a960b8a`, em 2027-01-01, por quem não escreveu o código, que é do DeepSeek V4.1 Flash gratuito, pelo opencode. **Veredito: os três critérios passam, sem defeito.**
+
+- **Processo:** 16 situações de `ovenbird ticket`, com nenhum limite, um, os dois e cada valor recusado. A linha `limite:`, o orçamento de cada chamada e a parada em cada limite são os do ticket.
+- **`Infinity`:** não chega a um JSON, à tela, ao que os agentes recebem nem a um `setTimeout`.
+- **Consertos errados da lista do projeto:** `curto-5a` e `curto-5b` ainda derrubam o teste que citam.
+- **Outros sete:** quatro caem. Tirar a conferência do tempo antes da chamada ganhou teste na junção. Ficam sem teste um limite escondido de 10 minutos, que só apareceria esperando mais que isso, e o tempo que não desconta a chamada anterior, que já faltava antes.
+
+**Acertado na junção:** a tabela de critérios dizia que faltava rodar os testes de processo, e `docs/situacao.md` só falava dos limites de uma execução. `docs/design.md` mudou fora do Scope do ticket, e o texto está certo.
