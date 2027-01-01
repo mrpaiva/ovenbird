@@ -117,6 +117,17 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 | 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
 | 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
 
+## Parte 2-3, segunda metade: os estados da caixa
+
+`openBox` e `nextBox`, de `app/src/page/box.ts`, decidem o que a caixa mostra e quando ela para de aceitar cliques. Nada na janela as chama ainda.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 18 | a função dá a caixa da recusa, com as linhas como vieram e os botões de volta quando a execução não mudou; o desenho e o texto da pessoa são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 18` |
+| 19 | a função desliga os botões com o pedido a caminho, não aceita outro, põe a frase de espera só depois de `slow` e a de "Gravado" até a leitura de outro `seen`; o "Enviando…" e o relógio de 10 s são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 19` |
+| 20 | a função mostra a frase de falta de resposta e só libera os botões numa leitura que venha depois; o aviso no alto da janela é da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 20` |
+| 21 | a função trava a caixa com "A execução mudou." e "Ver o que mudou", e só esse clique traz a caixa nova; a confirmação de cancelar e o texto não enviado são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 21` |
+
 ## Parte 4-1, primeira metade: o programa do pedido retoma
 
 Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `src/run-order.ts` também recebe `resume` e chama `resumeRun`. O botão e o que o painel diz de uma parada são de outras partes.
@@ -129,8 +140,13 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `s
 
 ## O que falta
 
-- Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
-- O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
+- Na parte 2-3, ainda falta conferir o que a página pede, critério 17 da spec.
+- Na parte 2-4, fica para o desenho da caixa:
+  - os cliques, "Enviando…" e o texto da pessoa mantido;
+  - o relógio de 10 s que manda `slow`, parado a cada resposta;
+  - o aviso no alto da janela quando a resposta chega com o painel fechado ou em outra execução;
+  - pedir a leitura de novo, com `openRun`, quando ninguém sabe a resposta, porque o leitor não repete uma linha igual;
+  - guardar a caixa de uma execução enquanto o pedido dela está a caminho, também com o painel fechado ou com uma mensagem `problem`.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
 - Da parte 4-1, falta o que o painel diz de uma parada, critérios 31 a 35 da spec; o botão de retomar é da parte 4-2.
 - Cancelar entra na parte 5-1: hoje o programa recusa `cancel` em `verb`.

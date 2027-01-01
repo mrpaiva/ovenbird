@@ -280,3 +280,22 @@ Os três casos do ticket foram refeitos por outro script, com o mesmo resultado.
 
 - **Aceito.** A oitava quebra, tirar `askedAt`, não derruba teste, como na parte 2-2: o número do último evento já recusa o que a hora recusaria.
 - **Aceito.** Os testes retomam pelo programa só uma execução que caiu. A que falhou e a que parou num limite passam pela mesma `resumeRun`, e os testes dela já as cobrem.
+
+## Parte 2-3: os estados da caixa
+
+Revisado: `5279fc2`, da execução `64hug5`, sobre `db2c3c1`, em 2027-01-01, e depois junto com a parte 2-1 e a primeira metade da 4-1. Nada na janela usa `app/src/page/box.ts` ainda.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 18 | passa | A recusa mostra as linhas como vieram; os botões só voltam se a execução não mudou |
+| 19 | passa | Com um pedido a caminho, outro não entra; depois de "Gravado", só uma leitura de outro número abre a caixa |
+| 20 | passa | Sem resposta, a caixa espera uma leitura que venha depois, também se outra já tinha chegado |
+| 21 | passa | Travada, só "Ver o que mudou" a abre, também se a execução volta ao número de antes |
+
+Os cinco casos do ticket foram refeitos por outro script, com o mesmo resultado. Doze quebras de propósito: os testes pegaram onze, e o teste que faltava entrou.
+
+### Achados
+
+- **Corrigido.** Nenhum teste via a frase de falta de resposta sumir quando a execução anda e para em outra pergunta.
+- **Corrigido na junção.** A conferência de "espera a pessoa" passou a olhar o valor de `stop`, e não se o campo existe: o tipo dele chegou com a parte 2-1.
+- **Corrigido.** O documento de critérios dizia `passou` onde o desenho ainda falta: agora diz `em parte`.
