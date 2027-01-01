@@ -1,6 +1,7 @@
 // A documentação do opencode: o exemplo, os números, os nomes e a lista de arquivos conferem com o código. Não repete as frases dela.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { emptyStream, findStall } from '../src/claude.ts';
@@ -39,7 +40,12 @@ function withoutRow(names: string[], page: string): string[] {
   return names.filter((name) => !listed.has(name));
 }
 
-const srcNames = (): string[] => fs.readdirSync(path.join(ROOT, 'src'));
+/** Os arquivos de `dir` e das pastas dentro dela, pelo caminho a partir de `dir`. */
+function sourceNames(dir = path.join(ROOT, 'src')): string[] {
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)));
+}
 
 test('issue 171, parte J, critério 1: a instalação dá a versão que o preflight confere e o endereço do opencode', () => {
   const found = /const MIN_OPENCODE = '([^']+)'/.exec(read('src/preflight.ts'))?.[1];
@@ -113,12 +119,21 @@ test('issue 171, parte J, critério 4: 15 minutos e 400 usos de ferramenta são 
 });
 
 test('issue 171, parte J, critério 5: cada arquivo de src/ tem uma linha em docs/arquivos.md', () => {
-  const missing = withoutRow(srcNames(), 'docs/arquivos.md');
+  const missing = withoutRow(sourceNames(), 'docs/arquivos.md');
   assert.deepEqual(missing, [], `faltam linhas em docs/arquivos.md para: ${missing.join(', ')}`);
 });
 
 test('issue 171, parte J, critério 5: um arquivo novo em src/ sem linha faz a conferência falhar com o nome dele', () => {
-  assert.deepEqual(withoutRow([...srcNames(), 'arquivo-novo.ts'], 'docs/arquivos.md'), ['arquivo-novo.ts']);
+  assert.deepEqual(withoutRow([...sourceNames(), 'arquivo-novo.ts'], 'docs/arquivos.md'), ['arquivo-novo.ts']);
+});
+
+test('issue 171, parte J, critério 5: uma pasta dentro de src/ não conta como arquivo, e os arquivos dela contam', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-docs-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'modulo'));
+  fs.writeFileSync(path.join(dir, 'solto.ts'), '');
+  fs.writeFileSync(path.join(dir, 'modulo', 'index.ts'), '');
+  assert.deepEqual(sourceNames(dir).sort(), ['modulo/index.ts', 'solto.ts']);
 });
 
 test('issue 171, parte J, critério 5: docs/arquivos.md diz que a conversa do opencode fica na pasta opencode/', () => {

@@ -269,7 +269,7 @@ Os testes ficam em `tests/opencode-docs.test.ts`, com `issue 171, parte J, crit�
 | 2 | a Seção de `docs/fluxo.md` tem um bloco `json` que `checkRuntime` aceita, só o implementador usa o opencode, e o aviso de saída traz só endereços que a Seção diz | — (vem do ticket) | passou | 1 teste, "critério 2" |
 | 3 | os 10 minutos, os dois lembretes, `invalid_verdict`, `agent_unavailable` e `ovenbird resume` estão na Seção, com os números do código; o `Quanto gasta` aponta para ela | — (vem do ticket) | passou | 1 teste, "critério 3" |
 | 4 | 15 minutos e 400 usos de ferramenta são do Claude Code, e as linhas que os dizem também dizem o que vale para o opencode | — (vem do ticket) | passou | 1 teste, "critério 4" |
-| 5 | cada arquivo de `src/` tem uma linha em `docs/arquivos.md`; um arquivo novo sem linha faz o teste falhar com o nome dele; a conversa fica na pasta `opencode/` | — (vem do ticket) | passou | 3 testes, "critério 5" |
+| 5 | cada arquivo de `src/` tem uma linha em `docs/arquivos.md`; um arquivo novo sem linha faz o teste falhar com o nome dele; a conversa fica na pasta `opencode/` | — (vem do ticket) | passou | 4 testes, "critério 5" |
 | 6 | visão, design e situação apontam para a Seção, e o Contrato do design diz `opencode.ai` | — (vem do ticket) | passou | 1 teste, "critério 6" |
 
 Comando para rodar: `npm run limitado -- node --test tests/opencode-docs.test.ts`.

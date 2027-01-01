@@ -328,7 +328,7 @@ Uma mudança só em cada um, um PR por ticket.
 | H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/opencode-call.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts`, `tests/opencode-call.test.ts` | F2 |
 | I1 | o lembrete: continuar a mesma conversa até duas vezes, antes de chamar a pessoa | 14 | `src/opencode.ts`, `src/opencode-call.ts`, `src/claude.ts`, `src/prover.ts`, `src/agent.ts`, `tests/opencode-reminder.test.ts` | F2 |
 | I2 | retomada: continuar a mesma conversa depois de um `resume`, com o id lido da saída | 24 e a conversa do 18 | `src/agent.ts`, `src/opencode.ts`, `src/claude.ts`, `src/opencode-call.ts`, `tests/opencode-resume.test.ts` | I1 |
-| J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md`, `docs/situacao.md`, `docs/criterios-opencode.md`, `.specs/features/opencode/plan.md`, `tests/opencode-docs.test.ts` | G, H, I2 |
+| J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md`, `docs/situacao.md`, `docs/projeto.md`, `docs/criterios-opencode.md`, `.specs/features/opencode/plan.md`, `tests/opencode-docs.test.ts` | G, H, I2 |
 
 A, B, C, D e E1 podem andar ao mesmo tempo. G, H, I1 e I2 mexem em `src/agent.ts`: um depois do outro. O critério 25 não vira ticket: é a medida do dono do projeto, depois do J.
 
