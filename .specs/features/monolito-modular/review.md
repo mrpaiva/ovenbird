@@ -142,3 +142,20 @@ Quebras feitas nesta revisão, com `npm run mutante`: `dependency.ts` voltando a
 ### Achados
 
 - **Acertado.** A tabela de critérios dizia que `tests/dependency.test.ts` não rodou. Ele rodou fora da caixa, inteiro, e passou. O texto agora traz esse resultado.
+
+## Parte 7: o aviso, o log e o lançamento não dependem de quem vem depois
+
+Revisado: `0d0144a`, da execução `ektajw`, sobre `ece9a4b`, em 2026-12-31.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | passa, no que cabe às partes 3 a 9 | A conta refeita com o leitor do TypeScript dá 1 par fora da regra, o de `cli` com `roles`, como o critério prevê. Falta a parte 12 |
+| 24 | passa | Comparadas todas as linhas de `src/`: fora os imports, só mudaram `launchConductor`, que recebe a pasta, como a spec pede, as duas chamadas dela, e `ENDING`, que passou a ser exportada. Nos testes antigos, só mudaram caminhos de import, o arquivo de uma sabotagem, e o mapa, as exceções e o máximo de `tests/modules.test.ts` |
+| 25 | em parte | A execução `xm4y0k`, da #171, anda ao mesmo tempo e também muda `agent.ts`, onde aqui só muda um import. Quem entrar por último ajusta essa linha, combinado com quem a conduz. `ihd3xr`, `wogvyb` e `2miohn`, paradas, listam arquivos desta parte e ficaram como estavam: as issues delas já foram entregues por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: o condutor aberto em outra pasta, o log sem o corte no limite, `notify.ts` importando um tipo do estado, `stats.ts` repassando `isExample`, e `isExample` aceitando qualquer nome com "exemplo". Os testes pegaram as cinco. As três sabotagens do aviso e a da queda também foram pegas.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que cinco arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram. Também dizia que `store.ts` deixou de importar `stats.ts`, o que nunca fez.
+- **Acertado.** `notice.ts` terminava com uma linha em branco a mais.

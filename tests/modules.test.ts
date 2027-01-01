@@ -13,7 +13,7 @@ type Exception = [file: string, target: string];
 
 /** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
 const MODULES: Module[] = [
-  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'memory', 'paths', 'process', 'runner', 'sandbox', 'text'] },
+  { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'log', 'memory', 'notify', 'paths', 'process', 'runner', 'sandbox', 'text'] },
   { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'results', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
   { name: 'repository', uses: ['system', 'run'], files: ['attention', 'branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
   { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['check', 'planned', 'short-path', 'ticket'] },
@@ -23,7 +23,7 @@ const MODULES: Module[] = [
   { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'answers', 'claude', 'commands', 'exit', 'handoff', 'opencode', 'opencode-call', 'planner-talk', 'preflight', 'prompt', 'roles'] },
   { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
   { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: ['adjusted', 'figures', 'pending', 'redone-merge', 'review', 'stats'] },
-  { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notify'] },
+  { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notice'] },
   { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: [] },
   { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board', 'board-feed'] },
   { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli', 'report'] },
@@ -35,12 +35,8 @@ const APART = ['src/relay.ts', 'src/bridge.ts'];
 /** Pares que importam fora da regra, com o motivo no PR. A lista só pode encolher; uma linha nova pede o sim do dono do projeto. */
 const EXCEPTIONS: Exception[] = [
   ['src/cli.ts', 'src/roles.ts'],
-  ['src/dependency.ts', 'src/notify.ts'],
-  ['src/launch.ts', 'src/store.ts'],
-  ['src/notify.ts', 'src/stats.ts'],
-  ['src/prover.ts', 'src/commands.ts'],
 ];
-const MAX_EXCEPTIONS = 5;
+const MAX_EXCEPTIONS = 1;
 
 /** Os textos que valem como código: o resto (como `watch.sh`) só conta como arquivo, sem import. */
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;

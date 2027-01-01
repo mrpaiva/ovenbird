@@ -2,14 +2,13 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { openLog } from './log.ts';
 import { asData } from './prompt.ts';
 import { type Box, openBox } from './sandbox.ts';
 
 export const COMMAND_SECONDS = 600;
 /** O que o agente recebe da saída de um comando, em caracteres: metade do começo e metade do fim. */
 export const MAX_ANSWER_CHARS = 30_000;
-/** O que o log do passo guarda de todos os comandos. */
-export const MAX_LOG_BYTES = 10 * 1024 * 1024;
 // O que o programa do agente pode ocupar da memória do condutor. Um programa comum abre uma conexão e espera cada resposta.
 const MAX_CONNECTIONS = 20;
 const MAX_WAITING = 100;
@@ -227,20 +226,4 @@ class Excerpt {
     const missing = this.#total - this.#head.length - this.#tail.length;
     return missing === 0 ? this.#head + this.#tail : `${this.#head}\n[... ${missing} caracteres omitidos ...]\n${this.#tail}`;
   }
-}
-
-/** O log para de crescer no limite, ou se o disco encheu: um comando pode imprimir sem parar, e isso não pode matar o condutor. */
-export function openLog(file: string): ((data: string | Buffer) => void) & { close: () => void } {
-  const fd = fs.openSync(file, 'a');
-  let left = MAX_LOG_BYTES - fs.fstatSync(fd).size;
-  const write = (data: string | Buffer): void => {
-    const bytes = Buffer.from(data);
-    try {
-      if (left > 0) fs.writeSync(fd, bytes.subarray(0, left));
-      left -= bytes.length;
-    } catch {
-      left = 0;
-    }
-  };
-  return Object.assign(write, { close: () => fs.closeSync(fd) });
 }

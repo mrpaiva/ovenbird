@@ -1,5 +1,6 @@
 import { isAdjusted } from './review.ts';
 import { type Item, type ReviewState, reviewState, type RunState, type Stop } from './state.ts';
+import { isExample } from './store.ts';
 
 /** Quantas entregas aceitas seguidas abrem a conversa sobre merge automático. */
 export const TARGET = 10;
@@ -107,11 +108,6 @@ function sequence(facts: Facts[]): Pick<Stats, 'streak' | 'held_by'> {
   if (open !== undefined) return { streak: 0, held_by: { run: open.run, item: open.seq } };
   const lastOpened = items.reduce((last, { at }) => (at > last ? at : last), '');
   return countStreak(deliveriesOf(facts).filter(({ endedAt }) => endedAt > lastOpened));
-}
-
-/** Os projetos de exemplo, pelo nome, ficam fora da sequência geral. */
-export function isExample(project: string): boolean {
-  return project === 'demo' || project.startsWith('exemplo');
 }
 
 export function overallStreak(facts: Facts[]): Overall {

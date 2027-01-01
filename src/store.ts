@@ -138,6 +138,11 @@ export function readProject(run: RunDir): Project {
   return JSON.parse(fs.readFileSync(run.project, 'utf8')) as Project;
 }
 
+/** Os projetos de exemplo, pelo nome, ficam fora da sequência geral. */
+export function isExample(project: string): boolean {
+  return project === 'demo' || project.startsWith('exemplo');
+}
+
 export function readRuntime(run: RunDir): RuntimePlan {
   return JSON.parse(fs.readFileSync(run.runtime, 'utf8')) as RuntimePlan;
 }
