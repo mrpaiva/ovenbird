@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { approval, ticket } from './tickets.ts';
-import { flow, person, script, until, World } from './world.ts';
+import { CLI, flow, person, script, until, World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 
@@ -589,4 +591,214 @@ grava(resultados);
     ['falta o motivo', true],
     4,
   ]);
+});
+
+const DATA = '2026-01-01T00:00:00+0000';
+const TICKET_DA_ENTREGA = [
+  '# T aaaaaa', '', '**Kind**: feature', '', '## Problem', '', 'O texto está velho.', '',
+  '## Criteria', '', '1. The system SHALL mostrar o texto novo', '',
+  '## Cases', '', '### mostra', '', '- criterion: 1', '- level: command', '- action: ler o texto', '- expected: `novo`', '- uses: none', '',
+  '## Delivery', '', '- title: T aaaaaa', '- changes: O texto muda.', '- check: abra o texto e leia.', '',
+  '## Scope', '', '- files: a.txt', '- risk: none', '',
+].join('\n');
+const FLUXO_DA_ENTREGA = {
+  version: 1, flow: 'f', start: 'implement',
+  steps: {
+    implement: { kind: 'script', command: ['true'], next: { done: 'deliver' } },
+    deliver: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } },
+  },
+};
+/** Um `gh` que abre o PR: entra, não acha PR nenhum, diz que o repositório é privado e cria o da entrega. */
+const GH_QUE_ABRE = `#!/bin/sh
+case "$1 $2" in
+  'auth status') exit 0 ;;
+  'pr list') echo '[]' ;;
+  'repo view') echo PRIVATE ;;
+  'pr create') echo https://github.com/dona/loja/pull/7 ;;
+  *) exit 1 ;;
+esac
+`;
+/** Um `gh` que não entra: todo comando sai com 1. */
+const GH_FORA = '#!/bin/sh\nexit 1\n';
+/** Um `gh` que entra e responde à lista de PRs com um texto que não é JSON. */
+const GH_JSON_TORTO = `#!/bin/sh
+case "$1 $2" in
+  'auth status') exit 0 ;;
+  'pr list') echo 'isto não é JSON' ;;
+  *) exit 1 ;;
+esac
+`;
+
+/** O commit de uma branch, ou `undefined` se ela não existe naquele repositório. */
+function ramo(dir: string, name: string): string | undefined {
+  try {
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--verify', '-q', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Uma entrega montada à mão, como a `Lab` de `tests/outdated-proof.test.ts`: a `main` com um commit, a branch `fix/a` com
+ * outro, um GitHub falso em `github/` (com `insteadOf`, sem rede) e a execução `aaaaaa` já entregue, com sete eventos.
+ */
+function mundoDaEntrega(t: TestContext, gh: string): World {
+  const world = new World(t);
+  for (const name of Object.keys(world.env)) if (/^(GIT_|XDG_|GH_)/.test(name)) delete world.env[name];
+  world.env.TZ = 'UTC';
+  const escreve = (file: string, text: string): void => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  };
+  const who = { GIT_AUTHOR_NAME: 'Ana', GIT_AUTHOR_EMAIL: 'ana@example.com', GIT_AUTHOR_DATE: DATA, GIT_COMMITTER_NAME: 'Ana', GIT_COMMITTER_EMAIL: 'ana@example.com', GIT_COMMITTER_DATE: DATA };
+  const git = (...args: string[]): string =>
+    execFileSync('git', ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], { cwd: world.path('repo'), env: { ...world.env, ...who }, encoding: 'utf8' }).trim();
+
+  fs.writeFileSync(world.path('bin', 'gh'), gh, { mode: 0o755 });
+  escreve(world.path('.gitconfig'), `[url "${world.path('github')}/"]\n\tinsteadOf = https://github.com/\n`);
+
+  escreve(world.path('repo', 'a.txt'), 'a\n');
+  git('init', '-q', '-b', 'main');
+  git('add', '--', 'a.txt');
+  git('commit', '-q', '-m', 'primeiro commit');
+  const base = git('rev-parse', 'HEAD');
+  git('clone', '-q', '--bare', world.path('repo'), world.path('github', 'dona', 'loja.git'));
+  git('remote', 'add', 'origin', 'https://github.com/dona/loja.git');
+  git('checkout', '-q', '-b', 'fix/a');
+  escreve(world.path('repo', 'a.txt'), 'texto novo\n');
+  git('commit', '-q', '-a', '-m', 'T aaaaaa\n\nMuda o texto.\n\nOvenbird-Run: aaaaaa');
+  const commit = git('rev-parse', 'HEAD');
+  git('checkout', '-q', 'main');
+
+  const sha256 = createHash('sha256').update(TICKET_DA_ENTREGA).digest('hex');
+  escreve(world.path('ticket.md'), TICKET_DA_ENTREGA);
+  escreve(world.path('flow.json'), JSON.stringify(FLUXO_DA_ENTREGA));
+  const noRun = (...parts: string[]): string => world.runPath('aaaaaa', ...parts);
+  escreve(noRun('lock'), '');
+  escreve(noRun('ticket.md'), TICKET_DA_ENTREGA);
+  escreve(noRun('entrega.md'), '# T aaaaaa\n');
+  escreve(noRun('project.json'), JSON.stringify({ version: 1, name: 'loja', repository: world.path('repo'), flow: world.path('flow.json') }));
+  escreve(noRun('flow', 'flow.json'), JSON.stringify(FLUXO_DA_ENTREGA));
+  const from = 'refs/heads/main';
+  const eventos = [
+    { type: 'run_created', project: 'loja', flow: 'f', base, from, ticket: { version: 1, sha256, found: {}, source: world.path('ticket.md') } },
+    { type: 'step_started', step: 'implement', visit: 1, interrupted: false },
+    { type: 'step_finished', step: 'implement', verdict: 'done' },
+    { type: 'step_started', step: 'deliver', visit: 1, interrupted: false },
+    { type: 'branching', step: 'deliver', branch: 'fix/a', commit, base },
+    { type: 'step_finished', step: 'deliver', verdict: 'done', summary: 'fix/a', data: { delivery: { branch: 'fix/a', commit, base, from, attention: [] } } },
+    { type: 'ended', state: 'delivered' },
+  ];
+  escreve(noRun('events.jsonl'), eventos.map((evento, i) => `${JSON.stringify({ v: 1, seq: i + 1, at: `2026-01-01T00:00:0${i}.000Z`, ...evento })}\n`).join(''));
+  return world;
+}
+
+test('módulos, critério 18: outro programa vê o que iria num PR, com as linhas do comando, sem enviar nem gravar nada', async (t) => {
+  const world = mundoDaEntrega(t, GH_QUE_ABRE);
+  world.program = CLI;
+  const comando = world.cli('publish', 'aaaaaa');
+  assert.equal(comando.code, 0, comando.err);
+  const { code, out, err, lista } = outroPrograma(world, `
+const linhas = control.previewPublish('aaaaaa');
+anota(linhas.map((linha) => linha + '\\n').join(''));
+anota(linhas[0]);
+anota(linhas.at(-1));
+anota(store.readEvents(store.findRun('aaaaaa')).length);
+anota(travaAberta('aaaaaa'));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [comando.out, 'branch: fix/a', 'para abrir o PR em dona/loja: ovenbird publish aaaaaa dona/loja', 7, false]);
+  assert.equal(ramo(world.path('github', 'dona', 'loja.git'), 'refs/heads/fix/a'), undefined);
+});
+
+test('módulos, critério 18: outro programa publica uma entrega, recebe cada linha antes do envio, e a trava não fica aberta', async (t) => {
+  const world = mundoDaEntrega(t, GH_QUE_ABRE);
+  const { code, out, err, lista } = outroPrograma(world, `
+const branch = process.env.HOME + '/github/dona/loja.git/refs/heads/fix/a';
+const linhas = [];
+const antes = [];
+const devolvido = await control.publishDelivery('aaaaaa', 'dona/loja', { say: (linha) => { linhas.push(linha); antes.push(fs.existsSync(branch)); } });
+anota(devolvido);
+anota(linhas[0]);
+anota(antes.length > 0 && antes.every((existe) => existe === false));
+anota(travaAberta('aaaaaa'));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.deepEqual(lista, [{ url: 'https://github.com/dona/loja/pull/7', opened: true }, 'branch: fix/a', true, false]);
+  const bare = ramo(world.path('github', 'dona', 'loja.git'), 'refs/heads/fix/a');
+  assert.notEqual(bare, undefined);
+  assert.equal(bare, ramo(world.path('repo'), 'refs/heads/fix/a'));
+  const ultimo = world.events('aaaaaa').at(-1)!;
+  assert.equal(ultimo.seq, 8);
+  assert.equal(ultimo.type, 'published');
+});
+
+test('módulos, critério 19: as recusas de publishDelivery vêm com o texto inteiro, todas são Refused, e a trava não fica aberta', async (t) => {
+  const world = mundoDaEntrega(t, GH_FORA);
+  const { code, out, err, lista } = outroPrograma(world, `
+const casa = process.env.HOME;
+const linhas = [];
+const say = (linha) => linhas.push(linha);
+const mensagens = [];
+const classes = [];
+const falha = async (chamada) => {
+  try {
+    await chamada();
+    mensagens.push('sem recusa');
+    classes.push(false);
+  } catch (erro) {
+    mensagens.push(erro.message.replaceAll(casa, '.'));
+    classes.push(erro instanceof Refused);
+  }
+};
+await falha(() => control.publishDelivery('aaaaaa', 'dona/outra', { say }));
+anota(mensagens[0]);
+anota(linhas[0]);
+anota(travaAberta('aaaaaa'));
+await falha(() => control.publishDelivery('aaaaaa', 'dona/loja'));
+anota(mensagens[1]);
+anota(travaAberta('aaaaaa'));
+await falha(() => control.publishDelivery('zzzzzz', 'dona/loja'));
+await falha(() => control.publishDelivery('aaaaaa', 'dona/loja', { askedAt: 0 }));
+anota(mensagens[2]);
+anota(mensagens[3]);
+anota(classes.every(Boolean));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [
+    'dona/outra não é um remoto de ./repo no GitHub\nos que são: dona/loja',
+    'branch: fix/a',
+    false,
+    'o gh ainda não entrou no GitHub; entre com: gh auth login',
+    false,
+    'a execução zzzzzz não existe',
+    'a execução aaaaaa mudou agora há pouco; veja o status',
+    true,
+  ]);
+  assert.equal(world.events('aaaaaa').length, 7);
+});
+
+test('módulos, critério 19: uma resposta do gh que não é JSON passa como está, e a trava fecha', async (t) => {
+  const world = mundoDaEntrega(t, GH_JSON_TORTO);
+  const { code, out, err, lista } = outroPrograma(world, `
+let erro;
+try {
+  await control.publishDelivery('aaaaaa', 'dona/loja');
+} catch (falha) {
+  erro = falha;
+}
+anota(erro instanceof SyntaxError);
+anota(erro instanceof Refused);
+anota(travaAberta('aaaaaa'));
+anota(store.readEvents(store.findRun('aaaaaa')).length);
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [true, false, false, 7]);
 });
