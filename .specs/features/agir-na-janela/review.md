@@ -355,7 +355,7 @@ Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado
 
 ## Parte 2-4: aprovar pela janela
 
-Revisado por um agente que não construiu a parte, em 2027-01-01, antes das correções abaixo. O Electron era o de verdade; os critérios 15, 16 e 21 a 25 usaram também o condutor de verdade, com um agente de mentira.
+Revisado por um agente que não construiu a parte, em 2027-01-01, antes das correções abaixo, e de novo só as correções, em `2a35a85`. O Electron era o de verdade; os critérios 15, 16 e 21 a 25 usaram também o condutor de verdade, com um agente de mentira.
 
 | # | Resultado | O que foi conferido |
 | --- | --- | --- |
@@ -375,6 +375,7 @@ Treze quebras de propósito: os testes pegaram dez. Uma não muda nada, uma ganh
 - **Corrigido.** Um erro do ticket que ia e voltava deixava marcado o caminho que não era o sugerido.
 - **Corrigido.** Com a leitura em erro, "Não sei se o pedido foi gravado" sumia.
 - **Corrigido.** "Fechar o aviso", pelo teclado, perdia o foco.
+- **Fica como está.** Numa janela baixa, com os dois caminhos, a caixa fica no fim da coluna, e "A execução mudou." pode aparecer fora da vista de quem lê o alto. Os botões travam do mesmo jeito.
 - **Fica como está.** O leitor também recebe os canais do Electron, mas termina com a janela.
 - **Fica como está.** O aviso no alto diz "Confira abaixo como a execução ficou." também com o painel fechado. O texto é o da spec, e o título do ticket vem junto.
 

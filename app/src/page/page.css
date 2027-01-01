@@ -1377,7 +1377,7 @@ h3,
 }
 
 /* Numa janela baixa, a caixa com os dois caminhos cobriria os casos que a pessoa aprova: ela fica no fim da coluna. */
-@media (max-height: 719px) {
+@media (max-height: 799px) {
   .run-turn:has(.run-paths) {
     position: static;
   }
