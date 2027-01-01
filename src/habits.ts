@@ -2,7 +2,6 @@ import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Template } from './template.ts';
 import type { Language } from './text.ts';
-import type { Promised } from './ticket.ts';
 import type { Prefixes } from './results.ts';
 
 export const LANGUAGE_NAMES: Record<Language, string> = { en: 'inglês', pt: 'português' };
@@ -196,6 +195,6 @@ export function untyped(title: string): string {
 }
 
 /** Em que língua sai o que o Ovenbird escreve na entrega: a do que a pessoa escreveu, ou a do repositório. */
-export function deliveryLanguage({ changes, check }: Pick<Promised, 'changes' | 'check'>, commits: CommitStyle): Language {
+export function deliveryLanguage({ changes, check }: { changes: string; check: string }, commits: CommitStyle): Language {
   return languageOf(`${changes}\n${check}`) ?? commits.language ?? 'pt';
 }

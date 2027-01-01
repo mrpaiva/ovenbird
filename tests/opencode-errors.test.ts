@@ -148,6 +148,12 @@ test('issue 171, parte H, critério 2: retry, evento e retry numa leitura só co
   ]), [false, false, true]);
 });
 
+test('issue 171, parte H, critério 2: retry, evento e retry numa leitura só acabam a sequência que já corria', () => {
+  assert.deepEqual(preso([
+    { at: 10, le: [TENTA], ouviu: 10 }, { at: 500, le: [TENTA, FALA, TENTA], ouviu: 500 }, { at: 1099, le: [TENTA], ouviu: 1099 }, { at: 1100, le: [TENTA], ouviu: 1100 },
+  ]), [false, false, false, true]);
+});
+
 test('issue 171, parte H, critério 2: dois retry iguais contam como dois', () => {
   const turn = trecho([TENTA, TENTA]);
   assert.equal(turn.retries, 2);
@@ -236,7 +242,11 @@ test('issue 171, parte H, critério 3: depois do sinal, step_finish, error, retr
   assert.equal(desfecho(silencedTurn(trecho([cota, FALA]), trecho([cota])), 'provider_silent').reason, 'free_limit', 'uma fala depois do sinal não apaga o error já escrito');
 });
 
-test('issue 171, parte H, critério 3: depois do sinal, uma fala sem a lista não vira desvio', () => {
+test('issue 171, parte H, critério 3: um retry escrito só depois do sinal não vira o motivo', () => {
+  assert.equal(desfecho(silencedTurn(trecho([FALA, TENTA]), trecho([FALA])), 'provider_silent').detail, SILENCIO);
+});
+
+test('issue 171, parte H, critério 3: depois do sinal, uma troca de conversa não vira desvio', () => {
   const silenced = silencedTurn(trecho([FALA, OUTRA]), trecho([]));
   assert.equal(desfecho(silenced, 'provider_silent', true).detail, SILENCIO);
 });
@@ -460,6 +470,21 @@ test('issue 171, parte H, critério 1: o programa manda bytes a um destino mudo,
   const exit = await saidaPara(t, a.exit, d.port);
   programa(a, `${CONECTA}setInterval(() => conexao.write('x'), 100);\nawait dorme(60000);`);
   const r = await chamar(a, { silentSeconds: 1.5, heardAt: () => exit.heardAt() });
+  assert.equal(r.stop, 'provider_silent');
+});
+
+test('issue 171, parte H, critério 1: um byte de antes da chamada não a segura: o silêncio encerra antes do tempo (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  const a = preparar(t);
+  const d = await destino(t);
+  const exit = await saidaPara(t, a.exit, d.port);
+  await pedir(t, a.exit, 'CONNECT opencode.ai:443 HTTP/1.1');
+  await espera(1000);
+  d.conexoes[0]!.write('.');
+  await espera(100);
+  assert.ok(exit.heardAt() > -Infinity, 'o byte chegou');
+  programa(a, 'await dorme(60000);');
+  // O tempo da chamada acaba logo depois do silêncio: contar a hora do byte a partir de outro começo daria time_limit.
+  const r = await chamar(a, { silentSeconds: 0.5, seconds: 1, heardAt: () => exit.heardAt() });
   assert.equal(r.stop, 'provider_silent');
 });
 

@@ -196,15 +196,15 @@ No teste, `critério N` é o número deste ticket (1 a 4). Os testes ficam em `t
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
-| 1 | o silêncio de 10 minutos encerra com o motivo; bytes do provedor contam e os do programa não; a saída anota só o último byte do provedor; um comando rodando não é silêncio | 17 | passou (10 testes, "critério 1"); não rodou na caixa (4, com `(abre a caixa)`) | `critério 1` |
-| 2 | a sequência de `retry` encerra 10 minutos depois do primeiro dela, com bytes ou sem | 17 | passou (8 testes, "critério 2"); não rodou na caixa (2) | `critério 2` |
-| 3 | o motivo: o último `retry`, a mensagem cortada, `free_limit`; a ordem entre resposta, desvio, silêncio e tempo; o que vale depois do sinal | 17 | passou (17 testes, "critério 3"); não rodou na caixa (5) | `critério 3` |
-| 4 | o erro do provedor vira `agent_unavailable` ou `agent_broken`, com o texto de hoje, e o `resume` tenta de novo | 23 | não rodou na caixa (4, com `(abre a caixa)`) | `critério 4` |
+| 1 | o silêncio de 10 minutos encerra com o motivo; bytes do provedor contam e os do programa não; a saída anota só o último byte do provedor; um comando rodando não é silêncio | 17 | passou (10 testes, "critério 1") e (5, com `(abre a caixa)`) | `critério 1` |
+| 2 | a sequência de `retry` encerra 10 minutos depois do primeiro dela, com bytes ou sem | 17 | passou (9 testes, "critério 2") e (2) | `critério 2` |
+| 3 | o motivo: o último `retry`, a mensagem cortada, `free_limit`; a ordem entre resposta, desvio, silêncio e tempo; o que vale depois do sinal | 17 | passou (18 testes, "critério 3") e (5) | `critério 3` |
+| 4 | o erro do provedor vira `agent_unavailable` ou `agent_broken`, com o texto de hoje, e o `resume` tenta de novo | 23 | passou (4 testes, com `(abre a caixa)`) | `critério 4` |
 
 Comando para rodar tudo, numa máquina com `bwrap`: `npm run limitado -- node --test tests/opencode-errors.test.ts tests/opencode-call.test.ts`. Sem `bwrap`, os testes com `(abre a caixa)` pulam, e os de `tests/opencode-call.test.ts` falham ao abrir a caixa.
 
 ### O que não deu para testar
 
 - A espera de 10 minutos de verdade: nenhum teste espera isso. O limite de 600 s é conferido pelos números escritos nos testes puros, e os de caixa trocam o limite para 1.5 s.
-- A ligação por `ovenbird run` até o silêncio: o limite não se troca de fora da chamada, então o critério 1 de ponta a ponta fica para os testes de caixa com o opencode de mentira.
-- O `opencode.ai` de verdade respondendo com erro: a prova não tem rede.
+- A ligação por `ovenbird run` até o silêncio: o limite não se troca de fora da chamada, e nenhum teste a prende. Foi vista uma vez na revisão, com o limite trocado para 3 s numa cópia do código: o programa calado encerrou, e um comando de 5 s segurou a chamada.
+- O `opencode.ai` de verdade fora do ar. Na revisão, o opencode 2.7.0 de verdade, com um provedor falso que só responde 500 e o limite em 8 s, encerrou com `provider.internal: boom do servidor`.

@@ -1,4 +1,5 @@
-import { acceptedText, actionOf, type Changed, code, count, type Facts, findOpen, movedText, names, nothingText, type OpenItem, openLine } from './delivery.ts';
+import type { Changed } from './attention.ts';
+import { acceptedText, actionOf, code, count, type Facts, findOpen, movedText, names, nothingText, type OpenItem, openLine } from './delivery.ts';
 import { oneLine } from './errors.ts';
 import { type Language, normalize } from './text.ts';
 import type { Notice, ShownCheck } from './proof-report.ts';

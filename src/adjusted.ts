@@ -1,9 +1,8 @@
-import { shortName } from './delivery.ts';
 import { shortId } from './text.ts';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
 import type { Compared } from './journal.ts';
-import { CANNOT_MERGE, contains, tipOf, tryMerge } from './branch.ts';
+import { CANNOT_MERGE, contains, shortName, tipOf, tryMerge } from './branch.ts';
 import { adjustedIn, mainBeyond, squashesOnMain } from './redone-merge.ts';
 import { isAdjusted } from './review.ts';
 import { targetOf } from './publishing.ts';
@@ -164,7 +163,11 @@ function compare(run: RunDir, project: Project, delivery: Delivery): Compared {
   const isOnlyMain = (start: Start, mark: string): boolean =>
     squashes.some(({ squash }) => squash === mark) && !lines(['rev-list', '--first-parent', `${base}..${start.tip}`]).includes(mark);
   if (squashes.length > 0 && entered.every((list, i) => list.every(({ mark }) => isOnlyMain(starts[i]!, mark)))) {
-    return { files: [...new Set(squashes.flatMap((one) => adjustedIn(reading, delivery, one)))].sort() };
+    const found = squashes.map((one) => adjustedIn(reading, delivery, one));
+    const files = [...new Set(found.flatMap((one) => one.files))].sort();
+    // Só vale o que ficou de fora em todos os squashes, e um arquivo que já difere de algum não entra no aviso.
+    const dropped = inAll(found.map((one) => one.dropped)).filter((file) => !files.includes(file));
+    return { files, ...(dropped.length === 0 ? {} : { dropped }) };
   }
   // O commit provado entrou por um avanço sem rastro, e há outros depois dele: podem ser ajustes ou trabalho dos outros.
   const straight = entered.flatMap((list, i) => list.filter(({ mark }) => mark === commit).map(({ guessed }) => ({ guessed, tip: starts[i]!.tip })));

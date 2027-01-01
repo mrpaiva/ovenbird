@@ -44,6 +44,7 @@ const EXCEPTIONS = [
   'saved.ts: return text.replace(/\\b20\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}Z/g, (at) => new Date(Date.parse(at) + by).toISOString());',
   // Um relógio entregue ao programa do teste, e não o relógio do teste.
   's5-cancel.test.ts: fs.writeFileSync(world.path(\'clock.mjs\'), `const real = performance.now.bind(performance); performance.now = () => real() * 1000;`);',
+  'boxed-warning.test.ts: fs.writeFileSync(world.path(\'clock.mjs\'), \'const real = performance.now.bind(performance); performance.now = () => real() * 1000;\');',
   'p8-review.test.ts: const timed = [looks("m.frete(-1) + \' às \' + process.hrtime.bigint()"), \'0\', { criterion: \'1\', text: \'total negativo é cobrado\', at: \'src/total.mjs:1\' }];',
   // Código do Ovenbird que uma sabotagem troca, como texto.
   'sabotage/list.ts: edits: [{ file: \'src/cli.ts\', find: \'  if (calledAt() < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\\n\', put: \'\' }],',

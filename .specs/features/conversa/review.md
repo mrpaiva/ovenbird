@@ -173,3 +173,26 @@ Revisão do que o `status <execução> --json` explica de uma parada (issue #66)
 ## Observações sem mudança
 
 - Num registro mexido à mão, `describeWork`, em `src/prompt.ts`, ainda cairia ao retomar a execução. É de antes desta entrega.
+
+# Revisão da S7, segunda parte
+
+Revisão do aviso de quem roda numa caixa (issue #67, parte 2, critério 25), feita por quem não escreveu o código, sobre `81eedb3`.
+
+**Veredito: pronto. Nenhum defeito no programa.**
+
+## Conferido
+
+- Os sete casos do ticket, e o `pending` dentro de um `bwrap --unshare-pid` de verdade.
+- 162 comparações com o código da base, em 27 situações e seis ambientes: só mudam o aviso e o `boxed`.
+- Com `SANDBOX_RUNTIME=1`, 406 testes antigos passam. Todo `pending`, `answer` e `resume` com código 0 deu um aviso, e nenhum outro comando nem recusa deu.
+- O aviso não vai para o condutor, para a pasta da execução nem para o aviso de tela. Com a saída de erro cheia ou fechada, o código continua 0.
+- A exceção nova em `tests/deadlines.test.ts` é justa: é um relógio entregue ao programa, e não uma medida do teste.
+- De 21 consertos errados, os testes pegaram 17. Depois da revisão, o `answer change_ticket` ganhou teste.
+
+## Corrigido depois da revisão
+
+- Um teste deixava um `sleep` de 60 segundos vivo, e o arquivo levava 63 s para terminar. Agora leva perto de 15 s.
+
+## Observações sem mudança
+
+- Nenhum teste cai se o aviso for posto também em `run`, em `publish` ou no `cancel` que abandona uma nova prova. Hoje nenhum deles o dá.

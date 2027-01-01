@@ -15,8 +15,8 @@ type Exception = [file: string, target: string];
 const MODULES: Module[] = [
   { name: 'system', uses: [], files: ['errors', 'launch', 'lock', 'memory', 'paths', 'process', 'runner', 'sandbox', 'text'] },
   { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'results', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
-  { name: 'repository', uses: ['system', 'run'], files: ['branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
-  { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['short-path', 'ticket'] },
+  { name: 'repository', uses: ['system', 'run'], files: ['attention', 'branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
+  { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['planned', 'short-path', 'ticket'] },
   { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: ['findings', 'junit', 'proof', 'proof-report', 'prover', 'proving'] },
   { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: ['delivering', 'delivery', 'delivery-report', 'habits-report', 'publishing', 'pull-text'] },
   { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: ['after', 'dependency', 'others', 'overlap', 'reprove'] },
@@ -37,16 +37,12 @@ const EXCEPTIONS: Exception[] = [
   ['src/cli.ts', 'src/roles.ts'],
   ['src/dependency.ts', 'src/intake.ts'],
   ['src/dependency.ts', 'src/notify.ts'],
-  ['src/habits.ts', 'src/ticket.ts'],
   ['src/launch.ts', 'src/store.ts'],
   ['src/notify.ts', 'src/stats.ts'],
   ['src/overlap.ts', 'src/intake.ts'],
   ['src/prover.ts', 'src/commands.ts'],
-  ['src/proving.ts', 'src/delivery.ts'],
-  ['src/repository.ts', 'src/delivery.ts'],
-  ['src/short-path.ts', 'src/delivery.ts'],
 ];
-const MAX_EXCEPTIONS = 11;
+const MAX_EXCEPTIONS = 7;
 
 /** Os textos que valem como código: o resto (como `watch.sh`) só conta como arquivo, sem import. */
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;

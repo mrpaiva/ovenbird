@@ -1,13 +1,9 @@
-import { branchName, layCommit } from './delivery.ts';
+import { layCommit } from './delivery.ts';
 import { oneLine } from './errors.ts';
 import { deliveryLanguage, type Habits, LANGUAGE_NAMES, languageOf, listRules, untyped } from './habits.ts';
-import type { Prefixes } from './results.ts';
+import { type Planned, plannedBranch } from './planned.ts';
 import type { Language } from './text.ts';
 import { partLabels } from './pull-text.ts';
-import type { Promised, Ticket } from './ticket.ts';
-
-/** O que a entrega vai ser: só num fluxo que cria uma branch. */
-export type Planned = { run: string; kind: Ticket['kind']; promise: Promised; prefixes?: Prefixes };
 
 /** O jeito do repositório e como a entrega vai sair, como o `status --json` os traz. */
 export type HabitsInfo = { unreadable: true } | {
@@ -16,11 +12,6 @@ export type HabitsInfo = { unreadable: true } | {
   branch?: string;
   pull_request?: { language: Language; template: string | null; unused_template?: { file: string; problem: string } };
 };
-
-export function plannedBranch({ run, kind, promise, prefixes }: Planned): string {
-  const prefix = prefixes?.[kind];
-  return branchName(run, promise.title, { ...(prefix === undefined ? {} : { prefix }), ...(promise.branch === undefined ? {} : { name: promise.branch }) });
-}
 
 export function toHabitsInfo({ rules, commits, template }: Habits, planned: Planned | undefined): HabitsInfo {
   if (planned === undefined) return { files: rules };

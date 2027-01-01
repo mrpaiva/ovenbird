@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Changed } from '../src/delivery.ts';
+import type { Changed } from '../src/attention.ts';
 import { checkFlow } from '../src/flow.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { type Asked, isDependency, isDocs, isTest, judgeChange, risksIn, suggestionLine, suggestPath } from '../src/short-path.ts';

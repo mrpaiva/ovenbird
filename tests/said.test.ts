@@ -8,6 +8,7 @@ import { BRANCH, DeliveryWorld } from './deliveries.ts';
 import { assertState, done } from './proofs.ts';
 import { commit } from './tickets.ts';
 import { flow, person, script, World } from './world.ts';
+import { BOX_WARNING, inBox } from './saved.ts';
 
 /*
  * `--said <palavras>`: as palavras da pessoa vão só para o evento. A execução é escrita à mão, como em seen.test.ts:
@@ -131,7 +132,7 @@ const big = (char: string, count: number): string => char.repeat(count);
 test('issue 68, parte 1, critério 1: answer grava as palavras sem as pontas e com a quebra de linha, e a resposta igual à de hoje', (t) => {
   const world = build(t, 'second');
   assert.deepEqual(outcome(world, 'answer', ID, 'cancel', 'x y', '--seen', '10', '--said', '  deixa pra lá,\nvou refazer  '), {
-    code: 0, out: `resposta gravada; a execução ${ID} continua\n`, err: '',
+    code: 0, out: `resposta gravada; a execução ${ID} continua\n`, err: inBox(world.env) ? BOX_WARNING : '',
   });
   const answered = eventsOf(world)[10]!;
   assert.deepEqual([answered.type, answered.verdict, answered.text, answered.conversation], ['answered', 'cancel', 'x y', { said: 'deixa pra lá,\nvou refazer' }]);
@@ -196,7 +197,7 @@ test('issue 68, parte 1, critério 1: as palavras de dentro de um texto entre as
 
 test('issue 68, parte 1, critério 1: resume --seen 5 --said sim numa falhada grava resumed como #6, com conversation', (t) => {
   const world = build(t, 'failed');
-  assert.deepEqual(outcome(world, 'resume', ID, '--seen', '5', '--said', 'sim'), { code: 0, out: `a execução ${ID} foi retomada\n`, err: '' });
+  assert.deepEqual(outcome(world, 'resume', ID, '--seen', '5', '--said', 'sim'), { code: 0, out: `a execução ${ID} foi retomada\n`, err: inBox(world.env) ? BOX_WARNING : '' });
   assert.deepEqual([eventsOf(world)[5]!.type, eventsOf(world)[5]!.conversation], ['resumed', { said: 'sim' }]);
 });
 
