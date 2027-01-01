@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { branchBehind, gitVersion, missingIdentity } from './branch.ts';
 import { checkTicket } from './check.ts';
+import { defaultLogin } from './claude-box.ts';
 import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from './after.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
 import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, offersShort, type Project } from './flow.ts';
@@ -12,7 +13,7 @@ import { habitsLines, habitWarnings, toHabitsInfo } from './habits-report.ts';
 import type { Planned } from './planned.ts';
 import type { TicketVersion, WaitsOn } from './journal.ts';
 import { checkMachine, findMissing } from './preflight.ts';
-import { homeDir, PROOF_DIR } from './paths.ts';
+import { PROOF_DIR } from './paths.ts';
 import { readHabits, readPlanned, readPrefixes, readTree } from './repository.ts';
 import { type Suggestion, suggestionLine, suggestPath } from './short-path.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
@@ -178,7 +179,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
   if (base !== '' && deliverStep(flow) !== undefined) errors.push(...checkBranch(project.repository, flow));
   if (errors.length > 0) throw new Refused(...errors);
   if (runtime !== undefined) {
-    runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? path.join(homeDir(), '.claude'));
+    runtime.login = path.resolve(path.dirname(project.runtime!), runtime.login ?? defaultLogin());
   }
   // Só o opencode que algum papel usa é procurado: sem ele, a máquina não tem o que conferir.
   const models = runtime !== undefined && usesOpencode(runtime, flow, roles) ? opencodeModels(runtime, offersShort(flow)) : [];

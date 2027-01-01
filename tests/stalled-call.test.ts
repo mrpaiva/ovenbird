@@ -9,7 +9,8 @@ import { type AgentOutcome, agentArgs, emptyStream, findStall, type Finished, re
 import { serveCommands } from '../src/commands.ts';
 import type { Flow } from '../src/flow.ts';
 import type { RunEvent } from '../src/journal.ts';
-import { commandBox, programBox, writeBoxFiles } from '../src/sandbox.ts';
+import { programBox } from '../src/claude-box.ts';
+import { commandBox, writeBoxFiles } from '../src/sandbox.ts';
 import { computeState, nextAction } from '../src/state.ts';
 import { AgentWorld, EDIT, flag } from './agents.ts';
 import { DraftWorld } from './drafts.ts';

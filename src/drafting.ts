@@ -6,6 +6,7 @@ import { dependencyLines, findAfter, namesToCome, pendingNames } from './after.t
 import { type Advice, toAdvice } from './answers.ts';
 import { findNames } from './names.ts';
 import { type AgentOutcome, agentArgs, type Finished, readOutcome, runClaude, type Worker } from './claude.ts';
+import { programBox } from './claude-box.ts';
 import { findProject } from './configured.ts';
 import {
   adviceLines, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk,
@@ -27,7 +28,7 @@ import { type Progress, startProgress } from './progress.ts';
 import { readHabits, readPrefixes } from './repository.ts';
 import { readRole } from './roles.ts';
 import { limitText, type RuntimePlan } from './runtime.ts';
-import { programBox, writeBoxFiles } from './sandbox.ts';
+import { writeBoxFiles } from './sandbox.ts';
 import { suggestionLine } from './short-path.ts';
 import { runDir, type RunDir } from './store.ts';
 import { queueOf, queueText, requireMachine, takeSlot } from './slots.ts';

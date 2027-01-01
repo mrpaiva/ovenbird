@@ -42,7 +42,7 @@ socket.on('connect', () => { found.push('a rede'); done(); });
 socket.on('error', done);
 `;
 
-export async function checkIsolation(name: string, box: string[], outside: string, port?: number, own = '.claude'): Promise<string[]> {
+export async function checkIsolation(name: string, box: string[], outside: string, port: number | undefined, own: string): Promise<string[]> {
   const { out, err } = await runInBox(box, ['node', '-e', ESCAPE, homeDir(), path.join(outside, 'passwd'), String(port ?? ''), own]);
   const found = /^conferido: (.*)$/m.exec(out)?.[1];
   if (found === '') return [];
