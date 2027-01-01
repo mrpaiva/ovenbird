@@ -26,7 +26,7 @@ Nenhum modelo foi chamado, nada foi gasto e nada foi enviado ao GitHub: o Claude
 | 18 | um modelo que não serve avisa, e o texto sai sem ele | passou | `r3-pull.test.ts`, como "por que um modelo não serve" |
 | 19 | as caixas ficam vazias, e o `status` diz o que falta | passou | `r3-pull.test.ts`, como "a linha tem só o que houver" |
 | 20 | a regra não seguida vai para o PR, se o trecho existe | passou | `r6-review.test.ts`, "na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR" |
-| 21 | a última linha diz que agentes de IA escreveram a mudança | passou | `r3-pull.test.ts`, "o PR do repositório de referência, inteiro" |
+| 21 | a última linha diz que a mudança foi gerada com o Ovenbird, com link, e que agentes de IA a escreveram | passou | `r3-pull.test.ts`, "o PR do repositório de referência, inteiro" |
 | 22 | todo agente sabe em que língua escrever o que vai para o PR | passou | `r5-rules.test.ts`, "num fluxo com deliver, todo agente sabe em que língua escrever o que vai para o PR" |
 | 23 | `session` e `token` só marcam com um sinal de acesso | passou | `r4-access.test.ts`, como "vale o que o arquivo tem, antes ou depois da mudança; o que não dá para ler é marcado" |
 | 24 | `auth`, `login`, `password` e `permission` marcam sozinhos | passou | `r4-access.test.ts`, `d4-notices.test.ts` |

@@ -41,6 +41,9 @@ const UNLABELED: readonly Part[] = ['changes', 'files', 'check'];
 
 const MAX_FILES = 20;
 
+/** Igual nas duas línguas, e sem dizer o modelo: mais de um pode ter escrito a mudança. */
+const SIGNATURE = 'Generated with [Ovenbird](https://github.com/mrpaiva/ovenbird)';
+
 /** O texto do PR: curto, na língua do ticket e na forma do repositório. O relatório inteiro fica com a pessoa. */
 export function pullText({ template, ...input }: PullInput): { text: string; pending: Pending } {
   const { language, facts } = input;
@@ -236,7 +239,7 @@ const WORDS: Record<Language, Words> = {
       ];
     },
     why: (reason) => reason,
-    last: (run) => `Escrito por agentes de IA com o Ovenbird, execução \`${run}\`, a partir de um pedido que uma pessoa aprovou.`,
+    last: (run) => `${SIGNATURE}: escrito por agentes de IA na execução \`${run}\`, a partir de um pedido que uma pessoa aprovou.`,
   },
   en: {
     labels: {
@@ -300,7 +303,7 @@ const WORDS: Record<Language, Words> = {
       ];
     },
     why: (reason) => REASONS[reason] ?? reason,
-    last: (run) => `Written by AI agents with Ovenbird, run \`${run}\`, from a request that a person approved.`,
+    last: (run) => `${SIGNATURE}: written by AI agents in run \`${run}\`, from a request that a person approved.`,
   },
 };
 

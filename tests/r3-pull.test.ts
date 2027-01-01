@@ -32,7 +32,7 @@ const input = (more: Partial<PullInput> = {}): PullInput => ({
   promise: PROMISE, facts: facts(), language: 'en', delivery: DELIVERY, files: [{ file: 'src/main/ring.test.ts', state: 'new' }, { file: 'src/main/ring.ts' }], template: TEMPLATE, ...more,
 });
 const write = (more: Partial<PullInput> = {}): string => pullText(input(more)).text;
-const LAST = 'Written by AI agents with Ovenbird, run `9qwzjr`, from a request that a person approved.';
+const LAST = 'Generated with [Ovenbird](https://github.com/mrpaiva/ovenbird): written by AI agents in run `9qwzjr`, from a request that a person approved.';
 const NOTHING = 'Nothing: all 7 cases of the ticket pass, and no test in the items with a report got worse; `tipos`, `lint` finished without errors, but only the exit code was compared, so a deleted or skipped test would not show.';
 const PROVEN = '- 7 of 7 ticket cases pass; 4 failed in the old code\n- project tests: `tipos`, `lint`, `testes`\n- review: no confirmed defects';
 
@@ -90,7 +90,7 @@ ${LAST}
   assert.equal(pendingLine(pullText(input()).pending), 'para você completar em pr.md: 6 caixas; partes que não preenchi: Screenshots / Notes');
 });
 
-test('R16: sem modelo, cada parte sob um título, sem a lista de arquivos', () => {
+test('R16, R21: sem modelo, cada parte sob um título, sem a lista de arquivos', () => {
   const { template: _, ...rest } = input();
   assert.deepEqual(pullText(rest), {
     text: `## What changed\n\n${PROMISE.changes}\n\n## How to check\n\n${PROMISE.check}\n\nSteps to check by hand. What was proven is below.\n\n## Not proven\n\n${NOTHING}\n\n## Proven before delivery\n\n${PROVEN}\n\n${LAST}\n`,
@@ -102,7 +102,7 @@ test('R16: sem modelo, cada parte sob um título, sem a lista de arquivos', () =
   assert.ok(text.includes('- 7 de 7 casos do ticket passam; 4 falhavam no código antigo\n- testes do projeto: `tipos`, `lint`, `testes`\n- revisão: nenhum defeito confirmado\n'));
   assert.ok(text.includes('- `a.sql`: dados\n- a `main` andou 1 commit desde `bbbbbbbbbbbb`, e a prova não o viu; a mudança entra sem conflito\n'));
   assert.ok(text.includes('- `use tabs` (`AGENTS.md`): `o arquivo usa espaços`\n'));
-  assert.ok(text.endsWith('\n\nEscrito por agentes de IA com o Ovenbird, execução `9qwzjr`, a partir de um pedido que uma pessoa aprovou.\n'));
+  assert.ok(text.endsWith('\n\nGenerated with [Ovenbird](https://github.com/mrpaiva/ovenbird): escrito por agentes de IA na execução `9qwzjr`, a partir de um pedido que uma pessoa aprovou.\n'));
 });
 
 test('R16: o PR não leva custo, modelo nem nota do revisor', () => assert.doesNotMatch(write(), /1[.,]32|forte|nome podia/));
@@ -332,7 +332,7 @@ test('R15, R19: a entrega grava o texto do PR e o status diz onde ele está e o 
   const file = world.runPath(id, 'pr.md');
   const text = read(file);
   assert.ok(text.startsWith(`## Summary\n\n<!-- What does this PR change and why? -->\n\n${ENGLISH.changes}\n\n## Changes\n\n- \`src/total.mjs\`\n\n## <!--`), text);
-  assert.ok(text.endsWith(`Written by AI agents with Ovenbird, run \`${id}\`, from a request that a person approved.\n`));
+  assert.ok(text.endsWith(`Generated with [Ovenbird](https://github.com/mrpaiva/ovenbird): written by AI agents in run \`${id}\`, from a request that a person approved.\n`));
   assert.doesNotMatch(text, /US\$|provador|barato/);
   assert.match(read(world.runPath(id, 'entrega.md')), /US\$ .* estimados a preço de API/, 'o relatório da pessoa continua inteiro');
   assert.equal(status.delivery.pull_text, sha256(text));
