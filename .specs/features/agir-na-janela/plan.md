@@ -211,7 +211,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
 23. IF a janela fecha ou morre no meio de um pedido THEN o pedido SHALL terminar sozinho, gravado ou recusado, sem deixar trava presa; ao abrir de novo, a janela mostra como ficou
     - um pedido que não chegou inteiro ao programa não grava nada
 24. The system SHALL abrir o programa do pedido com o Node da pessoa e o ambiente do terminal dela, sem o que o `npm` e o Electron acrescentaram
-    - saem `NODE_*`, `npm_*`, `INIT_CWD`, `ELECTRON_*`, `OVENBIRD_APP_*` e as pastas `node_modules/.bin` do `PATH`; o condutor e os agentes herdam o resto
+    - saem `NODE_*`, `npm_*`, `INIT_CWD`, `ELECTRON_*`, `OVENBIRD_APP_*`, `CHROME_DESKTOP`, as pastas do `PATH` que terminam em `node_modules/.bin` ou em `node-gyp-bin` e, só quando há `npm_*`, `NODE` e `COLOR`; o condutor e os agentes herdam o resto
 25. WHILE espera a aprovação the system SHALL mostrar "Para mudar o ticket, edite <caminho> e clique aqui." com o botão "Ler o ticket de novo", que pede a versão nova ao motor
     - aceito, o painel mostra a versão nova, à espera da aprovação; sem mudança no arquivo, ou com erro, vale o critério 18
     - o ticket não passa mais na conferência → os erros do motor no lugar de "Aprovar e começar"

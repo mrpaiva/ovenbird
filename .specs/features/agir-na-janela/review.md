@@ -19,3 +19,22 @@ Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado
 
 - **Aceito.** A oitava quebra, tirar `askedAt`, não derruba teste. O número do último evento, que o pedido sempre traz, já recusa o que a hora recusaria.
 - **Aceito.** Um campo a mais com o nome vazio é recusado, mas a frase sai sem nome. A janela nunca manda um.
+
+## Parte 2-3, primeira metade: abrir o programa do pedido
+
+Revisado: `955a699`, da execução `i43432`, sobre `bf69f89`, em 2027-01-01. Nada na janela usa `app/src/order.ts` ainda.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 18 | passa | O pedido chega inteiro numa linha, sem argumento, e a recusa volta com as linhas do motor |
+| 20 | passa | Sem resposta, com erro, com uma forma que não é das duas ou sem o programa, volta o motivo, e a promessa nunca é recusada |
+| 23 | passa | Com quem chamou morto por `SIGKILL` no grupo inteiro, o programa vai até o fim |
+| 24 | passa | O ambiente chega sem o que o `npm` e o Electron acrescentaram; a spec passou a citar o que faltava. Dentro do Electron, só na parte 2-4 |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado. Oito quebras de propósito: os testes pegaram sete.
+
+### Achados
+
+- **Corrigido.** A abertura de `docs/criterios-agir-na-janela.md` ainda dizia que a página era só da parte 2-2, e uma falta aparecia duas vezes.
+- **Aceito.** A oitava quebra, responder quando o programa termina sem esperar a saída fechar, não derruba teste. A diferença só aparece se a última parte da saída chega depois do fim, o que o `close` já espera.
+- **Para a segunda metade.** Um campo `v` que viesse no pedido trocaria o 1 de `sendOrder`, e o motor o recusaria. O tipo não o aceita, e a conferência do que a página pede precisa montar o pedido campo a campo.
