@@ -71,7 +71,7 @@ A variável só vale para os testes. O `npm start` abre sempre o de `/opt`, e ne
 | `start.mjs` | confere o Node e chama `src/start.ts` |
 | `src/start.ts` | abre o Electron e diz por que a janela não abriu |
 | `src/main.ts` | roda no Electron: cria a janela e fecha tudo o que a página não usa |
-| `src/reader.ts` | abre o leitor do quadro, `src/board-feed.ts` do motor, com o Node da pessoa, deixa-o aberto e confere cada linha dele |
+| `src/reader.ts` | abre o leitor do quadro, `src/board-feed.ts` do motor, com o Node da pessoa, deixa-o aberto e confere cada linha dele; também sabe conferir a linha do leitor do painel, `src/run-feed.ts` |
 | `src/order.ts` | abre o programa do pedido, `src/run-order.ts` do motor, solto da janela e com o ambiente da pessoa, e diz se ele aceitou, recusou ou não respondeu |
 | `src/news.ts` | do que chegou do leitor e da hora, o que a janela mostra: o quadro, o aviso de quadro velho ou o erro |
 | `src/watch.ts` | mede o silêncio do leitor e abre outro quando ele termina |

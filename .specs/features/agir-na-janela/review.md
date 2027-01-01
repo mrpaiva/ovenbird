@@ -164,3 +164,21 @@ Doze quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram onz
 - **Corrigido.** Com a cópia do ticket alterada, as linhas são as da prova, e só a função tinha teste. Agora um teste confere isso pelo programa.
 - **Fica como está.** Nenhum teste cai se `panel` deixa de perguntar se o fluxo prova: um fluxo sem prova não grava resultado nenhum, e a tabela não vem do mesmo jeito.
 - **Para a parte 1-4.** Antes da primeira prova, "Tem que dar" vem do ticket como foi escrito, com as quebras de linha e sem corte. Quem o põe numa linha só é a página.
+
+## Parte 1-4, segundo ticket: a conferência da linha
+
+Revisado: `d646030`, da execução `2r1jps`, sobre `a507b9c`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 5, 6 e 7 | passa, no que toca a linha | Cada campo da execução, dos passos, do ticket e da prova é conferido, e um só item com outra forma recusa a linha. A linha de verdade do leitor é entendida |
+| 9 | passa, no que toca a linha | `problem` e `alive` são entendidos, e uma linha estranha não volta nada |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado.
+
+Oito quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram as oito, três delas com os valores novos abaixo.
+
+### Achados
+
+- **Corrigido.** Nenhum teste dava um tipo, um estado ou uma marca dentro de uma lista, como `["agent"]`, que o JavaScript lê como o nome. Agora três valores conferem isso. `app/README.md` não dizia que `src/reader.ts` também confere a linha do painel.
+- **Para a parte 1-5.** As marcas da prova estão escritas à mão em `reader.ts`, porque o tipo delas ainda não existia. Com a parte 1-2 inteira na `main`, elas podem usar o tipo do motor.

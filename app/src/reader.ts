@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { Board, Column, Mark } from '../../src/board.ts';
+import type { PanelProblem, PanelStep, RunPanel } from '../../src/panel.ts';
 import type { News } from './news.ts';
 
 /** Diz ao Electron qual é o Node da pessoa. Quem a escreve é `start`, por cima de qualquer valor que já exista. */
@@ -13,10 +14,16 @@ const NEWLINE = 0x0a;
 
 const COLUMNS: Record<Column, true> = { queue: true, proof: true, code: true, check: true, you: true, delivered: true };
 const MARKS: Record<Mark, true> = { passed: true, failed: true, unknown: true };
+const KINDS: Record<PanelStep['kind'], true> = { person: true, agent: true, script: true };
+const STATES: Record<PanelStep['state'], true> = { you: true, now: true, done: true, todo: true };
+// As marcas de uma célula da prova. `RunPanel` ainda não tem o tipo delas: outro ticket o acrescenta.
+const CELLS = { '✓': true, '✕': true, '–': true };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isMissingOrText = (value: unknown): boolean => value === undefined || isText(value);
+const isMissingOrInteger = (value: unknown): boolean => value === undefined || Number.isInteger(value);
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
 
 function isCase(value: unknown): boolean {
   return isRecord(value) && isText(value.id) && isText(value.mark) && Object.hasOwn(MARKS, value.mark);
@@ -72,6 +79,67 @@ export function understand(line: string): { board: Board } | 'alive' | undefined
   const isBoard = value.type === 'board' && Array.isArray(value.cards) && value.cards.every(isCard) && Array.isArray(value.projects) && value.projects.every(isProject)
     && (value.slots === undefined || isSlots(value.slots)) && (value.today === undefined || isToday(value.today));
   return isBoard ? { board: value as Board } : undefined;
+}
+
+/** Um passo: o nome e o tipo e o estado, com valores conhecidos; o tempo e a volta são texto; a posição é um inteiro. */
+function isStep(value: unknown): boolean {
+  return isRecord(value) && isText(value.name) && isText(value.kind) && Object.hasOwn(KINDS, value.kind) && isText(value.state) && Object.hasOwn(STATES, value.state)
+    && isMissingOrText(value.time) && isMissingOrText(value.back) && isMissingOrInteger(value.to);
+}
+
+/** Um caso do ticket: as três partes que a janela mostra, todas em texto. */
+function isTicketCase(value: unknown): boolean {
+  return isRecord(value) && isText(value.id) && isText(value.action) && isText(value.expected);
+}
+
+/** O que o ticket diz: tudo pode faltar, mas o que veio tem o tipo certo. */
+function isTicket(value: unknown): boolean {
+  return isRecord(value) && isMissingOrInteger(value.version) && isMissingOrText(value.path) && isMissingOrText(value.whole) && isMissingOrText(value.outside)
+    && isMissingOrText(value.limits) && isMissingOrText(value.source) && (value.warnings === undefined || isTexts(value.warnings))
+    && (value.cases === undefined || (Array.isArray(value.cases) && value.cases.every(isTicketCase)));
+}
+
+/** Uma célula da prova: a marca conhecida, e o texto que pode faltar. */
+function isCell(value: unknown): boolean {
+  return isRecord(value) && isText(value.mark) && Object.hasOwn(CELLS, value.mark) && isMissingOrText(value.text);
+}
+
+/** Uma linha da prova: uma célula por nome de coluna, e não mais nem menos. */
+function isProofRow(value: unknown, columns: number): boolean {
+  return isRecord(value) && isText(value.id) && isMissingOrText(value.expected) && Array.isArray(value.cells) && value.cells.length === columns && value.cells.every(isCell);
+}
+
+/** A prova: os nomes das colunas, e as linhas com uma célula para cada um. */
+function isProof(value: unknown): boolean {
+  if (!isRecord(value) || !isTexts(value.labels) || !Array.isArray(value.rows)) return false;
+  const columns = value.labels.length;
+  const rows: unknown[] = value.rows;
+  return rows.every((row) => isProofRow(row, columns));
+}
+
+/** A execução: o cabeçalho e os passos, e o que pode faltar (o resumo, o ticket e a prova), sempre do tipo certo. `null` não vale em nenhum campo. */
+function isRun(value: Record<string, unknown>): boolean {
+  return isText(value.at) && isText(value.run) && isText(value.project) && isText(value.title) && Number.isInteger(value.seen) && isTexts(value.chips)
+    && Array.isArray(value.steps) && value.steps.every(isStep) && isMissingOrText(value.summary)
+    && (value.ticket === undefined || isTicket(value.ticket)) && (value.proof === undefined || isProof(value.proof));
+}
+
+/**
+ * O que uma linha do leitor do painel diz: a execução ou o `problem`, como `{ run }`, ou só que o leitor está vivo (`alive`). Nada, se a
+ * janela não entende a linha. O `problem` não traz `at`; a execução traz.
+ */
+export function understandRun(line: string): { run: RunPanel | PanelProblem } | 'alive' | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  if (!isRecord(value) || value.v !== 1) return undefined;
+  if (value.type === 'alive') return isText(value.at) ? 'alive' : undefined;
+  if (value.type === 'problem') return isText(value.text) && isMissingOrText(value.why) ? { run: value as PanelProblem } : undefined;
+  if (value.type === 'run') return isRun(value) ? { run: value as RunPanel } : undefined;
+  return undefined;
 }
 
 /**
