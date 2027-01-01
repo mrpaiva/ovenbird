@@ -4,7 +4,8 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { orderEnvironment, type Order, type Outcome, sendOrder } from '../src/order.ts';
+import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import { orderEnvironment, orderFrom, type Order, type Outcome, sendOrder } from '../src/order.ts';
 import { flow, person, until, World } from '../../tests/world.ts';
 import { REPOSITORY } from './runs.ts';
 
@@ -219,4 +220,70 @@ test('janela, critérios 18 e 20: o motor de verdade recusa um número velho com
   assert.equal(world.events(id).length, 2);
   assert.deepEqual(await sendOrder(process.execPath, RUN_ORDER, world.env, { run: id, seen: 2, verb: 'answer', option: 'yes' }), { done: true });
   assert.equal((await world.settled(id)).state, 'delivered');
+});
+
+// Janela, critério 17: a mensagem que a página recebeu, e o pedido que ela manda de volta.
+const STOP = {
+  act: 'approve',
+  question: 'Aprova este caso?',
+  since: '2026-01-01T11:00:00.000Z',
+  ago: '1 h',
+  options: [{ verdict: 'approved_short', title: 'Curto', help: 'h' }, { verdict: 'approved', title: 'Completo' }],
+  paths: { chosen: 'short', locked: false, line: 'l', why: 'w' },
+};
+const MESSAGE = {
+  v: 1, type: 'run', at: '2026-01-01T12:00:00.000Z', run: 'aaaaaa', seen: 9, project: 'loja', title: 'Frete', chips: [], steps: [],
+  heading: 'Aprovar', intro: 'i', stop: STOP,
+};
+const SHOWN = MESSAGE as unknown as RunPanel;
+const ASKED = { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved' };
+/** A mensagem com uma troca. Com `act` que o tipo do motor não tem, a conversão passa por `unknown`, como em `SHOWN`. */
+const shownWith = (change: object): RunPanel => ({ ...MESSAGE, stop: { ...STOP, ...change } }) as unknown as RunPanel;
+/** A página pode mandar a mensagem como vier, e `orderFrom` recebe qualquer coisa. */
+const asShown = (value: unknown): RunPanel | PanelProblem | undefined => value as RunPanel | PanelProblem | undefined;
+
+test('janela, critério 17: o pedido que cabe na última mensagem sai num objeto novo, só com os campos conferidos', () => {
+  const before = structuredClone({ ASKED, SHOWN });
+  const plain = orderFrom(ASKED, SHOWN);
+  assert.deepEqual(plain, { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved' });
+  assert.notEqual(plain, ASKED);
+  assert.equal('text' in (plain as object), false, 'sem texto, o objeto não traz o campo');
+  for (const { verdict } of STOP.options) assert.equal(orderFrom({ ...ASKED, option: verdict }, SHOWN)?.option, verdict, verdict);
+  assert.deepEqual(orderFrom({ ...ASKED, text: 'oi' }, SHOWN), { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved', text: 'oi' });
+  assert.deepEqual(orderFrom({ ...ASKED, text: '' }, SHOWN), { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved', text: '' });
+  const undef = orderFrom({ ...ASKED, text: undefined }, SHOWN);
+  assert.deepEqual(undef, plain);
+  assert.equal('text' in (undef as object), false, 'text igual a undefined não sai');
+  assert.equal(orderFrom({ ...ASKED, text: 'a'.repeat(10_000) }, SHOWN)?.text?.length, 10_000);
+  assert.equal(orderFrom({ ...ASKED, text: '🐦'.repeat(5_000) }, SHOWN)?.text?.length, 10_000);
+  assert.deepEqual(orderFrom(ASKED, shownWith({ act: 'answer' })), plain);
+  assert.deepEqual({ ASKED, SHOWN }, before, 'o pedido e a mensagem não mudam');
+});
+
+test('janela, critério 17: o pedido que não cabe não devolve nada, sem lançar erro', () => {
+  const askedBad: [string, unknown][] = [
+    ['nulo', null], ['indefinido', undefined], ['texto', 'approved'], ['número', 1], ['lista', []],
+    ['execução outra', { ...ASKED, run: 'bbbbbb' }], ['execução ausente', { ...ASKED, run: undefined }],
+    ['número velho', { ...ASKED, seen: 8 }], ['número texto', { ...ASKED, seen: '9' }], ['número ausente', { ...ASKED, seen: undefined }],
+    ['verbo cancelar', { ...ASKED, verb: 'cancel' }], ['verbo retomar', { ...ASKED, verb: 'resume' }], ['verbo ausente', { ...ASKED, verb: undefined }],
+    ['resposta cancelar', { ...ASKED, option: 'cancel' }], ['resposta herdada', { ...ASKED, option: 'toString' }],
+    ['resposta numa lista', { ...ASKED, option: ['approved'] }], ['resposta ausente', { ...ASKED, option: undefined }],
+    ['texto número', { ...ASKED, text: 1 }], ['texto nulo', { ...ASKED, text: null }], ['texto numa lista', { ...ASKED, text: ['oi'] }],
+    ['texto de 10.001', { ...ASKED, text: 'a'.repeat(10_001) }], ['texto de 10.001 emoji', { ...ASKED, text: '🐦'.repeat(5_000) + 'a' }],
+    ['chave extra', { ...ASKED, extra: 'x' }], ['chave extra indefinida', { ...ASKED, extra: undefined }], ['versão', { ...ASKED, v: 1 }],
+  ];
+  for (const [name, asked] of askedBad) assert.equal(orderFrom(asked, SHOWN), undefined, name);
+
+  const shownBad: [string, RunPanel | PanelProblem | undefined][] = [
+    ['sem mensagem', undefined],
+    ['problema simples', asShown({ v: 1, type: 'problem', text: 't' })],
+    ['problema com os campos da execução', asShown({ v: 1, type: 'problem', text: 't', run: 'aaaaaa', seen: 9, stop: STOP })],
+    ['sem caixa', asShown({ ...MESSAGE, stop: undefined })],
+    ['caixa de retomar', shownWith({ act: 'resume' })],
+    ['caixa de terminar', shownWith({ act: 'terminal' })],
+    ['caixa sem respostas', shownWith({ options: [] })],
+    ['caixa sem o campo de respostas', shownWith({ options: undefined })],
+  ];
+  for (const [name, shown] of shownBad) assert.equal(orderFrom(ASKED, shown), undefined, name);
+  assert.equal(orderFrom(null, asShown(MESSAGE)), undefined, 'pedido nulo com a mensagem boa');
 });

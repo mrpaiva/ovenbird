@@ -8,6 +8,7 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { News } from '../src/news.ts';
 import { followBoard, readerEnvironment, splitLines, understand, understandRun } from '../src/reader.ts';
+import { orderFrom } from '../src/order.ts';
 import { REPOSITORY, writeRun } from './runs.ts';
 
 const FEED = path.join(REPOSITORY, 'src/board-feed.ts');
@@ -452,7 +453,92 @@ test('janela, critérios 5, 6 e 7: o leitor do painel de verdade, com uma execu�
   assert.ok(message.steps.length > 0, 'a lista de passos não veio');
 });
 
+test('janela, critério 17: o leitor do painel de verdade, com uma execução à espera da aprovação, oferece respostas que a janela aceita', (t) => {
+  const home = folder(t);
+  const dir = writeRun(home, 'aaaaaa');
+  const text = '# Frete grátis\n\n## Problem\n\nPaga frete.\n\n## Cases\n\n### um\n- criterion: 1\n- level: command\n- action: pedir\n- expected: ok\n- uses: none\n';
+  const source = path.join(home, 'ticket.md');
+  fs.writeFileSync(path.join(dir, 'ticket.md'), text);
+  const events = [
+    { type: 'run_created', project: 'loja', flow: 'f', ticket: { version: 1, sha256: createHash('sha256').update(text).digest('hex'), found: {}, source } },
+    { type: 'asked', step: 'approve', question: 'q', options: [] },
+  ];
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), events.map((event, i) => `${JSON.stringify({ v: 1, seq: i + 1, at: '2026-01-01T12:00:00.000Z', ...event })}\n`).join(''));
+  const out = readPanel(home, 'aaaaaa');
+  const message = JSON.parse(out);
+  assert.deepEqual(understandRun(out), { run: message });
+  assert.equal(message.type, 'run');
+  assert.ok(message.stop, 'a caixa de aprovação não veio');
+  assert.ok(message.stop.options.length > 0, 'a caixa não oferece nenhuma resposta');
+  for (const { verdict } of message.stop.options) {
+    const answer = { run: 'aaaaaa', seen: message.seen, verb: 'answer', option: verdict };
+    assert.deepEqual(orderFrom(answer, message), answer, verdict);
+  }
+});
+
 test('janela, critério 9: o leitor do painel de verdade, com uma execução que não existe, diz que ela não existe', (t) => {
   const out = readPanel(folder(t), 'zzzzzz');
   assert.deepEqual(understandRun(out), { run: { v: 1, type: 'problem', text: 'Esta execução não existe mais.' } });
+});
+
+const GOOD_OPTION = { verdict: 'approved', title: 'Completo' };
+const STOP = {
+  act: 'approve',
+  question: 'Aprova este caso?',
+  since: '2026-01-01T11:00:00.000Z',
+  ago: '1 h',
+  options: [{ verdict: 'approved_short', title: 'Curto', help: 'h' }, GOOD_OPTION],
+  paths: { chosen: 'short', locked: false, line: 'l', why: 'w' },
+};
+/** A mínima com a caixa de aprovação dada, com uma troca na caixa. Um campo `undefined` some da linha. */
+const withStop = (change: object): unknown => run({ stop: { ...STOP, ...change } });
+const withPaths = (change: object): unknown => withStop({ paths: { ...STOP.paths, ...change } });
+
+test('janela, critério 17: a caixa com a forma certa é aceita, e a mensagem sai igual', () => {
+  accepted(run({ heading: 'Aprovar', intro: 'i' }), 'cabeçalho e introdução');
+  accepted(run({ heading: '', intro: '' }), 'cabeçalho e introdução vazios');
+  accepted(run({ heading: 'Aprovar' }), 'só o cabeçalho');
+  accepted(run({ intro: 'i' }), 'só a introdução');
+  accepted(withStop({}), 'caixa completa');
+  for (const act of ['approve', 'answer', 'resume', 'terminal']) accepted(run({ stop: { act, question: 'q' } }), `ato ${act}`);
+  accepted(withStop({ since: 's', ago: undefined }), 'espera só com a hora');
+  accepted(withStop({ since: undefined, ago: 'agora' }), 'espera só com o tempo');
+  accepted(run({ stop: { act: 'approve', question: 'q', options: [] } }), 'sem respostas');
+  accepted(run({ stop: { act: 'approve', question: 'q', options: [{ verdict: 'v', title: 't' }] } }), 'resposta sem ajuda');
+  accepted(withStop({ options: [GOOD_OPTION] }), 'uma resposta sem ajuda');
+  for (const chosen of ['short', 'full']) {
+    for (const locked of [true, false]) {
+      accepted(withPaths({ chosen, locked, why: undefined }), `caminho ${chosen} trancado ${locked} sem porquê`);
+      accepted(withPaths({ chosen, locked, why: 'w' }), `caminho ${chosen} trancado ${locked} com porquê`);
+    }
+  }
+  accepted(withStop({ errors: [] }), 'erros vazios');
+  accepted(withStop({ errors: ['e'] }), 'erro com texto');
+  accepted(withStop({ novo: 1, options: [{ ...GOOD_OPTION, novo: 1 }], paths: { ...STOP.paths, novo: 1 } }), 'campos que a janela não conhece');
+});
+
+test('janela, critério 17: a caixa com outra forma recusa a linha inteira', () => {
+  const bad: [string, unknown][] = [
+    ['heading número', run({ heading: 1 })], ['heading nulo', run({ heading: null })],
+    ['intro número', run({ intro: 1 })], ['intro nula', run({ intro: null })],
+    ['stop nulo', run({ stop: null })], ['stop lista', run({ stop: [] })], ['stop texto', run({ stop: 'x' })],
+    ['ato ausente', withStop({ act: undefined })], ['ato novo', withStop({ act: 'outro' })],
+    ['ato herdado', withStop({ act: 'toString' })], ['ato numa lista', withStop({ act: ['approve'] })],
+    ['pergunta ausente', withStop({ question: undefined })], ['pergunta número', withStop({ question: 1 })],
+    ['hora número', withStop({ since: 1 })], ['hora nula', withStop({ since: null })],
+    ['tempo número', withStop({ ago: 1 })], ['tempo nulo', withStop({ ago: null })],
+    ['respostas objeto', withStop({ options: {} })], ['respostas nulas', withStop({ options: null })], ['resposta nula', withStop({ options: [null] })],
+    ['resposta sem veredito', withStop({ options: [GOOD_OPTION, { title: 't' }] })], ['veredito número', withStop({ options: [GOOD_OPTION, { verdict: 1, title: 't' }] })],
+    ['resposta sem título', withStop({ options: [GOOD_OPTION, { verdict: 'v' }] })], ['título número', withStop({ options: [GOOD_OPTION, { verdict: 'v', title: 1 }] })],
+    ['ajuda número', withStop({ options: [GOOD_OPTION, { verdict: 'v', title: 't', help: 1 }] })], ['ajuda nula', withStop({ options: [GOOD_OPTION, { verdict: 'v', title: 't', help: null }] })],
+    ['caminho nulo', withStop({ paths: null })], ['caminho lista', withStop({ paths: [] })],
+    ['caminho ausente com trancado', withPaths({ chosen: undefined })], ['caminho outro', withPaths({ chosen: 'outro' })],
+    ['caminho herdado', withPaths({ chosen: 'toString' })], ['caminho numa lista', withPaths({ chosen: ['short'] })],
+    ['trancado ausente', withPaths({ locked: undefined })], ['trancado texto', withPaths({ locked: 'false' })],
+    ['linha ausente', withPaths({ line: undefined })], ['linha número', withPaths({ line: 1 })],
+    ['porquê número', withPaths({ why: 1 })], ['porquê nulo', withPaths({ why: null })],
+    ['erros texto', withStop({ errors: 'e' })], ['erros nulos', withStop({ errors: null })],
+    ['erro número', withStop({ errors: [1] })], ['erro nulo entre textos', withStop({ errors: ['e', null] })],
+  ];
+  for (const [name, message] of bad) refused(message, name);
 });

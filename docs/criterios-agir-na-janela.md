@@ -117,9 +117,18 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 | 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
 | 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
 
+## Parte 2-3, segunda metade: conferir o pedido
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247): `understandRun`, de `app/src/reader.ts`, confere o que a caixa oferece, e `orderFrom`, de `app/src/order.ts`, só devolve um pedido que cabe na última mensagem entregue à página. A janela já usa `understandRun` em cada linha do painel; nada chama `orderFrom` ainda, e os estados da caixa não estão aqui.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 17 | provado na forma do pedido: a execução, o número, o verbo, a resposta oferecida, o texto de até 10.000 caracteres, nenhuma chave a mais, e a forma de `heading`, `intro` e `stop`; falta ligar a conferência e recusar o pedido de outra página ou quadro, na parte 2-4 | em parte | `app/tests/reader.test.ts` e `app/tests/order.test.ts`, `janela, critério 17` |
+
 ## O que falta
 
-- Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
+- Na parte 2-3: os estados da caixa, critérios 18 a 21 da spec.
+- Na parte 2-4: ligar a conferência do pedido (`orderFrom`), recusar o pedido de outra página ou quadro, e responder sempre à página, também quando o pedido não cabe e nenhum programa abre, com `{ refused: [...] }`, porque nada foi gravado.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
 - Retomar e cancelar entram em outras partes: hoje o programa recusa `resume` e `cancel` em `verb`.
