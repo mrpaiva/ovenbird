@@ -39,6 +39,17 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `RunView`, de `a
 | 9 | sem execução, a página mostra só `Lendo a execução…`; uma mensagem de problema sai só como texto, num `p`, com o motivo num segundo `p` quando há | em parte | `app/tests/run-page.test.ts`, `janela, critério 9` |
 | 10 | todo texto da mensagem sai como texto, limpo, sem botão, link nem campo; o título, o resumo e o motivo estão inteiros no `title` | em parte | `app/tests/run-page.test.ts`, `janela, critério 10` |
 
+## Parte 1-4, segundo ticket: a conferência da linha
+
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `understandRun`, de `app/src/reader.ts`, confere a linha do leitor do painel antes do desenho: a execução, o `problem` ou o sinal de vida. Uma linha com outra forma é recusada, e nada a chama ainda: quem a liga é a parte 1-5.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 5 | a linha confere o cabeçalho e cada passo (tipo, estado, tempo, volta e posição), e recusa a linha inteira quando um campo tem outra forma; falta a janela usá-la | em parte | `app/tests/reader.test.ts`, `janela, critério 5` |
+| 6 | a linha confere os casos e a forma de `proof`, que o leitor ainda não escreve; falta a janela usá-la | em parte | `app/tests/reader.test.ts`, `janela, critério 6` |
+| 7 | a linha confere o resto do ticket, com cada campo sozinho ou todos ausentes; falta a janela usá-la | em parte | `app/tests/reader.test.ts`, `janela, critério 7` |
+| 9 | a linha confere `problem` e `alive`, e recusa a que não se entende; falta a janela usá-la | em parte | `app/tests/reader.test.ts`, `janela, critério 9` |
+
 ## Parte 2-2: o programa do pedido
 
 Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `src/run-order.ts` recebe pela entrada a resposta a uma execução.
@@ -64,7 +75,7 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 ## O que falta
 
 - O resultado das provas na tabela de casos é da segunda metade da parte 1-2.
-- Da parte 1-4 faltam conferir a linha do leitor e desenhar a coluna do ticket.
+- Da parte 1-4 falta desenhar a coluna do ticket. A conferência da linha está pronta, e quem a liga é a parte 1-5.
 - A revisão da parte 1-4 viu o desenho no Chromium, no claro e no escuro, com um motivo de 3 linhas, e ele é o das telas. Na parte 1-5, falta ver no Electron, no claro e no escuro: a seta da volta inteira, também com um motivo de 3 linhas, as cores, os três desenhos dos passos, os cortes com reticências e a rolagem de cada coluna.
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
