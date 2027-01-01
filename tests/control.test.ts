@@ -803,3 +803,62 @@ anota(store.readEvents(store.findRun('aaaaaa')).length);
   assert.equal(err, '');
   assert.deepEqual(lista, [true, false, false, 7]);
 });
+
+test('janela, critério 39: cancelRun com `seen` recusa um pedido feito antes da última escrita, e a trava fecha nos dois casos', async (t) => {
+  const world = mundoDaPergunta(t);
+  const id = world.run();
+  await until(() => world.status(id).state === 'waiting');
+  const { code, out, err, lista } = outroPrograma(world, `
+let recusaAntiga;
+try {
+  await control.cancelRun(${JSON.stringify(id)}, { seen: '2', askedAt: 0 });
+} catch (erro) {
+  recusaAntiga = erro.message;
+}
+anota(recusaAntiga);
+anota(travaAberta(${JSON.stringify(id)}));
+anota(store.readEvents(store.findRun(${JSON.stringify(id)})).length);
+anota(fs.existsSync(store.findRun(${JSON.stringify(id)}).cancel));
+anota(await control.cancelRun(${JSON.stringify(id)}, { seen: '2' }));
+anota(travaAberta(${JSON.stringify(id)}));
+anota(estado(${JSON.stringify(id)}));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.match(lista[0], /mudou agora há pouco/);
+  assert.deepEqual(lista.slice(1), [false, 2, false, {}, false, 'cancelled']);
+});
+
+test('janela, critério 39: cancelRun com `seen` recusa o que muda entre a leitura e a trava, e não deixa o pedido de cancelamento', async (t) => {
+  const world = mundoDaPergunta(t);
+  const id = world.run();
+  await until(() => world.status(id).state === 'waiting');
+  const { code, out, err, lista } = outroPrograma(world, `
+const real = fs.accessSync;
+let feito = false;
+// A resposta é gravada entre a leitura e a trava, como se outro terminal a tivesse dado agora.
+fs.accessSync = (arquivo, modo) => {
+  if (!feito && String(arquivo).endsWith('/events.jsonl')) {
+    feito = true;
+    fs.appendFileSync(arquivo, JSON.stringify({ v: 1, seq: 3, at: '2026-01-01T00:00:00.000Z', type: 'answered', step: 'ask', verdict: 'yes', text: '' }) + '\\n');
+  }
+  return real(arquivo, modo);
+};
+let recusa;
+try {
+  await control.cancelRun(${JSON.stringify(id)}, { seen: '2' });
+} catch (erro) {
+  recusa = erro.message;
+}
+anota(recusa);
+anota(travaAberta(${JSON.stringify(id)}));
+anota(store.readEvents(store.findRun(${JSON.stringify(id)})).map((evento) => evento.type));
+anota(fs.existsSync(store.findRun(${JSON.stringify(id)}).cancel));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.match(lista[0], /mudou agora há pouco/);
+  assert.deepEqual(lista.slice(1), [false, ['run_created', 'asked', 'answered'], false]);
+});

@@ -329,17 +329,28 @@ export async function resumeNow(id: string, { seen: expected }: { seen?: string 
   }
 }
 
-/** Encerra a execução. Devolve `kept` com a branch da entrega de antes, quando só a nova prova foi abandonada. */
-export async function cancelRun(id: string): Promise<{ kept?: string }> {
+/**
+ * Encerra a execução. Devolve `kept` com a branch da entrega de antes, quando só a nova prova foi abandonada.
+ * Com `seen`, só encerra a execução parada no evento que a pessoa viu: recusa um condutor vivo e nunca deixa o pedido de
+ * cancelamento. `askedAt` é a hora do pedido, como em `resumeRun`. A trava é sempre fechada.
+ */
+export async function cancelRun(id: string, { seen, askedAt = Date.now() }: { seen?: string; askedAt?: number } = {}): Promise<{ kept?: string }> {
   const { run, flow, state } = readable(id);
+  checkSeen(id, state, seen);
   if (isTerminal(state.status)) throw new Refused(`a execução ${id} já terminou: ${state.status}`);
 
   const died = diedAt(run, state);
-  checkWritable(run);
-  // Ter a trava prova que não há condutor nem passo vivo. Enquanto ela tem dono, é ele quem encerra.
-  const lock = await acquireIdle(run.lock, CANCEL_SECONDS, () => fs.writeFileSync(run.cancel, ''));
-  if (lock === undefined) {
-    throw new Refused(`o condutor não atendeu em ${CANCEL_SECONDS} segundos; o pedido continua valendo para ele`);
+  let lock: number | undefined;
+  if (seen === undefined) {
+    checkWritable(run);
+    // Ter a trava prova que não há condutor nem passo vivo. Enquanto ela tem dono, é ele quem encerra.
+    lock = await acquireIdle(run.lock, CANCEL_SECONDS, () => fs.writeFileSync(run.cancel, ''));
+    if (lock === undefined) {
+      throw new Refused(`o condutor não atendeu em ${CANCEL_SECONDS} segundos; o pedido continua valendo para ele`);
+    }
+  } else {
+    // Com `seen`, quem toma a trava recusa o condutor vivo e o que mudou; o pedido de cancelamento nunca é deixado.
+    ({ lock } = await takeOver(run, state, askedAt));
   }
   try {
     const journal = new Journal(run.events);

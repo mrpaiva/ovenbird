@@ -124,8 +124,18 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `s
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 16 | um `seen` velho e uma execução que não dá para retomar são recusados com as frases do motor, com saída 1 e nada gravado | passou | `tests/run-order.test.ts`, `janela, critério 16` |
-| 17 | `resume` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois; `cancel` continua recusado em `verb` | passou | `tests/run-order.test.ts`, `janela, critério 17` |
+| 17 | `resume` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois; um verbo que não existe é recusado em `verb` | passou | `tests/run-order.test.ts`, `janela, critério 17` |
 | 34 | uma execução que caiu é retomada uma vez, com o mesmo evento de `ovenbird resume`, também com dois pedidos ao mesmo tempo e com a saída fechada, e segue sozinha; falta o botão e o que ele diz que libera | em parte | `tests/run-order.test.ts`, `janela, critério 34` |
+
+## Parte 5-1, primeira metade: o programa do pedido cancela
+
+Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no motor: `src/run-order.ts` também recebe `cancel` e chama `cancelRun` com `seen`, que só encerra a execução parada no evento que a pessoa viu e sem condutor vivo. Os textos da confirmação e a janela são de outras partes.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 16 | um `seen` velho e uma execução que já terminou são recusados com as frases do motor, com saída 1 e nada gravado | passou | `tests/run-order.test.ts`, `janela, critério 16` |
+| 17 | `cancel` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois | passou | `tests/run-order.test.ts`, `janela, critério 17` |
+| 39 | encerra como `ovenbird cancel`, com `kept` e `died_at`; recusa um condutor vivo e uma mudança antes da trava, sem deixar o arquivo `cancel`; vale com a saída fechada; falta a janela mostrar a recusa | em parte | `tests/run-order.test.ts`, `janela, critério 39`; `tests/control.test.ts`, `janela, critério 39`; `tests/reprove.test.ts`, `janela, critério 39` |
 
 ## O que falta
 
@@ -133,4 +143,4 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `s
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
 - Da parte 4-1, falta o que o painel diz de uma parada, critérios 31 a 35 da spec; o botão de retomar é da parte 4-2.
-- Cancelar entra na parte 5-1: hoje o programa recusa `cancel` em `verb`.
+- O programa já aceita `cancel`, mas `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`. Faltam os textos da confirmação, critério 38, na outra metade da parte 5-1, e a confirmação na janela, na parte 5-2.
