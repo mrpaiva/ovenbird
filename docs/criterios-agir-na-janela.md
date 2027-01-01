@@ -146,6 +146,15 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `s
 | 17 | `resume` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois; um verbo que não existe é recusado em `verb` | passou | `tests/run-order.test.ts`, `janela, critério 17` |
 | 34 | uma execução que caiu é retomada uma vez, com o mesmo evento de `ovenbird resume`, também com dois pedidos ao mesmo tempo e com a saída fechada, e segue sozinha; falta o botão e o que ele diz que libera | em parte | `tests/run-order.test.ts`, `janela, critério 34` |
 
+## Parte 4-1, segunda metade: a caixa de uma parada por limite
+
+Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa execução parada num limite, qual limite acabou, quanto já foi usado e o que retomar libera. O desenho e o botão são da parte 4-2.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 31 | provado: o leitor põe a caixa de uma parada por tempo ou gasto, com o título, a frase, a pergunta, a espera, o botão com o limite de `runtime.json` e o gasto (`usage`, que conta o trabalho dos agentes); falta o desenho e o botão, que são da parte 4-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 31` |
+| 32 | provado: o leitor põe, no plano, na cota gratuita e no crédito pago, a pergunta, o botão que tenta de novo e a hora da volta quando o cartão a tem; falta o desenho e o botão, que são da parte 4-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 32` |
+
 ## Parte 3-1: a caixa de uma pergunta
 
 Da [issue 248](https://github.com/mrpaiva/ovenbird/issues/248), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa pergunta de passo de pessoa, o que foi perguntado, por que o agente parou, o que ele tentou, as respostas que o motor aceita e para qual delas vai o texto livre. O desenho, as teclas, o clique e a conferência dos campos novos na janela são da parte 3-2.
@@ -177,5 +186,5 @@ Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no motor: `s
   - guardar a caixa de uma execução enquanto o pedido dela está a caminho, também com o painel fechado ou com uma mensagem `problem`.
 - Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
-- Da parte 4-1, falta o que o painel diz de uma parada, critérios 31 a 35 da spec; o botão de retomar é da parte 4-2.
+- Da parte 4-1, falta o que o painel diz de uma queda ou falha (critério 33), das paradas que a janela não resolve e da nova prova abandonada pela metade (critério 35); a parte 4-2 faz o desenho, o botão de retomar (critérios 31, 32 e 34) e a conferência dos campos novos, `usage` e `resume`, na janela.
 - O programa já aceita `cancel`, mas `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`. Faltam os textos da confirmação, critério 38, na outra metade da parte 5-1, e a confirmação na janela, na parte 5-2.
