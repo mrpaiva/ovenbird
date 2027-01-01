@@ -370,3 +370,20 @@ Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado
 - **Aceito.** Das outras cinco quebras, quatro não mudam o que a pessoa vê: um limite gravado só existe com a execução parada, a conversa só existe num passo que começou, a resposta guardada é só de quem planeja, e a falta de limites vira "Retomar", sem número, dos dois jeitos. A quinta contaria um gasto gravado depois da leitura do estado, e a linha seguinte do leitor o acertaria.
 - **Para a 4-1, no ticket das quedas.** Uma nova prova abandonada pela metade e parada num limite ainda recebe "Retomar", que o motor recusaria.
 - **Para a parte 4-2.** O gasto pode passar um pouco do limite, como 20,08 de 20: o desenho precisa prever isso.
+
+## Parte 4-1, última parte: a queda, a falha e o que só o terminal resolve
+
+Revisado: `3505eb8`, da execução `mo25yu`, sobre `4a7215b`, em 2027-01-01. Só o leitor mudou: a janela ainda não desenha estas caixas.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 33 | passa no leitor | Uma queda e uma falha de agente, no disco: a hora com o dia, o lugar, o motivo do motor e o botão com a linha dele |
+| 35 | passa no leitor | Um motivo que o quadro não conhece fica sem botão nem comando. A nova prova abandonada pela metade vale antes de um limite, de uma queda e de uma aprovação |
+
+Os três casos do ticket foram refeitos por outro script, com o mesmo resultado. Doze quebras de propósito: os testes pegaram dez.
+
+### Achados
+
+- **Aceito.** Das outras duas quebras, uma não muda nada: um passo que já é um fim não está no fluxo, e sai sem título do mesmo jeito. A outra só aparece se a conta da caixa de um limite der erro: em vez de nenhuma caixa, viria a do terminal.
+- **Corrigido, no documento.** A tabela dizia que `Para cancelar` vale também numa parada desconhecida. O código e a spec só o mostram com o condutor vivo.
+- **Não visto.** Nenhuma execução de verdade estava caída ou com falha nesta hora: as caixas foram conferidas em execuções montadas.

@@ -162,7 +162,7 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 33 | provado: o leitor põe a hora da queda na frase (no mesmo dia ou em outro), a pergunta e o lugar do cartão; nas falhas, a frase do quadro e `Retomo?`; e o botão `Retomar deste passo`, com a linha que diz que retomar não abre limite novo; falta o desenho e o botão, que são da parte 4-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 33` |
-| 35 | provado: no que a janela não resolve, a pergunta, o motivo e `Para cancelar` (espera de outra execução presa, fila presa por `machine.json`, e parada que o quadro não conhece); na nova prova abandonada pela metade, a pergunta e `Para terminar: ovenbird cancel <execução>`, que vale antes de uma parada por limite; falta o desenho e a conferência dos campos na janela, que são da parte 4-2, e o botão que cancela a nova prova, que é da parte 5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 35` |
+| 35 | provado: no que a janela não resolve, a pergunta e o motivo; com o condutor vivo (espera de outra execução presa e fila presa por `machine.json`), também `Para cancelar`; numa parada que o quadro não conhece, sem ele; na nova prova abandonada pela metade, a pergunta e `Para terminar: ovenbird cancel <execução>`, que vale antes de uma parada por limite; falta o desenho e a conferência dos campos na janela, que são da parte 4-2, e o botão que cancela a nova prova, que é da parte 5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 35` |
 
 ## Parte 3-1: a caixa de uma pergunta
 
@@ -195,5 +195,5 @@ Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no motor: `s
   - guardar a caixa de uma execução enquanto o pedido dela está a caminho, também com o painel fechado ou com uma mensagem `problem`.
 - Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
-- Da parte 4-1, falta só a janela: a parte 4-2 faz o desenho, o botão de retomar (critérios 31, 32 e 34), as linhas do terminal (critério 35) e a conferência na janela dos campos novos, `usage`, `resume` e `hint`. O botão que cancela a nova prova é da parte 5.
+- Da parte 4-1, falta só a janela: a parte 4-2 faz o desenho, o botão de retomar (critérios 31 a 34), as linhas do terminal (critério 35) e a conferência na janela dos campos novos, `usage`, `resume` e `hint`. O botão que cancela a nova prova é da parte 5.
 - O programa já aceita `cancel`, mas `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`. Faltam os textos da confirmação, critério 38, na outra metade da parte 5-1, e a confirmação na janela, na parte 5-2.
