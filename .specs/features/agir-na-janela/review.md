@@ -280,3 +280,75 @@ Os três casos do ticket foram refeitos por outro script, com o mesmo resultado.
 
 - **Aceito.** A oitava quebra, tirar `askedAt`, não derruba teste, como na parte 2-2: o número do último evento já recusa o que a hora recusaria.
 - **Aceito.** Os testes retomam pelo programa só uma execução que caiu. A que falhou e a que parou num limite passam pela mesma `resumeRun`, e os testes dela já as cobrem.
+
+## Parte 2-3: os estados da caixa
+
+Revisado: `5279fc2`, da execução `64hug5`, sobre `db2c3c1`, em 2027-01-01, e depois junto com a parte 2-1 e a primeira metade da 4-1. Nada na janela usa `app/src/page/box.ts` ainda.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 18 | passa | A recusa mostra as linhas como vieram; os botões só voltam se a execução não mudou |
+| 19 | passa | Com um pedido a caminho, outro não entra; depois de "Gravado", só uma leitura de outro número abre a caixa |
+| 20 | passa | Sem resposta, a caixa espera uma leitura que venha depois, também se outra já tinha chegado |
+| 21 | passa | Travada, só "Ver o que mudou" a abre, também se a execução volta ao número de antes |
+
+Os cinco casos do ticket foram refeitos por outro script, com o mesmo resultado. Doze quebras de propósito: os testes pegaram onze, e o teste que faltava entrou.
+
+### Achados
+
+- **Corrigido.** Nenhum teste via a frase de falta de resposta sumir quando a execução anda e para em outra pergunta.
+- **Corrigido na junção.** A conferência de "espera a pessoa" passou a olhar o valor de `stop`, e não se o campo existe: o tipo dele chegou com a parte 2-1.
+- **Corrigido.** O documento de critérios dizia `passou` onde o desenho ainda falta: agora diz `em parte`.
+
+## Parte 2-3: a conferência do pedido
+
+Revisado: `c0552d4`, da execução `2ddg97`, sobre `3764828`, em 2027-01-01, e depois junto com os estados da caixa e a primeira metade da 4-1. Nada na janela chama `orderFrom` ainda.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 17 | passa na forma do pedido | Os quinze pedidos errados do ticket são recusados; o que cabe sai num objeto novo. Falta ligar a conferência e recusar outra página ou quadro, na parte 2-4 |
+
+Os três casos do ticket foram refeitos por outro script, com o mesmo resultado. Dezessete quebras de propósito: os testes pegaram dezesseis.
+
+### Achados
+
+- **Corrigido.** O nome de um caso, `caixa de terminar`, confundia: agora é `caixa que só o terminal resolve`.
+- **Aceito.** A quebra que não derruba teste devolve `option` do pedido, e não do item: os dois já foram comparados, e são o mesmo texto.
+- **Aceito.** `orderFrom` não trata um campo herdado nem um que lança erro ao ser lido: o Electron entrega à janela uma cópia simples do que a página mandou.
+- **Para a parte 2-4.** Num computador ocupado, o teste da janela que abre o painel contou uma vez um leitor a mais, porque não espera o anterior terminar. Ele passou nas outras cinco vezes, com e sem esta mudança.
+
+## Parte 3-1: a caixa de uma pergunta
+
+Revisado: `97305a5`, da execução `t287b7`, sobre `3764828`, em 2027-01-01, e depois junto com as partes 2-3 e a primeira metade da 4-1. Só o leitor mudou: a janela ainda não desenha esta caixa.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 26 | passa no leitor | A pergunta, o resumo, o motivo, o que foi tentado e quantos casos passaram, pelo que a prova gravou |
+| 27 | passa no leitor | Cada linha da tabela, na ordem dela; a resposta que cancela não vem; títulos iguais ganham o nome da resposta |
+| 29 | passa no leitor | O texto livre vai à primeira resposta que leva a quem planeja ou a quem escreve a prova, e nunca a `accept` ou `as_is` nos passos deles |
+
+Os cinco casos do ticket foram refeitos por outro script, com o mesmo resultado. Quinze quebras de propósito: os testes pegaram quatorze.
+
+### Achados
+
+- **Aceito.** A quebra que não derruba teste tira a conferência de que o fluxo tem prova: sem passo de prova, nenhuma tentativa guarda casos, e o resultado é o mesmo.
+- **Aceito.** Com a última prova fora da forma e uma anterior certa, a contagem é a da anterior, com o número dela. É a mesma regra da tabela das provas, e nenhum teste a fixa.
+- **Para a parte 3-2.** O resumo de uma revisão pode ser bem longo: o desenho precisa prever isso.
+- **Para a parte 3-2.** O comentário do alto de `src/run-feed.ts` ainda cita só a aprovação, um teste do critério 26 diz no nome que o `intro` sai e confere que ele falta, e sobrou um `e` na linha de `src/panel.ts` em `docs/arquivos.md`.
+
+## Parte 5-1, primeira metade: o programa do pedido cancela
+
+Revisado: `d4453c3`, da execução `okro16`, sobre `1ef231d`, em 2027-01-01, e depois junto com as partes 2-3 e 3-1. A janela ainda não cancela nada.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 | passa | Um número velho e uma execução que já terminou são recusados, e nada é gravado |
+| 17 | passa | `cancel` com `option` ou `text` é recusado com o nome do primeiro, também com `null` |
+| 39 | passa no programa | Encerra como `ovenbird cancel`; com um condutor vivo, recusa sem evento e sem o arquivo `cancel` |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado, e `ovenbird cancel` não mudou. Nove quebras de propósito: os testes pegaram todas.
+
+### Achados
+
+- **Aceito.** Se a execução muda enquanto o programa espera a trava, e a trava continua presa, a recusa é "já tem um condutor ou passo vivo", e não "mudou agora há pouco". Nada é gravado, e a resposta e a retomada fazem o mesmo.
+- **Para a parte 5-2.** Um comentário de `src/run-order.ts` diz que `cancelRun` solta o condutor, mas ele não abre nenhum.

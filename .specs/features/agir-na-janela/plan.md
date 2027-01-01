@@ -122,6 +122,8 @@ stateDiagram-v2
     Recusado --> Pronta : o texto da pessoa fica
     SemResposta --> Pronta : o leitor mostra como ficou
     Pronta --> Travada : a execução mudou por fora
+    Recusado --> Travada : a execução mudou por fora
+    SemResposta --> Travada : a leitura traz outra pergunta
     Travada --> Pronta : a pessoa clicou em Ver o que mudou
 ```
 
@@ -133,7 +135,7 @@ None - nothing consumed outside. Nenhum comando do `ovenbird` muda. Os dois cont
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. O leitor do painel, `src/run-feed.ts <execução> [--follow]`, com uma linha JSON por mensagem | `{"v":1,"type":"run","at","run","seen","project","title","summary","chips":[],"steps":[{"name","kind","state","time","back","to"}],"heading","intro","ticket":{"version","path","whole","cases":[{"id","action","expected"}],"outside","limits","source","warnings":[]},"proof":{"labels":[],"rows":[{"id","expected","cells":[{"mark","text"}]}]},"usage":{"minutes","of_minutes","usd","of_usd","at_least"},"stop":{"since","ago","question","why","tried":[],"act","options":[{"verdict","title","help"}],"paths":{"chosen","locked","line","why"},"errors":[],"textGoesTo","resume":{"label","line"},"cancel":{"title","line","points":[],"button"}}}`, mais as mensagens `alive` e `problem` do quadro; `problem` traz `text` e, quando a execução não pode ser lida, também `why`, com o erro do motor. `act` é `approve`, `answer`, `resume` ou `terminal`. Campo que não se aplica não vem; em `steps`, `kind` é `person`, `agent` ou `script`; `state` é `you` no atual que está em "Sua vez", `now` no atual nos outros casos, `done` no que já deu resultado nesta versão do ticket e `todo` no resto; `back`, no passo a que se voltou, é o motivo, e pode ser vazio; `to`, no passo que mandou voltar, é a posição do outro em `steps`, a partir de 0 | aumentar a linha do quadro: cada ticket, de até 27 KB hoje, iria a cada mudança de qualquer execução. Ler `status --json`: traz nomes crus, e a regra do texto iria para a página, fora dos testes do motor |
+| 1. O leitor do painel, `src/run-feed.ts <execução> [--follow]`, com uma linha JSON por mensagem | `{"v":1,"type":"run","at","run","seen","project","title","summary","chips":[],"steps":[{"name","kind","state","time","back","to"}],"heading","intro","ticket":{"version","path","whole","cases":[{"id","action","expected"}],"outside","limits","source","warnings":[]},"proof":{"labels":[],"rows":[{"id","expected","cells":[{"mark","text"}]}]},"usage":{"minutes","of_minutes","usd","of_usd","at_least"},"stop":{"since","ago","question","why","reason","tried":[],"act","options":[{"verdict","title","help"}],"paths":{"chosen","locked","line","why"},"errors":[],"textGoesTo","resume":{"label","line"},"cancel":{"title","line","points":[],"button"}}}`, mais as mensagens `alive` e `problem` do quadro; `problem` traz `text` e, quando a execução não pode ser lida, também `why`, com o erro do motor. `act` é `approve`, `answer`, `resume` ou `terminal`. Campo que não se aplica não vem; em `steps`, `kind` é `person`, `agent` ou `script`; `state` é `you` no atual que está em "Sua vez", `now` no atual nos outros casos, `done` no que já deu resultado nesta versão do ticket e `todo` no resto; `back`, no passo a que se voltou, é o motivo, e pode ser vazio; `to`, no passo que mandou voltar, é a posição do outro em `steps`, a partir de 0 | aumentar a linha do quadro: cada ticket, de até 27 KB hoje, iria a cada mudança de qualquer execução. Ler `status --json`: traz nomes crus, e a regra do texto iria para a página, fora dos testes do motor |
 | 2. O programa do pedido, `src/run-order.ts`, com uma linha na entrada e uma na saída | entrada: `{"v":1,"run","seen","verb","option","text"}`, com `verb` igual a `answer`, `resume` ou `cancel`; `option` e `text` só em `answer`. Saída: `{"v":1,"done":true}`, com `"kept":"<branch>"` quando só a nova prova foi abandonada, ou `{"v":1,"refused":["<linha>"]}` | os comandos de `src/cli.ts`, pela tabela acima. Um serviço sempre aberto: seria mais um processo com estado, e o pedido morreria com ele |
 | 3. O módulo `window` | arquivos `panel`, `run-feed` e `run-order`; usa `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control` e `board`. Como em AD-010, `src/run-feed.ts` e `src/run-order.ts` nunca saem de `src/` | pôr no módulo `board`: o leitor do quadro ganharia licença para usar `control` |
 
@@ -208,6 +210,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
     - outro painel pode ser aberto, e fazer o pedido dele, enquanto isso
 20. IF o programa termina sem responder THEN the system SHALL mostrar "Não sei se o pedido foi gravado: <motivo>. Confira abaixo como a execução ficou." e liberar os botões depois da próxima leitura
     - a resposta chega com o painel fechado ou em outra execução → a recusa, ou esta frase, aparece no alto da janela com o título do ticket, até a pessoa a fechar; o sim não mostra nada
+    - se a leitura seguinte traz outra pergunta, vale o critério 21: a pessoa clica em "Ver o que mudou" antes de responder
 21. IF a execução muda por fora enquanto a caixa está aberta, por outro terminal por exemplo, THEN the system SHALL manter a caixa antiga com os botões desligados e mostrar "A execução mudou." e o botão "Ver o que mudou"; só o clique nele traz a caixa nova
     - não há tempo que a destrave: a versão 2 do ticket não pode ser aprovada por quem ainda lê a 1
     - a confirmação de cancelar que estava aberta fecha, sem pedir nada
@@ -229,6 +232,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
 26. WHEN a pessoa abre uma execução parada numa pergunta THEN the system SHALL mostrar `captures/pergunta-claro.png` (`captures/pergunta-escuro.png`), menos o que Differences listar
     - embaixo do título, "N de N casos passaram na Nª tentativa.", se houve prova da mudança
     - depois, o resumo do último passo e, se o agente parou, o motivo e "Já tentei:", com cada item
+    - com um caso só, a frase é "N de 1 caso passou na Nª tentativa."; o motivo sai com a primeira letra maiúscula e um ponto no fim
 27. The system SHALL mostrar uma opção por resposta que o motor aceita, na ordem do fluxo, com título e apoio fixos
 
     | A resposta | Título | Apoio |
@@ -243,7 +247,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
     | qualquer outra | "Seguir para <etapa>" | o nome da resposta no fluxo |
 
     - vale a primeira linha que serve, com uma exceção: `continue` vem antes de "quem escreve a prova"
-    - dois títulos iguais na mesma pergunta → os dois ganham o nome da resposta no apoio
+    - dois títulos iguais na mesma pergunta → os dois ganham o nome da resposta no apoio; em "Seguir para <etapa>", o nome da resposta já é o apoio, e não se repete
     - a que leva ao cancelamento não é opção: é "Cancelar a execução", do critério 36
 28. WHEN a pessoa clica numa opção THEN the system SHALL gravar essa resposta, com o texto do campo, se houver, e mostrar o passo seguinte em até 2 s depois do sim do motor
     - as teclas de 1 a 9 levam o foco à opção, e só Enter ou Espaço responde; no campo, são texto

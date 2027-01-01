@@ -1,7 +1,7 @@
 import { type BaselineCheck, itemsBy, type Kept, type NewResult, type OldResult, type Pending, type PlanRule, type Prefixes, type Proof, type ReviewResult } from './results.ts';
-import { APPROVED_SHORT, AS_IS, approvalStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
+import { APPROVED_SHORT, AS_IS, approvalStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
 import { AFTER_END, type CaseRecord, type PointingRole, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage, type WaitsOn } from './journal.ts';
-import type { StopReason } from './runtime.ts';
+import { STOP_REASONS, type StopReason } from './runtime.ts';
 
 /** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */
 export type Stop = { reason: StopReason | Pause } | { step: string; verdict: string };
@@ -35,6 +35,8 @@ export type Plan = {
 
 /** Por que o agente parou e o que ele já tinha tentado. Sem `reason` quando foi o plano que não funcionou. */
 export type Halt = { reason?: StopReason; tried: string[] };
+/** A parada de quem chamou a pessoa: o motivo com o texto dele, e o que foi tentado. `reason` e `text` faltam quando a parada não tem um motivo da lista. */
+export type HaltInfo = { reason?: StopReason; text?: string; tried: string[] };
 /** Uma escolha pequena que um agente fez por conta própria. */
 export type Decision = { step: string; text: string };
 
@@ -646,6 +648,25 @@ export function reviewState({ accepted, items }: Review): ReviewState {
   if (items.some(({ kind }) => kind === 'refusal')) return 'refused';
   if (accepted === undefined) return 'unreviewed';
   return items.length > 0 ? 'defective' : 'accepted';
+}
+
+/** A parada de quem chamou a pessoa: o motivo com o texto dele, e o que foi tentado. `undefined` se a pergunta não vem de uma parada, ou se o registro não se lê. */
+export function toHalt({ lastWork, previous }: RunState): HaltInfo | undefined {
+  // Só do passo que chamou a pessoa: depois de uma resposta, `previous` é ela.
+  if (lastWork === undefined || lastWork.result !== previous) return undefined;
+  const halt: unknown = lastWork.halt;
+  const tried = triedOf(halt);
+  if (!isRecord(halt) || tried === undefined) return undefined;
+  const reason = halt.reason;
+  if (reason === undefined) return { tried };
+  const text = typeof reason === 'string' ? own<string>(STOP_REASONS, reason) : undefined;
+  return text === undefined ? undefined : { reason: reason as StopReason, text, tried };
+}
+
+/** O `tried` de uma parada, se ele é uma lista de textos. Um registro mexido não passa. */
+export function triedOf(halt: unknown): string[] | undefined {
+  if (!isRecord(halt) || !Array.isArray(halt.tried) || !halt.tried.every((item) => typeof item === 'string')) return undefined;
+  return halt.tried as string[];
 }
 
 function whyAsked({ limited, limit, previous, lastWork }: RunState, asking: string): Stop {

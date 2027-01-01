@@ -117,6 +117,25 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 | 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
 | 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
 
+## Parte 2-3, segunda metade: conferir o pedido
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247): `understandRun`, de `app/src/reader.ts`, confere o que a caixa oferece, e `orderFrom`, de `app/src/order.ts`, só devolve um pedido que cabe na última mensagem entregue à página. A janela já usa `understandRun` em cada linha do painel; nada chama `orderFrom` ainda.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 17 | provado na forma do pedido: a execução, o número, o verbo, a resposta oferecida, o texto de até 10.000 caracteres, nenhuma chave a mais, e a forma de `heading`, `intro` e `stop`; falta ligar a conferência e recusar o pedido de outra página ou quadro, na parte 2-4 | em parte | `app/tests/reader.test.ts` e `app/tests/order.test.ts`, `janela, critério 17` |
+
+## Parte 2-3, segunda metade: os estados da caixa
+
+`openBox` e `nextBox`, de `app/src/page/box.ts`, decidem o que a caixa mostra e quando ela para de aceitar cliques. Nada na janela as chama ainda.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 18 | a função dá a caixa da recusa, com as linhas como vieram e os botões de volta quando a execução não mudou; o desenho e o texto da pessoa são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 18` |
+| 19 | a função desliga os botões com o pedido a caminho, não aceita outro, põe a frase de espera só depois de `slow` e a de "Gravado" até a leitura de outro `seen`; o "Enviando…" e o relógio de 10 s são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 19` |
+| 20 | a função mostra a frase de falta de resposta e só libera os botões numa leitura que venha depois; o aviso no alto da janela é da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 20` |
+| 21 | a função trava a caixa com "A execução mudou." e "Ver o que mudou", e só esse clique traz a caixa nova; a confirmação de cancelar e o texto não enviado são da parte 2-4 | em parte | `app/tests/box.test.ts`, `janela, critério 21` |
+
 ## Parte 4-1, primeira metade: o programa do pedido retoma
 
 Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `src/run-order.ts` também recebe `resume` e chama `resumeRun`. O botão e o que o painel diz de uma parada são de outras partes.
@@ -126,6 +145,16 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `s
 | 16 | um `seen` velho e uma execução que não dá para retomar são recusados com as frases do motor, com saída 1 e nada gravado | passou | `tests/run-order.test.ts`, `janela, critério 16` |
 | 17 | `resume` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois; um verbo que não existe é recusado em `verb` | passou | `tests/run-order.test.ts`, `janela, critério 17` |
 | 34 | uma execução que caiu é retomada uma vez, com o mesmo evento de `ovenbird resume`, também com dois pedidos ao mesmo tempo e com a saída fechada, e segue sozinha; falta o botão e o que ele diz que libera | em parte | `tests/run-order.test.ts`, `janela, critério 34` |
+
+## Parte 3-1: a caixa de uma pergunta
+
+Da [issue 248](https://github.com/mrpaiva/ovenbird/issues/248), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa pergunta de passo de pessoa, o que foi perguntado, por que o agente parou, o que ele tentou, as respostas que o motor aceita e para qual delas vai o texto livre. O desenho, as teclas, o clique e a conferência dos campos novos na janela são da parte 3-2.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 26 | provado: a caixa de uma pergunta traz `heading` "Decidir o que apareceu", `act` `answer`, a pergunta, a espera, `why` (o resumo do último trabalho, como no cartão), `reason` e `tried` (só do último passo que chamou a pessoa, e se ele parou), e `intro` com "N de N casos passaram na Nª tentativa." da última tentativa com casos, no singular com um caso só; falta o desenho da caixa, que é da parte 3-2 | em parte | `tests/panel.test.ts`, `janela, critério 26`; `tests/run-feed.test.ts`, `janela, critério 26` |
+| 27 | provado: uma opção por resposta que o motor aceita, com título e apoio da tabela, na ordem do fluxo, sem a que leva a `cancelled`; dois títulos iguais ganham o nome da resposta no apoio, e `Seguir para <etapa>` não repete o nome. `Provar de novo` também aparece quando a mudança ainda não foi provada, com o texto fixo da spec, porque a linha não depende de prova feita; falta o desenho e as teclas, que são da parte 3-2 | em parte | `tests/panel.test.ts`, `janela, critério 27`; `tests/run-feed.test.ts`, `janela, critério 27` |
+| 29 | provado: `textGoesTo` é a primeira resposta, na ordem do fluxo, que leva a quem planeja ou a quem escreve a prova, sem `accept` nem `as_is` nos passos das suas linhas; falta o campo "Ou escreva do seu jeito" e o envio, que são da parte 3-2 | em parte | `tests/panel.test.ts`, `janela, critério 29`; `tests/run-feed.test.ts`, `janela, critério 29` |
 
 ## Parte 5-1, primeira metade: o programa do pedido cancela
 
@@ -139,8 +168,14 @@ Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no motor: `s
 
 ## O que falta
 
-- Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
-- O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
+- Na parte 2-4, fica para o desenho da caixa:
+  - ligar a conferência do pedido (`orderFrom`), recusar o pedido de outra página ou quadro, e responder sempre à página, também quando o pedido não cabe e nenhum programa abre, com `{ refused: [...] }`, porque nada foi gravado;
+  - os cliques, "Enviando…" e o texto da pessoa mantido;
+  - o relógio de 10 s que manda `slow`, parado a cada resposta;
+  - o aviso no alto da janela quando a resposta chega com o painel fechado ou em outra execução;
+  - pedir a leitura de novo, com `openRun`, quando ninguém sabe a resposta, porque o leitor não repete uma linha igual;
+  - guardar a caixa de uma execução enquanto o pedido dela está a caminho, também com o painel fechado ou com uma mensagem `problem`.
+- Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
 - Da parte 4-1, falta o que o painel diz de uma parada, critérios 31 a 35 da spec; o botão de retomar é da parte 4-2.
 - O programa já aceita `cancel`, mas `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`. Faltam os textos da confirmação, critério 38, na outra metade da parte 5-1, e a confirmação na janela, na parte 5-2.

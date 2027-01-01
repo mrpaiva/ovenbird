@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { Board, Card, Column, Mark } from '../../src/board.ts';
-import type { PanelCell, PanelProblem, PanelStep, RunPanel } from '../../src/panel.ts';
+import type { PanelCell, PanelProblem, PanelStep, PanelStop, RunPanel } from '../../src/panel.ts';
 import type { News, Said } from './news.ts';
 
 /** Diz ao Electron qual é o Node da pessoa. Quem a escreve é `start`, por cima de qualquer valor que já exista. */
@@ -18,9 +18,12 @@ const MARKS: Record<Mark, true> = { passed: true, failed: true, unknown: true };
 const KINDS: Record<PanelStep['kind'], true> = { person: true, agent: true, script: true };
 const STATES: Record<PanelStep['state'], true> = { you: true, now: true, done: true, todo: true };
 const CELLS: Record<PanelCell['mark'], true> = { '✓': true, '✕': true, '–': true };
+const PATHS: Record<NonNullable<PanelStop['paths']>['chosen'], true> = { short: true, full: true };
+/** Uma lista escrita, e não `PanelStop['act']`: o tipo do motor ainda só traz `approve`. */
+const STOP_ACTS: readonly string[] = ['approve', 'answer', 'resume', 'terminal'];
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-const isText = (value: unknown): value is string => typeof value === 'string';
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isText = (value: unknown): value is string => typeof value === 'string';
 const isMissingOrText = (value: unknown): boolean => value === undefined || isText(value);
 const isMissingOrInteger = (value: unknown): boolean => value === undefined || Number.isInteger(value);
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
@@ -118,11 +121,30 @@ function isProof(value: unknown): boolean {
   return rows.every((row) => isProofRow(row, columns));
 }
 
-/** A execução: o cabeçalho e os passos, e o que pode faltar (o resumo, o ticket e a prova), sempre do tipo certo. `null` não vale em nenhum campo. */
+/** A execução: o cabeçalho e os passos, e o que pode faltar (o resumo, o ticket, a prova e a caixa de aprovação), sempre do tipo certo. `null` não vale em nenhum campo. */
 function isRun(value: Record<string, unknown>): boolean {
   return isText(value.at) && isText(value.run) && isText(value.project) && isText(value.title) && Number.isInteger(value.seen) && isTexts(value.chips)
     && Array.isArray(value.steps) && value.steps.every(isStep) && isMissingOrText(value.summary)
-    && (value.ticket === undefined || isTicket(value.ticket)) && (value.proof === undefined || isProof(value.proof));
+    && (value.ticket === undefined || isTicket(value.ticket)) && (value.proof === undefined || isProof(value.proof))
+    && isMissingOrText(value.heading) && isMissingOrText(value.intro) && (value.stop === undefined || isStop(value.stop));
+}
+
+/** Uma resposta da caixa: o veredito e o título em texto, e a ajuda em texto ou ausente. */
+function isOption(value: unknown): boolean {
+  return isRecord(value) && isText(value.verdict) && isText(value.title) && isMissingOrText(value.help);
+}
+
+/** O caminho sugerido: o caminho conhecido, `locked` verdadeiro ou falso, a linha em texto e o porquê em texto ou ausente. */
+function isPaths(value: unknown): boolean {
+  return isRecord(value) && isText(value.chosen) && Object.hasOwn(PATHS, value.chosen) && typeof value.locked === 'boolean' && isText(value.line) && isMissingOrText(value.why);
+}
+
+/** A caixa `Sua vez` de uma aprovação: o ato conhecido e a pergunta em texto; a espera, as respostas, o caminho e os erros vêm ou não vêm. */
+function isStop(value: unknown): boolean {
+  return isRecord(value) && isText(value.act) && STOP_ACTS.includes(value.act) && isText(value.question) && isMissingOrText(value.since) && isMissingOrText(value.ago)
+    && (value.options === undefined || (Array.isArray(value.options) && value.options.every(isOption)))
+    && (value.paths === undefined || isPaths(value.paths))
+    && (value.errors === undefined || isTexts(value.errors));
 }
 
 /**
