@@ -212,17 +212,15 @@ Começar, retomar, seguir sem esperar, cancelar e provar de novo saíram de `src
 
 A única diferença no que um comando mostra: o rastro que vinha depois de `não consegui iniciar o condutor` some. Responder, avaliar e publicar faltam, na parte 13. A suíte inteira fica para o CI.
 
-Rodaram, na caixa:
+Rodaram:
 
-- `npm run typecheck`: passou.
-- `tests/control.test.ts`: 7 testes, todos passaram.
-- O item `testes` da caixa (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 112 casos, sem falha.
-- A conferência de sabotagens em dia: passou.
+- Fora da caixa, no computador: `npm run typecheck` e 40 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 762 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `npm run typecheck`, `tests/control.test.ts`, `tests/modules.test.ts` e as três sabotagens que mudaram de arquivo. Os testes pegaram as três.
 
-Não rodaram nesta caixa: `tests/notice.test.ts`, e os testes que abrem o `bwrap` (`s1-run`, `s4-person`, `s5-cancel`, `s5-resume`, `seen`, `said`, `boxed-warning`, `unwritable-run`, `reprove` e `dependency`). Eles não estão na lista de testes da caixa.
+A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa um arquivo que mudou.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 18 | um programa que importa `control` começa, espera e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor; responder e ir até `delivered` ficam para a parte 13 | em parte | `módulos, critério 18`, em `tests/control.test.ts` |
 | 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas do caso `recusa` | em parte | `módulos, critério 19`, em `tests/control.test.ts` |
-| 20 | `run`, `resume`, `cancel` e `reprove` mantêm a saída, o erro e o código de saída de hoje; `answer`, `review` e `publish` ficam para a parte 13 | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts` e `tests/reprove.test.ts`, que não rodaram nesta caixa |
+| 20 | `run`, `resume`, `cancel` e `reprove` mantêm a saída, o erro e o código de saída de hoje; `answer`, `review` e `publish` ficam para a parte 13 | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts` e `tests/reprove.test.ts` |

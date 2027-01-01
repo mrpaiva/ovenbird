@@ -103,8 +103,7 @@ export async function resumeRun(id: string, { seen, conversation, askedAt = Date
 
 /**
  * Um pedido de cancelamento, ou de seguir sem esperar, que ninguém atendeu não vale para o novo condutor. `now` deixa o pedido de seguir para ele.
- * Sempre fecha a trava: o condutor que ele abre já herdou o descritor e continua com a trava. Se algo lança antes,
- * quem chama fecha a sua cópia; depois, só esta função fecha.
+ * Sempre fecha a trava, também quando lança: quem chama não a fecha de novo. O condutor que se abre já herdou o descritor e continua com ela.
  */
 export function relaunch(run: RunDir, lock: number, now = false): void {
   try {
