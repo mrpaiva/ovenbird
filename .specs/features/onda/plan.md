@@ -150,6 +150,8 @@ Hoje, uma chamada cortada por limite **não** conta como tentativa: ela repete n
 
 Com o opencode no código, cada abertura do passo são até três chamadas, por causa dos dois lembretes: até 6 a mais por execução. Num modelo gratuito elas custam zero, e a conta acima diminui no que o código custava.
 
+Tentar de novo sozinho, no critério 7, não aumenta a conta: a chamada que travou gasta uma visita, e a nova usa a seguinte. Um `resume` depois de duas travadas dá no máximo uma visita a mais, e as 3 retomadas da tabela já a contam.
+
 O comum fica longe disso: as execuções de verdade gastaram de US$ 0,82 a 17,11, com 4 a 10 chamadas. **O risco é este:** uma issue ruim gasta mais do plano antes de ser largada, e pode acabar com o limite de uso que as outras dividem.
 
 **Changes underneath**

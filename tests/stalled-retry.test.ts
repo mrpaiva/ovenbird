@@ -293,6 +293,77 @@ test('issue 114, parte 2, critério 4: uma queda logo depois da primeira travada
   assert.deepEqual([times.waiting, times.stages.find(({ name }) => name === 'implement')?.seconds], [4, 6]);
 });
 
+test('issue 114, parte 2, critério 1: outro ticket aprovado apaga a `tree` e o aviso da travada', () => {
+  const flow = {
+    version: 1, flow: 'f', start: 'approve',
+    steps: {
+      approve: { kind: 'person', question: 'Aprova?', approves: 'ticket', next: { approved: 'implement', change_ticket: 'approve', cancel: 'cancelled' } },
+      implement: { kind: 'agent', role: 'implementer', max_visits: 1, next: { done: 'delivered', exhausted: 'ask' } },
+      ask: { kind: 'person', question: 'Como seguir?', next: { continue: 'implement', change_ticket: 'approve', cancel: 'cancelled' } },
+    },
+  } as unknown as Flow;
+  const ticket = (version: number): object => ({ version, source: 't.md', sha256: String(version), title: 't' });
+  const before = [
+    { type: 'asked', step: 'approve', question: 'Aprova?', options: [] },
+    { type: 'answered', step: 'approve', verdict: 'approved', text: '' },
+    starts(1), stall('agent_idle'),
+    { type: 'asked', step: 'ask', question: 'Como seguir?', options: [] },
+  ];
+  const created = { ...RUN, ticket: ticket(1) };
+  assert.equal(stalledTree(computeState(flow, logFrom(created, before)), 'implement'), 't1');
+  const state = computeState(flow, logFrom(created, [
+    before,
+    { type: 'answered', step: 'ask', verdict: 'change_ticket', text: '', ticket: ticket(2) },
+    { type: 'asked', step: 'approve', question: 'Aprova?', options: [] },
+    { type: 'answered', step: 'approve', verdict: 'approved', text: '' },
+  ]));
+  assert.deepEqual([state.current, state.unfinished.size], ['implement', 0]);
+});
+
+test('issue 114, parte 2, critério 1: a recusa de antes não passa para a conversa nova', () => {
+  const refusal = (...bodies: (object | object[])[]): unknown[] => {
+    const { rejected, untold } = computeState(implementFlow(2), log(starts(1), stall('invalid_verdict'), resumes('invalid_verdict'), ...bodies));
+    return [rejected, untold];
+  };
+  const again = { ...starts(1), interrupted: true };
+  assert.deepEqual(refusal(), ['x', undefined]);
+  assert.deepEqual(refusal(again), [undefined, 'x']);
+  assert.deepEqual(refusal(again, stall('agent_idle')), [undefined, undefined]);
+});
+
+test('issue 114, parte 2, critério 2: quem chegou por um limite e travou continua a dizer o limite, também depois de `resumed`', () => {
+  const flow = {
+    version: 1, flow: 'f', start: 'implement',
+    steps: {
+      implement: { kind: 'agent', role: 'implementer', max_visits: 1, next: { done: 'delivered', no_change: 'implement', exhausted: 'review' } },
+      review: { kind: 'agent', role: 'reviewer', max_visits: 9, next: { clean: 'delivered', defect: 'ask', exhausted: 'ask' } },
+      ask: { kind: 'person', question: 'Como seguir?', next: { continue: 'implement', cancel: 'cancelled' } },
+    },
+  } as unknown as Flow;
+  const reviews = (n: number): object => ({ type: 'step_started', step: 'review', visit: n, interrupted: false, session: `r${n}`, tree: 't2' });
+  const defect = { type: 'step_finished', step: 'review', verdict: 'defect', data: { review: { number: 1, findings: [], notes: [], guards: [] } } };
+  const asked = { type: 'asked', step: 'ask', question: 'Como seguir?', options: [] };
+  const stopOf = (...between: (object | object[])[]): unknown => computeState(flow, log(starts(1), finishes('no_change'), ...between, defect, asked)).stops.at(-1);
+  const plain = stopOf(reviews(1));
+  assert.deepEqual(plain, { step: 'implement', verdict: 'exhausted' });
+  assert.deepEqual(stopOf(reviews(1), stall('agent_idle', 'review'), reviews(2)), plain);
+  assert.deepEqual(stopOf(reviews(1), stall('agent_idle', 'review'), reviews(2), stall('agent_idle', 'review'), resumes('agent_idle', 'review'), reviews(3)), plain);
+});
+
+test('issue 114, parte 2, critério 3: num registro antigo, `resumed` na última visita volta ao passo sem falar de limite', () => {
+  const state = computeState(implementFlow(1), log(starts(1), stall('agent_idle'), resumes('agent_idle')));
+  assert.deepEqual([state.current, state.limited], ['implement', false]);
+});
+
+test('issue 114, parte 2, critério 4: num registro antigo, o tempo parado até `resumed` é de espera', () => {
+  // Antes desta mudança, a primeira travada já parava a execução: as dez horas até o `resumed` são da pessoa.
+  const times = measureTimes(implementFlow(9), log(
+    starts(1), stall('agent_idle'), { at: at(36_002), ...resumes('agent_idle') },
+    { at: at(36_003), ...starts(1), interrupted: true }, { at: at(36_004), ...finishes('done') },
+  ));
+  assert.deepEqual([times.waiting, times.stages.find(({ name }) => name === 'implement')?.seconds], [36_000, 4]);
+});
+
 // Os testes abaixo abrem a caixa, com o Claude de mentira. Dentro da caixa do Ovenbird não rodam: o `bwrap` não abre outro dentro dela.
 
 /** Um roteiro que edita, gasta e trava com 401 usos de ferramenta. */
@@ -322,7 +393,8 @@ test('issue 114, parte 2, critério 1, processo: a primeira visita edita e trava
 test('issue 114, parte 2, critério 1, processo: o planejador que travou abre outra conversa, com o aviso, e o implementador que volta a ele segue', async (t: TestContext) => {
   const world = new AgentWorld(t, {
     script: {
-      planner: ['plan();', `for (let i = 0; i < 401; i++) used('Read'); await sleep(60000);`, 'plan();'],
+      // A conversa só continua se o modelo falou e o gasto foi dito: por isso os dois planos falam e gastam.
+      planner: [`speak('um'); spend(1); plan();`, `for (let i = 0; i < 401; i++) used('Read'); await sleep(60000);`, `speak('tres'); spend(1); plan();`],
       implementer: [`${EDIT} answer('blocked', { summary: 'falta um plano', stop: { tried: ['x'] } });`, `fs.writeFileSync('src/color.ts', 'export const formatColor = () => "#0bf";\\n'); answer('done', { summary: 'outra cor' });`],
     },
   });

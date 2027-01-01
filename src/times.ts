@@ -1,6 +1,6 @@
 import { approvalStep, type Flow, hasProof, isApproving } from './flow.ts';
 import type { RunEvent } from './journal.ts';
-import { countStall, type Stall, stopsRun } from './state.ts';
+import { countStall, resumesStall, type Stall, stopsRun } from './state.ts';
 
 /** Quanto um passo levou. `checks` são os testes do projeto na base, que não são de nenhum passo; `prepared`, o preparo do ticket. */
 export type Stage = {
@@ -77,7 +77,7 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
       // Se o condutor caiu na fila, ela vai até a última escrita; o resto é espera pela pessoa.
       queued += spent(before, died ?? at);
       if (died !== undefined) waiting += spent(Math.max(before, died), at);
-    } else if (isWaiting) waiting += spent(before, at);
+    } else if (isWaiting || resumesStall(event)) waiting += spent(before, at); // O `resumed` prova que ela estava parada, também num registro em que a primeira travada parava.
     else if (inDependency || (event.type === 'waiting_on' && event.by === 'ticket') || event.type === 'wait_over') {
       // Quem espera outra execução não espera a pessoa. Se o condutor caiu, o resto até agora é da pessoa.
       dependency += spent(before, died ?? at);

@@ -138,7 +138,7 @@ export type RunState = {
   /** Esta versão do ticket já passou da espera: algo começou depois dela, ou ela não era preciso. */
   pastWait?: true;
   visits: Map<string, number>;
-  /** Execuções extras que as respostas de pessoas deram a cada passo, além de `max_visits`. */
+  /** Execuções extras que as respostas de pessoas, e o `resume` de uma travada, deram a cada passo, além de `max_visits`. */
   extra: Map<string, number>;
   /** Quantas vezes seguidas cada passo devolveu a mesma falha. */
   streaks: Map<string, { verdict: string; failure: string; count: number }>;
@@ -225,7 +225,7 @@ export type RunState = {
   tree?: string;
   /** As travadas seguidas do mesmo passo: a segunda para a execução. */
   stall?: Stall;
-  /** Os passos cuja última chamada travou e cujo trabalho ainda vale; o valor é a `tree` de partida, só no implementador. Vale até um resultado do implementador, a base mudar ou um ticket novo ser aprovado. */
+  /** Os passos cuja última chamada travou e cujo trabalho ainda vale; o valor é a `tree` de partida, só no implementador. Vale até um resultado do próprio passo ou de um implementador, a base mudar ou um ticket novo ser aprovado. */
   unfinished: Map<string, string | undefined>;
   /** Um agente começou e o gasto desse trecho ainda não foi gravado. */
   open: boolean;
@@ -275,8 +275,13 @@ export function countStall(last: Stall | undefined, event: RunEvent): Stall | un
   if (event.type === 'failed' && STALLS.has(event.reason)) return { step: event.step, count: last?.step === event.step ? last.count + 1 : 1 };
   if (event.type === 'step_finished' || event.type === 'answered' || event.type === 'reopened') return undefined;
   if (event.type === 'waiting_on' && event.by !== 'ticket') return undefined;
-  if (event.type === 'resumed' && STALLS.has(event.reason)) return undefined;
+  if (resumesStall(event)) return undefined;
   return last;
+}
+
+/** Se este `resumed` veio depois de uma travada que parou a execução. Num registro antigo, a primeira já parava. */
+export function resumesStall(event: RunEvent): boolean {
+  return event.type === 'resumed' && STALLS.has(event.reason);
 }
 
 /** A travada para a execução quando é a segunda seguida do mesmo passo. Qualquer outra falha para, como sempre. `measureTimes` usa esta regra. */
@@ -544,7 +549,8 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (!stopsRun(event, state.stall)) {
         closeStalled(state);
         state.current = follow(flow, state, event.step);
-        state.limited = state.current !== event.step;
+        // Quem chegou a este passo por um limite continua assim quando ele tenta de novo: a pergunta que vier ainda fala do limite.
+        if (state.current !== event.step) state.limited = true;
         return;
       }
       state.status = 'failed';
@@ -582,8 +588,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       state.status = 'running';
       if (STALLS.has(event.reason)) {
         closeStalled(state);
+        // Só um registro de antes desta regra, parado na primeira travada, pode estar noutro passo aqui.
+        if (state.current !== event.step) state.limited = false;
         state.current = event.step;
-        state.limited = false;
         if (isSpent(flow, state, event.step)) grantVisit(state, event.step);
       }
       if (event.reason === 'cost_limit') state.grants.usd++;
