@@ -33,7 +33,7 @@ function trecho(...eventos: unknown[]): Turn {
 
 /** O que `callEnd` decide com o trecho, numa chamada de 60 s, sem cancelamento e com a lista pedida. */
 const fim = (turn: Turn, troca: { listed?: boolean; cancelled?: boolean; seconds?: number; limit?: number } = {}) =>
-  callEnd({ turn, listed: true, cancelled: false, seconds: 1, limit: 60, ...troca });
+  callEnd({ turn, listed: true, cancelled: false, seconds: 1, limit: 60, stuck: false, ...troca });
 
 /** O que `turnOutcome` dá para o trecho, sem o programa ter dito nada além dele. */
 const desfecho = (turn: Turn, listed = true) => turnOutcome({ turn, listed, model: 'opencode/m', run: 'r', problem: '' });
@@ -223,7 +223,7 @@ type Opcoes = Partial<Pick<Parameters<typeof runOpencode>[0], 'args' | 'prompt' 
 function chamar(a: Ambiente, opcoes: Opcoes = {}): Promise<CallResult> {
   return runOpencode({
     box: caixa(a), args: opencodeArgs({ model: 'opencode/m' }), prompt: 'Diga oi.\n', streamPath: a.saida, logPath: a.log, lockPath: a.trava,
-    cwd: a.world.home, seconds: 60, isCancelled: () => false, listed: () => true, ...opcoes,
+    cwd: a.world.home, seconds: 60, isCancelled: () => false, listed: () => true, heardAt: () => -Infinity, ...opcoes,
   });
 }
 

@@ -236,9 +236,12 @@ A execução diz o motivo, a hora e o que fazer, e nada do trabalho se perde.
 
 **Acceptance Criteria**
 
-17. IF passam 10 minutos sem o programa avançar, e nenhum comando do agente está rodando, THEN the system SHALL encerrá-lo e gravar `failed` com `agent_unavailable`: `o opencode.ai não respondeu em 10 minutos`, com `: <motivo>` se houve `retry`
-    - avanço é um evento que não seja `retry`, ou bytes que chegam do provedor pela saída: um modelo que escreve por 15 minutos sem evento → continua
-    - só `retry` há 10 minutos, contados do primeiro da sequência → encerra no `retry` seguinte, mesmo que cada recusa traga bytes
+17. IF passam 10 minutos sem o programa avançar, e nenhum comando do agente roda ou espera, THEN the system SHALL encerrá-lo e gravar `failed` com `agent_unavailable`: `o opencode.ai não respondeu em 10 minutos`, com `: <motivo>` se a sequência de `retry` não tinha acabado
+    - avança: um evento que não seja `retry`, bytes que chegam do provedor pela saída, e um comando do agente até ele terminar; bytes que o programa manda e conexão recusada não são avanço; um modelo que escreve por 15 minutos sem evento → continua
+    - o tempo conta do último avanço, ou da abertura do programa se não houve nenhum
+    - resposta aceita, cancelamento, desvio e um `error` já escrito valem mais que o silêncio; o silêncio vem antes do limite de tempo da execução
+    - vale o que havia na hora de encerrar: o que o programa escreve depois do sinal não apaga o motivo nem vira outro, nem um desvio; uma resposta aceita ainda vale
+    - a sequência de `retry` encerra no primeiro `retry` que chega 10 minutos depois do primeiro dela, mesmo com bytes no meio: só `retry` há 10 minutos, contados do primeiro da sequência → encerra no `retry` seguinte, mesmo que cada recusa traga bytes
     - 9 min 59 s → continua; comando de 600 s → não conta
 18. IF o opencode termina com `provider.free-limit` THEN the system SHALL pausar em `free_limit`, com `a cota gratuita do opencode acabou` e a hora do evento mais `retryAfterMs` em `resets_at`
     - 4.383.000 ms às 17:44:20 → `o limite volta em: 30/12/2026, 18:57:23`; sem `retryAfterMs`, ou com um que não é número maior que 0 → pausa sem hora
@@ -319,7 +322,7 @@ Uma mudança só em cada um, um PR por ticket.
 | F1 | uma chamada do opencode: abrir, entregar o pedido, acompanhar e encerrar | 10, 13 e 16, na parte de uma chamada só | `src/opencode.ts`, `src/opencode-call.ts`, `src/claude.ts`, `tests/opencode-call.test.ts` | A, C2 |
 | F2 | o implementador pelo opencode, do pedido ao veredito | 10, 13, 15, 16, e a parte do 20 que trata do limite do Claude | `src/agent.ts`, `src/opencode.ts`, `src/prompt.ts`, `src/store.ts`, `src/intake.ts`, `src/cli.ts`, `src/runtime.ts`, `src/plan-limit.ts`, `tests/fake-opencode.mjs`, `tests/opencode-run.test.ts`, `tests/opencode-config.test.ts`, `tests/opencode-check.test.ts`, `tests/plan-limit.test.ts` | B, E2, F1 |
 | G | a cota: pausar, ver a de outra execução e não misturar com a do Claude | 18 menos continuar a mesma conversa, 19, e o resto do 20 | `src/plan-limit.ts`, `src/agent.ts`, `tests/plan-limit.test.ts`, `tests/opencode-quota.test.ts` | D, F2 |
-| H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts` | F2 |
+| H | provedor fora do ar e outros erros | 17, 23 | `src/agent.ts`, `src/opencode.ts`, `src/opencode-call.ts`, `src/exit.ts`, `tests/opencode-errors.test.ts`, `tests/opencode-call.test.ts` | F2 |
 | I | continuar a conversa: lembrete, retomada e cancelamento | 14, 24 e a conversa do 18 | `src/agent.ts`, `src/opencode.ts`, `tests/opencode-resume.test.ts` | F2 |
 | J | documentar | 5, o texto | `docs/instalacao.md`, `docs/fluxo.md`, `docs/arquivos.md`, `docs/visao.md`, `docs/design.md` | G, H, I |
 

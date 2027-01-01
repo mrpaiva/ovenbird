@@ -216,3 +216,25 @@ De 21 sabotagens, os testes pegavam 17. Com um teste a mais, pegam 18. As 3 que 
 - **Acertado.** Um comentário de `quotaFacts` dizia que nenhuma pausa com gasto conta como resposta. Só a da cota não conta. Um teste do ticket D dizia no título que a cota não pausa outra execução, o que deixou de valer. E um teste retomava a execução sem esperar o condutor sair.
 - **Aceito.** Três sabotagens não mudam o que se vê. Tirar a primeira das duas conferências não muda o desfecho, porque a segunda, com a vaga na mão, barra do mesmo jeito. Guardar também as respostas do Claude não libera nada, porque o nome do modelo é comparado inteiro. E contar a pausa da cota como resposta não a encerra, porque a visita começou antes dela.
 - **Para o J.** `docs/fluxo.md` ainda só fala do limite do plano nas pausas causadas por outra execução.
+
+## Ticket H: o provedor que não responde
+
+Revisado: `5cdeed0`, da execução `tgmd0h`, sobre `43f1de7`, em 2026-12-31, e depois com a `main` em `df9ebac`. Os critérios são os do ticket.
+
+| # | Da spec | Resultado | O que foi conferido |
+| --- | --- | --- | --- |
+| 1 | 17 | passa | Os 600 s exatos, contados do último avanço; só os bytes que chegam do provedor contam; comando rodando não é silêncio |
+| 2 | 17 | passa | A sequência de `retry` conta do primeiro dela, mesmo com bytes; outro evento a acaba |
+| 3 | 17 | passa | O motivo é o da hora de encerrar, e uma resposta aceita depois do sinal ainda vale |
+| 4 | 23 | passa | Os textos de cada erro, o gasto somado, e o `resume` que tenta de novo |
+
+Com o opencode 2.7.0 de verdade, um provedor falso que só responde 500 e o limite em 8 s, a chamada terminou em 10 s, com o motivo do último `retry`.
+
+De 26 sabotagens, os testes pegavam 23. Com três testes a mais, pegam as 26.
+
+### Achados
+
+- **Acertado.** Faltavam três provas: um evento no meio de uma leitura acaba a sequência que já corria; um `retry` escrito só depois do sinal não vira o motivo; e a hora do último byte é contada da abertura da chamada. O código estava certo nas três.
+- **Acertado.** O nome de um teste falava da lista de ferramentas, e ele prova a troca de conversa.
+- **Aceito.** Nenhum teste prende a ligação do silêncio ao `ovenbird run`, porque o limite não se troca de fora. Foi vista uma vez, com o limite em 3 s numa cópia do código.
+- **Para o J.** `docs/fluxo.md` e `docs/design.md` só falam dos 15 minutos do Claude Code.

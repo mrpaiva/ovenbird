@@ -14,6 +14,8 @@ const ALLOWED_TOOLS = ['edit', 'glob', 'grep', 'read', 'write', RUN_TOOL, ANSWER
 const SESSION = /^ses_[A-Za-z0-9]+$/;
 /** Quantos caracteres da mensagem de um erro do provedor vão para o texto. */
 const MESSAGE_LIMIT = 1000;
+/** Quantos segundos sem avanço encerram a chamada. A spec fixa 10 minutos; só o teste troca, pela opção de `runOpencode`. */
+const SILENT_SECONDS = 600;
 
 /** O resumo de um trecho: o que a saída de uma chamada do opencode já disse. */
 export type Turn = {
@@ -39,6 +41,12 @@ export type Turn = {
   refused?: string;
   /** O último erro, se nenhum `step_finish` veio depois dele. */
   error?: { type: string; message: string; resetsAt?: string };
+  /** Quantos eventos que não são `retry` já vieram. */
+  others: number;
+  /** Quantos `retry` já vieram. */
+  retries: number;
+  /** O último `retry` da sequência de agora: some quando chega outro evento. Não mexe em `error`. */
+  retry?: { type: string; message: string };
 };
 
 /** O desfecho de uma execução do opencode: os de `AgentOutcome`, mais dois que só o opencode dá. */
@@ -48,7 +56,7 @@ export type OpencodeOutcome =
   | { kind: 'failed'; reason: 'agent_unavailable'; detail: string };
 
 export function emptyTurn(): Turn {
-  return { events: false, switched: false, spoke: false, usd: 0, cycles: 0, edited: false };
+  return { events: false, switched: false, spoke: false, usd: 0, cycles: 0, edited: false, others: 0, retries: 0 };
 }
 
 /** Acrescenta ao resumo uma linha da saída. O que não é um evento não muda nada. */
@@ -66,6 +74,14 @@ export function readTurnLine(turn: Turn, line: string): void {
   if (typeof session === 'string' && session !== '') {
     if (turn.session === undefined) turn.session = session;
     else if (session !== turn.session) turn.switched = true;
+  }
+  // Um `retry` não é avanço, mas a sequência dele conta à parte: ver `beat`.
+  if (event.type === 'retry') {
+    turn.retries += 1;
+    turn.retry = problemOf(isRecord(event.error) ? event.error : {});
+  } else {
+    turn.others += 1;
+    delete turn.retry;
   }
   if (event.type === 'step_finish') readFinish(turn, event);
   else if (event.type === 'tool_use') readTool(turn, event);
@@ -105,10 +121,14 @@ function readTool(turn: Turn, event: Fields): void {
 function readError(turn: Turn, event: Fields): void {
   const error: Fields = isRecord(event.error) ? event.error : {};
   const resetsAt = resetAt(event.timestamp, error.retryAfterMs);
-  turn.error = {
+  turn.error = { ...problemOf(error), ...(resetsAt === undefined ? {} : { resetsAt }) };
+}
+
+/** O tipo e a mensagem de um erro do provedor, numa linha; o que falta vira `sem tipo` e `sem mensagem`. */
+function problemOf(error: Fields): { type: string; message: string } {
+  return {
     type: typeof error.type === 'string' ? oneLine(error.type) : 'sem tipo',
     message: typeof error.message === 'string' ? oneLine(error.message).slice(0, MESSAGE_LIMIT) : 'sem mensagem',
-    ...(resetsAt === undefined ? {} : { resetsAt }),
   };
 }
 
@@ -121,7 +141,7 @@ function resetAt(timestamp: unknown, retryAfterMs: unknown): string | undefined 
 
 /** Decide o desfecho de um trecho. Com resposta aceita, ela vale mesmo depois de um erro ou de um tempo esgotado. */
 export function turnOutcome({ turn, listed, stop, model, run, problem }: {
-  turn: Turn; listed: boolean; stop?: 'cancelled' | 'time_limit'; model: string; run: string; problem: string;
+  turn: Turn; listed: boolean; stop?: CallStop; model: string; run: string; problem: string;
 }): OpencodeOutcome {
   if (stop === 'cancelled') return readEnded(stop, problem);
   if (turn.spoke && !listed) return broken('o opencode abriu sem as ferramentas do Ovenbird');
@@ -132,6 +152,7 @@ export function turnOutcome({ turn, listed, stop, model, run, problem }: {
   }
   if (stop === 'time_limit') return readEnded(stop, problem);
   if (turn.error !== undefined) return finalError(turn.error, model, run);
+  if (stop === 'provider_silent') return { kind: 'failed', reason: 'agent_unavailable', detail: silentDetail(turn.retry) };
   if (!turn.events) return readEnded(undefined, problem);
   return { kind: 'failed', reason: 'invalid_verdict', detail: turn.refused ?? 'o modelo terminou sem chamar ovenbird_answer' };
 }
@@ -143,6 +164,12 @@ function readEnded(stop: 'cancelled' | 'time_limit' | undefined, problem: string
 
 function broken(detail: string): OpencodeOutcome {
   return { kind: 'failed', reason: 'agent_broken', detail };
+}
+
+/** O texto do silêncio; com um `retry` na sequência, diz o último, para a pessoa saber o que o provedor respondeu. */
+function silentDetail(retry: Turn['retry']): string {
+  const since = `o opencode.ai não respondeu em ${SILENT_SECONDS / 60} minutos`;
+  return retry === undefined ? since : `${since}: ${retry.type}: ${retry.message}`;
 }
 
 /** O último erro, quando nada veio depois dele. */
@@ -181,19 +208,86 @@ export function opencodeArgs({ model, session }: { model: string; session?: stri
   return ['run', '--standalone', '--format', 'json', '--archived', '--title', 'ovenbird', '--model', model, ...(session === undefined ? [] : ['--session', session])];
 }
 
-/** Por que encerrar o programa agora: pedido pela pessoa, desvio, resposta aceita, ou tempo esgotado. */
-export type CallEnd = 'cancelled' | 'broken' | 'answered' | 'time_limit';
+/** Por que encerrar o programa agora: pedido pela pessoa, desvio, resposta aceita, silêncio, ou tempo esgotado. */
+export type CallEnd = 'cancelled' | 'broken' | 'answered' | 'provider_silent' | 'time_limit';
+/** Os motivos que dão um desfecho de falha ou de pausa: os de `CallEnd`, menos os que são resposta ou desvio. */
+export type CallStop = Exclude<CallEnd, 'broken' | 'answered'>;
 
 /**
  * Decide se a chamada encerra. As três condições de desvio são as de `turnOutcome`, na mesma ordem, para que
- * encerrar e dar o desfecho nunca discordem. Um erro na saída não encerra: o programa sai sozinho.
+ * encerrar e dar o desfecho nunca discordem. Um erro na saída não encerra: o programa sai sozinho. O silêncio vem
+ * antes do tempo: um programa calado não precisa de todo o limite para ser encerrado.
  */
-export function callEnd({ turn, listed, cancelled, seconds, limit }: {
-  turn: Turn; listed: boolean; cancelled: boolean; seconds: number; limit: number;
+export function callEnd({ turn, listed, cancelled, seconds, limit, stuck }: {
+  turn: Turn; listed: boolean; cancelled: boolean; seconds: number; limit: number; stuck: boolean;
 }): CallEnd | undefined {
   if (cancelled) return 'cancelled';
   if ((turn.spoke && !listed) || turn.foreign !== undefined || turn.switched) return 'broken';
   if (turn.answer !== undefined) return 'answered';
+  if (stuck) return 'provider_silent';
   if (seconds >= limit) return 'time_limit';
   return undefined;
+}
+
+/** O que o programa mostra de avanço: o resumo, copiado na última volta, e a hora do último avanço. */
+export type Pulse = {
+  others: number;
+  retries: number;
+  /** Até quando houve avanço, em segundos desde a abertura: um evento que não é `retry`, ou um byte do provedor. */
+  movedAt: number;
+  /** A sequência de `retry` que ainda não acabou: a hora do primeiro e a do último. */
+  retrying?: { from: number; last: number };
+};
+
+/** O estado na abertura do programa: nenhum evento, e o avanço conta desde o segundo 0. */
+export function startPulse(): Pulse {
+  return { others: 0, retries: 0, movedAt: 0 };
+}
+
+/**
+ * Uma volta da chamada. `heard` é a hora do último byte do provedor ou de um comando do agente (`-Infinity` se faltou).
+ * Devolve um estado novo: o recebido não muda, e o `turn` não é guardado, porque ele muda a cada leitura.
+ */
+export function beat(pulse: Pulse, { turn, at, heard }: { turn: Turn; at: number; heard: number }): Pulse {
+  const moved = turn.others > pulse.others;
+  const tried = turn.retries > pulse.retries;
+  // Um evento que não é `retry` acaba a sequência; sem ele, a sequência anterior continua.
+  const before = moved ? undefined : pulse.retrying;
+  const next: Pulse = {
+    others: turn.others,
+    retries: turn.retries,
+    movedAt: Math.max(pulse.movedAt, heard, moved ? at : -Infinity),
+  };
+  if (turn.retry !== undefined) {
+    next.retrying = { from: before?.from ?? at, last: tried ? at : (before?.last ?? at) };
+  }
+  return next;
+}
+
+/**
+ * Diz se o programa parou de avançar. Há duas contas. A do silêncio: passado o limite desde o último avanço, encerra,
+ * e bytes do provedor contam como avanço. A da sequência de `retry`: passado o limite desde o primeiro, encerra no
+ * próximo `retry`, e aí os bytes não contam, porque uma recusa pode trazer bytes. Vale a que vier primeiro.
+ */
+export function isStuck(pulse: Pulse, at: number, limit = SILENT_SECONDS): boolean {
+  if (at - pulse.movedAt >= limit) return true;
+  return pulse.retrying !== undefined && pulse.retrying.last - pulse.retrying.from >= limit;
+}
+
+/**
+ * O resumo do fim de uma chamada que encerrou por silêncio. `turn` é o do fim e `then` a cópia da hora de encerrar.
+ * O motivo é o de `then`: o `retry` e o `error` são os dele. O gasto, os ciclos e a fala são os do fim, porque o que
+ * o programa gastou depois conta. Na hora de encerrar não havia desvio, porque `callEnd` o vê antes do silêncio; por
+ * isso um desvio escrito depois do sinal não vale, com ou sem resposta aceita, e a resposta aceita ainda vale.
+ * Não muda os objetos recebidos.
+ */
+export function silencedTurn(turn: Turn, then: Turn): Turn {
+  const out: Turn = { ...turn };
+  if (then.retry === undefined) delete out.retry;
+  else out.retry = then.retry;
+  if (then.error === undefined) delete out.error;
+  else out.error = then.error;
+  delete out.foreign;
+  out.switched = false;
+  return out;
 }

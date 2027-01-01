@@ -563,7 +563,8 @@ type CommandsAt = Omit<Parameters<typeof serveCommands>[0], 'answer'>;
 
 /**
  * Uma chamada do opencode: abre o registro, o socket da saída e o da ferramenta de comando, roda o programa e fecha tudo
- * na ordem inversa. O registro fecha por último, depois da saída, para nada escrever num descritor já fechado.
+ * na ordem inversa. O registro fecha por último, depois da saída, para nada escrever num descritor já fechado. O
+ * silêncio conta o último byte do provedor e o último comando do agente: comando rodando não é silêncio.
  */
 async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit: exitSocket, commands: at }: {
   run: RunDir; box: string[]; model: string; prompt: string; seconds: number; seq: number; step: string; exit: string; commands: CommandsAt;
@@ -577,6 +578,7 @@ async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit:
         return await runOpencode({
           box, args: opencodeArgs({ model }), prompt, streamPath: run.stream(seq, step), logPath: run.log(seq, step), lockPath: run.lock,
           cwd: run.dir, seconds, isCancelled: () => fs.existsSync(run.cancel), listed: commands.listed,
+          heardAt: () => Math.max(exit.heardAt(), commands.activeAt()),
         });
       } finally {
         await commands.close();
