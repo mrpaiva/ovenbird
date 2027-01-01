@@ -9,7 +9,7 @@ import { buffer } from 'node:stream/consumers';
 import { answerRun, cancelRun, resumeRun } from './control.ts';
 import { oneLine, Refused } from './errors.ts';
 import { isRecord } from './flow.ts';
-import { calledAt } from './process.ts';
+import { calledAt, closeInherited } from './process.ts';
 
 /** O máximo de caracteres do texto da resposta. */
 const TEXT_LIMIT = 10_000;
@@ -53,6 +53,8 @@ function readOrder(bytes: Buffer): Order {
   return verb === 'answer' ? { run, seen, verb, option: option as string, text: text as string | undefined } : { run, seen, verb };
 }
 
+closeInherited();
+
 // A saída fechada por quem pediu não derruba o programa: `EPIPE` é ignorado, e os outros erros seguem.
 for (const stream of [process.stdout, process.stderr]) {
   stream.on('error', (error: NodeJS.ErrnoException) => {
@@ -62,7 +64,7 @@ for (const stream of [process.stdout, process.stderr]) {
 
 try {
   const order = readOrder(await buffer(process.stdin));
-  // `answerRun`, `resumeRun` e `cancelRun` conferem o número visto, gravam com a trava e soltam o condutor. Nada é escrito antes de eles responderem.
+  // `answerRun`, `resumeRun` e `cancelRun` conferem o número visto e gravam com a trava; os dois primeiros soltam o condutor. Nada é escrito antes de eles responderem.
   const asked = { seen: String(order.seen), askedAt: calledAt() };
   let kept: string | undefined;
   if (order.verb === 'answer') await answerRun(order.run, order.option, { text: order.text, ...asked });

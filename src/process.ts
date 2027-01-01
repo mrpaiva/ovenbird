@@ -107,3 +107,24 @@ function readStat(pid: number): { state: string; parent: number; born: string } 
     return undefined;
   }
 }
+
+/** O sinal de que um arquivo aberto não passa aos programas que este abre, como o Linux o mostra em `/proc`. */
+const CLOSE_ON_EXEC = 0o2000000;
+
+/**
+ * Fecha o que quem abriu este programa deixou passar sem querer, além da entrada, da saída e do erro. O Electron deixa passar os canais
+ * internos da janela, e por aqui eles chegariam ao condutor e ao agente, que os segurariam depois de ela morrer. O que o Node deste
+ * programa abriu traz `CLOSE_ON_EXEC`, e fica. Chame no começo do programa, antes de abrir outro.
+ */
+export function closeInherited(): void {
+  for (const entry of fs.readdirSync('/proc/self/fdinfo')) {
+    const fd = Number(entry);
+    if (fd <= 2) continue;
+    try {
+      const flags = /^flags:\s*([0-7]+)/m.exec(fs.readFileSync(`/proc/self/fdinfo/${fd}`, 'utf8'))?.[1];
+      if (flags !== undefined && (Number.parseInt(flags, 8) & CLOSE_ON_EXEC) === 0) fs.closeSync(fd);
+    } catch {
+      // É o da própria leitura da pasta, que já fechou.
+    }
+  }
+}
