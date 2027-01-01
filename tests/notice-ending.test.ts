@@ -71,19 +71,27 @@ test('issue 70, critério 1: a entrega acaba no final, com a branch quando há u
   assert.equal(reasonToNotify(single, withBranch), 'terminou (delivered): fix/frete-k5gfns; veja com ovenbird pending');
 });
 
-test('issue 70, critério 2: a pergunta de 451, 452, 453 e 600 letras sai com 499, 500, 500 e 500, e acaba no final', (t) => {
-  const bodies = [451, 452, 453, 600].map((n) => shown(t, `espera sua resposta: ${'a'.repeat(n)}${ENDING}`));
-  assert.deepEqual(bodies.map((body) => [body.length, body.endsWith(`a${ENDING}`)]), [[499, true], [500, true], [500, true], [500, true]]);
+test('issue 70, critério 2: a pergunta de 251, 252, 253 e 600 letras sai com 299, 300, 300 e 300, e acaba no final', (t) => {
+  const bodies = [251, 252, 253, 600].map((n) => shown(t, `espera sua resposta: ${'a'.repeat(n)}${ENDING}`));
+  assert.deepEqual(bodies.map((body) => [body.length, body.endsWith(`a${ENDING}`)]), [[299, true], [300, true], [300, true], [300, true]]);
 });
 
 test('issue 70, critério 2: o corte é antes de escapar `&`', (t) => {
-  assert.equal(shown(t, `espera sua resposta: ${'&'.repeat(600)}${ENDING}`), `espera sua resposta: ${'&amp;'.repeat(452)}${ENDING}`);
+  assert.equal(shown(t, `espera sua resposta: ${'&'.repeat(600)}${ENDING}`), `espera sua resposta: ${'&amp;'.repeat(252)}${ENDING}`);
 });
 
-test('issue 70, critério 2: um aviso sem o final é cortado em 500, como antes', (t) => {
-  const inside = `precisa de você: ${'a'.repeat(500 - 'precisa de você: '.length)}`;
+test('issue 70, critério 2: um aviso sem o final também é cortado em 300, no meio', (t) => {
+  const inside = `precisa de você: ${'a'.repeat(300 - 'precisa de você: '.length)}`;
   assert.equal(shown(t, inside), inside);
-  assert.equal(shown(t, `${inside}a`), inside);
+  assert.equal(shown(t, `${inside}a`), `precisa de você: ${'a'.repeat(182)}…${'a'.repeat(100)}`);
+});
+
+test('issue 70, critério 2: um aviso longo sem o final guarda o comando do fim', (t) => {
+  const start = 'precisa de você: a entrega de aaaaaa está pronta em ';
+  const command = '; se a release/2027.01 daqui já a tem: ovenbird resume k5gfns --now';
+  const body = shown(t, `${start}${'b'.repeat(300)}${command}`);
+  assert.equal(body.length, 300);
+  assert.ok(body.startsWith(start) && body.endsWith(command), body);
 });
 
 test('issue 70, critério 2: uma pergunta com quebra de linha perde a sobra antes do final', (t) => {

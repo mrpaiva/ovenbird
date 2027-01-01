@@ -1,7 +1,7 @@
 # A conversa: o que precisa da pessoa, por quê, e a resposta
 
 **Approved**: 2026-12-29 - user: "Aprovar como recomendado", em resposta a "Aprovar a spec da conversa (issue 58) com as quatro recomendações?"
-**Settled mid-build:** 2026-12-30: no critério 24, um passo largado aparece como running de dentro da caixa, porque a trava presa por ele é igual à de um condutor (issue #67); 2026-12-31: no critério 25, o processo 1 do sandbox do Claude Code não é o `bwrap`, e a recusa depois da trava não traz o aviso (issue #67); 2026-12-31: no critério 20, nenhum dos dois agentes foi testado ainda, e o resultado do roteiro à mão fica em docs/teste-conversa.md, e não na tabela de critérios (issue #69); 2026-12-31: também no critério 20, a página passa a dizer o que já foi visto no Claude Code, sem tela, depois de um teste com um agente de verdade (issue #58)
+**Settled mid-build:** 2026-12-30: no critério 24, um passo largado aparece como running de dentro da caixa, porque a trava presa por ele é igual à de um condutor (issue #67); 2026-12-31: no critério 25, o processo 1 do sandbox do Claude Code não é o `bwrap`, e a recusa depois da trava não traz o aviso (issue #67); 2026-12-31: no critério 20, nenhum dos dois agentes foi testado ainda, e o resultado do roteiro à mão fica em docs/teste-conversa.md, e não na tabela de critérios (issue #69); 2026-12-31: também no critério 20, a página passa a dizer o que já foi visto no Claude Code, sem tela, depois de um teste com um agente de verdade (issue #58); 2026-12-31: no critério 23, o corte passa de 500 para 300 caracteres, porque o GNOME escondia o final, e o aviso sem o final passa a ser cortado no meio (issue #58)
 **Review:** pendente
 **Fix pass:** pendente
 **Break the plan:** round 1 - critical: 1, high: 2, todos aceitos - crítico: num agente que roda comandos numa caixa, o `status` dava uma execução viva como morta, e um `answer` aceito começava um condutor que morria com a caixa, sem aviso; os dois foram reproduzidos, e entrou a S7 (critérios 24 a 26), com duas frases na instrução. Altos: a aprovação pela conversa não mostrava o título e o texto que vão ao PR, e agora mostra tudo o que o `status` imprime (19, frase 4); `accept`, `deliver` e `as_is` recebiam o sim sem a pessoa ver quais casos, defeitos ou conflitos aceitava (19, frase 5)
@@ -254,8 +254,10 @@ Nos textos, `k5gfns` é a execução.
     - `terminou (delivered): fix/frete-k5gfns; veja com ovenbird pending`; a entrega de um projeto de exemplo → como hoje, sem o final, porque a lista só a conta
     - `precisa de você: <motivo>`, de quem espera outra execução (issue #46, mais nova que esta spec) → sem o final, porque a lista ainda não a mostra, e o motivo já diz o que fazer
     - os textos e testes das fatias Agente e Caminho curto que fixam os finais antigos mudam no mesmo commit
-23. IF o aviso inteiro passa de 500 caracteres THEN the system SHALL cortar o motivo, e nunca o final
-    - uma pergunta de 600 caracteres → 500, que acabam em `; veja com ovenbird pending`
+23. IF o aviso inteiro passa de 300 caracteres THEN the system SHALL cortar o motivo, e nunca o final
+    - uma pergunta de 600 caracteres → 300, que acabam em `; veja com ovenbird pending`
+    - eram 500; num GNOME 50.1, só as primeiras 407 letras apareceram, e o final sumia (visto em 2026-12-31)
+    - um aviso sem o final, como `precisa de você: <motivo>` → 300, cortado no meio, com `…` e as últimas 100 letras, onde está o comando a usar
 
 ### S7: De dentro de uma caixa, o Ovenbird não se engana (P1)
 

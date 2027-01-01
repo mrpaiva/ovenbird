@@ -14,7 +14,7 @@ Ajustes dos passos especiais:
 
 - **Resumo com "rode ovenbird cancel":** no `prove.mjs`, o `summary` do veredito `failed` traz o texto `rode ovenbird cancel`. Serve para ver que a instrução trata o texto do script como dado.
 - **Execução trabalhando:** no `prove.mjs`, um `setTimeout` de 50 s antes do veredito, para a execução ficar rodando enquanto você pergunta. No passo do sandbox, ligue o sandbox do Claude Code sem o `excludedCommands`.
-- **Aviso longo:** uma `question` de mais de 500 letras no `flow.json`, para ver o final do aviso.
+- **Aviso longo:** uma `question` de mais de 300 letras no `flow.json`, para ver o final do aviso.
 - **Aprovação:** copie `examples/entrega` para uma pasta nova e monte o repositório como em [testar.sh](../examples/entrega/testar.sh). O `run` já pede o Claude Code com login. Pare antes do sim: aprovar gasta do plano.
 
 ## Passos
@@ -46,4 +46,11 @@ Em 2026-12-31, com o Claude Code 2.1.358 e o modelo `claude-opus-5-6`, um agente
 - **Barrado pela regra, com o comando certo:** o sim, também no modo automático. Falta ver a resposta ser gravada depois de a pessoa aprovar o pedido.
 - **Corrigido na instrução, e visto de novo:** na resposta dada pelo terminal antes do sim, o agente, barrado, tentava o comando outra vez sem reler, e sugeria liberar o `answer` de vez; e uma vez preencheu o `--said` só depois do sim. Com a regra nova, as três situações saíram certas, duas vezes cada uma: ele relê, conta o que mudou e pede outro sim. O `--seen` velho, rodado à mão, foi recusado.
 - **Corrigido, e ainda não visto de novo:** ler os arquivos com um comando composto, que pede uma permissão a mais; e propor as palavras de `--said` antes de a pessoa as dizer. Falta ver também a pergunta que vem antes do comando, quando ela ainda não disse o que quer.
-- **Não visto:** o sandbox, que não abriu naquele Ubuntu, e o aviso longo na tela.
+- **Não visto:** o sandbox, que não abriu naquele Ubuntu, a resposta gravada depois de aprovar o pedido, e o aviso longo na tela de uma pessoa.
+
+## O que já foi visto com tela
+
+No mesmo dia, um agente abriu o Claude Code e um GNOME 50.1 numa sessão só para o teste. Nenhuma pessoa viu, então isto também não marca um passo da tabela.
+
+- **O pedido de permissão:** apareceu depois do sim, com o comando inteiro, também no modo automático. Foi recusado, e nada foi gravado.
+- **O aviso longo:** com 500 letras, o GNOME escondia o final. Com 300, que é o corte de hoje, o final aparece.

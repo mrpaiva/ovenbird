@@ -228,3 +228,7 @@ Em 2026-12-31, a instrução foi usada pelo Claude Code, sem tela, e cinco regra
 - **Corrigido:** faltava dizer de onde vem o `--said` quando a pessoa só disse "sim", e dois textos do roteiro se contradiziam.
 - Cada regra apagada, uma a uma, faz um teste cair.
 - O uso com um agente está em [teste-conversa.md](../../../docs/teste-conversa.md#o-que-já-foi-visto-sem-tela).
+
+## Correção do corte do aviso
+
+O aviso cortado em 500 letras escondia `veja com ovenbird pending` num GNOME 50.1, onde apareceram só seis linhas. O corte passou a 300 (critério 23, issue #58). Os quatro testes que fixam o corte falham com o código antigo. A revisão independente achou um defeito no corte novo: `precisa de você: a entrega de ... está pronta em ...`, com nomes longos de branch, perdia o `--now` ou o comando inteiro do fim. Corrigido: o aviso sem o final é cortado no meio. Em outra área de trabalho, ou com outra fonte, o ponto do corte pode mudar.
