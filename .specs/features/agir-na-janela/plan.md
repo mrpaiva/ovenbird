@@ -166,6 +166,7 @@ A pessoa vê o ticket, os casos, os passos e a parada sem sair da janela. Nada a
 7. The system SHALL mostrar "Fica de fora", "Limite" e "De onde veio", e "Ler o ticket inteiro", que abre o texto guardado do ticket, sem formatar
    - "Fica de fora" traz a seção `## Out of scope` ou `## Fora do escopo`; sem ela, não aparece
    - "US$ 5,00 e 30 min de trabalho. Se passar, eu paro e pergunto."; "Do arquivo <caminho>."
+   - só um limite configurado → a frase traz só ele; nenhum → "Sem limite de gasto nem de tempo." (os limites passam a ser opcionais na parte 114-3)
    - o ticket tem outras seções → "O ticket também diz: <nomes>. Os agentes leem tudo."
    - o arquivo mudou depois da versão guardada → "O arquivo do ticket mudou. Aqui está a versão N."
 8. WHILE o painel está aberto the system SHALL mostrar cada mudança da execução em até 2 s, sem perder a rolagem; a caixa de "Sua vez" aberta segue o critério 21
@@ -255,6 +256,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
     - tempo: "Parei no limite de tempo. O que já foi feito está guardado.", "Retomar com mais 30 min"; gasto: "Parei no limite de gasto. O que já foi feito está guardado.", "Retomar com mais US$ 2,00"
     - "Tempo de trabalho" e "Gasto" contra o limite já liberado: depois de um retomar, "31 min de 60 min"; com gasto perdido numa queda, "ao menos"
     - a frase: "Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro." se um agente do Claude Code parou no meio; senão, "Retomar segue de <etapa>, com um limite igual ao primeiro."
+    - sem um dos limites, a linha dele mostra só o que foi gasto, sem o "de"
     - limites ilegíveis → "Retomar", sem número
 32. WHEN a parada é do limite do plano, da cota gratuita ou de crédito pago THEN the system SHALL mostrar a pergunta do quadro, a hora da volta, quando há, "Retomar" e "Retomar tenta de novo. Se o limite ainda valer, eu paro outra vez."
 33. WHEN a pessoa abre uma execução que caiu THEN the system SHALL mostrar `captures/parada-falha-claro.png` (`captures/parada-falha-escuro.png`), menos o que Differences listar, com "O Ovenbird caiu às HH:MM" e "Retomar deste passo"
