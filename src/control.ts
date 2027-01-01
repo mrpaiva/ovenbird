@@ -22,6 +22,7 @@ import { saveRoles } from './roles.ts';
 import { casesIfThere, promiseIfThere } from './figures.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
+import { limitText } from './runtime.ts';
 import { requireMachine } from './slots.ts';
 import { computeState, isAwaiting, type RunState } from './state.ts';
 import { tipOf } from './branch.ts';
@@ -29,7 +30,7 @@ import { diedAt, draftRun, findRun, lastWrite, publishRun, readEvents, readProje
 import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 
-/** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução. */
+/** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução, com o limite no fim. */
 export type Ready = { request: Request; prepared?: Prepared; warnings: string[] };
 
 /** Os avisos do pedido, na ordem em que o comando os mostra. */
@@ -47,7 +48,10 @@ export async function prepareRun(projectPath: string, ticketPath: string): Promi
   requireMachine();
   const request = await loadRequest(findProject(projectPath), ticketPath);
   const prepared = readPrepared(ticketPath);
-  return { request, prepared, warnings: requestWarnings(request, ticketPath) };
+  return {
+    request, prepared,
+    warnings: [...requestWarnings(request, ticketPath), ...(request.runtime === undefined ? [] : [limitText(request.runtime.limits)])],
+  };
 }
 
 /** Cria a execução, abre o condutor e devolve o identificador. Fecha a trava que pegou, com ou sem erro. */

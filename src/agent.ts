@@ -549,7 +549,7 @@ function hasRoom({ flow, journal, runtime }: AgentWork, reviewing: string, usage
     const needed = step.kind === 'agent' ? VISITS_TO_RETURN[step.role] : isProve(step) && step.prove === 'new' ? 1 : undefined;
     return needed === undefined || visitsLeft(flow, state, name) >= needed;
   });
-  const { usd, minutes } = grantedLimits(runtime, state);
+  const { usd = Infinity, minutes = Infinity } = grantedLimits(runtime, state);
   const left = balance(runtime, state);
   return hasVisits && left.usd - (usage?.usd ?? 0) >= usd / 2 && left.seconds - (usage?.seconds ?? 0) >= minutes * 30;
 }

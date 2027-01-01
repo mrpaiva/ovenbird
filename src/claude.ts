@@ -144,11 +144,12 @@ function stopForm(asks: boolean): object {
   };
 }
 
-/** Opções que fecham o que o Claude Code carrega e oferece, iguais em todo pedido. */
+/** Opções que fecham o que o Claude Code carrega e oferece, iguais em todo pedido. `Infinity` é sem limite. */
 function closedArgs(model: string, usd: number): string[] {
   return [
     '-p', '--restricted', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--disable-slash-commands',
-    '--output-format', 'stream-json', '--verbose', '--model', model, '--max-budget-usd', String(usd),
+    '--output-format', 'stream-json', '--verbose', '--model', model,
+    ...(usd === Infinity ? [] : ['--max-budget-usd', String(usd)]),
   ];
 }
 

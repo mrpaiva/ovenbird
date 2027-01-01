@@ -22,3 +22,25 @@ Feita em 2026-12-30 por quem não escreveu o código. **Veredito: nenhum defeito
 | contar só o comando rodando, e não a fila | equivale: quem espera está sempre atrás de um que roda |
 
 Também foram acertados um comentário fora do lugar em `readOutcome`, a tabela "Se parar" de `docs/teste-agente.md` e o motivo do teste que passa de 5 s.
+
+## Issue 114, parte 3: os limites de uma execução são opcionais
+
+Revisado: `125d07b`, da execução `h2ki5g`, sobre `9fe38b5`, em 2027-01-01, já com a `main` em `280a693`. Foi o primeiro ticket real em que o opencode escreveu o código, com o DeepSeek V4.1 Flash gratuito. **Veredito: nenhum defeito em `src/`.**
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 1 | passa | Sem `limits`, só um ou os dois; um `claude.json` de hoje vale como antes |
+| 2 | passa | Cada recusa tem o texto do ticket, e sai antes de gastar; `ticket.limits` continua obrigatório |
+| 3 | passa | Lido cada lugar por onde o saldo passa: o infinito não chega a um JSON nem a um `setTimeout` |
+| 4 | passa | Para no que chega primeiro, e `resume` libera só aquele |
+| 5 | passa | A linha `limite:` é a última da saída de erro do `run`, e o `check` não a mostra |
+| 6 | passa | `status`, `pending` e o quadro mostram só o limite que existe |
+
+**Consertos errados:** de 30, os testes pegaram 28. Os outros dois trocam o valor de um limite que não existe em `hasRoom`, e dão o mesmo resultado: o saldo ali já é infinito.
+
+### Achados
+
+- **Acertado.** Nenhum teste juntava uma execução sem limite e o opencode escrevendo. Agora um junta, com um lembrete no meio.
+- **Acertado.** A tabela de critérios dizia que onze testes não rodaram. Eles rodaram fora da caixa e passaram.
+- **Acertado.** Um teste dizia critério 3 e prova o 6, e faltavam os 45 minutos exatos. O teste dos dois limites levava mais de 8 s e virou dois.
+- **Acertado.** A conta do pior caso, na spec, usava um plano de US$ 2,84. O mais caro já visto é 3,68.

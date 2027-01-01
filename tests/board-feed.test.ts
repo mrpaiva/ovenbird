@@ -999,6 +999,31 @@ test('quadro, critério 29: as cinco paradas por limite dizem o que acabou, em q
   ]);
 });
 
+test('issue 114, parte 3, critério 6: só o limite que existe no runtime.json explica o que continuar libera', async (t) => {
+  const world = new World(t);
+  const parada = (id: string, reason: string): Promise<void> => execution(world, id, { flow: from('plan'), events: [BASE, started('plan'), PAUSA('plan', reason)], live: false });
+  await parada('aaaaa1', 'time_limit');
+  await parada('aaaaa2', 'cost_limit');
+  await parada('aaaaa3', 'cost_limit');
+  await parada('aaaaa4', 'time_limit');
+  await parada('aaaaa5', 'cost_limit');
+  const grava = (id: string, limits?: object): void => {
+    fs.writeFileSync(path.join(dirOf(world, id), 'runtime.json'), JSON.stringify({ version: 1, roles: {}, ...(limits === undefined ? {} : { limits }) }));
+  };
+  grava('aaaaa1', { minutes: 45 });
+  grava('aaaaa2', { usd: 5 });
+  grava('aaaaa3', { minutes: 45 });
+  grava('aaaaa4', { usd: 5 });
+  grava('aaaaa5');
+  assert.deepEqual(esperas(feed(world)), [
+    ['O tempo acabou no meio de Planejar. Continuo?', 'Continuar libera mais 45 min.'],
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', 'Continuar libera mais US$ 5,00.'],
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', null],
+    ['O tempo acabou no meio de Planejar. Continuo?', null],
+    ['O limite de gasto acabou no meio de Planejar. Continuo?', null],
+  ]);
+});
+
 test('quadro, critério 29: antes de começar diz antes, e depois de retomada o limite inteiro segue no motivo', async (t) => {
   const world = new World(t);
   await execution(world, 'aaaaa1', { flow: from('plan'), events: [BASE, PAUSA('plan', 'cost_limit')], live: false });

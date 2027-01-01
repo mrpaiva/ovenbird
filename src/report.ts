@@ -682,8 +682,8 @@ function triedText({ step, verdict, failure, summary }: Tried): string {
 function printUsage({ usd, seconds, limits, role, model }: UsageInfo, incomplete: boolean): void {
   const atLeast = incomplete ? 'ao menos ' : '';
   const running = role === undefined ? '' : ', sem contar o passo em andamento';
-  console.log(`gasto dos agentes: ${atLeast}US$ ${money(usd)}${limits === undefined ? '' : ` de ${money(limits.usd)}`}, estimado a preço de API${running}`);
-  console.log(`tempo dos agentes: ${atLeast}${(seconds / 60).toFixed(1).replace('.', ',')}${limits === undefined ? '' : ` de ${limits.minutes}`} min`);
+  console.log(`gasto dos agentes: ${atLeast}US$ ${money(usd)}${limits?.usd === undefined ? '' : ` de ${money(limits.usd)}`}, estimado a preço de API${running}`);
+  console.log(`tempo dos agentes: ${atLeast}${(seconds / 60).toFixed(1).replace('.', ',')}${limits?.minutes === undefined ? '' : ` de ${limits.minutes}`} min`);
   if (role !== undefined) console.log(`agente em andamento: ${role}${model === undefined ? '' : `, com ${model}`}`);
 }
 

@@ -163,7 +163,7 @@ test('issue 171, parte E2, critério 4: run com o opencode certo cria a execuç�
   fakeOpencode(world);
   const result = world.cli('run', 'project.json', 'ticket.md');
   assert.equal(result.code, 0, result.err);
-  assert.equal(result.err, `${AVISO(MODEL)}\n`);
+  assert.equal(result.err, `${AVISO(MODEL)}\nlimite: US$ 5 e 60 min\n`);
   await world.settled(result.out.trim());
 });
 

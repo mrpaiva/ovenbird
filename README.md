@@ -197,7 +197,7 @@ para mudar o ticket: edite ~/.config/ovenbird/loja/tickets/25.md e rode ovenbird
 | --- | --- |
 | [Várias execuções](docs/execucoes.md) | rodam ao mesmo tempo, com vagas e uma fila |
 | [Regras do repositório](docs/regras.md) | os agentes leem o `AGENTS.md`, o `CLAUDE.md` e o `CONTRIBUTING` do projeto, e a revisão confere se a mudança os segue |
-| [Limites](docs/fluxo.md#passos-de-agente) | cada execução tem um teto de gasto e de tempo dos agentes. Ao chegar nele, ela para e chama você |
+| [Limites](docs/fluxo.md#passos-de-agente) | cada execução pode ter um teto de gasto, um de tempo dos agentes, os dois ou nenhum. Ao chegar num deles, ela para e chama você |
 | [Dois caminhos](docs/projeto.md#escolher-o-caminho) | o completo, e um curto para mudança pequena e sem risco |
 | [Base que andou](docs/entrega.md#receber-a-mudança-numa-branch) | se a `main` muda no meio do trabalho, a mudança vai para a base nova e é provada de novo. Se há conflito, ela pergunta |
 | [Retomada](docs/comandos.md) | uma execução que falhou, ou parou num limite, continua com `ovenbird resume` |
@@ -238,7 +238,7 @@ ovenbird status p20xza
 ovenbird answer p20xza approved
 ```
 
-Daí em diante o trabalho segue sozinho, e `ovenbird pending` mostra tudo o que espera você. Os agentes usam o seu plano do Claude Code, com um limite de gasto e de tempo por execução. O passo a passo está em [Usar o Ovenbird num projeto](docs/projeto.md).
+Daí em diante o trabalho segue sozinho, e `ovenbird pending` mostra tudo o que espera você. Os agentes usam o seu plano do Claude Code. Os limites de gasto e de tempo por execução são opcionais: sem `limits`, ela não para por custo nem por tempo. O passo a passo está em [Usar o Ovenbird num projeto](docs/projeto.md).
 
 ## Situação
 

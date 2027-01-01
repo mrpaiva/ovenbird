@@ -10,10 +10,12 @@ export type ClaudeRuntime = { program: 'claude-code'; model: string; effort: str
 /** O opencode só escreve o código: planejar, provar e revisar continuam com o Claude Code. */
 export type OpencodeRuntime = { program: 'opencode'; model: string };
 export type RoleRuntime = ClaudeRuntime | OpencodeRuntime;
+/** O campo que falta é um limite que não existe. */
+export type Limits = { usd?: number; minutes?: number };
 export type RuntimePlan = {
   version: 1;
   roles: Partial<Record<Role, RoleRuntime>>;
-  limits: { usd: number; minutes: number };
+  limits?: Limits;
   /** Os papéis que trocam de modelo no caminho curto. O que falta é o mesmo do completo. */
   short?: Partial<Record<Role, RoleRuntime>>;
   /** Quem escreve e quem lê o ticket, e quanto os dois podem gastar num `ovenbird ticket`. */
@@ -105,6 +107,7 @@ function checkVerdicts(next: Record<string, string>, { needs, accepts = [] }: Ve
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const positive: Check = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? undefined : 'precisa ser um número maior que 0');
+const LIMITS: Record<string, Check> = { usd: positive, minutes: positive };
 const program: Check = (v) => (v === 'claude-code' ? undefined : 'só pode ser "claude-code"');
 const coder: Check = (v) => (v === 'claude-code' || v === 'opencode' ? undefined : 'só pode ser "claude-code" ou "opencode"');
 const effort: Check = (v) => (EFFORTS.includes(v as string) ? undefined : `precisa ser um destes: ${EFFORTS.join(', ')}`);
@@ -133,9 +136,9 @@ function checkWorker(given: Record<string, unknown>, writesCode: boolean): strin
 /** Confere o `RuntimePlan` e se ele diz o modelo de cada papel que o fluxo usa. */
 export function checkRuntime(value: unknown, used: readonly Role[]): string[] {
   if (!isRecord(value)) return ['precisa ser um objeto JSON'];
-  const errors = checkFields(value, { version, roles: record, limits: record }, { login: text, short: record, ticket: record });
+  const errors = checkFields(value, { version, roles: record }, { limits: record, login: text, short: record, ticket: record });
   if (isRecord(value.limits)) {
-    errors.push(...checkFields(value.limits, { usd: positive, minutes: positive }).map((error) => `limits: ${error}`));
+    errors.push(...checkLimits(value.limits).map((error) => `limits: ${error}`));
   }
   if (isRecord(value.ticket)) errors.push(...checkTicketPlan(value.ticket).map((error) => `ticket: ${error}`));
   for (const field of ['roles', 'short']) if (isRecord(value[field])) errors.push(...checkModels(field, value[field]));
@@ -146,12 +149,18 @@ export function checkRuntime(value: unknown, used: readonly Role[]): string[] {
   return errors;
 }
 
+/** Sem nenhuma chave, diz o que fazer: `{}` não é um limite, e apagar o campo é não ter limite. */
+function checkLimits(limits: Record<string, unknown>): string[] {
+  return Object.keys(limits).length === 0
+    ? ['diga usd, minutes ou os dois; para não ter limite, apague o campo']
+    : checkFields(limits, {}, LIMITS);
+}
+
 function checkTicketPlan(plan: Record<string, unknown>): string[] {
-  const limits: Record<string, Check> = { usd: positive, minutes: positive };
   return [
     ...checkFields(plan, { writer: record, reader: record, limits: record }),
     ...['writer', 'reader'].flatMap((field) => (isRecord(plan[field]) ? checkWorker(plan[field], false).map((error) => `${field}: ${error}`) : [])),
-    ...(isRecord(plan.limits) ? checkFields(plan.limits, limits).map((error) => `limits: ${error}`) : []),
+    ...(isRecord(plan.limits) ? checkFields(plan.limits, LIMITS).map((error) => `limits: ${error}`) : []),
   ];
 }
 
@@ -209,18 +218,32 @@ export function cloudWarnings(runtime: RuntimePlan, short: boolean): string[] {
   ));
 }
 
-/** Os limites que valem agora: cada `resume` depois de uma pausa por limite libera mais um igual. */
-export function grantedLimits({ limits }: RuntimePlan, { grants }: RunState): { usd: number; minutes: number } {
-  return { usd: limits.usd * (1 + grants.usd), minutes: limits.minutes * (1 + grants.minutes) };
+/** Os limites que valem agora: cada `resume` depois de uma pausa por limite libera mais um igual. Só os que existem. */
+export function grantedLimits({ limits = {} }: RuntimePlan, { grants }: RunState): Limits {
+  return {
+    ...(limits.usd === undefined ? {} : { usd: limits.usd * (1 + grants.usd) }),
+    ...(limits.minutes === undefined ? {} : { minutes: limits.minutes * (1 + grants.minutes) }),
+  };
 }
 
-/** O que resta de cada limite. */
+/**
+ * O que resta de cada limite. O limite que não existe é `Infinity`, e nunca vai para um JSON: ele só decide aqui dentro.
+ */
 export function balance(runtime: RuntimePlan, state: RunState): { usd: number; seconds: number } {
-  const limits = grantedLimits(runtime, state);
+  const { usd: most = Infinity, minutes = Infinity } = grantedLimits(runtime, state);
   const { usd, seconds } = state.usage ?? { usd: 0, seconds: 0 };
   // Em dólares, a conta com frações deixaria sobras como 0.7999999999999998.
   return {
-    usd: Math.max(0, Number((limits.usd - usd).toFixed(4))),
-    seconds: Math.max(0, limits.minutes * 60 - seconds),
+    usd: Math.max(0, Number((most - usd).toFixed(4))),
+    seconds: Math.max(0, minutes * 60 - seconds),
   };
+}
+
+/** A linha que o `run` diz sobre os limites que valem. */
+export function limitText(limits: Limits = {}): string {
+  const parts = [
+    ...(limits.usd === undefined ? [] : [`US$ ${(Number.isInteger(limits.usd) ? String(limits.usd) : limits.usd.toFixed(2)).replace('.', ',')}`]),
+    ...(limits.minutes === undefined ? [] : [`${String(limits.minutes).replace('.', ',')} min`]),
+  ];
+  return parts.length === 0 ? 'limite: nenhum' : `limite: ${parts.join(' e ')}`;
 }

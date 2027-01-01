@@ -371,6 +371,18 @@ test('issue 171, parte F2, critério 5: o custo do opencode vai para o evento do
   assert.equal('incomplete' in usage, false);
 });
 
+test('issue 114, parte 3, critério 3: sem limits, o opencode recebe um lembrete e vai até a entrega, sem parar por gasto nem por tempo (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  const { limits: _limits, ...plan } = RUNTIME;
+  const world = soloWorld(t, ['speak(50);', EDIT_AND_DONE], { runtime: { ...plan, roles: { implementer: OC(MODEL) } } });
+  const id = await world.approved();
+  const status = await world.settled(id);
+  assertState(status, 'delivered');
+  assert.equal(seenBy(world, id).length, 2);
+  assert.equal(status.usage.usd, 50);
+  assert.equal('limits' in status.usage, false);
+  assert.deepEqual(eventsOf(world, id).filter((event) => event.type === 'paused'), []);
+});
+
 test('issue 171, parte F2, critério 5: o modelo gratuito soma 0 e não deixa o gasto "ao menos"; sem evento nenhum, o passo falha com o gasto zerado (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = soloWorld(t, [`${EDIT_COLOR} await answer('done', { summary: 'x' }); speak(0);`]);
   const id = await world.approved();

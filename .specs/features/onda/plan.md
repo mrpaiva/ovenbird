@@ -138,17 +138,19 @@ flowchart TD
 
 Hoje, uma chamada cortada por limite **não** conta como tentativa: ela repete na mesma visita, e nada conta as retomadas. Com limite configurado isso continua, porque só a pessoa retoma. Sem limite e sem os tetos novos, retomar sozinho não teria fim.
 
-**Pior caso sem limite, em chamadas de modelo.** Os dólares usam a chamada mais cara já vista de cada papel: prova 2,10, plano 2,84, código 0,65, revisão 1,96. São estimativa, e não teto: essas chamadas rodaram com limite, e sem ele podem custar mais.
+**Pior caso sem limite, em chamadas de modelo.** Os dólares usam a chamada mais cara já vista de cada papel: prova 2,10, plano 3,68, código 0,65, revisão 1,96. São estimativa, e não teto: essas chamadas rodaram com limite, e sem ele podem custar mais.
 
 | | Chamadas | US$ |
 | --- | --- | --- |
-| Uma execução fora da onda: 2 provas, 3 planos, 3 códigos, 5 revisões | 13 | 24,47 |
-| Uma execução na onda: mais 5 segundas revisões e 3 retomadas, ao preço do plano | 21 | 42,79 |
-| Uma parte: mais dois tickets de 5 chamadas, a US$ 1,50 cada, e a pergunta do critério 53, ao preço do plano | 32 | 48,63 |
-| Uma issue: 4 partes finais, 3 divididas no meio e 1 recomeço | 256 | 389,04 |
-| A onda, uma vez: auditoria e uma parte de conserto | 32 | 47,75 |
+| Uma execução fora da onda: 2 provas, 3 planos, 3 códigos, 5 revisões | 13 | 26,99 |
+| Uma execução na onda: mais 5 segundas revisões e 3 retomadas, ao preço do plano | 21 | 47,83 |
+| Uma parte: mais dois tickets de 5 chamadas, a US$ 1,50 cada, e a pergunta do critério 53, ao preço do plano | 32 | 54,51 |
+| Uma issue: 4 partes finais, 3 divididas no meio e 1 recomeço | 256 | 436,08 |
+| A onda, uma vez: auditoria e uma parte de conserto | 32 | 52,79 |
 
-O comum fica longe disso: as execuções de verdade gastaram de US$ 0,82 a 10,38, com 4 a 10 chamadas. **O risco é este:** uma issue ruim gasta mais do plano antes de ser largada, e pode acabar com o limite de uso que as outras dividem.
+Com o opencode no código, cada abertura do passo são até três chamadas, por causa dos dois lembretes: até 6 a mais por execução. Num modelo gratuito elas custam zero, e a conta acima diminui no que o código custava.
+
+O comum fica longe disso: as execuções de verdade gastaram de US$ 0,82 a 17,11, com 4 a 10 chamadas. **O risco é este:** uma issue ruim gasta mais do plano antes de ser largada, e pode acabar com o limite de uso que as outras dividem.
 
 **Changes underneath**
 

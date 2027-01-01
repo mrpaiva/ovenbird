@@ -35,5 +35,10 @@
   "opencode-reminder.test.ts": {
     "issue 171, parte I1, critério 1: três chamadas sem resposta gravam invalid_verdict com o texto final, e um resume abre outro passo, com a primeira chamada na mesma conversa (abre a caixa)": "seis chamadas na caixa de verdade: três da visita que falha e três do resume, cada uma com a sua ida e volta pelo opencode de mentira.",
     "issue 171, parte I1, critério 4: o limite de minutos acabado entre as chamadas para no tempo que sobrou, com o texto de hoje (abre a caixa)": "o limite de 0,06 minuto, 3,6 s, só é passado inteiro: a primeira chamada dorme 1,5 s e a segunda precisa gastar o que sobrou."
+  },
+  "optional-limits.test.ts": {
+    "issue 114, parte 3, critério 3: o caso da issue 40, US$ 10,38 gastos e um defeito confirmado na revisão, começa o plano seguinte sem parada": "a execução inteira roda duas voltas, com a revisão que confirma um defeito e o plano refeito: é o que prova que nada para no meio.",
+    "issue 114, parte 3, critério 4: com só minutes para em time_limit, nunca em cost_limit, e resume libera só o tempo": "o limite de 0,05 minuto só chega depois de 3 s de relógio, e a execução ainda é retomada e vai até a entrega.",
+    "issue 114, parte 3, critério 4: com os dois, o tempo que chega primeiro para, e resume libera só o tempo": "o limite de 0,05 minuto só chega depois de 3 s de relógio, e a execução ainda é retomada e vai até a entrega."
   }
 }

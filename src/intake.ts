@@ -147,7 +147,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
   let runtime: RuntimePlan | undefined;
   if (roles.length > 0) {
     if (project.protected === undefined) errors.push('projeto: falta o campo protected: a lista do que o agente não pode mudar, que pode ser vazia');
-    if (project.runtime === undefined) errors.push('projeto: falta o campo runtime: o arquivo do RuntimePlan, com o modelo de cada papel e os limites');
+    if (project.runtime === undefined) errors.push('projeto: falta o campo runtime: o arquivo do RuntimePlan, com o modelo de cada papel e, se você quiser, os limites');
     else {
       const given = parse(readText(project.runtime, 'o RuntimePlan'), `o RuntimePlan ${project.runtime}`);
       const problems = checkRuntime(given, roles);
