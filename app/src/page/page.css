@@ -1340,8 +1340,11 @@ h3,
   line-height: 16px;
 }
 
-.run-error {
+/* Com muitos erros, a lista rola: a caixa não pode cobrir os casos. */
+.run-errors {
+  max-height: 160px;
   padding: 0 16px 10px;
+  overflow-y: auto;
   color: var(--error);
   font-size: 12px;
   line-height: 16px;
@@ -1359,14 +1362,25 @@ h3,
   overflow-wrap: anywhere;
 }
 
+.run-view > .run-notes {
+  padding: 24px 24px 0;
+}
+
 .run-main > .run-notes:empty {
   margin-bottom: -20px;
 }
 
 .run-turn .run-notes:not(:empty) {
-  max-height: 30vh;
+  max-height: 96px;
   padding: 0 16px 10px;
   overflow-y: auto;
+}
+
+/* Numa janela baixa, a caixa com os dois caminhos cobriria os casos que a pessoa aprova: ela fica no fim da coluna. */
+@media (max-height: 719px) {
+  .run-turn:has(.run-paths) {
+    position: static;
+  }
 }
 
 .run-go {

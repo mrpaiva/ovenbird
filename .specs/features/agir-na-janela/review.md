@@ -352,3 +352,28 @@ Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado
 
 - **Aceito.** Se a execução muda enquanto o programa espera a trava, e a trava continua presa, a recusa é "já tem um condutor ou passo vivo", e não "mudou agora há pouco". Nada é gravado, e a resposta e a retomada fazem o mesmo.
 - **Para a parte 5-2.** Um comentário de `src/run-order.ts` diz que `cancelRun` solta o condutor, mas ele não abre nenhum.
+
+## Parte 2-4: aprovar pela janela
+
+Revisado por um agente que não construiu a parte, em 2027-01-01, antes das correções abaixo. O Electron era o de verdade; os critérios 15, 16 e 21 a 25 usaram também o condutor de verdade, com um agente de mentira.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 12 a 14 | passa, com as correções | As telas aprovadas, o sugerido marcado, o curto trancado e a janela mínima |
+| 15 e 16 | passa | O passo seguinte em 664 a 737 ms. Com a versão trocada entre a tela e o clique, o motor recusa, e nada é gravado. Falta ver `approved_short` gravado pela janela: o programa do pedido o grava, no teste dele |
+| 17 a 19 | passa | Dez pedidos que não cabem, outra página, dois cliques, 10 s de espera e pedidos em dois painéis |
+| 20 e 21 | passa, com as correções | A falta de resposta e a execução que mudou por fora |
+| 22 a 24 | passa | Fechar, Ctrl+C e `kill -9`, com o mesmo condutor até a entrega; a janela morta no meio de um pedido grava uma aprovação só |
+| 25 | passa | Sem mudança no arquivo, a recusa; com mudança, a versão 2 |
+
+Treze quebras de propósito: os testes pegaram dez. Uma não muda nada, uma ganhou teste, e a outra é uma segunda barreira: um subquadro não alcança o pedido.
+
+### Achados
+
+- **Corrigido, no motor.** O Electron deixa canais internos abertos para os programas que abre, e eles chegavam ao condutor e ao agente, dentro da caixa. Os processos da janela morta não terminavam enquanto a execução durasse. O programa do pedido agora os fecha antes de tudo.
+- **Corrigido.** Em 960 × 600, com os dois caminhos, a caixa presa embaixo cobria os casos que a pessoa aprova. Uma lista longa de erros ou de recusas fazia o mesmo.
+- **Corrigido.** Um erro do ticket que ia e voltava deixava marcado o caminho que não era o sugerido.
+- **Corrigido.** Com a leitura em erro, "Não sei se o pedido foi gravado" sumia.
+- **Corrigido.** "Fechar o aviso", pelo teclado, perdia o foco.
+- **Fica como está.** O leitor também recebe os canais do Electron, mas termina com a janela.
+- **Fica como está.** O aviso no alto diz "Confira abaixo como a execução ficou." também com o painel fechado. O texto é o da spec, e o título do ticket vem junto.

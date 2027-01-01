@@ -421,12 +421,17 @@ export function BoardPage({ onTitle = NOTHING, ...props }: Props & { onTitle?: (
     }
     setChosen(project);
   };
+  const dismiss = (id: number): void => {
+    // O botão some com o aviso: o foco vai para o painel aberto, se houver, e não se perde na página.
+    document.querySelector<HTMLElement>('.sheet')?.focus({ preventScroll: true });
+    tell({ type: 'dismiss', id });
+  };
   const place = board === undefined || opened === undefined ? undefined : placeOf(board, opened, chosen);
   const box = opened === undefined ? undefined : desk.boxes.get(opened);
   const turn = box && { box, send: (option: string) => send(box, option), look: () => tell({ type: 'look' }) };
   return (
     <>
-      <Notices notices={desk.notices} dismiss={(id) => tell({ type: 'dismiss', id })} />
+      <Notices notices={desk.notices} dismiss={dismiss} />
       <BoardView {...props} chosen={chosen} choose={choose} open={show}>
         {opened === undefined ? undefined : (
           <RunPanel run={opened} place={place} mark={place && <Where column={place.column} />} open={show} close={close} onTitle={onTitle} reading={desk.reading} turn={turn} onNews={hear} />

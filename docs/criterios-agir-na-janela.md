@@ -172,6 +172,7 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247). O painel de uma 
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
+| 12 | em 960 × 600, a caixa com os dois caminhos fica no fim da coluna, e não por cima dos casos | passou | `app/tests/window.ts`, `janela, critérios 17 a 21` |
 | 13 | a caixa com a pergunta, "Aprovar e começar", os erros e "Ler o ticket de novo" | passou; visto no Electron em 1440 × 900, no claro, e em 960 × 600, no escuro, igual às telas aprovadas | `app/tests/stop-box.test.ts`, `janela, critério 13` |
 | 14 | o bloco "Caminho", com o sugerido marcado; trancado, o curto aparece desligado, com o motivo | passou | `app/tests/stop-box.test.ts`, `janela, critério 14` |
 | 15 | o clique grava a aprovação do caminho marcado, e o passo seguinte aparece em menos de 1 s | passou | `app/tests/window.ts`, `janela, critérios 15, 16 e 21 a 25` |

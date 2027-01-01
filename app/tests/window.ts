@@ -167,8 +167,8 @@ test('critérios 11, 12 e 13: a barra, os botões, o tamanho mínimo e a segunda
     assert.equal(seen.minimized, true);
     assert.equal(code, 0, err);
   });
-  await t.test('critério 16: a página só ganha os botões, os avisos e o pedido de abrir uma execução, e outra página não manda na janela', () => {
-    assert.deepEqual(seen.exposed, { api: ['close', 'closeRun', 'minimize', 'onMaximized', 'onReading', 'onRun', 'openRun', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
+  await t.test('critério 16: a página só ganha os botões, os avisos, o pedido de abrir uma execução e a resposta da pessoa, e outra página não manda na janela', () => {
+    assert.deepEqual(seen.exposed, { api: ['ask', 'close', 'closeRun', 'minimize', 'onMaximized', 'onReading', 'onRun', 'openRun', 'toggleMaximize'], require: 'undefined', process: 'undefined', ipc: 'undefined' });
     assert.deepEqual(seen.stranger, [false, false, false]);
     assert.equal((out + err).match(/recusei uma ordem para a janela que não veio dos botões dela/g)?.length, 3, 'cada ordem recusada fica dita');
   });
@@ -919,12 +919,16 @@ test('janela, critérios 1, 3, 4, 8, 11 e 12: o cartão abre o painel da execuç
   await t.test('critério 8: a mudança chega ao painel em até 2 s, sem perder a rolagem, e o lugar acompanha o quadro', async () => {
     const asks = `document.querySelector('.run-step[data-state="you"]') !== null`;
     assert.equal(await inPage(asks), false);
+    // O nome do passo entra acima da tabela: o que não pode sair do lugar é o caso que a pessoa lê.
+    const reading = `document.querySelectorAll('.run-case')[3].getBoundingClientRect().top`;
+    const before = await inPage(reading);
     const since = Date.now();
     fs.writeFileSync(path.join(moving, 'events.jsonl'), lines([...CODING, { type: 'step_finished', step: 'implement', verdict: 'contradiction' }, ...ASKED]));
     const at = await when(asks);
     t.diagnostic(`muda: ${at - since} ms`);
     assert.ok(at - since <= CHANGE + DRAW, `${at - since} ms`);
-    assert.equal(await inPage(`document.querySelector('.run-main').scrollTop`), 150);
+    assert.equal(await inPage(reading), before);
+    assert.ok(Number(await inPage(`document.querySelector('.run-main').scrollTop`)) >= 150);
     await shows(`${PANEL_TEXT}.startsWith('loja Anda Sua vez, ')`, 'o lugar novo');
   });
   await t.test('critério 1: o menu continua à vista, e escolher um projeto nele volta ao quadro', async () => {
@@ -1015,7 +1019,13 @@ test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquan
     const said = await ask({ page: `Promise.all(${JSON.stringify(wrong)}.map((one) => window.ovenbird.ask(one)))` });
     assert.deepEqual(said, wrong.map(() => ({ refused: ['o pedido não é um dos que o painel oferece; nada foi gravado'] })));
     await ask({ stranger: `void window.ovenbird.ask(${JSON.stringify(fits)})` });
+    // Com o painel fechado, nada está oferecido, nem o que ele mostrou por último.
+    await ask({ press: ['Escape'] });
+    await fake.until(`${PANEL} === null`);
+    assert.deepEqual(await ask({ page: `window.ovenbird.ask(${JSON.stringify(fits)})` }), (said as unknown[])[0]);
     assert.deepEqual(orders(), []);
+    await ask({ click: cardNamed('Leitor 1') });
+    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?')`);
   });
   await t.test('critério 19: o clique manda o caminho marcado, a caixa se desliga com Enviando…, e o segundo clique não abre outro programa', async () => {
     assert.equal(await ask({ page: FREE }), 4);
@@ -1071,8 +1081,13 @@ test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquan
     mode('recusa');
     await fake.until(`document.querySelector('.notices').innerText !== ''`);
     assert.deepEqual(await ask({ page: `[...document.querySelectorAll('.notices p')].map((one) => one.textContent)` }), ['Ticket aaaaa1', 'O Ovenbird não aceitou:', 'a execução já tem um condutor vivo', 'veja: ovenbird status']);
-    await ask({ click: `document.querySelector('.notices button')` });
+    await ask({ click: cardNamed('Outra') });
+    await fake.until(`${TURN_TEXT} !== ''`);
+    await ask({ page: `{ const shut = document.querySelector('.notices button'); shut.focus(); shut.click(); }` });
     await fake.until(`document.querySelector('.notices').innerText === ''`);
+    assert.equal(await ask({ page: `document.activeElement === ${PANEL}` }), true, 'o botão sumiu, e o foco vai para o painel');
+    await ask({ press: ['Escape'] });
+    await fake.until(`${PANEL} === null`);
   });
   await t.test('critério 21: a execução muda por fora: a caixa antiga fica desligada, e só Ver o que mudou traz a nova', async () => {
     await ask({ click: cardNamed('Leitor 1') });
@@ -1085,6 +1100,21 @@ test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquan
     await ask({ click: turnButton('Ver o que mudou') });
     await fake.until(`${TURN_TEXT}.includes('Aprova no evento 5?') && ${FREE} === 4`);
     assert.equal(orders().length, 4);
+  });
+  await t.test('critério 14: um erro do ticket que vai e volta não troca o caminho sugerido pelo outro', async () => {
+    const suggested = `[...${TURN}.querySelectorAll('.run-path')].find((one) => one.textContent.includes('Sugerido')).querySelector('input').checked`;
+    assert.equal(await ask({ page: suggested }), true);
+    fake.turn('erro-5', 'painel-');
+    await fake.until(`${TURN_TEXT}.includes('o arquivo mudou')`);
+    fake.turn('aprova-5', 'painel-');
+    await fake.until(`${TURN}.querySelectorAll('input').length === 2`);
+    assert.equal(await ask({ page: suggested }), true);
+  });
+  await t.test('critério 12: em 960 × 600, a caixa com os dois caminhos não fica por cima dos casos', async () => {
+    const position = `getComputedStyle(${TURN}).position`;
+    assert.equal(await ask({ page: position }), 'sticky');
+    await ask({ size: [960, 600] });
+    await fake.until(`innerHeight <= 600 && ${position} === 'static'`);
   });
   await fake.close();
 });

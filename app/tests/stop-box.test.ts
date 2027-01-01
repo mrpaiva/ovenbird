@@ -114,6 +114,15 @@ test('janela, critério 20: quando a execução já não espera aprovação, as 
   assert.ok(text(html).includes('Não sei se o pedido foi gravado: caiu. Confira abaixo como a execução ficou.'));
 });
 
+test('janela, critério 20: com a leitura em erro, as frases do pedido continuam à vista, sem o botão que não teria o que mostrar', () => {
+  const unsure = then(openBox(asking()), { type: 'sent', option: 'approved' }, { type: 'answered', outcome: { unknown: 'caiu' } });
+  const broken = { error: 'Não consegui ler a execução: EACCES. Tentando de novo.' };
+  const html = text(draw(unsure, broken));
+  assert.ok(html.includes('Não sei se o pedido foi gravado: caiu.'));
+  assert.ok(html.includes('Não consegui ler a execução: EACCES. Tentando de novo.'));
+  assert.equal(draw(openBox(asking()), broken).includes('run-notes'), false);
+});
+
 test('janela, critério 13: uma parada que a janela ainda não resolve continua com a linha do terminal', () => {
   const html = draw(openBox(asking({ act: 'answer' })));
   assert.equal(html.includes('run-turn'), false);

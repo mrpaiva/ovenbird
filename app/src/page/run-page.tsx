@@ -252,7 +252,13 @@ export function RunView({ run, turn, ...frame }: Frame & { run?: RunPanel | Pane
   return (
     <div className="run-view">
       <Head run={run?.type === 'run' ? run : undefined} {...frame} />
-      {run?.type === 'run' ? <Columns run={run} turn={turn} /> : <Note run={run} />}
+      {run?.type === 'run' ? <Columns run={run} turn={turn} /> : (
+        <>
+          {/* Sem a caixa à vista, o que houve com o pedido continua dito. O botão dela não teria o que mostrar. */}
+          {turn === undefined || turn.box.notes.length === 0 ? null : <Notes {...turn} box={{ ...turn.box, canLook: false }} />}
+          <Note run={run} />
+        </>
+      )}
     </div>
   );
 }

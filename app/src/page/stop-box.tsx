@@ -73,9 +73,10 @@ export function ApprovalBox({ stop, box, send, look }: Turn & { stop: PanelStop 
   const approving = stop.options.filter(({ verdict }) => APPROVING.includes(verdict));
   const rest = stop.options.filter(({ verdict }) => !APPROVING.includes(verdict));
   const suggested = stop.paths?.chosen === 'short' ? 'approved_short' : 'approved';
-  const [picked, pick] = useState(suggested);
+  // Enquanto a pessoa não escolhe, vale a sugestão de agora: ela pode sumir com um erro do ticket e voltar depois.
+  const [picked, pick] = useState<string>();
   // Com um pedido a caminho, vale o que foi mandado, também se o painel fechou e voltou.
-  const wanted = box.sending !== null && APPROVING.includes(box.sending) ? box.sending : picked;
+  const wanted = box.sending !== null && APPROVING.includes(box.sending) ? box.sending : picked ?? suggested;
   const chosen = (approving.find(({ verdict }) => verdict === wanted) ?? approving[0])?.verdict;
   const ago = clean(stop.ago ?? '');
   return (
@@ -84,7 +85,7 @@ export function ApprovalBox({ stop, box, send, look }: Turn & { stop: PanelStop 
         <p className="run-ago" style={YOURS}><span aria-hidden="true" />{ago === '' ? 'Sua vez' : `Sua vez, ${ago}`}</p>
         <h3>{clean(stop.question)}</h3>
       </div>
-      {(stop.errors ?? []).map((error, index) => <p className="run-error" key={index}>{clean(error)}</p>)}
+      {stop.errors === undefined || stop.errors.length === 0 ? null : <div className="run-errors">{stop.errors.map((error, index) => <p key={index}>{clean(error)}</p>)}</div>}
       {stop.paths === undefined || chosen === undefined ? null : <Paths paths={stop.paths} approving={approving} chosen={chosen} isOff={box.isOff} choose={pick} />}
       <Notes box={box} look={look} />
       {chosen === undefined ? null : (
