@@ -337,8 +337,8 @@ test('janela, critério 5: uma execução com campo que falta ou tem outro tipo 
 test('janela, critério 5: um passo com outra forma tira a execução inteira, mesmo com um passo bom ao lado', () => {
   const bad: [string, unknown][] = [
     ['passo nulo', null], ['sem nome', step({ name: undefined })], ['nome número', step({ name: 1 })],
-    ['sem tipo', step({ kind: undefined })], ['tipo novo', step({ kind: 'outro' })], ['tipo herdado', step({ kind: 'toString' })],
-    ['sem estado', step({ state: undefined })], ['estado novo', step({ state: 'outro' })], ['estado herdado', step({ state: 'toString' })],
+    ['sem tipo', step({ kind: undefined })], ['tipo novo', step({ kind: 'outro' })], ['tipo herdado', step({ kind: 'toString' })], ['tipo numa lista', step({ kind: ['agent'] })],
+    ['sem estado', step({ state: undefined })], ['estado novo', step({ state: 'outro' })], ['estado herdado', step({ state: 'toString' })], ['estado numa lista', step({ state: ['now'] })],
     ['tempo número', step({ time: 1 })], ['tempo nulo', step({ time: null })],
     ['volta número', step({ back: 1 })], ['volta nula', step({ back: null })],
     ['posição texto', step({ to: '0' })], ['posição fracionada', step({ to: 1.5 })], ['posição nula', step({ to: null })],
@@ -376,7 +376,7 @@ test('janela, critério 6: casos e prova com outra forma são recusados, com uma
     ['sem cells', { id: 'a' }], ['cells objeto', { id: 'a', cells: {} }],
     ['uma célula a menos', { id: 'a', cells: [] }], ['uma célula a mais', { id: 'a', cells: [{ mark: '✓' }, { mark: '✓' }] }],
     ['célula nula', { id: 'a', cells: [null] }], ['célula sem marca', { id: 'a', cells: [{ text: 'x' }] }],
-    ['marca x', { id: 'a', cells: [{ mark: 'x' }] }], ['marca herdada', { id: 'a', cells: [{ mark: 'toString' }] }],
+    ['marca x', { id: 'a', cells: [{ mark: 'x' }] }], ['marca herdada', { id: 'a', cells: [{ mark: 'toString' }] }], ['marca numa lista', { id: 'a', cells: [{ mark: ['✓'] }] }],
     ['texto número', { id: 'a', cells: [{ mark: '✓', text: 1 }] }], ['texto nulo', { id: 'a', cells: [{ mark: '✓', text: null }] }],
   ];
   for (const [name, row] of rows) refused(proofRows(ROW, row), name);
