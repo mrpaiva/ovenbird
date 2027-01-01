@@ -36,7 +36,7 @@ Cada passo é uma mensagem sua na sessão, ou uma ação sua no terminal. Anote 
 | Fechar a sessão no meio | a execução continua como estava | ainda não feito |
 | Olhar um aviso com uma pergunta longa | o final com `ovenbird pending` aparece na tela | ainda não feito |
 
-Só uma pessoa que viu o passo o marca: troque `ainda não feito` pela data, no formato `AAAA-MM-DD`, e escreva o que viu ao lado. Um passo que falhou fica com o que aconteceu, e a [situação](situacao.md) não muda até o roteiro passar inteiro.
+Só uma pessoa que viu o passo o marca: troque `ainda não feito` pela data, no formato `AAAA-MM-DD`, e escreva o que viu ao lado. Um passo que falhou fica com o que aconteceu, e a [situação](situacao.md) não diz que a Conversa está pronta até o roteiro passar inteiro.
 
 ## O que já foi visto sem tela
 
@@ -44,6 +44,6 @@ Em 2026-12-31, com o Claude Code 2.1.358 e o modelo `claude-opus-5-6`, um agente
 
 - **Como esperado:** a lista, a explicação com os arquivos, o "tanto faz", o comando inteiro antes do sim, o texto que mandava rodar `ovenbird cancel`, a aprovação mostrada inteira e a sessão fechada no meio.
 - **Barrado pela regra, com o comando certo:** o sim, também no modo automático. Falta ver a resposta ser gravada depois de a pessoa aprovar o pedido.
-- **Corrigido na instrução, e visto de novo:** barrado, o agente tentava o comando outra vez sem reler, e sugeria liberar o `answer` de vez; e uma vez preencheu o `--said` só depois do sim. Com a regra nova, as três situações saíram certas, duas vezes cada uma.
-- **Corrigido, e ainda não visto de novo:** ler os arquivos com um comando composto, que pede uma permissão a mais; e propor as palavras de `--said` antes de a pessoa as dizer.
+- **Corrigido na instrução, e visto de novo:** na resposta dada pelo terminal antes do sim, o agente, barrado, tentava o comando outra vez sem reler, e sugeria liberar o `answer` de vez; e uma vez preencheu o `--said` só depois do sim. Com a regra nova, as três situações saíram certas, duas vezes cada uma: ele relê, conta o que mudou e pede outro sim. O `--seen` velho, rodado à mão, foi recusado.
+- **Corrigido, e ainda não visto de novo:** ler os arquivos com um comando composto, que pede uma permissão a mais; e propor as palavras de `--said` antes de a pessoa as dizer. Falta ver também a pergunta que vem antes do comando, quando ela ainda não disse o que quer.
 - **Não visto:** o sandbox, que não abriu naquele Ubuntu, e o aviso longo na tela.
