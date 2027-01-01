@@ -159,15 +159,12 @@ A suíte inteira ficou para o CI.
 
 Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
 
-O motivo do aviso (`reasonToNotify`) saiu de `src/notify.ts` para `src/notice.ts`, e o log com limite (`openLog` e `MAX_LOG_BYTES`) saiu de `src/commands.ts` para `src/log.ts`, com o mesmo corpo. `isExample` foi para `src/store.ts`, que não importa mais `src/stats.ts`, e `src/stats.ts` passou a importá-lo de lá. `ENDING` continua em `src/notify.ts`, que agora o exporta. `launchConductor` recebe só o caminho da pasta da execução, em texto, e não o objeto `RunDir`.
+O motivo do aviso (`reasonToNotify`) saiu de `src/notify.ts` para `src/notice.ts`, e o log com limite (`openLog` e `MAX_LOG_BYTES`) saiu de `src/commands.ts` para `src/log.ts`, com o mesmo corpo. `isExample` saiu de `src/stats.ts` para `src/store.ts`. `ENDING` continua em `src/notify.ts`, que agora o exporta. `launchConductor` recebe só o caminho da pasta da execução, em texto, e não o objeto `RunDir`.
 
 Rodaram:
 
-- Na caixa: `npm run typecheck`: passou.
-- Na caixa: os testes da lista do projeto (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof`, `state`): 108 casos, nenhuma falha.
-- Na caixa: `tests/notice.test.ts` e `tests/modules.test.ts`: 32 testes, nenhuma falha, `skipped 0`.
-- Na caixa: a conferência das sabotagens em dia: passou.
-- Não rodaram na caixa: `tests/a3-boxes.test.ts`, `tests/p10-review.test.ts`, `tests/reprove.test.ts`, `tests/dependency.test.ts` e `tests/notice-ending.test.ts`, que só tiveram o caminho de um import trocado. Ficaram de fora da lista da caixa, e o CI roda a suíte inteira.
+- Fora da caixa, no computador: `npm run typecheck` e 34 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 1.113 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `npm run typecheck`, `tests/notice.test.ts`, `tests/modules.test.ts` e quatro sabotagens do aviso, com a que mudou de arquivo. Os testes pegaram as quatro.
 
 A suíte inteira ficou para o CI.
 
