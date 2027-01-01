@@ -150,6 +150,8 @@ Hoje, uma chamada cortada por limite **não** conta como tentativa: ela repete n
 
 Com o opencode no código, cada abertura do passo são até três chamadas, por causa dos dois lembretes: até 6 a mais por execução. Num modelo gratuito elas custam zero, e a conta acima diminui no que o código custava.
 
+Tentar de novo sozinho, no critério 7, não aumenta a conta: a chamada que travou gasta uma visita, e a nova usa a seguinte. Um `resume` depois de duas travadas dá no máximo uma visita a mais, e as 3 retomadas da tabela já a contam.
+
 O comum fica longe disso: as execuções de verdade gastaram de US$ 0,82 a 17,11, com 4 a 10 chamadas. **O risco é este:** uma issue ruim gasta mais do plano antes de ser largada, e pode acabar com o limite de uso que as outras dividem.
 
 **Changes underneath**
@@ -307,6 +309,12 @@ Vale sozinha, sem a onda, e é a primeira issue. "Bater no limite" é como hoje:
 7. WHEN uma chamada termina em `agent_idle` ou `agent_endless` THEN the system SHALL contá-la como visita do passo e tentar de novo sozinho, numa conversa nova
    - no mesmo passo, duas seguidas → `failed`, e a pessoa decide com `resume`
    - sem visita sobrando → segue `exhausted`, como hoje
+   - a primeira travada segue sozinha: a visita conta, e a próxima é numa conversa nova, com o aviso e a `tree` de quem travou (só para o implementador); o planejador que travou não continua a conversa dele
+   - os dois motivos contam juntos, em qualquer combinação: uma `agent_idle` e depois uma `agent_endless` seguidas, no mesmo passo, também param
+   - `failed` vale antes de `exhausted`: se a segunda travada é também a última visita, a execução para em `failed`, e não na pergunta
+   - um resultado de qualquer passo, uma espera que um agente aponta e uma resposta da pessoa zeram a conta; uma pausa, uma queda do condutor e outra falha não
+   - a conta é de um passo só: a travada de outro passo começa a dele
+   - `resume` tenta numa visita e conversa novas, com a conta zerada, e dá mais uma visita ao passo se as dele acabaram
 8. IF um limite escrito não é um número maior que 0 THEN the system SHALL recusar `run`, `check` e `ticket` com 1, antes de gastar
    - `0`, `-1`, `"5"`, `null` → `limits: usd precisa ser um número maior que 0`, como hoje
    - `{}` → `limits: diga usd, minutes ou os dois; para não ter limite, apague o campo`
@@ -361,6 +369,7 @@ Depende da S2.
 21. WHEN uma execução da onda cai numa falha técnica da tabela THEN the system SHALL retomá-la sozinho, até 3 vezes por execução
     - espera 1 minuto antes da primeira, 5 antes da segunda e 15 antes da terceira
     - a mesma falha no mesmo passo, duas seguidas → de lado; a quarta falha técnica, mesmo diferente → de lado
+    - em `agent_idle` e `agent_endless`, a retomada sozinha só começa depois das duas travadas seguidas do critério 7; cada `resume` pode dar mais uma visita ao passo
     - antes de largar por `agent_broken`, faz o pedido mínimo; ele também falha → é `agent_unavailable`, da onda inteira, e a parte não perde tentativa
     - rede fora por 10 minutos, com três partes andando → as três continuam; por mais de 21 → a onda para, e nenhuma vai para o lado
 22. WHEN a onda responde a uma execução THEN the system SHALL gravar `by: "wave"`, sem liberar visita extra nem zerar visitas, falhas seguidas ou provas refeitas

@@ -253,7 +253,7 @@ São as decisões difíceis de desfazer. As fatias as citam pelo código.
 
 **Regra.** São no máximo três tentativas. A mesma falha duas vezes seguidas chama na segunda; falhas diferentes permitem a terceira. Dúvida de produto chama na hora.
 
-**Consequência.** Falha de ambiente não gasta tentativa, mas chama se persistir. Cada resposta "continuar" libera exatamente mais uma tentativa além do limite.
+**Consequência.** Falha de ambiente não gasta tentativa, mas chama se persistir. A exceção é a chamada de modelo que trava: ela gasta uma visita do passo, e só a segunda seguida chama a pessoa. Cada resposta "continuar" libera exatamente mais uma tentativa além do limite.
 
 ### D7 — Cada Run é independente e retomável
 
@@ -463,7 +463,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 | Prova falha | o forte recebe a falha e o que foi mudado, e revisa o plano | nova tentativa do barato |
 | Limite de custo ou de tempo configurado e atingido | para e mostra até onde chegou | `waiting` |
 | Limite de uso da assinatura esgotado | para sem gastar tentativa | `waiting` |
-| Uma chamada do Claude Code fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta; no opencode, são [10 minutos sem nada do provedor](fluxo.md#escrever-com-o-opencode), sem teto de usos de ferramenta | é encerrada, e a execução para com o motivo; `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless`; no opencode, `agent_unavailable` |
+| Uma chamada do Claude Code fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta; no opencode, são [10 minutos sem nada do provedor](fluxo.md#escrever-com-o-opencode), sem teto de usos de ferramenta | é encerrada, conta como visita, e o passo tenta de novo sozinho numa conversa nova; a segunda seguida para a execução, e `resume` abre outra visita e outra conversa; no opencode, para na primeira, e `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless`, na segunda seguida; no opencode, `agent_unavailable` |
 
 **Contrato**
 

@@ -44,3 +44,24 @@ Revisado: `125d07b`, da execução `h2ki5g`, sobre `9fe38b5`, em 2027-01-01, já
 - **Acertado.** A tabela de critérios dizia que onze testes não rodaram. Eles rodaram fora da caixa e passaram.
 - **Acertado.** Um teste dizia critério 3 e prova o 6, e faltavam os 45 minutos exatos. O teste dos dois limites levava mais de 8 s e virou dois.
 - **Acertado.** A conta do pior caso, na spec, usava um plano de US$ 2,84. O mais caro já visto é 3,68.
+
+## Issue 114, parte 2: tentar de novo sozinho
+
+Revisado: `060f414`, da execução `u4i9v6`, sobre `8a984e8`, em 2027-01-01, por quem não escreveu o código. **Veredito: os quatro critérios passam, e os oito casos do ticket também.** Três defeitos pequenos, que não aparecem numa execução nova com o fluxo de exemplo.
+
+**Conferido além dos testes**
+- 1.200 registros sorteados sem travada: estado e tempos iguais aos do código antigo em cada ponto.
+- 3.000 registros com 19.557 travadas, contra um modelo à parte da regra: visita, visita extra, conta, `tree` e destino iguais.
+- Com processo, o testador e o revisor que travam: pasta refeita, aviso, conversa nova, e os defeitos confirmados vistos de novo antes do modelo.
+
+### Achados
+
+- **Corrigido.** Num registro antigo, retomado depois da primeira travada, as horas paradas contavam como tempo do passo.
+- **Corrigido.** Num fluxo em que `exhausted` leva ao revisor, a travada dele apagava o motivo do limite da pergunta seguinte.
+- **Aceito e escrito** em `docs/criterios-onda.md`. Num registro antigo, a travada e a continuação contam duas visitas, e uma resposta pode não bastar; e as horas até um cancelamento contam no passo.
+- **Corrigido.** O teste do planejador que travou falhava por um roteiro sem fala.
+- **Fica como está.** Se o objeto da `tree` guardada some do git, o implementador para em `copy_broken`, como já acontecia numa visita interrompida.
+
+**Consertos errados:** de 12, os testes pegaram 9. Os outros três ganharam teste: o ticket novo que não apaga a `tree`, o limite depois do `resume` e a recusa de antes na conversa nova. As correções têm mais quatro, e todos caem.
+
+As correções depois da revisão foram conferidas por testes e sabotagens, e não por outra leitura.

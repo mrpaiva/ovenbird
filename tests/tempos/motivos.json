@@ -10,8 +10,14 @@
   "said.test.ts": {
     "issue 68, parte 1, critério 4: a entrega não grava as palavras, e nenhum agente as recebe": "a execução inteira roda até a entrega, com uma caixa de verdade no passo de script: só assim dá para olhar o commit, o pr.md e o que cada agente recebeu."
   },
+  "stalled-retry.test.ts": {
+    "issue 114, parte 2, critério 1, processo: a primeira visita edita e trava; a segunda vê a mesma árvore, em outra conversa, e entrega": "duas chamadas de verdade, com a caixa: a primeira passa de 400 usos de ferramenta, e a segunda entrega. É o que prova que a árvore e o aviso chegam à segunda.",
+    "issue 114, parte 2, critério 1, processo: o planejador que travou abre outra conversa, com o aviso, e o implementador que volta a ele segue": "a execução roda planejador, implementador e planejador de novo, com a caixa de verdade em cada chamada, até a entrega: é o que prova a conversa nova depois de uma travada.",
+    "issue 114, parte 2, critério 3, processo: duas travadas param em failed; `resume` abre visita e conversa novas, e a terceira responde done": "a execução para em failed, é retomada e vai até a entrega, com a caixa de verdade em cada chamada: é o que prova a retomada numa visita e conversa novas.",
+    "issue 114, parte 2, critério 1, processo: com uma visita só, a travada vai para a pergunta, e depois de `continue` a visita seguinte responde done": "a execução para na pergunta, é respondida e vai até a entrega, com a caixa de verdade: o que se prova é a visita que sobra depois da resposta da pessoa."
+  },
   "stalled-call.test.ts": {
-    "issue 114, parte 1, critério 2, processo: 401 usos param a execução; a conversa continua com a contagem zerada": "a execução inteira roda até parar, é retomada e vai até a entrega, com uma caixa de verdade em cada etapa: é o que prova que a contagem recomeça na mesma conversa."
+    "issue 114, parte 1, critério 2, processo: 401 usos em duas chamadas seguidas param a execução; a retomada abre outra conversa, com a contagem zerada": "a execução roda três chamadas de verdade, com a caixa: duas travadas para a execução, a retomada e a entrega. É o que prova que a retomada abre outra conversa e zera a conta."
   },
   "opencode-call.test.ts": {
     "issue 171, parte F1, critério 2: o programa que ignora o SIGINT e deixa um filho vivo é encerrado à força entre 10 e 15 s, a resposta vale, e a caixa fica vazia": "a espera de 10 s antes de encerrar à força é o que o teste prova, e ela só aparece se passar inteira.",
