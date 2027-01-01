@@ -1,10 +1,10 @@
 import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Flow, Project } from './flow.ts';
 import { isConducted, isHeldUnseen } from './lock.ts';
+import { stateRoot } from './paths.ts';
 import { parseJournal, type RunEvent, UnreadableJournal } from './journal.ts';
 import type { RuntimePlan } from './runtime.ts';
 import { computeState, isAwaiting, type RunState } from './state.ts';
@@ -83,7 +83,7 @@ export function runDir(dir: string) {
 }
 
 export function runsRoot(): string {
-  return path.join(os.homedir(), '.local', 'state', 'ovenbird', 'runs');
+  return path.join(stateRoot(), 'runs');
 }
 
 export function findRun(id: string): RunDir | undefined {

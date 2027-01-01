@@ -1,11 +1,11 @@
 // A conferência de um ticket contra o repositório e o fluxo, sem preparar a execução que vai usá-lo.
-import os from 'node:os';
 import { tipOf } from './branch.ts';
 import { oneLine, Refused } from './errors.ts';
 import { deliverStep, type Flow, hasProof, offersShort, own } from './flow.ts';
 import type { TicketVersion } from './journal.ts';
 import { findNames } from './names.ts';
 import { plannedBranch } from './planned.ts';
+import { homeDir } from './paths.ts';
 import type { Prefixes } from './results.ts';
 import { sha256 } from './text.ts';
 import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
@@ -85,7 +85,7 @@ export async function checkTicket(text: string, version: number, repository: str
 
 /** O que não pode ir para um texto que será publicado. */
 export function privateDirs(repository: string): Hidden[] {
-  const dirs = [{ path: repository, what: 'a pasta do repositório' }, { path: os.homedir(), what: 'a sua pasta pessoal' }];
+  const dirs = [{ path: repository, what: 'a pasta do repositório' }, { path: homeDir(), what: 'a sua pasta pessoal' }];
   // Uma pasta pessoal na raiz do disco casaria com qualquer caminho.
   return dirs.filter(({ path: dir }) => dir.length > 1);
 }

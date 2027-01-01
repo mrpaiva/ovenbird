@@ -4,6 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
+import { homeDir } from './paths.ts';
 import type { RuntimePlan } from './runtime.ts';
 import { BRIDGE_COMMAND, commandBox, findOnPath, opencodeBox, PROGRAM, programBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { runsRoot } from './store.ts';
@@ -66,7 +67,7 @@ async function checkProgram(login: string, boxDir: string): Promise<string[]> {
   if (program === undefined) {
     return [...(await isolated), 'não achei o programa claude no PATH; instale com: curl -fsSL https://claude.ai/install.sh | bash'];
   }
-  const enter = login === path.join(os.homedir(), '.claude') ? 'claude auth login' : `CLAUDE_CONFIG_DIR=${login} claude auth login`;
+  const enter = login === path.join(homeDir(), '.claude') ? 'claude auth login' : `CLAUDE_CONFIG_DIR=${login} claude auth login`;
   const noLogin = `não há login do plano em ${login}; entre com: ${enter}`;
   const hasFolder = fs.statSync(login, { throwIfNoEntry: false })?.isDirectory() === true;
   const [box, version, auth] = await Promise.all([
@@ -213,7 +214,7 @@ socket.on('error', done);
 `;
 
 async function checkIsolation(name: string, box: string[], outside: string, port?: number, own = '.claude'): Promise<string[]> {
-  const { out, err } = await runInBox(box, ['node', '-e', ESCAPE, os.homedir(), path.join(outside, 'passwd'), String(port ?? ''), own]);
+  const { out, err } = await runInBox(box, ['node', '-e', ESCAPE, homeDir(), path.join(outside, 'passwd'), String(port ?? ''), own]);
   const found = /^conferido: (.*)$/m.exec(out)?.[1];
   if (found === '') return [];
   const why = found === undefined ? oneLine(err).slice(0, 300) || 'ela não abriu' : `de dentro dá para alcançar ${found}`;

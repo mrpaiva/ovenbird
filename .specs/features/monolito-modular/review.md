@@ -159,3 +159,20 @@ Quebras feitas nesta revisão, com `npm run mutante`: o condutor aberto em outra
 
 - **Acertado.** A tabela de critérios dizia que cinco arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram. Também dizia que `store.ts` deixou de importar `stats.ts`, o que nunca fez.
 - **Acertado.** `notice.ts` terminava com uma linha em branco a mais.
+
+## Parte 10, primeira metade: todo caminho da máquina num arquivo só
+
+Revisado: `ddd3b4c`, da execução `m19np5`, sobre `f080d7e`, em 2026-12-31, com a `main` em `51200dc` junta.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 15 | passa | Lidas as linhas que mudaram nos treze arquivos: cada caminho tem o mesmo valor de antes, e a pasta pessoal é lida a cada chamada. Fora de `src/paths.ts`, nenhuma linha de código traz os três textos, e o teste acusa quem os trouxer |
+| 25 | em parte | O ticket I1 da #171 andava ao mesmo tempo e não muda arquivo de `src/` desta parte. `ihd3xr`, `wogvyb` e `2miohn`, paradas, listam arquivos dela e ficaram como estavam: as issues delas já foram entregues por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: a pasta pessoal lida uma vez só, a pasta do estado com outro nome, o repasse no lugar da ponte, a regra sem o `process.execPath`, e `times.ts` lendo a pasta pessoal por conta própria. Os testes pegaram as cinco.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que cinco arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram.
+- **Acertado.** O comentário sobre as instruções dos papéis tinha ficado em cima de outra constante de `roles.ts`. Ele foi para `ROLES_DIR`, em `paths.ts`.
+- **Fica como está.** Uma linha de comentário de bloco sem espaço depois do `*` seria acusada pela regra nova. É a leitura de comentário que o teste já tinha, erra para o lado seguro, e nenhum arquivo tem uma linha assim.

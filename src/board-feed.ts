@@ -7,6 +7,7 @@ import { awaitedNow } from './dependency.ts';
 import { type Flow, isApproval, isRecord, own } from './flow.ts';
 import { isConducted } from './lock.ts';
 import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './figures.ts';
+import { NODE_FILE } from './paths.ts';
 import { readBaseline } from './prover.ts';
 import { aliveSlots, type Machine, queueOf, readMachine } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';
@@ -340,8 +341,8 @@ async function restart(ids: readonly string[]): Promise<void> {
   // Daqui até o fim da função não há `await`: nada mais escreve na saída entre a conferência e a troca.
   const script = process.argv[1];
   if (process.execve === undefined || script === undefined) return;
-  if (!isUsable(process.execPath, fs.constants.R_OK | fs.constants.X_OK) || !isUsable(script, fs.constants.R_OK)) return;
-  process.execve(process.execPath, [process.execPath, ...process.execArgv, script, ...process.argv.slice(2)], { ...process.env, [RESTARTED]: ids.join(',') });
+  if (!isUsable(NODE_FILE, fs.constants.R_OK | fs.constants.X_OK) || !isUsable(script, fs.constants.R_OK)) return;
+  process.execve(NODE_FILE, [NODE_FILE, ...process.execArgv, script, ...process.argv.slice(2)], { ...process.env, [RESTARTED]: ids.join(',') });
 }
 
 /**

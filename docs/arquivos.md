@@ -41,7 +41,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/plan-limit.ts` | se o limite do plano, ou a cota gratuita de um modelo do opencode, que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
 | `src/text.ts` | os textos de base: cortar, comparar, juntar nomes, encurtar um commit, o resumo sha256 e as línguas da entrega; funções puras |
-| `src/paths.ts` | o nome da pasta da prova dentro da pasta de trabalho |
+| `src/paths.ts` | todo caminho da máquina: a pasta pessoal, as pastas do Ovenbird dentro dela, os arquivos do motor que são abertos pelo caminho e o programa do Node; e o nome da pasta da prova dentro da pasta de trabalho |
 | `src/process.ts` | identificar e encerrar processos |
 | `src/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
 | `src/log.ts` | o log de um passo, que para de crescer em 10 MB ou se o disco encher |

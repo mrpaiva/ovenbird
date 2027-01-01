@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { ROLES_DIR } from './paths.ts';
 import type { Role } from './runtime.ts';
 
-/** As instruções dos papéis moram fora do código, um arquivo por papel e um com o que vale para todos. */
-const SOURCE = path.join(import.meta.dirname, '..', 'roles');
+/** O que vale para todos os papéis. */
 const COMMON = 'comum.md';
 /** O que a revisão do caminho curto acrescenta à do completo. */
 const LIGHT = 'reviewer-curto.md';
@@ -27,7 +27,7 @@ export class BrokenRoles extends Error {}
 
 /** Lê e confere as instruções dos papéis que o fluxo usa. O que a execução copia é o texto lido aqui. */
 export function loadRoles(roles: readonly Role[], short = false): RoleFiles {
-  return roles.length === 0 ? {} : readRoles(SOURCE, roles, short);
+  return roles.length === 0 ? {} : readRoles(ROLES_DIR, roles, short);
 }
 
 /** Grava as instruções na execução, que só usa as dela: editar as do Ovenbird não muda um trabalho em andamento. */
@@ -48,7 +48,7 @@ export function readInstructions(dir: string, role: Role, short = false): Instru
 
 /** A instrução de quem trabalha antes de haver uma execução: um arquivo só, sem a parte comum. */
 export function readRole(name: 'writer' | 'reader'): string {
-  return fs.readFileSync(path.join(SOURCE, `${name}.md`), 'utf8').trim();
+  return fs.readFileSync(path.join(ROLES_DIR, `${name}.md`), 'utf8').trim();
 }
 
 function readRoles(dir: string, roles: readonly Role[], short: boolean): RoleFiles {

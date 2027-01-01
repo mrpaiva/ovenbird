@@ -189,6 +189,22 @@ function report(found: string[]): void {
   if (found.length > 0) assert.fail(`\n${found.join('\n')}`);
 }
 
+/** Os textos que só `src/paths.ts` pode trazer: a pasta pessoal, a pasta do motor e o programa do Node. */
+const MACHINE_PATHS = ['import.meta.dirname', 'process.execPath', 'homedir'];
+
+/** Uma frase por arquivo de `src/` (fora `src/paths.ts`) e texto de caminho da máquina que ele traz numa linha de código. */
+function strayPaths(all: Source[]): string[] {
+  const found: string[] = [];
+  for (const { file, text } of all) {
+    if (!file.startsWith('src/') || file === 'src/paths.ts') continue;
+    for (const machine of MACHINE_PATHS) {
+      // O ponto do texto é literal, e `matches` já deixa de fora as linhas de comentário.
+      if (matches(new RegExp(machine.replaceAll('.', '\\.'), 'g'), text).length > 0) found.push(`${file} usa ${machine}: o caminho sai de src/paths.ts`);
+    }
+  }
+  return found;
+}
+
 /** Três módulos de mentira: `meio` usa `base`, e `topo` usa os dois. */
 const MOCK: Module[] = [
   { name: 'base', uses: [], files: ['tipo'] },
@@ -399,4 +415,25 @@ test('módulos, critério 6: a decisão AD-010 do STATE.md traz as portas e o ar
   for (const text of ['src/cli.ts', 'src/conductor.ts', 'src/after-crash.ts', 'src/board-feed.ts', 'src/relay.ts', 'src/watch.sh', 'src/<módulo>/index.ts', 'tests/modules.test.ts', '2026-12-30']) {
     assert.ok(rows[0]!.includes(text), `a linha AD-010 precisa trazer ${text}`);
   }
+});
+
+test('módulos, critério 15: só src/paths.ts procura a pasta pessoal, a pasta do motor e o programa do Node', () => {
+  const paths = realSources().find((source) => source.file === 'src/paths.ts')!;
+  // A busca precisa achar os três textos num arquivo de mentira, ou não prova nada.
+  assert.deepEqual(strayPaths([at('src/outro.ts', paths.text)]), MACHINE_PATHS.map((machine) => `src/outro.ts usa ${machine}: o caminho sai de src/paths.ts`));
+  report(strayPaths(realSources()));
+});
+
+test('módulos, critério 15: cada um dos três textos é acusado fora de src/paths.ts, e um comentário não', () => {
+  const machine = (text: string) => `src/tipo.ts usa ${text}: o caminho sai de src/paths.ts`;
+  assert.deepEqual(strayPaths([at('src/tipo.ts', 'const a = import.meta.dirname;')]), [machine('import.meta.dirname')]);
+  assert.deepEqual(strayPaths([at('src/tipo.ts', 'const a = process.execPath;')]), [machine('process.execPath')]);
+  assert.deepEqual(strayPaths([at('src/tipo.ts', 'const a = os.homedir();')]), [machine('homedir')]);
+  assert.deepEqual(strayPaths([at('src/tipo.ts', 'const a = os.homedir();\nconst b = os.homedir();')]), [machine('homedir')]);
+  assert.deepEqual(strayPaths([at('src/tipo.ts', 'const a = os.homedir();\nconst b = process.execPath;')]), [machine('process.execPath'), machine('homedir')]);
+  assert.deepEqual(strayPaths([at('src/tipo.ts', '// homedir\n/* homedir */\n/*\n * homedir\n */')]), []);
+  assert.deepEqual(strayPaths([at('src/tipo.ts', 'const a = 1; // homedir')]), [machine('homedir')]);
+  assert.deepEqual(strayPaths([at('src/paths.ts', 'const a = [import.meta.dirname, process.execPath, homedir];')]), []);
+  assert.deepEqual(strayPaths([at('src/base/a.ts', 'const a = os.homedir();')]), ['src/base/a.ts usa homedir: o caminho sai de src/paths.ts']);
+  assert.deepEqual(strayPaths([at('app/src/x.ts', 'const a = os.homedir();')]), []);
 });

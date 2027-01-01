@@ -1,11 +1,11 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { oneLine, Refused } from './errors.ts';
 import { checkFields, isRecord, version } from './flow.ts';
 import type { Journal, Slot } from './journal.ts';
 import { acquireLock, isLocked } from './lock.ts';
+import { configRoot } from './paths.ts';
 import { runsRoot, type RunDir } from './store.ts';
 
 /** Os totais que valem sem `machine.json`: 3 passos de agente e 2 de prova ao mesmo tempo. */
@@ -45,7 +45,7 @@ export function parseMachine(text: string): { totals: Totals } | { problem: stri
 }
 
 export function machinePath(): string {
-  return path.join(os.homedir(), '.config', 'ovenbird', 'machine.json');
+  return path.join(configRoot(), 'machine.json');
 }
 
 /** Lê `machine.json` a cada chamada. Sem o arquivo, valem os padrões; com ele inválido, o problema traz o caminho na frente. */
