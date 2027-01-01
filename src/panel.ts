@@ -2,17 +2,19 @@
 // fora, os limites, de onde ele veio, o texto inteiro e os avisos), a tabela das provas (o que cada caso viu no código de hoje e em
 // cada tentativa) e a caixa `Sua vez`: numa espera de aprovação, a pergunta, as respostas que o motor aceita, o caminho que ele sugere
 // ou o que impede a aprovação; numa pergunta de um passo de pessoa, o que foi perguntado, por que o agente parou, o que ele tentou, as
-// respostas que o motor aceita e para qual delas vai um texto livre. Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê
+// respostas que o motor aceita e para qual delas vai um texto livre; numa parada por limite, o limite que acabou, o gasto e o que retomar
+// libera. Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê
 // nada, e o relógio não entra.
-import { columnOf, footParts, projectOf, returnReason, type Seen, sinceOf, stageOf } from './board.ts';
+import { columnOf, footParts, projectOf, returnReason, type Seen, sinceOf, stageOf, waitOf } from './board.ts';
 import { oneLine } from './errors.ts';
 import { ACCEPT, APPROVED, APPROVED_SHORT, AS_IS, approvalStep, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, offersShort, own, type PersonStep, type Step, ticketChanges } from './flow.ts';
 import { money } from './figures.ts';
-import type { RunEvent } from './journal.ts';
+import { PAUSES, type RunEvent } from './journal.ts';
+import { releasesOf } from './pending.ts';
 import { caseLine, silenceText, untestedText } from './proof.ts';
 import type { CaseResult, Outcome } from './results.ts';
 import { type Attempt, type ProofState, type RunState, toHalt } from './state.ts';
-import type { Limits } from './runtime.ts';
+import type { Limits, RoleRuntime } from './runtime.ts';
 import type { Suggestion } from './short-path.ts';
 import { joinSome, normalize, shorten } from './text.ts';
 import { duration } from './times.ts';
@@ -61,6 +63,20 @@ export type PanelCell = { mark: '✓' | '✕' | '–'; text?: string };
 export type PanelProof = { labels: string[]; rows: { id: string; expected?: string; cells: PanelCell[] }[] };
 
 /**
+ * A caixa de uma parada por limite: a espera e a pergunta, como no cartão do quadro, e o botão que retoma. `act` é sempre `resume`, e
+ * `options` não se aplica: por isso não vem, e `options?: undefined` só existe para quem lê a caixa de qualquer tipo. `why` é a hora da
+ * volta, quando o cartão a tem.
+ */
+export type PanelResume = { since?: string; ago?: string; question: string; why?: string; act: 'resume'; resume: { label: string; line: string }; options?: undefined };
+
+/**
+ * O gasto de uma parada por limite: os minutos e o dinheiro que os agentes já usaram, e o que já foi liberado de cada limite (`of_`).
+ * É o trabalho dos agentes, que é o que o limite mede; a etiqueta de tempo do painel conta também as provas. `at_least` vem quando o
+ * motor não teve a conta toda, por uma queda.
+ */
+export type PanelUsage = { minutes: number; of_minutes?: number; usd: number; of_usd?: number; at_least?: true };
+
+/**
  * A caixa `Sua vez` de uma espera de resposta. `since` e `ago` são a espera, como no cartão do quadro. `question` é a pergunta. `act`
  * diz qual caixa é: `approve`, a do ticket, ou `answer`, a de uma pergunta de passo de pessoa. `options` são as respostas que a pessoa
  * pode dar agora, na ordem da tela. Na aprovação, `paths` é o caminho que o motor sugere, e falta sem a sugestão ou quando o fluxo não
@@ -82,11 +98,14 @@ export type PanelStop = {
   textGoesTo?: string;
 };
 
-/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. `heading` e `stop` só vêm numa espera de resposta, e o `stop` é a caixa `Sua vez`; `intro` vem na aprovação, e numa pergunta com casos provados. */
-export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; heading?: string; intro?: string; ticket?: PanelTicket; proof?: PanelProof; stop?: PanelStop };
+/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. `heading` e `stop` vêm numa espera de resposta, e numa parada por limite: o `stop` é a caixa `Sua vez`, ou a `PanelResume` de um limite; `intro` vem na aprovação, numa pergunta com casos provados, e numa parada de tempo ou de gasto; `usage` só numa parada de tempo ou de gasto. */
+export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; heading?: string; intro?: string; ticket?: PanelTicket; proof?: PanelProof; usage?: PanelUsage; stop?: PanelStop | PanelResume };
 
-/** O que vem do disco além do texto do ticket: o estado do arquivo de origem, os limites já liberados, o problema da cópia da versão atual, e a sugestão do caminho. Cada um falta quando não se pôde ler. */
-export type PanelDisk = { source?: SourceState; limits?: Limits; problem?: string; suggestion?: Suggestion };
+/**
+ * O que vem do disco além do texto do ticket: o estado do arquivo de origem, os limites já liberados, o problema da cópia da versão atual, e a sugestão do caminho.
+ * Numa parada por limite, `given` são os limites de `runtime.json`, sem o que já foi liberado, e `program` é o programa do papel do passo atual. Cada um falta quando não se pôde ler.
+ */
+export type PanelDisk = { source?: SourceState; limits?: Limits; given?: Limits; program?: RoleRuntime['program']; problem?: string; suggestion?: Suggestion };
 
 /** O que o painel mostra no lugar do cabeçalho quando a execução não existe, ou não pode ser lida. `why` é o erro do motor, numa linha. */
 export type PanelProblem = { v: 1; type: 'problem'; text: string; why?: string };
@@ -108,8 +127,10 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
   const part = ticketOf(state, ticket, disk);
   const proof = proofOf(flow, state, part?.cases);
   const stop = stopOf(one, flow, state, at, ticket, part?.cases, disk);
-  const heading = stop === undefined ? undefined : stop.act === 'approve' ? APPROVAL_HEADING : QUESTION_HEADING;
-  const intro = stop === undefined ? undefined : stop.act === 'approve' ? APPROVAL_INTRO : attemptsIntro(flow, state);
+  const limit = stop === undefined ? limitBox(one, flow, state, at, events, disk) : undefined;
+  const heading = stop === undefined ? limit?.heading : stop.act === 'approve' ? APPROVAL_HEADING : QUESTION_HEADING;
+  const intro = stop === undefined ? limit?.intro : stop.act === 'approve' ? APPROVAL_INTRO : attemptsIntro(flow, state);
+  const shown = stop ?? limit?.stop;
   return {
     v: 1,
     type: 'run',
@@ -125,7 +146,71 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     ...(intro === undefined ? {} : { intro }),
     ...(part === undefined ? {} : { ticket: part }),
     ...(proof === undefined ? {} : { proof }),
-    ...(stop === undefined ? {} : { stop }),
+    ...(limit?.usage === undefined ? {} : { usage: limit.usage }),
+    ...(shown === undefined ? {} : { stop: shown }),
+  };
+}
+
+/** O resultado da caixa de uma parada por limite: o título, a frase de abertura e o gasto quando vêm, e a caixa. */
+type LimitBox = Pick<RunPanel, 'heading' | 'intro' | 'usage'> & { stop: PanelResume };
+
+/**
+ * A caixa de uma parada por limite: o limite que acabou, o gasto e o que retomar libera. Só vale numa execução parada num dos cinco
+ * limites de `PAUSES`; com outro motivo, ou com a execução andando, não há caixa. Tempo e gasto trazem a frase, o gasto e o que a
+ * liberação soma; os outros três, só a pergunta e o botão. Um erro tira a caixa, e a linha segue.
+ */
+function limitBox(one: Seen, flow: Flow, state: RunState, at: string, events: readonly RunEvent[] | undefined, disk: PanelDisk): LimitBox | undefined {
+  try {
+    const reason = PAUSES.find((pause) => pause === state.reason);
+    if (state.status !== 'waiting' || reason === undefined) return undefined;
+    const heading = stageOf(flow, state.current) ?? state.current;
+    const wait = waitOf(one, at);
+    const stop = {
+      ...sinceOf(one, at),
+      question: wait.question,
+      ...(reason === 'time_limit' || reason === 'cost_limit' || wait.why === undefined ? {} : { why: wait.why }),
+    };
+    if (reason === 'time_limit' || reason === 'cost_limit') {
+      const releases = releasesOf(reason, disk.given);
+      const label = releases === undefined ? 'Retomar' : 'minutes' in releases ? `Retomar com mais ${String(releases.minutes).replace('.', ',')} min` : `Retomar com mais US$ ${money(releases.usd)}`;
+      const line = continuesTalk(flow, state, disk.program) ? 'Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro.' : `Retomar segue de ${heading}, com um limite igual ao primeiro.`;
+      const usage = usageOf(state, events, disk.limits);
+      const intro = reason === 'time_limit' ? 'Parei no limite de tempo. O que já foi feito está guardado.' : 'Parei no limite de gasto. O que já foi feito está guardado.';
+      return { heading, intro, ...(usage === undefined ? {} : { usage }), stop: { ...stop, act: 'resume', resume: { label, line } } };
+    }
+    return { heading, stop: { ...stop, act: 'resume', resume: { label: 'Retomar', line: 'Retomar tenta de novo. Se o limite ainda valer, eu paro outra vez.' } } };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Diz se retomar continua a conversa do passo atual, e não começa outra etapa. Só vale num passo de agente que já começou, com uma
+ * conversa, e com o Claude Code. Quem planeja só continua se essa conversa ainda não teve uma resposta: depois dela, o motor pode
+ * abrir outra (`src/planner-talk.ts`).
+ */
+function continuesTalk(flow: Flow, state: RunState, program: RoleRuntime['program'] | undefined): boolean {
+  const step = own(flow.steps, state.current);
+  if (step === undefined || step.kind !== 'agent' || !state.started || state.session === undefined || program !== 'claude-code') return false;
+  return !(step.role === 'planner' && state.replied?.session === state.session);
+}
+
+/**
+ * O gasto de uma parada por limite, ou `undefined` sem um gasto gravado: o `usage` do estado, com a conta de `status`. Só vale se um
+ * evento da execução trouxe `usage`, como em `workOf`, porque `state.usage` já existe, com zero, quando o primeiro agente começa.
+ * `limits` são os que valem agora, com o que já foi liberado.
+ */
+function usageOf(state: RunState, events: readonly RunEvent[] | undefined, limits: Limits | undefined): PanelUsage | undefined {
+  const { usage } = state;
+  if (usage === undefined || events === undefined) return undefined;
+  const recorded = events.slice(0, state.lastSeq).some((event) => 'usage' in event && event.usage !== undefined);
+  if (!recorded || !Number.isFinite(usage.usd) || !Number.isFinite(usage.seconds)) return undefined;
+  return {
+    minutes: Math.floor(Math.round(usage.seconds) / 60),
+    ...(limits?.minutes === undefined ? {} : { of_minutes: Number(limits.minutes.toFixed(4)) }),
+    usd: Number(Number(usage.usd.toFixed(4)).toFixed(2)),
+    ...(limits?.usd === undefined ? {} : { of_usd: Number(limits.usd.toFixed(2)) }),
+    ...(usage.incomplete ? { at_least: true as const } : {}),
   };
 }
 

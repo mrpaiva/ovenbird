@@ -855,3 +855,93 @@ test('janela, critério 29: o leitor põe em textGoesTo a resposta que leva a qu
   writeRun(approval, RUN, [created(approval), ASKED]);
   assert.equal('textGoesTo' in (readRun(approval).line.stop as object), false);
 });
+
+// Parada por limite (critérios 31 e 32): o leitor põe a caixa de retomar, com o gasto e o que retomar libera.
+const RUNTIME_LIMITS = '{"version":1,"roles":{"tester":{"program":"claude-code","model":"sonnet","effort":"medium"}},"limits":{"usd":2,"minutes":30}}';
+const TO_IMPLEMENT = (() => {
+  const flow = JSON.parse(EXAMPLE) as { steps: { approve: { next: Record<string, string> } } };
+  flow.steps.approve.next.approved = 'implement';
+  flow.steps.approve.next.approved_short = 'implement';
+  return JSON.stringify(flow);
+})();
+const WRITING = { type: 'step_started', step: 'write_proof', visit: 1, interrupted: false, session: 's1' };
+const timePause = (usd: number, seconds: number, step = 'write_proof'): Body => ({ type: 'paused', step, reason: 'time_limit', detail: 'acabou', usage: { usd, seconds, models: ['sonnet'] } });
+
+test('janela, critério 31: o leitor põe numa parada de tempo o título, a frase, a caixa de retomar e o gasto, com o limite de runtime.json', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, timePause(1.12, 1859)], { runtime: RUNTIME_LIMITS });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, 'Parei no limite de tempo. O que já foi feito está guardado.');
+  assert.deepEqual(line.usage, { minutes: 30, of_minutes: 30, usd: 1.12, of_usd: 2 });
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'resume');
+  assert.equal(stop.question, 'O tempo acabou no meio de Escrever a prova. Continuo?');
+  assert.equal('why' in stop, false);
+  assert.deepEqual(stop.resume, { label: 'Retomar com mais 30 min', line: 'Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro.' });
+});
+
+test('janela, critério 31: depois de duas paradas de tempo com uma retomada no meio, o rótulo segue com 30 min e o gasto mostra 60 min liberados', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [
+    created(world), ASKED, APPROVED, WRITING, timePause(0.5, 1800),
+    { type: 'resumed', step: 'write_proof', reason: 'time_limit' },
+    { ...WRITING, interrupted: true }, timePause(0.25, 1859),
+  ], { runtime: RUNTIME_LIMITS });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.deepEqual(line.usage, { minutes: 60, of_minutes: 60, usd: 0.75, of_usd: 2 });
+  assert.equal((line.stop as { resume: { label: string } }).resume.label, 'Retomar com mais 30 min');
+});
+
+test('janela, critério 31: um implementador com o opencode segue de Implementar, com a aprovação curta que leva a ele', (t) => {
+  const world = feed(t);
+  const runtime = '{"version":1,"roles":{"implementer":{"program":"opencode","model":"opencode/deepseek-v4.1-flash-free"}},"limits":{"usd":2,"minutes":30}}';
+  writeRun(world, RUN, [created(world), ASKED, { ...APPROVED, verdict: 'approved_short' }, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's1' }, timePause(0.5, 60, 'implement')], { flow: TO_IMPLEMENT, runtime });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(line.heading, 'Implementar');
+  assert.equal((line.stop as { resume: { line: string } }).resume.line, 'Retomar segue de Implementar, com um limite igual ao primeiro.');
+});
+
+test('janela, critério 31: com a aprovação curta que leva a Implementar e o Claude Code, a linha continua a mesma conversa', (t) => {
+  const world = feed(t);
+  const runtime = '{"version":1,"roles":{"implementer":{"program":"claude-code","model":"sonnet","effort":"medium"}},"limits":{"usd":2,"minutes":30}}';
+  writeRun(world, RUN, [created(world), ASKED, { ...APPROVED, verdict: 'approved_short' }, { type: 'step_started', step: 'implement', visit: 1, interrupted: false, session: 's1' }, timePause(0.5, 60, 'implement')], { flow: TO_IMPLEMENT, runtime });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal((line.stop as { resume: { line: string } }).resume.line, 'Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro.');
+});
+
+test('janela, critério 31: um runtime.json que não é JSON tira o limite e o programa: Retomar, segue da etapa, e o gasto sem of_', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, timePause(1.12, 1859)], { runtime: '{não é json' });
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.deepEqual(line.usage, { minutes: 30, usd: 1.12 });
+  assert.deepEqual((line.stop as { resume: unknown }).resume, { label: 'Retomar', line: 'Retomar segue de Escrever a prova, com um limite igual ao primeiro.' });
+});
+
+test('janela, critério 32: o limite do plano traz o why com a hora da volta, e a cota gratuita e o crédito pago trazem só a pergunta e o botão', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, { type: 'paused', step: 'write_proof', reason: 'usage_limit', detail: 'acabou', resets_at: '2026-12-02T15:04:00.000Z' }], { runtime: RUNTIME_LIMITS });
+  const plan = readRun(world);
+  assert.equal(plan.code, 0, plan.err);
+  const planStop = plan.line.stop as Record<string, unknown>;
+  assert.equal(planStop.question, 'O limite do seu plano acabou no meio de Escrever a prova. Continuo?');
+  assert.equal(planStop.why, 'O limite volta em 02/12, às 15:04.');
+  assert.deepEqual(planStop.resume, { label: 'Retomar', line: 'Retomar tenta de novo. Se o limite ainda valer, eu paro outra vez.' });
+  assert.equal('intro' in plan.line, false);
+  assert.equal('usage' in plan.line, false);
+  for (const [reason, question] of [['free_limit', 'A cota gratuita do opencode acabou no meio de Escrever a prova. Continuo?'], ['paid_credits', 'O limite do plano acabou, e o agente passou a usar créditos pagos. Continuo?']] as const) {
+    const other = feed(t);
+    writeRun(other, RUN, [created(other), ASKED, APPROVED, WRITING, { type: 'paused', step: 'write_proof', reason, detail: 'acabou' }], { runtime: RUNTIME_LIMITS });
+    const { code, err, line } = readRun(other);
+    assert.equal(code, 0, err);
+    const stop = line.stop as Record<string, unknown>;
+    assert.equal(stop.question, question);
+    assert.equal('why' in stop, false);
+    assert.deepEqual(stop.resume, { label: 'Retomar', line: 'Retomar tenta de novo. Se o limite ainda valer, eu paro outra vez.' });
+  }
+});

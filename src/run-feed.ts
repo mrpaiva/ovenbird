@@ -1,20 +1,21 @@
 // O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos, o que o ticket diz, o que
-// cada prova viu e, numa espera de aprovação, o que a aprovação oferece, numa linha JSON, com o que `src/panel.ts` decide. Sem
+// cada prova viu e, numa espera de aprovação, o que a aprovação oferece, e numa parada por limite, o que retomar libera, numa linha
+// JSON, com o que `src/panel.ts` decide. Sem
 // `--follow`, lê uma vez e sai. Com `--follow` depois da execução, fica aberto: escreve de novo quando a linha muda, com um sinal de
 // vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não
 // importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
 import { followRuns, write } from './follow.ts';
 import { oneLine } from './errors.ts';
 import type { RunEvent } from './journal.ts';
-import { type PanelProblem, type RunPanel, panel, samePanel, waitsApproval } from './panel.ts';
+import { type PanelDisk, type PanelProblem, type RunPanel, panel, samePanel, waitsApproval } from './panel.ts';
 import { readMachine } from './slots.ts';
 import { findRun, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
 import type { RunState } from './state.ts';
 import { look, workOf } from './seen.ts';
 import type { Seen } from './board.ts';
 import { runtimeIfThere } from './figures.ts';
-import { grantedLimits, type Limits } from './runtime.ts';
-import { offersShort } from './flow.ts';
+import { grantedLimits, type Role, roleRuntime, type RoleRuntime, type RuntimePlan } from './runtime.ts';
+import { type Flow, offersShort, own } from './flow.ts';
 import { suggest } from './intake.ts';
 import type { Suggestion } from './short-path.ts';
 import { copyProblem, readCopy, readIfThere, type SourceState, sourceState } from './versions.ts';
@@ -60,11 +61,30 @@ function suggestionOf(view: RunView, text: string | undefined): Suggestion | und
   }
 }
 
-/** Os limites que valem agora, com o que já foi liberado. Sem estado, ou sem um `runtime.json` que se possa ler, não há limite para mostrar. */
-function limitsOf(run: RunDir, state: RunState | undefined): Limits | undefined {
-  if (state === undefined) return undefined;
+/**
+ * O que o painel tira do `runtime.json`: os limites que valem agora, os gravados (sem o que já foi liberado), e o programa do papel
+ * do passo atual. Sem estado, ou sem um `runtime.json` que se possa ler, não há nada; o programa falta quando não pôde ser lido.
+ */
+function runtimeOf(view: RunView): Pick<PanelDisk, 'limits' | 'given' | 'program'> {
+  const { run, flow, state } = view;
+  if (state === undefined) return {};
   const runtime = runtimeIfThere(run);
-  return runtime === undefined ? undefined : grantedLimits(runtime, state);
+  if (runtime === undefined) return {};
+  const program = programOf(flow, state, runtime);
+  return { limits: grantedLimits(runtime, state), given: runtime.limits ?? {}, ...(program === undefined ? {} : { program }) };
+}
+
+/**
+ * O programa do papel do passo que a execução espera, se é de agente. Um erro aqui tira só o programa, e não os limites.
+ */
+function programOf(flow: Flow | undefined, state: RunState, runtime: RuntimePlan): RoleRuntime['program'] | undefined {
+  try {
+    const step = flow === undefined ? undefined : own(flow.steps, state.current);
+    if (step === undefined || step.kind !== 'agent') return undefined;
+    return roleRuntime(runtime, step.role as Role, state.path)?.program;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Os eventos da execução para os passos. Um erro ao ler tira só os passos, e não a linha. */
@@ -84,7 +104,7 @@ function eventsOf(run: RunDir): RunEvent[] | undefined {
 function read(id: string, viewsNow: () => RunView[]): RunPanel | PanelProblem {
   let one: Seen | undefined;
   let ticket: { text?: string; source?: SourceState; problem?: string } = {};
-  let limits: Limits | undefined;
+  let runtime: Pick<PanelDisk, 'limits' | 'given' | 'program'> = {};
   let events: RunEvent[] | undefined;
   let suggestion: Suggestion | undefined;
   try {
@@ -95,20 +115,20 @@ function read(id: string, viewsNow: () => RunView[]): RunPanel | PanelProblem {
       const machineProblem = 'problem' in machine ? machine.problem : undefined;
       one = { ...look(view, views, machineProblem), ...workOf(view) };
       ticket = ticketOf(view.run, view.state);
-      limits = limitsOf(view.run, view.state);
+      runtime = runtimeOf(view);
       events = eventsOf(view.run);
       suggestion = suggestionOf(view, ticket.text);
     }
   } catch (error) {
     one = { run: id, title: '', hasEvidence: false, problem: (error as Error).message };
     ticket = {};
-    limits = undefined;
+    runtime = {};
     suggestion = undefined;
   }
   // A hora é lida depois do disco, e a conferência da pasta é a última coisa lida.
   const at = new Date().toISOString();
   if (findRun(id) === undefined) return panel(undefined, at);
-  return panel(one, at, ticket.text, events, { source: ticket.source, limits, problem: ticket.problem, suggestion });
+  return panel(one, at, ticket.text, events, { source: ticket.source, ...runtime, problem: ticket.problem, suggestion });
 }
 
 const [id, follow, ...rest] = process.argv.slice(2);

@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { board, type Seen } from '../src/board.ts';
-import type { Flow } from '../src/flow.ts';
+import type { Flow, PersonStep } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { panel, type PanelCell, type PanelDisk, type PanelStep, type PanelStop, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
+import { panel, type PanelCell, type PanelDisk, type PanelResume, type PanelStep, type PanelStop, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
 import type { Suggestion } from '../src/short-path.ts';
 import { type Attempt, computeState, type ProofState } from '../src/state.ts';
 import { measureTimes, type Times } from '../src/times.ts';
@@ -35,11 +35,13 @@ function unreadable(problem?: string): Seen {
   return { run: 'aaaaaa', title: '', hasEvidence: false, ...(problem === undefined ? {} : { problem }) };
 }
 
-/** O cabeçalho de uma execução que pode ser lida. Uma mensagem no lugar dele é um erro do teste. */
-function cabecalho(one: Seen, at: string, ticket?: string, events?: RunEvent[], disk?: PanelDisk): RunPanel {
+/** O cabeçalho de uma execução que pode ser lida, com a caixa de uma espera de resposta. Uma mensagem no lugar dele é um erro do teste. */
+type Header = Omit<RunPanel, 'stop'> & { stop?: PanelStop };
+
+function cabecalho(one: Seen, at: string, ticket?: string, events?: RunEvent[], disk?: PanelDisk): Header {
   const line = panel(one, at, ticket, events, disk);
   if (line.type !== 'run') throw new Error(`o painel devolveu uma mensagem: ${line.text}`);
-  return line;
+  return line as Header;
 }
 
 /** Uma execução de um ticket ainda sem aprovação, com o que o painel precisa para a espera. */
@@ -783,12 +785,11 @@ test('janela, critério 13: since e ago são a espera do cartão até o at de fo
   assert.equal(caixa(seen(WAITING()), AT, TICKET).ago, 'há 11 h');
 });
 
-test('janela, critério 13: sem espera de aprovação, nenhum dos três campos vem: ticket aprovado, outra pergunta, terminada, limite e espera de outra execução', () => {
+test('janela, critério 13: sem espera de aprovação, nenhum dos três campos vem: ticket aprovado, outra pergunta, terminada e espera de outra execução', () => {
   const outros: [string, RunEvent[]][] = [
     ['aprovado', story(1, CREATED, ASKED, APPROVED)],
     ['outra pergunta', story(1, CREATED, ASKED, APPROVED, ASK_OTHER)],
     ['terminada', story(1, CREATED, ASKED, ENDED)],
-    ['parada por limite', story(1, CREATED, ASKED, PAUSED)],
     ['espera de outra execução', story(1, CREATED, WAIT_TICKET)],
   ];
   for (const [nome, events] of outros) {
@@ -797,6 +798,13 @@ test('janela, critério 13: sem espera de aprovação, nenhum dos três campos v
     assert.equal(line.heading, undefined, nome);
     assert.equal(line.intro, undefined, nome);
   }
+});
+
+test('janela, critério 13: uma parada por limite não é a caixa de uma aprovação: o act é resume, e o título não é Aprovar', () => {
+  const line = cabecalho(seen(story(1, CREATED, ASKED, PAUSED)), AT, TICKET);
+  assert.notEqual(line.heading, 'Aprovar');
+  assert.equal(line.stop?.act, 'resume');
+  assert.notEqual(line.stop?.act, 'approve');
 });
 
 test('janela, critério 13: num fluxo sem approved_short, a única resposta de aprovar é Aprovar e começar, mesmo com uma sugestão', () => {
@@ -1018,15 +1026,17 @@ test('janela, critério 26: uma pergunta que vem de outra resposta não traz rea
   assert.equal('tried' in stop, false);
 });
 
-test('janela, critério 26: uma execução à espera de outra, ou parada por limite, num passo de pergunta não traz a caixa', () => {
+test('janela, critério 26: uma execução à espera de outra não traz a caixa; uma parada por limite num passo de pergunta traz a de limite, não a de pergunta', () => {
   const waiting = story(1, ...tester({ stop: MISSING }), { type: 'waiting_on', step: 'ask_tester', by: 'ticket', reason: 'dependency', on: [] } as EventBody);
+  const line = cabecalho(seen(waiting), AT, TICKET);
+  assert.equal('heading' in line, false);
+  assert.equal('intro' in line, false);
+  assert.equal('stop' in line, false);
   const paused = story(1, ...tester({ stop: MISSING }), { type: 'paused', step: 'ask_tester', reason: 'usage_limit', detail: 'limite' } as EventBody);
-  for (const events of [waiting, paused]) {
-    const line = cabecalho(seen(events), AT, TICKET);
-    assert.equal('heading' in line, false);
-    assert.equal('intro' in line, false);
-    assert.equal('stop' in line, false);
-  }
+  const limited = cabecalho(seen(paused), AT, TICKET).stop as PanelStop | PanelResume | undefined;
+  assert.equal(limited?.act, 'resume');
+  assert.notEqual(limited?.act, 'answer');
+  assert.notEqual(limited?.act, 'approve');
 });
 
 test('janela, critério 26: a pergunta, o resumo e o que foi tentado saem numa linha só', () => {
@@ -1209,4 +1219,175 @@ test('janela, critério 29: sem resposta que leve a quem planeja ou escreve a pr
 
 test('janela, critério 29: o nome da resposta sai cru', () => {
   assert.equal(handStop(hand({ 'a\nb': 'plan' })).textGoesTo, 'a\nb');
+});
+
+// Parada por limite: a caixa de `PAUSES`, com o que retomar libera, o gasto e a pergunta (critérios 31 e 32).
+const LIMIT_DISK: PanelDisk = { limits: { usd: 2, minutes: 30 }, given: { usd: 2, minutes: 30 }, program: 'claude-code' };
+const USED_OF = (usd: number, seconds: number) => ({ usage: { usd, seconds, models: ['sonnet'] } });
+const PAUSE_AT = (reason: string, step = 'write_proof', extra: object = {}): EventBody => ({ type: 'paused', step, reason, detail: 'acabou', ...extra }) as EventBody;
+const SESSION_OF = (step: string, session?: string, visit = 1, interrupted = false): EventBody => ({ type: 'step_started', step, visit, interrupted, ...(session === undefined ? {} : { session }) }) as EventBody;
+const BEGIN_LIMIT: EventBody[] = [CREATED, ASKED, APPROVED];
+const ASKED_CONTINUE: EventBody = { type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['continue'] };
+const ANSWER_CONTINUE: EventBody = { type: 'answered', step: 'ask_work', verdict: 'continue', text: '' };
+const RETRY_LINE = { label: 'Retomar', line: 'Retomar tenta de novo. Se o limite ainda valer, eu paro outra vez.' };
+
+/** O fluxo do exemplo em que a aprovação leva ao passo pedido: a aprovação normal só chega a Escrever a prova. */
+function startingAt(step: string): Flow {
+  const flow = structuredClone(FLOW);
+  (flow.steps.approve as PersonStep).next.approved = step;
+  return flow;
+}
+
+/** A linha de uma parada por limite, com a caixa dela. Uma linha sem a caixa de um limite é um erro do teste. */
+function parada(events: RunEvent[], disk?: PanelDisk, flow?: Flow): { line: RunPanel; stop: PanelResume } {
+  const line = panel(seen(events, flow === undefined ? {} : { flow }), AT, undefined, events, disk);
+  if (line.type !== 'run') throw new Error(`o painel devolveu uma mensagem: ${line.text}`);
+  const stop = line.stop;
+  if (stop === undefined || stop.act !== 'resume') throw new Error('a linha não traz a caixa de uma parada por limite');
+  return { line, stop: stop as PanelResume };
+}
+
+test('janela, critério 31: uma parada de tempo traz o título, a frase, a espera, a pergunta e a caixa de retomar, sem why nem options', () => {
+  const events = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof', USED_OF(1.12, 1859)));
+  const { line, stop } = parada(events, LIMIT_DISK);
+  assert.equal(line.heading, 'Escrever a prova');
+  assert.equal(line.intro, 'Parei no limite de tempo. O que já foi feito está guardado.');
+  assert.equal(stop.question, 'O tempo acabou no meio de Escrever a prova. Continuo?');
+  assert.equal(stop.question, board([seen(events)], AT).cards[0]?.wait?.question);
+  assert.equal(stop.since, events.at(-1)?.at);
+  assert.equal(stop.ago, 'há 11 h');
+  assert.deepEqual(stop.resume, { label: 'Retomar com mais 30 min', line: 'Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro.' });
+  assert.equal('why' in stop, false);
+  assert.equal('options' in stop, false);
+});
+
+test('janela, critério 31: uma parada de gasto traz a frase de gasto, e o why não vem mesmo com o cartão dizendo um', () => {
+  const events = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('cost_limit', 'write_proof', USED_OF(2.5, 60)));
+  const { line, stop } = parada(events, LIMIT_DISK);
+  assert.equal(line.intro, 'Parei no limite de gasto. O que já foi feito está guardado.');
+  assert.equal(stop.question, 'O limite de gasto acabou no meio de Escrever a prova. Continuo?');
+  assert.equal('why' in stop, false);
+  assert.equal(stop.resume.label, 'Retomar com mais US$ 2,00');
+});
+
+test('janela, critério 31: o que retomar libera sai com o limite de runtime.json, em minutos com vírgula ou em dólar, e sem ele Retomar', () => {
+  const tempo = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof', USED_OF(0.5, 60)));
+  const gasto = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('cost_limit', 'write_proof', USED_OF(0.5, 60)));
+  const label = (events: RunEvent[], disk?: PanelDisk) => parada(events, disk).stop.resume.label;
+  assert.equal(label(tempo, { given: { minutes: 7.5 } }), 'Retomar com mais 7,5 min');
+  assert.equal(label(tempo, { given: { minutes: 30 }, limits: { minutes: 60 } }), 'Retomar com mais 30 min');
+  assert.equal(label(gasto, { given: { usd: 2 } }), 'Retomar com mais US$ 2,00');
+  assert.equal(label(gasto, { given: { usd: 2.5 }, limits: { usd: 5 } }), 'Retomar com mais US$ 2,50');
+  assert.equal(label(tempo, { given: { usd: 2 } }), 'Retomar', 'sem o limite que acabou');
+  assert.equal(label(tempo, {}), 'Retomar', 'sem given');
+  assert.equal(label(tempo), 'Retomar', 'sem disco');
+});
+
+test('janela, critério 31: a linha continua a conversa só com um agente que começou, com conversa e claude-code', () => {
+  const parou = PAUSE_AT('time_limit', 'write_proof', USED_OF(0.5, 60));
+  const continua = 'Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro.';
+  assert.equal(parada(story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), parou), LIMIT_DISK).stop.resume.line, continua);
+});
+
+test('janela, critério 31: a linha segue da etapa num passo que não começou, sem conversa, com o opencode, sem programa, e num passo de script', () => {
+  const segue = 'Retomar segue de Escrever a prova, com um limite igual ao primeiro.';
+  const parou = PAUSE_AT('time_limit', 'write_proof', USED_OF(0.5, 60));
+  const casos: [string, RunEvent[], PanelDisk][] = [
+    ['passo que não começou', story(1, ...BEGIN_LIMIT, parou), LIMIT_DISK],
+    ['sem conversa', story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof'), parou), LIMIT_DISK],
+    ['opencode', story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), parou), { ...LIMIT_DISK, program: 'opencode' }],
+    ['sem programa', story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), parou), { ...LIMIT_DISK, program: undefined }],
+  ];
+  for (const [nome, events, disk] of casos) assert.equal(parada(events, disk).stop.resume.line, segue, nome);
+  const script = story(1, ...BEGIN_LIMIT, PAUSE_AT('time_limit', 'prove_old', USED_OF(0.5, 60)));
+  assert.equal(parada(script, LIMIT_DISK, startingAt('prove_old')).stop.resume.line, 'Retomar segue de Provar o código de hoje, com um limite igual ao primeiro.');
+});
+
+test('janela, critério 31: quem planeja continua antes da primeira resposta dela, segue de Planejar na mesma conversa depois, e continua numa conversa nova', () => {
+  const flow = startingAt('plan');
+  const continua = 'Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro.';
+  const segue = 'Retomar segue de Planejar, com um limite igual ao primeiro.';
+  const parou = PAUSE_AT('time_limit', 'plan', USED_OF(0.5, 60));
+  const respondeu = (session: string) => [SESSION_OF('plan', 's1'), finished('plan', 'product_question'), ASKED_CONTINUE, ANSWER_CONTINUE, SESSION_OF('plan', session, 2)];
+  assert.equal(parada(story(1, ...BEGIN_LIMIT, SESSION_OF('plan', 's1'), parou), LIMIT_DISK, flow).stop.resume.line, continua, 'antes da resposta');
+  assert.equal(parada(story(1, ...BEGIN_LIMIT, ...respondeu('s1'), parou), LIMIT_DISK, flow).stop.resume.line, segue, 'depois, na mesma conversa');
+  assert.equal(parada(story(1, ...BEGIN_LIMIT, ...respondeu('s2'), parou), LIMIT_DISK, flow).stop.resume.line, continua, 'depois, numa conversa nova');
+});
+
+test('janela, critério 31: o minuto é para baixo, com 59,4 s dá 0 e com 59,6 s dá 1; o dinheiro tem duas casas', () => {
+  const gasto = (usd: number, seconds: number, disk: PanelDisk = LIMIT_DISK) => parada(story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof', USED_OF(usd, seconds))), disk).line.usage;
+  assert.equal(gasto(0.5, 59.4)?.minutes, 0);
+  assert.equal(gasto(0.5, 59.6)?.minutes, 1);
+  assert.equal(gasto(0.5, 1859)?.minutes, 30);
+  assert.equal(gasto(1.2345, 60, { given: {}, limits: { usd: 2.499 } })?.usd, 1.23);
+  assert.equal(gasto(1.2345, 60, { given: {}, limits: { usd: 2.499 } })?.of_usd, 2.5);
+  assert.equal(typeof gasto(1.12, 60)?.usd, 'number');
+});
+
+test('janela, critério 31: of_minutes tem até quatro casas, e cada of_ falta sem o seu limite', () => {
+  const events = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof', USED_OF(0.5, 60)));
+  assert.equal(parada(events, { limits: { minutes: 0.1 + 0.1 + 0.1 }, given: {} }).line.usage?.of_minutes, 0.3);
+  assert.equal(parada(events, { limits: { minutes: 0.123456 }, given: {} }).line.usage?.of_minutes, 0.1235);
+  const so_usd = parada(events, { limits: { usd: 2 }, given: {} }).line.usage;
+  assert.equal(so_usd?.of_usd, 2);
+  assert.equal('of_minutes' in (so_usd ?? {}), false);
+  const so_min = parada(events, { limits: { minutes: 30 }, given: {} }).line.usage;
+  assert.equal(so_min?.of_minutes, 30);
+  assert.equal('of_usd' in (so_min ?? {}), false);
+});
+
+test('janela, critério 31: uma parada em que nenhum evento trouxe usage não traz o campo, mesmo com o agente começado', () => {
+  const events = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof'));
+  assert.equal('usage' in parada(events, LIMIT_DISK).line, false);
+});
+
+test('janela, critério 31: um gasto perdido numa queda traz at_least true; sem a queda o campo não o traz', () => {
+  const queda: EventBody = { type: 'step_started', step: 'write_proof', visit: 1, interrupted: true, session: 's1' } as EventBody;
+  const perdido: RunEvent[] = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), queda, PAUSE_AT('time_limit', 'write_proof', USED_OF(0.5, 60)));
+  assert.equal(parada(perdido, LIMIT_DISK).line.usage?.at_least, true);
+  const inteiro = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof', USED_OF(0.5, 60)));
+  assert.equal('at_least' in (parada(inteiro, LIMIT_DISK).line.usage ?? {}), false);
+});
+
+test('janela, critério 32: o limite do plano, a cota gratuita e o crédito pago têm só a pergunta, o botão que tenta de novo, e nada de intro nem usage', () => {
+  const casos: [string, RunEvent[], string][] = [
+    ['plano', story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('usage_limit', 'write_proof', { ...USED_OF(0.5, 100), resets_at: '2026-12-02T15:04:00.000Z' })), 'O limite do seu plano acabou no meio de Escrever a prova. Continuo?'],
+    ['cota gratuita', story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('free_limit', 'write_proof', USED_OF(0.5, 100))), 'A cota gratuita do opencode acabou no meio de Escrever a prova. Continuo?'],
+    ['crédito pago', story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('paid_credits', 'write_proof', USED_OF(0.5, 100))), 'O limite do plano acabou, e o agente passou a usar créditos pagos. Continuo?'],
+  ];
+  for (const [nome, events, question] of casos) {
+    const { line, stop } = parada(events, LIMIT_DISK);
+    assert.equal(stop.question, question, nome);
+    assert.equal(stop.question, board([seen(events)], AT).cards[0]?.wait?.question, nome);
+    assert.deepEqual(stop.resume, RETRY_LINE, nome);
+    assert.equal('intro' in line, false, nome);
+    assert.equal('usage' in line, false, nome);
+  }
+});
+
+test('janela, critério 32: o why é a hora da volta do cartão, no limite do plano e na cota gratuita, e falta sem ela, com data inválida e no crédito pago', () => {
+  const plano = (resets?: string) => story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('usage_limit', 'write_proof', resets === undefined ? {} : { resets_at: resets }));
+  const volta = board([seen(plano('2026-12-02T15:04:00.000Z'))], AT).cards[0]?.wait?.why;
+  assert.ok(volta);
+  assert.equal(parada(plano('2026-12-02T15:04:00.000Z'), LIMIT_DISK).stop.why, volta);
+  assert.equal('why' in parada(plano(), LIMIT_DISK).stop, false, 'sem resets_at');
+  assert.equal('why' in parada(plano('nao é data'), LIMIT_DISK).stop, false, 'data inválida');
+  const cota = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('free_limit', 'write_proof', { resets_at: '2026-12-02T15:04:00.000Z' }));
+  assert.equal(parada(cota, LIMIT_DISK).stop.why, volta, 'cota gratuita');
+  const credito = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('paid_credits', 'write_proof', { resets_at: '2026-12-02T15:04:00.000Z' }));
+  assert.equal('why' in parada(credito, LIMIT_DISK).stop, false, 'crédito pago');
+});
+
+test('janela, critério 32: a espera por outra execução e um motivo que não é um dos cinco não trazem título, intro, gasto nem caixa', () => {
+  const outros: RunEvent[][] = [
+    story(1, CREATED, WAIT_TICKET),
+    story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('motivo_novo', 'write_proof', USED_OF(0.5, 100))),
+  ];
+  for (const events of outros) {
+    const line = cabecalho(seen(events), AT, TICKET, events, LIMIT_DISK);
+    assert.equal('heading' in line, false);
+    assert.equal('intro' in line, false);
+    assert.equal('usage' in line, false);
+    assert.equal('stop' in line, false);
+  }
 });

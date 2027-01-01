@@ -852,9 +852,10 @@ function knownWait(one: Seen, flow: Flow, state: RunState, at: string): Wait | u
 /**
  * A espera de um cartão em `you`. Sem fluxo ou estado, a execução não pôde ser lida: a pergunta diz isso, e o motivo é o erro da
  * leitura. Com os dois, a regra da parada; uma parada que ela não cobre ganha a pergunta de motivo desconhecido, com o motivo
- * gravado. Um erro dentro da regra conta como não coberta, e o cartão segue.
+ * gravado. Um erro dentro da regra conta como não coberta, e o cartão segue. A caixa de uma parada por limite do painel usa esta
+ * mesma conta, para a pergunta e a hora da volta.
  */
-function waitOf(one: Seen, at: string): Wait {
+export function waitOf(one: Seen, at: string): Wait {
   const { flow, state } = one;
   if (flow === undefined || state === undefined) {
     const question = one.isConducted === true ? 'Esta execução anda, mas a janela não consegue lê-la. Atualize o Ovenbird e abra de novo.' : 'Não consigo ler esta execução.';
