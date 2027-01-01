@@ -220,3 +220,11 @@ Revisão da instrução que um agente segue (issue #69, critérios 17 a 21), fei
 
 - Nenhum agente de verdade leu a instrução ainda. O [roteiro](../../../docs/teste-conversa.md) espera uma pessoa.
 - O sentido do resto do texto depende de quem o lê: um teste não o confere.
+
+## Correção depois do primeiro uso com um agente de verdade
+
+Em 2026-12-31, a instrução foi usada pelo Claude Code, sem tela, e cinco regras entraram: o comando inteiro antes do sim, reler quando o programa do agente barra o comando, não sugerir liberar as respostas de vez, ler os arquivos um a um, e `--said` só com palavras já ditas (issue #58). Quem revisou não as escreveu.
+
+- **Corrigido:** faltava dizer de onde vem o `--said` quando a pessoa só disse "sim", e dois textos do roteiro se contradiziam.
+- Cada regra apagada, uma a uma, faz um teste cair.
+- O uso com um agente está em [teste-conversa.md](../../../docs/teste-conversa.md#o-que-já-foi-visto-sem-tela).
