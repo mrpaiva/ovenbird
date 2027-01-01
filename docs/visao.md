@@ -132,7 +132,7 @@ Um agente escreveu as perguntas e as opções, e o dono do projeto escolheu. A r
 
 ### O que vale hoje
 
-Os pontos e as respostas acima são direção futura e não autorizam nada agora. Hoje a prova alcança comandos e APIs, mas ainda não a tela. A memória só existe no design, e ali guarda lições com prova, não decisões de produto. O único programa de agente aceito é o Claude Code. Todo fluxo com agente começa pela aprovação do ticket, e o merge é sempre da pessoa.
+Os pontos e as respostas acima são direção futura e não autorizam nada agora. Hoje a prova alcança comandos e APIs, mas ainda não a tela. A memória só existe no design, e ali guarda lições com prova, não decisões de produto. O opencode pode [escrever o código](fluxo.md#escrever-com-o-opencode), e os outros papéis são do Claude Code. Todo fluxo com agente começa pela aprovação do ticket, e o merge é sempre da pessoa.
 
 O design já prevê, depois de dez entregas aceitas seguidas, somando os projetos, a conversa sobre merge automático. Para esse uso, o número dez ainda é uma proposta. Mesmo com o merge automático, [o merge continua humano](design.md#entrega) quando a mudança toca em dados, atualização automática, login, permissão ou no que roda sozinho.
 
@@ -144,4 +144,4 @@ Esta seção não faz parte da visão. São perguntas que um agente anotou em 20
 - **Decisão de produto:** como a fábrica reconheceria uma?
 - **Prova incompleta:** o que a fábrica faria sozinha quando não consegue provar tudo? Hoje ela para e pergunta.
 - **Sinais:** como a resposta do usuário e o dado de produção chegariam à fábrica?
-- **Segundo agente:** quando valeria construir o suporte a outro programa de agente, além do Claude Code? Para quem anotou, só uma entrega feita por esse segundo programa provaria que o Ovenbird não está amarrado a nenhum.
+- **Segundo agente:** quando valeria construir o suporte a outro programa de agente, além do Claude Code? Para quem anotou, só uma entrega feita por esse segundo programa provaria que o Ovenbird não está amarrado a nenhum. Já se sabe que o suporte ao opencode, só para escrever o código, foi construído; falta medir com entregas de verdade. A pergunta continua aberta.
