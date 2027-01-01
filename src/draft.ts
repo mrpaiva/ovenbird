@@ -165,9 +165,13 @@ export function wrongPrompt(wrong: readonly WrongFix[]): string {
 const WIDTH = 80;
 const INDENT = '   ';
 
-/** O texto numa ou mais linhas de até `WIDTH` letras, quebradas entre palavras. Uma palavra que não cabe fica inteira na sua. */
+/**
+ * O texto numa ou mais linhas de até `WIDTH` letras, quebradas entre palavras.
+ * Uma palavra que não cabe fica inteira na sua.
+ * Onde a linha quebra em espaços seguidos, um vira a quebra, e os outros vão com a palavra que vem depois: no fim da linha ninguém os veria.
+ */
 function wrap(indent: string, text: string): string[] {
-  const [first = '', ...words] = oneLine(text).split(/ +/);
+  const [first = '', ...words] = oneLine(text).split(/(?<! ) /);
   const lines = [indent + first];
   for (const word of words) {
     const last = lines.at(-1)!;

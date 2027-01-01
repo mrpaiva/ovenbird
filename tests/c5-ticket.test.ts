@@ -474,6 +474,32 @@ test('issue 33, critério 4: cada conserto quebra em até 80 letras, e um caminh
   assert.deepEqual([count('tudo'), count('ação')], [30, 14]);
 });
 
+test('issue 82, critério 1: os espaços seguidos aparecem no conserto, no passaria porque e no o que mudou', () => {
+  assert.deepEqual(
+    fixLines([{ fix: 'troca "a  b" por "a b"', passes: 'o caso lê   três', changed: 'x  y' }]),
+    ['', '1. troca "a  b" por "a b"', '   passaria porque: o caso lê   três', '   o que mudou: x  y', ''],
+  );
+});
+
+test('issue 82, critério 2: com os espaços, 80 letras cabem e 81 quebram, e os espaços que sobram vão para a linha seguinte', () => {
+  const first = (fix: string): string[] => fixLines([{ fix, passes: 'x', changed: 'y' }]).slice(1, -3);
+  const a = 'a'.repeat(70);
+  assert.deepEqual(first(`${a}   bbbb`), [`1. ${a}   bbbb`]);
+  assert.deepEqual(first(`${a}   bbbbb`), [`1. ${a}`, '     bbbbb']);
+  // A conta é por letra, e um emoji é uma só.
+  assert.deepEqual(first(`${a}   bbb🐦`), [`1. ${a}   bbb🐦`]);
+  assert.deepEqual(first(`${a}   ${'b'.repeat(75)} c`), [`1. ${a}`, `     ${'b'.repeat(75)}`, '   c']);
+  assert.deepEqual(first(`a  ${'b'.repeat(80)}`), ['1. a', `    ${'b'.repeat(80)}`]);
+});
+
+test('issue 82, critério 3: uma quebra no texto vira um espaço e se soma aos que vêm depois, e um texto sem espaços seguidos sai como antes', () => {
+  const first = (fix: string): string[] => fixLines([{ fix, passes: 'x', changed: 'y' }]).slice(1, -3);
+  assert.deepEqual(first('um\n  dois'), ['1. um   dois']);
+  assert.deepEqual(first('um\n\ndois'), ['1. um dois']);
+  const lines = fixLines([{ fix: `${'a'.repeat(70)} bbbbbb\nc`, passes: 'x', changed: 'x' }]);
+  assert.deepEqual(lines.map((line) => line.length), [0, 80, 4, 21, 17, 0]);
+});
+
 test('C20: se a segunda leitura não termina, o ticket que valia é gravado com o aviso', (t) => {
   const broken = `draft({ kind: 'outro' });`;
   const cases: [string[], string[], RegExp][] = [
