@@ -69,6 +69,16 @@ Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). `RunView`, de `a
 | 7 | provado: o que fica de fora mantém as quebras, os limites e a origem saem numa linha, cada aviso é um parágrafo, e o ticket inteiro abre fechado, num `pre`, com os recuos como vieram; falta a janela mostrá-lo, na parte 1-5 | em parte | `app/tests/run-page.test.ts`, `janela, critério 7` |
 | 10 | todo texto do ticket e da prova sai como texto, sem botão, link nem campo; a ação, `Tem que dar` e o texto de cada célula estão inteiros no `title`; falta ver o corte de 4 linhas no Electron, na parte 1-5 | em parte | `app/tests/run-page.test.ts`, `janela, critério 10` |
 
+## Parte 2-1: a caixa de uma aprovação
+
+Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa espera de aprovação, a pergunta, as respostas que o motor aceita, o caminho que ele sugere e o que impede a aprovação. O desenho e o clique são da parte 2-4.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 13 | provado: o leitor põe na caixa a pergunta (`Aprova este caso?`, `Aprova estes N casos?` ou `Aprova este ticket?`), com `since` e `ago` como no cartão; falta o desenho da caixa, que é da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 13`; `tests/run-feed.test.ts`, `janela, critério 13` |
+| 14 | provado: as respostas que o motor aceita (`Curto`, `Completo`, `Aprovar e começar`, `Ler o ticket de novo`), a linha do caminho sugerido com o porquê, o curto trancado por risco ou por falta de `## Scope`, e a sugestão guardada até a base ou o ticket mudarem; falta o bloco "Caminho" na janela, com o clique, que é da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 14`; `tests/run-feed.test.ts`, `janela, critério 14` |
+| 25 | provado: a frase "Para mudar o ticket, edite <caminho> e clique aqui." com o caminho do arquivo, e os erros do motor, da cópia ou do arquivo de origem mudado, no lugar dos caminhos e da aprovação; falta o botão "Ler o ticket de novo" e o pedido da versão nova ao motor, que são da parte 2-4 | em parte | `tests/panel.test.ts`, `janela, critério 25`; `tests/run-feed.test.ts`, `janela, critério 25` |
+
 ## Parte 2-2: o programa do pedido
 
 Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `src/run-order.ts` recebe pela entrada a resposta a uma execução.
