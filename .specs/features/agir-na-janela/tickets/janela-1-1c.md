@@ -90,7 +90,7 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 - title: feat(window): show the steps of one run in the panel (#246)
 - changes: O leitor do painel diz por quais passos a execução já passou, com o tempo de cada um, onde ela está, o que falta e qual foi a última volta. É o fim da parte 1-1 da issue #246. Refs #246.
 - check: rode `node src/run-feed.ts <execução>` com uma execução que voltou: o passo a que ela voltou traz `back`, com o motivo.
-- branch: feat/window-run-steps
+- branch: feature/window-run-steps
 
 ## Scope
 

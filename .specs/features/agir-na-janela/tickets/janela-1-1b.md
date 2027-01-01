@@ -71,10 +71,10 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 - O texto do ticket é o da cópia da versão atual, por `readCopy`, de `src/versions.ts`; num fluxo sem aprovação, é `run.ticket`. O parágrafo vem de `problem`, que `readTicket`, de `src/ticket.ts`, já devolve: o primeiro é o que vem antes da primeira linha vazia.
 - O pé do cartão é `footOf`, de `src/board.ts`. Separe nele uma função exportada que devolve as partes, e deixe `footOf` juntá-las com ` · `, para não haver duas contas. O nome do projeto é o que `projectOf`, de `src/board.ts`, já decide: exporte-a, sem mudar.
 - Um erro ao ler só o ticket, o tempo ou o gasto tira o campo, e não a linha. Os textos de fora, como o resumo e o erro, passam por `oneLine`.
-- Em `tests/modules.test.ts`, entra o módulo `window`, depois de `control` e de `board`, com os arquivos `panel` e `run-feed`, e com `uses` igual a `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control` e `board`. Em `tests/saved-runs.test.ts`, `run-feed.ts` entra em `DOORS`, em ordem alfabética: o aplicativo o abre pelo caminho. Nenhum outro teste que já existe muda.
+- Em `tests/modules.test.ts`, os arquivos `panel` e `run-feed` entram no módulo `window`. Se ele ainda não existe, crie-o depois de `control` e de `board`, com `uses` igual a `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control` e `board`. Em `tests/saved-runs.test.ts`, `run-feed.ts` entra em `DOORS`, em ordem alfabética: o aplicativo o abre pelo caminho. Nenhum outro teste que já existe muda.
 - Os testes novos ficam em `tests/panel.test.ts`, para `panel`, e em `tests/run-feed.test.ts`, para o programa, com `janela, critério 5`, `janela, critério 9` ou `janela, critério 11` no nome. O do critério 11 segue os imports a partir de `src/run-feed.ts` e falha se alcança `control.ts`, `launch.ts` ou `cli.ts`. Nenhum lê o relógio.
 - Na spec `.specs/features/agir-na-janela/plan.md`, a door 1 passa a dizer que `problem` traz também `why`, com o erro do motor, quando a execução não pode ser lida.
-- Em `docs/arquivos.md`, `src/panel.ts` e `src/run-feed.ts` ganham uma linha cada. `docs/criterios-agir-na-janela.md` é novo: diz em português o que já está provado dos critérios 5, 9 e 11, e o que falta, e entra no índice de `docs/README.md`.
+- Em `docs/arquivos.md`, `src/panel.ts` e `src/run-feed.ts` ganham uma linha cada. `docs/criterios-agir-na-janela.md`, que nasce aqui se ainda não existe, diz em português o que já está provado dos critérios 5, 9 e 11, e o que falta, e entra no índice de `docs/README.md`.
 - Não deixe na pasta do projeto rascunho nem saída de comando, como `r.txt`. Se criar um, apague, e confira a raiz com `ls -A` antes de terminar. O `git status` não funciona na caixa.
 
 ## Names
@@ -88,7 +88,7 @@ Cada caso roda numa pasta temporária, que é também o `HOME`, com `TZ=UTC` e `
 - title: feat(window): read the header of one run for the panel (#246)
 - changes: Um programa novo, `src/run-feed.ts`, escreve numa linha JSON o cabeçalho do painel de uma execução: o título, o resumo do ticket, a tentativa, o tempo e o gasto. Ele só lê. É o segundo ticket da parte 1-1 da issue #246. Refs #246.
 - check: rode `node src/run-feed.ts <execução>` com o identificador de uma execução sua: sai uma linha com o título dela.
-- branch: feat/window-run-feed
+- branch: feature/window-run-feed
 
 ## Scope
 
