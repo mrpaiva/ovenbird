@@ -277,6 +277,9 @@ test('janela, critério 5: as medidas do painel estão no CSS, como no ticket', 
     ['.run-name', 'font-weight', '450'],
     ['.run-time', 'font-size', '12px'],
     ['.run-time', 'color', 'var(--support)'],
+    ['.run-project', 'color', 'var(--support)'],
+    ['.run-step', 'color', 'var(--icon)'],
+    ['.run-step[aria-current]', 'color', 'var(--text)'],
     ['.run-step[aria-current]', 'background', 'var(--hover)'],
     ['.run-step[aria-current]', 'color', 'var(--text)'],
     ['.run-step[aria-current] .run-name', 'font-weight', '500'],
@@ -296,7 +299,7 @@ test('janela, critério 5: as medidas do painel estão no CSS, como no ticket', 
   for (const [selector, prop, expected] of MEDIDAS) assert.equal(value(selector, prop), expected, `${selector} ${prop}`);
 });
 
-test('janela, critério 5: os três textos cortados têm -webkit-box, vertical e overflow hidden', () => {
+test('janela, critério 5: os quatro textos cortados têm -webkit-box, vertical e overflow hidden', () => {
   for (const selector of ['.run-title', '.run-summary', '.run-back', '.run-project']) {
     assert.equal(value(selector, 'display'), '-webkit-box', selector);
     assert.equal(value(selector, '-webkit-box-orient'), 'vertical', selector);
