@@ -192,9 +192,12 @@ Parte 10, segunda metade. Resultado de 2026-12-31, numa caixa Linux.
 
 A conferência do disco e da caixa (`freeBytes`, `freeSpaceProblem`, `bwrapProblem`, `checkIsolation` e `runInBox`) saiu de `src/preflight.ts` para `src/machine.ts`, e a espera pela trava das cópias virou `waitForLock`, em `src/lock.ts`. `tests/modules.test.ts` acusa um texto do sistema ou um `sh` fora do módulo `system`.
 
-Rodaram, nesta caixa: `npm run typecheck`, saiu com 0; `node --test tests/machine.test.ts tests/modules.test.ts`, 35 testes, 35 passaram e 0 falharam; o item `testes` da lista do projeto, 112 casos e nenhuma falha; `sabotagens em dia`, saiu com 0; e as quatro provas do critério, cada uma com o resultado esperado.
+Rodaram:
 
-Não rodaram: os testes ligados do passo 14 do plano (`a2-preflight`, `opencode-check` e os outros), porque não estão na lista que a caixa roda. Então a mudança em `src/preflight.ts` e `src/worktree.ts` foi conferida pelo tipo e pelos testes acima, e não por eles.
+- Fora da caixa, no computador, com a `main` em `f37fe4a` junta: `npm run typecheck` e 26 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 535 testes, nenhuma falha, `skipped 0`.
+- Na revisão, também com a `main` junta: `npm run typecheck`, `tests/machine.test.ts` e `tests/modules.test.ts`.
+
+A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa um arquivo que mudou.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
