@@ -2,7 +2,7 @@ import { type Flow, isTerminal, own } from './flow.ts';
 import { checkRuntime, grantedLimits, type Role, roleRuntime, type RuntimePlan } from './runtime.ts';
 import type { RunState, Share } from './state.ts';
 import { lastWrite, readEvents, readRuntime, type RunDir, type RunView } from './store.ts';
-import { type Case, readTicket } from './ticket.ts';
+import { type Case, type Promised, readTicket } from './ticket.ts';
 import { measureTimes, type Times } from './times.ts';
 import { readCopy } from './versions.ts';
 
@@ -31,6 +31,12 @@ export function toTimes(run: RunDir, flow: Flow, { status, reason }: RunState): 
 export function casesIfThere(run: RunDir, { ticket }: RunState): Case[] | undefined {
   const copy = ticket === undefined ? undefined : readCopy(run, ticket);
   return copy?.state === 'ok' ? readTicket(copy.text).ticket.cases : undefined;
+}
+
+/** O que o ticket aprovado promete, se a cópia dele ainda é a mesma. */
+export function promiseIfThere(run: RunDir, { ticket }: RunState): Promised | undefined {
+  const copy = ticket === undefined ? undefined : readCopy(run, ticket);
+  return copy?.state === 'ok' ? readTicket(copy.text).promise : undefined;
 }
 
 export function toUsage({ run, flow, state }: RunView): RunUsage {

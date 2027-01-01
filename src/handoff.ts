@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { shellWord } from './errors.ts';
 import { namedFiles } from './findings.ts';
 import type { Project } from './flow.ts';
 import { brokenText, caseLine, checkLines } from './proof.ts';
@@ -75,7 +76,7 @@ export function findingPrograms(run: RunDir, findings: readonly Finding[], confi
     const named = namedFiles(finding.command, sums).map((name) => [name, read(name)] as const);
     // O que o programa importa vai junto.
     const helpers = Object.keys(sums).filter((name) => !named.some(([other]) => other === name) && named.some(([, text]) => text.includes(path.basename(name))));
-    return [`${id}: ${finding.command.join(' ')}`, ...[...named, ...helpers.map((name) => [name, read(name)] as const)].map(([name, text]) => `.ovenbird/${name}:\n${text}`)];
+    return [`${id}: ${finding.command.map((arg) => shellWord(arg)).join(' ')}`, ...[...named, ...helpers.map((name) => [name, read(name)] as const)].map(([name, text]) => `.ovenbird/${name}:\n${text}`)];
   }).join('\n\n');
 }
 

@@ -486,6 +486,8 @@ test('issue 82, critério 2: com os espaços, 80 letras cabem e 81 quebram, e os
   const a = 'a'.repeat(70);
   assert.deepEqual(first(`${a}   bbbb`), [`1. ${a}   bbbb`]);
   assert.deepEqual(first(`${a}   bbbbb`), [`1. ${a}`, '     bbbbb']);
+  // A conta é por letra, e um emoji é uma só.
+  assert.deepEqual(first(`${a}   bbb🐦`), [`1. ${a}   bbb🐦`]);
   assert.deepEqual(first(`${a}   ${'b'.repeat(75)} c`), [`1. ${a}`, `     ${'b'.repeat(75)}`, '   c']);
   assert.deepEqual(first(`a  ${'b'.repeat(80)}`), ['1. a', `    ${'b'.repeat(80)}`]);
 });
