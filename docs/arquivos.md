@@ -2,7 +2,7 @@
 
 A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<projeto>/`; ao lado de cada ticket, `25.preparo.json` guarda quanto ele custou, o que você respondeu e a recomendação, se houve uma. As conversas do `ticket` ficam em `~/.local/state/ovenbird/tickets/`.
 
-O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`. Numa entrega reaberta com `reprove`, `deliveries/<n>/` guarda a `entrega.md`, o `pr.md` e o `changes.patch` da entrega que foi reaberta, de número `n`. `changes-<versão>.patch` é o trabalho de uma versão do ticket que foi trocada; `changes-<versão>-espera-<n>.patch` é o código escrito antes de uma espera que um agente apontou, comparado com a base antiga, e `n` conta toda espera que acabou na execução. `waiting_on` e `wait_over` marcam o começo e o fim de uma espera.
+O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`. Numa entrega reaberta com `reprove`, `deliveries/<n>/` guarda a `entrega.md`, o `pr.md` e o `changes.patch` da entrega que foi reaberta, de número `n`. `changes-<versão>.patch` é o trabalho de uma versão do ticket que foi trocada; `changes-<versão>-espera-<n>.patch` é o código escrito antes de uma espera que um agente apontou, comparado com a base antiga, e `n` conta toda espera que acabou na execução. `waiting_on` e `wait_over` marcam o começo e o fim de uma espera. A conversa do opencode fica na pasta `opencode/` da execução.
 
 | Arquivo | Papel |
 | --- | --- |
@@ -41,6 +41,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/lock.ts` | trava da execução: pegá-la, ver quem a segura e encerrar o que sobrou do último passo; e a espera por uma trava, que a das cópias usa |
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/plan-limit.ts` | se o limite do plano, ou a cota gratuita de um modelo do opencode, que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
+| `src/errors.ts` | os erros de pedido recusado e de uso errado, e a limpeza do texto que vem de fora: uma linha só, sem sequências de controle do terminal, e o jeito de citar caminhos e textos na tela |
 | `src/text.ts` | os textos de base: cortar, comparar, juntar nomes, encurtar um commit, o resumo sha256 e as línguas da entrega; funções puras |
 | `src/paths.ts` | todo caminho da máquina: a pasta pessoal, as pastas do Ovenbird dentro dela, os arquivos do motor que são abertos pelo caminho e o programa do Node; e o nome da pasta da prova dentro da pasta de trabalho |
 | `src/process.ts` | identificar e encerrar processos |
@@ -61,6 +62,9 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
 | `src/opencode-call.ts` | faz uma chamada do opencode na caixa dele, acompanha a saída e o encerra na hora certa |
+| `src/opencode.ts` | lê o que o opencode diz na saída e decide o desfecho, o lembrete, a retomada e quando ele parou de avançar; funções puras |
+| `src/bridge.ts` | a ponte: roda dentro da caixa do opencode, abre o programa e leva as conexões dele ao socket da saída |
+| `src/exit.ts` | a saída: fora da caixa, só liga a `opencode.ai:443` |
 | `src/answers.ts` | os formatos em que o agente responde ao preparar um ticket, e a leitura deles; funções puras |
 | `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
