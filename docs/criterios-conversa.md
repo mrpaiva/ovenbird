@@ -75,7 +75,7 @@ Resultado de 2026-12-30, com Node 24, num Linux de mesa, com a `main` do dia. `n
 | # | Critério | Resultado | Testes |
 | --- | --- | --- | --- |
 | 22 | o aviso termina com `; veja com ovenbird pending`, e a entrega de projeto de exemplo continua sem ele | passou | 8 em `tests/notice-ending.test.ts`, os de "issue 70, critério 1" e "issue 70, critério 3"; "issue 44, critério 6: desistir não avisa que terminou" em `reprove`; e um em cada um destes, que já fixavam o final antigo: `a5-limits` (limite de gasto), `c6-failing` (itens que falham), `dependency` (queda na espera) e `s4-person` (pergunta) |
-| 23 | o corte é em 500 e nunca alcança o final, e a conta é antes de escapar | passou | 4 em `tests/notice-ending.test.ts`: "a pergunta de 451, 452, 453 e 600 letras...", "o corte é antes de escapar `&`", "um aviso sem o final é cortado em 500, como antes", "uma pergunta com quebra de linha perde a sobra antes do final" |
+| 23 | o corte é em 300 e nunca alcança o final; sem ele, é no meio e guarda o fim; e a conta é antes de escapar | passou, em 2026-12-31 | 5 em `tests/notice-ending.test.ts`: "a pergunta de 251, 252, 253 e 600 letras...", "o corte é antes de escapar `&`", "um aviso sem o final também é cortado em 300, no meio", "um aviso longo sem o final guarda o comando do fim", "uma pergunta com quebra de linha perde a sobra antes do final" |
 
 ## S7: o estado certo de dentro de uma caixa
 
@@ -108,7 +108,7 @@ O teste do disco só de leitura não roda dentro da caixa da prova: o `bwrap` n�
 - **Duas partes não têm teste de comando no projeto.** São a ordem do critério 2, que a suíte só confere na função pura, e o número do registro (`item`) no `--json`. Os casos do ticket provaram as duas pelo comando, mas a suíte não as repete.
 - **A tela no terminal de uma pessoa.** Os testes conferem o texto e a ausência de ESC, e não as quebras numa janela estreita.
 - **O uso com execuções de verdade.** Os testes escrevem as execuções à mão.
-- **O aviso na tela, com o final à vista numa pergunta longa.** Os testes conferem o que chega ao `notify-send`, e não o que a área de trabalho mostra; falta uma pessoa ver.
+- **O aviso na tela, com o final à vista numa pergunta longa.** Os testes conferem o que chega ao `notify-send`, e não o que a área de trabalho mostra. Numa sessão do GNOME 50.1 aberta só para o teste, 300 letras couberam com o final; falta uma pessoa ver na tela dela.
 - **A sessão do Claude Code com o sandbox ligado.** Os critérios 24 e 25 foram testados com `bwrap` direto. O sinal do sandbox do Claude Code, a variável `SANDBOX_RUNTIME`, só foi testado com ela posta à mão, e o aviso ainda não foi visto numa sessão real. Uma pessoa ainda precisa ver a sessão real.
 - **O `stats` e o estado de cada execução.** O `stats` não mostra o estado de cada execução, então o teste dele só confere que lê e sai com 0.
 - **O sandbox do Claude Code de verdade.** Só uma pessoa consegue ver a recusa dentro dele. O teste do disco só de leitura usa `bwrap --ro-bind`, que monta o mesmo efeito.
