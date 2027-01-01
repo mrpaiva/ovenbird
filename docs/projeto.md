@@ -75,7 +75,7 @@ Se a mudança pronta toca um arquivo de fora da lista, ou passa de 200 linhas, a
 O [`setup`](#ir-da-issue-à-entrega) faz os três primeiros itens. À mão, são quatro coisas, numa pasta fora do repositório do projeto:
 
 1. **O fluxo:** copie a pasta [examples/entrega/flow](../examples/entrega/flow). Ela serve como está.
-2. **Os modelos e os limites:** copie [claude.json](../examples/entrega/claude.json) e ajuste `limits`, que vale para cada execução. `short` troca o modelo de um papel no caminho curto, e `ticket` é de quem escreve o ticket. O `implementer` pode também [escrever com o opencode](fluxo.md#escrever-com-o-opencode).
+2. **Os modelos e os limites:** copie [claude.json](../examples/entrega/claude.json) e ajuste os modelos. Em `limits`, ponha `usd`, `minutes`, os dois, ou apague o campo para não ter limite; cada um vale sozinho e uma execução sem limite não para por custo nem por tempo. `short` troca o modelo de um papel no caminho curto, e `ticket` é de quem escreve o ticket, com o teto próprio em `ticket.limits`. O `implementer` pode também [escrever com o opencode](fluxo.md#escrever-com-o-opencode).
 3. **O projeto,** num `project.json` como [este](../examples/entrega/project.json):
    - `repository`: a pasta do projeto, que precisa ser a raiz do repositório;
    - `base`: a branch de partida, como `main`. Sem ela, vale a que estiver aberta;

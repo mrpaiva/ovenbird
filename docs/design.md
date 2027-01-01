@@ -165,7 +165,7 @@ erDiagram
 |---|---|---|---|
 | `Flow` | os passos e para onde cada veredito leva | novo | [Fluxo](#fluxo) |
 | `Run` e `Event` | uma execução e tudo o que aconteceu nela, inclusive a avaliação da pessoa | novo | [Fluxo](#fluxo) |
-| `RuntimePlan` | qual programa e modelo faz cada papel, e os limites | novo | [Agente](#agente) |
+| `RuntimePlan` | qual programa e modelo faz cada papel, e os limites, quando houver | novo | [Agente](#agente) |
 | `Project` | repositório, comandos, arquivos protegidos e escolhas do projeto | novo | [Fluxo](#fluxo) |
 | `Ticket` e `Case` | o esperado e os casos do roteiro | novo | [Ticket](#ticket) |
 | `CaseResult` | resultado e evidência de um caso | novo | [Prova](#prova) |
@@ -213,7 +213,7 @@ São as decisões difíceis de desfazer. As fatias as citam pelo código.
 
 ### D1 — O fluxo é um arquivo, separado de quem o executa
 
-**Regra.** O `Flow` diz os passos, os vereditos e quantas tentativas cabem. O `RuntimePlan` diz qual programa e modelo faz cada papel, e o teto de custo e tempo. Nenhum dos dois contém segredo.
+**Regra.** O `Flow` diz os passos, os vereditos e quantas tentativas cabem. O `RuntimePlan` diz qual programa e modelo faz cada papel, e o teto de custo e tempo, quando houver. Nenhum dos dois contém segredo.
 
 **Consequência.** Trocar de modelo ou de fornecedor não mexe no processo. O fluxo é conferido por inteiro antes de gastar o primeiro token.
 
@@ -297,7 +297,7 @@ O que precisa de alguém para avançar.
 |---|---|---|
 | [Fluxo](#fluxo) | um fluxo só com scripts e perguntas roda, para e continua | clara |
 | [Ticket](#ticket) | ticket e roteiro conferidos e aprovados de uma vez | clara — 1 default assumido |
-| [Agente](#agente) | um agente trabalha preso na sua worktree, com limites | construída; falta rodar o [roteiro de teste](teste-agente.md) com o Claude de verdade |
+| [Agente](#agente) | um agente trabalha preso na sua worktree, com os limites configurados, se houver | construída; falta rodar o [roteiro de teste](teste-agente.md) com o Claude de verdade |
 | [Avaliação](#avaliação) | a pessoa diz se aceitaria a entrega, e um comando mostra as medidas do projeto | clara |
 | [Prova](#prova) | casos rodados no código antigo e no novo, com evidência | clara |
 | [Entrega](#entrega) | uma branch com o que foi provado, um texto que diz o que mudou, e o PR quando a pessoa pede | clara |
@@ -305,7 +305,7 @@ O que precisa de alguém para avançar.
 | [Conversa](../.specs/features/conversa/plan.md) | a pessoa vê tudo o que espera o seu retorno num comando só, e responde sem decorar nada | em construção; todos os critérios estão [construídos](criterios-conversa.md), e falta o [roteiro](teste-conversa.md) inteiro com um agente de verdade |
 | [Janela e quadro](../.specs/features/janela-e-quadro/plan.md) | a pessoa vê num aplicativo, sem digitar nada, em que etapa está cada execução e qual espera por ela | spec aprovada; a construção espera a fatia Paralelo e a issue #76 |
 | [Plano mais barato](../.specs/features/plano-mais-barato/plan.md) | o planejador que refaz um plano continua a conversa, em vez de reler o projeto | a S1, continuar a conversa, está [pronta](criterios-plano-mais-barato.md); a leitura menor no primeiro plano ficou para depois |
-| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; da primeira issue, encerrar a chamada parada ou sem fim está [construído](criterios-onda.md), e o limite opcional ainda não; nenhum dos dois depende da onda |
+| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; da primeira issue, encerrar a chamada parada ou sem fim e o limite opcional numa execução estão [construídos](criterios-onda.md); faltam o limite de `ovenbird ticket` e o que o `setup` e os exemplos gravam; nenhum dos dois depende da onda |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |
@@ -447,7 +447,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 
 ### Agente
 
-> **Entrega:** um papel do fluxo é executado por um agente isolado, com modelo e limites definidos fora do fluxo.
+> **Entrega:** um papel do fluxo é executado por um agente isolado, com modelo e, se configurado, limites definidos fora do fluxo.
 > **Status:** construída; falta rodar o [roteiro de teste](teste-agente.md) com o Claude de verdade · **Aplica:** D1 (O fluxo é um arquivo, separado de quem o executa), D2 (Código escolhe o próximo passo), D5 (Cada agente trabalha preso na sua worktree), D9 (Modelo forte planeja, modelo barato executa) · **Depende de:** Fluxo, Ticket
 
 **Comportamento**
@@ -460,7 +460,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 | Modelo forte encontra dúvida de produto | pergunta à pessoa, com o motivo e o que já tentou; o que é pequeno e reversível, decide e registra | `product_question` |
 | Executor trava ou termina sem alterar nada | volta ao modelo forte, que revisa o plano; conta como tentativa | `blocked` ou `no_change` |
 | Prova falha | o forte recebe a falha e o que foi mudado, e revisa o plano | nova tentativa do barato |
-| Limite de custo ou de tempo atingido | para e mostra até onde chegou | `waiting` |
+| Limite de custo ou de tempo configurado e atingido | para e mostra até onde chegou | `waiting` |
 | Limite de uso da assinatura esgotado | para sem gastar tentativa | `waiting` |
 | Uma chamada do Claude Code fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta; no opencode, são [10 minutos sem nada do provedor](fluxo.md#escrever-com-o-opencode), sem teto de usos de ferramenta | é encerrada, e a execução para com o motivo; `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless`; no opencode, `agent_unavailable` |
 
@@ -474,7 +474,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 |---|---|
 | `RuntimePlan.roles` | programa e modelo de cada papel: planejador, testador, implementador e revisor; o esforço é só do Claude Code |
 | `Plan` | arquivos a mudar, passos na ordem, o que não mexer e que solução pronta foi procurada; cada revisão guarda a anterior e o motivo |
-| `RuntimePlan.limits` | custo e tempo de agente máximos por ticket; ao chegar neles a `Run` espera, e `resume` libera mais um igual |
+| `RuntimePlan.limits` | custo e/ou tempo de agente máximos por execução, opcionais e cada um vale sozinho; sem eles a `Run` não para por custo nem tempo, e com eles espera ao chegar, e `resume` libera mais um igual |
 | `Project.protected` | arquivos que o agente não pode mudar, como configuração de testes e de CI |
 | `Project.review` | liga ou desliga a revisão |
 

@@ -128,7 +128,7 @@ test('D7, D19: um projeto com filtro avisa no run, e só para se a mudança pass
   const warning = 'aviso: este projeto usa filtro do git (cofre, lfs); se a mudança criar ou alterar um arquivo assim, a entrega para sem criar a branch, e ovenbird cancel grava a mudança em changes.patch; se o ticket precisa disso, use um fluxo sem deliver\n';
   fs.writeFileSync(world.path('repo/.git/info/attributes'), 'segredo.txt filter=cofre\n');
   const { code, err, out } = world.cli('run', 'project.json', 'ticket.md');
-  assert.deepEqual([code, err], [0, warning]);
+  assert.deepEqual([code, err], [0, `${warning}limite: US$ 5 e 60 min\n`]);
   const id = out.trim();
   await world.settled(id);
   world.approve(id);

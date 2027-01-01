@@ -3,6 +3,7 @@ import { PAUSES } from './journal.ts';
 import { itemText } from './review.ts';
 import { reviewState, type RunState } from './state.ts';
 import type { Facts } from './stats.ts';
+import type { Limits } from './runtime.ts';
 import { isExample } from './store.ts';
 
 /** O que espera a pessoa: o que está parado, um caso em aberto ou uma entrega sem avaliação. */
@@ -14,7 +15,7 @@ export type Candidate = Facts & {
   flow: Flow;
   step: string | null;
   options?: string[];
-  limits?: { usd: number; minutes: number };
+  limits?: Limits;
 };
 
 export type PendingItem = {
@@ -86,8 +87,8 @@ function reasonText({ reason = '', detail = '' }: RunState): string {
 /** O que a pessoa libera ao retomar: o limite inteiro de `runtime.json`, e só onde ele existe. */
 export function releasesOf(reason: string, limits: Candidate['limits']): PendingItem['releases'] {
   if (limits === undefined) return undefined;
-  if (reason === 'cost_limit') return { usd: limits.usd };
-  if (reason === 'time_limit') return { minutes: limits.minutes };
+  if (reason === 'cost_limit') return limits.usd === undefined ? undefined : { usd: limits.usd };
+  if (reason === 'time_limit') return limits.minutes === undefined ? undefined : { minutes: limits.minutes };
   return undefined;
 }
 

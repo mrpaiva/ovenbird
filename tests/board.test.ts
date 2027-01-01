@@ -1237,6 +1237,16 @@ test('quadro, critério 29: tempo diz o que libera em minutos, com vírgula quan
   assert.deepEqual(waitOf29(para('cost_limit')), { question: 'O limite de gasto acabou no meio de Planejar. Continuo?' }, 'sem limite lido, sem motivo');
 });
 
+test('issue 114, parte 3, critério 6: só o limite que existe explica o que continuar libera', () => {
+  const para = (reason: string, limits: Seen['limits']): Seen => seenOf('aaaaa1', from('plan'), [BASE, started('plan'), PAUSE('plan', reason)], { limits });
+  assert.deepEqual(waitOf29(para('cost_limit', { usd: '5,00' })), { question: 'O limite de gasto acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais US$ 5,00.' });
+  assert.deepEqual(waitOf29(para('time_limit', { minutes: 45 })), { question: 'O tempo acabou no meio de Planejar. Continuo?', why: 'Continuar libera mais 45 min.' });
+  assert.deepEqual(waitOf29(para('cost_limit', { minutes: 45 })), { question: 'O limite de gasto acabou no meio de Planejar. Continuo?' }, 'sem limite de gasto, sem motivo');
+  assert.deepEqual(waitOf29(para('time_limit', { usd: '5,00' })), { question: 'O tempo acabou no meio de Planejar. Continuo?' }, 'sem limite de tempo, sem motivo');
+  assert.deepEqual(waitOf29(para('cost_limit', {})), { question: 'O limite de gasto acabou no meio de Planejar. Continuo?' });
+  assert.deepEqual(waitOf29(para('time_limit', {})), { question: 'O tempo acabou no meio de Planejar. Continuo?' });
+});
+
 test('quadro, critério 29: limite do plano diz a volta no mesmo dia, em outro dia, ou em outro mês, e sem data não diz nada', () => {
   const para = (resetsAt?: string): Seen => seenOf('aaaaa1', from('plan'), [BASE, started('plan'), ev({ type: 'paused', step: 'plan', reason: 'usage_limit', detail: 'd', ...(resetsAt === undefined ? {} : { resets_at: resetsAt }) })]);
   const question = 'O limite do seu plano acabou no meio de Planejar. Continuo?';

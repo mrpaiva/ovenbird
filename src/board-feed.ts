@@ -132,8 +132,9 @@ function askedOf(run: RunDir, flow: Flow, state: RunState): Pick<Seen, 'cases' |
   try {
     if (state.status !== 'waiting') return {};
     if (state.reason === 'cost_limit' || state.reason === 'time_limit') {
-      const limits = runtimeIfThere(run)?.limits;
-      return limits === undefined ? {} : { limits: { usd: money(limits.usd), minutes: limits.minutes } };
+      const { usd, minutes } = runtimeIfThere(run)?.limits ?? {};
+      const limits = { ...(usd === undefined ? {} : { usd: money(usd) }), ...(minutes === undefined ? {} : { minutes }) };
+      return Object.keys(limits).length === 0 ? {} : { limits };
     }
     if (state.reason !== undefined) return {};
     const step = own(flow.steps, state.current);

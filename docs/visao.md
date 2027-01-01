@@ -113,7 +113,7 @@ Estes pontos completam a visão. Vieram de uma conversa com o dono do projeto no
 - O Ovenbird precisa da inteligência de decidir o que pode entregar sozinho e o que precisa de supervisão.
 - Ele deve ser autônomo. Os olhos dele são o `delivery-test`, o método que prova as entregas ([créditos](../README.md#créditos)). A memória é o [ai-memory](https://github.com/akitaonrails/ai-memory), uma wiki em Markdown.
 - A pessoa deve aprovar o mínimo possível, de preferência só decisões de produto.
-- Há uma exceção, proposta por um agente e aceita pelo dono do projeto: o que não dá para desfazer também chama a pessoa. Por exemplo, apagar dados reais, abrir uma permissão ou gastar além do limite.
+- Há uma exceção, proposta por um agente e aceita pelo dono do projeto: o que não dá para desfazer também chama a pessoa. Por exemplo, apagar dados reais, abrir uma permissão ou gastar além do limite que ela pôs.
 - O merge automático faz parte da visão, conquistado projeto a projeto. Um agente perguntou, e o dono do projeto confirmou.
 
 ### Perguntas já respondidas

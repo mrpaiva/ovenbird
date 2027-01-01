@@ -165,7 +165,7 @@ for (const [name, fields, options, expected] of [
 test('R4: run avisa do mesmo jeito e começa', (t) => {
   const world = new HabitWorld(t, {}, english({ title: 'Free shipping', branch: 'feature/x' }));
   const { code, err } = world.cli('run', 'project.json', 'ticket.md');
-  assert.deepEqual([code, err], [0, 'aviso: title não segue o formato dos commits deste repositório, tipo(escopo): assunto, como em "feat(cart): add the total of item 0 to the page"\n']);
+  assert.deepEqual([code, err], [0, 'aviso: title não segue o formato dos commits deste repositório, tipo(escopo): assunto, como em "feat(cart): add the total of item 0 to the page"\nlimite: US$ 5 e 60 min\n']);
 });
 
 test('R2: a língua do texto é a do que a pessoa escreveu; sem ela, a dos commits; sem nenhuma, português', (t) => {
