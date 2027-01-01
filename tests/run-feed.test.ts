@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { stripTypeScriptTypes } from 'node:module';
 import { sha256 } from '../src/text.ts';
 import { single } from './reviews.ts';
-import { World } from './world.ts';
+import { commit } from './tickets.ts';
+import { until, World } from './world.ts';
 
 // Datas fixas nos eventos: o leitor lê a hora do relógio só para a linha `at`, que estes casos conferem pelo formato.
 const ROOT = path.join(import.meta.dirname, '..');
@@ -69,7 +71,77 @@ test('janela, critério 5: o leitor escreve uma linha com o cabeçalho de uma es
   assert.equal(err, '');
   assert.equal(out.trimEnd().split('\n').length, 1);
   assert.match(String(line.at), ISO);
-  assert.deepEqual({ ...line, at: undefined }, { v: 1, type: 'run', at: undefined, run: RUN, seen: 2, project: 'loja', title: 'Frete grátis', summary: 'Quem compra R$ 100 paga o frete.', chips: ['Ticket novo'] });
+  assert.deepEqual(
+    { ...line, at: undefined },
+    {
+      v: 1,
+      type: 'run',
+      at: undefined,
+      run: RUN,
+      seen: 2,
+      project: 'loja',
+      title: 'Frete grátis',
+      summary: 'Quem compra R$ 100 paga o frete.',
+      chips: ['Ticket novo'],
+      steps: [
+        { name: 'Aprovar', kind: 'person', state: 'you' },
+        { name: 'Escrever a prova', kind: 'agent', state: 'todo' },
+        { name: 'Provar o código de hoje', kind: 'script', state: 'todo' },
+        { name: 'Planejar', kind: 'agent', state: 'todo' },
+        { name: 'Implementar', kind: 'agent', state: 'todo' },
+        { name: 'Provar a mudança', kind: 'script', state: 'todo' },
+        { name: 'Revisar', kind: 'agent', state: 'todo' },
+        { name: 'Entregar', kind: 'script', state: 'todo' },
+      ],
+    },
+  );
+});
+
+/** Prende a trava de uma execução com um `flock` vivo, e espera que ela esteja presa. O `World` faz a limpeza. */
+async function hold(world: World, lock: string): Promise<void> {
+  spawn('flock', ['-o', lock, 'sleep', '60'], { env: world.env, stdio: 'ignore' });
+  await until(() => spawnSync('flock', ['-n', lock, 'true'], { env: world.env }).status !== 0);
+}
+
+/** O estado que o leitor dá a cada passo, pelo nome. */
+function stateOf(line: Record<string, unknown>, name: string): unknown {
+  return (line.steps as { name: string; state: string }[]).find((step) => step.name === name)?.state;
+}
+
+test('janela, critério 5: uma execução presa na fila de vaga mostra o passo atual como now, e you quando a vaga não existe', async (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, { type: 'baseline', checks: [], evidence: 'x' }, { type: 'queued', step: 'write_proof', slot: 'agent' }], { copies: { 1: TICKET } });
+  await hold(world, world.path('.local', 'state', 'ovenbird', 'runs', RUN, 'lock'));
+  assert.equal(stateOf(readRun(world).line, 'Escrever a prova'), 'now');
+  // Com a vaga de agente em zero, a fila não anda: a pessoa precisa olhar.
+  fs.mkdirSync(world.path('.config', 'ovenbird'), { recursive: true });
+  fs.writeFileSync(world.path('.config', 'ovenbird', 'machine.json'), JSON.stringify({ version: 1, slots: { agent: 0 } }));
+  assert.equal(stateOf(readRun(world).line, 'Escrever a prova'), 'you');
+});
+
+test('janela, critério 5: uma execução que espera outra anda como now, e vira you quando a outra termina cancelada', async (t) => {
+  const world = feed(t);
+  commit(world, { 'arquivo.txt': 'x\n' });
+  const git = (...args: string[]): string => {
+    const result = spawnSync('git', ['-C', world.path('repo'), ...args], { env: world.env, encoding: 'utf8' });
+    if (result.status !== 0) throw new Error(result.stderr);
+    return result.stdout.trim();
+  };
+  git('branch', '-M', 'main');
+  const head = git('rev-parse', 'HEAD');
+  const flow = JSON.parse(EXAMPLE) as Record<string, unknown>;
+  // `bbbbbb` anda sozinha, com a trava presa, e `aaaaaa` espera por ela.
+  writeRun(world, 'bbbbbb', [{ type: 'run_created', project: 'loja', flow: 'f' }, { type: 'baseline', checks: [], evidence: 'x' }, { type: 'step_started', step: 'plan', visit: 1, interrupted: false }], { flow: JSON.stringify({ ...flow, start: 'plan' }) });
+  writeRun(world, RUN, [
+    { type: 'run_created', project: 'loja', flow: 'f', base: head, from: 'refs/heads/main' },
+    { type: 'waiting_on', step: 'write_proof', by: 'ticket', reason: 'after: bbbbbb', on: [{ run: 'bbbbbb' }] },
+  ], { flow: JSON.stringify({ ...flow, start: 'write_proof' }) });
+  await hold(world, world.path('.local', 'state', 'ovenbird', 'runs', 'bbbbbb', 'lock'));
+  await hold(world, world.path('.local', 'state', 'ovenbird', 'runs', RUN, 'lock'));
+  assert.equal(stateOf(readRun(world).line, 'Escrever a prova'), 'now');
+  // A outra termina cancelada: a espera não tem mais para onde ir, e a pessoa precisa olhar.
+  writeRun(world, 'bbbbbb', [{ type: 'run_created', project: 'loja', flow: 'f' }, { type: 'ended', state: 'cancelled' }], { flow: JSON.stringify({ ...flow, start: 'plan' }) });
+  assert.equal(stateOf(readRun(world).line, 'Escrever a prova'), 'you');
 });
 
 test('janela, critério 5: um passo de 90 s e um gasto de 0,216 dão as etiquetas de tempo e de gasto', (t) => {

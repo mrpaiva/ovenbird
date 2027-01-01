@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import type { Seen } from '../src/board.ts';
+import { board, type Seen } from '../src/board.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { panel, type RunPanel } from '../src/panel.ts';
+import { panel, type PanelStep, type RunPanel } from '../src/panel.ts';
 import { computeState } from '../src/state.ts';
-import type { Times } from '../src/times.ts';
+import { measureTimes, type Times } from '../src/times.ts';
 import { single, story } from './reviews.ts';
 
 // Horas e textos fixos: a função do painel recebe a hora por parâmetro, e este arquivo não lê relógio.
@@ -35,8 +35,8 @@ function unreadable(problem?: string): Seen {
 }
 
 /** O cabeçalho de uma execução que pode ser lida. Uma mensagem no lugar dele é um erro do teste. */
-function cabecalho(one: Seen, at: string, ticket?: string): RunPanel {
-  const line = panel(one, at, ticket);
+function cabecalho(one: Seen, at: string, ticket?: string, events?: RunEvent[]): RunPanel {
+  const line = panel(one, at, ticket, events);
   if (line.type !== 'run') throw new Error(`o painel devolveu uma mensagem: ${line.text}`);
   return line;
 }
@@ -56,8 +56,9 @@ test('janela, critério 5: a linha do cabeçalho de uma espera de aprovação sa
     title: 'Frete grátis',
     summary: 'Quem compra R$ 100 paga o frete.',
     chips: ['Ticket novo', '6 min', 'US$ 0,22'],
+    steps: [],
   });
-  assert.deepEqual(Object.keys(line), ['v', 'type', 'at', 'run', 'seen', 'project', 'title', 'summary', 'chips']);
+  assert.deepEqual(Object.keys(line), ['v', 'type', 'at', 'run', 'seen', 'project', 'title', 'summary', 'chips', 'steps']);
 });
 
 test('janela, critério 5: sem título, o título é o identificador; sem projeto, o nome é projeto desconhecido', () => {
@@ -117,3 +118,280 @@ test('janela, critério 9: uma execução sem estado tem a mensagem de que não 
   assert.deepEqual(panel(unreadable(), AT), { v: 1, type: 'problem', text: 'Não consigo ler esta execução.' });
   assert.deepEqual(panel(unreadable('  \n '), AT), { v: 1, type: 'problem', text: 'Não consigo ler esta execução.' });
 });
+
+// Os passos: a história de cada caso sai como corpos de evento, e `story` a numera. O fluxo é o do exemplo, salvo onde o caso diz.
+
+/** O corpo de um evento que começa um passo, na visita dada. */
+const started = (step: string, visit = 1): EventBody => ({ type: 'step_started', step, visit, interrupted: false });
+/** O corpo de um evento que termina um passo com um veredito. */
+const finished = (step: string, verdict: string, extra: Partial<EventBody> = {}): EventBody => ({ type: 'step_finished', step, verdict, ...extra }) as EventBody;
+const WRITE = started('write_proof');
+const PROVE = started('prove');
+const PLAN = started('plan');
+const IMPLEMENT = started('implement');
+/** A prova da mudança que falhou: o caso C2 não bateu, e o passo mandou para `plan`. */
+const PROVE_FAILED = finished('prove', 'failed', {
+  summary: 'Um caso falhou.',
+  data: { side: 'new', proof: 1, cases: [{ case: 'C2', outcome: 'failed', why: 'different', expected: '4,5', observed: '4,1' }], checks: [] },
+} as Partial<EventBody>);
+/** Uma revisão que achou um defeito confirmado: a volta é para `plan`. */
+const REVIEW_DEFECT = finished('review', 'defect', {
+  summary: 'Um defeito.',
+  data: { review: { findings: [{ confirmed: true, expected: '4,5', observed: '4,1', why: 'different', detail: '' }] } },
+} as Partial<EventBody>);
+
+/** Os corpos de uma execução que aprovou o ticket, implementou, e cuja prova da mudança falhou; `extra` vem depois. */
+function failedProof(...extra: EventBody[]): EventBody[] {
+  return [CREATED, ASKED, APPROVED, IMPLEMENT, finished('implement', 'done'), PROVE, PROVE_FAILED, ...extra];
+}
+
+/** Os passos de uma história, com o tempo que `measureTimes` dá a ela, como o leitor calcula. */
+function stepsOf(events: RunEvent[], extra: Partial<Seen> = {}): PanelStep[] {
+  const flow = extra.flow ?? FLOW;
+  return cabecalho(seen(events, { times: measureTimes(flow, events), ...extra }), AT, TICKET, events).steps;
+}
+
+/** O fluxo de quatro passos do caso de voltas, com `max_visits` de `a` dado. */
+function fourSteps(maxVisits: number): Flow {
+  return {
+    version: 1,
+    flow: 'f',
+    start: 'a',
+    steps: {
+      a: { kind: 'script', command: ['true'], max_visits: maxVisits, next: { done: 'b', exhausted: 'q' } },
+      b: { kind: 'script', command: ['true'], next: { again: 'a', done: 'q' } },
+      d: { kind: 'script', command: ['true'], next: { done: 'delivered' } },
+      q: { kind: 'person', question: 'Segue?', next: { yes: 'd', cancel: 'cancelled' } },
+    },
+  } as Flow;
+}
+const ASKED_Q: EventBody = { type: 'asked', step: 'q', question: 'Segue?', options: ['yes'] };
+
+test('janela, critério 5: a espera de aprovação lista os oito passos do exemplo, com Aprovar em sua vez e o resto por fazer', () => {
+  assert.deepEqual(stepsOf(WAITING()), [
+    { name: 'Aprovar', kind: 'person', state: 'you' },
+    { name: 'Escrever a prova', kind: 'agent', state: 'todo' },
+    { name: 'Provar o código de hoje', kind: 'script', state: 'todo' },
+    { name: 'Planejar', kind: 'agent', state: 'todo' },
+    { name: 'Implementar', kind: 'agent', state: 'todo' },
+    { name: 'Provar a mudança', kind: 'script', state: 'todo' },
+    { name: 'Revisar', kind: 'agent', state: 'todo' },
+    { name: 'Entregar', kind: 'script', state: 'todo' },
+  ]);
+});
+
+test('janela, critério 5: com o ticket aprovado, Aprovar é done sem tempo, e o passo que começou é now', () => {
+  const steps = stepsOf(story(1, CREATED, ASKED, APPROVED, WRITE));
+  assert.deepEqual(steps.slice(0, 3), [
+    { name: 'Aprovar', kind: 'person', state: 'done' },
+    { name: 'Escrever a prova', kind: 'agent', state: 'now' },
+    { name: 'Provar o código de hoje', kind: 'script', state: 'todo' },
+  ]);
+  assert.equal(steps.some((step) => 'time' in step), false);
+});
+
+test('janela, critério 5: o tempo de um passo done soma as visitas, e o passo atual não mostra tempo', () => {
+  // `plan` terminou e não é o atual: o tempo é o da etapa `step`, e a de `checks` não entra.
+  const events = story(1, CREATED, ASKED, APPROVED, PLAN, finished('plan', 'planned'), IMPLEMENT);
+  const times: Times = {
+    stages: [
+      { name: 'plan', kind: 'checks', visits: 1, seconds: 10 },
+      { name: 'plan', kind: 'step', visits: 2, seconds: 72 },
+    ],
+    total: 82,
+    waiting: 0,
+  };
+  const steps = cabecalho(seen(events, { times }), AT, TICKET, events).steps;
+  assert.deepEqual(steps.find((step) => step.name === 'Planejar'), { name: 'Planejar', kind: 'agent', state: 'done', time: '1 min 12 s' });
+  assert.deepEqual(steps.find((step) => step.name === 'Implementar'), { name: 'Implementar', kind: 'agent', state: 'now' });
+});
+
+test('janela, critério 5: o passo atual que já terminou uma vez é now, e não mostra tempo', () => {
+  const steps = stepsOf(story(1, CREATED, ASKED, APPROVED, WRITE, finished('write_proof', 'product_question'), ASKED_TESTER, ANSWERED_CONTINUE, WRITE));
+  assert.deepEqual(steps[1], { name: 'Escrever a prova', kind: 'agent', state: 'now' });
+});
+
+test('janela, critério 5: um evento gravado depois da leitura do estado não entra nos passos', () => {
+  // O disco é lido duas vezes: o passo que terminou no meio só vale na próxima linha.
+  const before = story(1, CREATED, ASKED, APPROVED, PLAN);
+  const after = story(1, CREATED, ASKED, APPROVED, PLAN, finished('plan', 'planned'), IMPLEMENT, finished('implement', 'done'));
+  const implementing = (state: RunEvent[], events: RunEvent[]) => cabecalho(seen(state), AT, TICKET, events).steps.find((step) => step.name === 'Implementar')!.state;
+  assert.equal(implementing(after, after), 'done');
+  assert.equal(implementing(before, after), 'todo');
+});
+
+test('janela, critério 5: depois de a execução terminar cancelada, nenhum passo fica em you nem em now', () => {
+  const steps = stepsOf(story(1, CREATED, ASKED, APPROVED, WRITE, { type: 'ended', state: 'cancelled' }));
+  assert.equal(steps.some((step) => step.state === 'you' || step.state === 'now'), false);
+  assert.equal(steps[0]!.state, 'done');
+});
+
+test('janela, critério 5: a prova da mudança que falhou manda Planejar com o motivo do cartão, antes e depois de plan começar', () => {
+  for (const events of [story(1, ...failedProof()), story(1, ...failedProof(PLAN))]) {
+    const steps = stepsOf(events);
+    assert.equal(steps[3]!.name, 'Planejar');
+    assert.equal(steps[3]!.back, 'C2: esperado 4,5, veio 4,1');
+    assert.equal(steps[5]!.name, 'Provar a mudança');
+    assert.equal(steps[5]!.to, 3);
+    assert.equal(board([seen(events)], AT).cards[0]!.back, 'Voltou: C2: esperado 4,5, veio 4,1');
+  }
+});
+
+test('janela, critério 5: depois de a prova passar, uma revisão com defeito leva a plan, e só ela tem volta', () => {
+  const events = story(1, ...failedProof(PLAN, finished('plan', 'planned'), IMPLEMENT, finished('implement', 'done'), PROVE, finished('prove', 'passed'), started('review'), REVIEW_DEFECT, PLAN));
+  const steps = stepsOf(events);
+  assert.equal(steps[3]!.back, 'esperado 4,5, veio 4,1');
+  assert.equal(steps[6]!.name, 'Revisar');
+  assert.equal(steps[6]!.to, 3);
+  assert.equal(steps[5]!.to, undefined);
+  assert.equal('back' in steps[5]!, false);
+});
+
+test('janela, critério 5: um resultado que aponta para um passo que não começou depois dele não dá volta', () => {
+  const events = story(1, { type: 'run_created', project: 'loja', flow: 'f' }, started('a'), finished('a', 'done'), started('b'), finished('b', 'again', { summary: 'faltou um' }), ASKED_Q);
+  const steps = stepsOf(events, { flow: fourSteps(1) });
+  assert.deepEqual(steps.map(({ name, kind, state }) => [name, kind, state]), [
+    ['a', 'script', 'done'],
+    ['b', 'script', 'done'],
+    ['Decidir o que apareceu', 'person', 'you'],
+    ['d', 'script', 'todo'],
+  ]);
+  assert.equal(steps.some((step) => 'back' in step || 'to' in step), false);
+});
+
+test('janela, critério 5: uma volta sem motivo tem back vazio, e o passo que mandou voltar tem to', () => {
+  const events = story(1, { type: 'run_created', project: 'loja', flow: 'f' }, started('a'), finished('a', 'done'), started('b'), finished('b', 'again'), started('a', 2));
+  const steps = stepsOf(events, { flow: fourSteps(2) });
+  assert.equal(steps[0]!.back, '');
+  assert.equal(steps[1]!.to, 0);
+});
+
+test('janela, critério 5: uma versão nova do ticket esquece a volta e os passos da anterior', () => {
+  const before = stepsOf(story(1, ...failedProof(PLAN)));
+  assert.equal(before[3]!.back, 'C2: esperado 4,5, veio 4,1', 'antes da versão nova, a volta existe');
+  const changed = { type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'b', found: {} } } as EventBody;
+  const asked = ASKED;
+  const waiting = stepsOf(story(1, ...failedProof(PLAN), changed, asked));
+  assert.deepEqual(waiting.map((step) => step.state), ['you', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo']);
+  assert.equal(waiting.some((step) => 'time' in step || 'back' in step || 'to' in step), false);
+  const approved = stepsOf(story(1, ...failedProof(PLAN), changed, asked, APPROVED, WRITE));
+  assert.deepEqual(approved.slice(0, 2).map((step) => step.state), ['done', 'now']);
+  assert.deepEqual(approved.slice(2).map((step) => step.state), ['todo', 'todo', 'todo', 'todo', 'todo', 'todo']);
+  assert.equal(approved.some((step) => 'back' in step || 'to' in step), false);
+});
+
+/** Uma entrega inteira no fluxo do exemplo, no formato que `computeState` exige para reabrir: a base é `a`, e a mudança é `c`. */
+const DELIVERED: EventBody[] = [
+  { ...CREATED, base: 'a' } as EventBody,
+  ASKED,
+  APPROVED,
+  started('write_proof'),
+  finished('write_proof', 'proof_ready', { data: { proof: { number: 1, cases: [], files: {} } } } as Partial<EventBody>),
+  started('prove_old'),
+  finished('prove_old', 'ready', { data: { side: 'old', proof: 1, cases: [] } } as Partial<EventBody>),
+  started('plan'),
+  finished('plan', 'planned', { data: { plan: { files: [], steps: [] } } } as Partial<EventBody>),
+  started('implement'),
+  finished('implement', 'done', { data: { changed: true } } as Partial<EventBody>),
+  { type: 'step_started', step: 'prove', visit: 1, interrupted: false, tree: 'c' } as EventBody,
+  finished('prove', 'passed', { data: { side: 'new', proof: 1, cases: [], checks: [] } } as Partial<EventBody>),
+  started('review'),
+  finished('review', 'skipped'),
+  started('deliver'),
+  finished('deliver', 'done', { data: { delivery: { branch: 'fix/x', commit: 'b', base: 'a', attention: [] } } } as Partial<EventBody>),
+  { type: 'ended', state: 'delivered' },
+];
+const REOPENED: EventBody = { type: 'reopened', step: 'deliver', base: 'b', tree: 'c' };
+const ABANDONED: EventBody = { type: 'ended', state: 'cancelled' };
+
+test('janela, critério 5: uma nova prova abandonada depois de trocar o ticket volta a mostrar os passos da entrega', () => {
+  const delivered = stepsOf(story(1, ...DELIVERED));
+  assert.deepEqual(delivered.map((step) => step.state), ['done', 'done', 'done', 'done', 'done', 'done', 'done', 'done']);
+  const changed = { type: 'answered', step: 'ask_proof', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'b', found: {} } } as EventBody;
+  const asked = { type: 'asked', step: 'ask_proof', question: 'Como seguir?', options: ['redo_proof', 'recheck', 'change_ticket', 'cancel'] } as EventBody;
+  const retried = [...DELIVERED, REOPENED, started('prove_old'), finished('prove_old', 'not_reproduced', { data: { side: 'old', proof: 1, cases: [] } } as Partial<EventBody>), asked, changed, ASKED];
+  const waiting = stepsOf(story(1, ...retried));
+  assert.deepEqual(waiting.map((step) => step.state), ['you', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo', 'todo']);
+  const abandoned = stepsOf(story(1, ...retried, ABANDONED));
+  assert.deepEqual(
+    abandoned.map((step) => [step.name, step.state]),
+    [
+      ['Aprovar', 'done'],
+      ['Escrever a prova', 'done'],
+      ['Provar o código de hoje', 'done'],
+      ['Planejar', 'done'],
+      ['Implementar', 'done'],
+      ['Provar a mudança', 'done'],
+      ['Revisar', 'done'],
+      ['Entregar', 'done'],
+    ],
+  );
+  for (const step of abandoned.slice(1)) assert.ok('time' in step, step.name);
+});
+
+test('janela, critério 5: a volta de uma nova prova abandonada some com ela', () => {
+  const broken = [...DELIVERED, REOPENED, started('prove_old'), finished('prove_old', 'broken_proof', { summary: 'a prova quebrou', data: { side: 'old', proof: 1, cases: [] } } as Partial<EventBody>), started('write_proof', 2)];
+  const before = stepsOf(story(1, ...broken));
+  assert.equal(before[1]!.back, 'a prova quebrou');
+  assert.equal(before[2]!.to, 1);
+  const gone = stepsOf(story(1, ...broken, ABANDONED));
+  assert.deepEqual(gone.map((step) => step.state), ['done', 'done', 'done', 'done', 'done', 'done', 'done', 'done']);
+  assert.equal(gone.some((step) => 'back' in step || 'to' in step), false);
+  const again = stepsOf(story(1, ...broken, ABANDONED, REOPENED, started('prove_old')));
+  assert.deepEqual(again.map((step) => step.state), ['done', 'done', 'now', 'done', 'done', 'done', 'done', 'done']);
+  assert.equal(again.some((step) => 'back' in step || 'to' in step), false);
+});
+
+test('janela, critério 5: a pergunta atual entra logo depois do último trabalho, e to conta a posição com ela dentro', () => {
+  const events = story(
+    1,
+    CREATED,
+    ASKED,
+    APPROVED,
+    IMPLEMENT,
+    finished('implement', 'done'),
+    PROVE,
+    PROVE_FAILED,
+    PLAN,
+    finished('plan', 'planned'),
+    IMPLEMENT,
+    finished('implement', 'contradiction'),
+    ASKED_WORK,
+    { type: 'answered', step: 'ask_work', verdict: 'redo_proof', text: '' },
+    WRITE,
+    finished('write_proof', 'product_question'),
+    { type: 'asked', step: 'ask_tester', question: 'Responde?', options: ['continue'] },
+  );
+  const steps = stepsOf(events);
+  assert.deepEqual(steps[2], { name: 'Decidir o que apareceu', kind: 'person', state: 'you' });
+  const prove = steps.find((step) => step.name === 'Provar a mudança');
+  assert.equal(prove?.to, 4);
+  assert.equal(steps[4]!.name, 'Planejar');
+  assert.equal(steps[4]!.back, 'C2: esperado 4,5, veio 4,1');
+});
+
+test('janela, critério 5: sem eventos, ou com um fluxo ou um evento fora da forma, o cabeçalho segue sem passos', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, WRITE);
+  const one = seen(events);
+  const withNull = { ...one, flow: { ...FLOW, steps: { ...FLOW.steps, extra: null } } } as unknown as Seen;
+  const withKind = { ...one, flow: { ...FLOW, steps: { ...FLOW.steps, odd: { kind: 'mystery', next: {} } } } } as unknown as Seen;
+  const withoutCurrent = { ...one, flow: { ...FLOW, steps: Object.fromEntries(Object.entries(FLOW.steps).filter(([name]) => name !== 'write_proof')) } } as Seen;
+  const badEvents = [...events.slice(0, 3), null] as unknown as RunEvent[];
+  assert.equal(cabecalho(one, AT, TICKET, events).steps.length, 8, 'com o fluxo e os eventos bons, a lista tem os oito passos');
+  const cases: [string, Seen, RunEvent[] | undefined][] = [
+    ['sem eventos', one, undefined],
+    ['passo null', withNull, events],
+    ['tipo que não existe', withKind, events],
+    ['passo atual fora do fluxo', withoutCurrent, events],
+    ['evento null', one, badEvents],
+  ];
+  for (const [name, bad, given] of cases) {
+    const line = cabecalho(bad, AT, TICKET, given);
+    assert.equal(line.title, 'Frete grátis', name);
+    assert.deepEqual(line.steps, [], name);
+  }
+});
+
+const ASKED_TESTER: EventBody = { type: 'asked', step: 'ask_tester', question: 'Responde?', options: ['continue'] };
+const ANSWERED_CONTINUE: EventBody = { type: 'answered', step: 'ask_tester', verdict: 'continue', text: '' };
+const ASKED_WORK: EventBody = { type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['redo_proof'] };

@@ -139,7 +139,7 @@ function reviewedReason(data: Fields): string | undefined {
  * O motivo de um resultado, pelo `read` dele; sem ele, a primeira linha não vazia do resumo. Um `data` fora da forma não derruba
  * o quadro: qualquer erro de `read` conta como sem motivo.
  */
-function reasonOf({ summary, data }: Result, read: (data: Fields) => string | undefined): string {
+function reasonOf({ summary, data }: Pick<Result, 'summary' | 'data'>, read: (data: Fields) => string | undefined): string {
   let reason: string | undefined;
   if (isRecord(data)) {
     try {
@@ -157,6 +157,18 @@ function reasonOf({ summary, data }: Result, read: (data: Fields) => string | un
 }
 
 /**
+ * O motivo de um resultado que mandou a execução de volta: o da prova da mudança e o da revisão, como o cartão os escreve; nos
+ * outros passos, a primeira linha do resumo. Sem motivo, é um texto vazio. O quadro e o painel usam esta mesma conta.
+ */
+export function returnReason(flow: Flow, result: Pick<Result, 'step' | 'summary' | 'data'>): string {
+  const step = own(flow.steps, result.step);
+  let read: (data: Fields) => string | undefined = () => undefined;
+  if (step !== undefined && isProve(step) && step.prove === 'new') read = provedReason;
+  else if (step !== undefined && step.kind === 'agent' && step.role === 'reviewer') read = reviewedReason;
+  return reasonOf(result, read);
+}
+
+/**
  * A frase de volta de uma execução, ou `undefined` quando nada voltou. A prova vem antes: a revisão só roda depois de a prova
  * passar, então uma prova que falha agora é a volta mais nova. Aprovar outra versão do ticket limpa `results`, e com ele as duas.
  */
@@ -169,11 +181,11 @@ function backOf({ flow, state }: Seen): string | undefined {
   const proved = prove === undefined ? undefined : state.results.get(prove);
   let reason: string;
   if (proved?.verdict === 'failed') {
-    reason = reasonOf(proved, provedReason);
+    reason = returnReason(flow, proved);
   } else {
     const reviewer = Object.entries(flow.steps).find(([name, step]) => step.kind === 'agent' && step.role === 'reviewer' && state.results.get(name)?.verdict === 'defect');
     if (reviewer === undefined) return undefined;
-    reason = reasonOf(state.results.get(reviewer[0])!, reviewedReason);
+    reason = returnReason(flow, state.results.get(reviewer[0])!);
   }
   return reason === '' ? 'Voltou' : oneLine(`Voltou: ${reason}`);
 }
@@ -686,7 +698,7 @@ function shownText(value: unknown): string | undefined {
 }
 
 /** Como a janela chama o passo: a etapa do papel ou da prova, `Entregar`, ou o nome do passo nos outros casos e nos desconhecidos. */
-function stageOf(flow: Flow, name: string): string | undefined {
+export function stageOf(flow: Flow, name: string): string | undefined {
   const step = own(flow.steps, name);
   const stage = step?.kind === 'agent' ? own(ROLES, step.role)?.stage : step !== undefined && isProve(step) ? own(PROVE_STAGES, step.prove) : step !== undefined && isDeliver(step) ? 'Entregar' : undefined;
   return stage ?? shownText(name);
