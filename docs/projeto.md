@@ -17,7 +17,7 @@ Depois, para cada issue:
 ```
 $ ovenbird ticket loja 25
 lendo a issue: 0 s
-teto: US$ 1,50 e 10 min
+limite: US$ 1,50 e 10 min
 escrevendo o ticket: 1 min 2 s
 conferindo o ticket: 0 s
 segunda leitura: 34 s
@@ -35,13 +35,13 @@ preparo: US$ 0,62 em 1 min 57 s
 para começar: ovenbird run loja ~/.config/ovenbird/loja/tickets/25.md
 ```
 
-**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. O teto fica em `ticket.limits`, no `claude.json`, e vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`. Num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito. Se todas as vagas de agente estão ocupadas, ele [espera na fila](execucoes.md#várias-execuções-ao-mesmo-tempo).
+**É o único comando que gasta antes da sua aprovação.** Um modelo lê a issue, os comentários e o código, e escreve o ticket. O Ovenbird confere, e outra conversa procura consertos errados que passariam nos casos. Os dois só leem uma cópia do projeto, e nada é escrito no GitHub. Os limites de gasto e de tempo ficam em `ticket.limits`, no `claude.json`, e os dois são opcionais: ponha `usd`, `minutes`, os dois, ou apague o campo para não ter limite. Ele mostra o que vale na linha `limite:`, e isso vale para cada `ovenbird ticket` que você roda: responder a uma dúvida abre outro. Se a issue deixa em aberto algo que muda o que você vai receber, ele pergunta e não grava o ticket: responda com `ovenbird ticket loja 25 "<resposta>"`. Num terminal, a etapa atual e o tempo dela aparecem numa linha que se atualiza, na saída de erro; fora de um terminal, nada disso é escrito. Se todas as vagas de agente estão ocupadas, ele [espera na fila](execucoes.md#várias-execuções-ao-mesmo-tempo).
 
 Quando o projeto já faz o que a issue pede, ou a issue se resolve com uma configuração, ou contradiz uma regra ou o objetivo escrito do projeto, quem escreve pode recomendar que nada mude. Essa recomendação traz o motivo, o porquê e cada arquivo que mostrou isso. Ela não grava ticket e não toca na issue:
 
 ```
 $ ovenbird ticket loja 25
-teto: US$ 1,50 e 10 min
+limite: US$ 1,50 e 10 min
 preparo: US$ 0,21 em 48 s
 não recomendo esta mudança: já está resolvido
 por quê: a função já devolve 0 a partir de 100
@@ -75,7 +75,7 @@ Se a mudança pronta toca um arquivo de fora da lista, ou passa de 200 linhas, a
 O [`setup`](#ir-da-issue-à-entrega) faz os três primeiros itens. À mão, são quatro coisas, numa pasta fora do repositório do projeto:
 
 1. **O fluxo:** copie a pasta [examples/entrega/flow](../examples/entrega/flow). Ela serve como está.
-2. **Os modelos e os limites:** copie [claude.json](../examples/entrega/claude.json) e ajuste os modelos. Em `limits`, ponha `usd`, `minutes`, os dois, ou apague o campo para não ter limite; cada um vale sozinho e uma execução sem limite não para por custo nem por tempo. `short` troca o modelo de um papel no caminho curto, e `ticket` é de quem escreve o ticket, com o teto próprio em `ticket.limits`. O `implementer` pode também [escrever com o opencode](fluxo.md#escrever-com-o-opencode).
+2. **Os modelos e os limites:** copie [claude.json](../examples/entrega/claude.json) e ajuste os modelos. Em `limits`, ponha `usd`, `minutes`, os dois, ou apague o campo para não ter limite; cada um vale sozinho e uma execução sem limite não para por custo nem por tempo. `short` troca o modelo de um papel no caminho curto, e `ticket` é de quem escreve o ticket, com os limites próprios em `ticket.limits`, também opcionais. O `implementer` pode também [escrever com o opencode](fluxo.md#escrever-com-o-opencode).
 3. **O projeto,** num `project.json` como [este](../examples/entrega/project.json):
    - `repository`: a pasta do projeto, que precisa ser a raiz do repositório;
    - `base`: a branch de partida, como `main`. Sem ela, vale a que estiver aberta;

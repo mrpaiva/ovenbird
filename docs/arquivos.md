@@ -14,7 +14,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/check.ts` | confere um ticket contra o repositório e o fluxo: as seções, os nomes que ele cita e a branch que ocuparia o nome da entrega; diz também que pastas não podem ir para um texto publicado |
 | `src/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
 | `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
-| `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro do teto, e grava |
+| `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro dos limites que existem, e grava |
 | `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura e da recomendação de não mudar nada na tela, e a leitura da issue |
 | `src/progress.ts` | a linha do andamento do `ticket`: a etapa atual e o tempo dela, só num terminal |
 | `src/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |

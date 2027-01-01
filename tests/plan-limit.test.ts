@@ -377,7 +377,7 @@ function limitedDraft(t: TestContext, script: Script = {}): DraftWorld {
 const WARNED = [
   'aviso: o limite de uso do plano acabou na execução parada, e volta em: 02/01/2099, 03:04:05',
   'aviso: o limite de uso do plano acabou na execução outraa, e não se sabe quando volta',
-  'teto: US$ 1,50 e 10 min',
+  'limite: US$ 1,50 e 10 min',
 ];
 
 test('issue 41, critério 7: com o Claude de mentira, `ovenbird ticket` avisa antes do teto, na saída comum, e tenta', (t) => {

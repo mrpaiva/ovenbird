@@ -1,6 +1,6 @@
 # Os critérios da onda: a chamada parada ou sem fim e o limite opcional
 
-É a primeira e a terceira de cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114). A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. Os testes têm `issue 114, parte 1, critério N` ou `issue 114, parte 3, critério N` no nome, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+É a primeira, a terceira e a quarta de cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114). A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. Os testes têm `issue 114, parte 1, critério N`, `issue 114, parte 3, critério N` ou `issue 114, parte 4, critério N` no nome, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -16,11 +16,19 @@
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 1 | `claude.json` e `RuntimePlan` aceitam sem `limits`, só `usd`, só `minutes` ou os dois; os dois de hoje continuam valendo | passou | `tests/optional-limits.test.ts`, `critério 1` |
-| 2 | `limits` inválido recusa `run`, `check` e `ticket` com 1 antes de gastar, com o motivo de cada defeito; campo desconhecido é recusado pelo nome; `ticket.limits` continua obrigatório, e `{}` diz os dois campos que faltam | passou | `tests/optional-limits.test.ts`, `critério 2` (função e recusa de processo) |
+| 2 | `limits` inválido recusa `run`, `check` e `ticket` com 1 antes de gastar, com o motivo de cada defeito; campo desconhecido é recusado pelo nome; `ticket.limits` é a parte 4 | passou | `tests/optional-limits.test.ts`, `critério 2` (função e recusa de processo) |
 | 3 | sem limite de custo a execução não para em `cost_limit` nem passa `--max-budget-usd`, e sem limite de tempo não para em `time_limit`; a ausência é `Infinity` por dentro e nunca vai para JSON; `grantedLimits` e `RuntimePlan` deixam o campo ausente; o caso da issue 40 (US$ 10,38 e um defeito confirmado na revisão) começa o plano seguinte sem parada e sem `cost_limit`; a regra não cumprida volta ao planejador pelas visitas que restam e, só para o limite que existe, também pela metade do saldo | passou | `tests/optional-limits.test.ts`, `critério 3` (função e processo), e `critério 3` em `tests/opencode-run.test.ts` |
 | 4 | com só `usd` para em `cost_limit`, nunca em `time_limit`, e `resume` libera só o gasto; com só `minutes` para em `time_limit`, nunca em `cost_limit`, e `resume` libera só o tempo; com os dois para no que chegar primeiro, e `resume` libera só aquele | passou | `tests/optional-limits.test.ts`, `critério 4` |
 | 5 | a linha `limite:` fica no fim dos avisos do `run`, nos cinco formatos (`nenhum`, `US$ 5`, `45 min`, `US$ 5 e 45 min`, `US$ 1,50 e 0,5 min`), e não aparece em `requestWarnings` nem no `check`; projeto sem `runtime` não a mostra | passou | `tests/optional-limits.test.ts`, `critério 5` |
 | 6 | `status`, `pending` e o quadro só mostram o limite que existe: ` de <limite>` no status, `usage.limits` com o que existe e ausente se nenhum, `releases` de `pending` só com o limite do plano que parou, e `Continuar libera mais …` no quadro só quando o limite existe; o `resume` continua sem o limite que o plano não tem | passou | `tests/optional-limits.test.ts`, `critério 6`, e `critério 6` em `tests/board.test.ts` e `tests/board-feed.test.ts` |
+
+## Parte 4: os limites de `ovenbird ticket` opcionais
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | `ticket` aceita sem `limits`, só `usd`, só `minutes` ou os dois; os dois de hoje continuam valendo | passou | `tests/optional-ticket-limits.test.ts`, `critério 1` |
+| 2 | `ticket.limits` inválido recusa com 1 antes de gastar, com as frases de `limits` depois de `ticket: `; `{}` diz o que fazer, e sem o campo `ticket` a recusa não pede o teto | falta rodar fora da caixa | `tests/optional-ticket-limits.test.ts`, `critério 2` (função e recusa de processo) |
+| 3 | `ovenbird ticket` para só no limite que existe, diz `limite: nenhum` ou o limite que vale, não passa `--max-budget-usd` sem limite de custo e para no gasto e no tempo de cada limite | falta rodar fora da caixa | `tests/optional-ticket-limits.test.ts`, `critério 3`, e `tests/c5-ticket.test.ts` |
 
 ## Como foi conferido, em 2026-12-30 (parte 1)
 

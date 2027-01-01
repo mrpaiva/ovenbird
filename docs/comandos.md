@@ -3,7 +3,7 @@
 | Comando | O que faz |
 | --- | --- |
 | `ovenbird setup <repositório>` | grava a configuração do projeto, uma vez, e diz o que conferir nela |
-| `ovenbird ticket <projeto> <issue> [texto]` | transforma uma issue em ticket conferido, ou recomenda que nada mude; gasta, até o teto que mostra antes |
+| `ovenbird ticket <projeto> <issue> [texto]` | transforma uma issue em ticket conferido, ou recomenda que nada mude; gasta, até o limite que mostra antes, se houver um |
 | `ovenbird check <fluxo.json>` | imprime `válido`, ou um erro por linha |
 | `ovenbird check <projeto> <ticket.md>` | o mesmo, para projeto, fluxo e ticket, sem começar nada |
 | `ovenbird run <projeto> <ticket.md>` | começa e imprime o identificador da execução; os avisos e o limite que vale saem na saída de erro |

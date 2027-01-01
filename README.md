@@ -224,7 +224,7 @@ Uma vez por projeto, grave a configuração e confira o que ela diz:
 ovenbird setup ~/projetos/loja
 ```
 
-Depois, para cada issue, peça o ticket. É o único comando que gasta antes da sua aprovação, e ele mostra o teto antes:
+Depois, para cada issue, peça o ticket. É o único comando que gasta antes da sua aprovação, e ele mostra antes o limite que vale:
 
 ```bash
 ovenbird ticket loja 25

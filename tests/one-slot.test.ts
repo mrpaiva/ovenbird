@@ -423,6 +423,6 @@ test('issue 40, critério 3: num terminal, a espera aparece entre as etapas e o 
   assert.equal(await closed, 0);
   // Cada linha que a tela reescreveu conta só pelo último trecho, que é o que ficou.
   const steps = text.split(/\r?\n/).map((line) => line.split('\x1b[K').at(-1)!)
-    .filter((line) => /^(lendo a issue|teto|escrevendo o ticket|esperando|conferindo o ticket|segunda leitura): /.test(line)).map((line) => line.split(': ')[0]);
-  assert.deepEqual(steps, ['lendo a issue', 'teto', 'escrevendo o ticket', 'esperando', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura']);
+    .filter((line) => /^(lendo a issue|limite|escrevendo o ticket|esperando|conferindo o ticket|segunda leitura): /.test(line)).map((line) => line.split(': ')[0]);
+  assert.deepEqual(steps, ['lendo a issue', 'limite', 'escrevendo o ticket', 'esperando', 'escrevendo o ticket', 'conferindo o ticket', 'segunda leitura']);
 });

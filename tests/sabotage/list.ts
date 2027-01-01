@@ -731,7 +731,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-5b',
     breaks: 'o teto não aparece antes do gasto',
-    edits: [{ file: 'src/drafting.ts', find: '  say(`teto: ', put: '  if (text === \'\') say(`teto: ' }],
+    edits: [{ file: 'src/drafting.ts', find: '  say(limitText(plan.limits));', put: '  if (text === \'\') say(limitText(plan.limits));' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C16, C17, C18: a issue vira um ticket conferido, com o teto antes, o caminho sugerido e o comando que começa' },
   },
   {
