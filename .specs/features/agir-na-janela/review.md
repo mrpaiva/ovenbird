@@ -316,3 +316,22 @@ Os três casos do ticket foram refeitos por outro script, com o mesmo resultado.
 - **Aceito.** A quebra que não derruba teste devolve `option` do pedido, e não do item: os dois já foram comparados, e são o mesmo texto.
 - **Aceito.** `orderFrom` não trata um campo herdado nem um que lança erro ao ser lido: o Electron entrega à janela uma cópia simples do que a página mandou.
 - **Para a parte 2-4.** Num computador ocupado, o teste da janela que abre o painel contou uma vez um leitor a mais, porque não espera o anterior terminar. Ele passou nas outras cinco vezes, com e sem esta mudança.
+
+## Parte 3-1: a caixa de uma pergunta
+
+Revisado: `97305a5`, da execução `t287b7`, sobre `3764828`, em 2027-01-01, e depois junto com as partes 2-3 e a primeira metade da 4-1. Só o leitor mudou: a janela ainda não desenha esta caixa.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 26 | passa no leitor | A pergunta, o resumo, o motivo, o que foi tentado e quantos casos passaram, pelo que a prova gravou |
+| 27 | passa no leitor | Cada linha da tabela, na ordem dela; a resposta que cancela não vem; títulos iguais ganham o nome da resposta |
+| 29 | passa no leitor | O texto livre vai à primeira resposta que leva a quem planeja ou a quem escreve a prova, e nunca a `accept` ou `as_is` nos passos deles |
+
+Os cinco casos do ticket foram refeitos por outro script, com o mesmo resultado. Quinze quebras de propósito: os testes pegaram quatorze.
+
+### Achados
+
+- **Aceito.** A quebra que não derruba teste tira a conferência de que o fluxo tem prova: sem passo de prova, nenhuma tentativa guarda casos, e o resultado é o mesmo.
+- **Aceito.** Com a última prova fora da forma e uma anterior certa, a contagem é a da anterior, com o número dela. É a mesma regra da tabela das provas, e nenhum teste a fixa.
+- **Para a parte 3-2.** O resumo de uma revisão pode ser bem longo: o desenho precisa prever isso.
+- **Para a parte 3-2.** O comentário do alto de `src/run-feed.ts` ainda cita só a aprovação, um teste do critério 26 diz no nome que o `intro` sai e confere que ele falta, e sobrou um `e` na linha de `src/panel.ts` em `docs/arquivos.md`.

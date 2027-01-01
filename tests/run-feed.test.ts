@@ -781,3 +781,77 @@ test('janela, critério 14: uma versão nova do ticket muda a sugestão: o risco
   await until(() => (caixaDaUltima(f)?.paths as { locked?: boolean } | undefined)?.locked === true, 10);
   await fecha(f);
 });
+
+const PASSED_A = { case: 'a', outcome: 'passed', expected: '0', observed: '0' };
+const FAILED_B = { case: 'b', outcome: 'failed', why: 'different', expected: '15', observed: '2' };
+const MISSING_STOP = { reason: 'missing', tried: ['li o README', ' ', 'procurei no código'] };
+
+test('janela, critério 26: o leitor põe na caixa de uma pergunta o que foi perguntado, o motivo e o que foi tentado, e o intro sai com a tentativa provada', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [
+    created(world),
+    ASKED,
+    APPROVED,
+    { type: 'step_started', step: 'write_proof', visit: 1, interrupted: false },
+    { type: 'step_finished', step: 'write_proof', verdict: 'product_question', summary: 'Não sei a cidade.', data: { stop: MISSING_STOP } },
+    { type: 'asked', step: 'ask_tester', question: 'Responde?', options: ['continue'] },
+  ]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(line.heading, 'Decidir o que apareceu');
+  assert.equal('intro' in line, false);
+  const { ago, ...stop } = line.stop as Record<string, unknown>;
+  assert.equal(typeof ago, 'string');
+  assert.deepEqual(stop, {
+    since: AT,
+    question: 'Quem escreve a prova tem uma dúvida. Como seguir?',
+    why: 'Não sei a cidade.',
+    reason: 'Falta um fato, acesso ou dependência que só outra pessoa tem.',
+    tried: ['li o README', 'procurei no código'],
+    act: 'answer',
+    options: [
+      { verdict: 'continue', title: 'Continuar', help: 'o próximo passo é Escrever a prova' },
+      { verdict: 'change_ticket', title: 'Mudar o ticket', help: `edite ${world.path('ticket.md')} antes de clicar; você aprova de novo` },
+    ],
+    textGoesTo: 'continue',
+  });
+});
+
+test('janela, critério 26: uma execução parada em ask_unproven traz o intro com a contagem da última tentativa provada', (t) => {
+  const world = feed(t);
+  const proof = { side: 'new', proof: 1, checks: [], cases: [PASSED_A, FAILED_B] };
+  writeRun(world, RUN, [
+    created(world),
+    ASKED,
+    APPROVED,
+    { type: 'step_started', step: 'implement', visit: 1, interrupted: false },
+    { type: 'step_finished', step: 'implement', verdict: 'done' },
+    { type: 'step_started', step: 'prove', visit: 1, interrupted: false },
+    { type: 'step_finished', step: 'prove', verdict: 'inconclusive', summary: 'Prova.', data: proof },
+    { type: 'asked', step: 'ask_unproven', question: 'Isto ficou sem prova. Aceita assim?', options: ['accept'] },
+  ]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(line.intro, '1 de 2 casos passaram na 1ª tentativa.');
+  assert.equal((line.stop as Record<string, unknown>).act, 'answer');
+});
+
+test('janela, critério 27: as respostas da caixa trazem o caminho do ticket no apoio de Mudar o ticket', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, { type: 'step_started', step: 'write_proof', visit: 1, interrupted: false }, { type: 'step_finished', step: 'write_proof', verdict: 'product_question', summary: 'Dúvida.', data: {} }, { type: 'asked', step: 'ask_tester', question: 'Responde?', options: ['continue'] }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.deepEqual((line.stop as { options: unknown }).options, [
+    { verdict: 'continue', title: 'Continuar', help: 'o próximo passo é Escrever a prova' },
+    { verdict: 'change_ticket', title: 'Mudar o ticket', help: `edite ${world.path('ticket.md')} antes de clicar; você aprova de novo` },
+  ]);
+});
+
+test('janela, critério 29: o leitor põe em textGoesTo a resposta que leva a quem escreve a prova, e a caixa de uma aprovação não traz o campo', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, { type: 'step_started', step: 'write_proof', visit: 1, interrupted: false }, { type: 'step_finished', step: 'write_proof', verdict: 'product_question', summary: 'Dúvida.', data: {} }, { type: 'asked', step: 'ask_tester', question: 'Responde?', options: ['continue'] }]);
+  assert.equal((readRun(world).line.stop as Record<string, unknown>).textGoesTo, 'continue');
+  const approval = feed(t);
+  writeRun(approval, RUN, [created(approval), ASKED]);
+  assert.equal('textGoesTo' in (readRun(approval).line.stop as object), false);
+});

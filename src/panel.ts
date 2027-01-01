@@ -1,15 +1,17 @@
 // O cabeçalho do painel de uma execução, como o leitor o escreve: a lista dos passos dela, o que o ticket diz (os casos, o que fica de
 // fora, os limites, de onde ele veio, o texto inteiro e os avisos), a tabela das provas (o que cada caso viu no código de hoje e em
-// cada tentativa) e, numa espera de aprovação, a caixa `Sua vez`: a pergunta, as respostas que o motor aceita, o caminho que ele sugere
-// ou o que impede a aprovação. Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
+// cada tentativa) e a caixa `Sua vez`: numa espera de aprovação, a pergunta, as respostas que o motor aceita, o caminho que ele sugere
+// ou o que impede a aprovação; numa pergunta de um passo de pessoa, o que foi perguntado, por que o agente parou, o que ele tentou, as
+// respostas que o motor aceita e para qual delas vai um texto livre. Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê
+// nada, e o relógio não entra.
 import { columnOf, footParts, projectOf, returnReason, type Seen, sinceOf, stageOf } from './board.ts';
 import { oneLine } from './errors.ts';
-import { APPROVED, APPROVED_SHORT, approvalStep, type Flow, hasProof, isApproval, isApproving, isRecord, isTerminal, offersShort, own, type Step, ticketChanges } from './flow.ts';
+import { ACCEPT, APPROVED, APPROVED_SHORT, AS_IS, approvalStep, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, offersShort, own, type PersonStep, type Step, ticketChanges } from './flow.ts';
 import { money } from './figures.ts';
 import type { RunEvent } from './journal.ts';
 import { caseLine, silenceText, untestedText } from './proof.ts';
 import type { CaseResult, Outcome } from './results.ts';
-import type { Attempt, ProofState, RunState } from './state.ts';
+import { type Attempt, type ProofState, type RunState, toHalt } from './state.ts';
 import type { Limits } from './runtime.ts';
 import type { Suggestion } from './short-path.ts';
 import { joinSome, normalize, shorten } from './text.ts';
@@ -59,21 +61,28 @@ export type PanelCell = { mark: '✓' | '✕' | '–'; text?: string };
 export type PanelProof = { labels: string[]; rows: { id: string; expected?: string; cells: PanelCell[] }[] };
 
 /**
- * A caixa `Sua vez` de uma aprovação. `since` e `ago` são a espera, como no cartão do quadro. `question` é a pergunta. `options` são as
- * respostas que a pessoa pode dar agora, na ordem da tela. `paths` é o caminho que o motor sugere, e falta sem a sugestão ou
- * quando o fluxo não oferece o curto. `errors` vem, sem `paths` nem resposta de aprovar, quando o ticket não pode ser aprovado.
+ * A caixa `Sua vez` de uma espera de resposta. `since` e `ago` são a espera, como no cartão do quadro. `question` é a pergunta. `act`
+ * diz qual caixa é: `approve`, a do ticket, ou `answer`, a de uma pergunta de passo de pessoa. `options` são as respostas que a pessoa
+ * pode dar agora, na ordem da tela. Na aprovação, `paths` é o caminho que o motor sugere, e falta sem a sugestão ou quando o fluxo não
+ * oferece o curto; `errors` vem, sem `paths` nem resposta de aprovar, quando o ticket não pode ser aprovado. Numa pergunta, `why` é o
+ * resumo do último trabalho; `reason` e `tried` vêm só se foi o último passo que chamou a pessoa, e ele parou; `textGoesTo` é a
+ * resposta que leva um texto livre, quando alguma leva a quem planeja ou a quem escreve a prova.
  */
 export type PanelStop = {
   since?: string;
   ago?: string;
   question: string;
-  act: 'approve';
+  act: 'approve' | 'answer';
   options: { verdict: string; title: string; help?: string }[];
   paths?: { chosen: 'short' | 'full'; locked: boolean; line: string; why?: string };
   errors?: string[];
+  why?: string;
+  reason?: string;
+  tried?: string[];
+  textGoesTo?: string;
 };
 
-/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. `heading`, `intro` e `stop` só vêm numa espera de aprovação; o `stop` é a caixa `Sua vez`. */
+/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. `heading` e `stop` só vêm numa espera de resposta, e o `stop` é a caixa `Sua vez`; `intro` vem na aprovação, e numa pergunta com casos provados. */
 export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; heading?: string; intro?: string; ticket?: PanelTicket; proof?: PanelProof; stop?: PanelStop };
 
 /** O que vem do disco além do texto do ticket: o estado do arquivo de origem, os limites já liberados, o problema da cópia da versão atual, e a sugestão do caminho. Cada um falta quando não se pôde ler. */
@@ -99,6 +108,8 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
   const part = ticketOf(state, ticket, disk);
   const proof = proofOf(flow, state, part?.cases);
   const stop = stopOf(one, flow, state, at, ticket, part?.cases, disk);
+  const heading = stop === undefined ? undefined : stop.act === 'approve' ? APPROVAL_HEADING : QUESTION_HEADING;
+  const intro = stop === undefined ? undefined : stop.act === 'approve' ? APPROVAL_INTRO : attemptsIntro(flow, state);
   return {
     v: 1,
     type: 'run',
@@ -110,7 +121,8 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     ...(summary === undefined ? {} : { summary }),
     chips: [...(tag === undefined ? [] : [tag]), ...footParts(one)],
     steps: stepsOf(one, flow, state, events),
-    ...(stop === undefined ? {} : { heading: APPROVAL_HEADING, intro: APPROVAL_INTRO }),
+    ...(heading === undefined ? {} : { heading }),
+    ...(intro === undefined ? {} : { intro }),
     ...(part === undefined ? {} : { ticket: part }),
     ...(proof === undefined ? {} : { proof }),
     ...(stop === undefined ? {} : { stop }),
@@ -120,6 +132,8 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
 /** O título e a frase de abertura da caixa de uma aprovação. */
 const APPROVAL_HEADING = 'Aprovar';
 const APPROVAL_INTRO = 'Você confere o que tem que dar. Depois do sim, isso não muda sem você.';
+/** O título da caixa de uma pergunta de passo de pessoa. */
+const QUESTION_HEADING = 'Decidir o que apareceu';
 /** A frase de um arquivo de origem que mudou depois da versão guardada. */
 const SOURCE_CHANGED = 'O arquivo do ticket mudou depois desta versão, e eu só aprovo a que está nele.';
 /** O `why` de `paths`: o que muda entre os dois caminhos e, com o curto trancado, por que ele não é oferecido. */
@@ -133,19 +147,29 @@ const LIST = new Intl.ListFormat('pt-BR', { type: 'conjunction' });
  * `reason`). É a mesma condição que `askedOf`, de `seen.ts`, usa para a pergunta.
  */
 export function waitsApproval(flow: Flow, state: RunState): boolean {
-  if (state.status !== 'waiting' || state.reason !== undefined) return false;
-  const step = own(flow.steps, state.current);
+  const step = waitedStep(flow, state);
   return step !== undefined && isApproval(step);
 }
 
 /**
- * A caixa `Sua vez` de uma aprovação, ou `undefined` quando a execução não espera uma. Um erro ao montá-la tira só `heading`, `intro`
- * e `stop`, como as outras partes do painel: a linha segue.
+ * O passo de pessoa que a execução espera agora, ou `undefined`. Uma execução à espera de outra, ou parada por limite, não espera
+ * uma resposta (essas têm `reason`), e um passo de outro tipo também não.
+ */
+function waitedStep(flow: Flow, state: RunState): PersonStep | undefined {
+  if (state.status !== 'waiting' || state.reason !== undefined) return undefined;
+  const step = own(flow.steps, state.current);
+  return step !== undefined && step.kind === 'person' ? step : undefined;
+}
+
+/**
+ * A caixa `Sua vez` de uma espera de resposta, ou `undefined` quando a execução não espera uma. Um erro ao montá-la tira só `heading`,
+ * `intro` e `stop`, como as outras partes do painel: a linha segue.
  */
 function stopOf(one: Seen, flow: Flow, state: RunState, at: string, text: string | undefined, cases: PanelTicket['cases'], disk: PanelDisk): PanelStop | undefined {
   try {
-    if (!waitsApproval(flow, state)) return undefined;
-    const step = own(flow.steps, state.current)!;
+    const step = waitedStep(flow, state);
+    if (step === undefined) return undefined;
+    if (!isApproval(step)) return askedStop(one, flow, step, state, at);
     const errors = errorsOf(state.ticket, disk);
     const paths = errors === undefined && offersShort(flow) && disk.suggestion !== undefined ? pathsOf(disk.suggestion, text) : undefined;
     return {
@@ -209,6 +233,110 @@ function optionsOf(flow: Flow, step: Step, state: RunState, errors: string[] | u
     options.push({ verdict: change, title: 'Ler o ticket de novo', ...(typeof source === 'string' ? { help: `Para mudar o ticket, edite ${oneLine(source)} e clique aqui.` } : {}) });
   }
   return options;
+}
+
+/**
+ * A caixa de uma pergunta de passo de pessoa: o que foi perguntado, o resumo do último trabalho, e, só se foi o último passo que
+ * chamou a pessoa e ele parou, o motivo e o que foi tentado. Traz as respostas que o motor aceita, e a que leva um texto livre.
+ */
+function askedStop(one: Seen, flow: Flow, step: PersonStep, state: RunState, at: string): PanelStop {
+  const summary: unknown = state.lastWork?.result.summary;
+  const why = typeof summary === 'string' ? oneLine(summary) : '';
+  const halt = toHalt(state);
+  const reason = halt?.text === undefined ? '' : sentence(halt.text);
+  const tried = (halt?.tried ?? []).map((item) => oneLine(item)).filter((item) => item !== '');
+  const textTo = textGoesTo(flow, step);
+  return {
+    ...sinceOf(one, at),
+    question: oneLine(step.question),
+    ...(why === '' ? {} : { why }),
+    ...(reason === '' ? {} : { reason }),
+    ...(tried.length === 0 ? {} : { tried }),
+    act: 'answer',
+    options: answerOptions(flow, step, state),
+    ...(textTo === undefined ? {} : { textGoesTo: textTo }),
+  };
+}
+
+/** Um motivo do motor como frase: a primeira letra maiúscula e um ponto no fim. */
+function sentence(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+/**
+ * Uma resposta que é a linha fixa da tabela: `accept` no passo que pergunta pelo que ficou sem prova, e `as_is` no que pergunta pela
+ * base que mudou. Essas não levam um texto livre, e não seguem o destino.
+ */
+function fixedAnswer(step: PersonStep, verdict: string): boolean {
+  return (verdict === ACCEPT && step.accepts === 'unproven') || (verdict === AS_IS && step.accepts === 'old_base');
+}
+
+/**
+ * A resposta que leva um texto livre: a primeira, na ordem do fluxo, que leva a quem planeja ou a quem escreve a prova. As respostas
+ * fixas não contam. O valor sai como o fluxo o escreve, porque o motor o compara.
+ */
+function textGoesTo(flow: Flow, step: PersonStep): string | undefined {
+  return declaredVerdicts(step).find((verdict) => {
+    if (fixedAnswer(step, verdict)) return false;
+    const target = own(step.next, verdict);
+    const to = target === undefined ? undefined : own(flow.steps, target);
+    return to?.kind === 'agent' && (to.role === 'tester' || to.role === 'planner');
+  });
+}
+
+/** Uma resposta da caixa antes do texto final: o título, o apoio, e `named` quando o apoio já é o próprio nome da resposta. */
+type Answer = { verdict: string; title: string; help?: string; named?: true };
+
+/**
+ * As respostas que a pessoa pode dar a uma pergunta, na ordem do fluxo, menos a que leva a `cancelled`. Quando dois ou mais títulos
+ * se repetem, o apoio de cada um ganha o nome da resposta entre parênteses; o de `Seguir para <etapa>`, que já é o nome, não.
+ */
+function answerOptions(flow: Flow, step: PersonStep, state: RunState): PanelStop['options'] {
+  const answers = declaredVerdicts(step).flatMap((verdict) => {
+    const target = own(step.next, verdict);
+    return target === undefined || target === 'cancelled' ? [] : [answerOf(flow, step, state, verdict, target)];
+  });
+  return answers.map(({ verdict, title, help, named }) => {
+    const repeated = named !== true && answers.filter((other) => other.title === title).length > 1;
+    const text = repeated ? [help, `(${oneLine(verdict)})`].filter((part) => part !== undefined).join(' ') : help;
+    return { verdict, title, ...(text === undefined ? {} : { help: text }) };
+  });
+}
+
+/**
+ * O título e o apoio de uma resposta, pela primeira linha da tabela que serve. O nome da etapa de destino é o que o quadro dá a ela;
+ * o caminho do ticket vem por `oneLine`, e sem ele o apoio de `Mudar o ticket` não sai.
+ */
+function answerOf(flow: Flow, step: PersonStep, state: RunState, verdict: string, target: string): Answer {
+  const to = own(flow.steps, target);
+  const stage = stageOf(flow, target) ?? oneLine(target);
+  const source: unknown = state.ticket?.source;
+  if (fixedAnswer(step, verdict) && verdict === ACCEPT) return { verdict, title: 'Aceitar sem prova', help: 'a entrega registra o que não foi provado' };
+  if (fixedAnswer(step, verdict)) return { verdict, title: 'Entregar na base de antes', help: 'a prova vale para ela' };
+  if (ticketChanges(flow, step).includes(verdict)) return { verdict, title: 'Mudar o ticket', ...(typeof source === 'string' ? { help: `edite ${oneLine(source)} antes de clicar; você aprova de novo` } : {}) };
+  if (target === 'delivered' || (to !== undefined && isDeliver(to))) return { verdict, title: 'Entregar assim', help: 'sem corrigir o que foi apontado' };
+  if (to !== undefined && isProve(to)) return { verdict, title: 'Provar de novo', help: 'roda a prova outra vez, sem mudar nada' };
+  if (verdict === 'continue') return { verdict, title: 'Continuar', help: `o próximo passo é ${stage}` };
+  if (to?.kind === 'agent' && to.role === 'tester') return { verdict, title: 'Escrever a prova de novo', help: 'quem a escreve lê o seu texto' };
+  if (to?.kind === 'agent' && to.role === 'planner') return { verdict, title: 'Continuar', help: `o próximo passo é ${stage}` };
+  return { verdict, title: `Seguir para ${stage}`, help: oneLine(verdict), named: true };
+}
+
+/**
+ * A frase de quantos casos passaram na última tentativa que tem casos, com o número dela na tabela das provas. Os dois números vêm do
+ * que a prova gravou. Sem prova no fluxo, ou sem tentativa com casos legíveis, não há frase.
+ */
+function attemptsIntro(flow: Flow, state: RunState): string | undefined {
+  try {
+    if (!hasProof(flow)) return undefined;
+    const last = triedColumns(state.attempts).findLast((column) => column.cases.length > 0);
+    if (last === undefined) return undefined;
+    const total = last.cases.length;
+    const passed = last.cases.filter((item) => item.outcome === 'passed').length;
+    return total === 1 ? `${passed} de 1 caso passou na ${last.label} tentativa.` : `${passed} de ${total} casos passaram na ${last.label} tentativa.`;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -336,7 +464,7 @@ function stepsOf(one: Seen, flow: Flow, state: RunState, events: readonly RunEve
       const time = stateOf === 'done' && step.kind !== 'person' && stage !== undefined ? duration(stage.seconds) : undefined;
       let name: string;
       if (isApproval(step)) name = 'Aprovar';
-      else if (step.kind === 'person') name = 'Decidir o que apareceu';
+      else if (step.kind === 'person') name = QUESTION_HEADING;
       else name = stageOf(flow, key) ?? key;
       return {
         name,
@@ -382,6 +510,17 @@ function seenIn(data: unknown): CaseResult[] | undefined {
 }
 
 /**
+ * As colunas das tentativas provadas, na ordem, cada uma com o número dela na lista de tentativas (`1ª`, `2ª`...). Uma tentativa sem
+ * um resultado de prova com a forma certa não tem coluna, e o número das outras não muda.
+ */
+function triedColumns(attempts: readonly Attempt[]): { label: string; cases: CaseResult[] }[] {
+  return attempts.flatMap((attempt, i) => {
+    const seen = seenIn(attempt.check?.data);
+    return seen === undefined ? [] : [{ label: `${i + 1}ª`, cases: seen }];
+  });
+}
+
+/**
  * A célula de um caso numa coluna. Sem o caso, `–` e nenhum texto. Passou mostra o que o programa viu; falhou mostra o que viu ou a
  * frase de quem não respondeu; não deu para testar, ou a máquina não rodou, mostra o motivo, sem o identificador do caso.
  */
@@ -400,10 +539,7 @@ function cellOf(result: CaseResult | undefined): PanelCell {
 export function proofTable(proves: boolean, proof: ProofState | undefined, attempts: readonly Attempt[], cases?: readonly Pick<Case, 'id' | 'expected'>[]): PanelProof | undefined {
   if (!proves) return undefined;
   const today = seenIn(proof?.old);
-  const tried = attempts.flatMap((attempt, i) => {
-    const seen = seenIn(attempt.check?.data);
-    return seen === undefined ? [] : [{ label: `${i + 1}ª`, cases: seen }];
-  });
+  const tried = triedColumns(attempts);
   const columns = [...(today === undefined || today.length === 0 ? [] : [{ label: 'Hoje', cases: today }]), ...tried.slice(-MAX_TRIED)];
   if (columns.length === 0) return undefined;
   const programs = proof?.proof.cases ?? [];
