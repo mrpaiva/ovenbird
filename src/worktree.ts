@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { oneLine } from './errors.ts';
 import type { Project } from './flow.ts';
-import { PROOF_DIR } from './paths.ts';
+import { PROOF_DIR, stateRoot } from './paths.ts';
 import { findOnPath } from './sandbox.ts';
 import type { RunDir } from './store.ts';
 import { sha256 } from './text.ts';
@@ -336,7 +336,7 @@ function oneAtATime<T>(commonDir: string, work: () => T, wait = true): T {
 function waitTurn(commonDir: string, wait: boolean): number {
   let fd: number | undefined;
   try {
-    const locks = path.join(os.homedir(), '.local', 'state', 'ovenbird', 'locks');
+    const locks = path.join(stateRoot(), 'locks');
     fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
     fd = fs.openSync(path.join(locks, `copies-${sha256(fs.realpathSync(commonDir)).slice(0, 16)}`), 'a');
     // Sem `wait` (só a limpeza do início usa), a trava ocupada e a que não pode ser usada dão o mesmo erro.

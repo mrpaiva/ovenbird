@@ -5,7 +5,7 @@ import type { Readable, Writable } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { boxFile, killOrphans, LOCK_FD, recordStep } from './lock.ts';
 import { isOver, memoryLimit, overText } from './memory.ts';
-import { PROOF_DIR } from './paths.ts';
+import { BRIDGE_FILE, NODE_FILE, PROOF_DIR, RELAY_FILE } from './paths.ts';
 import { identify, interruptChildren, isAlive, killProcess, type ProcessId } from './process.ts';
 
 /** Onde a cópia de trabalho aparece dentro das caixas. */
@@ -208,7 +208,7 @@ function closedBox(boxDir: string, env: Record<string, string>, bin: string[]): 
 
 /** Entram só o programa e o npm: a pasta em que o Node foi instalado pode ser `~/.local`, com coisas da pessoa. */
 function nodeArgs(): { args: string[]; bin: string } {
-  const program = fs.realpathSync(process.execPath);
+  const program = fs.realpathSync(NODE_FILE);
   const bin = path.dirname(program);
   if (program.startsWith('/usr/')) return { args: [], bin };
   const args = ['--ro-bind', program, `${NODE}/bin/node`];
@@ -297,7 +297,7 @@ export function programBox(options: {
 
 /** O repasse da ferramenta de comando, e o socket dela, como o programa do agente os vê. */
 function relayArgs(socket: string): string[] {
-  return ['--ro-bind', path.join(import.meta.dirname, 'relay.ts'), `${OVENBIRD}/relay.ts`, '--ro-bind', socket, `${OVENBIRD}/run.sock`];
+  return ['--ro-bind', RELAY_FILE, `${OVENBIRD}/relay.ts`, '--ro-bind', socket, `${OVENBIRD}/run.sock`];
 }
 
 /** Como o programa do agente abre a ferramenta de comando. */
@@ -383,7 +383,7 @@ export function opencodeBox(options: {
     '--ro-bind', path.join(boxDir, 'opencode.json'), '/etc/opencode/opencode.json',
     '--ro-bind', program, OPENCODE,
     '--bind', data, `${HOME}/.local/share/opencode`,
-    '--ro-bind', path.join(import.meta.dirname, 'bridge.ts'), `${OVENBIRD}/bridge.ts`,
+    '--ro-bind', BRIDGE_FILE, `${OVENBIRD}/bridge.ts`,
     '--ro-bind', exit, `${OVENBIRD}/exit.sock`,
     ...relayArgs(socket),
     ...workArgs(work, boxDir, true),

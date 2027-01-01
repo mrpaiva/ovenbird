@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { measure } from './agent.ts';
 import { dependencyLines, findAfter, namesToCome, pendingNames } from './after.ts';
@@ -23,6 +22,7 @@ import type { Prepared } from './journal.ts';
 import { acquireLock } from './lock.ts';
 import { limitWarnings } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
+import { stateRoot } from './paths.ts';
 import { type Progress, startProgress } from './progress.ts';
 import { readHabits, readPrefixes } from './repository.ts';
 import { readRole } from './roles.ts';
@@ -277,7 +277,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
     `para escrever mesmo assim: ${command('escreva')}, ou ${command('"escreva: <motivo>"')}`,
   ];
   // Dois ao mesmo tempo gastariam os dois, e um gravaria a conversa por cima do outro. A trava cai quando este processo termina.
-  const locks = path.join(os.homedir(), '.local', 'state', 'ovenbird', 'locks');
+  const locks = path.join(stateRoot(), 'locks');
   fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
   if (acquireLock(path.join(locks, `ticket-${sha256(files.ticket).slice(0, 16)}`)) === undefined) throw new Refused('outro ovenbird ticket já está escrevendo o ticket desta issue; espere ele terminar');
   const saved = findSaved(dir, ref.key);
@@ -330,7 +330,7 @@ export async function draftTicket(given: string, issueGiven: string, text: strin
   for (const line of limitWarnings(login!, [plan.writer.model, plan.reader.model], new Date())) say(line);
   say(`teto: US$ ${money(plan.limits.usd)} e ${plan.limits.minutes} min`);
 
-  const root = path.join(os.homedir(), '.local', 'state', 'ovenbird', 'tickets');
+  const root = path.join(stateRoot(), 'tickets');
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   fs.mkdirSync(dir, { recursive: true });
   const run = runDir(fs.mkdtempSync(path.join(root, `${ref.key}-`)));

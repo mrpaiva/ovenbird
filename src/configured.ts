@@ -1,18 +1,11 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { missingIdentity, tipOf } from './branch.ts';
 import { oneLine, Refused, shellWord } from './errors.ts';
+import { configRoot, EXAMPLE_DIR } from './paths.ts';
 import { readBlobs, readTree } from './repository.ts';
 import { deduce } from './setup.ts';
 import { git, isRoot } from './worktree.ts';
-
-/** O fluxo e os modelos de que toda configuração parte. */
-const MODEL = path.join(import.meta.dirname, '..', 'examples', 'entrega');
-
-function configRoot(): string {
-  return path.join(os.homedir(), '.config', 'ovenbird');
-}
 
 /** Onde fica cada coisa da configuração de um projeto. */
 export function configDir(name: string) {
@@ -79,7 +72,7 @@ export function setup(given: string): { lines: string[]; warnings: string[] } {
   const blob = tree.find(({ file, link }) => file === 'package.json' && link === undefined)?.id;
   const packageJson = blob === undefined ? undefined : readBlobs(repository, [blob]).get(blob)!.toString('utf8');
   const { deduced, warnings, ...fields } = deduce({ files: tree.map(({ file }) => file), hasModules, ...(packageJson === undefined ? {} : { packageJson }) });
-  const runtime = fs.readFileSync(path.join(MODEL, 'claude.json'), 'utf8');
+  const runtime = fs.readFileSync(path.join(EXAMPLE_DIR, 'claude.json'), 'utf8');
   const project = {
     version: 1, name, repository, base: start.base, flow: 'flow/flow.json', runtime: 'claude.json', ...(hasModules ? { readonly: { node_modules: modules } } : {}), ...fields, review: true,
   };
@@ -88,7 +81,7 @@ export function setup(given: string): { lines: string[]; warnings: string[] } {
   // A pasta só aparece inteira: uma queda no meio não deixa uma configuração pela metade com o nome do projeto.
   const draft = fs.mkdtempSync(path.join(configRoot(), '.novo-'));
   try {
-    fs.cpSync(path.join(MODEL, 'flow'), path.join(draft, 'flow'), { recursive: true });
+    fs.cpSync(path.join(EXAMPLE_DIR, 'flow'), path.join(draft, 'flow'), { recursive: true });
     fs.writeFileSync(path.join(draft, 'claude.json'), runtime);
     fs.writeFileSync(path.join(draft, 'project.json'), `${JSON.stringify(project, null, 2)}\n`);
     fs.mkdirSync(path.join(draft, 'tickets'));

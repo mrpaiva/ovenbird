@@ -174,3 +174,24 @@ A suíte inteira ficou para o CI.
 | 24 | os quatro nomes estão nos arquivos novos, com o mesmo corpo, e `src/commands.ts`, `src/notify.ts` e `src/stats.ts` não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, o `file` da sabotagem `fluxo-t7`, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/notice.test.ts` |
 
 Falta do critério 13: a lista de exceções ainda tem 1 par, o de `src/cli.ts` com `src/roles.ts`, e o critério só fecha quando não sobrar nenhum. Pelo plano, ele sai na parte 12.
+
+## S4: o sistema operacional num módulo só
+
+Parte 10, primeira metade. Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+A pasta pessoal (`homeDir`, lida a cada chamada), as pastas do Ovenbird dentro dela (`stateRoot` e `configRoot`), os caminhos que o motor abre e o programa do Node saíram para `src/paths.ts`. Os treze arquivos de `src/` que os procuravam por conta própria usam esse arquivo agora, e `tests/modules.test.ts` acusa outro que traga um desses textos fora de comentário.
+
+Rodaram na caixa:
+
+- Os arquivos da lista fixa (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof` e `state`): 110 casos, nenhuma falha.
+- `tests/paths.test.ts`: passou.
+- `npm run typecheck`: passou.
+- A conferência das sabotagens em dia: passou.
+
+Não rodaram na caixa: `tests/a3-claude.test.ts` e `tests/a7-tickets.test.ts`, que usam o Claude Code instalado e abrem outra caixa; e `tests/text.test.ts`, `tests/notice.test.ts` e `tests/check.test.ts`, que não estão na lista da caixa. A suíte inteira fica para o CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 15 | só `src/paths.ts` usa `import.meta.dirname`, `process.execPath` ou `homedir`; a pasta pessoal é lida a cada chamada | passou | `módulos, critério 15`, em `tests/modules.test.ts` e `tests/paths.test.ts` |
+
+Falta o critério 14, que é a outra metade da parte 10.

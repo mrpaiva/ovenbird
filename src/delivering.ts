@@ -1,5 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, type Move, shortName, tipOf } from './branch.ts';
 import { readAttention } from './attention.ts';
 import { commitMessage, conflictText, deliveryText, type Facts, toFacts } from './delivery.ts';
@@ -9,7 +8,7 @@ import { deliveryLanguage } from './habits.ts';
 import { plannedBranch } from './planned.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
-import { PROOF_DIR } from './paths.ts';
+import { homeDir, PROOF_DIR } from './paths.ts';
 import { readNotices, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { pullText } from './pull-text.ts';
 import { readChanged, readHabits, readTree } from './repository.ts';
@@ -132,7 +131,7 @@ export function readFacts(run: RunDir, flow: Flow, project: Project, state: RunS
   const reviewer = toReviewerInfo(flow, state);
   const rules = toRuleReport(flow, state);
   const path = pathText(state);
-  const hidden = ([[run.dir, '<execução>'], [project.repository, '<repositório>'], [os.homedir(), '~']] as const)
+  const hidden = ([[run.dir, '<execução>'], [project.repository, '<repositório>'], [homeDir(), '~']] as const)
     .flatMap(([dir, name]) => [[dir, name], [realPath(dir), name]] as const).filter(([dir]) => dir.length > 1);
   return toFacts({
     run: run.id, flow, project, state, cases, proof: toProofInfo(run, flow, state, cases) ?? { notices: [] }, notices: readNotices(state, cases), ...(rules === undefined ? {} : { rules }), ...(reviewer === undefined ? {} : { reviewer }), ...(path === undefined ? {} : { path }),
