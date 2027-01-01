@@ -45,10 +45,12 @@ test('issue 81, critério 1: os caracteres da lista de oneLine saem pelo código
   assert.equal(shellWord('\x85'), "$'\\xc2\\x85'");
   assert.equal(shellWord('\u2028'), "$'\\xe2\\x80\\xa8'");
   assert.equal(shellWord('\u202e'), "$'\\xe2\\x80\\xae'");
+  assert.deepEqual(['\u2029', '\u200e', '\u2066', '\r'].map(shellWord), ["$'\\xe2\\x80\\xa9'", "$'\\xe2\\x80\\x8e'", "$'\\xe2\\x81\\xa6'", "$'\\x0d'"]);
 });
 
 test('issue 81, critério 1: o bash devolve cada argumento byte por byte', () => {
-  for (const text of [...IDA_E_VOLTA, "it's\n\\n\t"]) {
+  // O zero da frente em `\x01` conta: sem ele, o `4` seguinte entraria no código. Os outros são o resto da lista de `oneLine`.
+  for (const text of [...IDA_E_VOLTA, "it's\n\\n\t", '\x014', 'a\rb', 'a\u2029b', 'a\u200eb', 'a\u2066b']) {
     const out = bashPrints(text);
     assert.ok(out.equals(Buffer.from(text)), `${JSON.stringify(text)}: saiu ${out.length} bytes, esperado ${Buffer.byteLength(text)}`);
   }
@@ -78,5 +80,6 @@ test('issue 81, critério 4: o comando de um achado sai como se escreve num term
   const program = (command: string[]): string => findingPrograms(run, [finding(command)], [{ number: 1, finding: finding(command) }], () => ({}));
   assert.equal(program(['sh', '-c', 'a b']), "r1-1: sh -c 'a b'");
   assert.equal(program(['sh', '-c', 'echo a\necho b']), "r1-1: sh -c $'echo a\\necho b'");
+  assert.equal(program(['ls', 'notas*']), "r1-1: ls 'notas*'");
   assert.equal(program(['node', 'r1-1.mjs']), 'r1-1: node r1-1.mjs');
 });

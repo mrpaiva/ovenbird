@@ -33,7 +33,7 @@ export function plain(text: string): string {
 
 /**
  * Uma palavra pronta para colar num comando do terminal, sempre numa linha só. Com um caractere que não se vê, sai como
- * `$'...'`, que vale no `bash`, no `zsh` e no `ksh`, e não no `dash`.
+ * `$'...'`, que vale no `bash` e no `zsh`, e não no `dash`; no `ksh`, só com `\n` e `\t`.
  */
 export function shellWord(text: string): string {
   if (/^[\p{L}\p{N}_./-]+$/u.test(text)) return text;
