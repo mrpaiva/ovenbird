@@ -335,3 +335,20 @@ Os cinco casos do ticket foram refeitos por outro script, com o mesmo resultado.
 - **Aceito.** Com a última prova fora da forma e uma anterior certa, a contagem é a da anterior, com o número dela. É a mesma regra da tabela das provas, e nenhum teste a fixa.
 - **Para a parte 3-2.** O resumo de uma revisão pode ser bem longo: o desenho precisa prever isso.
 - **Para a parte 3-2.** O comentário do alto de `src/run-feed.ts` ainda cita só a aprovação, um teste do critério 26 diz no nome que o `intro` sai e confere que ele falta, e sobrou um `e` na linha de `src/panel.ts` em `docs/arquivos.md`.
+
+## Parte 5-1, primeira metade: o programa do pedido cancela
+
+Revisado: `d4453c3`, da execução `okro16`, sobre `1ef231d`, em 2027-01-01, e depois junto com as partes 2-3 e 3-1. A janela ainda não cancela nada.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 | passa | Um número velho e uma execução que já terminou são recusados, e nada é gravado |
+| 17 | passa | `cancel` com `option` ou `text` é recusado com o nome do primeiro, também com `null` |
+| 39 | passa no programa | Encerra como `ovenbird cancel`; com um condutor vivo, recusa sem evento e sem o arquivo `cancel` |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado, e `ovenbird cancel` não mudou. Nove quebras de propósito: os testes pegaram todas.
+
+### Achados
+
+- **Aceito.** Se a execução muda enquanto o programa espera a trava, e a trava continua presa, a recusa é "já tem um condutor ou passo vivo", e não "mudou agora há pouco". Nada é gravado, e a resposta e a retomada fazem o mesmo.
+- **Para a parte 5-2.** Um comentário de `src/run-order.ts` diz que `cancelRun` solta o condutor, mas ele não abre nenhum.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -82,6 +82,27 @@ async function crashed(world: World): Promise<string> {
 /** O pedido de retomar, com `seen` 1 e sem `option` nem `text`. Um campo `undefined` some do JSON. */
 function resume(id: string, fields: Record<string, unknown> = {}): string {
   return order(id, { seen: 1, verb: 'resume', option: undefined, ...fields });
+}
+
+/** O pedido de cancelar, com `seen` 2 e sem `option` nem `text`. Um campo `undefined` some do JSON. */
+function cancel(id: string, fields: Record<string, unknown> = {}): string {
+  return order(id, { seen: 2, verb: 'cancel', option: undefined, ...fields });
+}
+
+/** Um condutor vivo, imitado: um processo que segura a trava da execução. Ele vira um grupo, para sair com ele todo. */
+async function hold(world: World, id: string): Promise<ChildProcess> {
+  const child = spawn('flock', ['-F', world.runPath(id, 'lock'), '-c', 'echo presa; exec sleep 30'], { cwd: world.home, env: world.env, detached: true });
+  let out = '';
+  child.stdout.on('data', (chunk) => (out += chunk));
+  await until(() => out.includes('presa'));
+  return child;
+}
+
+/** Encerra o condutor imitado, com o grupo inteiro, e espera ele sair. */
+async function release(child: ChildProcess): Promise<void> {
+  const exited = once(child, 'close');
+  process.kill(-child.pid!, 'SIGKILL');
+  await exited;
 }
 
 /** Os eventos `resumed` da execução, sem `seq`, `at` e `died_at`: o resto tem de ser igual ao que `ovenbird resume` grava. */
@@ -328,12 +349,12 @@ test('janela, critério 17: retomar com `option` ou `text` é recusado com o nom
   assert.equal(world.events(id).length, 1);
 });
 
-test('janela, critério 17: `cancel` continua recusado em `verb`, e `seen` é conferido antes', async (t) => {
+test('janela, critério 17: um verbo que não existe é recusado em `verb`, e `seen` é conferido antes', async (t) => {
   const world = new World(t).write({ flow: ask() });
   const id = await crashed(world);
-  assert.deepEqual(await refusal(world, id, resume(id, { verb: 'cancel' })), ['pedido não entendido: verb']);
-  assert.deepEqual(await refusal(world, id, resume(id, { verb: 'cancel', option: 'yes' })), ['pedido não entendido: verb']);
-  assert.deepEqual(await refusal(world, id, resume(id, { verb: 'cancel', seen: '1' })), ['pedido não entendido: seen']);
+  assert.deepEqual(await refusal(world, id, resume(id, { verb: 'pause' })), ['pedido não entendido: verb']);
+  assert.deepEqual(await refusal(world, id, resume(id, { verb: 'pause', option: 'yes' })), ['pedido não entendido: verb']);
+  assert.deepEqual(await refusal(world, id, resume(id, { verb: 'pause', seen: '1' })), ['pedido não entendido: seen']);
   assert.equal(world.events(id).length, 1);
 });
 
@@ -347,4 +368,92 @@ test('janela, critério 23: um erro que não é recusa sai com 1, vai para o err
   assert.equal(result.out, '');
   assert.notEqual(result.err, '');
   assert.equal(answers(world, id).length, 1);
+});
+
+test('janela, critério 39: cancelar uma execução parada devolve feito, sai com 0 e a encerra como `ovenbird cancel`', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const result = await send(world, cancel(id));
+  assert.equal(result.out, DONE);
+  assert.equal(result.code, 0);
+  assert.equal(result.err, '');
+  assert.equal(world.status(id).state, 'cancelled');
+  assert.deepEqual(
+    world.events(id).map((event) => event.type),
+    ['run_created', 'asked', 'ended'],
+  );
+});
+
+test('janela, critério 39: cancelar uma execução que caiu grava o mesmo fim que `ovenbird cancel`, com `died_at`', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const [byCli, byProgram] = await Promise.all([crashed(world), crashed(world)]);
+  const mtime = fs.statSync(world.runPath(byProgram, 'events.jsonl')).mtimeMs;
+  const [cli, result] = await Promise.all([world.cliAsync('cancel', byCli), send(world, cancel(byProgram, { seen: 1 }))]);
+  assert.equal(cli.code, 0, cli.err);
+  assert.equal(result.out, DONE);
+  assert.equal(result.code, 0);
+  assert.equal(result.err, '');
+  const ended = (id: string) => world.events(id).filter((event) => event.type === 'ended').map(({ seq, at, died_at, ...rest }) => rest);
+  assert.equal(world.status(byProgram).state, 'cancelled');
+  assert.deepEqual(ended(byProgram), ended(byCli));
+  const [programEnd] = world.events(byProgram).filter((event) => event.type === 'ended');
+  assert.equal(programEnd!.died_at, new Date(mtime).toISOString());
+});
+
+test('janela, critério 39: com a saída fechada, o cancelamento vale do mesmo jeito e o programa sai com 0', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const result = await send(world, cancel(id), { gone: true });
+  assert.equal(result.code, 0);
+  assert.equal(result.err, '');
+  assert.equal(world.status(id).state, 'cancelled');
+  assert.equal(world.events(id).filter((event) => event.type === 'ended').length, 1);
+});
+
+test('janela, critério 16: cancelar com `seen` velho, ou numa execução que já terminou, é recusado, e nada é gravado', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  assert.deepEqual(await refusal(world, id, cancel(id, { seen: 1 })), [
+    `a execução ${id} mudou desde que você a viu: era #1 e agora está em #2; nada foi gravado`,
+    `veja de novo: ovenbird status ${id}`,
+  ]);
+  assert.equal(world.cli('cancel', id).code, 0);
+  assert.deepEqual(await refusal(world, id, cancel(id, { seen: 2 })), [
+    `a execução ${id} mudou desde que você a viu: era #2 e agora está em #3; nada foi gravado`,
+    `veja de novo: ovenbird status ${id}`,
+  ]);
+  assert.deepEqual(await refusal(world, id, cancel(id, { seen: 3 })), [`a execução ${id} já terminou: cancelled`]);
+  assert.equal(world.events(id).length, 3);
+});
+
+test('janela, critério 39: com um condutor vivo, cancelar é recusado, sem evento e sem deixar o arquivo `cancel`', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const holder = await hold(world, id);
+  try {
+    assert.deepEqual(await refusal(world, id, cancel(id)), [`a execução ${id} já tem um condutor ou passo vivo`]);
+    assert.equal(fs.existsSync(world.runPath(id, 'cancel')), false);
+  } finally {
+    await release(holder);
+  }
+});
+
+test('janela, critério 17: `cancel` com `option` ou `text` é recusado com o nome do primeiro, de qualquer valor', async (t) => {
+  const world = new World(t).write({ flow: ask() });
+  const id = await waiting(world);
+  const cases: [Record<string, unknown>, string][] = [
+    [{ option: 'no' }, 'option'],
+    [{ option: null }, 'option'],
+    [{ option: '' }, 'option'],
+    [{ text: 'oi' }, 'text'],
+    [{ text: null }, 'text'],
+    [{ text: '' }, 'text'],
+    [{ text: 'oi', option: 'no' }, 'option'],
+    [{ text: 'oi', extra: 1 }, 'text'],
+    [{ extra: 1 }, 'extra'],
+    [{ seen: '2', option: 'no' }, 'seen'],
+  ];
+  const results = await Promise.all(cases.map(([fields]) => refusal(world, id, cancel(id, fields))));
+  results.forEach((refused, index) => assert.deepEqual(refused, [`pedido não entendido: ${cases[index]![1]}`]));
+  assert.equal(world.events(id).length, 2);
 });
