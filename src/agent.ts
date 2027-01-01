@@ -31,7 +31,7 @@ import { balance, claudeModels, grantedLimits, type Role, type RoleRuntime, role
 import { briefOthers, judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, opencodeBox, programBox, writeBoxFiles } from './sandbox.ts';
-import { type Action, computeState, FORBIDDEN_NOTES, type RunState, visitsLeft } from './state.ts';
+import { type Action, computeState, FORBIDDEN_NOTES, type RunState, stalledTree, visitsLeft } from './state.ts';
 import type { RunDir } from './store.ts';
 import { readTicket, type Ticket } from './ticket.ts';
 import {
@@ -184,7 +184,9 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     const lostTree = talk.how === 'new' && worker === 'planner' && action.interrupted && state.tree !== undefined && !onCopy(() => isWhole(work.copy!, state.tree!));
     // A lista é tirada antes de `prepareFolder`, porque `takeTree` apaga o lugar da prova, e `prepareFolder` o cria de novo: sem ele, a caixa não abre.
     // Uma visita retomada continua com a árvore do começo dela: é contra essa que "não mudou nada" é medido.
-    const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, action.interrupted && !lostTree, session !== undefined, returned?.tree));
+    // Uma chamada que travou e tenta de novo parte da `tree` dela, como uma visita retomada; as outras visitas começam da pasta.
+    const from = action.interrupted && !lostTree ? state.tree : stalledTree(state, action.step);
+    const { tree, mounted } = onCopy(() => prepareFolder(work, state, worker, from, session !== undefined, returned?.tree));
     const socket = path.join(run.box, 'run.sock');
     const exitSocket = path.join(run.box, 'exit.sock');
     const box = chosen.program === 'opencode'
@@ -198,7 +200,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     const id = talk.how === 'new' ? randomUUID() : talk.session;
     // Montado uma vez, antes do texto: o lembrete do opencode usa o mesmo, e não lê a cópia de novo (um erro ali perderia o gasto das chamadas).
     const briefing: Briefing | undefined = talk.how === 'go_on' ? undefined : {
-      lost: action.interrupted, worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
+      lost: action.interrupted || state.unfinished.has(action.step), worker, ticket: work.ticket, answers: state.answers, checks: work.project.checks ?? [],
       ...(rejected === undefined ? {} : { rejected }),
       ...onCopy(() => ({ ...briefRepository(work, state, worker), ...brief(work, state, worker, action.step, returned?.tree ?? tree), ...(worker === 'reviewer' ? {} : briefOthers(run, work.flow, work.project, state)) })),
     };
@@ -329,9 +331,10 @@ function listChanged(copy: Copy, trees: readonly string[]): { tree: string; chan
 /**
  * A pasta de cada papel. O planejador e o implementador usam a cópia de trabalho, com a prova só para leitura. O testador
  * e o revisor ganham uma escrita do git: a dele, do commit de partida; a do revisor, do que a mudança entrega. Uma visita
- * retomada continua na pasta como estava. `taken` é a árvore que a lista de quem volta já tirou da pasta agora.
+ * retomada continua na pasta como estava. `from` é a árvore de onde a visita parte, quando não é a da pasta agora: a de uma
+ * visita retomada, ou a de uma chamada que travou e tenta de novo. `taken` é a árvore que a lista de quem volta já tirou da pasta agora.
  */
-function prepareFolder(work: AgentWork, state: RunState, worker: Role, interrupted: boolean, talked: boolean, taken?: string): Folder {
+function prepareFolder(work: AgentWork, state: RunState, worker: Role, from: string | undefined, talked: boolean, taken?: string): Folder {
   const { run, project, copy } = work;
   const proof = state.proof?.proof;
   const kept = talked && fs.existsSync(run.desk);
@@ -343,7 +346,7 @@ function prepareFolder(work: AgentWork, state: RunState, worker: Role, interrupt
     }
     return { mounted: { dir: run.desk, locked: [] } };
   }
-  const visited = interrupted ? state.tree : undefined;
+  const visited = from;
   if (worker === 'reviewer') {
     const tree = visited ?? freeze(copy!);
     if (!kept) {

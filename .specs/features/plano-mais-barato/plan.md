@@ -206,6 +206,7 @@ O segundo plano de uma execução parte do que o primeiro já leu.
    | a última fala não diz o tamanho, ou nenhuma saída da conversa diz a janela do modelo que falou | a janela pode vir de qualquer saída da conversa; se nenhuma a diz → outra |
    | passaram 55 minutos da última escrita na saída do último trecho em que o modelo falou | 54 min 59 s → continua; 55 min → outra; 10 min mais 50 na fila → outra |
    | a última visita do planejador parou para esperar outra execução, que ele apontou | `waiting_on` de `planner` → outra |
+   | a última visita do planejador terminou em `agent_idle` ou `agent_endless` | outra, nem a que travou nem a de antes; quando ele responde de novo, vale a conversa nova |
    | a última resposta escreveu no cache de 5 minutos | `ephemeral_5m_input_tokens` maior que 0 → outra |
    | o contexto da última resposta passa da metade da janela que o programa informou | janela de 1.000.000: 500.000 → continua, 500.001 → outra; janela de 200.000: 100.001 → outra |
    | o programa resumiu a conversa, ou tentou | outra |
@@ -263,6 +264,7 @@ O dono do projeto sabe se compensou, com a régua escrita antes. Não é código
     - **Acertou se:** a mudança foi à entrega sem outra volta ao planejador. Antes: 6 de 10 planos refeitos com desfecho
     - **Fica se:** a soma dos cinco planos é até US$ 5,92, que é 80% de cinco vezes a mediana do refeito do zero, 1,48; e ao menos 3 dos 5 acertaram
     - senão, ou se um plano citou código que já não existia → o dono do projeto decide se a S1 fica, com a soma inteira à vista
+    - **Resultado, em 2027-01-01:** o custo passou (US$ 3,84) e os acertos não (2 de 5). Com os 25 planos continuados à vista, o dono do projeto decidiu: "Mantém ligada". Os números estão em [criterios-plano-mais-barato.md](../../../docs/criterios-plano-mais-barato.md#a-medida-dos-planos-continuados-critério-14)
 
 **O que a medida não prova.**
 

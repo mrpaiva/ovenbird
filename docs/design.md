@@ -253,7 +253,7 @@ São as decisões difíceis de desfazer. As fatias as citam pelo código.
 
 **Regra.** São no máximo três tentativas. A mesma falha duas vezes seguidas chama na segunda; falhas diferentes permitem a terceira. Dúvida de produto chama na hora.
 
-**Consequência.** Falha de ambiente não gasta tentativa, mas chama se persistir. Cada resposta "continuar" libera exatamente mais uma tentativa além do limite.
+**Consequência.** Falha de ambiente não gasta tentativa, mas chama se persistir. A exceção é a chamada de modelo que trava: ela gasta uma visita do passo, e só a segunda seguida chama a pessoa. Cada resposta "continuar" libera exatamente mais uma tentativa além do limite.
 
 ### D7 — Cada Run é independente e retomável
 
@@ -305,8 +305,8 @@ O que precisa de alguém para avançar.
 | [Conversa](../.specs/features/conversa/plan.md) | a pessoa vê tudo o que espera o seu retorno num comando só, e responde sem decorar nada | em construção; todos os critérios estão [construídos](criterios-conversa.md), e falta o [roteiro](teste-conversa.md) inteiro com um agente de verdade |
 | [Janela e quadro](../.specs/features/janela-e-quadro/plan.md) | a pessoa vê num aplicativo, sem digitar nada, em que etapa está cada execução e qual espera por ela | spec aprovada; a construção espera a fatia Paralelo e a issue #76 |
 | [Agir na janela](../.specs/features/agir-na-janela/plan.md) | a pessoa abre o cartão e ali mesmo aprova, responde, retoma ou cancela, sem terminal | spec aprovada |
-| [Plano mais barato](../.specs/features/plano-mais-barato/plan.md) | o planejador que refaz um plano continua a conversa, em vez de reler o projeto | a S1, continuar a conversa, está [pronta](criterios-plano-mais-barato.md); a leitura menor no primeiro plano ficou para depois |
-| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; da primeira issue, encerrar a chamada parada ou sem fim e o limite opcional, numa execução e em `ovenbird ticket`, estão [construídos](criterios-onda.md); falta o que o `setup` e os exemplos gravam, que não depende da onda |
+| [Plano mais barato](../.specs/features/plano-mais-barato/plan.md) | o planejador que refaz um plano continua a conversa, em vez de reler o projeto | a S1, continuar a conversa, está [pronta e medida](criterios-plano-mais-barato.md); a leitura menor no primeiro plano ficou para depois |
+| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; da primeira issue, encerrar a chamada parada ou sem fim, tentar de novo sozinho e o limite opcional, numa execução e em `ovenbird ticket`, estão [construídos](criterios-onda.md); falta o que o `setup` e os exemplos gravam, que não depende da onda |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |
@@ -463,7 +463,7 @@ Nesta fatia o ticket é só um arquivo repassado aos passos. Trecho do fluxo pad
 | Prova falha | o forte recebe a falha e o que foi mudado, e revisa o plano | nova tentativa do barato |
 | Limite de custo ou de tempo configurado e atingido | para e mostra até onde chegou | `waiting` |
 | Limite de uso da assinatura esgotado | para sem gastar tentativa | `waiting` |
-| Uma chamada do Claude Code fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta; no opencode, são [10 minutos sem nada do provedor](fluxo.md#escrever-com-o-opencode), sem teto de usos de ferramenta | é encerrada, e a execução para com o motivo; `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless`; no opencode, `agent_unavailable` |
+| Uma chamada do Claude Code fica 15 minutos sem escrever nada, sem comando rodando nem na fila, ou passa de 400 usos de ferramenta; no opencode, são [10 minutos sem nada do provedor](fluxo.md#escrever-com-o-opencode), sem teto de usos de ferramenta | é encerrada, conta como visita, e o passo tenta de novo sozinho numa conversa nova; a segunda seguida para a execução, e `resume` abre outra visita e outra conversa; no opencode, para na primeira, e `resume` volta à mesma conversa | `failed`, com `agent_idle` ou `agent_endless`, na segunda seguida; no opencode, `agent_unavailable` |
 
 **Contrato**
 

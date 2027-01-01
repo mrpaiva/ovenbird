@@ -133,3 +133,11 @@ test('issue 114, parte 4, critério 3: o limite de tempo para quem está escreve
   assert.deepEqual(world.tickets(), ['25.preparo.json']);
   assert.equal(flag(world.asked('writer')[0]!, '--max-budget-usd'), undefined);
 });
+
+test('issue 114, parte 4, critério 3: com o tempo já acabado, nenhum modelo é chamado', (t) => {
+  const world = new DraftWorld(t, {}, { runtime: withLimits({ minutes: 1e-7 }) });
+  const { code, err } = world.cli('ticket', 'loja', '25');
+  assert.equal(code, 1);
+  assert.match(err, /o tempo chegou ao teto/);
+  assert.deepEqual(world.asked('writer'), []);
+});

@@ -112,8 +112,8 @@ export type Earlier = { delivery: Delivery; published: RunState['published'] };
 
 /** Um trecho da conversa do planejador, com o `seq` do `step_started` que o abriu, a árvore dele e se o gasto do trecho já foi dito. */
 export type TalkPiece = { seq: number; tree?: string; told: boolean };
-/** A conversa da última resposta do planejador, com a base, a prova, o caminho e a versão do ticket daquela hora. `waited`: depois dela, o planejador apontou uma espera. */
-export type Replied = { session: string; base?: string; proof?: number; path?: PathChoice; version?: number; waited?: true };
+/** A conversa da última resposta do planejador, com a base, a prova, o caminho e a versão do ticket daquela hora. `waited`: depois dela, o planejador apontou uma espera. `stalled`: a última visita dele travou, e essa conversa não é continuada. */
+export type Replied = { session: string; base?: string; proof?: number; path?: PathChoice; version?: number; waited?: true; stalled?: true };
 
 export type RunState = {
   project: string;
@@ -138,7 +138,7 @@ export type RunState = {
   /** Esta versão do ticket já passou da espera: algo começou depois dela, ou ela não era preciso. */
   pastWait?: true;
   visits: Map<string, number>;
-  /** Execuções extras que as respostas de pessoas deram a cada passo, além de `max_visits`. */
+  /** Execuções extras que as respostas de pessoas, e o `resume` de uma travada, deram a cada passo, além de `max_visits`. */
   extra: Map<string, number>;
   /** Quantas vezes seguidas cada passo devolveu a mesma falha. */
   streaks: Map<string, { verdict: string; failure: string; count: number }>;
@@ -223,6 +223,10 @@ export type RunState = {
   /** Conversa e árvore de partida da visita em andamento. */
   session?: string;
   tree?: string;
+  /** As travadas seguidas do mesmo passo: a segunda para a execução. */
+  stall?: Stall;
+  /** Os passos cuja última chamada travou e cujo trabalho ainda vale; o valor é a `tree` de partida, só no implementador. Vale até um resultado do próprio passo ou de um implementador, a base mudar ou um ticket novo ser aprovado. */
+  unfinished: Map<string, string | undefined>;
   /** Um agente começou e o gasto desse trecho ainda não foi gravado. */
   open: boolean;
   /** O que o programa do agente gravou por último ainda não virou resultado nem falha. */
@@ -258,6 +262,33 @@ export type RunState = {
   writtenAt: string;
 };
 
+/** As duas chamadas de modelo que travam e, na primeira vez, tentam de novo sozinhas, numa conversa nova. */
+const STALLS: ReadonlySet<string> = new Set(['agent_idle', 'agent_endless']);
+/** Quantas travadas seguidas o passo já teve. A conta é de um passo só. */
+export type Stall = { step: string; count: number };
+
+/**
+ * Conta as travadas seguidas de um passo. Um resultado de qualquer passo, uma espera que um agente apontou, uma resposta da
+ * pessoa e um `resumed` depois de travada zeram a conta. Uma pausa, uma queda ou outra falha não. `measureTimes` usa esta regra.
+ */
+export function countStall(last: Stall | undefined, event: RunEvent): Stall | undefined {
+  if (event.type === 'failed' && STALLS.has(event.reason)) return { step: event.step, count: last?.step === event.step ? last.count + 1 : 1 };
+  if (event.type === 'step_finished' || event.type === 'answered' || event.type === 'reopened') return undefined;
+  if (event.type === 'waiting_on' && event.by !== 'ticket') return undefined;
+  if (resumesStall(event)) return undefined;
+  return last;
+}
+
+/** Se este `resumed` veio depois de uma travada que parou a execução. Num registro antigo, a primeira já parava. */
+export function resumesStall(event: RunEvent): boolean {
+  return event.type === 'resumed' && STALLS.has(event.reason);
+}
+
+/** A travada para a execução quando é a segunda seguida do mesmo passo. Qualquer outra falha para, como sempre. `measureTimes` usa esta regra. */
+export function stopsRun(event: RunEvent & { type: 'failed' }, stall: Stall | undefined): boolean {
+  return !STALLS.has(event.reason) || (stall?.count ?? 0) > 1;
+}
+
 export type Action =
   | { do: 'run'; step: string; visit: number; interrupted: boolean }
   | { do: 'ask'; step: string }
@@ -276,6 +307,7 @@ export function computeState(flow: Flow, events: readonly RunEvent[]): RunState 
     visits: new Map(),
     extra: new Map(),
     streaks: new Map(),
+    unfinished: new Map(),
     results: new Map(),
     previous: null,
     answers: [],
@@ -351,6 +383,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     state.status = 'running';
     delete state.reason;
   }
+  const stall = countStall(state.stall, event);
+  if (stall === undefined) delete state.stall;
+  else state.stall = stall;
   switch (event.type) {
     case 'queued':
       state.pastWait = true;
@@ -377,7 +412,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         const known = new Set(state.released.map((on) => JSON.stringify(on)));
         state.released = [...state.released, ...event.on.filter((on) => !known.has(JSON.stringify(on)))];
       }
-      if (event.base !== undefined && state.base !== undefined) state.base = event.base;
+      if (event.base !== undefined && state.base !== undefined) setBase(state, event.base);
       // As cópias de antes já foram salvas contra a base antiga. A marca de um recomeço fica: se uma queda deixou a cópia dele na pasta, ela ainda não pode ser comparada.
       if (state.older?.saved !== true) delete state.older;
       if (restarts) startOver(flow, state);
@@ -441,6 +476,9 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         ...(event.failure === undefined ? {} : { failure: event.failure }),
       };
       finish(state, result);
+      // Um resultado do implementador acaba com o trabalho travado dele; o de outro passo só acaba com o dele.
+      if (roleOf(flow, event.step) === 'implementer') state.unfinished.clear();
+      else state.unfinished.delete(event.step);
       delete state.rejected;
       delete state.untold;
       state.lastWork = { result, answers: [] };
@@ -479,7 +517,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
         Object.assign(state.ticket, event.ticket, { approved: false });
         delete state.ticket.errors;
         delete state.kept;
-        if (event.base !== undefined && state.base !== undefined) state.base = event.base;
+        if (event.base !== undefined && state.base !== undefined) setBase(state, event.base);
       }
       if (isApproving(event.verdict) && isApproval(flow.steps[step]!)) approve(state, chosenPath(flow, event.verdict));
       state.answers.push({ step, verdict, text, at });
@@ -502,6 +540,19 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       // Se foi a cópia ou a prova que não pôde ser conferida, a resposta continua valendo: já foi paga, e está no disco.
       if (event.reason !== 'copy_broken' && event.reason !== 'proof_altered') state.unread = false;
       if (event.reason === 'invalid_verdict' && state.session !== undefined) state.rejected = event.detail;
+      if (STALLS.has(event.reason)) {
+        // A `tree` da visita que travou é a de partida da próxima, se era de implementador; o planejador que travou não continua a conversa.
+        state.unfinished.set(event.step, roleOf(flow, event.step) === 'implementer' ? state.tree : undefined);
+        if (roleOf(flow, event.step) === 'planner' && state.replied !== undefined) state.replied.stalled = true;
+      }
+      // A primeira travada seguida do passo tenta de novo sozinha: a visita acaba, e a execução segue como se o passo não tivesse começado.
+      if (!stopsRun(event, state.stall)) {
+        closeStalled(state);
+        state.current = follow(flow, state, event.step);
+        // Quem chegou a este passo por um limite continua assim quando ele tenta de novo: a pergunta que vier ainda fala do limite.
+        if (state.current !== event.step) state.limited = true;
+        return;
+      }
       state.status = 'failed';
       state.reason = event.reason;
       state.detail = event.detail;
@@ -532,8 +583,16 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
       if (event.resets_at !== undefined) state.resetsAt = event.resets_at;
       return;
     case 'resumed':
-      // `started` continua valendo: o passo que não terminou roda de novo na mesma visita.
+      // `started` continua valendo: o passo que não terminou roda de novo na mesma visita. Só depois de duas travadas seguidas, a
+      // visita é outra, e numa conversa nova, com a conta zerada; se as visitas do passo acabaram, ganha mais uma.
       state.status = 'running';
+      if (STALLS.has(event.reason)) {
+        closeStalled(state);
+        // Só um registro de antes desta regra, parado na primeira travada, pode estar noutro passo aqui.
+        if (state.current !== event.step) state.limited = false;
+        state.current = event.step;
+        if (isSpent(flow, state, event.step)) grantVisit(state, event.step);
+      }
       if (event.reason === 'cost_limit') state.grants.usd++;
       if (event.reason === 'time_limit') state.grants.minutes++;
       delete state.reason;
@@ -678,7 +737,7 @@ function noteDelivery(state: RunState, { step, verdict, data }: Result): void {
 /** A base nova em que a mudança já provada vai ser escrita de novo. A cópia de antes fica para trás, se havia uma. */
 function moveBase(state: RunState, step: string, base: string, tree: string): void {
   state.before = { step, base: state.base!, tree: state.proof!.now!.tree!, laid: state.laid, baseline: state.baseline, copied: state.copied };
-  state.base = base;
+  setBase(state, base);
   state.carried = tree;
   state.laid = tree;
   state.copied = false;
@@ -743,7 +802,7 @@ function goBack(state: RunState, { step, base, tree, laid, baseline, copied }: N
   state.moves = Math.max(0, state.moves - 1);
   state.current = step;
   state.started = false;
-  state.base = base;
+  setBase(state, base);
   // Numa entrega reaberta a cópia de antes já foi apagada: só fica a de antes quando ela existia.
   if (state.carried !== undefined && copied) {
     // Ninguém trocou a cópia ainda: a de antes está lá, com o que foi provado.
@@ -875,7 +934,7 @@ function approve(state: RunState, path: PathChoice | undefined): void {
 
 /** Limpa o que deixa de valer com um ticket novo, ou com uma base nova: visitas, prova, plano, tentativas, cópia e defeitos. O histórico continua nos eventos. */
 function clearWork(state: RunState): void {
-  for (const map of [state.visits, state.extra, state.streaks, state.results]) map.clear();
+  for (const map of [state.visits, state.extra, state.streaks, state.unfinished, state.results]) map.clear();
   state.decisions = [];
   state.attempts = [];
   state.confirmed = [];
@@ -954,6 +1013,25 @@ function finish(state: RunState, result: Result): void {
   state.results.set(result.step, result);
 }
 
+/** Uma travada que tenta de novo fecha a visita: a próxima é outra, numa conversa nova. O que a visita já escreveu fica em `unfinished`. */
+function closeStalled(state: RunState): void {
+  state.started = false;
+  delete state.session;
+  delete state.rejected;
+  delete state.untold;
+}
+
+/** A `tree` de partida que a próxima visita de um passo precisa ter, porque a chamada dele travou antes de terminar. `undefined` se não há. */
+export function stalledTree(state: Pick<RunState, 'unfinished'>, step: string): string | undefined {
+  return state.unfinished.get(step);
+}
+
+/** Troca a base. Se ela muda, o trabalho que uma travada deixou na base de antes não vale mais. */
+function setBase(state: RunState, base: string): void {
+  if (base !== state.base) state.unfinished.clear();
+  state.base = base;
+}
+
 function destination(flow: Flow, step: string, verdict: string): string {
   const target = own(own(flow.steps, step)?.next ?? {}, verdict);
   if (target === undefined) throw new UnreadableJournal(`o fluxo não tem destino para ${step}: ${verdict}`);
@@ -991,7 +1069,12 @@ function follow(flow: Flow, state: RunState, target: string): string {
  */
 function grantExtraVisits(flow: Flow, state: RunState): void {
   const spent = Object.keys(flow.steps).filter((name) => isSpent(flow, state, name));
-  for (const name of spent) state.extra.set(name, (state.extra.get(name) ?? 0) + 1);
+  for (const name of spent) grantVisit(state, name);
+}
+
+/** Mais uma execução de um passo, além de `max_visits`. */
+function grantVisit(state: RunState, name: string): void {
+  state.extra.set(name, (state.extra.get(name) ?? 0) + 1);
 }
 
 function isSpent(flow: Flow, state: RunState, name: string): boolean {

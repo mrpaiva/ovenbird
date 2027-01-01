@@ -2,6 +2,23 @@
 
 O que já está provado da [spec da fatia](../.specs/features/agir-na-janela/plan.md). Os testes têm `janela, critério N` no nome, e o N é o da spec.
 
+## Parte 1-1: ler uma execução
+
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Por ora, só a leitura que o quadro e o painel dividem, em `src/seen.ts`.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 5 | a leitura do título, do estado, do tempo e do gasto de uma execução pode ser usada fora do leitor do quadro; faltam o leitor do painel e o desenho | em parte | `tests/seen.test.ts`, `janela, critério 5` |
+| 11 | importar `src/seen.ts` não escreve nada; falta o leitor do painel, `run-feed`, e o teste do que ele importa | em parte | `janela, critério 11` |
+
+## Parte 1-3: acompanhar uma execução
+
+Da [issue 246](https://github.com/mrpaiva/ovenbird/issues/246). Por ora, só o laço, em `src/follow.ts`, que o leitor do quadro já usa.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 8 | um programa de fora acompanha as execuções com `followRuns`, vê uma nova e sai com 0 quando a entrada fecha; importar o arquivo não escreve nada; falta o leitor do painel usá-lo, e a rolagem e o aviso de falta de notícias na janela | em parte | `tests/follow.test.ts`, `janela, critério 8` |
+
 ## Parte 2-2: o programa do pedido
 
 Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `src/run-order.ts` recebe pela entrada a resposta a uma execução.

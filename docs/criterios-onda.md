@@ -1,15 +1,26 @@
-# Os critérios da onda: a chamada parada ou sem fim e o limite opcional
+# Os critérios da onda: a chamada parada ou sem fim, tentar de novo, e o limite opcional
 
-É a primeira, a terceira e a quarta de cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114). A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. Os testes têm `issue 114, parte 1, critério N`, `issue 114, parte 3, critério N` ou `issue 114, parte 4, critério N` no nome, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as quatro primeiras de cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114). A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 1 | sem linha nova por 15 minutos, e sem comando rodando ou na fila, a chamada é encerrada com `agent_idle` (spec 5) | passou | `tests/stalled-call.test.ts`, `critério 1, função` e `critério 1, processo` |
-| 2 | mais de 400 usos de ferramenta encerram com `agent_endless`; `StructuredOutput` e um pedido repetido não contam (spec 6) | passou | `critério 2, função` e `critério 2, processo` |
+| 2 | mais de 400 usos de ferramenta encerram com `agent_endless`; `StructuredOutput` e um pedido repetido não contam (spec 6) | passou; o teste de processo mudou na parte 2, e trava duas vezes seguidas | `critério 2, função` e `critério 2, processo` |
 | 3 | a chamada encerrada usa a resposta válida que já chegou; sem ela, grava `failed` com o motivo, o detalhe e o gasto (spec 5 e 6) | passou | `critério 3, função` e `critério 3, processo` |
-| 4 | a execução para como numa falha de hoje, e `resume` volta à mesma visita e conversa; `ovenbird ticket` mostra o motivo; os prazos de 600 s e 1800 s não mudaram (spec 9) | passou | `critério 4, função` e `critério 4, processo` |
+| 4 | a execução para como numa falha de hoje, mas desde a parte 2 só na segunda travada seguida, e `resume` abre visita e conversa novas; `ovenbird ticket` mostra o motivo; os prazos de 600 s e 1800 s não mudaram (spec 9) | passou | `critério 4, função` e `critério 4, processo` |
+
+## Parte 2: tentar de novo sozinho
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | a primeira travada, com cada motivo, segue sozinha na visita 2, numa conversa nova, com a execução `running`; na última visita vai para a pergunta de esgotado, com a tentativa sem resultado; o planejador que travou não continua a conversa dele, nem a de antes; a `tree` do implementador e o aviso valem para a próxima visita (spec 7) | passou | `tests/stalled-retry.test.ts`, `critério 1:` e `critério 1, processo` |
+| 2 | duas seguidas do mesmo passo, em qualquer combinação dos motivos, param em `failed` com o motivo da segunda, mesmo sem visita sobrando; um resultado, uma resposta da pessoa e uma espera de agente zeram a conta; uma pausa, uma queda e outra falha não; a conta é de um passo só (spec 7) | passou | `tests/stalled-retry.test.ts`, `critério 2:` |
+| 3 | `resume` abre visita e conversa novas, com a conta zerada, e dá mais uma visita ao passo se as dele acabaram; com visitas que sobram, não dá outra; um registro antigo continua no passo (spec 7 e 21) | passou | `tests/stalled-retry.test.ts`, `critério 3:` e `critério 3, processo` |
+| 4 | `agent_broken`, `invalid_verdict` e `agent_unavailable` param na primeira, e `resume` volta à mesma visita e conversa; no tempo por etapa, o que vem depois da primeira travada é do passo, e o que vem depois da segunda é de espera | passou | `tests/stalled-retry.test.ts`, `critério 4:`; e `critério 4, função` em `tests/stalled-call.test.ts` |
+
+Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porque ela não deixa abrir a caixa do agente. Fora dela: `npm run limitado -- node --test tests/stalled-retry.test.ts tests/stalled-call.test.ts`.
 
 ## Parte 3: os limites de custo e tempo opcionais
 
@@ -27,8 +38,8 @@
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 1 | `ticket` aceita sem `limits`, só `usd`, só `minutes` ou os dois; os dois de hoje continuam valendo | passou | `tests/optional-ticket-limits.test.ts`, `critério 1` |
-| 2 | `ticket.limits` inválido recusa com 1 antes de gastar, com as frases de `limits` depois de `ticket: `; `{}` diz o que fazer, e sem o campo `ticket` a recusa não pede o teto | falta rodar fora da caixa | `tests/optional-ticket-limits.test.ts`, `critério 2` (função e recusa de processo) |
-| 3 | `ovenbird ticket` para só no limite que existe, diz `limite: nenhum` ou o limite que vale, não passa `--max-budget-usd` sem limite de custo e para no gasto e no tempo de cada limite | falta rodar fora da caixa | `tests/optional-ticket-limits.test.ts`, `critério 3`, e `tests/c5-ticket.test.ts` |
+| 2 | `ticket.limits` inválido recusa com 1 antes de gastar, com as frases de `limits` depois de `ticket: `; `{}` diz o que fazer, e sem o campo `ticket` a recusa não pede o teto | passou | `tests/optional-ticket-limits.test.ts`, `critério 2` (função e recusa de processo) |
+| 3 | `ovenbird ticket` para só no limite que existe, diz `limite: nenhum` ou o limite que vale, não passa `--max-budget-usd` sem limite de custo e para no gasto e no tempo de cada limite | passou | `tests/optional-ticket-limits.test.ts`, `critério 3`, e `tests/c5-ticket.test.ts` |
 
 ## Como foi conferido, em 2026-12-30 (parte 1)
 
@@ -41,6 +52,18 @@
 - No computador, fora da caixa, na entrega do Ovenbird (`125d07b`): 797 testes, nenhum falhou, `skipped 0`. Entram os que abrem o agente com o Claude de mentira, que a caixa da prova não deixa abrir.
 - Na [revisão independente](../.specs/features/onda/review.md), já com a `main` em `280a693`: 34 arquivos de teste ligados, nenhuma falha. Entra um teste novo, em que o opencode de mentira escreve sem limite, recebe um lembrete e a execução vai até a entrega.
 - O código foi escrito pelo opencode com o DeepSeek V4.1 Flash gratuito, na execução `h2ki5g`.
+
+## Como foi conferido, em 2027-01-01 (parte 2)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`060f414`): 983 testes de 33 arquivos, com `skipped 0`. Um falhou, e era defeito do próprio teste: o planejador de mentira não falava, e sem fala nenhuma conversa continua. Corrigido.
+- Na [revisão independente](../.specs/features/onda/review.md): 3.000 registros sorteados com travada, contra um modelo da regra, e 1.200 sem travada, contra o código antigo, sem diferença. Três defeitos pequenos foram corrigidos, com teste.
+- **Registro gravado antes desta parte.** Ele é lido pela regra nova: a travada e a continuação dela contam duas visitas. Por isso, uma resposta `continue` pode cair de novo na mesma pergunta, e a segunda segue. Se a pessoa cancelou uma execução parada na primeira travada, as horas paradas contam no passo, porque os eventos não dizem que ela estava parada. Nada é migrado.
+
+## Como foi conferido, em 2027-01-01 (parte 4)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`9f1adf2`): 252 testes, nenhuma falha, `skipped 0`. Entram os do ticket, `deadlines`, `a3-claude`, `a7-tickets`, `a5-limits`, `c4-setup`, `readme`, `modules` e `opencode-docs`.
+- Na [revisão independente](../.specs/features/onda/review.md): `ovenbird ticket` de processo em 16 situações, com o Claude de mentira. Nenhum defeito.
+- O código foi escrito pelo opencode com o DeepSeek V4.1 Flash gratuito, na execução `5e96o3`.
 
 ## O que não deu para testar
 

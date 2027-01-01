@@ -30,6 +30,8 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
 | `src/figures.ts` | as contas de tempo, gasto e casos de uma execução, que o terminal e a janela usam; só lê |
 | `src/board.ts` | o cartão de cada execução no quadro: a coluna, a frase, os casos, o motivo da volta, o tempo e o gasto, e o que ela espera da pessoa; os projetos; as vagas ocupadas; e o gasto de hoje; funções puras |
+| `src/seen.ts` | lê uma execução do disco para quem a mostra: o que o cartão do quadro usa, e o tempo e o gasto; não faz nada ao ser importado; só lê |
+| `src/follow.ts` | o laço de um leitor aberto: escreve numa linha JSON o que quem o chama leu das execuções, de novo quando isso muda, e um sinal de vida a cada 5 s, até a entrada fechar; recomeça com o motor do disco diante de um evento que não conhece; não faz nada ao ser importado; só lê |
 | `src/board-feed.ts` | lê as execuções do disco. Sem argumento, escreve o quadro numa linha JSON, uma vez; com `--follow`, fica aberto, escreve outro quadro quando algo muda e um sinal de vida a cada 5 s, até a entrada fechar, e recomeça com o motor do disco diante de um evento que não conhece; só lê |
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |

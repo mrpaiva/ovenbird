@@ -1,5 +1,6 @@
 import { approvalStep, type Flow, hasProof, isApproving } from './flow.ts';
 import type { RunEvent } from './journal.ts';
+import { countStall, resumesStall, type Stall, stopsRun } from './state.ts';
 
 /** Quanto um passo levou. `checks` são os testes do projeto na base, que não são de nenhum passo; `prepared`, o preparo do ticket. */
 export type Stage = {
@@ -23,8 +24,9 @@ const STOPS: ReadonlySet<string> = new Set(['resumed', 'failed', 'paused', 'ende
 
 /**
  * O tempo de cada passo, só a partir dos eventos. Cada intervalo entre dois eventos é do passo do segundo, menos o que vem
- * depois de uma pergunta, uma pausa ou uma falha: esse é da pessoa. O que vem depois de `waiting_on` do ticket é da espera por outra execução;
- * o de um agente fica no passo dele, e a espera que ele aponta conta a partir do evento.
+ * depois de uma pergunta, uma pausa ou uma falha que para a execução: esse é da pessoa. A primeira travada de um passo não
+ * para a execução, então o que vem depois dela é do passo, e não espera pela pessoa. O que vem depois de `waiting_on` do ticket
+ * é da espera por outra execução; o de um agente fica no passo dele, e a espera que ele aponta conta a partir do evento.
  */
 export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Until): Times {
   const stages = new Map<string, Stage>();
@@ -50,8 +52,11 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
   /** Os testes do projeto na base ainda vão rodar: a cada ticket aprovado, e a cada base nova. A vaga de prova conta como eles. */
   let owesChecks = false;
   let ended = false;
+  /** As travadas seguidas de um passo, contadas como o estado conta. */
+  let stall: Stall | undefined;
 
   for (const event of events) {
+    stall = countStall(stall, event);
     if (ended) {
       // Depois do fim só uma reabertura conta: o tempo entre a entrega e ela não é de nenhuma etapa.
       if (event.type !== 'reopened') continue;
@@ -72,7 +77,7 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
       // Se o condutor caiu na fila, ela vai até a última escrita; o resto é espera pela pessoa.
       queued += spent(before, died ?? at);
       if (died !== undefined) waiting += spent(Math.max(before, died), at);
-    } else if (isWaiting) waiting += spent(before, at);
+    } else if (isWaiting || resumesStall(event)) waiting += spent(before, at); // O `resumed` prova que ela estava parada, também num registro em que a primeira travada parava.
     else if (inDependency || (event.type === 'waiting_on' && event.by === 'ticket') || event.type === 'wait_over') {
       // Quem espera outra execução não espera a pessoa. Se o condutor caiu, o resto até agora é da pessoa.
       dependency += spent(before, died ?? at);
@@ -94,7 +99,7 @@ export function measureTimes(flow: Flow, events: readonly RunEvent[], until?: Un
     // Esperar outra execução não cria etapa: o que vem antes e depois dela não tem passo em que contar.
     if (event.type === 'answered' || event.type === 'waiting_on' || event.type === 'wait_over') last = undefined;
     else if (event.type !== 'asked' && own !== undefined) last = own;
-    isWaiting = event.type === 'asked' || event.type === 'paused' || event.type === 'failed';
+    isWaiting = event.type === 'asked' || event.type === 'paused' || (event.type === 'failed' && stopsRun(event, stall));
     inQueue = event.type === 'queued';
     inDependency = event.type === 'waiting_on';
     ended = event.type === 'ended';

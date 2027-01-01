@@ -38,3 +38,33 @@ Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado
 - **Corrigido.** A abertura de `docs/criterios-agir-na-janela.md` ainda dizia que a página era só da parte 2-2, e uma falta aparecia duas vezes.
 - **Aceito.** A oitava quebra, responder quando o programa termina sem esperar a saída fechar, não derruba teste. A diferença só aparece se a última parte da saída chega depois do fim, o que o `close` já espera.
 - **Para a segunda metade.** Um campo `v` que viesse no pedido trocaria o 1 de `sendOrder`, e o motor o recusaria. O tipo não o aceita, e a conferência do que a página pede precisa montar o pedido campo a campo.
+
+## Parte 1-1, primeiro ticket: a leitura de uma execução
+
+Revisado: `345a697`, da execução `ln9yms`, sobre `8a984e8`, em 2027-01-01. Só move código: `look` e `workOf` saem de `src/board-feed.ts` para `src/seen.ts`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 5 | passa, no que toca a leitura | Um programa de fora lê o título, o estado, o tempo e o gasto de uma execução. O leitor do painel é do ticket seguinte |
+| 11 | passa, no que toca a leitura | Importar `src/seen.ts` não escreve nada |
+
+Linha a linha, o que saiu de um arquivo está no outro: só mudaram os imports, os dois `export` e o comentário do topo. Os três casos do ticket foram refeitos por outro script, com o mesmo resultado, e o quadro sai igual.
+
+### Achados
+
+- **Corrigido.** Um teste antigo do quadro, "sem execve, sem o Node ou sem o script no disco", falhou uma vez no computador. Ele contava o programa novo como aberto antes de ele ler o arquivo, e então tirava o arquivo do lugar. Com meio segundo de atraso na abertura, falha sempre; agora o teste espera o quadro do programa novo, e passa com o mesmo atraso. O leitor não tinha defeito.
+- **Corrigido.** As linhas da tabela de critérios foram para uma seção da parte 1-1.
+
+## Parte 1-3, primeiro ticket: o laço do leitor aberto
+
+Revisado: `e648ca2`, da execução `75t276`, sobre `8214ad9`, em 2027-01-01. Só move código: o laço de `src/board-feed.ts` vira `followRuns`, em `src/follow.ts`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 8 | passa, no que toca o laço | Um programa de fora vê uma execução nova e sai com 0 quando a entrada fecha; o quadro segue com o mesmo prazo, sinal de vida e recomeço |
+
+Linha a linha, só mudaram o nome, o que a função recebe e o comentário dela. Os dois casos do ticket foram refeitos por outro script, com o mesmo resultado. Cinco quebras de propósito, e os testes pegaram as cinco.
+
+### Achados
+
+- **Corrigido.** O comentário de `followRuns` ainda falava de `--follow`, que é do programa do quadro, e o do teste falava de um arquivo que não existe acima dele.
