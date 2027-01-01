@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { flow, person, until, World } from './world.ts';
+import { approval, ticket } from './tickets.ts';
+import { flow, person, script, until, World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 
@@ -259,4 +260,180 @@ grava(resultados);
     'a execução X já terminou: cancelled',
   ]);
   assert.deepEqual(lista.map(([, classe]: [string, boolean]) => classe), [true, true, true, true, true]);
+});
+
+test('módulos, critério 18: outro programa responde uma execução e a leva até o fim, sem escrever na saída', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, `
+const id = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+await espera(id, 'waiting');
+anota((await control.answerRun(id, 'yes')) === undefined);
+await espera(id, 'delivered');
+anota(estado(id));
+anota(store.readEvents(store.findRun(id)).filter((evento) => evento.type === 'answered').map((evento) => [evento.verdict, evento.text]));
+const outro = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+await espera(outro, 'waiting');
+await control.answerRun(outro, 'yes', { text: 'pode ir', seen: '2', conversation: { said: 'pode seguir, sim' } });
+await espera(outro, 'delivered');
+const resposta = store.readEvents(store.findRun(outro)).find((evento) => evento.type === 'answered');
+anota(resposta.text);
+anota(resposta.conversation);
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [true, 'delivered', [['yes', '']], 'pode ir', { said: 'pode seguir, sim' }]);
+});
+
+test('módulos, critério 18: uma resposta recusada com a trava na mão não a deixa aberta, nem a que é aceita', async (t) => {
+  const world = new World(t);
+  world.write({ flow: flow('approve', { approve: approval({ approved: 'delivered' }) }), ticket: ticket() });
+  const { code, out, err, lista } = outroPrograma(world, `
+const id = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+await espera(id, 'waiting');
+const antes = fs.readFileSync(store.findRun(id).events);
+const texto = fs.readFileSync('ticket.md', 'utf8');
+fs.appendFileSync('ticket.md', 'Linha nova.\\n');
+let recusa;
+try {
+  await control.answerRun(id, 'approved');
+} catch (erro) {
+  recusa = erro.message;
+}
+anota(recusa !== undefined && recusa.startsWith('o ticket mudou depois da versão 1'));
+anota(travaAberta(id));
+anota(fs.readFileSync(store.findRun(id).events).equals(antes));
+fs.writeFileSync('ticket.md', texto);
+await control.answerRun(id, 'approved');
+anota(travaAberta(id));
+await espera(id, 'delivered');
+anota(estado(id));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [true, false, true, false, 'delivered']);
+});
+
+test('módulos, critério 18: responder recusa um pedido feito antes do último evento, e um último evento no futuro não recusa', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, `
+const id = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+await espera(id, 'waiting');
+let recusa;
+try {
+  await control.answerRun(id, 'yes', { askedAt: 0 });
+} catch (erro) {
+  recusa = erro.message.replaceAll(id, 'X');
+}
+anota(recusa);
+await control.answerRun(id, 'yes');
+await espera(id, 'delivered');
+anota(estado(id));
+const outro = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+await espera(outro, 'waiting');
+// O último evento com hora no futuro: o relógio da máquina foi atrasado, e o pedido não é recusado.
+const arquivo = store.findRun(outro).events;
+const linhas = fs.readFileSync(arquivo, 'utf8').split('\\n').filter((linha) => linha !== '');
+const ultimo = JSON.parse(linhas.at(-1));
+ultimo.at = '2999-01-01T00:00:00.000Z';
+linhas[linhas.length - 1] = JSON.stringify(ultimo);
+fs.writeFileSync(arquivo, linhas.map((linha) => linha + '\\n').join(''));
+await control.answerRun(outro, 'yes', { askedAt: 0 });
+await espera(outro, 'delivered');
+anota(estado(outro));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, ['a execução X mudou agora há pouco; veja o status', 'delivered', 'delivered']);
+});
+
+test('módulos, critério 18: o condutor que answerRun abre fica com a trava, e o programa não a segura', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, `
+const id = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+await espera(id, 'waiting');
+// Um \`sh\` que só dorme, para o condutor que answerRun abre: o de verdade não é preciso para provar que a trava passou a ele.
+fs.writeFileSync('bin/sh', '#!/bin/bash\\nexec sleep 30\\n', { mode: 0o755 });
+await control.answerRun(id, 'yes');
+anota(travaAberta(id));
+const fd = acquireLock(store.findRun(id).lock);
+anota(fd === undefined);
+if (fd !== undefined) fs.closeSync(fd);
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista, [false, true]);
+});
+
+test('módulos, critério 18: resumeNow que volta sem abrir um condutor não deixa a trava aberta', async (t) => {
+  const world = new World(t);
+  const run = world.runPath('aaaaaa');
+  fs.mkdirSync(path.join(run, 'logs'), { recursive: true });
+  fs.mkdirSync(path.join(run, 'flow'), { recursive: true });
+  fs.mkdirSync(world.path('repo'), { recursive: true });
+  fs.writeFileSync(path.join(run, 'flow', 'flow.json'), JSON.stringify(flow('espera', { espera: script('espera', { done: 'delivered' }) })));
+  fs.writeFileSync(path.join(run, 'project.json'), JSON.stringify({ version: 1, name: 'demo', repository: world.path('repo'), flow: 'flow/flow.json' }));
+  fs.writeFileSync(path.join(run, 'ticket.md'), '# Um ticket\n');
+  fs.writeFileSync(path.join(run, 'lock'), '');
+  const at = '2026-01-01T00:00:00.000Z';
+  fs.writeFileSync(path.join(run, 'events.jsonl'), [
+    { v: 1, seq: 1, at, type: 'run_created', project: 'demo', flow: 'teste' },
+    { v: 1, seq: 2, at, type: 'waiting_on', step: 'espera', by: 'ticket', reason: 'x', on: [{ issue: '#25' }] },
+  ].map((evento) => JSON.stringify(evento) + '\n').join(''));
+  const { code, out, err, lista } = outroPrograma(world, `
+const real = fs.accessSync;
+let feito = false;
+// O fim da espera é gravado entre a leitura e a trava, como se o condutor que esperava o tivesse feito agora.
+fs.accessSync = (arquivo, modo) => {
+  if (!feito && String(arquivo).endsWith('/events.jsonl')) {
+    feito = true;
+    fs.appendFileSync(arquivo, JSON.stringify({ v: 1, seq: 3, at: '2026-01-01T00:00:00.000Z', type: 'wait_over', step: 'espera', how: 'ready', on: [{ issue: '#25' }], found: {} }) + '\\n');
+  }
+  return real(arquivo, modo);
+};
+anota(await control.resumeNow('aaaaaa'));
+anota(travaAberta('aaaaaa'));
+anota(store.readEvents(store.findRun('aaaaaa')).map((evento) => evento.type));
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  // Sem `resumed`: nenhum condutor foi aberto.
+  assert.deepEqual(lista, ['#25', false, ['run_created', 'waiting_on', 'wait_over']]);
+});
+
+test('módulos, critério 19: as quatro recusas de answerRun vêm com o texto inteiro, e todas são Refused', async (t) => {
+  const world = mundoDaPergunta(t);
+  const { code, out, err, lista } = outroPrograma(world, `
+const id = control.startRun(await control.prepareRun('project.json', 'ticket.md'));
+await espera(id, 'waiting');
+const tenta = async (chamada) => {
+  try {
+    await chamada();
+    return ['sem recusa', false];
+  } catch (erro) {
+    return [erro.message.replaceAll(id, 'X'), erro instanceof Refused];
+  }
+};
+const resultados = [];
+resultados.push(await tenta(() => control.answerRun('zzzzzz', 'yes')));
+resultados.push(await tenta(() => control.answerRun(id, 'talvez')));
+resultados.push(await tenta(() => control.answerRun(id, 'yes', { seen: '9' })));
+await control.cancelRun(id);
+resultados.push(await tenta(() => control.answerRun(id, 'yes')));
+grava(resultados);
+`);
+  assert.equal(code, 0, err);
+  assert.equal(out, '');
+  assert.equal(err, '');
+  assert.deepEqual(lista.map(([mensagem]: [string]) => mensagem), [
+    'a execução zzzzzz não existe',
+    '"talvez" não é uma resposta possível\nrespostas possíveis: yes, no',
+    'a execução X mudou desde que você a viu: era #9 e agora está em #2; nada foi gravado\nveja de novo: ovenbird status X',
+    'a execução X não espera resposta: está cancelled',
+  ]);
+  assert.deepEqual(lista.map(([, classe]: [string, boolean]) => classe), [true, true, true, true]);
 });

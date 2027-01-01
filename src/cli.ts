@@ -1,32 +1,25 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
-import { tipOf } from './branch.ts';
 import { currentCommit, findCase } from './cases.ts';
 import { findProject, setup } from './configured.ts';
 import { draftTicket } from './drafting.ts';
-import { currentCopy } from './ending.ts';
-import { BadUsage, oneLine, Refused, shellWord } from './errors.ts';
-import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
+import { BadUsage, oneLine, Refused } from './errors.ts';
+import type { Flow, Project } from './flow.ts';
 import { shortId } from './text.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
-import { loadFlow, loadNextVersion, loadRequest, suggest } from './intake.ts';
+import { loadFlow, loadRequest } from './intake.ts';
 import { compareDelivery } from './adjusted.ts';
 import { deliveryWarnings } from './overlap.ts';
 import type { Compared, Conversation, EventBody } from './journal.ts';
-import { cancelRun, checkSeen, checkWritable, describe, existing, prepareRun, readable, relaunch, reproveRun, requestWarnings, resumeNow, resumeRun, startRun, takeOver } from './control.ts';
-import { unproven } from './proof.ts';
+import { answerRun, cancelRun, checkSeen, checkWritable, describe, existing, prepareRun, readable, reproveRun, requestWarnings, resumeNow, resumeRun, startRun, takeOver } from './control.ts';
 import { casesIfThere } from './figures.ts';
 import { comparedText, printOverall, printPending, printRun, promiseIfThere, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { findItem, fits, isAdjusted, itemText, missingCase, parseReview, type ReviewRequest } from './review.ts';
-import { requireMachine } from './slots.ts';
-import { isAwaiting, type RunState } from './state.ts';
+import type { RunState } from './state.ts';
 import { calledAt, isBoxed } from './process.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
-import { LOCKED } from './short-path.ts';
 import { listRuns, readProject, type RunDir, viewRun } from './store.ts';
-import { BrokenCopy, freeze, onCopy } from './worktree.ts';
-import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 
 const USAGE = `uso:
   ovenbird setup <repositório>
@@ -379,139 +372,9 @@ function readStats(): { projects: Stats[]; unreadable: Unreadable[]; overall: Ov
 }
 
 async function answer(id: string, verdict: string, text: string, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
-  requireMachine();
-  const { run, flow, state } = readable(id);
-  checkSeen(id, state, seen);
-  if (isAwaiting(state)) throw new Refused(`a execução ${id} espera outra execução, e não uma resposta`, `para seguir sem esperar: ovenbird resume ${id} --now`);
-  if (state.status !== 'waiting') throw new Refused(`a execução ${id} não espera resposta: está ${describe(state)}`);
-  if (state.reason !== undefined) {
-    throw new Refused(`a execução ${id} parou num limite, e não numa pergunta: está ${describe(state)}`, `para continuar: ovenbird resume ${id}`);
-  }
-  const step = own(flow.steps, state.current) as PersonStep;
-  const options = declaredVerdicts(step);
-  if (!options.includes(verdict)) {
-    throw new Refused(`"${oneLine(verdict)}" não é uma resposta possível`, `respostas possíveis: ${options.map(oneLine).join(', ')}`);
-  }
-  if (hasProof(flow)) checkRedo(id, flow, state, step, verdict, text);
-  const next = ticketChanges(flow, step).includes(verdict) ? await nextTicket(run, flow, state, text) : undefined;
-  const { lock, journal } = await takeOver(run, state, calledAt());
-  if (isApproval(step) && isApproving(verdict)) checkApprovable(run, flow, state);
-  if (isApproval(step) && verdict === APPROVED_SHORT) checkShort(run, state);
-  if (hasProof(flow) && state.copied && !isApproval(step) && next === undefined && step.next[verdict] !== 'cancelled') checkByHand(run, state);
-  const accepted = step.accepts === 'unproven' && verdict === ACCEPT ? checkAccept(run, flow, state, step) : {};
-  // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
-  if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
-  journal.append({
-    type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version, ...(next.base === undefined ? {} : { base: next.base }) }), ...accepted, ...conversation,
-  });
-  relaunch(run, lock);
+  await answerRun(id, verdict, { text, seen, ...conversation, askedAt: calledAt() });
   console.log(`resposta gravada; a execução ${id} continua`);
   warnBoxed();
-}
-
-/** Quem escreve a prova não vê o código novo nem o que ele respondeu. Se ela serviu no antigo, só a pessoa sabe o que há de errado. */
-function checkRedo(id: string, flow: Flow, { proof, lastWork }: RunState, { next, approves }: PersonStep, verdict: string, text: string): void {
-  // Aprovar também leva ao testador, mas para uma prova nova.
-  if (approves !== undefined) return;
-  const target = own(flow.steps, next[verdict]!);
-  if (target?.kind !== 'agent' || target.role !== 'tester' || text.trim() !== '') return;
-  const served = proof?.old?.verdict === 'ready' || proof?.old?.verdict === 'ready_changed';
-  if (!served || lastWork?.result.step === next[verdict]) return;
-  throw new Refused(
-    'diga o que está errado na prova: ela serviu no código antigo, e quem a escreve não vê o código novo nem o que ele respondeu',
-    `por exemplo: ovenbird answer ${id} ${shellWord(verdict)} 'o caso espera o frete sem desconto'`,
-  );
-}
-
-/** Enquanto a execução espera, a pessoa pode mexer na cópia. O que é protegido seria desfeito adiante, sem ela saber. */
-function checkByHand(run: RunDir, state: RunState): void {
-  // Diz o que achou, tenha ou não conseguido desfazer. Uma cópia que não dá para ler não impede a resposta: quem precisa dela para com o motivo.
-  const undo = (): { names: string[]; isDone: boolean } => {
-    const names: string[] = [];
-    try {
-      onCopy(() => freeze(currentCopy(run, state, readProject(run)), (found) => names.push(...found)));
-      return { names, isDone: true };
-    } catch (error) {
-      if (!(error instanceof BrokenCopy)) throw error;
-      return { names, isDone: false };
-    }
-  };
-  const { names, isDone } = undo();
-  // Só se fala do que foi mesmo desfeito: senão, a recusa se repetiria para sempre.
-  const again = isDone ? undefined : undo();
-  const undone = again === undefined ? names : again.isDone ? [...new Set([...names, ...again.names])] : names.filter((name) => !again.names.includes(name));
-  if (undone.length > 0) throw new Refused(`isto não pode mudar nesta execução, e foi desfeito na cópia: ${undone.map(oneLine).join(', ')}`, 'confira, e responda de novo');
-}
-
-/** O aceite vale para o que a pergunta mostrou: tudo o que ficou sem prova, neste código. */
-function checkAccept(run: RunDir, flow: Flow, state: RunState, { next }: PersonStep): { unproven: string[]; unproven_checks?: string[] } {
-  const now = state.proof!.now!;
-  let tree: string;
-  try {
-    tree = onCopy(() => freeze(currentCopy(run, state, readProject(run))));
-  } catch (error) {
-    if (!(error instanceof BrokenCopy)) throw error;
-    throw new Refused(`não consegui conferir a cópia de trabalho: ${error.message}`);
-  }
-  if (tree !== now.tree) {
-    const again = Object.keys(next).find((verdict) => next[verdict] === proveStep(flow, 'new'));
-    throw new Refused(
-      'o código mudou depois da prova, então o que você aceitaria não é o que ela mostrou',
-      ...(again === undefined ? [] : [`para provar de novo: ovenbird answer ${run.id} ${shellWord(again)}`]),
-    );
-  }
-  const { cases, checks } = unproven(now);
-  return { unproven: cases, ...(checks.length === 0 ? {} : { unproven_checks: checks }) };
-}
-
-async function nextTicket(run: RunDir, flow: Flow, { ticket, base, prefixes, from, released }: RunState, text: string): Promise<Awaited<ReturnType<typeof loadNextVersion>> & { base?: string }> {
-  if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a mudar`);
-  if (text.trim() !== '') {
-    throw new Refused(`esta resposta não aceita texto, porque ele não passaria pela aprovação; escreva no ticket: ${ticket.source}`);
-  }
-  // A espera acabou numa base em que o ticket não passa: o conserto pode ser um commit de depois dela.
-  const today = ticket.errors === undefined || from === undefined ? undefined : tipOf(readProject(run).repository, from);
-  const next = await loadNextVersion(run, flow, ticket, today ?? base, prefixes, from, released);
-  return today === undefined ? next : { ...next, base: today };
-}
-
-/** Só se aprova a versão que está guardada, do jeito que foi conferida, e se ela é a que está no arquivo da pessoa. */
-function checkApprovable(run: RunDir, flow: Flow, { ticket, current }: RunState): void {
-  if (ticket === undefined) throw new Refused(`a execução ${run.id} não tem um ticket a aprovar`);
-  if (ticket.errors !== undefined) {
-    // Depois de uma espera, a base de hoje pode não aceitar o ticket: aprovar só vale com um ticket que passa.
-    const [change] = ticketChanges(flow, own(flow.steps, current)!);
-    throw new Refused(
-      'o ticket não passa mais na conferência com a base de hoje',
-      ...ticket.errors.map(oneLine),
-      ...(change === undefined ? [] : [`para mudar o ticket: ovenbird answer ${run.id} ${shellWord(change)}`]),
-    );
-  }
-  const copy = readCopy(run, ticket);
-  const problem = copyProblem(run, ticket, copy);
-  if (problem !== undefined) throw new Refused(`${problem}; restaure a cópia ou cancele a execução`);
-  let original: string | undefined;
-  try {
-    original = readIfThere(ticket.source);
-  } catch (error) {
-    throw new Refused(`não consegui comparar com o original do ticket: ${(error as Error).message}`);
-  }
-  if (original === undefined || isSameTicket(original, ticket, copy)) return;
-  const [change] = ticketChanges(flow, own(flow.steps, current)!);
-  throw new Refused(
-    `o ticket mudou depois da versão ${ticket.version}, que está em aprovação: ${ticket.source}`,
-    change === undefined
-      ? 'restaure o arquivo para aprovar essa versão, ou cancele a execução'
-      : `para carregar o texto novo: ovenbird answer ${run.id} ${shellWord(change)}`,
-  );
-}
-
-/** O curto só vale se nada no ticket, nem nos arquivos que ele prevê, mostra um risco. */
-function checkShort(run: RunDir, { ticket, base }: RunState): void {
-  const copy = readCopy(run, ticket!);
-  if (copy.state !== 'ok') return;
-  const { locked, reasons } = suggest(readProject(run).repository, base!, copy.text);
-  if (locked) throw new Refused(LOCKED, ...reasons, `para seguir pelo completo: ovenbird answer ${run.id} approved`);
 }
 
 async function resume(id: string, now: boolean, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
