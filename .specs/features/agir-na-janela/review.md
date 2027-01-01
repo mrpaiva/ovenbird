@@ -220,3 +220,27 @@ Nove quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram sei
 - **Fica como está.** Nenhum teste cai sem a última conferência da pasta, nem sem o motivo de um erro no meio da leitura: as duas só contam se algo muda no disco durante a leitura, e já eram assim antes deste ticket.
 - **Fica como está.** Se a pasta das execuções perde a permissão de leitura com o leitor aberto, ele termina com erro, e não com a mensagem do critério 9. O laço é o do quadro. Quem cobre isso é a janela, que mostra o erro e abre outro leitor a cada 5 s.
 - **Para a parte 1-5.** Uma linha igual pode sair duas vezes quando o leitor recomeça. A janela deve aceitar.
+
+## Parte 1-5: o painel na janela
+
+Revisado duas vezes, por um agente que não construiu a parte, em 2027-01-01: antes das correções abaixo e, com elas, em `b19418b`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 1 a 4 | passa | No Electron de verdade, com o mouse e o teclado: abrir em 240 ms, as três formas de fechar, as vizinhas, o filtro, a rolagem e o foco. Vinte pedidos seguidos deixam um leitor aberto; fechar, recarregar e encerrar a janela deixam nenhum |
+| 5 a 7 | passa | A tabela se lê em 960 × 600 com até quatro colunas de prova, e uma leitura nova mantém as rolagens e o texto aberto |
+| 8 e 9 | passa | Uma mudança aparece em cerca de 530 ms, com o leitor de verdade; o aviso, o problema e o erro do leitor |
+| 10 | passa | HTML e caracteres que invertem o texto saem como texto em todo lugar do painel |
+| 11 | passa | Nenhum arquivo muda. Um pedido de outra página, de um subquadro, com outro tipo ou de uma execução que o quadro não mostrou é recusado, sem abrir leitor |
+| 12 | passa, no que já existe | Em 960 × 600, nada vaza, e cada coluna rola |
+
+Dez quebras na segunda revisão, uma de cada vez, com o Electron de verdade. Os testes pegaram as dez.
+
+### Achados
+
+- **Corrigido.** O foco do teclado se perdia ao trocar de execução e quando a leitura chegava: o cabeçalho era refeito.
+- **Corrigido.** Em 960 × 600, com "Hoje" e duas tentativas ou mais, a tabela cortava as palavras no meio.
+- **Corrigido.** Um clique num cartão com texto selecionado não abria o painel.
+- **Corrigido.** Uma notícia atrasada, de outra execução, tirava a atual do lugar até a leitura seguinte. Apareceu num teste pedido pela revisão.
+- **Fica como está.** O foco vai para a página, e não para um lugar certo, em dois casos raros: fechar o painel de um cartão que já saiu do quadro, e a execução dar problema com o foco em "Ler o ticket inteiro". Esc e Tab continuam a funcionar.
+- **Fica como está.** Nenhum teste pede a abertura por um subquadro ou com um valor que não é texto. A revisão provou que os dois são recusados.
