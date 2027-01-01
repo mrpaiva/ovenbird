@@ -204,6 +204,22 @@ A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa 
 | 14 | fora do módulo `system`, uma linha de código com `'bwrap'`, `'flock'`, `'notify-send'`, `process.kill` ou `/proc/`, ou que abre um `sh`, falha; a conferência do disco e da caixa fica em `src/machine.ts`, e a espera pela trava das cópias, em `src/lock.ts` | passou | `módulos, critério 14`, em `tests/modules.test.ts` e `tests/machine.test.ts` |
 | 15 | só `src/paths.ts` usa `import.meta.dirname`, `process.execPath` ou `homedir`; a pasta pessoal é lida a cada chamada | passou | `módulos, critério 15`, em `tests/modules.test.ts` e `tests/paths.test.ts` |
 
+## S5: só o agente conhece o fornecedor
+
+Parte 11, primeira metade. Resultado de 2027-01-01, com Node 24.18.0, numa caixa Linux.
+
+O que é do Claude Code saiu de `src/sandbox.ts`, do módulo `system`, e foi para `src/claude-box.ts`, do módulo `agent`: a caixa do programa (`programBox`, com `PROGRAM` e as variáveis que o desligam), a montagem do login (`loginArgs`) e a pasta do login padrão (`defaultLogin`, lida a cada chamada). A caixa, o login e os textos são os mesmos. `checkIsolation` agora pede `own` obrigatório: `src/preflight.ts` passa `'.claude'` e o opencode passa `'.local'`. `src/sandbox.ts`, `src/machine.ts` e `src/intake.ts` não trazem mais `claude` fora de comentário e de import.
+
+Rodaram:
+
+- Na caixa: `npm run typecheck`; `node --test tests/claude-box.test.ts`, com 3 testes e nenhuma falha; os 3 programas da prova em `.ovenbird/`, com a saída igual à esperada; a conferência `testes`, com 112 casos e nenhuma falha; e a conferência `sabotagens em dia`, sem trecho desatualizado.
+
+`tests/machine.test.ts`, `tests/paths.test.ts` e `tests/opencode-docs.test.ts` não rodaram nesta caixa, porque ela não os tem na lista: ficam para quem revisa, com `node --test tests/machine.test.ts tests/paths.test.ts tests/opencode-docs.test.ts`. A suíte inteira fica para o CI.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 16 | só o agente conhece o fornecedor: a caixa, as variáveis e a pasta do login do Claude Code ficam em `src/claude-box.ts`, e `src/sandbox.ts`, `src/machine.ts` e `src/intake.ts` não trazem o nome `claude` | em parte: falta a regra em `tests/modules.test.ts` que acusa o nome fora de `agent` | `módulos, critério 16`, em `tests/claude-box.test.ts` |
+
 ## S6: o motor sem o terminal
 
 Parte 12. Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.

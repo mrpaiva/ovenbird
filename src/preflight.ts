@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { defaultLogin, PROGRAM, programBox } from './claude-box.ts';
 import { oneLine } from './errors.ts';
 import { bwrapProblem, checkIsolation, freeBytes, freeSpaceProblem, runInBox } from './machine.ts';
-import { homeDir } from './paths.ts';
 import type { RuntimePlan } from './runtime.ts';
-import { BRIDGE_COMMAND, commandBox, findOnPath, opencodeBox, PROGRAM, programBox, WORK, writeBoxFiles } from './sandbox.ts';
+import { BRIDGE_COMMAND, commandBox, findOnPath, opencodeBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { runsRoot } from './store.ts';
 
 const MIN_VERSION = '2.1.354';
@@ -37,7 +37,7 @@ export async function checkMachine(runtime: RuntimePlan | undefined, opencode: r
     writeBoxFiles(dir);
     await new Promise((resolve) => server.on('listening', resolve));
     const { port } = server.address() as net.AddressInfo;
-    const checks = [checkIsolation('dos comandos', commandBox({ boxDir: dir }), dir, port)];
+    const checks = [checkIsolation('dos comandos', commandBox({ boxDir: dir }), dir, port, '.claude')];
     if (runtime !== undefined) checks.push(checkProgram(runtime.login!, dir));
     if (opencode.length > 0) checks.push(checkOpencode(opencode, dir, port));
     errors.push(...(await Promise.all(checks)).flat());
@@ -51,11 +51,11 @@ export async function checkMachine(runtime: RuntimePlan | undefined, opencode: r
 
 async function checkProgram(login: string, boxDir: string): Promise<string[]> {
   const program = findProgram();
-  const isolated = checkIsolation('do agente', programBox({ boxDir, program: program ?? '/dev/null', login: boxDir }), boxDir);
+  const isolated = checkIsolation('do agente', programBox({ boxDir, program: program ?? '/dev/null', login: boxDir }), boxDir, undefined, '.claude');
   if (program === undefined) {
     return [...(await isolated), 'não achei o programa claude no PATH; instale com: curl -fsSL https://claude.ai/install.sh | bash'];
   }
-  const enter = login === path.join(homeDir(), '.claude') ? 'claude auth login' : `CLAUDE_CONFIG_DIR=${login} claude auth login`;
+  const enter = login === defaultLogin() ? 'claude auth login' : `CLAUDE_CONFIG_DIR=${login} claude auth login`;
   const noLogin = `não há login do plano em ${login}; entre com: ${enter}`;
   const hasFolder = fs.statSync(login, { throwIfNoEntry: false })?.isDirectory() === true;
   const [box, version, auth] = await Promise.all([

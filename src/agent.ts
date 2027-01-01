@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   type AgentOutcome, agentArgs, answerTool, type Finished, hasSession, PROBE_PROMPT, probeArgs, readLines, readOutcome, readStream, type Reviewed, runClaude, writes,
 } from './claude.ts';
+import { programBox } from './claude-box.ts';
 import { serveCommands } from './commands.ts';
 import { openExit } from './exit.ts';
 import { afterTurn, callUsage, emptyTurn, lastRefusal, leftAfter, type OpencodeOutcome, opencodeArgs, outcomeOnDisk, outputUnread, readPiece, resumeTalk, spentTold, sumUsage, talkId, turnOutcome, type Turn } from './opencode.ts';
@@ -30,7 +31,7 @@ import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { balance, claudeModels, grantedLimits, type Role, type RoleRuntime, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { briefOthers, judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
-import { commandBox, type Mounted, opencodeBox, programBox, writeBoxFiles } from './sandbox.ts';
+import { commandBox, type Mounted, opencodeBox, writeBoxFiles } from './sandbox.ts';
 import { type Action, computeState, FORBIDDEN_NOTES, type RunState, stalledTree, visitsLeft } from './state.ts';
 import type { RunDir } from './store.ts';
 import { readTicket, type Ticket } from './ticket.ts';

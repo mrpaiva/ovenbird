@@ -7,7 +7,8 @@ import path from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { serveCommands } from '../src/commands.ts';
 import { openExit } from '../src/exit.ts';
-import { BRIDGE_COMMAND, commandBox, findOnPath, openBox, opencodeBox, programBox, writeBoxFiles } from '../src/sandbox.ts';
+import { programBox } from '../src/claude-box.ts';
+import { BRIDGE_COMMAND, commandBox, findOnPath, openBox, opencodeBox, writeBoxFiles } from '../src/sandbox.ts';
 import { World } from './world.ts';
 
 // Os casos que só leem os argumentos do bwrap, e os que abrem a caixa de verdade. Os que abrem falham dentro da caixa
