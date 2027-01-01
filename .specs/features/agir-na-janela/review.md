@@ -263,3 +263,20 @@ Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado
 - **Corrigido na junção.** A parte 1-5 mexeu na linha de baixo em `src/board.ts`: ficaram as duas mudanças.
 - **Aceito.** A décima quinta quebra, uma lista de erros vazia contar como erro, não derruba teste. O motor só grava a lista quando há erro.
 - **Para a parte 2-4.** Um arquivo de ticket que existe e não pode ser lido deixa a caixa oferecer a aprovação. O motor a recusa, e a janela mostra a recusa.
+
+## Parte 4-1, primeira metade: o programa do pedido retoma
+
+Revisado: `ed2efd6`, da execução `bt07tl`, sobre `70c6384`, em 2027-01-01, e depois junto com a parte 2-1. Os critérios valem aqui só no que toca `src/run-order.ts`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 | passa | Um número velho e uma execução que não dá para retomar são recusados com as frases do motor, e nada é gravado |
+| 17 | passa | `option` ou `text` num pedido de retomar, também `null` ou vazio, são recusados pelo nome; `cancel` continua recusado |
+| 34 | passa | O evento é o mesmo de `ovenbird resume`, dois pedidos iguais gravam um só, e a saída fechada não desfaz a retomada |
+
+Os três casos do ticket foram refeitos por outro script, com o mesmo resultado. Oito quebras de propósito: os testes pegaram sete.
+
+### Achados
+
+- **Aceito.** A oitava quebra, tirar `askedAt`, não derruba teste, como na parte 2-2: o número do último evento já recusa o que a hora recusaria.
+- **Aceito.** Os testes retomam pelo programa só uma execução que caiu. A que falhou e a que parou num limite passam pela mesma `resumeRun`, e os testes dela já as cobrem.

@@ -117,9 +117,20 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 | 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
 | 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
 
+## Parte 4-1, primeira metade: o programa do pedido retoma
+
+Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no motor: `src/run-order.ts` também recebe `resume` e chama `resumeRun`. O botão e o que o painel diz de uma parada são de outras partes.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 16 | um `seen` velho e uma execução que não dá para retomar são recusados com as frases do motor, com saída 1 e nada gravado | passou | `tests/run-order.test.ts`, `janela, critério 16` |
+| 17 | `resume` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois; `cancel` continua recusado em `verb` | passou | `tests/run-order.test.ts`, `janela, critério 17` |
+| 34 | uma execução que caiu é retomada uma vez, com o mesmo evento de `ovenbird resume`, também com dois pedidos ao mesmo tempo e com a saída fechada, e segue sozinha; falta o botão e o que ele diz que libera | em parte | `tests/run-order.test.ts`, `janela, critério 34` |
+
 ## O que falta
 
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.
-- Retomar e cancelar entram em outras partes: hoje o programa recusa `resume` e `cancel` em `verb`.
+- Da parte 4-1, falta o que o painel diz de uma parada, critérios 31 a 35 da spec; o botão de retomar é da parte 4-2.
+- Cancelar entra na parte 5-1: hoje o programa recusa `cancel` em `verb`.
