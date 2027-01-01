@@ -210,7 +210,7 @@ Parte 12. Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
 
 Começar, retomar, seguir sem esperar, cancelar e provar de novo saíram de `src/cli.ts` para `src/control.ts`, que não imprime nada e devolve o que o comando mostra. `src/cli.ts` ficou com os argumentos e as frases de sucesso. Um programa que continua aberto não segura a trava depois de abrir o condutor, e um pedido é conferido pela hora em que foi feito, e não pela hora em que o programa abriu. `não consegui iniciar o condutor` não derruba mais o programa que chamou, e `tests/modules.test.ts` tem a lista de exceções vazia, com o máximo em 0.
 
-A única diferença no que um comando mostra: o rastro que vinha depois de `não consegui iniciar o condutor` some. Responder, avaliar e publicar faltam, na parte 13. A suíte inteira fica para o CI.
+A única diferença no que um comando mostra: o rastro que vinha depois de `não consegui iniciar o condutor` some. Responder, avaliar e publicar ficaram para a parte 13. A suíte inteira fica para o CI.
 
 Rodaram:
 
@@ -219,8 +219,22 @@ Rodaram:
 
 A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa um arquivo que mudou.
 
+Parte 13, primeira metade. Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+Responder saiu de `src/cli.ts` para `answerRun`, em `src/control.ts`, com as mesmas conferências e na mesma ordem. Um programa que responde não escreve na saída nem no erro, e a trava é fechada também quando a resposta é recusada. A saída do comando não muda. Faltam avaliar e publicar, na segunda metade.
+
+Rodaram:
+
+- `node --test tests/control.test.ts tests/modules.test.ts`: 46 testes, nenhuma falha, `skipped 0`.
+- Os testes do projeto que rodam na caixa (`app-boundary`, `c2-suggest`, `called-at`, `compile-cache`, `deadlines`, `flow`, `journal`, `junit`, `modules`, `proof` e `state`): 112 casos, nenhuma falha.
+- `npm run typecheck`: sem erro.
+- A conferência das sabotagens em dia: nenhuma desatualizada.
+- Dos testes ligados a `answer`, passaram `tests/seen.test.ts` (23 testes) e `tests/boxed-warning.test.ts` nos testes que não precisam de `bwrap`. `tests/a3-claude.test.ts` ficou todo `skipped`, porque não há `claude` instalado.
+
+Não provados aqui: `tests/s4-person.test.ts`, `tests/t1-approval.test.ts`, `tests/t4-change.test.ts`, `tests/said.test.ts`, `tests/c3-short.test.ts`, `tests/p6-accept.test.ts`, `tests/a7-tickets.test.ts`, `tests/unwritable-run.test.ts` e o caso `bwrap` de `tests/boxed-warning.test.ts`. Eles falham nesta caixa: os passos rodam dentro do `bwrap`, e a caixa não deixa abrir outro (`No permissions to create a new namespace`). Nos três primeiros, a causa não ficou isolada; são a mesma família de passos. A suíte inteira fica para o CI.
+
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 18 | um programa que importa `control` começa, espera e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor; responder e ir até `delivered` ficam para a parte 13 | em parte | `módulos, critério 18`, em `tests/control.test.ts` |
-| 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas do caso `recusa` | em parte | `módulos, critério 19`, em `tests/control.test.ts` |
-| 20 | `run`, `resume`, `cancel` e `reprove` mantêm a saída, o erro e o código de saída de hoje; `answer`, `review` e `publish` ficam para a parte 13 | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts` e `tests/reprove.test.ts` |
+| 18 | um programa começa, responde, acompanha até `delivered` e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor | passou | `módulos, critério 18`, em `tests/control.test.ts` |
+| 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas de retomar, cancelar e refazer, e nas quatro recusas de `answerRun`; faltam avaliar e publicar | em parte | `módulos, critério 19`, em `tests/control.test.ts` |
+| 20 | `run`, `resume`, `cancel`, `reprove` e `answer` mantêm a saída, o erro e o código de saída de hoje; `review` e `publish` ficam para a segunda metade | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts`, `tests/reprove.test.ts`, `tests/s4-person.test.ts`, `tests/t1-approval.test.ts`, `tests/seen.test.ts` e `tests/said.test.ts` |

@@ -263,7 +263,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-1c',
     breaks: 'a pessoa aceita sem prova um código que não é o que ela viu',
-    edits: [{ file: 'src/cli.ts', find: 'if (tree !== now.tree) {', put: "if (tree === '') {" }],
+    edits: [{ file: 'src/control.ts', find: 'if (tree !== now.tree) {', put: "if (tree === '') {" }],
     test: { file: 'tests/p6-accept.test.ts', name: 'P28: mudou o código à mão enquanto esperava: accept é recusado, e recheck prova e entrega o que a pessoa fez' },
   },
   {
