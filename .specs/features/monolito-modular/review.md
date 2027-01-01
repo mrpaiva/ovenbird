@@ -214,3 +214,22 @@ Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar em `rel
 - **Acertado.** A tabela de critérios dizia que onze arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram.
 - **Fica para a parte 13.** Nenhum teste confere a trava em `resumeNow` quando ele volta sem abrir um condutor. Pela leitura, ele a fecha.
 - **Fica como está.** `check` e `run` agora juntam todos os avisos antes de mostrar o primeiro. Se a conta dos arquivos em comum der um erro inesperado, os avisos anteriores não aparecem, e o erro, sim.
+
+## Parte 13, primeiro ticket: responder fora do terminal
+
+Revisado: `952a7ef`, da execução `y07qqo`, sobre `edc7f6d`, em 2027-01-01. A parte 13 foi dividida em três tickets: responder, avaliar e publicar.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 18 | passa | Um programa à parte começa, responde e acompanha até `delivered`, sem nada na saída nem no erro |
+| 19 | passa, no que cabe a este ticket | Quatro recusas comparadas com o que o comando de hoje mostra: o mesmo texto, todas `Refused` |
+| 20 | passa, no que cabe a este ticket | Comparadas todas as linhas de `cli.ts` e `control.ts`: fora a trava, `askedAt` e `conversation`, só mudaram de arquivo. Os testes do comando não mudaram e passam |
+| 24 | passa | Dos testes antigos, só mudou o arquivo da sabotagem `prova-1c` |
+| 25 | em parte | O I2 da #171, parado à espera de uma resposta, não muda arquivo de `src/` deste ticket. `ihd3xr`, parada, lista `cli.ts` e ficou como estava: a issue dela já foi entregue por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar na recusa, a trava fechada duas vezes, `conversation` solta no evento, a hora do pedido valendo 0, o texto da resposta perdido, e a trava sem fechar em `resumeNow`, que faltava na parte 12. Os testes pegaram as seis.
+
+### Achados
+
+- **Acertado.** A tabela de critérios dizia que nove arquivos de teste não foram provados. Eles rodaram fora da caixa e passaram.
+- **Fica como está.** Nenhum teste cai se `resumeRun` deixar a trava aberta quando gravar o evento falha. O caminho pede um disco que falha só nessa hora, e a leitura mostra que ele a fecha.
