@@ -231,3 +231,28 @@ Comando para rodar tudo, numa máquina com `bwrap` que cria o namespace: `npm ru
 - O `cancel` e os minutos que acabam **entre** duas chamadas: a janela é curta demais para um teste controlar, porque uma chamada em andamento já para sozinha nos dois casos. Os testes pegam o `cancel` durante a chamada do lembrete, e uma segunda chamada que para no tempo que sobrou, com o texto de hoje, `no meio do passo`.
 - O opencode de verdade: o lembrete foi testado só com o opencode de mentira de `tests/fake-opencode.mjs`. Se o programa de verdade repete o id em cada evento, ou escreve a resposta de um jeito que o de mentira não escreve, isso não foi visto.
 - A caixa montada de novo antes do lembrete, que confere outra vez os links: nenhum teste falha se a antiga for usada.
+
+## Ticket I2: a retomada na mesma conversa
+
+Uma visita do opencode retomada continua a conversa dela com `--session`, com a mesma chave `session` do passo, quando um trecho da conversa já terminou uma fala, o id serve e a pasta `opencode/` existe e não está vazia. Sem isso, abre outra conversa, com o texto inteiro, o aviso de que a conversa se perdeu e uma chave nova, como antes. A retomada manda só o texto curto de `writeContinue`, com o motivo da última recusa se ela existia. Uma resposta aceita que ficou na saída vale sem chamar o programa, e o gasto dela é o das chamadas da saída.
+
+As contas são funções puras em `src/opencode.ts`: `readPiece` (a saída, com os lembretes), `resumeTalk` (continuar, responder do disco ou abrir outra), `lastRefusal` (o motivo do texto curto), `outcomeOnDisk`, que `resumeTalk` e `lastRefusal` dividem, `spentTold`, que diz se um evento já trouxe o gasto da saída, e `outputUnread`, que diz se a última saída ainda não foi lida. O gasto da resposta do disco é zero só quando um evento depois do começo do passo já o disse; uma parada antes de ler a resposta, como a cópia que sumiu, não o perde. Uma parada que o condutor grava sem ler a saída, como `ticket_altered` ou `checks_broken`, também não perde a resposta nem o gasto dela. `src/agent.ts` lê os trechos do disco em `readOpencodeTalk` e confere a pasta em `hasOpencodeData`; `readLines`, de `src/claude.ts`, é exportada para isso. `src/opencode-call.ts` escreve o lembrete com `reminderLine`, a mesma linha que `readPiece` reconhece.
+
+No teste, `critério N` é o número deste ticket (1 a 4). Os testes ficam em `tests/opencode-resume.test.ts`, com `issue 171, parte I2` no nome. Os que só leem texto rodam em qualquer máquina; os que abrem a caixa pulam sem `bwrap` com o namespace.
+
+| # | Critério | Critério da spec | Resultado | Onde olhar |
+| --- | --- | --- | --- | --- |
+| 1 | a conversa continua com `--session` depois de `free_limit`, de limite, de falha, de condutor morto, de desvio e de troca; sem fala ou com id ruim, outra conversa; a visita nova abre outra | 24 | passou (2 puros e 16 com a caixa) | `critério 1` |
+| 2 | o texto curto leva a recusa do último trecho que falou; sem recusa, o texto de hoje; a conversa nova leva o motivo no texto inteiro | 24 | passou (1 puro e 4 com a caixa) | `critério 2` |
+| 3 | a resposta aceita no último trecho vale sem o programa: com o gasto da saída, o tempo até a última escrita, e zero quando já foi lida; `copy_broken` e `proof_altered` valem de novo; a de input vazio não vale; vale também depois de uma parada que não leu a saída, como `ticket_altered` e `checks_broken` | 24 | passou (3 puros, 7 com a execução montada à mão e 7 com a caixa) | `critério 3` |
+| 4 | `cancel` no meio da chamada que continua a conversa para em até 5 s, com `changes.patch` e a caixa vazia; com o opencode que ignora o SIGINT também | 18 | passou (1 puro e 2 com a caixa) | `critério 4` |
+
+Os 29 que abrem a caixa pulam numa máquina em que o `bwrap` não cria o namespace. Comando para rodar tudo: `npm run limitado -- node --test tests/opencode-resume.test.ts`.
+
+### O que não deu para testar
+
+- O opencode de verdade: a retomada foi testada só com o opencode de mentira de `tests/fake-opencode.mjs`. Se o programa de verdade repete o id em cada evento, ou escreve a resposta de um jeito que o de mentira não escreve, isso não foi visto.
+- Uma pasta `opencode/` com coisas, mas sem a conversa: o opencode cria em silêncio uma conversa vazia quando o id não existe, e essa pasta não é percebida. Só acontece se alguém mexer nela à mão.
+- `proof_altered` depois de uma resposta: só visto com o motivo trocado à mão em `events.jsonl`, com a execução parada. O implementador não chega a esse motivo sozinho depois de responder.
+- Depois de uma parada sem gasto, como `copy_broken` ou `ticket_altered`, o `status` continua dizendo `ao menos`, mesmo com o total já completo depois que a resposta é lida. A marca vem de `src/state.ts`, que ficou fora deste ticket; o total está certo.
+- `checks_broken` depois de uma resposta só foi visto com o evento gravado à mão, num fluxo sem prova.

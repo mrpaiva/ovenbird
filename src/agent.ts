@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, answerTool, type Finished, hasSession, PROBE_PROMPT, probeArgs, readOutcome, readStream, type Reviewed, runClaude, writes,
+  type AgentOutcome, agentArgs, answerTool, type Finished, hasSession, PROBE_PROMPT, probeArgs, readLines, readOutcome, readStream, type Reviewed, runClaude, writes,
 } from './claude.ts';
 import { serveCommands } from './commands.ts';
 import { openExit } from './exit.ts';
-import { afterTurn, callUsage, leftAfter, type OpencodeOutcome, opencodeArgs, sumUsage, talkId, turnOutcome, type Turn } from './opencode.ts';
+import { afterTurn, callUsage, emptyTurn, lastRefusal, leftAfter, type OpencodeOutcome, opencodeArgs, outcomeOnDisk, outputUnread, readPiece, resumeTalk, spentTold, sumUsage, talkId, turnOutcome, type Turn } from './opencode.ts';
 import { type CallResult, runOpencode } from './opencode-call.ts';
 import { oneLine } from './errors.ts';
 import { findingProblem, judgeAgain, judgeFinding, judgeReview } from './findings.ts';
@@ -66,11 +66,11 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
   const worker = step.role as Role;
   const chosen = chosenRuntime(runtime, worker, state.path);
   const { model } = chosen;
-  // O opencode não tem conversa para continuar: uma visita retomada abre outra, e a saída antiga não é lida.
+  // O Claude Code continua a conversa dele com `--resume`. O opencode lê a saída antiga logo abaixo, em `readOpencodeTalk`.
   const session = action.interrupted && chosen.program === 'claude-code' ? state.session : undefined;
   const counted = session === undefined ? 0 : (state.sessions.get(session) ?? 0);
 
-  let rejected = chosen.program === 'opencode' ? state.rejected ?? state.untold : state.rejected;
+  let rejected = state.rejected;
   if (session !== undefined) {
     const stream = { ...readStream(run.stream(state.startedSeq!, action.step)), overage: false };
     const answered = readOutcome({ stream, seconds: 0, problem: '' }, worker);
@@ -79,13 +79,35 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     else if (stream.models.length === 0) rejected ??= state.untold;
     // Um condutor pode ter morrido depois de o programa responder: a resposta já foi paga, e está no disco.
     if (state.unread && answered.kind === 'verdict') {
-      const file = fs.statSync(run.stream(state.startedSeq!, action.step));
-      const seconds = state.open ? Math.max(0, (file.mtimeMs - Date.parse(state.startedAt!)) / 1000) : 0;
+      const seconds = state.open ? secondsOnDisk(run, state, action.step) : 0;
       const usage = measure({ stream, seconds, problem: '' }, counted);
       // Um trecho já contado não pode somar os ciclos de novo.
       if (usage !== undefined && !state.open) usage.cycles = 0;
       return conclude(work, state, action.step, worker, session, answered, usage, state.tree ?? '', state.startedSeq!);
     }
+  }
+  // Os trechos anteriores da conversa do opencode: a que continua leva o id deles, e o texto curto. `before` é vazio numa conversa nova.
+  let before: Turn[] = [];
+  if (chosen.program === 'opencode') {
+    const { turns, last } = action.interrupted ? readOpencodeTalk(work, state) : { turns: [], last: [] };
+    // `state.unread` cai em qualquer `failed` que não seja da cópia ou da prova, também nos que o condutor grava sem ter lido a
+    // saída: por isso a saída conta como não lida enquanto nenhum evento disse o gasto dela.
+    const resumed = resumeTalk({ turns, kept: hasOpencodeData(run.opencode), unread: action.interrupted && (state.unread || outputUnread(journal.events, state.startedSeq!)) });
+    if (resumed.how === 'answered') {
+      const answered = outcomeOnDisk(resumed.turn);
+      // A resposta já paga, no disco: o gasto dela é o de suas chamadas, e o tempo é o da última escrita. Lida antes, conta zero.
+      if (answered.kind === 'verdict') {
+        // O gasto é o das chamadas desta saída; se um evento já o disse, conta zero. `state.open` não serve para isso: uma parada
+        // antes de ler a resposta também o fecha, e a resposta ainda não tinha sido paga no total.
+        const spent = sumUsage(last.map((turn) => callUsage({ turn, seconds: 0 }, model)));
+        const usage: Usage = spentTold(journal.events, state.startedSeq!)
+          ? { ...spent, usd: 0, seconds: 0, cycles: 0 }
+          : { ...spent, seconds: Number(secondsOnDisk(run, state, action.step).toFixed(1)) };
+        return conclude(work, state, action.step, worker, state.session!, answered, usage, state.tree ?? '', state.startedSeq!);
+      }
+    }
+    if (resumed.how === 'go_on') before = turns;
+    rejected = lastRefusal(turns, state.rejected ?? (last.some((turn) => turn.spoke) ? undefined : state.untold));
   }
 
   const altered = state.proof === undefined ? undefined : alteredFile(run.proof(state.proof.proof.number), state.proof.proof.files);
@@ -152,7 +174,10 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       }
     }
     // Decidido com a vaga na mão e depois do pedido mínimo: a espera pela vaga conta nos 55 minutos da conversa.
-    let talk: Talk = worker === 'planner' ? plannerTalk(work, state) : session !== undefined && hasSession(run.sessions, session) ? { how: 'go_on', session, counted } : { how: 'new' };
+    // Uma conversa do opencode que continua tem trechos antes: ela segue com a chave do passo, e o id do opencode sai deles.
+    let talk: Talk = worker === 'planner' ? plannerTalk(work, state)
+      : before.length > 0 ? { how: 'go_on', session: state.session!, counted: 0 }
+        : session !== undefined && hasSession(run.sessions, session) ? { how: 'go_on', session, counted } : { how: 'new' };
     const returned = talk.how === 'continue' ? listChanged(work.copy!, talk.trees) : undefined;
     if (talk.how === 'continue' && returned === undefined) talk = { how: 'new' };
     // Quem abre outra conversa lê o que mudou até a árvore do começo da visita; se ela não pode mais ser lida, vale a pasta como está agora, e a execução não para.
@@ -192,7 +217,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
     let outcome: OpencodeOutcome | Halted;
     if (chosen.program === 'opencode') {
       const talked = await talkToOpencode({
-        run, runtime, state, left, model, instructions, briefing: briefing!, text, box, mounted, socket, exit: exitSocket, seq, step: action.step, commands: commandsAt,
+        run, runtime, state, left, model, instructions, before, briefing, text, box, mounted, socket, exit: exitSocket, seq, step: action.step, commands: commandsAt,
       });
       release();
       usage = talked.usage;
@@ -599,12 +624,13 @@ async function callOpencode({ run, box, model, prompt, seconds, seq, step, exit:
 /**
  * A visita do opencode: chama o programa, e se ele termina sem uma resposta válida, continua a mesma conversa com um
  * lembrete, até `afterTurn` encerrar. Uma chamada com lembrete leva `--session` com o id da conversa; sem id, abre outra
- * com o texto inteiro e o aviso de que a conversa se perdeu. O gasto é a soma das chamadas, e cada uma só tem o tempo
- * que sobrou depois das anteriores.
+ * com o texto inteiro e o aviso de que a conversa se perdeu. `before` são os trechos das aberturas anteriores de uma
+ * visita que continua: só dão o id, e o gasto delas já foi contado. O gasto é a soma das chamadas desta abertura, e cada
+ * uma só tem o tempo que sobrou depois das anteriores.
  */
-async function talkToOpencode({ run, runtime, state, left, model, instructions, briefing, text, box, mounted, socket, exit, seq, step, commands }: {
+async function talkToOpencode({ run, runtime, state, left, model, instructions, before, briefing, text, box, mounted, socket, exit, seq, step, commands }: {
   run: RunDir; runtime: RuntimePlan; state: RunState; left: { usd: number; seconds: number }; model: string; instructions: Instructions;
-  briefing: Briefing; text: string; box: string[]; mounted: Mounted; socket: string; exit: string; seq: number; step: string; commands: CommandsAt;
+  before: Turn[]; briefing: Briefing | undefined; text: string; box: string[]; mounted: Mounted; socket: string; exit: string; seq: number; step: string; commands: CommandsAt;
 }): Promise<{ usage: Usage; outcome: OpencodeOutcome | Halted }> {
   const turns: Turn[] = [];
   const spent: Usage[] = [];
@@ -612,7 +638,7 @@ async function talkToOpencode({ run, runtime, state, left, model, instructions, 
   let prompt = text;
   let seconds = left.seconds;
   let reminders = 0;
-  let session: string | undefined;
+  let session: string | undefined = talkId(before);
   for (;;) {
     const called = await callOpencode({
       run, box: current, model, prompt: opencodePrompt(prompt), seconds, seq, step, exit, commands,
@@ -635,11 +661,47 @@ async function talkToOpencode({ run, runtime, state, left, model, instructions, 
     if (typeof reopened === 'string') return { usage, outcome: { kind: 'failed', reason: 'agent_broken', detail: reopened } };
     current = reopened;
     reminders += 1;
-    session = talkId(turns);
+    session = talkId([...before, ...turns]);
     prompt = session === undefined
-      ? writePrompt(instructions, { ...briefing, lost: true, rejected: decided.remind })
+      ? writePrompt(instructions, { ...briefing!, lost: true, rejected: decided.remind })
       : writeContinue(instructions, decided.remind);
   }
+}
+
+/**
+ * Os trechos que o disco guarda da conversa do opencode: um por saída, de cada `step_started` com a chave do passo, do mais
+ * velho ao mais novo. Uma saída que falta conta como vazia. `last` são os trechos da última saída, a da visita que parou.
+ */
+function readOpencodeTalk({ run, journal }: AgentWork, state: RunState): { turns: Turn[]; last: Turn[] } {
+  const turns: Turn[] = [];
+  let last: Turn[] = [];
+  for (const event of journal.events) {
+    if (event.type !== 'step_started' || state.session === undefined || event.session !== state.session) continue;
+    const from = turns.length;
+    turns.push(emptyTurn(talkId(turns)));
+    const file = run.stream(event.seq, event.step);
+    if (fs.existsSync(file)) readLines(file, turns, readPiece);
+    last = turns.slice(from);
+  }
+  return { turns, last };
+}
+
+/**
+ * Se a pasta `opencode/` da execução tem algo. Uma pasta que não se pode ler conta como vazia: a caixa a escreve e pode
+ * tirar a permissão, e isso não pode derrubar o condutor. O opencode cria em silêncio uma conversa vazia se o id não existe.
+ */
+function hasOpencodeData(dir: string): boolean {
+  try {
+    return fs.readdirSync(dir).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Os segundos da visita, da abertura do passo até a última escrita da saída. Quem chama decide se a visita conta. */
+function secondsOnDisk(run: RunDir, state: RunState, step: string): number {
+  const file = fs.statSync(run.stream(state.startedSeq!, step));
+  return Math.max(0, (file.mtimeMs - Date.parse(state.startedAt!)) / 1000);
 }
 
 /** Sem saldo, o passo nem começa: a visita e a conversa ficam para depois do `resume`. */

@@ -30,6 +30,9 @@ const OPENCODE_TAIL = 'Para rodar comandos, use a ferramenta `ovenbird_run`. Par
 const COLOR = 'export const formatColor = () => "#0af";\n';
 const EDIT_COLOR = `edit('src/color.ts', ${JSON.stringify(COLOR)});`;
 const EDIT_AND_DONE = `${EDIT_COLOR} await answer('done', { summary: 'troquei a cor' }); speak(0);`;
+/** O texto do desfecho de uma resposta que não veio, e o do passo que terminou três vezes sem resposta: são três chamadas e dois lembretes, e não três lembretes. */
+const SEM = 'o modelo terminou sem chamar ovenbird_answer';
+const TRES = 'o modelo terminou 3 vezes sem uma resposta válida';
 const EDIT_TOTAL_AND_DONE = `edit('src/total.mjs', ${JSON.stringify(FIXED)}); await answer('done', { summary: 'mudei a comparação' }); speak(0);`;
 
 /** A linha de evento de cada item: `Fala` é o fim de um passo, `Usa` é uma ferramenta usada, como o opencode as conta. */
@@ -407,10 +410,9 @@ test('issue 171, parte F2, critério 5: enquanto o opencode trabalha, o status d
   assertState(await world.settled(id), 'delivered');
 });
 
-test('issue 171, parte F2, critério 5: quem cai no meio do passo deixa "ao menos", e a resposta que ficou na saída não é lida na retomada (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+test('issue 171, parte F2, critério 5: quem cai no meio do passo deixa "ao menos", e a retomada lê a resposta que ficou na saída, sem outra chamada (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = soloWorld(t, [
     `ignore(); ${EDIT_COLOR} speak(); await answer('done', { summary: 'x' }); await sleep(60000);`,
-    `speak(); await answer('done', { summary: 'x' });`,
   ]);
   const id = await world.approved();
   await until(() => {
@@ -423,9 +425,9 @@ test('issue 171, parte F2, critério 5: quem cai no meio do passo deixa "ao meno
   assert.match(world.cli('status', id).out, /ao menos/);
   assert.equal(world.cli('resume', id).code, 0);
   assertState(await world.settled(id), 'delivered');
-  assert.equal(seenBy(world, id).length, 2);
+  assert.equal(seenBy(world, id).length, 1);
   const after = await world.settled(id);
-  assert.equal(after.usage_incomplete, true);
+  assert.equal(after.usage_incomplete, false);
 });
 
 test('issue 171, parte F2, critério 5: o limite de US$ gasto pelo Claude barra o passo do opencode, antes de ele começar (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
@@ -474,7 +476,7 @@ test('issue 171, parte F2, critério 7: uma parada de crédito pago do Claude ba
   assert.deepEqual(world.calls(claudeRun, 'implementer'), []);
 });
 
-test('issue 171, parte F2, critério 4: a cota gratuita pausa o passo com o modelo e a hora de volta, e a retomada abre outra conversa (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+test('issue 171, parte F2, critério 4: a cota gratuita pausa o passo com o modelo e a hora de volta, e a retomada continua a mesma conversa (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = soloWorld(t, [
     `${EDIT_COLOR} speak(); fail({ type: 'provider.free-limit', message: 'cota', retryAfterMs: 60000 }, 1798711200000); process.exit(1);`,
     `edit('src/color.ts', ${JSON.stringify('export const formatColor = () => "#0b0";\n')}); speak(); await answer('done', { summary: 'x' });`,
@@ -493,12 +495,13 @@ test('issue 171, parte F2, critério 4: a cota gratuita pausa o passo com o mode
   assert.equal(starts.length, 2);
   assert.deepEqual(starts.map((event) => event.visit), [1, 1]);
   assert.equal(starts[0]?.tree, starts[1]?.tree);
-  assert.notEqual(starts[0]?.session, starts[1]?.session);
+  assert.equal(starts[0]?.session, starts[1]?.session);
   const [first, second] = seenBy(world, id);
   assert.equal(first?.args.includes('--session'), false);
-  assert.equal(second?.args.includes('--session'), false);
-  assert.ok(second?.prompt.includes('já tinha começado, em uma conversa que se perdeu'));
-  assert.ok(second?.prompt.includes('# Ticket aprovado'));
+  assert.deepEqual(second?.args, opencodeArgs({ model: MODEL, session: 'ses_a1' }));
+  assert.ok(second?.prompt.includes('O trabalho parou no meio e voltou agora'));
+  assert.equal(second?.prompt.includes('em uma conversa que se perdeu'), false);
+  assert.equal(second?.prompt.includes('# Ticket aprovado'), false);
   assert.ok(second?.prompt.includes(OPENCODE_TAIL));
 });
 
@@ -514,7 +517,12 @@ test('issue 171, parte F2, critério 4: a recusa guardada entra no pedido seguin
   assertState(await world.settled(id), 'failed', 'agent_broken', 'implement');
   assert.equal(world.cli('resume', id).code, 0);
   assertState(await world.settled(id), 'delivered');
+  // O texto curto leva o motivo do último trecho que falou: a recusa que a visita falha deixou, e não o resumo das três.
   const [, , , fourth, fifth] = seenBy(world, id);
-  assert.ok(fourth?.prompt.includes('o modelo terminou 3 vezes sem uma resposta válida'));
-  assert.ok(fifth?.prompt.includes('o modelo terminou 3 vezes sem uma resposta válida'));
+  assert.deepEqual([fourth?.args, fifth?.args], [opencodeArgs({ model: MODEL, session: 'ses_a1' }), opencodeArgs({ model: MODEL, session: 'ses_a1' })]);
+  for (const call of [fourth, fifth]) {
+    assert.ok(call?.prompt.includes(SEM));
+    assert.equal(call?.prompt.includes(TRES), false);
+    assert.equal(call?.prompt.includes('# Ticket aprovado'), false);
+  }
 });

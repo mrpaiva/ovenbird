@@ -2,7 +2,7 @@
 // Quem decide se encerra é `callEnd`, em opencode.ts; aqui fica o que abre processo e lê arquivo.
 import fs from 'node:fs';
 import { CANCEL_GRACE_SECONDS, exitProblem, follow, GRACE_SECONDS } from './claude.ts';
-import { beat, type CallEnd, callEnd, type CallStop, emptyTurn, isStuck, readTurnLine, silencedTurn, startPulse, type Turn } from './opencode.ts';
+import { beat, type CallEnd, callEnd, type CallStop, emptyTurn, isStuck, reminderLine, readTurnLine, silencedTurn, startPulse, type Turn } from './opencode.ts';
 import { readTail } from './prover.ts';
 import { CHECK_EVERY_MS } from './runner.ts';
 import { BRIDGE_COMMAND, openBox } from './sandbox.ts';
@@ -23,7 +23,7 @@ function openStream(file: string, reminder: number | undefined): { out: number; 
   const last = readTail(file, 1);
   const out = fs.openSync(file, 'a');
   const breakFirst = last !== '' && last !== '\n' ? '\n' : '';
-  fs.writeSync(out, `${breakFirst}--- ovenbird: lembrete ${reminder} ---\n`);
+  fs.writeSync(out, `${breakFirst}${reminderLine(reminder)}\n`);
   return { out, from: fs.fstatSync(out).size };
 }
 
