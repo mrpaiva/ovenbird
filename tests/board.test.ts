@@ -1940,3 +1940,18 @@ test('quadro, critério 50: um gasto com usd que não é número não entra na s
   assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, undefined), gasto(DIA, 2)] }], MEIA, AT), { usd: 2 });
   assert.deepEqual(todayOf([{ ...semGasto, recorded: [gasto(DIA, undefined)], written: DIA }], MEIA, AT), { usd: 0, at_least: true });
 });
+
+test('janela, critério 2: o cartão diz se a pessoa aprova ou responde, e não diz nada numa parada, numa queda, sem leitura e fora de Sua vez', () => {
+  const actOf = (seen: Seen): [string, Card['act']] => {
+    const card = board([seen], AT).cards[0]!;
+    return [card.column, card.act];
+  };
+  assert.deepEqual(actOf(seenOf('aaaaa1', from('approve'), [ASK('approve', 'Aprova?')])), ['you', 'approve']);
+  const asked = [BASE, started('implement'), ev({ type: 'step_finished', step: 'implement', verdict: 'contradiction' }), ASK('ask_work')];
+  assert.deepEqual(actOf(seenOf('aaaaa1', from('implement'), asked)), ['you', 'answer']);
+  assert.deepEqual(actOf(seenOf('aaaaa1', from('plan'), [BASE, started('plan'), PAUSE('plan', 'time_limit')])), ['you', undefined]);
+  const fallen = seenOf('aaaaa1', from('plan'), [BASE, started('plan')]);
+  assert.deepEqual(actOf({ ...fallen, state: { ...fallen.state!, status: 'failed', reason: 'interrupted' } }), ['you', undefined]);
+  assert.deepEqual(actOf({ run: 'aaaaa1', title: '', hasEvidence: false, problem: 'x' }), ['you', undefined]);
+  assert.deepEqual(actOf(seenOf('aaaaa1', from('approve'), [ev({ type: 'ended', state: 'delivered' })])), ['delivered', undefined]);
+});
