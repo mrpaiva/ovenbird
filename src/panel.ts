@@ -98,6 +98,14 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
 }
 
 /**
+ * Se duas linhas do painel se escrevem igual, sem a hora de fora (`at`): é o que o leitor aberto compara para não escrever a mesma
+ * linha de novo. Qualquer outra diferença conta, também a de uma etiqueta de tempo ou a do motivo de uma volta.
+ */
+export function samePanel(a: RunPanel | PanelProblem, b: RunPanel | PanelProblem): boolean {
+  return JSON.stringify({ ...a, at: '' }) === JSON.stringify({ ...b, at: '' });
+}
+
+/**
  * O que o ticket diz, na ordem dos campos. Cada parte lê o que precisa e, se não pode ler, tira só os seus campos: a origem sai
  * com `version`, `path` e `source`; o texto, com `cases`, `outside` e `warnings`; o resto segue. Sem nenhum campo, não há ticket.
  */

@@ -46,5 +46,9 @@
     "issue 114, parte 3, critério 3: o caso da issue 40, US$ 10,38 gastos e um defeito confirmado na revisão, começa o plano seguinte sem parada": "a execução inteira roda duas voltas, com a revisão que confirma um defeito e o plano refeito: é o que prova que nada para no meio.",
     "issue 114, parte 3, critério 4: com só minutes para em time_limit, nunca em cost_limit, e resume libera só o tempo": "o limite de 0,05 minuto só chega depois de 3 s de relógio, e a execução ainda é retomada e vai até a entrega.",
     "issue 114, parte 3, critério 4: com os dois, o tempo que chega primeiro para, e resume libera só o tempo": "o limite de 0,05 minuto só chega depois de 3 s de relógio, e a execução ainda é retomada e vai até a entrega."
+  },
+  "run-feed.test.ts": {
+    "janela, critério 8: o leitor aberto escreve a linha logo e outra em até 2 s depois da mudança, com o sinal de vida aos 5 s, e sai com 0 quando a entrada fecha": "o sinal de vida só sai 5 s depois da primeira linha: o teste espera por ele para medir o prazo de 2 s da mudança, e para conferir que o sinal tem só v, type e at.",
+    "janela, critério 9: com o leitor aberto, um events.jsonl estragado dá uma única linha problem, com o motivo, e a linha volta quando ele é consertado": "o sinal de vida só sai 5 s depois da primeira linha: o teste espera por um sinal depois da mensagem, para mostrar que várias leituras passaram sem repetir a mensagem."
   }
 }
