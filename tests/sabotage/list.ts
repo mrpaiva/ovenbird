@@ -138,7 +138,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t7',
     breaks: 'uma execução cancelada também avisa',
-    edits: [{ file: 'src/notify.ts', find: "    case 'delivered':\n", put: "    case 'cancelled':\n    case 'delivered':\n" }],
+    edits: [{ file: 'src/notice.ts', find: "    case 'delivered':\n", put: "    case 'cancelled':\n    case 'delivered':\n" }],
     test: { file: 'tests/s4-person.test.ts', name: '21: resposta que leva a cancelled encerra a execução' },
   },
   {

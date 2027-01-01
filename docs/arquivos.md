@@ -35,7 +35,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/versions.ts` | grava e confere as versões do ticket |
 | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
 | `src/intake.ts` | o que uma execução recebe: lê e confere o fluxo, o projeto e o pedido inteiro, lê a versão nova do ticket e copia a pasta do fluxo |
-| `src/store.ts` | pasta da execução e leitura do estado atual |
+| `src/store.ts` | pasta da execução e leitura do estado atual; também reconhece, pelo nome, os projetos de exemplo |
 | `src/journal.ts` | gravação e leitura de `events.jsonl` |
 | `src/lock.ts` | trava da execução |
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
@@ -44,6 +44,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/paths.ts` | o nome da pasta da prova dentro da pasta de trabalho |
 | `src/process.ts` | identificar e encerrar processos |
 | `src/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
+| `src/log.ts` | o log de um passo, que para de crescer em 10 MB ou se o disco encher |
 | `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
@@ -76,4 +77,5 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos, e como a entrega vai sair, para o planejador |
 | `src/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
 | `src/preflight.ts` | confere a máquina antes de gastar |
-| `src/notify.ts` | aviso na área de trabalho |
+| `src/notify.ts` | envia o aviso na área de trabalho e guarda o final dele, que o corte não alcança |
+| `src/notice.ts` | o motivo do aviso, pelo estado em que a execução parou; função pura |

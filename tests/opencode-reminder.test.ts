@@ -297,6 +297,21 @@ test('issue 171, parte I1, critério 1: um erro de autenticação na chamada do 
   assert.equal(seenBy(world, id).length, 2);
 });
 
+test('issue 171, parte I1, critério 1: o opencode que some do PATH durante a primeira chamada dá agent_broken antes do lembrete, com o gasto dela (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
+  const world = soloWorld(t, [`speak(0.1); while (!fs.existsSync(process.env.HOME + '/.local/share/opencode/siga')) await sleep(20);`]);
+  // Só os programas desta lista: sem isso, o opencode de verdade desta máquina entraria no lugar do que sumiu.
+  world.onlyPrograms('bwrap', 'claude', 'flock', 'git', 'node', 'opencode', 'prlimit', 'setpriv', 'sh');
+  const id = await world.approved();
+  await until(() => seenBy(world, id).length === 1);
+  fs.rmSync(world.path('bin/opencode'));
+  fs.writeFileSync(world.runPath(id, 'opencode', 'siga'), '');
+  const status = await world.settled(id);
+  assertState(status, 'failed', 'agent_broken', 'implement');
+  assert.equal(status.detail, 'o programa opencode não está mais no PATH');
+  assert.equal(seenBy(world, id).length, 1);
+  assert.equal((implementFailure(world, id) as Ev).usage.usd, 0.1);
+});
+
 test('issue 171, parte I1, critério 2: a chamada do lembrete diz outro id, e o passo grava agent_broken (abre a caixa)', { skip: BWRAP_SKIP }, async (t) => {
   const world = soloWorld(t, ['speak(0.1);', `say({ type: 'step_finish', sessionID: 'ses_b2', part: { cost: 0 } });`]);
   const id = await world.approved();

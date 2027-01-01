@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { openLog } from '../src/commands.ts';
+import { openLog } from '../src/log.ts';
 import { checkFlow } from '../src/flow.ts';
 import { findingProblem } from '../src/findings.ts';
 import { compareReports, readJunit } from '../src/junit.ts';

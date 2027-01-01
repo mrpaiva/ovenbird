@@ -219,14 +219,15 @@ No teste, `critério N` é o número deste ticket (1 a 4). Os testes ficam em `t
 
 | # | Critério | Critério da spec | Resultado | Onde olhar |
 | --- | --- | --- | --- | --- |
-| 1 | o lembrete duas vezes, o motivo da recusa, o texto da terceira falha; os outros desfechos encerram como hoje; na caixa, a conversa continua com `--session`, o lembrete sem id vai com o texto inteiro, e a cota na chamada do lembrete pausa | 14 | passou (3 testes de texto, "critério 1"); faltam rodar com `bwrap` (8, com `(abre a caixa)`) | `critério 1` |
-| 2 | um evento com outro `sessionID` é `agent_broken`, também contra a conversa que a chamada levou em `--session`; um id vazio não conta | 24 | passou (2 testes de texto, "critério 2"); faltam rodar com `bwrap` (2) | `critério 2` |
-| 3 | um `step_started` e um fim só para o passo, com a soma das chamadas, inclusive na falha e na pausa; a vaga fica na mão; as linhas de aviso; o motivo do segundo lembrete; a linha que cada chamada escreveu no log | 15 | passou (4 testes de texto, "critério 3"); faltam rodar com `bwrap` (6) | `critério 3` |
-| 4 | o que sobra é o de antes menos o gasto, nunca menos que zero; o `cancel` e o limite de US$ ou de minutos, na chamada do lembrete | 15 | passou (1 teste de texto, "critério 4"); faltam rodar com `bwrap` (3) | `critério 4` |
+| 1 | o lembrete duas vezes, o motivo da recusa, o texto da terceira falha; os outros desfechos encerram como hoje; na caixa, a conversa continua com `--session`, o lembrete sem id vai com o texto inteiro, e a cota na chamada do lembrete pausa | 14 | passou (12 testes, 9 com a caixa) | `critério 1` |
+| 2 | um evento com outro `sessionID` é `agent_broken`, também contra a conversa que a chamada levou em `--session`; um id vazio não conta | 24 | passou (4 testes, 2 com a caixa) | `critério 2` |
+| 3 | um `step_started` e um fim só para o passo, com a soma das chamadas, inclusive na falha e na pausa; a vaga fica na mão; as linhas de aviso; o motivo do segundo lembrete; a linha que cada chamada escreveu no log | 15 | passou (10 testes, 6 com a caixa) | `critério 3` |
+| 4 | o que sobra é o de antes menos o gasto, nunca menos que zero; o `cancel` e o limite de US$ ou de minutos, na chamada do lembrete | 15 | passou (4 testes, 3 com a caixa) | `critério 4` |
 
-Comando para rodar tudo, numa máquina com `bwrap` que cria o namespace: `npm run limitado -- node --test tests/opencode-reminder.test.ts`. Fora dela, os testes com `(abre a caixa)` pulam. Os de `tests/opencode-run.test.ts` que abrem a caixa, incluído `a recusa guardada entra no pedido seguinte`, que passou a ter três falas, também ficam para essa máquina.
+Comando para rodar tudo, numa máquina com `bwrap` que cria o namespace: `npm run limitado -- node --test tests/opencode-reminder.test.ts`. Fora dela, os testes com `(abre a caixa)` pulam.
 
 ### O que não deu para testar
 
 - O `cancel` e os minutos que acabam **entre** duas chamadas: a janela é curta demais para um teste controlar, porque uma chamada em andamento já para sozinha nos dois casos. Os testes pegam o `cancel` durante a chamada do lembrete, e uma segunda chamada que para no tempo que sobrou, com o texto de hoje, `no meio do passo`.
 - O opencode de verdade: o lembrete foi testado só com o opencode de mentira de `tests/fake-opencode.mjs`. Se o programa de verdade repete o id em cada evento, ou escreve a resposta de um jeito que o de mentira não escreve, isso não foi visto.
+- A caixa montada de novo antes do lembrete, que confere outra vez os links: nenhum teste falha se a antiga for usada.

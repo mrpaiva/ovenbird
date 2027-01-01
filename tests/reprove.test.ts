@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { reasonToNotify } from '../src/notify.ts';
+import { reasonToNotify } from '../src/notice.ts';
 import { measureTimes } from '../src/times.ts';
 import { computeState, reviewState, type RunState } from '../src/state.ts';
 import { sha256 } from '../src/text.ts';

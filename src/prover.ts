@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { openLog } from './commands.ts';
 import { oneLine, plain } from './errors.ts';
 import type { Project, ProjectCheck, Side } from './flow.ts';
 import { countOf, readJunit, type Report } from './junit.ts';
+import { openLog } from './log.ts';
 import { PROOF_DIR } from './paths.ts';
 import { aboutCase, type CheckRan, judgeCase, type Ran, screenResult } from './proof.ts';
 import type { BaselineCheck, CaseResult, Proof } from './results.ts';

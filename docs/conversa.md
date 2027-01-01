@@ -22,7 +22,7 @@ mkdir -p ~/.agents/skills && ln -s "$PWD/skills/ovenbird" ~/.agents/skills/ovenb
 
 Rode cada linha uma vez só. De novo, o `ln -s` cria a ligação dentro da própria pasta `skills/ovenbird`.
 
-Nenhum dos dois foi testado ainda. O Claude Code é o do [roteiro à mão](teste-conversa.md), e no Codex ninguém viu a instrução ser lida.
+O [roteiro à mão](teste-conversa.md) ainda não passou inteiro em nenhum dos dois. No Claude Code, a maior parte dele já foi [vista sem tela](teste-conversa.md#o-que-já-foi-visto-sem-tela). No Codex, ninguém viu a instrução ser lida.
 
 ## A regra de permissão
 
@@ -41,6 +41,8 @@ No Claude Code, o bloco abaixo é uma regra que faz o programa perguntar antes d
 ## Com o sandbox do Claude Code ligado
 
 O sandbox vem desligado. Se você o liga, o `ovenbird` roda numa caixa que encerra tudo ao fechar, e uma execução continuada ali para no meio. Para deixar o Ovenbird fora dele, use `"sandbox": { "excludedCommands": ["ovenbird *"] }` na configuração. O `ovenbird` avisa quando roda numa caixa assim.
+
+O sandbox pode não abrir. Num Ubuntu, ele parou com `apply-seccomp: … Permission denied`, provavelmente porque o sistema restringe esse tipo de caixa.
 
 ## Sem agente nenhum
 
