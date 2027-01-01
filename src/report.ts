@@ -5,7 +5,7 @@ import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './h
 import { planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
 import type { PlanRule } from './results.ts';
 import { workVersion } from './ending.ts';
-import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isRecord, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
+import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
 import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';
 import { suggest } from './intake.ts';
 import type { CaseRecord, Compared, Pause, RunEvent } from './journal.ts';
@@ -13,11 +13,11 @@ import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofIn
 import { type Candidate, pendingItems, type PendingItem, type PendingKind, releasesOf } from './pending.ts';
 import { shorten } from './text.ts';
 import { casesIfThere, money, runtimeIfThere, type RunUsage, toTimes, toUsage, type UsageInfo } from './figures.ts';
-import { type StopReason, STOP_REASONS } from './runtime.ts';
+import { STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
 import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
-import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, isAwaiting, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState } from './state.ts';
+import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type HaltInfo, isAwaiting, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, toHalt, triedOf } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
 import { type Queue, queueOf, queueText } from './slots.ts';
 import { readEvents, readProject, type RunDir, type RunView } from './store.ts';
@@ -89,9 +89,6 @@ type ReviewInfo = {
 
 /** As palavras que a pessoa disse por uma conversa, como o agente as registrou, e a resposta em que vieram. */
 type ConversationInfo = { seq: number; at: string; command: string; said: string };
-
-/** Por que o agente parou, e o que ele já tentou. `reason` e `text` faltam quando a parada não tem um motivo da lista. */
-type HaltInfo = { reason?: StopReason; text?: string; tried: string[] };
 
 type Details = Row & {
   /** O número do último evento: é o que `--seen` confere. Ausente numa execução que não dá para ler. */
@@ -205,25 +202,6 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
     return { ...row, log: run.log(state.startedSeq, state.current) };
   }
   return row;
-}
-
-/** A parada de quem chamou a pessoa: o motivo com o texto dele, e o que foi tentado. `undefined` se a pergunta não vem de uma parada, ou se o registro não se lê. */
-function toHalt({ lastWork, previous }: RunState): HaltInfo | undefined {
-  // Só do passo que chamou a pessoa: depois de uma resposta, `previous` é ela.
-  if (lastWork === undefined || lastWork.result !== previous) return undefined;
-  const halt: unknown = lastWork.halt;
-  const tried = triedOf(halt);
-  if (!isRecord(halt) || tried === undefined) return undefined;
-  const reason = halt.reason;
-  if (reason === undefined) return { tried };
-  const text = typeof reason === 'string' ? own<string>(STOP_REASONS, reason) : undefined;
-  return text === undefined ? undefined : { reason: reason as StopReason, text, tried };
-}
-
-/** O `tried` de uma parada, se ele é uma lista de textos. Um registro mexido não passa. */
-function triedOf(halt: unknown): string[] | undefined {
-  if (!isRecord(halt) || !Array.isArray(halt.tried) || !halt.tried.every((item) => typeof item === 'string')) return undefined;
-  return halt.tried as string[];
 }
 
 /** Os casos da versão atual do ticket. Nenhum, se a cópia dela não é a que foi conferida: o aviso disso já aparece. */

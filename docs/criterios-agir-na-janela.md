@@ -117,8 +117,19 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247), só no motor: `s
 | 23 | quem chamou morre por `SIGKILL` no grupo, e o programa do pedido, já mandado, termina sozinho | passou | `app/tests/order.test.ts`, `janela, critério 23` |
 | 24 | o programa recebe o ambiente sem o que o `npm` e o Electron acrescentaram | passou | `app/tests/order.test.ts`, `janela, critério 24` |
 
+## Parte 3-1: a caixa de uma pergunta
+
+Da [issue 248](https://github.com/mrpaiva/ovenbird/issues/248), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa pergunta de passo de pessoa, o que foi perguntado, por que o agente parou, o que ele tentou, as respostas que o motor aceita e para qual delas vai o texto livre. O desenho, as teclas, o clique e a conferência dos campos novos na janela são da parte 3-2.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 26 | provado: a caixa de uma pergunta traz `heading` "Decidir o que apareceu", `act` `answer`, a pergunta, a espera, `why` (o resumo do último trabalho, como no cartão), `reason` e `tried` (só do último passo que chamou a pessoa, e se ele parou), e `intro` com "N de N casos passaram na Nª tentativa." da última tentativa com casos, no singular com um caso só; falta o desenho da caixa, que é da parte 3-2 | em parte | `tests/panel.test.ts`, `janela, critério 26`; `tests/run-feed.test.ts`, `janela, critério 26` |
+| 27 | provado: uma opção por resposta que o motor aceita, com título e apoio da tabela, na ordem do fluxo, sem a que leva a `cancelled`; dois títulos iguais ganham o nome da resposta no apoio, e `Seguir para <etapa>` não repete o nome. `Provar de novo` também aparece quando a mudança ainda não foi provada, com o texto fixo da spec, porque a linha não depende de prova feita; falta o desenho e as teclas, que são da parte 3-2 | em parte | `tests/panel.test.ts`, `janela, critério 27`; `tests/run-feed.test.ts`, `janela, critério 27` |
+| 29 | provado: `textGoesTo` é a primeira resposta, na ordem do fluxo, que leva a quem planeja ou a quem escreve a prova, sem `accept` nem `as_is` nos passos das suas linhas; falta o campo "Ou escreva do seu jeito" e o envio, que são da parte 3-2 | em parte | `tests/panel.test.ts`, `janela, critério 29`; `tests/run-feed.test.ts`, `janela, critério 29` |
+
 ## O que falta
 
+- Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
 - Na segunda metade da parte 2-3: conferir o que a página pede e os estados da caixa, critérios 17 a 21 da spec.
 - O clique na caixa e o que a janela mostra com a recusa ou a falta de resposta são da parte 2-4.
 - A parte 2-3 prova o ambiente com o Node. Falta ver o que chega ao programa dentro do Electron de verdade, na parte 2-4.

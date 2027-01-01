@@ -900,3 +900,313 @@ test('janela, critério 25: com os três motivos, vale o primeiro: o do motor, d
   assert.deepEqual(caixa(seen(WAITING()), AT, TICKET, { problem: 'P', source: 'changed' }).errors, ['P']);
   assert.deepEqual(caixa(seen(WAITING()), AT, TICKET, { source: 'changed' }).errors, [SOURCE_CHANGED]);
 });
+
+// A caixa de uma pergunta de passo de pessoa (critérios 26, 27 e 29 da janela): o que foi perguntado, o motivo e o que foi tentado,
+// as respostas que o motor aceita com o título e o apoio de cada uma, e a resposta que leva um texto livre.
+
+/** O exemplo, com o ticket aprovado, `write_proof` parado com `product_question` e `data` (ou nada) de fora, e a pergunta `asks`. */
+function tester(data?: unknown, summary: string | undefined = 'Não sei a cidade.', asks: EventBody = ASKED_TESTER): EventBody[] {
+  return [CREATED, ASKED, APPROVED, WRITE, { type: 'step_finished', step: 'write_proof', verdict: 'product_question', ...(summary === undefined ? {} : { summary }), ...(data === undefined ? {} : { data }) } as EventBody, asks];
+}
+
+const MISSING = { reason: 'missing', tried: ['li o README', ' ', 'procurei no código'] };
+const MISSING_REASON = 'Falta um fato, acesso ou dependência que só outra pessoa tem.';
+const TESTER_QUESTION = 'Quem escreve a prova tem uma dúvida. Como seguir?';
+/** A espera de `ask_tester` começa no sexto evento da história, que `story` põe no minuto 6. */
+const SIX = '2026-01-01T00:06:00.000Z';
+const ASKED_UNPROVEN: EventBody = { type: 'asked', step: 'ask_unproven', question: 'Isto ficou sem prova. Aceita assim?', options: ['accept'] };
+const HAND_ASKED: EventBody = { type: 'asked', step: 'ask', question: 'Sigo?', options: [] };
+const FILE_CREATED = (source: string): EventBody => ({ type: 'run_created', project: 'loja', flow: 'f', ticket: { version: 1, sha256: 'a', found: {}, source } }) as EventBody;
+
+/** O fluxo à mão do ticket: `ask` é a pergunta, com as respostas `next` e `accepts` dados; os outros passos são os do exemplo, e `old` e `new` são as provas. */
+function hand(next: Record<string, string>, accepts?: 'unproven' | 'old_base'): Flow {
+  const ask = { kind: 'person', question: 'Sigo?', next, ...(accepts === undefined ? {} : { accepts }) };
+  return {
+    version: 1,
+    flow: 'f',
+    start: 'ask',
+    steps: {
+      approve: { kind: 'person', approves: 'ticket', question: 'Aprova?', next: { approved: 'write' } },
+      write: { kind: 'agent', role: 'tester', next: { ok: 'send' } },
+      plan: { kind: 'agent', role: 'planner', next: { ok: 'send' } },
+      code: { kind: 'agent', role: 'implementer', next: { ok: 'send' } },
+      look: { kind: 'agent', role: 'reviewer', next: { ok: 'send' } },
+      old: { kind: 'script', prove: 'old', next: { ok: 'send' } },
+      new: { kind: 'script', prove: 'new', next: { ok: 'send' } },
+      send: { kind: 'script', deliver: 'branch', next: { done: 'delivered' } },
+      ask,
+    },
+  } as unknown as Flow;
+}
+
+/** A caixa de `ask` no fluxo à mão, com o ticket de `created` (o da origem por padrão). */
+function handStop(flow: Flow, created: EventBody = CREATED): PanelStop {
+  return caixa(seen(story(1, created, HAND_ASKED), { flow }), AT, TICKET);
+}
+
+/** Uma visita do implementador e uma prova da mudança que termina com `verdict` e os casos dados: é uma tentativa provada. */
+function proofRun(verdict: string, cases: unknown[]): EventBody[] {
+  return [IMPLEMENT, finished('implement', 'done'), PROVE, finished('prove', verdict, { summary: 'Prova.', data: { side: 'new', proof: 1, checks: [], cases } } as Partial<EventBody>)];
+}
+
+const PASSED_A = { case: 'a', outcome: 'passed', expected: '0', observed: '0' };
+const FAILED_B = { case: 'b', outcome: 'failed', why: 'different', expected: '15', observed: '2' };
+
+test('janela, critério 26: a caixa de uma pergunta traz Decidir o que apareceu, a pergunta, a espera, o resumo, o motivo, o que foi tentado e as respostas', () => {
+  const line = cabecalho(seen(story(1, ...tester({ stop: MISSING }))), AT, TICKET);
+  assert.equal(line.heading, 'Decidir o que apareceu');
+  assert.equal('intro' in line, false, 'sem tentativa provada, não há intro');
+  assert.deepEqual(line.stop, {
+    since: SIX,
+    ago: 'há 11 h',
+    question: TESTER_QUESTION,
+    why: 'Não sei a cidade.',
+    reason: MISSING_REASON,
+    tried: ['li o README', 'procurei no código'],
+    act: 'answer',
+    options: [
+      { verdict: 'continue', title: 'Continuar', help: 'o próximo passo é Escrever a prova' },
+      { verdict: 'change_ticket', title: 'Mudar o ticket', help: 'edite /x/ticket.md antes de clicar; você aprova de novo' },
+    ],
+    textGoesTo: 'continue',
+  });
+});
+
+test('janela, critério 26: o why da caixa é o mesmo do cartão do quadro', () => {
+  const one = seen(story(1, ...tester({ stop: MISSING })));
+  const card = board([one], AT).cards[0]!;
+  assert.equal(card.column, 'you');
+  assert.equal(caixa(one, AT, TICKET).why, card.wait?.why);
+  assert.equal(caixa(one, AT, TICKET).why, 'Não sei a cidade.');
+});
+
+test('janela, critério 26: sem resumo do último trabalho, a caixa não traz why', () => {
+  const stop = caixa(seen(story(1, ...tester({ stop: MISSING }, ''))), AT, TICKET);
+  assert.equal('why' in stop, false);
+  assert.equal(stop.reason, MISSING_REASON);
+});
+
+test('janela, critério 26: uma parada sem motivo traz só o que foi tentado', () => {
+  const stop = caixa(seen(story(1, ...tester({ stop: { tried: ['li o README'] } }))), AT, TICKET);
+  assert.equal('reason' in stop, false);
+  assert.deepEqual(stop.tried, ['li o README']);
+});
+
+test('janela, critério 26: um tried sem nenhum item com texto não traz tried, e só o motivo fica', () => {
+  const stop = caixa(seen(story(1, ...tester({ stop: { reason: 'missing', tried: ['', ' '] } }))), AT, TICKET);
+  assert.equal('tried' in stop, false);
+  assert.equal(stop.reason, MISSING_REASON);
+});
+
+test('janela, critério 26: um motivo que o motor não conhece, ou um tried fora da forma, não traz nem motivo nem tentativas', () => {
+  const unknownReason = caixa(seen(story(1, ...tester({ stop: { reason: 'sem_nome', tried: ['x'] } }))), AT, TICKET);
+  assert.equal('reason' in unknownReason, false);
+  assert.equal('tried' in unknownReason, false);
+  const badTried = caixa(seen(story(1, ...tester({ stop: { reason: 'missing', tried: [1] } }))), AT, TICKET);
+  assert.equal('reason' in badTried, false);
+  assert.equal('tried' in badTried, false);
+});
+
+test('janela, critério 26: uma pergunta que vem de outra resposta não traz reason nem tried, e segue com why', () => {
+  const flow = structuredClone(FLOW);
+  (flow.steps.ask_tester as { next: Record<string, string> }).next.ask_work = 'ask_work';
+  const events = story(1, ...tester({ stop: MISSING }), { type: 'answered', step: 'ask_tester', verdict: 'ask_work', text: '' }, { type: 'asked', step: 'ask_work', question: 'Como seguir?', options: [] });
+  const stop = caixa(seen(events, { flow }), AT, TICKET);
+  assert.equal(stop.question, 'Como seguir?');
+  assert.equal(stop.why, 'Não sei a cidade.');
+  assert.equal('reason' in stop, false);
+  assert.equal('tried' in stop, false);
+});
+
+test('janela, critério 26: uma execução à espera de outra, ou parada por limite, num passo de pergunta não traz a caixa', () => {
+  const waiting = story(1, ...tester({ stop: MISSING }), { type: 'waiting_on', step: 'ask_tester', by: 'ticket', reason: 'dependency', on: [] } as EventBody);
+  const paused = story(1, ...tester({ stop: MISSING }), { type: 'paused', step: 'ask_tester', reason: 'usage_limit', detail: 'limite' } as EventBody);
+  for (const events of [waiting, paused]) {
+    const line = cabecalho(seen(events), AT, TICKET);
+    assert.equal('heading' in line, false);
+    assert.equal('intro' in line, false);
+    assert.equal('stop' in line, false);
+  }
+});
+
+test('janela, critério 26: a pergunta, o resumo e o que foi tentado saem numa linha só', () => {
+  const flow = structuredClone(FLOW);
+  (flow.steps.ask_tester as { question: string }).question = 'Quem escreve\na prova?';
+  const events = story(1, ...tester({ stop: { reason: 'missing', tried: ['li\no README'] } }, 'Primeira\nsegunda.'), { type: 'asked', step: 'ask_tester', question: 'Responde?', options: [] } as EventBody);
+  const stop = caixa(seen(events, { flow }), AT, TICKET);
+  assert.equal(stop.question, 'Quem escreve a prova?');
+  assert.equal(stop.why, 'Primeira segunda.');
+  assert.deepEqual(stop.tried, ['li o README']);
+});
+
+test('janela, critério 26: com um caso só, a contagem da tentativa sai no singular', () => {
+  const one = [PASSED_A];
+  const passed = cabecalho(seen(story(1, CREATED, ASKED, APPROVED, ...proofRun('inconclusive', one), ASKED_UNPROVEN)), AT, TICKET);
+  assert.equal(passed.intro, '1 de 1 caso passou na 1ª tentativa.');
+  const failed = cabecalho(seen(story(1, CREATED, ASKED, APPROVED, ...proofRun('inconclusive', [{ ...PASSED_A, outcome: 'failed', why: 'different', observed: '2' }]), ASKED_UNPROVEN)), AT, TICKET);
+  assert.equal(failed.intro, '0 de 1 caso passou na 1ª tentativa.');
+});
+
+test('janela, critério 26: a intro conta 1 de 2 casos na 1ª tentativa, com o que a prova gravou', () => {
+  const line = cabecalho(seen(story(1, CREATED, ASKED, APPROVED, ...proofRun('inconclusive', [PASSED_A, FAILED_B]), ASKED_UNPROVEN)), AT, TICKET);
+  assert.equal(line.heading, 'Decidir o que apareceu');
+  assert.equal(line.intro, '1 de 2 casos passaram na 1ª tentativa.');
+  assert.equal(line.stop?.act, 'answer');
+  assert.deepEqual(line.stop?.options.map(({ verdict }) => verdict), ['accept', 'recheck', 'fix', 'change_ticket']);
+});
+
+test('janela, critério 26: a contagem vem do que a prova gravou, e não do número de casos do ticket', () => {
+  const three = [PASSED_A, { ...PASSED_A, case: 'c' }, FAILED_B];
+  const line = cabecalho(seen(story(1, CREATED, ASKED, APPROVED, ...proofRun('inconclusive', three), ASKED_UNPROVEN)), AT, WITH_CASES('um'));
+  assert.equal(line.intro, '2 de 3 casos passaram na 1ª tentativa.');
+});
+
+test('janela, critério 26: com a prova só no código de hoje, não há intro', () => {
+  const today = [{ case: 'a', outcome: 'failed', why: 'different', expected: '0', observed: '15' }];
+  const events = story(1, CREATED, ASKED, APPROVED, started('prove_old'), finished('prove_old', 'not_reproduced', { data: { side: 'old', proof: 1, cases: today } } as Partial<EventBody>), { type: 'asked', step: 'ask_proof', question: 'Como seguir?', options: [] } as EventBody);
+  const line = cabecalho(seen(events), AT, TICKET);
+  assert.equal(line.heading, 'Decidir o que apareceu');
+  assert.equal('intro' in line, false);
+});
+
+test('janela, critério 26: com duas tentativas em que só a primeira tem casos, a intro usa a 1ª', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, ...proofRun('failed', [PASSED_A, FAILED_B]), PLAN, finished('plan', 'planned'), ...proofRun('inconclusive', []), ASKED_UNPROVEN);
+  assert.equal(cabecalho(seen(events), AT, TICKET).intro, '1 de 2 casos passaram na 1ª tentativa.');
+});
+
+test('janela, critério 26: com duas tentativas em que as duas têm casos, a intro usa a 2ª', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, ...proofRun('failed', [PASSED_A, FAILED_B]), PLAN, finished('plan', 'planned'), ...proofRun('inconclusive', [PASSED_A, { ...PASSED_A, case: 'b' }]), ASKED_UNPROVEN);
+  assert.equal(cabecalho(seen(events), AT, TICKET).intro, '2 de 2 casos passaram na 2ª tentativa.');
+});
+
+test('janela, critério 26: uma prova fora da forma tira a intro, e a caixa segue com o motivo', () => {
+  const events = story(1, CREATED, ASKED, APPROVED, ...proofRun('inconclusive', [{ case: 'a' }]), ASKED_UNPROVEN);
+  const line = cabecalho(seen(events), AT, TICKET);
+  assert.equal('intro' in line, false);
+  assert.equal(line.stop?.act, 'answer');
+});
+
+test('janela, critério 26: num fluxo sem passo de prova, um script que grava cases depois do implementador não dá intro', () => {
+  const flow = hand({ ok: 'send' });
+  flow.steps.check = { kind: 'script', next: { ok: 'ask' } } as unknown as Flow['steps'][string];
+  const cases = [PASSED_A, FAILED_B];
+  const events = story(1, CREATED, started('code'), finished('code', 'ok'), started('check'), finished('check', 'ok', { data: { cases } } as Partial<EventBody>), HAND_ASKED);
+  const line = cabecalho(seen(events, { flow }), AT, TICKET);
+  assert.equal('intro' in line, false);
+  assert.equal(line.heading, 'Decidir o que apareceu');
+});
+
+test('janela, critério 27: Aceitar sem prova, no passo que pergunta pelo que ficou sem prova, com o apoio da tabela', () => {
+  assert.deepEqual(handStop(hand({ accept: 'send' }, 'unproven')).options, [{ verdict: 'accept', title: 'Aceitar sem prova', help: 'a entrega registra o que não foi provado' }]);
+});
+
+test('janela, critério 27: Entregar na base de antes, no passo que pergunta pela base que mudou, com o apoio da tabela', () => {
+  assert.deepEqual(handStop(hand({ as_is: 'send' }, 'old_base')).options, [{ verdict: 'as_is', title: 'Entregar na base de antes', help: 'a prova vale para ela' }]);
+});
+
+test('janela, critério 27: accept e as_is sem o accepts do passo seguem a linha do destino', () => {
+  assert.deepEqual(handStop(hand({ accept: 'code' })).options, [{ verdict: 'accept', title: 'Seguir para Implementar', help: 'accept' }]);
+  assert.deepEqual(handStop(hand({ as_is: 'code' })).options, [{ verdict: 'as_is', title: 'Seguir para Implementar', help: 'as_is' }]);
+});
+
+test('janela, critério 27: uma resposta que leva à aprovação é Mudar o ticket, com o caminho do ticket no apoio', () => {
+  assert.deepEqual(handStop(hand({ f: 'approve' })).options, [{ verdict: 'f', title: 'Mudar o ticket', help: 'edite /x/ticket.md antes de clicar; você aprova de novo' }]);
+});
+
+test('janela, critério 27: sem o caminho do ticket, Mudar o ticket sai sem apoio', () => {
+  assert.deepEqual(handStop(hand({ f: 'approve' }), { type: 'run_created', project: 'loja', flow: 'f', ticket: { version: 1, sha256: 'a', found: {} } } as EventBody).options, [{ verdict: 'f', title: 'Mudar o ticket' }]);
+});
+
+test('janela, critério 27: uma resposta que leva ao passo que entrega é Entregar assim, com o apoio da tabela', () => {
+  assert.deepEqual(handStop(hand({ a: 'send' })).options, [{ verdict: 'a', title: 'Entregar assim', help: 'sem corrigir o que foi apontado' }]);
+});
+
+test('janela, critério 27: uma resposta que leva direto a delivered é Entregar assim', () => {
+  assert.deepEqual(handStop(hand({ d: 'delivered' })).options, [{ verdict: 'd', title: 'Entregar assim', help: 'sem corrigir o que foi apontado' }]);
+});
+
+test('janela, critério 27: uma resposta que leva a um passo que roda a prova é Provar de novo, no código de hoje ou no da mudança', () => {
+  assert.deepEqual(handStop(hand({ b: 'old' })).options, [{ verdict: 'b', title: 'Provar de novo', help: 'roda a prova outra vez, sem mudar nada' }]);
+  assert.deepEqual(handStop(hand({ n: 'new' })).options, [{ verdict: 'n', title: 'Provar de novo', help: 'roda a prova outra vez, sem mudar nada' }]);
+});
+
+test('janela, critério 27: continue leva a Continuar com o próximo passo, e continue para a entrega vale a linha da entrega', () => {
+  assert.deepEqual(handStop(hand({ continue: 'write' })).options, [{ verdict: 'continue', title: 'Continuar', help: 'o próximo passo é Escrever a prova' }]);
+  assert.deepEqual(handStop(hand({ continue: 'send' })).options, [{ verdict: 'continue', title: 'Entregar assim', help: 'sem corrigir o que foi apontado' }]);
+});
+
+test('janela, critério 27: uma resposta que leva a quem escreve a prova é Escrever a prova de novo', () => {
+  assert.deepEqual(handStop(hand({ c: 'write' })).options, [{ verdict: 'c', title: 'Escrever a prova de novo', help: 'quem a escreve lê o seu texto' }]);
+});
+
+test('janela, critério 27: uma resposta que leva a quem planeja é Continuar com o próximo passo, e não Seguir para', () => {
+  assert.deepEqual(handStop(hand({ c: 'plan' })).options, [{ verdict: 'c', title: 'Continuar', help: 'o próximo passo é Planejar' }]);
+});
+
+test('janela, critério 27: qualquer outra resposta é Seguir para a etapa, com o próprio nome no apoio', () => {
+  assert.deepEqual(handStop(hand({ d: 'code', e: 'look' })).options, [
+    { verdict: 'd', title: 'Seguir para Implementar', help: 'd' },
+    { verdict: 'e', title: 'Seguir para Revisar', help: 'e' },
+  ]);
+});
+
+test('janela, critério 27: as respostas saem na ordem do fluxo, e cancelled nunca entra', () => {
+  assert.deepEqual(handStop(hand({ z: 'code', g: 'cancelled', a: 'send' })).options.map(({ verdict }) => verdict), ['z', 'a']);
+});
+
+test('janela, critério 27: dois títulos iguais ganham o nome da resposta no apoio, e três também', () => {
+  assert.deepEqual(handStop(hand({ continue: 'plan', fix: 'plan' })).options, [
+    { verdict: 'continue', title: 'Continuar', help: 'o próximo passo é Planejar (continue)' },
+    { verdict: 'fix', title: 'Continuar', help: 'o próximo passo é Planejar (fix)' },
+  ]);
+  assert.deepEqual(handStop(hand({ continue: 'plan', fix: 'plan', ok2: 'plan' })).options.map(({ help }) => help), [
+    'o próximo passo é Planejar (continue)',
+    'o próximo passo é Planejar (fix)',
+    'o próximo passo é Planejar (ok2)',
+  ]);
+});
+
+test('janela, critério 27: dois Seguir para Implementar seguem sem o nome repetido no apoio', () => {
+  assert.deepEqual(handStop(hand({ x: 'code', y: 'code' })).options, [
+    { verdict: 'x', title: 'Seguir para Implementar', help: 'x' },
+    { verdict: 'y', title: 'Seguir para Implementar', help: 'y' },
+  ]);
+});
+
+test('janela, critério 27: os títulos iguais do passo que aceita sem prova seguem a tabela', () => {
+  const options = handStop(hand({ continue: 'plan', fix: 'plan', x: 'code', y: 'code', accept: 'send' }, 'unproven')).options;
+  assert.deepEqual(options.map(({ title }) => title), ['Continuar', 'Continuar', 'Seguir para Implementar', 'Seguir para Implementar', 'Aceitar sem prova']);
+});
+
+test('janela, critério 27: um caminho do ticket com quebra de linha sai numa linha só no apoio de Mudar o ticket', () => {
+  assert.deepEqual(handStop(hand({ f: 'approve' }), FILE_CREATED('/x/ti\ncket.md')).options, [{ verdict: 'f', title: 'Mudar o ticket', help: 'edite /x/ti cket.md antes de clicar; você aprova de novo' }]);
+});
+
+test('janela, critério 27: uma resposta com quebra de linha sai crua no verdict e limpa no apoio', () => {
+  assert.deepEqual(handStop(hand({ 'a\nb': 'code' })).options, [{ verdict: 'a\nb', title: 'Seguir para Implementar', help: 'a b' }]);
+});
+
+test('janela, critério 29: a resposta de texto livre é a primeira, na ordem do fluxo, que leva a quem planeja ou a quem escreve a prova', () => {
+  assert.equal(handStop(hand({ x: 'code', y: 'write', z: 'plan' })).textGoesTo, 'y');
+  assert.equal(handStop(hand({ z: 'plan', y: 'write' })).textGoesTo, 'z');
+});
+
+test('janela, critério 29: um accept que leva a quem planeja, com accepts unproven, é pulado', () => {
+  assert.equal(handStop(hand({ accept: 'plan', fix: 'plan' }, 'unproven')).textGoesTo, 'fix');
+});
+
+test('janela, critério 29: um as_is que leva a quem planeja, com accepts old_base, também é pulado', () => {
+  assert.equal(handStop(hand({ as_is: 'plan', d: 'write' }, 'old_base')).textGoesTo, 'd');
+});
+
+test('janela, critério 29: um accept sem accepts no passo conta', () => {
+  assert.equal(handStop(hand({ accept: 'plan' })).textGoesTo, 'accept');
+});
+
+test('janela, critério 29: sem resposta que leve a quem planeja ou escreve a prova, o campo não existe', () => {
+  assert.equal('textGoesTo' in handStop(hand({ x: 'code', a: 'send' })), false);
+});
+
+test('janela, critério 29: o nome da resposta sai cru', () => {
+  assert.equal(handStop(hand({ 'a\nb': 'plan' })).textGoesTo, 'a\nb');
+});
