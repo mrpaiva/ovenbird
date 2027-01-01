@@ -34,6 +34,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/versions.ts` | grava e confere as versões do ticket |
 | `src/control.ts` | o que a pessoa manda fazer com uma execução, sem imprimir nada: começar, responder, avaliar, publicar, retomar, seguir sem esperar, cancelar e provar de novo; não fica com a trava depois de abrir o condutor |
+| `src/run-order.ts` | recebe pela entrada, numa linha JSON, a resposta que outro programa manda a uma execução, confere a forma, chama `src/control.ts` e diz numa linha se ela valeu ou por que foi recusada |
 | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
 | `src/intake.ts` | o que uma execução recebe: lê e confere o fluxo, o projeto e o pedido inteiro, lê a versão nova do ticket e copia a pasta do fluxo |
 | `src/store.ts` | pasta da execução e leitura do estado atual; também reconhece, pelo nome, os projetos de exemplo |
