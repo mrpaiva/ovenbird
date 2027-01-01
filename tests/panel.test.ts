@@ -213,11 +213,11 @@ test('janela, critério 5: o passo atual que já terminou uma vez é now, e não
 
 test('janela, critério 5: um evento gravado depois da leitura do estado não entra nos passos', () => {
   // O disco é lido duas vezes: o passo que terminou no meio só vale na próxima linha.
-  const before = story(1, CREATED, ASKED, APPROVED, WRITE, finished('write_proof', 'proof_ready'));
-  const after = story(1, CREATED, ASKED, APPROVED, WRITE, finished('write_proof', 'proof_ready'), PLAN, finished('plan', 'planned'));
-  const planned = (events: RunEvent[]) => cabecalho(seen(before), AT, TICKET, events).steps.find((step) => step.name === 'Planejar')!.state;
-  assert.equal(cabecalho(seen(after), AT, TICKET, after).steps.find((step) => step.name === 'Planejar')!.state, 'done');
-  assert.equal(planned(after), 'todo');
+  const before = story(1, CREATED, ASKED, APPROVED, PLAN);
+  const after = story(1, CREATED, ASKED, APPROVED, PLAN, finished('plan', 'planned'), IMPLEMENT, finished('implement', 'done'));
+  const implementing = (state: RunEvent[], events: RunEvent[]) => cabecalho(seen(state), AT, TICKET, events).steps.find((step) => step.name === 'Implementar')!.state;
+  assert.equal(implementing(after, after), 'done');
+  assert.equal(implementing(before, after), 'todo');
 });
 
 test('janela, critério 5: depois de a execução terminar cancelada, nenhum passo fica em you nem em now', () => {
