@@ -68,3 +68,25 @@ Linha a linha, só mudaram o nome, o que a função recebe e o comentário dela.
 ### Achados
 
 - **Corrigido.** O comentário de `followRuns` ainda falava de `--follow`, que é do programa do quadro, e o do teste falava de um arquivo que não existe acima dele.
+
+## Parte 1-1, segundo ticket: o cabeçalho do painel
+
+Revisado: `1bfd228`, da execução `rg2f7d`, sobre `c701959`, em 2027-01-01.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 5 | passa, no que toca o cabeçalho | O título, o resumo, a tentativa, o tempo e o gasto saem como o ticket pede. O tempo e o gasto vêm da mesma conta do pé do cartão, e o quadro sai igual |
+| 9 | passa, no que toca o leitor | As duas mensagens têm o texto da spec, e o erro do motor vem em `why`, numa linha só |
+| 11 | passa, no que toca o leitor | Nada muda em `.local`, e nenhum import alcança `src/control.ts`, `src/launch.ts` ou `src/cli.ts` |
+
+Os quatro casos do ticket foram refeitos por outro script, com o mesmo resultado.
+
+Oito quebras feitas nesta revisão, com `npm run mutante`. Os testes pegaram o gasto sem ler, a versão do ticket errada, o leitor que grava e o número do último evento trocado. As outras quatro estão nos achados.
+
+### Achados
+
+- **Corrigido.** A tabela de critérios dava o desenho ao ticket seguinte. Ele é da parte 1-4.
+- **Fica como está.** Mostrar o texto de uma cópia alterada não muda nada, porque `readCopy` nem o devolve.
+- **Fica como está.** Nenhum teste cobre a pasta que some no meio da leitura nem um erro inesperado ao ler. Os dois dependem de uma corrida no disco.
+- **Para o próximo ticket.** Nada no cabeçalho depende das outras execuções nem de `machine.json`. Os passos e a parada dependem, e o teste vem com eles.
+- **Para a parte 1-4.** O resumo sai como foi escrito: as crases e um comentário HTML do ticket aparecem como texto.

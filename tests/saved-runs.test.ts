@@ -14,7 +14,7 @@ const saved = load('runs.json') as SavedRuns;
 const { waiting, crashed } = saved.ids;
 
 /** Os arquivos abertos pelo caminho, por algo que pode ter começado antes de uma mudança: nenhum sai de `src/`. */
-const DOORS = ['after-crash.ts', 'board-feed.ts', 'bridge.ts', 'cli.ts', 'conductor.ts', 'relay.ts', 'run-order.ts', 'watch.sh'];
+const DOORS = ['after-crash.ts', 'board-feed.ts', 'bridge.ts', 'cli.ts', 'conductor.ts', 'relay.ts', 'run-feed.ts', 'run-order.ts', 'watch.sh'];
 
 test('módulos, critério 7: status, pending e o quadro mostram das execuções antigas o mesmo que o motor antigo mostrou', async (t) => {
   const world = new SavedWorld(t).restore(saved);

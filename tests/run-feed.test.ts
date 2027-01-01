@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { stripTypeScriptTypes } from 'node:module';
+import { sha256 } from '../src/text.ts';
+import { single } from './reviews.ts';
+import { World } from './world.ts';
+
+// Datas fixas nos eventos: o leitor lê a hora do relógio só para a linha `at`, que estes casos conferem pelo formato.
+const ROOT = path.join(import.meta.dirname, '..');
+const FEED = path.join(ROOT, 'src', 'run-feed.ts');
+const RUN = 'aaaaaa';
+const AT = '2026-12-01T12:00:00.000Z';
+const LATER = '2026-12-01T12:01:30.000Z';
+const TICKET = '# Frete grátis\n\n## Problem\n\nQuem compra R$ 100\npaga o frete.\n\nOutro parágrafo.\n';
+const SECOND = '# Frete grátis\n\n## Problem\n\nFrete para o Sul.\n';
+const EXAMPLE = fs.readFileSync(path.join(ROOT, 'examples', 'entrega', 'flow', 'flow.json'), 'utf8');
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+type Body = Record<string, unknown>;
+
+/** O programa do painel, num mundo de teste: a pasta temporária é a `HOME`, com o fuso e sem a configuração global do git. */
+function feed(t: TestContext): World {
+  const world = new World(t);
+  world.program = FEED;
+  world.env.TZ = 'UTC';
+  world.env.GIT_CONFIG_GLOBAL = '/dev/null';
+  return world;
+}
+
+/**
+ * Escreve uma execução à mão, como o disco a guarda: pasta, `lock` vazio, `project.json`, o fluxo, o ticket e os eventos. `copies`
+ * são as outras versões do ticket; `raw` troca os eventos por um texto cru.
+ */
+function writeRun(world: World, id: string, events: Body[], options: { ticket?: string; copies?: Record<number, string>; flow?: string; raw?: string } = {}): void {
+  const dir = world.path('.local', 'state', 'ovenbird', 'runs', id);
+  fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'lock'), '');
+  fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name: 'loja', repository: world.path('repo'), flow: 'flow.json' }));
+  fs.writeFileSync(path.join(dir, 'flow', 'flow.json'), options.flow ?? EXAMPLE);
+  fs.writeFileSync(path.join(dir, 'ticket.md'), options.ticket ?? TICKET);
+  for (const [version, text] of Object.entries(options.copies ?? {})) fs.writeFileSync(path.join(dir, `ticket-${version}.md`), text);
+  const lines = events.map((body, i) => JSON.stringify({ v: 1, seq: i + 1, at: AT, ...body }));
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), options.raw ?? `${lines.join('\n')}\n`);
+}
+
+/** O evento que cria a execução, com o ticket da versão 1 guardado com o hash dele. */
+const created = (world: World, text = TICKET): Body => ({
+  type: 'run_created',
+  project: 'loja',
+  flow: 'f',
+  ticket: { version: 1, sha256: sha256(text), found: {}, source: world.path('ticket.md') },
+});
+const ASKED: Body = { type: 'asked', step: 'approve', question: 'Aprova?', options: ['approved'] };
+const APPROVED: Body = { type: 'answered', step: 'approve', verdict: 'approved', text: '' };
+
+/** Roda o leitor com uma execução e devolve a linha JSON dele, com o código de saída. */
+function readRun(world: World, id = RUN): { code: number | null; line: Record<string, unknown>; out: string; err: string } {
+  const { code, out, err } = world.cli(id);
+  return { code, out, err, line: JSON.parse(out.trimEnd()) as Record<string, unknown> };
+}
+
+test('janela, critério 5: o leitor escreve uma linha com o cabeçalho de uma espera de aprovação, e sai com 0', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED]);
+  const { code, out, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal(err, '');
+  assert.equal(out.trimEnd().split('\n').length, 1);
+  assert.match(String(line.at), ISO);
+  assert.deepEqual({ ...line, at: undefined }, { v: 1, type: 'run', at: undefined, run: RUN, seen: 2, project: 'loja', title: 'Frete grátis', summary: 'Quem compra R$ 100 paga o frete.', chips: ['Ticket novo'] });
+});
+
+test('janela, critério 5: um passo de 90 s e um gasto de 0,216 dão as etiquetas de tempo e de gasto', (t) => {
+  const world = feed(t);
+  const step = { step: 'write_proof', visit: 1, interrupted: false };
+  writeRun(world, RUN, [
+    created(world),
+    ASKED,
+    APPROVED,
+    { type: 'step_started', ...step },
+    { type: 'step_finished', ...step, at: LATER, verdict: 'product_question', summary: 'dúvida', data: {}, usage: { usd: 0.216, seconds: 90, models: ['m'] } },
+    { type: 'asked', step: 'ask_tester', question: 'Responde?', options: ['continue'], at: LATER },
+  ]);
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.deepEqual(line.chips, ['1 min', 'US$ 0,22']);
+});
+
+test('janela, critério 5: uma cópia do ticket alterada tira só o resumo, e a linha segue', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world, 'outro texto, que não é o do arquivo'), ASKED]);
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.equal('summary' in line, false);
+  assert.equal(line.title, 'Frete grátis');
+  assert.deepEqual(line.chips, ['Ticket novo']);
+});
+
+test('janela, critério 5: a versão 2 lê o ticket-2.md e mostra o resumo dele, com a etiqueta da versão', (t) => {
+  const world = feed(t);
+  const changed: Body = { type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: sha256(SECOND), found: {} } };
+  writeRun(world, RUN, [created(world), ASKED, changed, ASKED], { copies: { 2: SECOND } });
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.equal(line.summary, 'Frete para o Sul.');
+  assert.deepEqual(line.chips, ['Ticket, versão 2']);
+});
+
+test('janela, critério 5: um fluxo sem aprovação lê o resumo de ticket.md, e não tem etiqueta de ticket', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [{ type: 'run_created', project: 'loja', flow: 'teste' }], { flow: JSON.stringify(single) });
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.equal(line.summary, 'Quem compra R$ 100 paga o frete.');
+  assert.deepEqual(line.chips, []);
+});
+
+test('janela, critério 9: um evento que não lê deixa a mensagem de que não consigo ler, com o motivo numa linha', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [], { raw: 'nada\n' });
+  const { code, line, err } = readRun(world);
+  assert.equal(code, 0);
+  assert.equal(err, '');
+  assert.equal(line.v, 1);
+  assert.equal(line.type, 'problem');
+  assert.equal(line.text, 'Não consigo ler esta execução.');
+  assert.equal(typeof line.why, 'string');
+  assert.notEqual(line.why, '');
+  assert.equal(String(line.why).includes('\n'), false);
+});
+
+test('janela, critério 9: uma execução que não existe, ou um texto que não é identificador, é a mesma mensagem, com 0', (t) => {
+  const world = feed(t);
+  const gone = { v: 1, type: 'problem', text: 'Esta execução não existe mais.' };
+  for (const id of ['zzzzzz', '../x']) {
+    const { code, out, err } = world.cli(id);
+    assert.equal(code, 0);
+    assert.equal(err, '');
+    assert.deepEqual(JSON.parse(out), gone);
+  }
+});
+
+test('janela, critério 9: sem argumento, ou com mais de um, a mensagem vai para o erro, nada sai e o código é 1', (t) => {
+  const world = feed(t);
+  for (const args of [[], [RUN, 'outro']]) {
+    const { code, out, err } = world.cli(...args);
+    assert.equal(code, 1);
+    assert.equal(out, '');
+    assert.notEqual(err, '');
+  }
+});
+
+/** O que está na pasta `.local` do mundo: o nome, o conteúdo e a data de cada coisa. */
+function snapshot(root: string): Record<string, string> {
+  const found: Record<string, string> = {};
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      const name = path.relative(root, file);
+      const { mtimeMs } = fs.statSync(file);
+      if (entry.isDirectory()) {
+        found[name] = `dir ${mtimeMs}`;
+        walk(file);
+      } else {
+        found[name] = `file ${mtimeMs} ${fs.readFileSync(file, 'utf8')}`;
+      }
+    }
+  };
+  walk(root);
+  return found;
+}
+
+/** Os imports de um arquivo de `src/` que apontam para outro arquivo do motor, depois de tirar os tipos, como o Node os vê. */
+const IMPORT = /\b(?:import|export)\b[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s+['"]([^'"]+)['"]/g;
+
+function importsOf(file: string): string[] {
+  const code = stripTypeScriptTypes(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+  return [...code.matchAll(IMPORT)]
+    .map((match) => match[1] ?? match[2] ?? match[3]!)
+    .filter((target) => target.startsWith('.'))
+    .map((target) => path.posix.join(path.posix.dirname(file), target.replace(/\.js$/, '.ts')))
+    .filter((target) => fs.existsSync(path.join(ROOT, target)));
+}
+
+/** Tudo o que um arquivo alcança pelos imports, ele mesmo incluído. */
+function reach(start: string): Set<string> {
+  const found = new Set([start]);
+  const queue = [start];
+  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    for (const target of importsOf(file)) {
+      if (!found.has(target)) {
+        found.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return found;
+}
+
+test('janela, critério 11: rodar o leitor não muda nada em .local, e .config não aparece', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED]);
+  const before = snapshot(world.path('.local'));
+  const { code, line } = readRun(world);
+  assert.equal(code, 0);
+  assert.equal(line.type, 'run');
+  assert.deepEqual(snapshot(world.path('.local')), before);
+  assert.equal(fs.existsSync(world.path('.config')), false);
+});
+
+test('janela, critério 11: o leitor não alcança o que grava: control, launch nem cli, por nenhum import', () => {
+  const reached = reach('src/run-feed.ts');
+  // Sem estas três pontas, a busca não prova nada: o leitor precisa alcançar o que lê, e o que escreve pelo programa de pedido, sim.
+  assert.ok(reached.has('src/seen.ts'), 'a busca tem de alcançar src/seen.ts');
+  assert.ok(reached.has('src/store.ts'), 'a busca tem de alcançar src/store.ts');
+  for (const banned of ['src/control.ts', 'src/launch.ts', 'src/cli.ts']) assert.equal(reached.has(banned), false, `o leitor não pode alcançar ${banned}`);
+  const writer = reach('src/run-order.ts');
+  assert.ok(writer.has('src/control.ts'), 'a busca tem de alcançar src/control.ts a partir de src/run-order.ts');
+  assert.ok(writer.has('src/launch.ts'), 'a busca tem de alcançar src/launch.ts a partir de src/run-order.ts');
+});
