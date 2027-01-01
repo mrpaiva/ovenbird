@@ -346,6 +346,9 @@ Partes 12 e 13. Outro programa começa e responde uma execução.
 19. IF o pedido é recusado THEN `control` SHALL lançar `Refused` com o mesmo texto que o comando mostra hoje, e quem chamou decide o que fazer com ele
 20. The comandos `run`, `answer`, `resume`, `cancel`, `reprove`, `review` e `publish` SHALL manter a saída, o erro e o código de saída de hoje
     - o `publish` continua mostrando cada linha na hora em que ela acontece, porque enviar demora
+    - uma exceção, na parte 12: depois de `não consegui iniciar o condutor`, some o rastro de um evento de erro que ninguém ouvia, e que derrubaria o programa que chamou
+    - a hora do pedido vai como argumento, `askedAt`: num programa que fica aberto, a hora em que o processo nasceu faria todo pedido parecer atrasado
+    - `control` nunca deixa a trava da execução aberta em quem o chamou, nem quando falha
 
 ### S7: cada arquivo na pasta do seu módulo (P1)
 
@@ -360,6 +363,7 @@ Partes 14 a 23.
 ### Valem em todas as partes
 
 24. The suíte SHALL passar no CI com o total de antes mais os testes novos, e o diff dos testes que já existem SHALL ter só caminho de import, caminho de arquivo em texto e o argumento novo de `checkRuntime`
+    - na parte 12 muda também o texto que a sabotagem `fluxo-7` procura, com `askedAt` no lugar de `calledAt()`, e a cópia dele em `tests/deadlines.test.ts`
 25. IF uma execução que ainda não terminou, um PR aberto ou uma entrega ainda não juntada muda um arquivo da parte THEN a parte SHALL esperar
     - `waiting` e `failed` contam: a pessoa pode retomar a execução depois, e ela partiria do código antigo
     - uma execução abandonada não segura a fila para sempre: quem começa a parte pergunta ao dono do projeto se a cancela

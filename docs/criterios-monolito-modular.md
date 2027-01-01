@@ -173,7 +173,7 @@ A suíte inteira ficou para o CI.
 | 13 | `src/notify.ts`, `src/launch.ts` e `src/log.ts` não importam o estado, a execução nem as medidas, e `src/prover.ts` não importa `src/commands.ts`; as quatro exceções saíram, e a lista e o máximo foram de 5 para 1 | em parte | `módulos, critério 13`, em `tests/notice.test.ts`, e `tests/modules.test.ts` |
 | 24 | os quatro nomes estão nos arquivos novos, com o mesmo corpo, e `src/commands.ts`, `src/notify.ts` e `src/stats.ts` não os declaram nem repassam; dos testes que já existiam, só mudaram caminhos de import, o `file` da sabotagem `fluxo-t7`, e o mapa, as exceções e o máximo de `tests/modules.test.ts` | passou | `módulos, critério 24`, em `tests/notice.test.ts` |
 
-Falta do critério 13: a lista de exceções ainda tem 1 par, o de `src/cli.ts` com `src/roles.ts`, e o critério só fecha quando não sobrar nenhum. Pelo plano, ele sai na parte 12.
+A lista de exceções ficou vazia na parte 12, com o máximo em 0: o critério 13 fechou.
 
 ## S4: o sistema operacional num módulo só
 
@@ -203,3 +203,24 @@ A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa 
 | --- | --- | --- | --- |
 | 14 | fora do módulo `system`, uma linha de código com `'bwrap'`, `'flock'`, `'notify-send'`, `process.kill` ou `/proc/`, ou que abre um `sh`, falha; a conferência do disco e da caixa fica em `src/machine.ts`, e a espera pela trava das cópias, em `src/lock.ts` | passou | `módulos, critério 14`, em `tests/modules.test.ts` e `tests/machine.test.ts` |
 | 15 | só `src/paths.ts` usa `import.meta.dirname`, `process.execPath` ou `homedir`; a pasta pessoal é lida a cada chamada | passou | `módulos, critério 15`, em `tests/modules.test.ts` e `tests/paths.test.ts` |
+
+## S6: o motor sem o terminal
+
+Parte 12. Resultado de 2026-12-31, com Node 24.18.0, numa caixa Linux.
+
+Começar, retomar, seguir sem esperar, cancelar e provar de novo saíram de `src/cli.ts` para `src/control.ts`, que não imprime nada e devolve o que o comando mostra. `src/cli.ts` ficou com os argumentos e as frases de sucesso. Um programa que continua aberto não segura a trava depois de abrir o condutor, e um pedido é conferido pela hora em que foi feito, e não pela hora em que o programa abriu. `não consegui iniciar o condutor` não derruba mais o programa que chamou, e `tests/modules.test.ts` tem a lista de exceções vazia, com o máximo em 0.
+
+A única diferença no que um comando mostra: o rastro que vinha depois de `não consegui iniciar o condutor` some. Responder, avaliar e publicar faltam, na parte 13. A suíte inteira fica para o CI.
+
+Rodaram:
+
+- Fora da caixa, no computador: `npm run typecheck` e 40 arquivos de teste, os ligados e os três fixos do `AGENTS.md`: 762 testes, nenhuma falha, `skipped 0`.
+- Na revisão: `npm run typecheck`, `tests/control.test.ts`, `tests/modules.test.ts` e as três sabotagens que mudaram de arquivo. Os testes pegaram as três.
+
+A suíte inteira ficou para o CI, com `tests/m2-round.test.ts`, que também usa um arquivo que mudou.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 18 | um programa que importa `control` começa, espera e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor; responder e ir até `delivered` ficam para a parte 13 | em parte | `módulos, critério 18`, em `tests/control.test.ts` |
+| 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas do caso `recusa` | em parte | `módulos, critério 19`, em `tests/control.test.ts` |
+| 20 | `run`, `resume`, `cancel` e `reprove` mantêm a saída, o erro e o código de saída de hoje; `answer`, `review` e `publish` ficam para a parte 13 | em parte | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts` e `tests/reprove.test.ts` |

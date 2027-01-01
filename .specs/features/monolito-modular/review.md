@@ -192,3 +192,25 @@ Quebras feitas nesta revisão, com `npm run mutante`: `waitForLock` sem fechar o
 
 - **Acertado.** A tabela de critérios dizia que os testes ligados não rodaram, e citava um passo de um plano que não está no repositório. Eles rodaram fora da caixa e passaram.
 - **Fica como está.** A regra do `sh` não vê um primeiro argumento que traz parênteses ou colchetes antes do `'sh'`, como `spawnSync(nome(x) ?? 'sh')`. Nenhum arquivo usa essa forma, e cobrir todas pediria um leitor de código no teste.
+
+## Parte 12: começar, retomar, cancelar e provar de novo fora do terminal
+
+Revisado: `0c69a27`, da execução `46qr3r`, sobre `5e59a9e`, em 2026-12-31.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 13 | passa | A lista de exceções está vazia, com o máximo em 0, e `cli.ts` não importa mais `roles.ts` |
+| 18 | passa, no que cabe à parte 12 | Um programa à parte começa, retoma e cancela uma execução, sem nada na saída nem no erro. Responder e ir até `delivered` são da parte 13 |
+| 19 | passa, no que cabe à parte 12 | Cinco recusas comparadas com o que o comando de hoje mostra: o mesmo texto, todas `Refused` |
+| 20 | passa, no que cabe à parte 12 | Comparadas todas as linhas de `cli.ts`: saíram só as frases de sucesso, que ficaram no comando, e as declarações que mudaram de arquivo. Os testes dos comandos não mudaram e passam |
+| 24 | passa, com a spec acertada | Nos testes antigos, mudaram o mapa, a exceção e o máximo, o arquivo de quatro trechos de sabotagem e o texto da `fluxo-7`, que a spec não previa e agora diz |
+| 25 | em parte | O ticket I2 da #171 andava ao mesmo tempo e não muda `cli.ts` nem `launch.ts`. `ihd3xr`, parada, lista `cli.ts` e ficou como estava, com `wogvyb` e `2miohn`: as issues delas já foram entregues por outro caminho |
+
+Quebras feitas nesta revisão, com `npm run mutante`: a trava sem fechar em `relaunch`, em `startRun`, em `cancelRun` e em `reproveRun`; a hora do pedido valendo 0 quando não vem; `launch.ts` sem ouvir o erro; e `cli.ts` importando `roles.ts`. Os testes pegaram as sete.
+
+### Achados
+
+- **Acertado.** O comentário de `relaunch` podia levar alguém a fechar a trava duas vezes.
+- **Acertado.** A tabela de critérios dizia que onze arquivos de teste não rodaram. Eles rodaram fora da caixa e passaram.
+- **Fica para a parte 13.** Nenhum teste confere a trava em `resumeNow` quando ele volta sem abrir um condutor. Pela leitura, ele a fecha.
+- **Fica como está.** `check` e `run` agora juntam todos os avisos antes de mostrar o primeiro. Se a conta dos arquivos em comum der um erro inesperado, os avisos anteriores não aparecem, e o erro, sim.
