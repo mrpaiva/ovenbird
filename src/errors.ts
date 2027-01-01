@@ -8,14 +8,21 @@ export class Refused extends Error {
 /** Os argumentos estão errados: saída 2. */
 export class BadUsage extends Error {}
 
+/** Os caracteres de controle, que mandam no terminal, e as quebras de linha e de parágrafo do Unicode. */
+const BREAKS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu;
+/** Os caracteres que invertem a direção do texto. */
+const TURNS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+/** Todos os que `oneLine` troca. Só para `search` e `replace`: com `g`, `test` guarda a posição entre uma chamada e outra. */
+const UNSEEN = new RegExp(`${BREAKS.source}|${TURNS.source}`, 'gu');
+
 /**
  * Texto que veio de fora não pode trazer quebra de linha nem sequência de controle ao terminal.
  * Os caracteres que invertem a direção do texto aparecem pelo código: eles fariam a tela mostrar outra coisa.
  */
 export function oneLine(text: string): string {
   return text
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
-    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (char) => `<U+${char.charCodeAt(0).toString(16).toUpperCase()}>`)
+    .replace(BREAKS, ' ')
+    .replace(TURNS, (char) => `<U+${char.charCodeAt(0).toString(16).toUpperCase()}>`)
     .trim();
 }
 
@@ -24,9 +31,18 @@ export function plain(text: string): string {
   return text.replace(/\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]*[0-~])/g, '');
 }
 
-/** Uma palavra pronta para colar num comando do terminal. */
+/**
+ * Uma palavra pronta para colar num comando do terminal, sempre numa linha só. Com um caractere que não se vê, sai como
+ * `$'...'`, que vale no `bash`, no `zsh` e no `ksh`, e não no `dash`.
+ */
 export function shellWord(text: string): string {
-  return /^[\p{L}\p{N}_./-]+$/u.test(text) ? text : `'${oneLine(text).replaceAll("'", "'\\''")}'`;
+  if (/^[\p{L}\p{N}_./-]+$/u.test(text)) return text;
+  if (text.search(UNSEEN) === -1) return `'${text.replaceAll("'", "'\\''")}'`;
+  // `\` e `'` primeiro, para não escapar as barras que os códigos acrescentam.
+  const escaped = text.replace(/[\\']/g, '\\$&').replace(UNSEEN, (found) => [...Buffer.from(found)]
+    .map((byte) => (byte === 10 ? '\\n' : byte === 9 ? '\\t' : `\\x${byte.toString(16).padStart(2, '0')}`))
+    .join(''));
+  return `$'${escaped}'`;
 }
 
 const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');

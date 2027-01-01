@@ -73,7 +73,7 @@ Nada.
 ## O que a medida não mostra
 
 - Que as mudanças certas não têm defeito. `Viu, mas não segurou` só trata do defeito plantado que escapou, e zero alarmes falsos só diz que o revisor não segurou nenhuma delas. Nas notas, que não seguram a entrega, ele apontou dois problemas reais no código das entregas certas, e os dois continuam no código de hoje:
-  - `poz120`: um item de `checks` com quebra de linha num argumento aparece para o agente como outro comando, porque `shellWord` troca a quebra por um espaço.
+  - `poz120`: um item de `checks` com quebra de linha num argumento aparece para o agente como outro comando, porque `shellWord` troca a quebra por um espaço. Corrigido depois, na [issue #81](https://github.com/mrpaiva/ovenbird/issues/81): no código de hoje, este não existe mais.
   - `pctt0b`: a tela da segunda leitura junta espaços seguidos, e `"a  b"` aparece como `"a b"`. O revisor só anotou isso ao olhar as versões com defeito plantado.
 - Onde fica o limite do revisor, nem qual dos dois caminhos revisa melhor: os dois pegaram tudo.
 - Que nada escapa. Um defeito real já passou por uma revisão completa: a espera da [issue 50](https://github.com/mrpaiva/ovenbird/issues/50), que ficou fora da medida.
