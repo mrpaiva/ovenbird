@@ -98,7 +98,7 @@ test('issue 114, parte 1, critério 3, função: a chamada encerrada usa a respo
   assert.deepEqual(show(readOutcome(minimal)), ['failed', 'agent_idle', 'o agente ficou 15 minutos sem dar sinal']);
 });
 
-test('issue 114, parte 1, critério 4, função: a execução para como numa falha de hoje, e `resume` volta à mesma visita e conversa', () => {
+test('issue 114, parte 1, critério 4, função: na segunda travada seguida a execução para, e `resume` abre visita e conversa novas', () => {
   const flow = {
     version: 1, flow: 'f', start: 'implement',
     steps: {
@@ -118,13 +118,19 @@ test('issue 114, parte 1, critério 4, função: a execução para como numa fal
     if (state.status !== 'running') return head;
     const action = nextAction(flow, state);
     if (action.do !== 'run') return head;
-    return `${head} visita ${action.visit} ${action.interrupted} conversa ${state.session}`;
+    return `${head} visita ${action.visit} ${action.interrupted} ${state.session === undefined ? 'conversa nova' : `conversa ${state.session}`}`;
   };
+  // A primeira travada segue sozinha na visita 2; a segunda para. O `resumed` abre a visita 3, numa conversa nova.
+  const second = body({ type: 'step_started', step: 'implement', visit: 2, interrupted: false, session: 's2', tree: 't1' }, 4);
   const seen = ['agent_idle', 'agent_endless'].flatMap((reason) => [
     where([starts, body({ type: 'failed', step: 'implement', reason, detail: 'x' }, 3)]),
-    where([starts, body({ type: 'failed', step: 'implement', reason, detail: 'x' }, 3), body({ type: 'resumed', step: 'implement', reason }, 4)]),
+    where([starts, body({ type: 'failed', step: 'implement', reason, detail: 'x' }, 3), second, body({ type: 'failed', step: 'implement', reason, detail: 'x' }, 5)]),
+    where([starts, body({ type: 'failed', step: 'implement', reason, detail: 'x' }, 3), second, body({ type: 'failed', step: 'implement', reason, detail: 'x' }, 5), body({ type: 'resumed', step: 'implement', reason }, 6)]),
   ]);
-  assert.deepEqual(seen, ['failed implement', 'running implement visita 1 true conversa s1', 'failed implement', 'running implement visita 1 true conversa s1']);
+  assert.deepEqual(seen, [
+    'running implement visita 2 false conversa nova', 'failed implement', 'running implement visita 3 false conversa nova',
+    'running implement visita 2 false conversa nova', 'failed implement', 'running implement visita 3 false conversa nova',
+  ]);
 });
 
 // Os testes abaixo abrem o programa do agente, com o Claude de mentira e a caixa de verdade. Num teste, não rodam
@@ -228,30 +234,34 @@ test('issue 114, parte 1, critério 3, processo: o tempo da execução vence a p
   assert.equal(done.stream.init, undefined, 'uma linha escrita faria o silêncio começar depois');
 });
 
-test('issue 114, parte 1, critério 2, processo: 401 usos param a execução; a conversa continua com a contagem zerada', async (t) => {
+test('issue 114, parte 1, critério 2, processo: 401 usos em duas chamadas seguidas param a execução; a retomada abre outra conversa, com a contagem zerada', async (t) => {
   const world = new AgentWorld(t, {
     script: {
       implementer: [
         `${EDIT} spend(0.2); for (let i = 0; i < 401; i++) used('Read'); await sleep(60000);`,
-        `if (!resumed) process.exit(9); for (let i = 0; i < 400; i++) used('Read'); await sleep(500); answer('done', { summary: 'troquei a cor' });`,
+        `for (let i = 0; i < 401; i++) used('Read'); await sleep(60000);`,
+        `if (resumed) process.exit(9); for (let i = 0; i < 400; i++) used('Read'); await sleep(500); answer('done', { summary: 'troquei a cor' });`,
       ],
     },
   });
   const id = await world.approved();
   await world.settled(id);
-  const failed = world.events(id).find((event) => event.type === 'failed' && event.step === 'implement') as Record<string, any> | undefined;
-  assert.equal(failed?.reason, 'agent_endless');
-  assert.equal(failed?.detail, 'o agente usou ferramentas 400 vezes sem terminar');
-  assert.equal(failed?.usage?.usd, 0.2);
+  const failures = world.events(id).filter((event) => event.type === 'failed' && event.step === 'implement') as Record<string, any>[];
+  assert.deepEqual(failures.map((failed) => failed.reason), ['agent_endless', 'agent_endless']);
+  assert.equal(failures[0]?.detail, 'o agente usou ferramentas 400 vezes sem terminar');
+  assert.equal(failures[0]?.usage?.usd, 0.2);
   const status = world.cli('status', id);
   assert.match(status.out, /failed \(agent_endless\)/);
   assert.match(status.out, /^detalhe: o agente usou ferramentas 400 vezes sem terminar$/m);
   assert.equal(world.cli('resume', id).code, 0);
   assert.equal((await world.settled(id)).state, 'delivered');
-  const [first, second] = world.calls(id, 'implementer');
-  assert.equal(flag(second!, '--resume'), flag(first!, '--session-id'));
+  const calls = world.calls(id, 'implementer');
+  assert.equal(calls.length, 3);
+  const sessions = calls.map((call) => flag(call, '--session-id'));
+  assert.equal(new Set(sessions).size, 3, 'cada chamada abre uma conversa nova');
+  assert.ok(calls.every((call) => flag(call, '--resume') === undefined), 'nenhuma chamada retoma uma conversa');
   const visits = world.events(id).filter((event) => event.type === 'step_started' && event.step === 'implement').map((event) => (event as Record<string, any>).visit);
-  assert.deepEqual(visits, [1, 1]);
+  assert.deepEqual(visits, [1, 2, 3]);
 });
 
 test('issue 114, parte 1, critério 2, processo: 400 usos não param o planejador', async (t) => {

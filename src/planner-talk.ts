@@ -31,7 +31,8 @@ export function chooseTalk({ state, now, saved, pieces }: { state: RunState; now
   // ele se repete quando uma nova prova é abandonada.
   const thisVisit = (start: TalkPiece): boolean => state.started && start.seq >= state.visitSeq!;
 
-  if (replied.waited === true || replied.base !== state.base || replied.proof !== state.proof?.proof.number) return { how: 'new' };
+  // Depois de uma espera que o planejador apontou, ou de uma travada dele, a conversa não é continuada: vale a nova.
+  if (replied.waited === true || replied.stalled === true || replied.base !== state.base || replied.proof !== state.proof?.proof.number) return { how: 'new' };
   if (replied.path !== state.path || replied.version !== state.ticket?.version) return { how: 'new' };
   if (turns.some(({ piece }) => piece === undefined)) return { how: 'new' };
   // Um gasto não dito conta, menos o de um trecho desta visita: esse conta na próxima.

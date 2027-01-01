@@ -37,8 +37,8 @@ Se o `status` mostrar `decisões do agente`, são escolhas pequenas que um dos m
 | `waiting`, com `motivo:` | um dos modelos tinha uma dúvida; o teste não passou, e o motivo e o que ele tentou estão no `status` |
 | `invalid_verdict` | um dos modelos respondeu fora do contrato; o `status` diz o que faltou |
 | `agent_unavailable` | um dos modelos não respondeu; o `status` traz a mensagem |
-| `agent_idle` | um dos modelos ficou 15 minutos sem dar sinal, e a chamada foi encerrada; `ovenbird resume` continua |
-| `agent_endless` | um dos modelos passou de 400 usos de ferramenta, e a chamada foi encerrada; `ovenbird resume` continua |
+| `agent_idle` | um dos modelos ficou 15 minutos sem dar sinal em duas chamadas seguidas do mesmo passo; a segunda parou a execução, e `ovenbird resume` tenta de novo, numa conversa nova |
+| `agent_endless` | um dos modelos passou de 400 usos de ferramenta em duas chamadas seguidas do mesmo passo; a segunda parou a execução, e `ovenbird resume` tenta de novo, numa conversa nova |
 | `cost_limit` | o modelo precisou de mais que US$ 0,45; o teste não passou, mas o limite funcionou |
 | `usage_limit` | o limite do plano acabou; o `status` diz quando volta |
 

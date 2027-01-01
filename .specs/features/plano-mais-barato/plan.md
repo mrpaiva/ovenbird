@@ -206,6 +206,7 @@ O segundo plano de uma execução parte do que o primeiro já leu.
    | a última fala não diz o tamanho, ou nenhuma saída da conversa diz a janela do modelo que falou | a janela pode vir de qualquer saída da conversa; se nenhuma a diz → outra |
    | passaram 55 minutos da última escrita na saída do último trecho em que o modelo falou | 54 min 59 s → continua; 55 min → outra; 10 min mais 50 na fila → outra |
    | a última visita do planejador parou para esperar outra execução, que ele apontou | `waiting_on` de `planner` → outra |
+   | a última visita do planejador terminou em `agent_idle` ou `agent_endless` | outra, nem a que travou nem a de antes; quando ele responde de novo, vale a conversa nova |
    | a última resposta escreveu no cache de 5 minutos | `ephemeral_5m_input_tokens` maior que 0 → outra |
    | o contexto da última resposta passa da metade da janela que o programa informou | janela de 1.000.000: 500.000 → continua, 500.001 → outra; janela de 200.000: 100.001 → outra |
    | o programa resumiu a conversa, ou tentou | outra |
