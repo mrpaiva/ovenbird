@@ -189,7 +189,7 @@ function Columns({ run, turn }: { run: RunPanel; turn?: Turn }) {
   const hasYou = run.steps.some((step) => step.state === 'you');
   const heading = clean(run.heading ?? '');
   const intro = clean(run.intro ?? '');
-  const hasBox = turn !== undefined && run.stop?.act === 'approve';
+  const approval = run.stop?.act === 'approve' ? run.stop : undefined;
   return (
     <div className="run-columns">
       <div className="run-side">
@@ -217,7 +217,7 @@ function Columns({ run, turn }: { run: RunPanel; turn?: Turn }) {
         )}
       </div>
       <div className="run-main">
-        {turn === undefined || hasBox ? null : <Notes {...turn} />}
+        {turn === undefined || approval !== undefined ? null : <Notes {...turn} />}
         {heading === '' && intro === '' ? null : (
           <div className="run-now">
             {heading === '' ? null : <h3>{heading}</h3>}
@@ -226,7 +226,7 @@ function Columns({ run, turn }: { run: RunPanel; turn?: Turn }) {
         )}
         <CasesTable ticket={run.ticket} proof={run.proof} />
         <TicketRest ticket={run.ticket} />
-        {hasBox ? <ApprovalBox key={`${run.run} ${run.seen}`} stop={run.stop!} {...turn} /> : hasYou ? (
+        {turn !== undefined && approval !== undefined ? <ApprovalBox key={`${run.run} ${run.seen}`} stop={approval} {...turn} /> : hasYou ? (
           <p className="run-terminal">
             No terminal: <code>{`ovenbird status ${clean(run.run)}`}</code>
           </p>
