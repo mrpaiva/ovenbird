@@ -22,6 +22,15 @@ export const clean = (text: string): string =>
     .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (char) => `<U+${char.charCodeAt(0).toString(16).toUpperCase()}>`)
     .trim();
 
+/** Um texto com quebras de linha: cada linha passa por `clean`, e o recuo de espaços e tabulações do começo dela fica como veio. */
+export const cleanLines = (text: string): string => {
+  if (clean(text) === '') return '';
+  return text
+    .split(/\r\n|\r|\n/)
+    .map((line) => `${/^[ \t]*/.exec(line)![0]}${clean(line)}`)
+    .join('\n');
+};
+
 /** Conta em `Sua vez`: só sai o cartão marcado com `counted` falso. */
 const isCounted = (card: Card): boolean => card.counted !== false;
 export const waitingIn = (cards: readonly Card[]): number => cards.filter((card) => card.column === 'you' && isCounted(card)).length;
