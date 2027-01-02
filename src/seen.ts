@@ -4,12 +4,9 @@ import path from 'node:path';
 import type { Seen } from './board.ts';
 import { awaitedNow } from './dependency.ts';
 import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './figures.ts';
-import { type Flow, isApproval, own } from './flow.ts';
+import { diedAt, type Flow, isApproval, isAwaiting, own, queueOf, readEvents, readProject, type RunDir, type RunState, type RunView } from './run/index.ts';
 import { isConducted } from './system/index.ts';
 import { readBaseline } from './prover.ts';
-import { queueOf } from './slots.ts';
-import { isAwaiting, type RunState } from './state.ts';
-import { diedAt, readEvents, readProject, type RunDir, type RunView } from './store.ts';
 import { git } from './worktree.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */

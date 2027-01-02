@@ -1,8 +1,7 @@
 // O que o opencode diz na saída, uma linha de evento JSON por vez. Funções puras: quem chama é que abre o processo e lê o arquivo.
 import { oneLine } from './system/index.ts';
-import { type Fields, isRecord } from './flow.ts';
+import { type Fields, isRecord, type RunEvent, type Usage } from './run/index.ts';
 import { type AgentOutcome, emptyStream, mayBeEvent, readAnswer, readOutcome } from './claude.ts';
-import type { RunEvent, Usage } from './journal.ts';
 
 /** A ferramenta com que o modelo entrega a resposta, e a de comando, com as de edição. */
 const ANSWER_TOOL = 'ovenbird_answer';

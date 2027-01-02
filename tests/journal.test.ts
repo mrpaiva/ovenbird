@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { mock, test } from 'node:test';
-import { Journal, parseJournal, UnreadableJournal } from '../src/journal.ts';
+import { Journal, parseJournal, UnreadableJournal } from '../src/run/journal.ts';
 
 const line = (seq: number, extra = {}) =>
   JSON.stringify({ v: 1, seq, at: '2026-12-23T21:40:00.000Z', type: 'resumed', step: 'a', reason: 'x', ...extra }) + '\n';

@@ -1,4 +1,4 @@
-import type { PathChoice } from '../../src/state.ts';
+import type { PathChoice } from '../../src/run/state.ts';
 import type { Item } from './entrega.ts';
 import type { Defect, Round } from './lista.ts';
 import { type Answer, type Ended, type Line, money, reviewedOf, type Slot, slotsOf, spentOf, stopOf, triesOf, type Try } from './registro.ts';

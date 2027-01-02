@@ -4,11 +4,9 @@ import { shortName, tipOf } from './branch.ts';
 import { countOpen, movedText, type OpenCount, openSummary } from './delivery.ts';
 import { readFacts } from './delivering.ts';
 import { oneLine, sha256, shellWord, shortId } from './system/index.ts';
-import type { Flow, Project } from './flow.ts';
+import type { Delivery, Flow, Project, RunDir, RunState } from './run/index.ts';
 import { templateWarning } from './habits-report.ts';
 import { pendingLine } from './pull-text.ts';
-import type { Delivery, RunState } from './state.ts';
-import type { RunDir } from './store.ts';
 import type { Case } from './ticket.ts';
 import { BrokenCopy } from './worktree.ts';
 

@@ -8,7 +8,7 @@ import { isUtf8 } from 'node:buffer';
 import { buffer } from 'node:stream/consumers';
 import { answerRun, cancelRun, resumeRun } from './control.ts';
 import { calledAt, closeInherited, oneLine, Refused } from './system/index.ts';
-import { isRecord } from './flow.ts';
+import { isRecord } from './run/index.ts';
 
 /** O máximo de caracteres do texto da resposta. */
 const TEXT_LIMIT = 10_000;

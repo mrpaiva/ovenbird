@@ -4,9 +4,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
-import type { EventBody } from '../src/journal.ts';
+import type { EventBody } from '../src/run/journal.ts';
 import { isConducted, isLocked } from '../src/system/lock.ts';
-import { runDir, viewRun } from '../src/store.ts';
+import { runDir, viewRun } from '../src/run/store.ts';
 import { commit } from './tickets.ts';
 import { CLI, flow, kill, person, script, until, World } from './world.ts';
 

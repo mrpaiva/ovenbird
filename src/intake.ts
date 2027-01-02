@@ -6,22 +6,19 @@ import { checkTicket } from './check.ts';
 import { defaultLogin } from './claude-box.ts';
 import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from './after.ts';
 import { oneLine, PROOF_DIR, Refused, shellWord } from './system/index.ts';
-import { approvalStep, checkFlow, checkProject, deliverStep, type Flow, hasProof, needsCopy, offersShort, type Project } from './flow.ts';
+import {
+  approvalStep, checkFlow, checkProject, checkRoles, checkRuntime, deliverStep, type Flow, hasProof, isSameTicket, needsCopy, offersShort, type Prefixes,
+  type Project, readCopy, readProject, rolesInUse, type RunDir, type RuntimePlan, type TicketState, ticketTitle, type TicketVersion, type WaitsOn,
+} from './run/index.ts';
 import { writtenRules } from './habits.ts';
-import type { Prefixes } from './results.ts';
 import { habitsLines, habitWarnings, toHabitsInfo } from './habits-report.ts';
 import type { Planned } from './planned.ts';
-import type { TicketVersion, WaitsOn } from './journal.ts';
 import { checkMachine, findMissing } from './preflight.ts';
 import { readHabits, readPlanned, readPrefixes, readTree } from './repository.ts';
 import { type Suggestion, suggestionLine, suggestPath } from './short-path.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkWorker, cloudWarnings, opencodeModels, usesOpencode } from './programs.ts';
-import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { readTicket } from './ticket.ts';
-import type { TicketState } from './state.ts';
-import { readProject, type RunDir, ticketTitle } from './store.ts';
-import { isSameTicket, readCopy } from './versions.ts';
 import { blobAt, filtersIn, hasEntry, isRoot, resolveBase } from './worktree.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;

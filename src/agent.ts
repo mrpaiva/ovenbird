@@ -11,27 +11,25 @@ import { afterTurn, callUsage, emptyTurn, lastRefusal, leftAfter, type OpencodeO
 import { type CallResult, runOpencode } from './opencode-call.ts';
 import { commandBox, type Mounted, oneLine, opencodeBox, openLog, PROOF_DIR, writeBoxFiles } from './system/index.ts';
 import { findingProblem, judgeAgain, judgeFinding, judgeReview } from './findings.ts';
-import { type AgentStep, deliverStep, type Flow, isProve, offersShort, own, type Project, proveStep, timeoutSeconds, type ProveStep } from './flow.ts';
+import {
+  type Action, activeStop, type AgentStep, balance, type CaseProgram, computeState, deliverStep, type EventBody, type Finding, type Flow,
+  FORBIDDEN_NOTES, grantedLimits, isPlanLimit, isProve, isRetry, type Journal, offersShort, own, type Pause, type PlanStop, type Project, type Proof,
+  proveStep, type ProveStep, quotaStop, type QuotaStop, readPlanFacts, readQuotaFacts, type ReviewResult, type Role, roleRuntime, rolesInUse,
+  type RunDir, type RunState, type RuntimePlan, stalledTree, takeStepSlot, timeoutSeconds, type Usage, visitsLeft,
+} from './run/index.ts';
 import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
 import { describeShape } from './habits-report.ts';
-import type { EventBody, Journal, Pause, Usage } from './journal.ts';
-import { activeStop, isPlanLimit, isRetry, type PlanStop, quotaStop, type QuotaStop, readPlanFacts, readQuotaFacts } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
 import { proofProblems, REVIEW_DIR } from './proof.ts';
-import type { CaseProgram, Finding, Proof, ReviewResult } from './results.ts';
 import { type Briefing, opencodePrompt, writeContinue, writePrompt, writeReturn } from './prompt.ts';
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
 import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-talk.ts';
-import { takeStepSlot } from './slots.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { type ClaudeRuntime, claudeModels, type OpencodeRuntime } from './programs.ts';
-import { balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { briefOthers, judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
-import { type Action, computeState, FORBIDDEN_NOTES, type RunState, stalledTree, visitsLeft } from './state.ts';
-import type { RunDir } from './store.ts';
 import { readTicket, type Ticket } from './ticket.ts';
 import {
   baseTree, BrokenCopy, changedAlong, changedNames, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, isWhole, lockedPaths, onCopy, openStore, readDiff, saveTree, snapshot, treeOf, undoProtected,

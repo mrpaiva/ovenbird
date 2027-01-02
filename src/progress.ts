@@ -1,4 +1,4 @@
-import { duration } from './times.ts';
+import { duration } from './run/index.ts';
 
 /**
  * O andamento do `ovenbird ticket`: a etapa aberta e o tempo dela, numa linha que se reescreve. Só num terminal; fora dele, nada é

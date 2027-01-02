@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { acquireLock, configRoot, isLocked, oneLine, Refused } from './system/index.ts';
+import { acquireLock, configRoot, isLocked, oneLine, Refused } from '../system/index.ts';
 import { checkFields, isRecord, version } from './flow.ts';
 import type { Journal, Slot } from './journal.ts';
 import { runsRoot, type RunDir } from './store.ts';

@@ -3,12 +3,11 @@ import { findProject, setup } from './configured.ts';
 import { draftTicket } from './drafting.ts';
 import { BadUsage, calledAt, isBoxed, oneLine, Refused, shortId } from './system/index.ts';
 import { loadFlow, loadRequest } from './intake.ts';
-import type { Conversation } from './journal.ts';
+import { type Conversation, listRuns, readProject, viewRun } from './run/index.ts';
 import { answerRun, cancelRun, existing, prepareRun, previewPublish, publishDelivery, readable, reproveRun, requestWarnings, resumeNow, resumeRun, reviewRun, startRun, type Reviewed } from './control.ts';
 import { comparedText, printOverall, printPending, printRun, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { isAdjusted, missingCase, parseReview, type ReviewRequest } from './review.ts';
 import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
-import { listRuns, readProject, viewRun } from './store.ts';
 
 const USAGE = `uso:
   ovenbird setup <repositório>

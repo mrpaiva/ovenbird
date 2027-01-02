@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { NODE_FILE } from './system/index.ts';
-import { keepEvents, listRuns, type RunView, viewRun } from './store.ts';
+import { keepEvents, listRuns, type RunView, viewRun } from './run/index.ts';
 
 /** Escreve uma mensagem numa linha JSON, na saída padrão. */
 export function write(message: object): void {

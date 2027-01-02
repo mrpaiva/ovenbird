@@ -2,13 +2,12 @@
 import { issueOf, keyOf, nameOf, stepOf, type Who } from './after.ts';
 import { shortName } from './branch.ts';
 import { oneLine } from './system/index.ts';
-import { deliverStep, type Flow, type Project } from './flow.ts';
-import type { WaitsOn } from './journal.ts';
+import {
+  deliverStep, findRun, type Flow, isAwaiting, listRuns, type Project, readCopy, reviewState, type RunDir, type RunState, type RunView, viewRun,
+  type WaitsOn,
+} from './run/index.ts';
 import { attempt, Comparison, folderExists, isSamePlace, type Place, repositoryOf } from './overlap.ts';
 import { whoOf } from './dependency.ts';
-import { isAwaiting, reviewState, type RunState } from './state.ts';
-import { listRuns, findRun, type RunDir, viewRun, type RunView } from './store.ts';
-import { readCopy } from './versions.ts';
 import { readTicket } from './ticket.ts';
 
 /** Espera pela execução apontada (`wait`), ou a pergunta segue à pessoa: sem motivo (`ask`), ou com o motivo que a linha do resumo diz. */

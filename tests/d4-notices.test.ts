@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { findMove } from '../src/branch.ts';
 import { ERASES_LINE, ERASES_POSIX, readAttention } from '../src/attention.ts';
 import { movedText } from '../src/delivery.ts';
-import type { Moved } from '../src/state.ts';
+import type { Moved } from '../src/run/state.ts';
 import { type Copy, filteredChanges, readChanges, type Store } from '../src/worktree.ts';
 import { DeliveryWorld } from './deliveries.ts';
 import { assertState, read } from './proofs.ts';

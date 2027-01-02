@@ -60,7 +60,7 @@ test('módulos, critério 13: a atenção, os nomes de branch e a branch planeja
   const habits = read('habits.ts');
 
   // A busca tem de achar um import que existe em cada arquivo; senão a conferência abaixo passaria sem provar nada.
-  assert.match(attention, /from '\.\/state\.ts'/, 'a busca acha o import de state.ts em attention.ts');
+  assert.match(attention, /from '\.\/run\/index\.ts'/, 'a busca acha o import de run em attention.ts');
   assert.match(branch, /from '\.\/habits\.ts'/, 'a busca acha o import de habits.ts em branch.ts');
   assert.match(planned, /from '\.\/branch\.ts'/, 'a busca acha o import de branch.ts em planned.ts');
   assert.match(habits, /from '\.\/system\/index\.ts'/, 'a busca acha o import de system em habits.ts');

@@ -6,11 +6,11 @@ import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { type Board, sameBoard } from '../src/board.ts';
-import type { Flow, Step } from '../src/flow.ts';
-import { Journal, parseJournal, UnreadableJournal } from '../src/journal.ts';
+import type { Flow, Step } from '../src/run/flow.ts';
+import { Journal, parseJournal, UnreadableJournal } from '../src/run/journal.ts';
 import { evidenceName } from '../src/prover.ts';
 import { needsBaseline } from '../src/proving.ts';
-import { readProject, runDir, type RunDir, viewRun } from '../src/store.ts';
+import { readProject, runDir, type RunDir, viewRun } from '../src/run/store.ts';
 import { readTicket } from '../src/ticket.ts';
 import { sha256 } from '../src/system/text.ts';
 import { commit } from './tickets.ts';
@@ -1869,7 +1869,7 @@ test('quadro, critério 41: sem reler os eventos, o leitor aberto mostra em até
 function motorAntigo(world: World): string {
   fs.cpSync(path.join(import.meta.dirname, '..', 'src'), world.path('motor', 'src'), { recursive: true });
   fs.copyFileSync(path.join(import.meta.dirname, '..', 'package.json'), world.path('motor', 'package.json'));
-  const journal = world.path('motor', 'src', 'journal.ts');
+  const journal = world.path('motor', 'src', 'run', 'journal.ts');
   const texto = fs.readFileSync(journal, 'utf8');
   const linha = texto.split('\n').find((line) => line.startsWith('const TYPES')) ?? '';
   assert.equal(linha.split("'slot_granted', ").length, 2, "o texto 'slot_granted', aparece uma vez na lista TYPES");
@@ -1879,8 +1879,8 @@ function motorAntigo(world: World): string {
 
 /** O motor do disco passa a conhecer `slot_granted`: a cópia recebe o `journal.ts` original, trocado por `rename`. */
 function atualizaMotor(world: World): void {
-  fs.copyFileSync(path.join(import.meta.dirname, '..', 'src', 'journal.ts'), world.path('journal.novo'));
-  fs.renameSync(world.path('journal.novo'), world.path('motor', 'src', 'journal.ts'));
+  fs.copyFileSync(path.join(import.meta.dirname, '..', 'src', 'run', 'journal.ts'), world.path('journal.novo'));
+  fs.renameSync(world.path('journal.novo'), world.path('motor', 'src', 'run', 'journal.ts'));
 }
 
 /** Um evento `slot_granted` de `plan`, o tipo que o motor antigo não conhece, com a quebra no fim. */

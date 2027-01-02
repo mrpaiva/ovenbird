@@ -1,4 +1,4 @@
-import { type Attention, type PathChoice, type RunState } from './state.ts';
+import type { Attention, PathChoice, RunState } from './run/index.ts';
 import { joinSome, oneLine } from './system/index.ts';
 import { pathWords, readAttention, type Changed } from './attention.ts';
 import { RISK_NAMES, type Scope } from './ticket.ts';

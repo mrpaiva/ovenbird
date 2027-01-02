@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { checkWorker } from '../src/programs.ts';
-import { checkRuntime, ROLES } from '../src/runtime.ts';
+import { checkRuntime, ROLES } from '../src/run/runtime.ts';
 import { World } from './world.ts';
 
 const EXAMPLES = path.join(import.meta.dirname, '..', 'examples');

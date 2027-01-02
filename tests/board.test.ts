@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { board, type Board, type Card, type Column, columnOf, hasFoot, originOf, sameBoard, type Seen, type Spend, todayOf } from '../src/board.ts';
-import type { Flow, Step } from '../src/flow.ts';
-import type { Compared, EventBody } from '../src/journal.ts';
-import type { Result, RunState } from '../src/state.ts';
-import type { Times } from '../src/times.ts';
+import type { Flow, Step } from '../src/run/flow.ts';
+import type { Compared, EventBody } from '../src/run/journal.ts';
+import type { Result, RunState } from '../src/run/state.ts';
+import type { Times } from '../src/run/times.ts';
 import { accepted, defect, noCase, refused, run } from './reviews.ts';
 
 // Datas fixas: a função do quadro recebe a hora por parâmetro, e este arquivo não lê relógio.

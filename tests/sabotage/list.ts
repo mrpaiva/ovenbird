@@ -90,7 +90,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-6',
     breaks: 'check mostra só um dos ciclos que dividem um passo',
-    edits: [{ file: 'src/flow.ts', find: 'for (const cycle of cycles(spent)) {', put: 'for (const cycle of cycles(spent).slice(0, 1)) {' }],
+    edits: [{ file: 'src/run/flow.ts', find: 'for (const cycle of cycles(spent)) {', put: 'for (const cycle of cycles(spent).slice(0, 1)) {' }],
     test: { file: 'tests/flow.test.ts', name: '9: ciclos que dividem um passo aparecem cada um na sua linha' },
   },
   {
@@ -114,7 +114,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t3',
     breaks: 'answers traz só a última resposta',
-    edits: [{ file: 'src/state.ts', find: 'state.answers.push({ step, verdict, text, at });', put: 'state.answers = [{ step, verdict, text, at }];' }],
+    edits: [{ file: 'src/run/state.ts', find: 'state.answers.push({ step, verdict, text, at });', put: 'state.answers = [{ step, verdict, text, at }];' }],
     test: { file: 'tests/s4-person.test.ts', name: '21: cada passo recebe todas as respostas, em ordem' },
   },
   {
@@ -126,7 +126,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t5',
     breaks: 'status diz que a execução foi interrompida sem ler uma segunda vez',
-    edits: [{ file: 'src/store.ts', find: 'if (state.lastSeq === lastSeq) return', put: 'return' }],
+    edits: [{ file: 'src/run/store.ts', find: 'if (state.lastSeq === lastSeq) return', put: 'return' }],
     test: { file: 'tests/state.test.ts', name: '30: só é interrupted quando nada mudou entre duas leituras' },
   },
   {
@@ -164,8 +164,8 @@ export const SABOTAGES: Sabotage[] = [
     breaks: 'uma cópia do ticket que não dá para ler esconde a pergunta',
     // São duas proteções para o mesmo caso: tirar uma só não muda nada.
     edits: [
-      { file: 'src/store.ts', find: '  } catch {\n    return undefined;\n  }\n}\n\nexport function ticketTitle', put: '  } catch (error) {\n    throw error;\n  }\n}\n\nexport function ticketTitle' },
-      { file: 'src/versions.ts', find: '    if (!fs.statSync(file).isFile()) return undefined;\n', put: '' },
+      { file: 'src/run/store.ts', find: '  } catch {\n    return undefined;\n  }\n}\n\nexport function ticketTitle', put: '  } catch (error) {\n    throw error;\n  }\n}\n\nexport function ticketTitle' },
+      { file: 'src/run/versions.ts', find: '    if (!fs.statSync(file).isFile()) return undefined;\n', put: '' },
     ],
     test: { file: 'tests/t1-approval.test.ts', name: 'T5: com a cópia trocada por uma pasta, approved é recusado, status avisa e cancel funciona' },
   },
@@ -214,7 +214,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-11a',
     breaks: 'um cano no lugar do original prende o status',
-    edits: [{ file: 'src/versions.ts', find: '    if (!fs.statSync(file).isFile()) return undefined;\n', put: '' }],
+    edits: [{ file: 'src/run/versions.ts', find: '    if (!fs.statSync(file).isFile()) return undefined;\n', put: '' }],
     test: { file: 'tests/t5-status.test.ts', name: 'T25: um cano no lugar do original não prende o status' },
     hangs: true,
   },
@@ -257,7 +257,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-1b',
     breaks: 'o check aceita um fluxo que entrega sem passar pela prova',
-    edits: [{ file: 'src/flow.ts', find: "if (without(isProven, [name]).has('delivered'))", put: "if (without(isProven, [name]).has('nunca'))" }],
+    edits: [{ file: 'src/run/flow.ts', find: "if (without(isProven, [name]).has('delivered'))", put: "if (without(isProven, [name]).has('nunca'))" }],
     test: { file: 'tests/p2-check.test.ts', name: 'P6: outro implementador depois da prova é recusado, com o passo' },
   },
   {
@@ -269,7 +269,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-1d',
     breaks: 'uma falha do código novo pode ser aceita sem prova',
-    edits: [{ file: 'src/flow.ts', find: "(verdict === 'inconclusive' || verdict === 'environment')", put: "verdict !== 'passed'" }],
+    edits: [{ file: 'src/run/flow.ts', find: "(verdict === 'inconclusive' || verdict === 'environment')", put: "verdict !== 'passed'" }],
     test: { file: 'tests/p2-check.test.ts', name: 'P6: falha que pode ser aceita é recusado, com o passo' },
   },
   {
@@ -383,7 +383,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-r3',
     breaks: 'um defeito confirmado é entregue sem ninguém responder',
-    edits: [{ file: 'src/flow.ts', find: "target !== 'delivered' && !without(isAnswered, [target]).has('delivered')", put: "target !== 'nunca'" }],
+    edits: [{ file: 'src/run/flow.ts', find: "target !== 'delivered' && !without(isAnswered, [target]).has('delivered')", put: "target !== 'nunca'" }],
     test: { file: 'tests/p10-review.test.ts', name: 'P6: um revisor antes da prova, ou que entrega sozinho com um defeito, é recusado' },
   },
   {
@@ -491,7 +491,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-12b',
     breaks: 'a mudança vai para a base nova sem os testes do projeto rodarem nela',
-    edits: [{ file: 'src/state.ts', find: '  state.moves++;\n  delete state.baseline;', put: '  state.moves++;' }],
+    edits: [{ file: 'src/run/state.ts', find: '  state.moves++;\n  delete state.baseline;', put: '  state.moves++;' }],
     test: { file: 'tests/d8-moved.test.ts', name: 'D30, D31: a mudança vai para a base nova, tudo é provado de novo nela, e nenhum outro agente é chamado' },
   },
   {
@@ -527,7 +527,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-r4',
     breaks: 'uma base nova com os testes quebrados prende a mudança já provada',
-    edits: [{ file: 'src/state.ts', find: "if (event.reason === 'checks_broken' && state.before !== undefined) goBack(state, state.before);", put: '' }],
+    edits: [{ file: 'src/run/state.ts', find: "if (event.reason === 'checks_broken' && state.before !== undefined) goBack(state, state.before);", put: '' }],
     test: { file: 'tests/d9-review.test.ts', name: 'D30: se os testes do projeto não rodam na base nova, retomar depois do conserto entrega nela, sem pagar de novo' },
   },
   {
@@ -539,7 +539,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-r6',
     breaks: 'a entrega apaga um arquivo novo da main, porque a cópia antiga passa por nova',
-    edits: [{ file: 'src/state.ts', find: "usesCopy(own(flow.steps, event.step)!) && roleOf(flow, event.step) !== 'tester'", put: 'usesCopy(own(flow.steps, event.step)!)' }],
+    edits: [{ file: 'src/run/state.ts', find: "usesCopy(own(flow.steps, event.step)!) && roleOf(flow, event.step) !== 'tester'", put: 'usesCopy(own(flow.steps, event.step)!)' }],
     test: { file: 'tests/d9-review.test.ts', name: 'D30: uma prova refeita no meio da troca de base não entrega a cópia antiga como se fosse da base nova' },
   },
   {
@@ -671,7 +671,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-1c',
     breaks: 'um risco achado na mudança pronta não refaz a prova',
-    edits: [{ file: 'src/state.ts', find: '  if (!risky) return;', put: '  if (risky || !risky) return;' }],
+    edits: [{ file: 'src/run/state.ts', find: '  if (!risky) return;', put: '  if (risky || !risky) return;' }],
     test: { file: 'tests/c3-short.test.ts', name: 'C11: um risco que só a mudança mostra refaz a prova com o modelo do completo, e o código é provado de novo' },
   },
   {
@@ -683,7 +683,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-2b',
     breaks: 'o curto pode levar a outro passo, sem a prova no código antigo',
-    edits: [{ file: 'src/flow.ts', find: 'if (target !== next[APPROVED]) errors.push(', put: 'if (target === undefined) errors.push(' }],
+    edits: [{ file: 'src/run/flow.ts', find: 'if (target !== next[APPROVED]) errors.push(', put: 'if (target === undefined) errors.push(' }],
     test: { file: 'tests/c2-suggest.test.ts', name: 'C7: approved_short só vale num fluxo com prova, e leva ao mesmo passo que approved' },
   },
   {
@@ -773,13 +773,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-8b',
     breaks: 'uma falha aceita na versão anterior do ticket vale para a nova',
-    edits: [{ file: 'src/state.ts', find: '  delete state.toldFailing;\n', put: '' }],
+    edits: [{ file: 'src/run/state.ts', find: '  delete state.toldFailing;\n', put: '' }],
     test: { file: 'tests/c6-failing.test.ts', name: 'C23: numa versão nova do ticket, a execução para de novo, mesmo que a pessoa tenha seguido na anterior' },
   },
   {
     id: 'conversa-24a',
     breaks: 'uma execução com a trava presa por outro é dada como interrompida, em vez de running',
-    edits: [{ file: 'src/store.ts', find: 'if (isHeld()) return state;', put: 'isHeld();' }],
+    edits: [{ file: 'src/run/store.ts', find: 'if (isHeld()) return state;', put: 'isHeld();' }],
     test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 1: uma execução andando, sem dono à vista, aparece como running, e a que espera outra também' },
   },
   {

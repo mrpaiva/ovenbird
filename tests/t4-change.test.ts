@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import type { Flow } from '../src/flow.ts';
-import type { EventBody, RunEvent } from '../src/journal.ts';
-import { computeState, nextAction } from '../src/state.ts';
+import type { Flow } from '../src/run/flow.ts';
+import type { EventBody, RunEvent } from '../src/run/journal.ts';
+import { computeState, nextAction } from '../src/run/state.ts';
 import { approval, approvedFlow, approvedScripts, caseText, ticket } from './tickets.ts';
 import { flow, person, script, until, World } from './world.ts';
 

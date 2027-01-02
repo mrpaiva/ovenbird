@@ -1,11 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Flow, hasProof, isTerminal, needsCopy, type Project, type Terminal } from './flow.ts';
-import type { EventBody, Journal, Usage } from './journal.ts';
+import {
+  computeState, type EventBody, type Flow, hasProof, isTerminal, type Journal, listRuns, needsCopy, type Project, readIfThere, readProject, type RunDir,
+  type RunState, saveVersion, syncRun, type Terminal, type Usage, viewRun,
+} from './run/index.ts';
 import { acquireLock } from './system/index.ts';
-import { computeState, type RunState } from './state.ts';
-import { listRuns, readProject, type RunDir, syncRun, viewRun } from './store.ts';
-import { readIfThere, saveVersion } from './versions.ts';
 import { BrokenCopy, ChangedAfterProof, type Copy, createCopy, discard, dropCopy, findCommonDir, finishDrop, layTree, listCopies, onCopy, openCopy, saveChanges, saveTree } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */

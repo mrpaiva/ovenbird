@@ -24,7 +24,7 @@ const home = process.env.HOME;
 const load = (name) => import(pathToFileURL(path.join(job.src, name)).href);
 const { createCopy, dropCopy } = await load('worktree.ts');
 const { dropLeftovers } = await load('ending.ts');
-const { runDir } = await load('store.ts');
+const { runDir } = await load('run/store.ts');
 if (job.window !== undefined) {
   const original = fs.rmdirSync;
   let opened = false;

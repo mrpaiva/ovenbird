@@ -4,11 +4,9 @@ import { StringDecoder } from 'node:string_decoder';
 import { CHECK_EVERY_MS, oneLine, openBox, RELAY_COMMAND } from './system/index.ts';
 import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, type WrongFix } from './answers.ts';
 import { RISK_NAMES } from './ticket.ts';
-import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
+import { AGENT_VERDICTS, ASKING, type CaseProgram, type GivenFinding, type Guard, type Halt, type Plan, type ReviewedRule, STOP_REASONS, type StopReason } from './run/index.ts';
 import { PROGRAM } from './claude-box.ts';
-import type { CaseProgram, GivenFinding, Guard, ReviewedRule } from './results.ts';
 import { readTail } from './prover.ts';
-import type { Halt, Plan } from './state.ts';
 
 /** Quem escreve e quem lê um ticket antes de haver uma execução, ao lado dos papéis do fluxo. */
 const WORKER_VERDICTS = { ...AGENT_VERDICTS, writer: ['drafted', 'not_recommended', 'open_question'], reader: ['read'] } as const satisfies Record<string, readonly string[]>;

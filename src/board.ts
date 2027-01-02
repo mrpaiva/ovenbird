@@ -1,15 +1,13 @@
 import path from 'node:path';
 import { oneLine, shorten } from './system/index.ts';
 import { seenText } from './findings.ts';
-import { deliverStep, type Fields, type Flow, hasProof, isApproval, isDeliver, isProve, isRecord, isTerminal, own, proveStep } from './flow.ts';
-import type { Slot } from './journal.ts';
+import {
+  type CaseResult, type CheckResult, CHECKS_FAILING, deliverStep, type Fields, type Finding, type Flow, hasProof, isApproval, isAwaiting, isDeliver,
+  isExample, isProve, isRecord, isTerminal, type Outcome, own, proveStep, type Result, reviewState, type RunState, type Slot, type Times,
+} from './run/index.ts';
 import { caseLine, checkLines, failsWhole, UNCHANGED } from './proof.ts';
-import type { CaseResult, CheckResult, Finding, Outcome } from './results.ts';
 import { isAdjusted } from './review.ts';
-import { CHECKS_FAILING, isAwaiting, type Result, reviewState, type RunState } from './state.ts';
-import { isExample } from './store.ts';
 import { toSlug } from './publishing.ts';
-import type { Times } from './times.ts';
 
 /** Em que coluna do quadro uma execução está. */
 export type Column = 'queue' | 'proof' | 'code' | 'check' | 'you' | 'delivered';

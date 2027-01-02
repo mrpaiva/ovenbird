@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import type { Flow } from '../src/flow.ts';
+import type { Flow } from '../src/run/flow.ts';
 import { type Candidate, type PendingItem, pendingItems } from '../src/pending.ts';
 import type { Facts } from '../src/stats.ts';
 import { accepted, defect, delivery, mistake, noCase, refused, run, single } from './reviews.ts';

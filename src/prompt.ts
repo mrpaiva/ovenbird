@@ -1,11 +1,9 @@
 import type { Worker } from './claude.ts';
 import { type Language, oneLine, shellWord } from './system/index.ts';
-import { isApproving, type ProjectCheck } from './flow.ts';
+import { type Answer, type Decision, type Halt, isApproving, type Plan, type PlanRule, type ProjectCheck, type Result } from './run/index.ts';
 import { LANGUAGE_NAMES, MAX_RULES } from './habits.ts';
 import type { OtherRun } from './others.ts';
 import type { Instructions } from './roles.ts';
-import type { PlanRule } from './results.ts';
-import type { Answer, Decision, Halt, Plan, Result } from './state.ts';
 
 export type Briefing = {
   worker: Worker;

@@ -18,7 +18,7 @@ function cabecalho(): string {
   return `import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as control from ${motor('control.ts')};
-import * as store from ${motor('store.ts')};
+import * as store from ${motor('run/store.ts')};
 import { acquireLock } from ${motor('system/lock.ts')};
 import { Refused } from ${motor('system/errors.ts')};
 

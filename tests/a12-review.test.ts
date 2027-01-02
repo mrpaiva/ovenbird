@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import type { Flow } from '../src/flow.ts';
-import type { RunEvent } from '../src/journal.ts';
-import { computeState, type RunState } from '../src/state.ts';
+import type { Flow } from '../src/run/flow.ts';
+import type { RunEvent } from '../src/run/journal.ts';
+import { computeState, type RunState } from '../src/run/state.ts';
 import { agent, agentSteps, AgentWorld, EDIT, finished, QUESTION, spentOut, split, stopped } from './agents.ts';
 import { commit } from './tickets.ts';
 import { script, until } from './world.ts';

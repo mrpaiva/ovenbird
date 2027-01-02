@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Flow } from '../src/flow.ts';
-import type { EventBody } from '../src/journal.ts';
+import type { Flow } from '../src/run/flow.ts';
+import type { EventBody } from '../src/run/journal.ts';
 import type { Facts } from '../src/stats.ts';
 import { agentSteps, AgentWorld, spentOut, stopped } from './agents.ts';
 import { delivery, measure, run, single } from './reviews.ts';

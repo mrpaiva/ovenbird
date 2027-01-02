@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { dependencyLines, issueOf, standing } from '../src/after.ts';
-import type { RunState } from '../src/state.ts';
+import type { RunState } from '../src/run/state.ts';
 import { readTicket } from '../src/ticket.ts';
 import { CLI, until, World } from './world.ts';
 

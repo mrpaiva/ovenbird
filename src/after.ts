@@ -2,14 +2,12 @@
 import path from 'node:path';
 import { branchBehind, shortName } from './branch.ts';
 import { oneLine } from './system/index.ts';
-import { deliverStep, isTerminal, own, type Project } from './flow.ts';
-import type { WaitsOn } from './journal.ts';
+import {
+  deliverStep, findRun, isAwaiting, isTerminal, joinItems, listRuns, own, type Project, readCopy, reviewState, type RunDir, type RunState, type RunView,
+  viewRun, type WaitsOn,
+} from './run/index.ts';
 import { attempt, Comparison, folderExists, isSamePlace, type Place, repositoryOf, type Target } from './overlap.ts';
-import { isAwaiting, type RunState, reviewState } from './state.ts';
-import { findRun, listRuns, type RunDir, type RunView, viewRun } from './store.ts';
-import { joinItems } from './times.ts';
 import { type After, readTicket, type Ticket } from './ticket.ts';
-import { readCopy } from './versions.ts';
 import { BrokenCopy, onCopy } from './worktree.ts';
 
 /** Um item de `after` com o que se sabe dele: a issue ou o nome da execução como o ticket o escreve, a execução achada e em que pé ela está. */

@@ -6,9 +6,13 @@ import { readPrepared } from './drafting.ts';
 import { currentCopy, endRun, isHalfAbandoned, keepDelivery } from './ending.ts';
 import { acquireIdle, acquireLock, launchConductor, oneLine, Refused, shellWord } from './system/index.ts';
 import { findProject } from './configured.ts';
-import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
+import {
+  ACCEPT, APPROVED_SHORT, type Compared, computeState, type Conversation, copyProblem, declaredVerdicts, diedAt, draftRun, type EventBody, findRun,
+  type Flow, hasProof, isApproval, isApproving, isAwaiting, isSameTicket, isTerminal, Journal, lastWrite, limitText, own, type PersonStep, type Prepared,
+  type Project, proveStep, publishRun, readCopy, readEvents, readIfThere, readProject, requireMachine, type RunDir, type RunState, saveVersion,
+  ticketChanges, viewRun,
+} from './run/index.ts';
 import { copyFlow, loadNextVersion, loadRequest, type Request, suggest } from './intake.ts';
-import { type Compared, type Conversation, type EventBody, Journal, type Prepared } from './journal.ts';
 import { compareDelivery } from './adjusted.ts';
 import { currentCommit, findCase } from './cases.ts';
 import { findItem, fits, itemText, type ReviewRequest } from './review.ts';
@@ -20,12 +24,7 @@ import { saveRoles } from './roles.ts';
 import { casesIfThere, promiseIfThere } from './figures.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
-import { limitText } from './runtime.ts';
-import { requireMachine } from './slots.ts';
-import { computeState, isAwaiting, type RunState } from './state.ts';
 import { tipOf } from './branch.ts';
-import { diedAt, draftRun, findRun, lastWrite, publishRun, readEvents, readProject, type RunDir, viewRun } from './store.ts';
-import { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion } from './versions.ts';
 import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 
 /** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução, com o limite no fim. */

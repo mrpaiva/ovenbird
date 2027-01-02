@@ -1,10 +1,6 @@
-import { isApproval, type Flow, own, type PersonStep } from './flow.ts';
-import { PAUSES } from './journal.ts';
+import { type Flow, isApproval, isExample, type Limits, own, PAUSES, type PersonStep, reviewState, type RunState } from './run/index.ts';
 import { itemText } from './review.ts';
-import { reviewState, type RunState } from './state.ts';
 import type { Facts } from './stats.ts';
-import type { Limits } from './runtime.ts';
-import { isExample } from './store.ts';
 
 /** O que espera a pessoa: o que está parado, um caso em aberto ou uma entrega sem avaliação. */
 export type PendingKind = 'question' | 'approval' | 'pause' | 'failure' | 'case' | 'review';

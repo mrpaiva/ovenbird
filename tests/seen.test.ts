@@ -472,7 +472,7 @@ test('janela, critério 5: look e workOf leem uma execução fora do leitor do q
     [
       "import fs from 'node:fs';",
       `import { look, workOf } from ${JSON.stringify(path.join(SRC, 'seen.ts'))};`,
-      `import { findRun, viewRun } from ${JSON.stringify(path.join(SRC, 'store.ts'))};`,
+      `import { findRun, viewRun } from ${JSON.stringify(path.join(SRC, 'run/store.ts'))};`,
       `const view = viewRun(findRun(${JSON.stringify(ID)}));`,
       'const one = look(view, [view], undefined);',
       'const work = workOf(view);',

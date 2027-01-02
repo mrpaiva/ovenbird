@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkFlow } from '../src/flow.ts';
+import { checkFlow } from '../src/run/flow.ts';
 import { flow, person, script } from './world.ts';
 
 /** Exige exatamente estas linhas, em qualquer ordem. */

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Flow } from '../src/flow.ts';
-import type { EventBody, RunEvent } from '../src/journal.ts';
-import { type Action, computeState, nextAction, type RunState } from '../src/state.ts';
-import { currentState } from '../src/store.ts';
+import type { Flow } from '../src/run/flow.ts';
+import type { EventBody, RunEvent } from '../src/run/journal.ts';
+import { type Action, computeState, nextAction, type RunState } from '../src/run/state.ts';
+import { currentState } from '../src/run/store.ts';
 import { flow, person, script } from './world.ts';
 
 type Reply = string | { verdict: string; failure?: string };

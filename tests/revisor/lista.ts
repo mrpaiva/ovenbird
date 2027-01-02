@@ -1,4 +1,4 @@
-import type { PathChoice } from '../../src/state.ts';
+import type { PathChoice } from '../../src/run/state.ts';
 
 /** Os tipos saem do que `roles/reviewer.md` manda procurar. */
 export type Kind =

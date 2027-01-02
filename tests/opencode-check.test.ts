@@ -6,7 +6,7 @@ import path from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { opencodeProblems, plantCode } from '../src/preflight.ts';
 import { cloudWarnings } from '../src/programs.ts';
-import type { RuntimePlan } from '../src/runtime.ts';
+import type { RuntimePlan } from '../src/run/runtime.ts';
 import { BRIDGE_COMMAND, findOnPath, opencodeBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { AgentWorld, agent, agentSteps, RUNTIME } from './agents.ts';
 import { DraftWorld, TICKET_RUNTIME } from './drafts.ts';

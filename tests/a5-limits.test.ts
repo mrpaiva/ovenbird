@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { balance } from '../src/runtime.ts';
-import type { RunState } from '../src/state.ts';
+import { balance } from '../src/run/runtime.ts';
+import type { RunState } from '../src/run/state.ts';
 import { AgentWorld, EDIT, flag, RUNTIME } from './agents.ts';
 import { ticket } from './tickets.ts';
 

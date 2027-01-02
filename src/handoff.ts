@@ -2,12 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sha256, shellWord, shorten } from './system/index.ts';
 import { namedFiles } from './findings.ts';
-import type { Project } from './flow.ts';
+import type { CaseResult, Finding, Kept, Project, Proof, ProofState, RunDir } from './run/index.ts';
 import { brokenText, caseLine, checkLines } from './proof.ts';
-import type { CaseResult, Finding, Kept, Proof } from './results.ts';
 import { evidenceName, readTail } from './prover.ts';
-import type { ProofState } from './state.ts';
-import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
 
 /** O que um agente recebe do fim da saída de um programa, em caracteres. */
