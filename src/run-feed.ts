@@ -1,10 +1,8 @@
 // O leitor do painel: lê do disco a execução que recebe como argumento e escreve o cabeçalho dela, os passos, o que o ticket diz, o que
-// cada prova viu e, numa espera de aprovação, o que a aprovação oferece; numa parada por limite, o que retomar libera; numa queda ou
-// falha, quando e onde foi e o que retomar faz; no que só o terminal resolve, a pergunta e o comando; e numa nova prova abandonada
-// pela metade, o comando que a termina. Tudo numa linha JSON, com o que `src/panel.ts` decide. Sem
-// `--follow`, lê uma vez e sai. Com `--follow` depois da execução, fica aberto: escreve de novo quando a linha muda, com um sinal de
-// vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não
-// importa o que grava (`src/control.ts`, `src/launch.ts` e `src/cli.ts`).
+// cada prova viu e, quando a execução espera a pessoa, a caixa dela, com o que a pessoa pode fazer. Tudo numa linha JSON, com o que
+// `src/panel.ts` decide. Sem `--follow`, lê uma vez e sai. Com `--follow` depois da execução, fica aberto: escreve de novo quando a linha
+// muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não importa o que grava (`src/control.ts`,
+// `src/launch.ts` e `src/cli.ts`).
 import { followRuns, write } from './follow.ts';
 import { oneLine } from './errors.ts';
 import { isHalfAbandoned } from './ending.ts';

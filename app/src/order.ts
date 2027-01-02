@@ -4,8 +4,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PanelProblem, RunPanel } from '../../src/panel.ts';
 import { isRecord, isText, reason } from './reader.ts';
 
-/** O pedido de uma resposta, ou o de retomar, como a janela o tem. O `v` não está aqui: `sendOrder` o põe. */
-export type Order = { run: string; seen: number } & ({ verb: 'answer'; option: string; text?: string } | { verb: 'resume' });
+/** O pedido de uma resposta, ou o de retomar ou cancelar, como a janela o tem. O `v` não está aqui: `sendOrder` o põe. */
+export type Order = { run: string; seen: number } & ({ verb: 'answer'; option: string; text?: string } | { verb: 'resume' | 'cancel' });
 /** O que o programa do pedido respondeu, ou por que a janela não sabe o que ele respondeu. */
 export type Outcome = { done: true } | { refused: string[] } | { unknown: string };
 
@@ -36,7 +36,7 @@ export function orderEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return kept;
 }
 
-/** A resposta que o programa escreveu, se é exatamente uma das duas formas. `JSON.parse` aceita com ou sem a quebra no fim. */
+/** A resposta que o programa escreveu, se é exatamente uma das duas formas. Ao abandonar uma nova prova, o sim traz também `kept`, a branch que volta a valer, que a confirmação já disse. `JSON.parse` aceita com ou sem a quebra no fim. */
 function readAnswer(bytes: Buffer): Outcome | undefined {
   // `isUtf8` antes do `JSON.parse`: um byte inválido lido sem conferir mudaria a linha que a pessoa vai ler.
   if (!isUtf8(bytes)) return undefined;
@@ -46,7 +46,8 @@ function readAnswer(bytes: Buffer): Outcome | undefined {
   } catch {
     return undefined;
   }
-  if (isDeepStrictEqual(value, { v: 1, done: true })) return { done: true };
+  const kept = isRecord(value) && isText(value.kept) ? { kept: value.kept } : {};
+  if (isDeepStrictEqual(value, { v: 1, done: true, ...kept })) return { done: true };
   const refused = typeof value === 'object' && value !== null && 'refused' in value ? value.refused : undefined;
   if (Array.isArray(refused) && refused.length > 0 && refused.every((line): line is string => typeof line === 'string') && isDeepStrictEqual(value, { v: 1, refused })) {
     return { refused };
@@ -58,7 +59,7 @@ function readAnswer(bytes: Buffer): Outcome | undefined {
  * O pedido que a página manda, conferido contra a última mensagem que ela recebeu: devolve um pedido novo, montado campo a campo, ou
  * nada. Nada é copiado inteiro do que veio da página. Confere, nesta ordem: que é um objeto, que a última mensagem é uma execução
  * com caixa, que só tem campos conhecidos, que a execução e o número batem, e que o verbo cabe na caixa. Um pedido de retomar só cabe
- * na caixa que retoma, sem resposta nem texto. Numa aprovação ou pergunta, o texto tem até `TEXT_LIMIT` caracteres, e a resposta é
+ * na caixa que retoma, e o de cancelar, na que traz os textos da confirmação, os dois sem resposta nem texto. Numa aprovação ou pergunta, o texto tem até `TEXT_LIMIT` caracteres, e a resposta é
  * uma das oferecidas.
  */
 export function orderFrom(asked: unknown, shown: RunPanel | PanelProblem | undefined): Order | undefined {
@@ -66,8 +67,9 @@ export function orderFrom(asked: unknown, shown: RunPanel | PanelProblem | undef
   if (!Object.keys(asked).every((key) => FIELDS.includes(key))) return undefined;
   const { run, seen, verb, option, text } = asked;
   if (run !== shown.run || seen !== shown.seen) return undefined;
-  if (verb === 'resume') {
-    return shown.stop.act === 'resume' && !('option' in asked) && !('text' in asked) ? { run: shown.run, seen: shown.seen, verb } : undefined;
+  if (verb === 'resume' || verb === 'cancel') {
+    const isOffered = verb === 'resume' ? shown.stop.act === 'resume' : shown.stop.cancel !== undefined;
+    return isOffered && !('option' in asked) && !('text' in asked) ? { run: shown.run, seen: shown.seen, verb } : undefined;
   }
   if (verb !== 'answer' || (shown.stop.act !== 'approve' && shown.stop.act !== 'answer')) return undefined;
   let typed: string | undefined;

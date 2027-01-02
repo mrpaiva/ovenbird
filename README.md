@@ -144,7 +144,7 @@ Você lê a branch e diz se [aceitaria a entrega](docs/entrega.md#avaliar-uma-en
 
 ### Na janela
 
-A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Nela você lê tudo, aprova os tickets, responde às perguntas e retoma o que parou. Cancelar ainda é no terminal.
+A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Nela você lê tudo, aprova os tickets, responde às perguntas, retoma o que parou e cancela o que não quer mais.
 
 <img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, três cartões mostram a pergunta, há quanto tempo ela espera e o botão que abre o painel" width="457">
 
@@ -165,6 +165,10 @@ Se um agente para com uma dúvida, o painel mostra o que ele disse, por que paro
 <img src="docs/imagens/retomar.webp" alt="O painel de uma execução que parou no limite de tempo: 30 min de 30 min de trabalho, US$ 1,12 de US$ 2,00 de gasto, a tabela dos casos e a caixa Sua vez, com o botão Retomar com mais 30 min" width="100%">
 
 Se o tempo ou o gasto acaba, ou se a execução cai, o painel mostra o que houve e quanto já foi usado. O botão diz o que libera, e retomar libera só isso.
+
+<img src="docs/imagens/cancelar.webp" alt="A confirmação Cancelar esta execução?, sobre o painel: o que sai do quadro, o que fica guardado, quanto já foi gasto e os botões Voltar e Cancelar a execução" width="100%">
+
+Cancelar pede uma confirmação, que diz o que sai do quadro, o que fica guardado e quanto já foi gasto. Uma execução que ainda está rodando se cancela no terminal, com `ovenbird cancel`.
 
 <img src="docs/imagens/projeto.webp" alt="O quadro no tema claro, só com as execuções do projeto loja" width="100%">
 

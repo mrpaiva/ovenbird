@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { build } from 'esbuild';
-import type { PanelStop, RunPanel } from '../../src/panel.ts';
-import { type Box, type BoxEvent, nextBox, openBox } from '../src/page/box.ts';
+import type { PanelCancel, PanelStop, RunPanel } from '../../src/panel.ts';
+import { type Box, CANCEL as CHOSEN_CANCEL, type BoxEvent, nextBox, openBox } from '../src/page/box.ts';
 import type { Draft, Notice } from '../src/page/desk.ts';
 
 const APP = path.join(import.meta.dirname, '..');
@@ -20,15 +20,17 @@ await build({
       import { renderToStaticMarkup } from 'react-dom/server';
       import { Notices } from './src/page/board-page.tsx';
       import { PanelView } from './src/page/run-panel.tsx';
+      import { Confirm } from './src/page/stop-box.tsx';
       const nothing = () => {};
       export const draw = (box, reading = { run: box.latest }, draft = { seen: box.run.seen, text: '' }) => renderToStaticMarkup(<PanelView reading={reading} turn={{ box, draft, type: nothing, send: nothing, look: nothing }} open={nothing} close={nothing} />);
+      export const drawConfirm = (cancel) => renderToStaticMarkup(<Confirm cancel={cancel} isOff={false} confirm={nothing} close={nothing} />);
       export const drawNotices = (notices) => renderToStaticMarkup(<Notices notices={notices} dismiss={nothing} />);`,
     resolveDir: APP, sourcefile: 'case.tsx', loader: 'tsx',
   },
   outfile, bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
   loader: { '.png': 'file', '.woff2': 'dataurl', '.css': 'empty' }, logLevel: 'silent',
 });
-const { draw, drawNotices } = createRequire(import.meta.url)(outfile) as { draw: (box: Box, reading?: unknown, draft?: Draft) => string; drawNotices: (notices: Notice[]) => string };
+const { draw, drawConfirm, drawNotices } = createRequire(import.meta.url)(outfile) as { drawConfirm: (cancel: PanelCancel) => string; draw: (box: Box, reading?: unknown, draft?: Draft) => string; drawNotices: (notices: Notice[]) => string };
 
 const FULL = { verdict: 'approved', title: 'Completo', help: 'planeja antes' };
 const SHORT = { verdict: 'approved_short', title: 'Curto', help: 'vai direto ao código' };
@@ -276,5 +278,45 @@ test('janela, critério 21: uma parada também mostra o que foi escrito para a p
   for (const run of [limit(undefined), halted({ act: 'terminal', question: 'Parou.' })]) {
     const html = draw(openBox(run), undefined, { seen: 2, text: '', before: 'uma linha só' });
     assert.ok(text(turnOf(html)).includes('Você tinha escrito: uma linha só'));
+  }
+});
+
+const CANCEL = { title: 'Cancelar esta execução?', line: '“Frete” sai do quadro.', points: ['O ticket fica guardado.', 'O gasto, US$ 0,47, continua contado.'], button: 'Cancelar a execução' };
+
+test('janela, critérios 36 e 38: o botão de cancelar aparece em toda caixa que traz a confirmação, com o nome que o motor dá, e só nela', () => {
+  const stops: [string, RunPanel['stop'], string[]][] = [
+    ['aprovação', asking().stop, ['Aprovar e começar', 'Cancelar a execução', 'Ler o ticket de novo']],
+    ['aprovação com erro', asking({ options: [AGAIN], errors: ['e'] }).stop, ['Cancelar a execução', 'Ler o ticket de novo']],
+    ['pergunta', question().stop, []],
+    ['parada', limit(undefined).stop, ['Retomar com mais 30 min', 'Cancelar a execução']],
+  ];
+  for (const [name, stop, names] of stops) {
+    const html = draw(openBox({ ...asking(), stop: { ...stop!, cancel: CANCEL } as RunPanel['stop'] }));
+    assert.ok(buttons(html).some(([one, isOff]) => one === 'Cancelar a execução' && !isOff), name);
+    if (names.length > 0) assert.deepEqual(buttons(html).map(([one]) => one), names, name);
+    assert.equal(html.includes('<dialog'), false, 'a confirmação só abre com o clique');
+    assert.equal(draw(openBox({ ...asking(), stop })).includes('Cancelar a execução'), false, `${name}, sem a confirmação`);
+  }
+  const half = { act: 'terminal' as const, question: 'A nova prova parou no meio.', cancel: { title: 't', line: 'l', button: 'Abandonar a nova prova' } };
+  assert.deepEqual(buttons(draw(openBox(halted(half)))), [['Abandonar a nova prova', false]]);
+});
+
+test('janela, critérios 36 e 40: a confirmação traz os textos do motor, o foco em Voltar, e o vermelho só no botão que cancela', () => {
+  const html = drawConfirm(CANCEL);
+  assert.equal(text(html), `${CANCEL.title} ${CANCEL.line} ${CANCEL.points.join(' ')} Voltar Cancelar a execução`);
+  assert.match(html, /<button[^>]*autofocus=""[^>]*>Voltar</);
+  assert.match(html, /<button[^>]*class="run-danger"[^>]*>Cancelar a execução</);
+  assert.equal(html.split('run-danger').length, 2);
+  const noPoints = drawConfirm({ title: 'Abandonar a nova prova?', line: 'l', button: 'Abandonar a nova prova' });
+  assert.equal(noPoints.includes('<ul'), false);
+  assert.equal(draw(openBox({ ...asking(), stop: { ...asking().stop!, cancel: CANCEL } as RunPanel['stop'] })).includes('run-danger'), false, 'na caixa, o botão que só abre a confirmação não é vermelho');
+});
+
+test('janela, critério 19: com o cancelar a caminho, Enviando… fica só nele, e tudo se desliga', () => {
+  for (const stop of [asking().stop, question().stop, limit(undefined).stop]) {
+    const html = draw(then(openBox({ ...asking(), stop: { ...stop!, cancel: CANCEL } as RunPanel['stop'] }), { type: 'sent', option: CHOSEN_CANCEL }));
+    assert.equal(buttons(html).filter(([one]) => one === 'Enviando…').length, 1);
+    assert.ok(buttons(html).every(([, isOff]) => isOff));
+    assert.equal(html.includes('Cancelar a execução'), false);
   }
 });

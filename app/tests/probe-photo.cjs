@@ -69,6 +69,11 @@ app.on('browser-window-created', (_, window) => {
       // Até a caixa nova ligar o botão.
       await sleep(600);
       await shoot('retomar.webp');
+      await inPage(`[...document.querySelectorAll('.run-turn button')].find((button) => button.textContent === 'Cancelar a execução').click()`);
+      // Até a confirmação ligar o botão dela.
+      await sleep(600);
+      await shoot('cancelar.webp');
+      await inPage(`document.querySelector('dialog').close()`);
       window.setContentSize(1440, 780);
       await inPage(`document.querySelector('[aria-label="Fechar o painel"]').click()`);
       await inPage(`[...document.querySelectorAll('.tabs button')].find((tab) => tab.textContent.startsWith('loja')).click()`);

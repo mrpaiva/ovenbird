@@ -1293,6 +1293,7 @@ h3,
 .run-found ul {
   display: grid;
   gap: 4px;
+  margin: 0;
   padding-left: 14px;
   list-style: disc outside;
 }
@@ -1617,11 +1618,19 @@ h3,
 }
 
 .run-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 2px 16px 12px;
+}
+
+.run-go:empty {
+  display: none;
 }
 
 .run-act,
 .run-plain,
+.run-danger,
 .notices button {
   flex: none;
   height: 28px;
@@ -1644,13 +1653,21 @@ h3,
   color: var(--on-accent);
 }
 
+/* O único botão vermelho é o que cancela. */
+.run-danger {
+  background: var(--alert);
+  color: var(--error);
+}
+
 .run-act:disabled,
-.run-plain:disabled {
+.run-plain:disabled,
+.run-danger:disabled {
   opacity: 0.6;
 }
 
 .run-act:focus-visible,
 .run-plain:focus-visible,
+.run-danger:focus-visible,
 .notices button:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
@@ -1672,6 +1689,62 @@ h3,
 .run-other p {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A confirmação de cancelar, um pouco acima do meio da janela inteira. */
+.confirm {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(74vh - 32px);
+  margin: 26vh auto auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--card-edge-you);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--float);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Cobre a barra da janela sem a escurecer: um clique nela também é um clique fora. */
+.confirm::backdrop {
+  background: linear-gradient(transparent 40px, var(--scrim) 40px);
+}
+
+/* Fechada para a pessoa, e ainda segurando os cliques. */
+.confirm[data-closing],
+.confirm[data-closing]::backdrop {
+  opacity: 0;
+}
+
+.confirm > div {
+  display: grid;
+  gap: 12px;
+  padding: 20px 20px 16px;
+}
+
+.confirm h3 {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.confirm ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 14px;
+  list-style: disc outside;
+}
+
+.confirm-go {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
 }
 
 /* Os avisos de respostas que chegaram com o painel em outro lugar: uma faixa entre a barra e o quadro. Vazia, não tem altura. */

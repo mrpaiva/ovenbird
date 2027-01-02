@@ -64,6 +64,10 @@ test('janela, critério 18: as duas formas valem com e sem a quebra de linha no 
   assert.deepEqual(await send(world, printing('{"v":1,"refused":["x"]}\n', 1)), { refused: ['x'] });
 });
 
+test('janela, critério 38: o sim que diz a branch que volta a valer é um sim', { timeout: 20_000 }, async (t) => {
+  assert.deepEqual(await send(new World(t), printing('{"v":1,"done":true,"kept":"feature/frete"}\n')), { done: true });
+});
+
 test('janela, critério 18: a saída de 65.536 bytes passa, e a de 65.537 é ilegível', { timeout: 20_000 }, async (t) => {
   const world = new World(t);
   // `{"v":1,"refused":["` e `"]}` e a quebra somam 23 bytes; o resto é x.
@@ -118,6 +122,8 @@ test('janela, critério 20: uma resposta que não é uma das duas formas é ileg
     printing('{"done":true}'),
     printing('{"v":2,"done":true}'),
     printing('{"v":1,"done":true,"x":1}'),
+    printing('{"v":1,"done":true,"kept":1}'),
+    printing('{"v":1,"done":true,"kept":"b","x":1}'),
     printing('{"v":1,"done":true,"refused":["x"]}'),
     printing('{"v":1,"done":true}\n{"v":1,"done":true}\n'),
     raw(Buffer.concat([Buffer.from('{"v":1,"refused":["a'), Buffer.from([0xff]), Buffer.from('"]}\n')]), 1),
@@ -300,8 +306,20 @@ test('janela, critérios 17 e 34: o pedido de retomar só cabe na caixa que reto
     ['com resposta', { ...asked, option: 'approved' }, resume], ['com resposta indefinida', { ...asked, option: undefined }, resume],
     ['com texto', { ...asked, text: 'oi' }, resume], ['com texto vazio', { ...asked, text: '' }, resume], ['com outro campo', { ...asked, now: true }, resume],
     ['execução outra', { ...asked, run: 'bbbbbb' }, resume], ['número velho', { ...asked, seen: 8 }, resume],
-    ['cancelar', { ...asked, verb: 'cancel' }, resume], ['uma resposta na caixa que retoma', ASKED, resume],
+    ['cancelar, sem a confirmação na caixa', { ...asked, verb: 'cancel' }, resume], ['uma resposta na caixa que retoma', ASKED, resume],
     ['numa aprovação', asked, SHOWN], ['numa pergunta', asked, shownWith({ act: 'answer' })], ['no que só o terminal resolve', asked, shownWith({ act: 'terminal' })],
   ];
   for (const [name, one, shown] of bad) assert.equal(orderFrom(one, shown), undefined, name);
+});
+
+test('janela, critérios 17 e 37: o pedido de cancelar cabe em toda caixa que traz a confirmação, e só nela, sem resposta nem texto', () => {
+  const cancel = { title: 't', line: 'l', button: 'b' };
+  const asked = { run: 'aaaaaa', seen: 9, verb: 'cancel' };
+  const resume = { label: 'Retomar', line: 'l' };
+  for (const change of [{}, { act: 'answer' }, { act: 'resume', options: undefined, resume }, { act: 'terminal', options: undefined }]) {
+    assert.deepEqual(orderFrom(asked, shownWith({ ...change, cancel })), asked);
+    assert.equal(orderFrom(asked, shownWith(change)), undefined, 'sem a confirmação');
+  }
+  const shown = shownWith({ cancel });
+  for (const bad of [{ option: 'approved' }, { option: undefined }, { text: '' }, { seen: 8 }, { run: 'bbbbbb' }, { kept: 'x' }]) assert.equal(orderFrom({ ...asked, ...bad }, shown), undefined, JSON.stringify(bad));
 });
