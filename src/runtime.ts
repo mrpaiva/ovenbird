@@ -105,7 +105,7 @@ function checkVerdicts(next: Record<string, string>, { needs, accepts = [] }: Ve
 const positive: Check = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? undefined : 'precisa ser um número maior que 0');
 const LIMITS: Record<string, Check> = { usd: positive, minutes: positive };
 
-/** Confere um papel que chama um programa: quem o tem é `src/programs.ts`, e o `RuntimePlan` não conhece os programas. */
+/** A função que confere um papel. Ela vem de quem chama, porque este arquivo não conhece os programas: a do motor é `checkWorker`, de `src/programs.ts`. */
 type WorkerCheck = (given: Record<string, unknown>, writesCode: boolean) => string[];
 
 /** Confere o `RuntimePlan` e se ele diz o modelo de cada papel que o fluxo usa. Cada papel passa por `checkWorker`. */

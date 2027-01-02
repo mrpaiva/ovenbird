@@ -225,7 +225,8 @@ O que o motor sabia de cada programa de agente saiu de `src/runtime.ts`, do mód
 Rodaram:
 
 - Na caixa: `npm run typecheck`, sem erro; `node --test tests/programs.test.ts tests/modules.test.ts`, com 36 testes e nenhuma falha; os 3 programas da prova em `.ovenbird/`, com a saída igual à esperada; a conferência `testes`, com 112 casos e nenhuma falha; e a conferência `sabotagens em dia`, sem trecho desatualizado.
-- Na caixa, não rodaram inteiros: `tests/c4-setup.test.ts`, `tests/c5-ticket.test.ts`, `tests/no-default-limits.test.ts`, `tests/opencode-check.test.ts`, `tests/opencode-config.test.ts`, `tests/opencode-docs.test.ts`, `tests/opencode-run.test.ts`, `tests/optional-limits.test.ts` e `tests/optional-ticket-limits.test.ts`. Deles, 215 casos, com 91 passando, 68 falhando e 56 pulados. As falhas vêm da caixa dos comandos, que não cria o namespace `bwrap` aqui (`a caixa dos comandos não isola`). Uma delas é um `SyntaxError` de JSON vazio, de um comando que não chegou a rodar. Esses nove arquivos ficam para rodar fora da caixa, com `node --test` sobre a lista deles.
+- Fora da caixa: 30 arquivos ligados à mudança, com 998 testes, nenhuma falha e nenhum pulado. Entre eles estão os nove que a caixa não deixa rodar inteiros, porque abrem outra caixa.
+- `npm --prefix app run check`: 306 testes e nenhuma falha.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
