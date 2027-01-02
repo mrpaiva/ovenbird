@@ -1,7 +1,7 @@
 import { draftTicket, findProject, loadFlow, loadRequest, setup } from '../preparation/index.ts';
 import { BadUsage, calledAt, isBoxed, oneLine, Refused, shortId } from '../system/index.ts';
 import { type Conversation, listRuns, readProject, viewRun } from '../run/index.ts';
-import { checkWave } from '../wave/index.ts';
+import { checkWave, waveStatus } from '../wave/index.ts';
 import {
   answerRun, cancelRun, existing, prepareRun, previewPublish, publishDelivery, readable, reproveRun, requestWarnings, resumeNow, resumeRun,
   type Reviewed, reviewRun, startRun,
@@ -32,6 +32,7 @@ const USAGE = `uso:
   ovenbird publish <execução> [<dono/repositório>] [--into <branch>]
   ovenbird stats [projeto] [--json]
   ovenbird wave check <onda.json>
+  ovenbird wave status [onda]
 
 <projeto> é o nome que o setup deu, ou o caminho de um projeto.json
 <issue> é o número dela, dono/repositório#25 ou um arquivo`;
@@ -293,10 +294,19 @@ function publishArgs(args: string[]): { id: string; slug?: string; into?: string
   return { id, ...(slug === undefined ? {} : { slug }), ...(into === undefined ? {} : { into }) };
 }
 
-/** `wave check <onda.json>`: só confere e mostra a ordem; não gasta nem grava nada. */
+/**
+ * `wave check <onda.json>`: só confere e mostra a ordem; não gasta nem grava nada. `wave status [onda]`: só lê o que os
+ * eventos das ondas dizem. `--json` ainda não existe, e por isso sai como argumento inesperado, em qualquer posição.
+ */
 async function wave(args: string[]): Promise<void> {
   const [command, ...rest] = args;
-  if (command === undefined) throw new BadUsage('falta o comando da onda: check');
+  if (command === undefined) throw new BadUsage('falta o comando da onda: check ou status');
+  if (command === 'status') {
+    const unexpected = rest.find((arg) => arg.startsWith('-')) ?? rest[1];
+    if (unexpected !== undefined) throw new BadUsage(`argumento inesperado: ${unexpected}`);
+    for (const line of waveStatus(rest[0])) console.log(line);
+    return;
+  }
   if (command !== 'check') throw new BadUsage(`comando da onda desconhecido: ${command}`);
   const { lines, warnings } = await checkWave(exactly(rest, 1)[0]!);
   warn({ warnings });

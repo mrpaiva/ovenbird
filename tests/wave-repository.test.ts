@@ -197,6 +197,29 @@ test('issue 115, parte 5, critério 1: com a base trunk, a linha diz (já na tru
   assert.equal(result.out[1], '1. #46, depois de #45 (já na trunk): critério 1');
 });
 
+test('issue 115, parte 5, critério 1: uma issue da lista já entregue continua na lista, sem (já na main), e ainda é esperada', (t) => {
+  const world = mundo(t, {
+    onda: ondaCom([issue('#45', [1]), issue('#47', [2], { after: ['#45'] })]),
+    tickets: { '45.md': textOf(), '47.md': textOf({ uses: 'novoNome' }) },
+  });
+  entregar(world);
+  const result = check(world);
+  assert.equal(result.code, 0);
+  assert.equal(result.out[2], '2. #47, depois de #45: critério 2');
+  assert.equal(result.err.length, 1);
+  assert.match(result.err[0]!, /novoNome ainda não existe na main; será conferido quando #45 ficar pronta/);
+});
+
+test('issue 115, parte 5, critério 1: o nome do arquivo do ticket não diz de que issue ele é', (t) => {
+  const world = mundo(t, {
+    onda: ondaCom([issue('#46', [1], { after: ['#45'], ticket: '45.md' })]),
+    tickets: { '45.md': textOf({ after: '#45' }) },
+  });
+  entregar(world);
+  const result = check(world);
+  assert.deepEqual([result.code, result.out[1], result.err], [0, '1. #46, depois de #45 (já na main): critério 1', []]);
+});
+
 test('issue 115, parte 5, critério 1: a lista sabe da issue já juntada sem ler o git, e a ordem a conta como pronta', () => {
   const joined: Outside = { start: 'main', items: [{ on: '#45', text: 'já está na main', joined: true, known: true }] };
   assert.deepEqual(listProblems([issue('#47', [1], { after: ['#45'] })], joined), []);
@@ -218,6 +241,21 @@ test('issue 115, parte 5, critério 2: sem nenhuma execução, a linha diz que a
   const result = check(world);
   assert.equal(result.code, 1);
   assert.equal(result.err[0], '#46: #45 não está nesta onda nem na main: nenhuma execução foi iniciada');
+});
+
+test('issue 115, parte 5, critério 2: cada issue de fora é conferida, em cada after da lista', (t) => {
+  const world = mundo(t, { onda: ondaCom([issue('#46', [1], { after: ['#45', '#44', '#43'] }), issue('#47', [2], { after: ['#46', '#42'] })]) });
+  entregar(world);
+  const nada = (quem: string, qual: string): string => `${quem}: ${qual} não está nesta onda nem na main: nenhuma execução foi iniciada`;
+  assert.deepEqual(check(world), { code: 1, out: [], err: [nada('#46', '#44'), nada('#46', '#43'), nada('#47', '#42')] });
+});
+
+test('issue 115, parte 5, critério 2: com a #45 por juntar, o nome que falta no ticket espera, e só sai a linha dela', (t) => {
+  const world = mundo(t, { tickets: { '46.md': textOf({ uses: 'novoNome' }), '47.md': textOf({ after: '#46' }) } });
+  entregar(world, { juntada: 'nao' });
+  const result = check(world);
+  assert.deepEqual([result.code, result.err.length], [1, 1]);
+  assert.match(result.err[0]!, /^#46: #45 não está nesta onda nem na main: /);
 });
 
 test('issue 115, parte 5, critério 2: uma entrega que não está na main sai com o nome da branch', (t) => {
@@ -322,6 +360,27 @@ test('issue 115, parte 5, critério 3: onda/nada não ocupa o nome n, e uma bran
   const result = check(world);
   assert.equal(result.code, 0, result.err.join('\n'));
   assert.equal(result.out.at(-1), PRONTA);
+});
+
+test('issue 115, parte 5, critério 3: uma tag onda não conta, e duas branches dentro de onda/n/ dão uma linha só', (t) => {
+  const onda = ondaCom([issue('#46', [1]), issue('#47', [2], { after: ['#46'] })]);
+  const world = mundo(t, { onda });
+  git(world, 'tag', 'onda');
+  assert.equal(check(world).code, 0);
+  git(world, 'branch', 'onda/n/b');
+  git(world, 'branch', 'onda/n/y');
+  assert.deepEqual(check(world).err, [`já existe a branch onda/n/b em ${world.path('repo')}; troque o nome da onda`]);
+});
+
+test('issue 115, parte 5, critério 3: um caminho com quebra de linha sai numa linha só', (t) => {
+  const world = mundo(t, { onda: ondaCom([issue('#46', [1]), issue('#47', [2], { after: ['#46'] })]) });
+  const repository = world.path('re\npo');
+  git(world, 'branch', 'onda');
+  fs.renameSync(world.path('repo'), repository);
+  writeProject(world, { repository });
+  assert.deepEqual(comD(world, check(world).err), ['já existe uma branch chamada onda em D/re po, e o git não aceita outra que comece por onda/; troque o nome dela']);
+  execFileSync('git', ['branch', '-m', 'onda', 'onda/n'], { cwd: repository, env: world.env });
+  assert.deepEqual(comD(world, check(world).err), ['já existe a branch onda/n em D/re po; troque o nome da onda']);
 });
 
 test('issue 115, parte 5, critério 3: sem wave no projeto, a branch sai antes de falta o fluxo da onda', (t) => {
