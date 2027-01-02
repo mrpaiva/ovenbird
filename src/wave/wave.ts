@@ -1,6 +1,7 @@
 import { scan } from '../repository/index.ts';
 import { approvalStep, checkFields, deliverStep, type Flow, isInside, isRecord, joinItems, reach, text, type Check, type Fields, version } from '../run/index.ts';
 import { oneLine } from '../system/index.ts';
+import type { After } from '../ticket/index.ts';
 
 /** Uma issue da onda, como o arquivo a diz. `after` e `allows` podem faltar. */
 export type WaveIssue = { issue: string; criteria: number[]; after?: string[]; allows?: string[]; ticket: string };
@@ -65,9 +66,33 @@ export function listProblems(issues: readonly WaveIssue[]): string[] {
   return [...new Set(found)];
 }
 
+/** O que cada issue da onda espera: a ligação de `after` de cada uma. */
+function graphOf(issues: readonly WaveIssue[]): Map<string, string[]> {
+  return new Map(issues.map(({ issue, after = [] }): [string, string[]] => [issue, after]));
+}
+
+/**
+ * Os erros do `after` de um ticket, sem a issue, que quem chama põe. Só vale o que a onda já garante, direta ou
+ * indiretamente. Com issue repetida na lista, a comparação não é feita: só sai o item vazio, se houver.
+ */
+export function afterProblems(issues: readonly WaveIssue[], issue: string, after: After | undefined): string[] {
+  if (after === undefined) return [];
+  const found = after.items.includes('')
+    ? [`ticket: linha ${after.line}: ## Scope: after precisa de uma issue, como #25, ou de uma execução que existe, e tem ""`]
+    : [];
+  const ids = issues.map(({ issue: id }) => id);
+  if (new Set(ids).size !== ids.length) return found;
+  const graph = graphOf(issues);
+  const awaited = reach(graph, graph.get(issue) ?? []);
+  for (const item of after.items) {
+    if (item !== '' && !awaited.has(item)) found.push(`o ticket depende de ${oneLine(item)}, que não está em after na onda`);
+  }
+  return found;
+}
+
 /** Uma linha por grupo de issues que esperam umas pelas outras. Quem só espera por um grupo, ou está entre dois, não aparece. */
 function loopLines(issues: readonly WaveIssue[]): string[] {
-  const graph = new Map(issues.map(({ issue, after = [] }): [string, string[]] => [issue, after]));
+  const graph = graphOf(issues);
   const ids = issues.map(({ issue }) => issue);
   const reached = new Map(ids.map((id): [string, Set<string>] => [id, reach(graph, graph.get(id) ?? [])]));
   const placed = new Set<string>();
@@ -151,6 +176,6 @@ export function waveLines({ name: label, spec: file, issues: list }: Wave): stri
   return [
     `onda ${oneLine(label)}: ${list.length} ${list.length === 1 ? 'issue' : 'issues'}, da spec ${oneLine(file)}`,
     ...lines,
-    'o arquivo, a spec e o fluxo estão certos; ainda não foram conferidos os tickets, as branches e a máquina',
+    'o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina',
   ];
 }

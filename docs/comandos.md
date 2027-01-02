@@ -16,7 +16,7 @@
 | `ovenbird review <execução> <avaliação> ... [--seen <n>] [--said <palavras>]` | registra o que você achou de uma entrega; as avaliações estão em [Avaliar uma entrega](entrega.md#avaliar-uma-entrega) |
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
 | `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
-| `ovenbird wave check <onda.json>` | confere o arquivo de uma onda, a spec dela e o fluxo que o projeto escolhe para as ondas, e mostra a ordem das issues, ou um erro por linha; não gasta nem grava nada |
+| `ovenbird wave check <onda.json>` | confere o arquivo de uma onda, a spec dela, o fluxo que o projeto escolhe para as ondas e o ticket de cada issue, e mostra a ordem das issues, ou um erro por linha; não gasta nem grava nada |
 
 `<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida ou uma recomendação de não mudar nada. Saída 2: argumentos errados.
 
@@ -49,8 +49,12 @@ Dentro de uma caixa que encerra tudo ao fechar, como a do `bwrap` ou a do sandbo
 | `criteria` | os critérios da spec que a issue cobre: inteiros a partir de 1, sem repetir |
 | `after` | opcional: as issues que precisam andar antes desta |
 | `allows` | opcional: o que a issue libera; só `dados`, `login ou permissão`, `dinheiro`, `dependência`, `roda sozinho`, `atualização automática` e `regra do repositório` |
-| `ticket` | o arquivo do ticket da issue |
+| `ticket` | o arquivo do ticket da issue; o caminho parte da pasta do arquivo da onda, ou é absoluto, e cada issue tem o seu arquivo |
 
-O projeto precisa de `"wave": {"flow": "onda/flow.json"}`, com o caminho a partir da pasta do `project.json`. O fluxo precisa passar em `ovenbird check <fluxo.json>` e ter um passo que aprova o ticket e um que entrega numa branch. Os erros saem juntos, na ordem: lista, projeto, fluxo da onda e spec.
+O projeto precisa de `"wave": {"flow": "onda/flow.json"}`, com o caminho a partir da pasta do `project.json`. O fluxo precisa passar em `ovenbird check <fluxo.json>` e ter um passo que aprova o ticket e um que entrega numa branch. Os erros saem juntos, na ordem: lista, projeto, fluxo da onda, spec e tickets.
 
-O `wave check` ainda não confere os tickets, que são a parte 3 da issue 115, nem as branches e a máquina, que vêm depois. `wave start` ainda não existe.
+Cada ticket é conferido como `ovenbird check <projeto> <ticket>` faz, com o fluxo da onda, menos a máquina, o login, `tools` e `checks`, que dependem da hora de começar. Os tickets só são lidos quando o projeto e o fluxo da onda servem, e saem na ordem do arquivo. Um erro sai com a issue antes.
+
+O `after` de `## Scope` só pode pedir o que a onda já garante, direta ou indiretamente: uma issue que não está em `after` na onda é recusada. Um nome que o ticket usa, que ainda não existe na branch de partida, não é erro quando a issue espera outra da onda: sai como aviso, com saída 0, e diz quando vai ser conferido.
+
+O `wave check` ainda não confere as branches e a máquina, que vêm depois. `wave start` ainda não existe.
