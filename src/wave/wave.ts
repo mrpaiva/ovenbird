@@ -1,4 +1,4 @@
-import { scan } from '../repository/index.ts';
+import { scan, type TemplateLine, visible } from '../repository/index.ts';
 import { approvalStep, checkFields, deliverStep, type Flow, isInside, isRecord, joinItems, reach, text, type Check, type Fields, version } from '../run/index.ts';
 import { oneLine } from '../system/index.ts';
 import type { After } from '../ticket/index.ts';
@@ -13,7 +13,8 @@ export const ALLOWS = ['dados', 'login ou permissão', 'dinheiro', 'dependência
 
 const ISSUE = /^#[1-9]\d*$/;
 const NAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
-const APPROVAL = /^\*\*Approved\*\*:\s*\d{4}-\d{2}-\d{2}\s+-\s+user: "[^"]*[^"\s][^"]*"/;
+const APPROVAL = /^\*\*Approved\*\*:\s*(\d{4}-\d{2}-\d{2})\s+-\s+user: "[^"]*[^"\s][^"]*"/;
+const CRITERION = /^(\d+)\.\s+\S/;
 
 const name: Check = (v) => (typeof v === 'string' && NAME.test(v) ? undefined : 'só aceita letras minúsculas sem acento, números e hífen');
 const spec: Check = (v) => (text(v) === undefined && typeof v === 'string' && !v.includes('\0') && !v.endsWith('/') && isInside(v)
@@ -107,10 +108,53 @@ function loopLines(issues: readonly WaveIssue[]): string[] {
   return lines;
 }
 
-const approvalOf = (lines: readonly { text: string; code: boolean; level?: number }[]): string | undefined => {
-  for (const line of lines) {
+/** Uma data que existe no calendário: 30 de fevereiro, ou o mês 13, não existem. `Date` leva o 30 de fevereiro para março, e a volta ao texto pega isso. */
+function isDay(day: string): boolean {
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+}
+
+/**
+ * Se a linha `at` já começa dentro de um comentário HTML. A marca `comment` de uma linha não basta: `scan` a põe antes de
+ * saber se o comentário fecha no parágrafo, e ela é falsa com texto depois do `-->` e dentro de um bloco HTML como `<div>`.
+ * Por isso o `scan` lê o que vem antes, e depois cada linha do parágrafo, até ver se o comentário fecha ou se era texto.
+ */
+function startsHidden(lines: readonly TemplateLine[], at: number): boolean {
+  const before = lines.slice(0, at).map(({ text }) => text);
+  if (!before.some((text) => text.includes('<!--'))) return false;
+  if (scan(before.join('\n')).open === 'um comentário') return true;
+  for (const { text } of lines.slice(at)) {
+    const { lines: read, open } = scan([...before, text.replaceAll('-->', 'x')].join('\n'));
+    if (open === 'um comentário' || !read.at(-1)!.comment) return false;
+    if (text.includes('-->')) return true;
+    before.push(text);
+  }
+  return false;
+}
+
+/**
+ * A linha de aprovação como a página a mostra. Um `<!--` entre crases, ou que não fecha no parágrafo, é texto: vira `xxxx`
+ * só para `visible` não o apagar. `alone` deixa na linha só aquela marca sem fecho, e o `scan` diz se ela abre um comentário.
+ */
+function shownApproval(lines: readonly TemplateLine[], at: number): string {
+  let shown = lines[at]!.text;
+  for (let start = shown.indexOf('<!--'); start !== -1; start = shown.indexOf('<!--', start)) {
+    const after = shown.slice(start + 4);
+    const end = after.indexOf('-->');
+    const alone = `${shown.slice(0, start)}<!--${after.replaceAll('-->', 'x').replaceAll('<!--', 'x')}`;
+    const isComment = scan(alone).lines[0]!.open && (end !== -1 || startsHidden(lines, at + 1));
+    if (isComment && end === -1) break;
+    if (!isComment) shown = `${shown.slice(0, start)}xxxx${after}`;
+    start += isComment ? 4 + end + 3 : 4;
+  }
+  return visible(shown);
+}
+
+/** A linha de aprovação que vale: a primeira que começa por `**Approved**:` antes do primeiro título de nível 2, e que não está escondida. */
+const approvalOf = (lines: readonly TemplateLine[]): string | undefined => {
+  for (const [at, line] of lines.entries()) {
     if (line.level === 2) break;
-    if (!line.code && line.text.startsWith('**Approved**:')) return line.text;
+    if (!line.code && line.text.startsWith('**Approved**:') && !startsHidden(lines, at)) return shownApproval(lines, at);
   }
   return undefined;
 };
@@ -121,17 +165,19 @@ export function specProblems({ spec: file, issues: list }: Pick<Wave, 'spec' | '
   const shown = oneLine(file);
   const errors: string[] = [];
   const approval = approvalOf(lines);
-  if (approval === undefined || !APPROVAL.test(approval)) errors.push(`a spec ${shown} não está aprovada`);
+  const dated = approval === undefined ? null : APPROVAL.exec(approval);
+  if (dated === null || !isDay(dated[1]!)) errors.push(`a spec ${shown} não está aprovada`);
 
   const counts = new Map<string, number>();
   let inside = false;
-  for (const line of lines) {
+  for (const [at, line] of lines.entries()) {
     if (line.level === 1 || line.level === 2) {
       inside = line.level === 2 && line.title === 'Criteria';
       continue;
     }
     if (!inside || line.code) continue;
-    const match = /^(\d+)\.\s+\S/.exec(line.text);
+    if (!CRITERION.test(line.text) || startsHidden(lines, at)) continue;
+    const match = CRITERION.exec(visible(line.text));
     if (match !== null) counts.set(match[1]!, (counts.get(match[1]!) ?? 0) + 1);
   }
   if (counts.size === 0) return [...new Set([...errors, `a spec ${shown} não tem critérios numerados em ## Criteria`])];
