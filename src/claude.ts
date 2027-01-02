@@ -381,7 +381,7 @@ export const CANCEL_GRACE_SECONDS = 3;
  * Roda o programa do agente até ele sair ou algo mandar parar. A saída vai direto para um arquivo:
  * se o condutor morrer, o que já foi pago continua lá.
  */
-export async function runClaude(options: {
+export async function callProgram(options: {
   box: string[]; args: string[]; prompt: string; streamPath: string; logPath: string; lockPath: string; cwd: string;
   seconds: number; isCancelled: () => boolean; worker?: Worker;
   /** Até quando houve um comando do agente rodando ou na fila, no relógio de `performance.now()`. Comando não é silêncio.

@@ -5,8 +5,8 @@ import { measure } from './agent.ts';
 import { dependencyLines, findAfter, namesToCome, pendingNames } from './after.ts';
 import { type Advice, toAdvice } from './answers.ts';
 import { findNames } from './names.ts';
-import { type AgentOutcome, agentArgs, type Finished, readOutcome, runClaude, type Worker } from './claude.ts';
-import { programBox } from './claude-box.ts';
+import { type AgentOutcome, agentArgs, callProgram, type Finished, readOutcome, type Worker } from './claude.ts';
+import { PROGRAM_GONE, programBox } from './claude-box.ts';
 import { findProject } from './configured.ts';
 import {
   adviceLines, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk,
@@ -165,7 +165,7 @@ class Desk {
     if (left.usd <= 0) return { kind: 'paused', reason: 'cost_limit', detail: 'o gasto chegou ao teto' };
     if (left.seconds <= 0) return { kind: 'paused', reason: 'time_limit', detail: 'o tempo chegou ao teto' };
     const program = findProgram();
-    if (program === undefined) return { kind: 'failed', reason: 'agent_broken', detail: 'o programa claude não está mais no PATH' };
+    if (program === undefined) return { kind: 'failed', reason: 'agent_broken', detail: PROGRAM_GONE };
     const { run } = this;
     const seq = ++this.#calls;
     // Uma vaga de agente vale para esta chamada de modelo. Quem espera mostra a posição uma vez, e a etapa volta quando a vaga chega.
@@ -185,7 +185,7 @@ class Desk {
     // A vaga volta também se montar a caixa ou os argumentos lançarem: nenhuma saída pode segurá-la.
     let finished: Finished;
     try {
-      finished = await runClaude({
+      finished = await callProgram({
         box: programBox({ boxDir: run.box, program, login: this.#login, sessions: run.sessions, work: { dir: run.desk, locked: [] } }),
         args: agentArgs({ worker: worker satisfies Worker, model, effort, usd: left.usd, session, resume, decided: this.#decided }), prompt, worker,
         streamPath: run.stream(seq, worker), logPath: run.log(seq, worker), lockPath: run.lock, cwd: run.dir, seconds: left.seconds, isCancelled: () => this.#isCancelled,

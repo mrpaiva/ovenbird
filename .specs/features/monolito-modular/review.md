@@ -307,3 +307,20 @@ Dez quebras feitas nesta revisão, com `npm run mutante`: quem escreve código t
 ### Achados
 
 - **Acertado.** Um comentário de `src/runtime.ts` não dizia de onde vem a função que confere um papel, e um teste importava duas vezes do mesmo arquivo.
+
+## Parte 11, terceiro ticket: um teste acusa o nome fora do agente
+
+Revisado: `d2d1368`, da execução `qgqhzt`, sobre `6033c3e`, em 2027-01-02.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 | passa | Nenhuma linha de código de `src/` fora de `agent` traz o nome, menos `claude.json`, `claude.md` e `.claude`, os arquivos da pessoa. O teste acusa também os arquivos sem módulo, como `src/relay.ts` |
+| 24 | passa | Nos testes antigos só mudou o nome da função, `callProgram`. O corpo dela e a frase do programa que sumiu são os mesmos |
+| 25 | passa | `2miohn`, `vggnaq` e `wogvyb`, paradas, também mexem nestes arquivos, e ficaram como estavam: o trabalho delas já foi entregue por outro caminho |
+
+Nove quebras feitas nesta revisão, com `npm run mutante`: o nome de volta em `src/times.ts`, `src/drafting.ts`, `src/agent.ts` e `src/relay.ts`, a frase trocada, e a regra afrouxada de quatro jeitos. Os testes pegaram oito. Os nomes de arquivos da pessoa continuam passando.
+
+### Achados
+
+- **Acertado.** A regra podia deixar de exigir que `.claude` estivesse sozinho entre aspas, e nenhum teste caía. Entrou o exemplo `'.claude-box'`.
+- **Fica como está.** `docs/criterios-onda.md` ainda diz `runClaude`, porque conta o que havia naquele dia.

@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type AgentOutcome, agentArgs, answerTool, type Finished, hasSession, PROBE_PROMPT, probeArgs, readLines, readOutcome, readStream, type Reviewed, runClaude, writes,
+  type AgentOutcome, agentArgs, answerTool, callProgram, type Finished, hasSession, PROBE_PROMPT, probeArgs, readLines, readOutcome, readStream, type Reviewed, writes,
 } from './claude.ts';
-import { programBox } from './claude-box.ts';
+import { PROGRAM_GONE, programBox } from './claude-box.ts';
 import { serveCommands } from './commands.ts';
 import { openExit } from './exit.ts';
 import { afterTurn, callUsage, emptyTurn, lastRefusal, leftAfter, type OpencodeOutcome, opencodeArgs, outcomeOnDisk, outputUnread, readPiece, resumeTalk, spentTold, sumUsage, talkId, turnOutcome, type Turn } from './opencode.ts';
@@ -228,7 +228,7 @@ export async function runAgent(work: AgentWork, state: RunState, step: AgentStep
       outcome = talked.outcome;
     } else {
       const commands = writes(worker) ? await serveCommands(commandsAt) : undefined;
-      const finished = await runClaude({
+      const finished = await callProgram({
         box,
         args: agentArgs({ worker, model, effort: chosen.effort, usd: left.usd, session: id, resume: talk.how !== 'new' }),
         prompt: text,
@@ -573,7 +573,7 @@ class AlteredProof extends Error {}
 /** A caixa do programa, ou por que ela não pode ser montada: o programa ou a pasta do login podem ter sumido desde o `run`. */
 function openProgram({ run, runtime }: AgentWork, extra: Partial<Parameters<typeof programBox>[0]> = {}): string[] | string {
   const program = findProgram();
-  if (program === undefined) return 'o programa claude não está mais no PATH';
+  if (program === undefined) return PROGRAM_GONE;
   try {
     return programBox({ boxDir: run.box, program, login: runtime.login!, sessions: run.sessions, ...extra });
   } catch (error) {
@@ -750,7 +750,7 @@ async function probeModels(
     if (spentOut !== undefined) return { outcome: spentOut as AgentOutcome, usage: total };
     const box = openProgram(work);
     if (typeof box === 'string') return { outcome: { kind: 'failed', reason: 'agent_broken', detail: box }, usage: total };
-    const finished = await runClaude({
+    const finished = await callProgram({
       box,
       args: probeArgs(model, rest.usd),
       prompt: PROBE_PROMPT,
