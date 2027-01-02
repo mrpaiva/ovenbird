@@ -1,11 +1,9 @@
 // A conferência de um ticket contra o repositório e o fluxo, sem preparar a execução que vai usá-lo.
-import { tipOf } from './branch.ts';
-import { homeDir, oneLine, Refused, sha256 } from './system/index.ts';
-import { deliverStep, type Flow, hasProof, offersShort, own, type Prefixes, type TicketVersion } from './run/index.ts';
-import { findNames } from './names.ts';
+import { findNames, git, tipOf } from '../repository/index.ts';
+import { homeDir, oneLine, Refused, sha256 } from '../system/index.ts';
+import { deliverStep, type Flow, hasProof, offersShort, own, type Prefixes, type TicketVersion } from '../run/index.ts';
 import { plannedBranch } from './planned.ts';
 import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
-import { git } from './worktree.ts';
 
 /** Uma branch que ocupa o começo do nome da entrega: com ela, o git não criaria a da entrega. */
 function takenStart(repository: string, kind: Ticket['kind'], promise: Promised, prefixes: Prefixes | undefined): { start: string; branch: string } | undefined {

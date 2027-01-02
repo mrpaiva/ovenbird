@@ -4,7 +4,7 @@ import path from 'node:path';
 import { measure } from './agent.ts';
 import { dependencyLines, findAfter, namesToCome, pendingNames } from './after.ts';
 import { type Advice, toAdvice } from './answers.ts';
-import { findNames } from './names.ts';
+import { blobAt, discard, exportTree, findNames, onCopy, openStore, readHabits, readPrefixes, treeOf } from './repository/index.ts';
 import { type AgentOutcome, agentArgs, callProgram, type Finished, readOutcome, type Worker } from './claude.ts';
 import { PROGRAM_GONE, programBox } from './claude-box.ts';
 import { findProject } from './configured.ts';
@@ -18,16 +18,12 @@ import {
   requireMachine, runDir, type RunDir, type RuntimePlan, takeSlot,
 } from './run/index.ts';
 import { habitsLines, toHabitsInfo } from './habits-report.ts';
-import { Blocked, checkTicket, checkUnwritten } from './check.ts';
+import { Blocked, checkTicket, checkUnwritten, readTicket, suggestionLine } from './ticket/index.ts';
 import { loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';
 import { findProgram } from './preflight.ts';
 import { type Progress, startProgress } from './progress.ts';
-import { readHabits, readPrefixes } from './repository.ts';
 import { readRole } from './roles.ts';
-import { suggestionLine } from './short-path.ts';
-import { readTicket } from './ticket.ts';
-import { blobAt, discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
 
 /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */
 const MAX_RETURNS = 2;

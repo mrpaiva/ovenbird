@@ -596,7 +596,7 @@ const COPIA = String.raw`import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 const [src, dir, base] = process.argv.slice(2);
 const load = (name) => import(pathToFileURL(path.join(src, name)).href);
-const { createCopy, snapshot } = await load('worktree.ts');
+const { createCopy, snapshot } = await load('repository/worktree.ts');
 const { runDir, readProject } = await load('run/store.ts');
 const run = runDir(dir);
 console.log(snapshot(createCopy(run, 1, base, readProject(run))));

@@ -1,5 +1,5 @@
-import { mentions, oneLine } from './system/index.ts';
-import { scan } from './template.ts';
+import { mentions, oneLine } from '../system/index.ts';
+import { scan } from '../repository/index.ts';
 
 export type Criterion = { id: string; text: string };
 export type Case = {

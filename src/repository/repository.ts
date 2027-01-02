@@ -1,5 +1,5 @@
 import { type Changed, ERASES_LINE, ERASES_POSIX, isUnsure, speaksOfAccess } from './attention.ts';
-import type { Prefixes, Project } from './run/index.ts';
+import type { Prefixes, Project } from '../run/index.ts';
 import { branchPrefixes, commitStyle, type Habits, linksOf, mergedBranch, pickRules, RECENT, resolveLink, ruleFiles, type TreeFile } from './habits.ts';
 import { citedFile, isQuoted } from './rules.ts';
 import { findTemplate, readTemplate } from './template.ts';

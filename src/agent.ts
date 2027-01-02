@@ -17,7 +17,11 @@ import {
   proveStep, type ProveStep, quotaStop, type QuotaStop, readPlanFacts, readQuotaFacts, type ReviewResult, type Role, roleRuntime, rolesInUse,
   type RunDir, type RunState, type RuntimePlan, stalledTree, takeStepSlot, timeoutSeconds, type Usage, visitsLeft,
 } from './run/index.ts';
-import { deliveryLanguage, pickRules, type TreeFile } from './habits.ts';
+import {
+  baseTree, BrokenCopy, changedAlong, changedNames, checkQuotes, clean, type Copy, deliveryLanguage, diffSummary, discard, exportTree, freeze,
+  ignoredFiles, isWhole, lockedPaths, newRules, onCopy, openStore, pickRules, readDiff, readHabits, readTree, returnable, saveTree, snapshot,
+  type TreeFile, treeOf, undoProtected,
+} from './repository/index.ts';
 import { describeShape } from './habits-report.ts';
 import { findProgram } from './preflight.ts';
 import { proofProblems, REVIEW_DIR } from './proof.ts';
@@ -25,15 +29,10 @@ import { type Briefing, opencodePrompt, writeContinue, writePrompt, writeReturn 
 import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
 import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-talk.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
-import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { type ClaudeRuntime, claudeModels, type OpencodeRuntime } from './programs.ts';
 import { briefOthers, judgePointed, type Pointed } from './others.ts';
-import { newRules, returnable } from './rules.ts';
-import { readTicket, type Ticket } from './ticket.ts';
-import {
-  baseTree, BrokenCopy, changedAlong, changedNames, clean, type Copy, diffSummary, discard, exportTree, freeze, ignoredFiles, isWhole, lockedPaths, onCopy, openStore, readDiff, saveTree, snapshot, treeOf, undoProtected,
-} from './worktree.ts';
+import { readTicket, type Ticket } from './ticket/index.ts';
 
 export type AgentWork = {
   run: RunDir;

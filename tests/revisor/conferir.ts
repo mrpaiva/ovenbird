@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { judgeFinding, findingProblem } from '../../src/findings.ts';
 import type { Ran } from '../../src/proof.ts';
-import { readTicket } from '../../src/ticket.ts';
+import { readTicket } from '../../src/ticket/ticket.ts';
 import { killAllFrom } from '../sabotage/run.ts';
 import { git, type Item, type Place, Unfit } from './entrega.ts';
 import type { Defect } from './lista.ts';

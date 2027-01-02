@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { findNames } from '../src/names.ts';
+import { findNames } from '../src/repository/names.ts';
 import { approvedFlow, approvedScripts, caseText, commit, ticket } from './tickets.ts';
 import { World } from './world.ts';
 

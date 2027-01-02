@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { dependencyLines, issueOf, standing } from '../src/after.ts';
 import type { RunState } from '../src/run/state.ts';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { CLI, until, World } from './world.ts';
 
 const scoped = (...lines: string[]): string => ['# T', '', '## Scope', ...lines].join('\n');

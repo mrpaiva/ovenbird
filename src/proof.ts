@@ -3,7 +3,7 @@ import path from 'node:path';
 import { normalize, oneLine, PROOF_DIR, shorten } from './system/index.ts';
 import type { BaselineCheck, CaseProgram, CaseResult, CheckResult, NewResult, Outcome, Side } from './run/index.ts';
 import { compareReports, countOf, type Report } from './junit.ts';
-import type { Case, Ticket } from './ticket.ts';
+import type { Case, Ticket } from './ticket/index.ts';
 
 /** Onde o revisor deixa os programas dele. */
 export const REVIEW_DIR = `${PROOF_DIR}/review`;

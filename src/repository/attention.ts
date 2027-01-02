@@ -1,4 +1,4 @@
-import type { Attention } from './run/index.ts';
+import type { Attention } from '../run/index.ts';
 
 /**
  * Um arquivo que a mudança cria, altera ou apaga. `erases`: uma linha nova dele fala em apagar dados; `access`: ele tem

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { judgeCase, judgeCheck, judgeNew, judgeOld, matchesTicket, missingCode, proofProblems, quoted } from '../src/proof.ts';
 import type { CaseResult, CheckResult } from '../src/run/results.ts';
 import { normalize } from '../src/system/text.ts';
-import type { Case } from '../src/ticket.ts';
+import type { Case } from '../src/ticket/ticket.ts';
 
 const TERMS = [
   'is not a function', 'is not defined', 'is not a constructor', 'does not provide an export', 'Cannot find module', 'ERR_MODULE_NOT_FOUND', 'ModuleNotFoundError', 'No module named',

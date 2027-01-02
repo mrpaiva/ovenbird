@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { contains, shortName, tipOf, tryMerge } from './branch.ts';
+import { BrokenCopy, contains, findCommonDir, git, gitList, NO_NETWORK, onCopy, shortName, type Store, tipOf, toText, treeOf, tryMerge } from './repository/index.ts';
 import { count } from './delivery.ts';
 import { oneLine, shellWord } from './system/index.ts';
 import {
@@ -11,8 +11,7 @@ import {
 } from './run/index.ts';
 import { someNames } from './proof.ts';
 import { originSlug } from './publishing.ts';
-import { readTicket } from './ticket.ts';
-import { BrokenCopy, findCommonDir, git, gitList, NO_NETWORK, onCopy, type Store, toText, treeOf } from './worktree.ts';
+import { readTicket } from './ticket/index.ts';
 
 /** Um lugar do git: a pasta do repositório, a pasta do git que ele compartilha, e o `origin` no GitHub, se há. */
 export type Place = { repository: string; common: string; slug?: string };

@@ -7,8 +7,8 @@ import {
 import {
   alreadyPassed, brokenText, failsWhole, matchesTicket, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
-import { reportRules, type RuleReport } from './rules.ts';
-import type { Case } from './ticket.ts';
+import { reportRules, type RuleReport } from './repository/index.ts';
+import type { Case } from './ticket/index.ts';
 
 /** Quantas letras de um valor cabem numa linha do `status`. O valor inteiro está na evidência. */
 const MAX_VALUE = 200;

@@ -8,7 +8,7 @@ import { board, columnOf } from '../src/board.ts';
 import { deliveryText } from '../src/delivery.ts';
 import type { Flow } from '../src/run/flow.ts';
 import type { EventBody } from '../src/run/journal.ts';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { DeliveryWorld } from './deliveries.ts';
 import { run } from './reviews.ts';
 

@@ -1,9 +1,8 @@
 import { spawnSync, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
-import { contains, shortName, tipOf } from './branch.ts';
+import { contains, git, shortName, tipOf } from './repository/index.ts';
 import { oneLine, Refused, shellWord, shortId } from './system/index.ts';
 import { type Delivery, type EventBody, type Project, reviewState, type RunDir, type RunState } from './run/index.ts';
-import { git } from './worktree.ts';
 
 /** O GitHub aceita 65536 no corpo de um PR. */
 const MAX_BODY = 65_000;

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { BadUsage, oneLine, Refused } from './system/index.ts';
 import { type Compared, type Item, type Review, reviewState } from './run/index.ts';
-import { isDocs } from './short-path.ts';
+import { isDocs } from './ticket/index.ts';
 
 /** Há algum arquivo que não é documentação entre os que diferem do que foi provado? Um teste também conta. */
 export function isAdjusted(compared: Compared | undefined): boolean {

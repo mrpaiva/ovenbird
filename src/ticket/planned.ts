@@ -1,5 +1,5 @@
-import { branchName } from './branch.ts';
-import type { Prefixes } from './run/index.ts';
+import { branchName } from '../repository/index.ts';
+import type { Prefixes } from '../run/index.ts';
 import type { Promised, Ticket } from './ticket.ts';
 
 /** O que a entrega vai ser: só num fluxo que cria uma branch. */

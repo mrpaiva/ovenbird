@@ -11,7 +11,7 @@ import { normalize } from '../../src/system/text.ts';
 import { type Bench, runAnswer } from '../../src/prover.ts';
 import { readEvents, runDir, type RunDir, viewRun } from '../../src/run/store.ts';
 import type { RunState } from '../../src/run/state.ts';
-import { discard, openStore } from '../../src/worktree.ts';
+import { discard, openStore } from '../../src/repository/worktree.ts';
 import { changedFiles, type Delivery, type Item, makeRepository, type Place, readDelivery, type Trees, Unfit, writeTrees } from './entrega.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');

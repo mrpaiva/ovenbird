@@ -5,15 +5,13 @@
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { awaitedNames, type Checked, checkAfter, keyOf, nameOf, namesToCome, waitingFor, waitsOn, type Who } from './after.ts';
-import { dropCopies, retireCopies, saveWork, workVersion } from './ending.ts';
+import { BrokenCopy, dropCopies, onCopy, retireCopies, saveWork, workVersion } from './repository/index.ts';
 import { notify, oneLine, Refused } from './system/index.ts';
 import {
   currentTitle, type Flow, isAwaiting, type Journal, markAlive, type PointingRole, type Project, type RunDir, type RunState, type RunView, startsOver,
   type WaitsOn,
 } from './run/index.ts';
-import { checkTicket } from './check.ts';
-import { readTicket } from './ticket.ts';
-import { BrokenCopy, onCopy } from './worktree.ts';
+import { checkTicket, readTicket } from './ticket/index.ts';
 
 /** De quanto em quanto tempo a espera confere a branch de partida. São 5 s para a execução seguir em até 10 s depois da junção. */
 const CHECK_MS = 5000;

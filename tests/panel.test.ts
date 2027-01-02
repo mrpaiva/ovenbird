@@ -6,7 +6,7 @@ import { board, type Seen } from '../src/board.ts';
 import type { Flow, PersonStep } from '../src/run/flow.ts';
 import type { EventBody, RunEvent } from '../src/run/journal.ts';
 import { panel, type PanelCell, type PanelDisk, type PanelResume, type PanelStep, type PanelStop, type PanelTerminal, proofTable, type RunPanel, samePanel, warningsOf } from '../src/panel.ts';
-import type { Suggestion } from '../src/short-path.ts';
+import type { Suggestion } from '../src/ticket/short-path.ts';
 import { type Attempt, computeState, type ProofState } from '../src/run/state.ts';
 import { measureTimes, type Times } from '../src/run/times.ts';
 import { single, story } from './reviews.ts';

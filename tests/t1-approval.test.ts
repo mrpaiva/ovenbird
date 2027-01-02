@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { approvedFlow, approvedScripts, ticket } from './tickets.ts';
 import { kill, until, World } from './world.ts';
 

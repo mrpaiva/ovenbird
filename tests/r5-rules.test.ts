@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { citedFile, isQuoted } from '../src/rules.ts';
+import { citedFile, isQuoted } from '../src/repository/rules.ts';
 import { AgentWorld, agentSteps, finished, split, stopped } from './agents.ts';
 import { DeliveryWorld } from './deliveries.ts';
 import { assertState, done, proof, read, review, write } from './proofs.ts';

@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { missingIdentity, tipOf } from './branch.ts';
+import { git, isRoot, missingIdentity, readBlobs, readTree, tipOf } from './repository/index.ts';
 import { configRoot, EXAMPLE_DIR, oneLine, Refused, shellWord } from './system/index.ts';
-import { readBlobs, readTree } from './repository.ts';
 import { deduce } from './setup.ts';
-import { git, isRoot } from './worktree.ts';
 
 /** Onde fica cada coisa da configuração de um projeto. */
 export function configDir(name: string) {
