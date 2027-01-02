@@ -492,6 +492,8 @@ const STOP = {
 };
 /** A mínima com a caixa de aprovação dada, com uma troca na caixa. Um campo `undefined` some da linha. */
 const withStop = (change: object): unknown => run({ stop: { ...STOP, ...change } });
+const RESUME = { act: 'resume', question: 'q', resume: { label: 'Retomar', line: 'l' } };
+const USAGE = { minutes: 31, of_minutes: 60, usd: 1.12, of_usd: 2, at_least: true };
 const withPaths = (change: object): unknown => withStop({ paths: { ...STOP.paths, ...change } });
 
 test('janela, critério 17: a caixa com a forma certa é aceita, e a mensagem sai igual', () => {
@@ -500,7 +502,12 @@ test('janela, critério 17: a caixa com a forma certa é aceita, e a mensagem sa
   accepted(run({ heading: 'Aprovar' }), 'só o cabeçalho');
   accepted(run({ intro: 'i' }), 'só a introdução');
   accepted(withStop({}), 'caixa completa');
-  for (const act of ['approve', 'answer', 'resume', 'terminal']) accepted(run({ stop: { act, question: 'q' } }), `ato ${act}`);
+  for (const act of ['approve', 'answer', 'terminal']) accepted(run({ stop: { act, question: 'q' } }), `ato ${act}`);
+  accepted(run({ stop: RESUME }), 'ato resume');
+  accepted(run({ stop: { ...RESUME, why: 'w', since: 's', ago: 'agora' } }), 'retomar com o motivo e a espera');
+  accepted(run({ stop: { act: 'terminal', question: 'q', hint: 'h' } }), 'comando do terminal');
+  accepted(run({ stop: RESUME, usage: USAGE }), 'gasto completo');
+  accepted(run({ stop: RESUME, usage: { minutes: 0, usd: 0 } }), 'gasto sem limites');
   accepted(withStop({ since: 's', ago: undefined }), 'espera só com a hora');
   accepted(withStop({ since: undefined, ago: 'agora' }), 'espera só com o tempo');
   accepted(run({ stop: { act: 'approve', question: 'q', options: [] } }), 'sem respostas');
@@ -541,6 +548,14 @@ test('janela, critério 17: a caixa com outra forma recusa a linha inteira', () 
     ['porquê número', withPaths({ why: 1 })], ['porquê nulo', withPaths({ why: null })],
     ['resumo número', withStop({ why: 1 })], ['motivo nulo', withStop({ reason: null })], ['destino do texto lista', withStop({ textGoesTo: ['v'] })],
     ['tentativas texto', withStop({ tried: 't' })], ['tentativa número', withStop({ tried: ['t', 1] })],
+    ['retomar sem o botão', run({ stop: { act: 'resume', question: 'q' } })], ['botão nulo', run({ stop: { ...RESUME, resume: null } })],
+    ['botão sem nome', run({ stop: { ...RESUME, resume: { line: 'l' } } })], ['botão sem linha', run({ stop: { ...RESUME, resume: { label: 'Retomar' } } })],
+    ['nome do botão número', run({ stop: { ...RESUME, resume: { label: 1, line: 'l' } } })], ['botão de retomar numa aprovação', withStop({ resume: RESUME.resume })],
+    ['comando número', run({ stop: { act: 'terminal', question: 'q', hint: 1 } })], ['gasto nulo', run({ usage: null })], ['gasto lista', run({ usage: [] })],
+    ['gasto sem minutos', run({ usage: { ...USAGE, minutes: undefined } })], ['gasto sem dinheiro', run({ usage: { ...USAGE, usd: undefined } })],
+    ['minutos texto', run({ usage: { ...USAGE, minutes: '31' } })], ['minutos negativos', run({ usage: { ...USAGE, minutes: -1 } })],
+    ['limite de minutos nulo', run({ usage: { ...USAGE, of_minutes: null } })], ['limite de dinheiro texto', run({ usage: { ...USAGE, of_usd: '2' } })],
+    ['ao menos falso', run({ usage: { ...USAGE, at_least: false } })],
     ['erros texto', withStop({ errors: 'e' })], ['erros nulos', withStop({ errors: null })],
     ['erro número', withStop({ errors: [1] })], ['erro nulo entre textos', withStop({ errors: ['e', null] })],
   ];

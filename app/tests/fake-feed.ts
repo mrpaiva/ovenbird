@@ -1,5 +1,5 @@
 // Um leitor falso, que o teste põe no lugar de `src/board-feed.ts` e, com os arquivos dele começados por `painel-`, no de `src/run-feed.ts`. Faz o que está escrito em `modo`, na pasta dele, e muda junto com o arquivo:
-// `vivo` manda um quadro e um sinal de vida por segundo; `calado` fica vivo sem dizer nada; `morre` termina com erro; `versao` manda uma linha de outra versão; `prova`, só no painel, manda uma execução com quatro colunas de prova; `aprova-N`, só no painel, manda uma à espera da aprovação, no evento N; `erro-N`, a mesma com um erro no ticket.
+// `vivo` manda um quadro e um sinal de vida por segundo; `calado` fica vivo sem dizer nada; `morre` termina com erro; `versao` manda uma linha de outra versão; `prova`, só no painel, manda uma execução com quatro colunas de prova; `aprova-N`, só no painel, manda uma à espera da aprovação, no evento N; `erro-N`, a mesma com um erro no ticket; `limite-N`, só no painel, manda uma parada por tempo, que se retoma; `presa-N`, uma que só o terminal resolve.
 // Com um arquivo `duas`, o quadro tem também a execução `bbbbb1`. Anota em `aberturas` a hora em que abriu e quantos outros leitores estavam vivos.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,7 +36,14 @@ const look = (): void => {
     const paths = { chosen: 'short', locked: false, line: 'Sugiro o curto: 1 caso.', why: 'O completo planeja antes.' };
     say({ type: 'run', run, seen, project: 'loja', title: `Ticket ${run}`, chips: [], steps: [], heading: 'Aprovar', stop: { question: `Aprova no evento ${seen}?`, act: 'approve', ...(isBroken ? { errors: ['o arquivo mudou'], options: options.slice(2) } : { options, paths }) } });
   }
-  if (/^(aprova|erro)-/.test(now) && Date.now() - spoke >= 1000) {
+  if (/^(limite|presa)-/.test(now) && mode !== now) {
+    const seen = Number(now.slice(now.indexOf('-') + 1));
+    const stop = now.startsWith('presa-')
+      ? { act: 'terminal', question: `Presa no evento ${seen}.`, why: 'A outra espera você.', hint: `Para cancelar: ovenbird cancel ${run}` }
+      : { act: 'resume', question: `O tempo acabou no evento ${seen}. Continuo?`, resume: { label: 'Retomar com mais 30 min', line: 'Retomar continua a mesma conversa.' } };
+    say({ type: 'run', run, seen, project: 'loja', title: `Ticket ${run}`, chips: [], steps: [{ name: 'Implementar', kind: 'agent', state: 'you' }], heading: 'Implementar', ...(stop.act === 'resume' ? { intro: 'Parei no limite de tempo.', usage: { minutes: 30, of_minutes: 30, usd: 1.12, of_usd: 2 } } : {}), stop });
+  }
+  if (/^(aprova|erro|limite|presa)-/.test(now) && Date.now() - spoke >= 1000) {
     say({ type: 'alive' });
     spoke = Date.now();
   }

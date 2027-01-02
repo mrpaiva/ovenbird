@@ -61,6 +61,14 @@ app.on('browser-window-created', (_, window) => {
       // A altura da janela normal: nela a caixa cabe inteira.
       window.setContentSize(1440, 900);
       await shoot('responder.webp');
+      await inPage(`document.querySelector('[aria-label="Fechar o painel"]').click()`);
+      await inPage(`[...document.querySelectorAll('article')].find((card) => card.textContent.includes('Avisar quando')).click()`);
+      const isHalted = () => inPage(`document.querySelector('.run-usage') !== null`);
+      for (let i = 0; i < 100 && !(await isHalted()); i++) await sleep(100);
+      if (!(await isHalted())) throw new Error('a parada por limite não apareceu em 10 s');
+      // Até a caixa nova ligar o botão.
+      await sleep(600);
+      await shoot('retomar.webp');
       window.setContentSize(1440, 780);
       await inPage(`document.querySelector('[aria-label="Fechar o painel"]').click()`);
       await inPage(`[...document.querySelectorAll('.tabs button')].find((tab) => tab.textContent.startsWith('loja')).click()`);

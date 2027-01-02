@@ -58,7 +58,7 @@ const delivered = (ago: number, usd: number): Past[] => [
 ];
 const accepted = (ago: number): Past => ({ ago, type: 'reviewed', result: 'accepted', text: '', compared: { files: [] } });
 
-type Example = { id: string; project: string; title: string; events: Past[]; holds?: 'agent' | 'proof'; approves?: number; written?: Written };
+type Example = { id: string; project: string; title: string; events: Past[]; holds?: 'agent' | 'proof'; approves?: number; written?: Written; limits?: object };
 /** O ticket escrito por inteiro, para a foto do painel: `cases` traz o nome, a ação e o resultado de cada caso, na ordem da prova. */
 type Written = { problem: string; cases: [string, string, string][]; outside: string };
 const BASELINE = { type: 'baseline', checks: [], evidence: 'x' };
@@ -93,6 +93,16 @@ const EXAMPLES: Example[] = [
       { ago: 17, type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['continue', 'cancel'] }],
   },
   {
+    id: 'n4s8tc', project: 'loja', title: 'Avisar quando o produto volta', limits: { usd: 2, minutes: 30 },
+    written: {
+      problem: 'Quem achou o produto esgotado deixa o e-mail e passa a receber um aviso quando ele volta.',
+      cases: [['volta-ao-estoque', 'pôr 3 canecas no estoque, com 1 pedido de aviso', '1 aviso enviado'], ['sem-pedido', 'pôr 3 canecas no estoque, sem pedido de aviso', 'nenhum aviso']],
+      outside: 'Avisar pelo celular.',
+    },
+    events: [...proofReady(44, 'x.', 0.3, { expected: '1 aviso enviado', observed: 'nenhum aviso', right: 'nenhum aviso' }), started(42, 'plan'), finished(36, 'plan', 'planned', spent(0.32, 360)), started(36, 'implement'),
+      { ago: 13, type: 'paused', step: 'implement', reason: 'time_limit', detail: 'o tempo chegou ao limite no meio do passo', ...spent(0.5, 1380) }],
+  },
+  {
     id: 'm1d7us', project: 'agenda', title: 'Repetir um evento toda semana', approves: 4,
     written: {
       problem: 'O evento passa a se repetir no mesmo dia da semana, até a data escolhida.',
@@ -124,7 +134,7 @@ function hold(file: string): void {
   holders.push(spawn('flock', [file, 'sleep', '120'], { stdio: 'ignore', detached: true }));
 }
 
-function write(home: string, { id, project, title, events, holds, approves = 0, written }: Example, index: number): void {
+function write(home: string, { id, project, title, events, holds, approves = 0, written, limits }: Example, index: number): void {
   const dir = path.join(runsOf(home), id);
   fs.mkdirSync(path.join(dir, 'flow'), { recursive: true });
   // Só num ticket com versão o painel mostra o que cada prova viu.
@@ -133,6 +143,10 @@ function write(home: string, { id, project, title, events, holds, approves = 0, 
   fs.writeFileSync(path.join(dir, 'ticket.md'), text);
   fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify({ version: 1, name: project, repository: `/exemplo/${project}`, flow: 'flow.json' }));
   fs.writeFileSync(path.join(dir, 'flow/flow.json'), JSON.stringify(isVersioned ? FLOW : { ...FLOW, start: 'write_proof' }));
+  if (limits !== undefined) {
+    const { roles } = JSON.parse(fs.readFileSync(path.join(APP, '../examples/entrega/claude.json'), 'utf8')) as { roles: object };
+    fs.writeFileSync(path.join(dir, 'runtime.json'), JSON.stringify({ version: 1, roles, limits }));
+  }
   const first = events[0]!.ago;
   const approved: Past[] = written === undefined || approves > 0 ? [] : [{ ago: first, type: 'asked', step: 'approve', question: 'q', options: ['approved'] }, { ago: first, type: 'answered', step: 'approve', verdict: 'approved', text: '' }];
   const version = isVersioned ? { ticket: { version: 1, sha256: createHash('sha256').update(text).digest('hex'), found: {}, source: 'ticket.md' } } : {};

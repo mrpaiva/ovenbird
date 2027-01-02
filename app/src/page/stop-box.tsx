@@ -1,6 +1,6 @@
-// A caixa de "Sua vez": a pergunta, as respostas que o motor aceita e o que houve com o pedido. Só desenha: o estado vem de `box.ts`.
+// A caixa de "Sua vez": a pergunta, as respostas que o motor aceita, ou o botão de retomar, e o que houve com o pedido. Só desenha: o estado vem de `box.ts`.
 import { type KeyboardEvent as Press, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { PanelStop } from '../../../src/panel.ts';
+import type { PanelResume, PanelStop, PanelTerminal } from '../../../src/panel.ts';
 import type { Box } from './box.ts';
 import type { Draft } from './desk.ts';
 import { clean, cleanLines } from './view.ts';
@@ -15,6 +15,7 @@ const YOURS = { color: 'var(--you)' };
 /** O máximo de caracteres do texto, como o motor o confere. */
 const TEXT_LIMIT = 10_000;
 const LOCK = 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4';
+const PLAY = 'M6 4v16l13-8z';
 const SENDING = 'Enviando…';
 
 /** Por quanto tempo uma caixa nova não aceita cliques. */
@@ -90,7 +91,7 @@ function Paths({ paths, approving, chosen, isOff, choose }: PathsProps) {
 }
 
 /** O alto da caixa: a espera e a pergunta. */
-function Question({ stop }: { stop: PanelStop }) {
+function Question({ stop }: { stop: Pick<PanelStop, 'ago' | 'question'> }) {
   const ago = clean(stop.ago ?? '');
   return (
     <div className="run-question">
@@ -129,6 +130,52 @@ export function ApprovalBox({ stop, box, draft, send, look }: Omit<Turn, 'type'>
           <button type="button" className="run-plain" disabled={isOff} onClick={() => send(verdict)}>{box.sending === verdict ? SENDING : clean(title)}</button>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** O motivo que o quadro dá para a parada, embaixo da pergunta. Comprido, ele rola: a caixa não pode cobrir o painel. */
+function Why({ text }: { text?: string }) {
+  const why = clean(text ?? '');
+  return why === '' ? null : <p className="run-why">{why}</p>;
+}
+
+/** A caixa de uma parada que se retoma: o botão diz o que libera. `isTold` diz que o motivo já está no aviso de cima. */
+export function ResumeBox({ stop, isTold, box, draft, send, look }: Omit<Turn, 'type'> & { stop: PanelResume; isTold: boolean }) {
+  const isOff = useFresh() || box.isOff;
+  return (
+    <div className="run-turn" role="group" aria-label="Sua vez">
+      <Question stop={stop} />
+      <Why text={isTold ? '' : stop.why} />
+      <Why text={stop.resume.line} />
+      <Before draft={draft} />
+      <Notes box={box} look={look} />
+      <div className="run-go">
+        <button type="button" className="run-act" disabled={isOff} onClick={() => send('resume')}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={PLAY} />
+          </svg>
+          {box.sending === null ? clean(stop.resume.label) : SENDING}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A caixa de uma parada que só o terminal resolve: a pergunta, o motivo e os comandos, sem botão de pedido. */
+export function TerminalBox({ stop, box, draft, look }: Pick<Turn, 'box' | 'draft' | 'look'> & { stop: PanelTerminal }) {
+  const hint = clean(stop.hint ?? '');
+  const commandAt = hint.indexOf('ovenbird ');
+  return (
+    <div className="run-turn" role="group" aria-label="Sua vez">
+      <Question stop={stop} />
+      <Why text={stop.why} />
+      <Before draft={draft} />
+      <Notes box={box} look={look} />
+      <div className="run-commands">
+        <p className="run-terminal">No terminal: <code>{`ovenbird status ${clean(box.run.run)}`}</code></p>
+        {hint === '' ? null : <p className="run-terminal">{hint.slice(0, Math.max(commandAt, 0))}<code>{hint.slice(Math.max(commandAt, 0))}</code></p>}
+      </div>
     </div>
   );
 }

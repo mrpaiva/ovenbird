@@ -126,7 +126,24 @@ function isRun(value: Record<string, unknown>): boolean {
   return isText(value.at) && isText(value.run) && isText(value.project) && isText(value.title) && Number.isInteger(value.seen) && isTexts(value.chips)
     && Array.isArray(value.steps) && value.steps.every(isStep) && isMissingOrText(value.summary)
     && (value.ticket === undefined || isTicket(value.ticket)) && (value.proof === undefined || isProof(value.proof))
-    && isMissingOrText(value.heading) && isMissingOrText(value.intro) && (value.stop === undefined || isStop(value.stop));
+    && isMissingOrText(value.heading) && isMissingOrText(value.intro) && (value.stop === undefined || isStop(value.stop))
+    && (value.usage === undefined || isUsage(value.usage));
+}
+
+/** Um número que dá para mostrar: de zero para cima. */
+function isAmount(value: unknown): boolean {
+  return typeof value === 'number' && value >= 0;
+}
+
+/** O gasto de uma parada por limite: os minutos e o dinheiro, e o que foi liberado de cada um, que pode faltar. */
+function isUsage(value: unknown): boolean {
+  return isRecord(value) && isAmount(value.minutes) && isAmount(value.usd) && (value.of_minutes === undefined || isAmount(value.of_minutes))
+    && (value.of_usd === undefined || isAmount(value.of_usd)) && (value.at_least === undefined || value.at_least === true);
+}
+
+/** O que a caixa de retomar diz: o nome do botão e a linha do que ele libera. */
+function isResume(value: unknown): boolean {
+  return isRecord(value) && isText(value.label) && isText(value.line);
 }
 
 /** Uma resposta da caixa: o veredito e o título em texto, e a ajuda em texto ou ausente. */
@@ -139,13 +156,14 @@ function isPaths(value: unknown): boolean {
   return isRecord(value) && isText(value.chosen) && Object.hasOwn(PATHS, value.chosen) && typeof value.locked === 'boolean' && isText(value.line) && isMissingOrText(value.why);
 }
 
-/** A caixa `Sua vez`: o ato conhecido e a pergunta em texto; a espera, as respostas e o que é só da aprovação ou só da pergunta vêm ou não vêm. */
+/** A caixa `Sua vez`: o ato conhecido e a pergunta em texto; a espera, as respostas e o que é só de um ato vêm ou não vêm. Só `resume`, que dá nome ao botão, não pode faltar no ato dele. */
 function isStop(value: unknown): boolean {
   return isRecord(value) && isText(value.act) && STOP_ACTS.includes(value.act) && isText(value.question) && isMissingOrText(value.since) && isMissingOrText(value.ago)
     && (value.options === undefined || (Array.isArray(value.options) && value.options.every(isOption)))
     && (value.paths === undefined || isPaths(value.paths))
     && (value.errors === undefined || isTexts(value.errors))
-    && isMissingOrText(value.why) && isMissingOrText(value.reason) && (value.tried === undefined || isTexts(value.tried)) && isMissingOrText(value.textGoesTo);
+    && isMissingOrText(value.why) && isMissingOrText(value.reason) && (value.tried === undefined || isTexts(value.tried)) && isMissingOrText(value.textGoesTo)
+    && (value.act === 'resume' ? isResume(value.resume) : value.resume === undefined) && isMissingOrText(value.hint);
 }
 
 /**

@@ -6,7 +6,9 @@ Um clique num cartão, ou Enter com o foco nele, abre o painel da execução sob
 
 Num ticket que espera aprovação, o painel traz a caixa "Sua vez", com "Aprovar e começar", a escolha do caminho, quando há, e "Ler o ticket de novo", para depois de editar o arquivo. Quem grava é o motor, que recusa se a execução mudou desde o que você leu; a caixa mostra a recusa com as palavras dele. Depois do sim, a execução segue sem a janela.
 
-Numa pergunta, a caixa traz uma linha por resposta que o motor aceita. As teclas de 1 a 9 levam o foco a ela, e Enter ou um clique responde. O que você escreve em "Ou escreva do seu jeito" vai com a resposta escolhida; "Enviar", ou Ctrl+Enter, usa a que a linha debaixo do campo diz. O texto fica até o motor o gravar, também com o painel fechado, mas não com a janela fechada. Nas outras paradas, o painel ainda mostra o comando do terminal: retomar e cancelar vêm nas próximas partes da [spec](../.specs/features/agir-na-janela/plan.md).
+Numa pergunta, a caixa traz uma linha por resposta que o motor aceita. As teclas de 1 a 9 levam o foco a ela, e Enter ou um clique responde. O que você escreve em "Ou escreva do seu jeito" vai com a resposta escolhida; "Enviar", ou Ctrl+Enter, usa a que a linha debaixo do campo diz. O texto fica até o motor o gravar, também com o painel fechado, mas não com a janela fechada.
+
+Numa parada por tempo ou gasto, o painel mostra quanto já foi usado de cada limite, e o botão diz o que libera, como "Retomar com mais 30 min". Numa queda ou falha, um aviso diz o que houve, e "Retomar deste passo" não abre limite novo. No que a janela não resolve, a caixa mostra o comando do terminal. Cancelar também ainda é lá, e vem na próxima parte da [spec](../.specs/features/agir-na-janela/plan.md).
 
 ## Abrir
 

@@ -436,3 +436,24 @@ Treze quebras de propósito: os testes pegaram dez. As outras três ganharam tes
 - **Corrigido.** Colar mais de 10.000 caracteres cortava o texto sem aviso.
 - **Corrigido.** Uma pergunta sem nenhuma resposta ficava sem botão e sem a linha do terminal.
 - **Fica como está.** Ao fechar e reabrir o painel durante um "Enviar", "Enviando…" aparece na resposta que ele usou, e não no botão.
+
+## Parte 4-2: retomar pela janela
+
+Revisado por um agente que não construiu a parte, em 2027-01-01, antes das correções abaixo, com o Electron e o condutor de verdade e um agente de mentira.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 a 19 | passa | Um número velho, uma resposta ou um texto no pedido de retomar são recusados sem abrir programa. Um clique duplo grava um só `resumed` |
+| 21 | passa | Retomada por outro terminal, a caixa trava, e só um clique traz a nova; o texto de antes continua à vista |
+| 31 a 33 | passa | A frase, as barras, o botão e o aviso, no claro e no escuro. O critério 32 foi visto só no desenho e nas mensagens do motor |
+| 34 | passa | No limite de tempo, só o tempo somou; numa queda de verdade, com `kill -9`, nenhum |
+| 35 | passa no que cabe a esta parte | Sem botão, e um pedido feito por fora é recusado. O botão da nova prova é da parte 5 |
+
+As 330 mensagens que os testes do leitor montam foram aceitas pela janela. Treze quebras de propósito: os testes pegaram onze. As outras duas ganharam teste: a caixa de retomar que nascia ligada, e o sim de retomar que apagava o texto de antes.
+
+### Achados
+
+- **Corrigido.** Numa janela baixa, a caixa com um texto de antes, de várias linhas, cobria quase todo o painel. Ela fica no fim da coluna, como as outras caixas altas.
+- **Corrigido.** Um motivo comprido encostava na linha de baixo.
+- **Aceito.** Uma parada por tempo ou gasto sem nenhum gasto gravado sairia com o aviso vermelho. O motor só para por limite depois de gravar um gasto, e nem uma queda na primeira chamada o provocou.
+- **Aceito.** Na queda, o aviso diz a hora e, embaixo, o lugar, e as duas frases começam iguais. São os textos da spec.

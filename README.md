@@ -144,9 +144,9 @@ Você lê a branch e diz se [aceitaria a entrega](docs/entrega.md#avaliar-uma-en
 
 ### Na janela
 
-A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Nela você lê tudo, aprova os tickets e responde às perguntas. Retomar e cancelar ainda são no terminal.
+A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Nela você lê tudo, aprova os tickets, responde às perguntas e retoma o que parou. Cancelar ainda é no terminal.
 
-<img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, dois cartões mostram a pergunta, há quanto tempo ela espera e o botão que abre o painel" width="457">
+<img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, três cartões mostram a pergunta, há quanto tempo ela espera e o botão que abre o painel" width="457">
 
 O cartão diz por que a última tentativa voltou e quanto tempo e dinheiro a execução já levou. Em **Sua vez**, ele mostra a pergunta que espera você.
 
@@ -161,6 +161,10 @@ Quando um ticket espera o seu sim, o painel mostra o que cada caso tem que dar, 
 <img src="docs/imagens/responder.webp" alt="O painel de uma execução com uma pergunta: o que o agente disse, a tabela dos casos e a caixa Sua vez, com as respostas Continuar, Provar de novo, Escrever a prova de novo e Mudar o ticket, e o campo Ou escreva do seu jeito" width="100%">
 
 Se um agente para com uma dúvida, o painel mostra o que ele disse, por que parou e as respostas possíveis. Você escolhe uma, ou escreve com as suas palavras, e o texto chega a quem vai continuar.
+
+<img src="docs/imagens/retomar.webp" alt="O painel de uma execução que parou no limite de tempo: 30 min de 30 min de trabalho, US$ 1,12 de US$ 2,00 de gasto, a tabela dos casos e a caixa Sua vez, com o botão Retomar com mais 30 min" width="100%">
+
+Se o tempo ou o gasto acaba, ou se a execução cai, o painel mostra o que houve e quanto já foi usado. O botão diz o que libera, e retomar libera só isso.
 
 <img src="docs/imagens/projeto.webp" alt="O quadro no tema claro, só com as execuções do projeto loja" width="100%">
 
