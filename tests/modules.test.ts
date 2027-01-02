@@ -223,6 +223,29 @@ function straySystem(all: Source[]): string[] {
   return found;
 }
 
+/** O nome do programa do agente, em qualquer caixa: só o módulo agent o traz. */
+const VENDOR = /claude/gi;
+/** Os nomes de arquivos da pessoa, que não são o programa: `claude.json`, `claude.md` e `.claude` sozinhos entre aspas, e `claude\.md` numa expressão regular, como a de `src/habits.ts`. */
+const PERSON_FILES = /(['"])(?:claude\.json|claude\.md|\.claude)\1|claude\\\.md\b/g;
+
+/** Uma frase por arquivo de `src/` fora do módulo agent que traz o nome numa linha de código. Não contam os nomes de arquivos da pessoa nem o caminho de um import. */
+function strayVendor(all: Source[]): string[] {
+  const found: string[] = [];
+  for (const { file, text } of all) {
+    if (!file.startsWith('src/') || homeOf(file, MODULES)?.name === 'agent') continue;
+    // Os trechos que não valem: o caminho de cada import, e cada nome de arquivo da pessoa.
+    const allowed: [number, number][] = [];
+    for (const m of [...matches(STATIC, text), ...matches(DYNAMIC, text)]) {
+      const start = m.index + m[0]!.lastIndexOf(m[2]!);
+      allowed.push([start, start + m[2]!.length]);
+    }
+    for (const m of matches(PERSON_FILES, text)) allowed.push([m.index, m.index + m[0]!.length]);
+    const stray = matches(VENDOR, text).some((m) => !allowed.some(([start, end]) => m.index >= start && m.index < end));
+    if (stray) found.push(`${file} usa claude: o programa do agente fica no módulo agent`);
+  }
+  return found;
+}
+
 /** Três módulos de mentira: `meio` usa `base`, e `topo` usa os dois. */
 const MOCK: Module[] = [
   { name: 'base', uses: [], files: ['tipo'] },
@@ -493,4 +516,55 @@ test('módulos, critério 14: cada texto do sistema é acusado fora de system, e
   for (const file of ['src/lock.ts', 'src/system/lock.ts', 'app/src/x.ts']) assert.deepEqual(straySystem([at(file, all)]), [], file);
   // `sh` como item de uma lista, ou depois de uma vírgula, não é o primeiro argumento.
   assert.deepEqual(times("const a = ['sh', '-c', 'x'];\nspawnSync(program, ['sh', '-c', 'x']);\nrunInBox(box, ['sh', '-c', 'x']);"), []);
+});
+
+test('módulos, critério 16: só o módulo agent traz o nome do Claude', () => {
+  // A busca precisa achar o nome num arquivo de mentira, ou não prova nada. O de verdade é o da caixa, que não usa `src/claude.ts`.
+  const box = realSources().find((source) => source.file === 'src/claude-box.ts')!;
+  assert.deepEqual(strayVendor([at('src/outro.ts', box.text)]), ['src/outro.ts usa claude: o programa do agente fica no módulo agent']);
+  report(strayVendor(realSources()));
+});
+
+test('módulos, critério 16: o nome do Claude é acusado fora de agent, e cada exceção não', () => {
+  const msg = 'src/times.ts usa claude: o programa do agente fica no módulo agent';
+  const times = (text: string) => strayVendor([at('src/times.ts', text)]);
+  const FLAGGED = [
+    "export const QUEM = 'Claude Code';",
+    "const a = 'claude';",
+    "const a = 'CLAUDE_CONFIG_DIR';",
+    'runClaude();',
+    "import { runClaude } from './base.ts';",
+    "import { a } from './claude.ts'; const b = 'claude';",
+    "const a = ['claude.json', 'claude'];",
+    "const a = 'troque em claude.json';",
+    "const a = '/x/.claude';",
+    'const a = /claude.md/;',
+    'const a = 1; // claude',
+  ];
+  for (const line of FLAGGED) assert.deepEqual(times(line), [msg], line);
+  // Duas linhas de código com o nome no mesmo arquivo dão uma frase só.
+  assert.deepEqual(times("const a = 'claude';\nconst b = 'claude';"), [msg]);
+  // Dois arquivos dão duas frases, e `src/relay.ts`, sem módulo, também é acusado.
+  assert.deepEqual(strayVendor([at('src/times.ts', "const a = 'claude';"), at('src/relay.ts', "const a = 'claude';")]), [msg, 'src/relay.ts usa claude: o programa do agente fica no módulo agent']);
+  assert.deepEqual(strayVendor([at('src/relay.ts', "const a = 'claude';")]), ['src/relay.ts usa claude: o programa do agente fica no módulo agent']);
+  const EXEMPT = [
+    "const a = 'claude.json';",
+    "const a = 'claude.md';",
+    "const a = '.claude';",
+    'const a = "claude.md";',
+    'const a = /claude\\.md/i;',
+    "import { a } from './claude.ts';",
+    "import type { A } from './claude.ts';",
+    "export { a } from './claude-box.ts';",
+    "import './claude.ts';",
+    "const a = import('./claude.ts');",
+    "import {\n  a,\n} from './claude.ts';",
+    '// Claude Code',
+    '/* claude */',
+    '/** Claude */',
+    '/*\n * claude\n */',
+  ];
+  for (const text of EXEMPT) assert.deepEqual(times(text), [], text);
+  // Um nome em código, fora de `src/`, ou no módulo agent, não é acusado.
+  assert.deepEqual(strayVendor([at('src/claude.ts', "const a = 'claude';"), at('src/agent/x.ts', "const a = 'claude';"), at('app/src/x.ts', "const a = 'claude';")]), []);
 });

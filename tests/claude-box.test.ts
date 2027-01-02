@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { defaultLogin, PROGRAM, programBox } from '../src/claude-box.ts';
+import { defaultLogin, PROGRAM, PROGRAM_GONE, programBox } from '../src/claude-box.ts';
 import { World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -70,4 +70,12 @@ test('módulos, critério 16: sandbox.ts, machine.ts e intake.ts não trazem cla
   assert.equal(count(fake), 1);
   assert.ok(count(read('src/claude-box.ts')) > 0);
   assert.deepEqual(['src/sandbox.ts', 'src/machine.ts', 'src/intake.ts'].map((file) => count(read(file))), [0, 0, 0]);
+});
+
+test('módulos, critério 16: a frase do programa que sumiu do PATH fica em claude-box.ts, e agent.ts e drafting.ts a usam', () => {
+  assert.equal(PROGRAM_GONE, 'o programa claude não está mais no PATH');
+  for (const file of ['src/agent.ts', 'src/drafting.ts']) {
+    assert.match(read(file), /\bPROGRAM_GONE\b/, file);
+    assert.ok(!read(file).includes('o programa claude não está mais no PATH'), file);
+  }
 });

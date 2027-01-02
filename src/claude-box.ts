@@ -5,6 +5,9 @@ import { closedBox, HOME, type Mounted, relayArgs, WORK, workArgs } from './sand
 
 export const PROGRAM = '/opt/claude/claude';
 
+/** O que a pessoa lê quando o programa some do PATH no meio de um ticket ou de uma execução. */
+export const PROGRAM_GONE = 'o programa claude não está mais no PATH';
+
 /** Desligam o que o Claude Code faria por conta própria: conectores, páginas, troca de modelo e atualização. */
 const PROGRAM_ENV = {
   ENABLE_CLAUDEAI_MCP_SERVERS: 'false',

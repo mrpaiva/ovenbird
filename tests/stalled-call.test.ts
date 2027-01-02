@@ -5,7 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import readline from 'node:readline';
 import { test } from 'node:test';
-import { type AgentOutcome, agentArgs, emptyStream, findStall, type Finished, readLine, readOutcome, runClaude, type Stop, type Stream } from '../src/claude.ts';
+import { type AgentOutcome, agentArgs, callProgram, emptyStream, findStall, type Finished, readLine, readOutcome, type Stop, type Stream } from '../src/claude.ts';
 import { serveCommands } from '../src/commands.ts';
 import type { Flow } from '../src/flow.ts';
 import type { RunEvent } from '../src/journal.ts';
@@ -151,7 +151,7 @@ async function call(world: AgentWorld, script: string, { idleSeconds, seconds = 
     socketPath: socket, logPath: world.path('commands.log'), lockPath: world.path('lock'), box: () => commandBox({ boxDir: box, work: { dir: work, locked: [] } }),
   });
   try {
-    return await runClaude({
+    return await callProgram({
       box: programBox({ boxDir: box, program: world.path('bin/claude'), login: world.path('.claude'), sessions, work: { dir: work, locked: [] }, writable: true, socket }),
       args: agentArgs({ worker: 'implementer', model: 'barato', effort: 'medium', usd: 1, session: randomUUID(), resume: false }),
       prompt: 'faça a mudança\n', streamPath: world.path('stream.jsonl'), logPath: world.path('call.log'), lockPath: world.path('lock'),

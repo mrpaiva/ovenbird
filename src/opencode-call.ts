@@ -41,7 +41,7 @@ export async function runOpencode(options: {
   reminder?: number;
   /**
    * A hora, no relógio de `performance.now()`, do último byte do provedor ou do último comando do agente; `-Infinity`
-   * se não houve. Obrigatória, como `activeAt` de `runClaude`: esquecida, um programa que só espera um comando
+   * se não houve. Obrigatória, como `activeAt` de `callProgram`: esquecida, um programa que só espera um comando
    * passaria por calado.
    */
   heardAt: () => number;

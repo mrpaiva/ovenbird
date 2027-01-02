@@ -228,9 +228,17 @@ Rodaram:
 - Fora da caixa: 30 arquivos ligados à mudança, com 998 testes, nenhuma falha e nenhum pulado. Entre eles estão os nove que a caixa não deixa rodar inteiros, porque abrem outra caixa.
 - `npm --prefix app run check`: 306 testes e nenhuma falha.
 
+Parte 11, terceiro e último ticket. Resultado de 2027-01-02, com Node 24.18.0, numa caixa Linux.
+
+`src/drafting.ts` não traz mais `claude` fora de comentário e de import. `runClaude` virou `callProgram`, em `src/claude.ts`. A frase do programa que sumiu do PATH é `PROGRAM_GONE`, em `src/claude-box.ts`, com o mesmo texto. `tests/modules.test.ts` acusa o nome numa linha de código de `src/` fora de `agent`, menos os nomes de arquivos da pessoa (`claude.json`, `claude.md` e `.claude`) e o caminho de um import.
+
+Rodaram:
+
+- Na caixa: `npm run typecheck`, sem erro; `node --test tests/modules.test.ts tests/claude-box.test.ts`, com 39 testes e nenhuma falha; os 3 programas da prova em `.ovenbird/`, com a saída igual à esperada (`[0,"o programa claude não está mais no PATH"]`, `true` e `0`); a conferência `testes`, com 114 casos e nenhuma falha; e a conferência `sabotagens em dia`, sem trecho desatualizado. `tests/stalled-call.test.ts`, que mudou, não roda inteiro na caixa, porque abre outra caixa. A suíte inteira fica para o CI.
+
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 16 | só o agente conhece o fornecedor: a caixa, as variáveis e a pasta do login do Claude Code ficam em `src/claude-box.ts`; os nomes dos programas ficam em `src/programs.ts`; e `src/sandbox.ts`, `src/machine.ts`, `src/intake.ts`, `src/runtime.ts` e `src/panel.ts` não trazem o nome `claude` | em parte: falta a regra em `tests/modules.test.ts` que acusa o nome fora de `agent` | `módulos, critério 16`, em `tests/claude-box.test.ts` e `tests/programs.test.ts` |
+| 16 | só o agente conhece o fornecedor: a caixa, as variáveis e a pasta do login do Claude Code ficam em `src/claude-box.ts`; os nomes dos programas ficam em `src/programs.ts`; `src/sandbox.ts`, `src/machine.ts`, `src/intake.ts`, `src/runtime.ts`, `src/panel.ts` e `src/drafting.ts` não trazem o nome `claude`; e uma linha de código de `src/` fora de `agent` que traga `claude` falha | passou | `módulos, critério 16`, em `tests/modules.test.ts`, `tests/claude-box.test.ts` e `tests/programs.test.ts` |
 | 17 | `checkRuntime` recebe de quem chama a função que confere um papel, e um `program` que o papel não aceita é recusado com o texto de hoje | passou | `módulos, critério 17`, em `tests/programs.test.ts` |
 
 ## S6: o motor sem o terminal
