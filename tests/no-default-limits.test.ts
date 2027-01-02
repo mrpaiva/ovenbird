@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,7 +64,7 @@ for (const [name, { runs, limits }] of Object.entries(PUT)) {
 
     const before = JSON.parse(fs.readFileSync(path.join(EXAMPLES, name, 'claude.json'), 'utf8'));
     fs.copyFileSync(path.join(EXAMPLES, name, 'claude.json'), path.join(dir, 'claude.json'));
-    execFileSync('sh', ['-euc', line],{ env: { ...process.env, dir } });
+    execFileSync('sh', ['-euc', line], { env: { ...process.env, dir } });
     const after = JSON.parse(fs.readFileSync(path.join(dir, 'claude.json'), 'utf8'));
     assert.deepEqual(after, { ...before, limits });
     assert.deepEqual(checkRuntime(after, []), []);
@@ -72,9 +72,49 @@ for (const [name, { runs, limits }] of Object.entries(PUT)) {
     const ask = lines.find((text) => text.startsWith("printf 'O teste vai chamar o Claude"))!;
     const promised = Number(/até cerca de US\$ ([\d,]+)/.exec(ask)![1]!.replace(',', '.'));
     assert.ok(limits.usd * runs <= promised, `${limits.usd} x ${runs} passa de ${promised}`);
+    // Só o roteiro de `agente` roda mais de uma vez, num `for`.
+    const rounds = /^for round in (.+); do$/m.exec(script)?.[1]!.split(' ').length ?? 1;
+    assert.equal(rounds, runs, 'as voltas do script mudaram: a promessa precisa somar todas');
 
     const order = ['cp -R', line, 'ovenbird check', ask, 'read -r _', '$(ovenbird run '].map((text) => script.indexOf(text));
     assert.ok(order.every((at) => at >= 0));
     assert.deepEqual([...order].sort((a, b) => a - b), order);
+  });
+}
+
+/** Anota o que o `testar.sh` pediu e os limites da cópia naquela hora. O `run` falha, e o script para ali. */
+const FAKE_CLI = `
+import fs from 'node:fs';
+const [command, project] = process.argv.slice(2);
+const file = project.replace(/project\\.json$/, 'claude.json');
+let limits = null;
+try { limits = JSON.parse(fs.readFileSync(file, 'utf8')).limits ?? null; } catch {}
+fs.appendFileSync(process.env.CALLS, JSON.stringify({ command, limits }) + '\\n');
+if (command === 'run') process.exit(1);
+`;
+
+/** Roda o `testar.sh` de verdade até o primeiro `run`, numa pasta com espaço, com um `ovenbird` falso. */
+function rehearse(t: { after: (done: () => void) => void }, name: string, broken: boolean) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'roteiro com espaço-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.cpSync(path.join(EXAMPLES, name), path.join(root, 'examples', name), { recursive: true });
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src', 'cli.ts'), FAKE_CLI);
+  if (broken) fs.writeFileSync(path.join(root, 'examples', name, 'claude.json'), '{');
+  const calls = path.join(root, 'calls');
+  fs.writeFileSync(calls, '');
+  const { status } = spawnSync('sh', [path.join(root, 'examples', name, 'testar.sh'), path.join(root, 'copia')], {
+    env: { ...process.env, HOME: root, CALLS: calls }, input: '\n', stdio: ['pipe', 'ignore', 'ignore'],
+    // Um script que segue depois de um `run` que falhou espera para sempre.
+    timeout: 10_000,
+  });
+  assert.ok(status, 'o script precisa parar sozinho, com erro, no primeiro run');
+  return fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+}
+
+for (const [name, { limits }] of Object.entries(PUT)) {
+  test(`issue 114, parte 5, critério 2: o testar.sh de ${name} só chega ao run com o limite posto`, (t) => {
+    assert.deepEqual(rehearse(t, name, false), [{ command: 'check', limits }, { command: 'run', limits }]);
+    assert.deepEqual(rehearse(t, name, true), [], 'sem conseguir pôr o limite, o script precisa parar antes de tudo');
   });
 }

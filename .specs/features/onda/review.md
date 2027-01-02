@@ -76,3 +76,14 @@ Revisado: `9f1adf2`, da execução `5e96o3`, sobre `a960b8a`, em 2027-01-01, por
 - **Outros sete:** quatro caem. Tirar a conferência do tempo antes da chamada ganhou teste na junção. Ficam sem teste um limite escondido de 10 minutos, que só apareceria esperando mais que isso, e o tempo que não desconta a chamada anterior, que já faltava antes.
 
 **Acertado na junção:** a tabela de critérios dizia que faltava rodar os testes de processo, e `docs/situacao.md` só falava dos limites de uma execução. `docs/design.md` mudou fora do Scope do ticket, e o texto está certo.
+
+## Issue 114, parte 5: o `setup` e os exemplos não gravam limite
+
+Revisado: `4bf52d5`, da execução `cwocan`, sobre `90aaa7e`, em 2027-01-01, por quem não escreveu o código. **Veredito: os dois critérios passam, sem defeito.**
+
+- **`setup`:** com a pasta pessoal e o nome do projeto com espaço e acento, a linha `limite:` sai como o ticket pede, e o arquivo não traz `limits` nem `ticket.limits`. Um projeto assim passa no `check`, e o `run` diz `limite: nenhum`.
+- **`testar.sh`:** cada um, até o primeiro `run`, já chega nele com o limite de antes. Com o `claude.json` inválido, para sem chamar o Ovenbird.
+- **Quem mais lia o limite do exemplo:** em `src/`, só o `setup`. A rodada paga de `tests/revisor/` põe o limite dela.
+- **Consertos errados:** de 17, os testes pegaram 12. Os outros cinco eram nos `testar.sh`, e quatro deixariam o teste gastar além do prometido ou sem limite. Ganharam teste na junção.
+
+**Acertado na junção:** `docs/situacao.md` não dizia que um projeto novo começa sem limite, e o exemplo inteiro do opencode, em `docs/fluxo.md`, ainda trazia um.

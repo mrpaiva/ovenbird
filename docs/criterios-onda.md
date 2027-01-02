@@ -72,8 +72,14 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 - Na [revisão independente](../.specs/features/onda/review.md): `ovenbird ticket` de processo em 16 situações, com o Claude de mentira. Nenhum defeito.
 - O código foi escrito pelo opencode com o DeepSeek V4.1 Flash gratuito, na execução `5e96o3`.
 
+## Como foi conferido, em 2027-01-01 (parte 5)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`4bf52d5`): 159 testes de 15 arquivos, nenhuma falha, `skipped 0`. Entram os do ticket, `deadlines`, `a3-claude`, `a7-tickets`, `a8-example`, `c4-setup`, `d6-example` e `p9-example`.
+- Na [revisão independente](../.specs/features/onda/review.md): o `setup` numa pasta pessoal com espaço, e cada `testar.sh` até o primeiro `run`, com um `ovenbird` falso e com o motor de verdade e o Claude de mentira. Nenhum defeito.
+- Na junção entrou um teste que roda cada `testar.sh` até o primeiro `run` e exige o limite já posto.
+
 ## O que não deu para testar
 
 - **Esperar 15 minutos de verdade.** Os testes de processo trocam o prazo pelo parâmetro `idleSeconds` de `runClaude`, de 1 s ou 1,5 s; só o teste de função usa os 900 s do código.
 - **Uma parada com a API de verdade.** Só um uso mostra.
-- **Os três `testar.sh` inteiros, com estes limites.** Eles chamam o Claude de verdade, e por isso não rodaram aqui. O teste da parte 5 roda só a linha que põe os limites, na cópia, e confere o que ela grava e o que o script promete.
+- **Os três `testar.sh` inteiros, com estes limites.** Eles chamam o Claude de verdade, e por isso não rodaram aqui. Os testes da parte 5 rodam cada um até o primeiro `run`, com um `ovenbird` falso, e conferem o limite e o que o script promete.

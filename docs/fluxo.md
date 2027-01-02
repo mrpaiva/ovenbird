@@ -122,8 +122,7 @@ O opencode pode escrever o código de uma execução, no lugar do Claude Code, c
     "tester": { "program": "claude-code", "model": "claude-opus-5-6", "effort": "high" },
     "implementer": { "program": "opencode", "model": "opencode/deepseek-v4.1-flash-free" },
     "reviewer": { "program": "claude-code", "model": "claude-opus-5-6", "effort": "high" }
-  },
-  "limits": { "usd": 2, "minutes": 30 }
+  }
 }
 ```
 
