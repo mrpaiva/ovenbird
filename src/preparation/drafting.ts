@@ -4,21 +4,21 @@ import path from 'node:path';
 import {
   type Advice, agentArgs, type AgentOutcome, callProgram, findProgram, type Finished, measure, PROGRAM_GONE, programBox, readOutcome, readRole, toAdvice,
   type Worker,
-} from './agent/index.ts';
-import { dependencyLines, findAfter, namesToCome, pendingNames } from './parallel/index.ts';
-import { blobAt, discard, exportTree, findNames, onCopy, openStore, readHabits, readPrefixes, treeOf } from './repository/index.ts';
+} from '../agent/index.ts';
+import { dependencyLines, findAfter, namesToCome, pendingNames } from '../parallel/index.ts';
+import { blobAt, discard, exportTree, findNames, onCopy, openStore, readHabits, readPrefixes, treeOf } from '../repository/index.ts';
 import { findProject } from './configured.ts';
 import {
   adviceLines, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk,
   writerPrompt, wrongPrompt,
 } from './draft.ts';
-import { acquireLock, oneLine, Refused, sha256, shellWord, stateRoot, writeBoxFiles } from './system/index.ts';
+import { acquireLock, oneLine, Refused, sha256, shellWord, stateRoot, writeBoxFiles } from '../system/index.ts';
 import {
   approvalStep, duration, type Flow, isRecord, limitText, limitWarnings, offersShort, type Prefixes, type Prepared, type Project, queueOf, queueText,
   requireMachine, runDir, type RunDir, type RuntimePlan, takeSlot,
-} from './run/index.ts';
-import { habitsLines, toHabitsInfo } from './delivery/index.ts';
-import { Blocked, checkTicket, checkUnwritten, readTicket, suggestionLine } from './ticket/index.ts';
+} from '../run/index.ts';
+import { habitsLines, toHabitsInfo } from '../delivery/index.ts';
+import { Blocked, checkTicket, checkUnwritten, readTicket, suggestionLine } from '../ticket/index.ts';
 import { loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';
 import { type Progress, startProgress } from './progress.ts';

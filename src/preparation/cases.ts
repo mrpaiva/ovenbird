@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { oneLine, Refused } from './system/index.ts';
-import type { Item, Project } from './run/index.ts';
-import { blobAt, BrokenCopy, patchedBlob, resolveBase } from './repository/index.ts';
+import { oneLine, Refused } from '../system/index.ts';
+import type { Item, Project } from '../run/index.ts';
+import { blobAt, BrokenCopy, patchedBlob, resolveBase } from '../repository/index.ts';
 
 /** O que se sabe da entrega, para dizer se um arquivo é um caso novo. */
 type Delivered = { start?: string; patch?: string };

@@ -58,7 +58,7 @@ test('módulos, critério 16: defaultLogin() lê a pasta pessoal a cada chamada,
   const first = defaultLogin();
   process.env.HOME = '/b';
   assert.deepEqual([first, defaultLogin()], ['/a/.claude', '/b/.claude']);
-  assert.match(read('src/intake.ts'), /runtime\.login \?\? defaultLogin\(\)/);
+  assert.match(read('src/preparation/intake.ts'), /runtime\.login \?\? defaultLogin\(\)/);
   assert.match(read('src/agent/preflight.ts'), /login === defaultLogin\(\)/);
 });
 
@@ -69,12 +69,12 @@ test('módulos, critério 16: sandbox.ts, machine.ts e intake.ts não trazem cla
   const fake = "const a = 'Claude';\nimport x from 'claude';\n// claude\n/* claude\n * claude\n";
   assert.equal(count(fake), 1);
   assert.ok(count(read('src/agent/claude-box.ts')) > 0);
-  assert.deepEqual(['src/system/sandbox.ts', 'src/system/machine.ts', 'src/intake.ts'].map((file) => count(read(file))), [0, 0, 0]);
+  assert.deepEqual(['src/system/sandbox.ts', 'src/system/machine.ts', 'src/preparation/intake.ts'].map((file) => count(read(file))), [0, 0, 0]);
 });
 
 test('módulos, critério 16: a frase do programa que sumiu do PATH fica em claude-box.ts, e agent.ts e drafting.ts a usam', () => {
   assert.equal(PROGRAM_GONE, 'o programa claude não está mais no PATH');
-  for (const file of ['src/agent/agent.ts', 'src/drafting.ts']) {
+  for (const file of ['src/agent/agent.ts', 'src/preparation/drafting.ts']) {
     assert.match(read(file), /\bPROGRAM_GONE\b/, file);
     assert.ok(!read(file).includes('o programa claude não está mais no PATH'), file);
   }

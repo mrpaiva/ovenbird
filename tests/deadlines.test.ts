@@ -47,7 +47,7 @@ const EXCEPTIONS = [
   'boxed-warning.test.ts: fs.writeFileSync(world.path(\'clock.mjs\'), \'const real = performance.now.bind(performance); performance.now = () => real() * 1000;\');',
   'p8-review.test.ts: const timed = [looks("m.frete(-1) + \' às \' + process.hrtime.bigint()"), \'0\', { criterion: \'1\', text: \'total negativo é cobrado\', at: \'src/total.mjs:1\' }];',
   // Código do Ovenbird que uma sabotagem troca, como texto.
-  'sabotage/list.ts: edits: [{ file: \'src/control.ts\', find: \'  if (askedAt < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\\n\', put: \'\' }],',
+  'sabotage/list.ts: edits: [{ file: \'src/control/control.ts\', find: \'  if (askedAt < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\\n\', put: \'\' }],',
   // Espera um processo parar de mudar, no teste do script de sabotagem.
   'sabotage.test.ts: if (pid !== stuck.pid) stuck = { pid, since: Date.now() };',
   'sabotage.test.ts: return pid !== \'\' && Date.now() - stuck.since > 1500;',

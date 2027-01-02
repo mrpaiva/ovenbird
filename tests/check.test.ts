@@ -14,7 +14,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 /** Uma declaração do nome, e não um import ou um repasse. Uma classe também conta. */
 const declared = (name: string): RegExp => new RegExp(String.raw`\b(?:function\s+${name}\s*\(|(?:const|let)\s+${name}\s*[=:]|type\s+${name}\s*=|class\s+${name}\b)`);
 
-/** Os nomes que saíram de `src/intake.ts` para `src/ticket/check.ts`. */
+/** Os nomes que saíram de `src/preparation/intake.ts` para `src/ticket/check.ts`. */
 const MOVED = ['checkTicket', 'checkUnwritten', 'privateDirs', 'Blocked'];
 
 test('módulos, critério 24: a conferência do ticket está em check.ts, e intake.ts não a declara nem a repassa', (t) => {
@@ -34,7 +34,7 @@ test('módulos, critério 24: a conferência do ticket está em check.ts, e inta
 
   // A busca tem de achar cada declaração no arquivo novo; senão a conferência do arquivo antigo passaria sem provar nada.
   const check = fs.readFileSync(path.join(ROOT, 'src', 'ticket', 'check.ts'), 'utf8');
-  const intake = fs.readFileSync(path.join(ROOT, 'src', 'intake.ts'), 'utf8');
+  const intake = fs.readFileSync(path.join(ROOT, 'src', 'preparation', 'intake.ts'), 'utf8');
   for (const name of MOVED) assert.match(check, declared(name), `a busca acha ${name} em check.ts`);
   for (const name of MOVED) assert.doesNotMatch(intake, declared(name), `intake.ts não declara ${name}`);
   assert.doesNotMatch(intake, /^\s*export\s+(?:type\s+)?[{*]/m, 'intake.ts não repassa nomes de outro arquivo');

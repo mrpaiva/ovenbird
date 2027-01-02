@@ -6,7 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { checkProject } from '../src/run/flow.ts';
 import { checkWorker } from '../src/agent/programs.ts';
 import { checkRuntime } from '../src/run/runtime.ts';
-import { deduce } from '../src/setup.ts';
+import { deduce } from '../src/preparation/setup.ts';
 import { ShortWorld, small } from './shorts.ts';
 import { World } from './world.ts';
 

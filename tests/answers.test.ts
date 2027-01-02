@@ -5,11 +5,11 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as answers from '../src/agent/answers.ts';
-import * as draft from '../src/draft.ts';
+import * as draft from '../src/preparation/draft.ts';
 import { World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
-/** Os formatos da resposta de quem escreve o ticket, que saíram de `src/draft.ts` para `src/agent/answers.ts`. */
+/** Os formatos da resposta de quem escreve o ticket, que saíram de `src/preparation/draft.ts` para `src/agent/answers.ts`. */
 const FORMATS = ['toDraft', 'toAdvice', 'ADVICE_REASONS', 'MAX_WRONG'];
 const NAMES = [...FORMATS, 'Draft', 'WrongFix', 'Advice'];
 
@@ -21,7 +21,7 @@ test('módulos, critério 13: quem chama o agente é importado sem draft.ts', as
   const motor = world.path('motor');
   fs.cpSync(path.join(ROOT, 'src'), path.join(motor, 'src'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(motor, 'package.json'));
-  fs.rmSync(path.join(motor, 'src', 'draft.ts'));
+  fs.rmSync(path.join(motor, 'src', 'preparation', 'draft.ts'));
 
   const url = pathToFileURL(path.join(motor, 'src', 'agent', 'claude.ts')).href;
   const code = `const m = await import(${JSON.stringify(url)}); console.log(typeof m.readOutcome);`;
@@ -32,7 +32,7 @@ test('módulos, critério 13: quem chama o agente é importado sem draft.ts', as
 
 test('módulos, critério 24: os formatos da resposta estão em answers.ts, e draft.ts não os declara, não os exporta nem os repassa', () => {
   const answersText = fs.readFileSync(path.join(ROOT, 'src', 'agent', 'answers.ts'), 'utf8');
-  const draftText = fs.readFileSync(path.join(ROOT, 'src', 'draft.ts'), 'utf8');
+  const draftText = fs.readFileSync(path.join(ROOT, 'src', 'preparation', 'draft.ts'), 'utf8');
 
   for (const name of FORMATS) {
     assert.ok(Object.keys(answers).includes(name), `answers.ts exporta ${name}`);

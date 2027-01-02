@@ -58,15 +58,15 @@ export const SABOTAGES: Sabotage[] = [
     id: 'fluxo-3a',
     breaks: 'o run grava o registro em disco depois de copiar a pasta do fluxo',
     edits: [
-      { file: 'src/control.ts', find: '      copyFlow(request, draft.flowDir);\n', put: '' },
-      { file: 'src/control.ts', find: '      // Antes das cópias: gravar em disco', put: '      copyFlow(request, draft.flowDir);\n      // Antes das cópias: gravar em disco' },
+      { file: 'src/control/control.ts', find: '      copyFlow(request, draft.flowDir);\n', put: '' },
+      { file: 'src/control/control.ts', find: '      // Antes das cópias: gravar em disco', put: '      copyFlow(request, draft.flowDir);\n      // Antes das cópias: gravar em disco' },
     ],
     test: { file: 'tests/s1-run.test.ts', name: '1: run não espera o disco depois de começar a copiar a pasta do fluxo, e não usa a cópia lenta' },
   },
   {
     id: 'fluxo-3b',
     breaks: 'o run copia a pasta do fluxo com a cópia lenta',
-    edits: [{ file: 'src/intake.ts', find: 'fs.writeFileSync(path.join(target, name), fs.readFileSync(path.join(source, name)), { mode });', put: 'fs.copyFileSync(path.join(source, name), path.join(target, name));' }],
+    edits: [{ file: 'src/preparation/intake.ts', find: 'fs.writeFileSync(path.join(target, name), fs.readFileSync(path.join(source, name)), { mode });', put: 'fs.copyFileSync(path.join(source, name), path.join(target, name));' }],
     test: { file: 'tests/s1-run.test.ts', name: '1: run não espera o disco depois de começar a copiar a pasta do fluxo, e não usa a cópia lenta' },
   },
   {
@@ -96,7 +96,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-7',
     breaks: 'uma resposta chamada antes de a pergunta existir vale para ela',
-    edits: [{ file: 'src/control.ts', find: '  if (askedAt < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\n', put: '' }],
+    edits: [{ file: 'src/control/control.ts', find: '  if (askedAt < stoppedAt && stoppedAt <= Date.now()) throw changed(run);\n', put: '' }],
     test: { file: 'tests/s4-person.test.ts', name: '22: resposta chamada antes de a pergunta existir não vale para ela, por mais que demore a começar' },
   },
   {
@@ -132,7 +132,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t6',
     breaks: 'cancel grava outro fim numa execução que terminou enquanto ele esperava',
-    edits: [{ file: 'src/control.ts', find: "    if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);\n", put: '' }],
+    edits: [{ file: 'src/control/control.ts', find: "    if (status === 'delivered') throw new Refused(`a execução ${id} terminou antes do cancelamento: delivered`);\n", put: '' }],
     test: { file: 'tests/s5-cancel.test.ts', name: '29: se a execução termina enquanto cancel espera, ele sai com 1 e não grava outro fim' },
   },
   {
@@ -196,7 +196,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-8',
     breaks: 'um ticket fora de UTF-8 vai para a aprovação',
-    edits: [{ file: 'src/intake.ts', find: '  if (!isUtf8(fs.readFileSync(file))) throw new Refused(`o ticket não está em UTF-8: ${file}`);\n', put: '' }],
+    edits: [{ file: 'src/preparation/intake.ts', find: '  if (!isUtf8(fs.readFileSync(file))) throw new Refused(`o ticket não está em UTF-8: ${file}`);\n', put: '' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T13: ticket que não é arquivo comum, ou não está em UTF-8, é recusado' },
   },
   {
@@ -221,7 +221,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-11b',
     breaks: 'uma pasta ou um cano é aceito como ticket',
-    edits: [{ file: 'src/intake.ts', find: "  if (fs.statSync(file, { throwIfNoEntry: false })?.isFile() === false) throw new Refused(`o ticket precisa ser um arquivo comum: ${file}`);\n", put: '' }],
+    edits: [{ file: 'src/preparation/intake.ts', find: "  if (fs.statSync(file, { throwIfNoEntry: false })?.isFile() === false) throw new Refused(`o ticket precisa ser um arquivo comum: ${file}`);\n", put: '' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T13: ticket que não é arquivo comum, ou não está em UTF-8, é recusado' },
   },
   {
@@ -263,7 +263,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-1c',
     breaks: 'a pessoa aceita sem prova um código que não é o que ela viu',
-    edits: [{ file: 'src/control.ts', find: 'if (tree !== now.tree) {', put: "if (tree === '') {" }],
+    edits: [{ file: 'src/control/control.ts', find: 'if (tree !== now.tree) {', put: "if (tree === '') {" }],
     test: { file: 'tests/p6-accept.test.ts', name: 'P28: mudou o código à mão enquanto esperava: accept é recusado, e recheck prova e entrega o que a pessoa fez' },
   },
   {
@@ -701,7 +701,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-4a',
     breaks: 'a issue vai a quem escreve como se fosse instrução',
-    edits: [{ file: 'src/draft.ts', find: '`# ${title}\\n\\n${asData(text)}`', put: '`# ${title}\\n\\n${text}`' }],
+    edits: [{ file: 'src/preparation/draft.ts', find: '`# ${title}\\n\\n${asData(text)}`', put: '`# ${title}\\n\\n${text}`' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C19: quem escreve e quem lê só têm ferramentas de leitura, e a issue vai marcada como dado' },
   },
   {
@@ -725,37 +725,37 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-5a',
     breaks: 'cada chamada pode gastar o teto inteiro',
-    edits: [{ file: 'src/drafting.ts', find: 'limits.usd - this.spent.usd', put: 'limits.usd' }],
+    edits: [{ file: 'src/preparation/drafting.ts', find: 'limits.usd - this.spent.usd', put: 'limits.usd' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C17: cada chamada recebe só o que resta do teto' },
   },
   {
     id: 'curto-5b',
     breaks: 'o teto não aparece antes do gasto',
-    edits: [{ file: 'src/drafting.ts', find: '  say(limitText(plan.limits));', put: '  if (text === \'\') say(limitText(plan.limits));' }],
+    edits: [{ file: 'src/preparation/drafting.ts', find: '  say(limitText(plan.limits));', put: '  if (text === \'\') say(limitText(plan.limits));' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C16, C17, C18: a issue vira um ticket conferido, com o teto antes, o caminho sugerido e o comando que começa' },
   },
   {
     id: 'curto-6a',
     breaks: 'um ticket que nasceu no meio é apagado',
-    edits: [{ file: 'src/drafting.ts', find: '{ flag: \'wx\' }', put: '{ flag: \'w\' }' }],
+    edits: [{ file: 'src/preparation/drafting.ts', find: '{ flag: \'wx\' }', put: '{ flag: \'w\' }' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C18: um arquivo que nasce no meio não é tocado, e o ticket vai para 25-2.md, com o preparo dele' },
   },
   {
     id: 'curto-6b',
     breaks: 'um rascunho que a pessoa editou não impede gastar de novo',
-    edits: [{ file: 'src/drafting.ts', find: 'if (saved !== undefined) {', put: 'if (saved !== undefined && !saved.isDraft) {' }],
+    edits: [{ file: 'src/preparation/drafting.ts', find: 'if (saved !== undefined) {', put: 'if (saved !== undefined && !saved.isDraft) {' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C18: com ticket ou rascunho da issue, recusa antes de gastar e não toca nele' },
   },
   {
     id: 'curto-6c',
     breaks: 'o setup troca uma configuração que já existe',
-    edits: [{ file: 'src/configured.ts', find: '  if (fs.existsSync(place.dir)) throw taken(name, place.dir);', put: '  fs.rmSync(place.dir, { recursive: true, force: true });' }],
+    edits: [{ file: 'src/preparation/configured.ts', find: '  if (fs.existsSync(place.dir)) throw taken(name, place.dir);', put: '  fs.rmSync(place.dir, { recursive: true, force: true });' }],
     test: { file: 'tests/c4-setup.test.ts', name: 'C14: setup recusa um nome que já tem configuração, e não toca nela' },
   },
   {
     id: 'curto-7',
     breaks: 'o setup roda os testes do repositório para ver se funcionam',
-    edits: [{ file: 'src/configured.ts', find: '  const tree = readTree(repository, commit);', put: '  const tree = readTree(repository, commit);\n  process.getBuiltinModule(\'node:child_process\').spawnSync(\'npm\', [\'test\'], { cwd: repository });' }],
+    edits: [{ file: 'src/preparation/configured.ts', find: '  const tree = readTree(repository, commit);', put: '  const tree = readTree(repository, commit);\n  process.getBuiltinModule(\'node:child_process\').spawnSync(\'npm\', [\'test\'], { cwd: repository });' }],
     test: { file: 'tests/c4-setup.test.ts', name: 'C14: setup não roda comando do repositório nem gancho dele' },
   },
   {
