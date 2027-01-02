@@ -1,23 +1,20 @@
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { deliveryWarnings, dependencyLines, namesOf, overlapWarnings, planReopening, releasedNow } from './parallel/index.ts';
-import { readPrepared } from './drafting.ts';
-import { BrokenCopy, currentCopy, endRun, freeze, isHalfAbandoned, keepDelivery, onCopy, tipOf } from './repository/index.ts';
-import { acquireIdle, acquireLock, launchConductor, oneLine, Refused, shellWord } from './system/index.ts';
-import { findProject } from './configured.ts';
+import { deliveryWarnings, dependencyLines, namesOf, overlapWarnings, planReopening, releasedNow } from '../parallel/index.ts';
+import { copyFlow, currentCommit, findCase, findProject, loadNextVersion, loadRequest, readPrepared, type Request, suggest } from '../preparation/index.ts';
+import { BrokenCopy, currentCopy, endRun, freeze, isHalfAbandoned, keepDelivery, onCopy, tipOf } from '../repository/index.ts';
+import { acquireIdle, acquireLock, launchConductor, oneLine, Refused, shellWord } from '../system/index.ts';
 import {
   ACCEPT, APPROVED_SHORT, type Compared, computeState, type Conversation, copyProblem, declaredVerdicts, diedAt, draftRun, type EventBody, findRun,
   type Flow, hasProof, isApproval, isApproving, isAwaiting, isSameTicket, isTerminal, Journal, lastWrite, limitText, own, type PersonStep, type Prepared,
   type Project, proveStep, publishRun, readCopy, readEvents, readIfThere, readProject, requireMachine, type RunDir, type RunState, saveVersion,
   ticketChanges, viewRun,
-} from './run/index.ts';
-import { copyFlow, loadNextVersion, loadRequest, type Request, suggest } from './intake.ts';
-import { casesIfThere, compareDelivery, findItem, fits, itemText, promiseIfThere, type ReviewRequest } from './evaluation/index.ts';
-import { currentCommit, findCase } from './cases.ts';
-import { unproven } from './proof/index.ts';
-import { LOCKED } from './ticket/index.ts';
-import { saveRoles } from './agent/index.ts';
-import { checkDelivered, destinations, publish, summaryLines, toDeliveryInfo } from './delivery/index.ts';
+} from '../run/index.ts';
+import { casesIfThere, compareDelivery, findItem, fits, itemText, promiseIfThere, type ReviewRequest } from '../evaluation/index.ts';
+import { unproven } from '../proof/index.ts';
+import { LOCKED } from '../ticket/index.ts';
+import { saveRoles } from '../agent/index.ts';
+import { checkDelivered, destinations, publish, summaryLines, toDeliveryInfo } from '../delivery/index.ts';
 
 /** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução, com o limite no fim. */
 export type Ready = { request: Request; prepared?: Prepared; warnings: string[] };

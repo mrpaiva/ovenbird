@@ -333,9 +333,9 @@ test('janela, critério 11: o leitor não alcança o que grava: control, launch 
   // Sem estas três pontas, a busca não prova nada: o leitor precisa alcançar o que lê, e o que escreve pelo programa de pedido, sim.
   assert.ok(reached.has('src/seen.ts'), 'a busca tem de alcançar src/seen.ts');
   assert.ok(reached.has('src/run/store.ts'), 'a busca tem de alcançar src/run/store.ts');
-  for (const banned of ['src/control.ts', 'src/system/launch.ts', 'src/cli.ts']) assert.equal(reached.has(banned), false, `o leitor não pode alcançar ${banned}`);
+  for (const banned of ['src/control/control.ts', 'src/system/launch.ts', 'src/cli.ts']) assert.equal(reached.has(banned), false, `o leitor não pode alcançar ${banned}`);
   const writer = reach('src/run-order.ts');
-  assert.ok(writer.has('src/control.ts'), 'a busca tem de alcançar src/control.ts a partir de src/run-order.ts');
+  assert.ok(writer.has('src/control/control.ts'), 'a busca tem de alcançar src/control/control.ts a partir de src/run-order.ts');
   assert.ok(writer.has('src/system/launch.ts'), 'a busca tem de alcançar src/system/launch.ts a partir de src/run-order.ts');
 });
 

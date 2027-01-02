@@ -8,7 +8,7 @@ import {
   type Pause, type PlanRule, type Queue, queueOf, queueText, readCopy, readEvents, readProject, type Result, type ReviewState, reviewState, type RunDir,
   type RunEvent, type RunState, type RunView, type SourceState, sourceState, STOP_REASONS, ticketChanges, timeLines, type Times, toHalt, triedOf,
 } from './run/index.ts';
-import { suggest } from './intake.ts';
+import { suggest } from './preparation/index.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof/index.ts';
 import {
   type Candidate, casesIfThere, isAdjusted, itemText, missingCase, money, newest, type Overall, type PendingItem, pendingItems, type PendingKind,

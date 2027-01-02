@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { findProject, setup } from './configured.ts';
-import { draftTicket } from './drafting.ts';
+import { draftTicket, findProject, loadFlow, loadRequest, setup } from './preparation/index.ts';
 import { BadUsage, calledAt, isBoxed, oneLine, Refused, shortId } from './system/index.ts';
-import { loadFlow, loadRequest } from './intake.ts';
 import { type Conversation, listRuns, readProject, viewRun } from './run/index.ts';
-import { answerRun, cancelRun, existing, prepareRun, previewPublish, publishDelivery, readable, reproveRun, requestWarnings, resumeNow, resumeRun, reviewRun, startRun, type Reviewed } from './control.ts';
+import {
+  answerRun, cancelRun, existing, prepareRun, previewPublish, publishDelivery, readable, reproveRun, requestWarnings, resumeNow, resumeRun,
+  type Reviewed, reviewRun, startRun,
+} from './control/index.ts';
 import { comparedText, printOverall, printPending, printRun, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
 import { type Facts, isAdjusted, missingCase, type Overall, parseReview, projectStats, type ReviewRequest, sharedStreak, type Stats, type Unreadable } from './evaluation/index.ts';
 

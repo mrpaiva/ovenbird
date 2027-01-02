@@ -1,6 +1,6 @@
-import { type Advice, ADVICE_REASONS, asData, BOX_LIMITS, type Draft, type WrongFix } from './agent/index.ts';
-import { oneLine } from './system/index.ts';
-import { readTicket } from './ticket/index.ts';
+import { type Advice, ADVICE_REASONS, asData, BOX_LIMITS, type Draft, type WrongFix } from '../agent/index.ts';
+import { oneLine } from '../system/index.ts';
+import { readTicket } from '../ticket/index.ts';
 
 /** Um texto que começa por um bloco de código. Com outra crase na linha, é só um trecho dela. */
 const FENCE = /^(`{3,}(?!.*`)|~{3})/;

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, isRoot, missingIdentity, readBlobs, readTree, tipOf } from './repository/index.ts';
-import { configRoot, EXAMPLE_DIR, oneLine, Refused, shellWord } from './system/index.ts';
+import { git, isRoot, missingIdentity, readBlobs, readTree, tipOf } from '../repository/index.ts';
+import { configRoot, EXAMPLE_DIR, oneLine, Refused, shellWord } from '../system/index.ts';
 import { deduce } from './setup.ts';
 
 /** Onde fica cada coisa da configuração de um projeto. */

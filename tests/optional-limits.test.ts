@@ -409,7 +409,7 @@ test('issue 114, parte 3, critério 5: limitText formata os cinco casos', () => 
 
 test('issue 114, parte 3, critério 5: a linha limite: fica no fim dos avisos do run, e não em requestWarnings nem no check', async (t) => {
   const world = new AgentWorld(t);
-  const control = JSON.stringify(path.join(import.meta.dirname, '..', 'src', 'control.ts'));
+  const control = JSON.stringify(path.join(import.meta.dirname, '..', 'src', 'control', 'control.ts'));
   const helper = world.path('limite.mjs');
   fs.writeFileSync(helper, `import * as control from ${control};
 const ready = await control.prepareRun('project.json', 'ticket.md');

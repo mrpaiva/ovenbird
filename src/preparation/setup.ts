@@ -1,6 +1,6 @@
-import { isDependency } from './ticket/index.ts';
-import { isRecord, own, type Project, type ProjectCheck } from './run/index.ts';
-import { oneLine, shellWord } from './system/index.ts';
+import { isDependency } from '../ticket/index.ts';
+import { isRecord, own, type Project, type ProjectCheck } from '../run/index.ts';
+import { oneLine, shellWord } from '../system/index.ts';
 
 /** O que o repositório mostra, no commit de onde as execuções vão partir. */
 export type Seen = { files: readonly string[]; packageJson?: string; hasModules: boolean };

@@ -4,16 +4,16 @@ import path from 'node:path';
 import {
   blobAt, branchBehind, filtersIn, gitVersion, hasEntry, isRoot, missingIdentity, readHabits, readPlanned, readPrefixes, readTree, resolveBase,
   writtenRules,
-} from './repository/index.ts';
-import { checkTicket, type Planned, readTicket, type Suggestion, suggestionLine, suggestPath } from './ticket/index.ts';
-import { BrokenRoles, checkMachine, checkWorker, cloudWarnings, defaultLogin, findMissing, loadRoles, opencodeModels, type RoleFiles, usesOpencode } from './agent/index.ts';
-import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from './parallel/index.ts';
-import { oneLine, PROOF_DIR, Refused, shellWord } from './system/index.ts';
+} from '../repository/index.ts';
+import { checkTicket, type Planned, readTicket, type Suggestion, suggestionLine, suggestPath } from '../ticket/index.ts';
+import { BrokenRoles, checkMachine, checkWorker, cloudWarnings, defaultLogin, findMissing, loadRoles, opencodeModels, type RoleFiles, usesOpencode } from '../agent/index.ts';
+import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from '../parallel/index.ts';
+import { oneLine, PROOF_DIR, Refused, shellWord } from '../system/index.ts';
 import {
   approvalStep, checkFlow, checkProject, checkRoles, checkRuntime, deliverStep, type Flow, hasProof, isSameTicket, needsCopy, offersShort, type Prefixes,
   type Project, readCopy, readProject, rolesInUse, type RunDir, type RuntimePlan, type TicketState, ticketTitle, type TicketVersion, type WaitsOn,
-} from './run/index.ts';
-import { habitsLines, habitWarnings, toHabitsInfo } from './delivery/index.ts';
+} from '../run/index.ts';
+import { habitsLines, habitWarnings, toHabitsInfo } from '../delivery/index.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 

@@ -6,7 +6,7 @@
 // Um erro que não é recusa vai para o erro, sem nada na saída. Um pedido que não entende é recusado, nunca ignorado.
 import { isUtf8 } from 'node:buffer';
 import { buffer } from 'node:stream/consumers';
-import { answerRun, cancelRun, resumeRun } from './control.ts';
+import { answerRun, cancelRun, resumeRun } from './control/index.ts';
 import { calledAt, closeInherited, oneLine, Refused } from './system/index.ts';
 import { isRecord } from './run/index.ts';
 

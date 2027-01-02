@@ -15,10 +15,11 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/ticket/ticket.ts` | formato do ticket e a conferência; funções puras |
 | `src/ticket/check.ts` | confere um ticket contra o repositório e o fluxo: as seções, os nomes que ele cita e a branch que ocuparia o nome da entrega; diz também que pastas não podem ir para um texto publicado |
 | `src/ticket/short-path.ts` | sugere o caminho e diz se a mudança passou do que o ticket previa; funções puras |
-| `src/setup.ts`, `src/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
-| `src/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro dos limites que existem, e grava |
-| `src/draft.ts`, `src/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura e da recomendação de não mudar nada na tela, e a leitura da issue |
-| `src/progress.ts` | a linha do andamento do `ticket`: a etapa atual e o tempo dela, só num terminal |
+| `src/preparation/index.ts` | a porta do módulo `preparation`: só o que os outros módulos usam dele |
+| `src/preparation/setup.ts`, `src/preparation/configured.ts` | o que o `setup` deduz de um repositório, em funções puras, e quem lê, grava e acha a configuração pelo nome |
+| `src/preparation/drafting.ts` | o `ticket`: chama quem escreve e quem lê, dentro dos limites que existem, e grava |
+| `src/preparation/draft.ts`, `src/preparation/issue.ts` | o que os dois recebem e o arquivo que sai da resposta, em funções puras, as linhas da segunda leitura e da recomendação de não mudar nada na tela, e a leitura da issue |
+| `src/preparation/progress.ts` | a linha do andamento do `ticket`: a etapa atual e o tempo dela, só num terminal |
 | `src/run/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/repository/index.ts` | a porta do módulo `repository`: só o que os outros módulos usam dele |
 | `src/repository/names.ts` | procura no repositório os nomes que o ticket cita |
@@ -38,14 +39,15 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/seen.ts` | lê uma execução do disco para quem a mostra: o que o cartão do quadro usa, e o tempo e o gasto; não faz nada ao ser importado; só lê |
 | `src/follow.ts` | o laço de um leitor aberto: escreve numa linha JSON o que quem o chama leu das execuções, de novo quando isso muda, e um sinal de vida a cada 5 s, até a entrada fechar; recomeça com o motor do disco diante de um evento que não conhece; não faz nada ao ser importado; só lê |
 | `src/board-feed.ts` | lê as execuções do disco. Sem argumento, escreve o quadro numa linha JSON, uma vez; com `--follow`, fica aberto, escreve outro quadro quando algo muda e um sinal de vida a cada 5 s, até a entrada fechar, e recomeça com o motor do disco diante de um evento que não conhece; só lê |
-| `src/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
+| `src/preparation/cases.ts` | confere se um arquivo pode ser o caso novo de uma recusa ou defeito |
 | `src/run/versions.ts` | grava e confere as versões do ticket |
-| `src/control.ts` | o que a pessoa manda fazer com uma execução, sem imprimir nada: começar, responder, avaliar, publicar, retomar, seguir sem esperar, cancelar (também conferido: só encerra a execução parada no evento que a pessoa viu, sem condutor vivo) e provar de novo; não fica com a trava depois de abrir o condutor |
+| `src/control/index.ts` | a porta do módulo `control`: só o que os outros módulos usam dele |
+| `src/control/control.ts` | o que a pessoa manda fazer com uma execução, sem imprimir nada: começar, responder, avaliar, publicar, retomar, seguir sem esperar, cancelar (também conferido: só encerra a execução parada no evento que a pessoa viu, sem condutor vivo) e provar de novo; não fica com a trava depois de abrir o condutor |
 | `src/panel.ts` | o cabeçalho do painel de uma execução (o título, o resumo do ticket, a tentativa, o tempo e o gasto), os passos e a última volta, e o que o ticket diz (os casos, o que fica de fora, os limites, de onde ele veio, o texto inteiro e os avisos), a tabela das provas (o que cada caso viu no código de hoje e em cada tentativa), ou por que ela não pode ser mostrada, a caixa da aprovação (a pergunta, as respostas que o motor aceita e o caminho que ele sugere, ou por que o ticket não pode ser aprovado), a caixa da pergunta (o que foi perguntado, por que o agente parou, o que ele tentou, as respostas que o motor aceita e para qual delas vai o texto livre), a caixa de uma parada por limite (qual limite acabou, quanto já foi usado e o que retomar libera), a de uma queda ou de uma falha (quando e onde foi, e o que retomar faz), a do que só o terminal resolve (a pergunta e, com o condutor vivo, o comando), e a confirmação de cancelar (o que sai do quadro, o que fica guardado e quanto já foi gasto, ou, numa nova prova, a entrega que volta a valer); funções puras |
 | `src/run-feed.ts` | lê do disco a execução que recebe como argumento e escreve numa linha JSON o que `src/panel.ts` decide, uma vez; com `--follow` depois dela, fica aberto, escreve de novo quando a linha muda e um sinal de vida a cada 5 s, até a entrada fechar, e recomeça com o motor do disco diante de um evento que não conhece; só lê |
-| `src/run-order.ts` | recebe pela entrada, numa linha JSON, a resposta, a retomada ou o cancelamento conferido que outro programa pede a uma execução, confere a forma, chama `src/control.ts` e diz numa linha se ela valeu ou por que foi recusada |
+| `src/run-order.ts` | recebe pela entrada, numa linha JSON, a resposta, a retomada ou o cancelamento conferido que outro programa pede a uma execução, confere a forma, chama `src/control/control.ts` e diz numa linha se ela valeu ou por que foi recusada |
 | `src/cli.ts`, `src/report.ts` | comandos e o que eles imprimem |
-| `src/intake.ts` | o que uma execução recebe: lê e confere o fluxo, o projeto e o pedido inteiro, lê a versão nova do ticket e copia a pasta do fluxo |
+| `src/preparation/intake.ts` | o que uma execução recebe: lê e confere o fluxo, o projeto e o pedido inteiro, lê a versão nova do ticket e copia a pasta do fluxo |
 | `src/run/store.ts` | pasta da execução e leitura do estado atual; também reconhece, pelo nome, os projetos de exemplo |
 | `src/run/journal.ts` | gravação e leitura de `events.jsonl` |
 | `src/system/index.ts` | a porta do módulo `system`: só o que os outros módulos usam dele |
