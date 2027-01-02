@@ -239,6 +239,8 @@ const SHOWN = MESSAGE as unknown as RunPanel;
 const ASKED = { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved' };
 /** A mensagem com uma troca. Com `act` que o tipo do motor não tem, a conversão passa por `unknown`, como em `SHOWN`. */
 const shownWith = (change: object): RunPanel => ({ ...MESSAGE, stop: { ...STOP, ...change } }) as unknown as RunPanel;
+/** O pedido, lido como o de uma resposta. */
+const answerFrom = (asked: unknown, shown: RunPanel): { option?: string; text?: string } | undefined => orderFrom(asked, shown) as { option?: string; text?: string } | undefined;
 /** A página pode mandar a mensagem como vier, e `orderFrom` recebe qualquer coisa. */
 const asShown = (value: unknown): RunPanel | PanelProblem | undefined => value as RunPanel | PanelProblem | undefined;
 
@@ -248,14 +250,14 @@ test('janela, critério 17: o pedido que cabe na última mensagem sai num objeto
   assert.deepEqual(plain, { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved' });
   assert.notEqual(plain, ASKED);
   assert.equal('text' in (plain as object), false, 'sem texto, o objeto não traz o campo');
-  for (const { verdict } of STOP.options) assert.equal(orderFrom({ ...ASKED, option: verdict }, SHOWN)?.option, verdict, verdict);
+  for (const { verdict } of STOP.options) assert.equal(answerFrom({ ...ASKED, option: verdict }, SHOWN)?.option, verdict, verdict);
   assert.deepEqual(orderFrom({ ...ASKED, text: 'oi' }, SHOWN), { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved', text: 'oi' });
   assert.deepEqual(orderFrom({ ...ASKED, text: '' }, SHOWN), { run: 'aaaaaa', seen: 9, verb: 'answer', option: 'approved', text: '' });
   const undef = orderFrom({ ...ASKED, text: undefined }, SHOWN);
   assert.deepEqual(undef, plain);
   assert.equal('text' in (undef as object), false, 'text igual a undefined não sai');
-  assert.equal(orderFrom({ ...ASKED, text: 'a'.repeat(10_000) }, SHOWN)?.text?.length, 10_000);
-  assert.equal(orderFrom({ ...ASKED, text: '🐦'.repeat(5_000) }, SHOWN)?.text?.length, 10_000);
+  assert.equal(answerFrom({ ...ASKED, text: 'a'.repeat(10_000) }, SHOWN)?.text?.length, 10_000);
+  assert.equal(answerFrom({ ...ASKED, text: '🐦'.repeat(5_000) }, SHOWN)?.text?.length, 10_000);
   assert.deepEqual(orderFrom(ASKED, shownWith({ act: 'answer' })), plain);
   assert.deepEqual({ ASKED, SHOWN }, before, 'o pedido e a mensagem não mudam');
 });
@@ -286,4 +288,20 @@ test('janela, critério 17: o pedido que não cabe não devolve nada, sem lança
   ];
   for (const [name, shown] of shownBad) assert.equal(orderFrom(ASKED, shown), undefined, name);
   assert.equal(orderFrom(null, asShown(MESSAGE)), undefined, 'pedido nulo com a mensagem boa');
+});
+
+test('janela, critérios 17 e 34: o pedido de retomar só cabe na caixa que retoma, sem resposta nem texto', () => {
+  const resume = shownWith({ act: 'resume', options: undefined, resume: { label: 'Retomar', line: 'l' } });
+  const asked = { run: 'aaaaaa', seen: 9, verb: 'resume' };
+  const made = orderFrom(asked, resume);
+  assert.deepEqual(made, asked);
+  assert.notEqual(made, asked);
+  const bad: [string, unknown, RunPanel][] = [
+    ['com resposta', { ...asked, option: 'approved' }, resume], ['com resposta indefinida', { ...asked, option: undefined }, resume],
+    ['com texto', { ...asked, text: 'oi' }, resume], ['com texto vazio', { ...asked, text: '' }, resume], ['com outro campo', { ...asked, now: true }, resume],
+    ['execução outra', { ...asked, run: 'bbbbbb' }, resume], ['número velho', { ...asked, seen: 8 }, resume],
+    ['cancelar', { ...asked, verb: 'cancel' }, resume], ['uma resposta na caixa que retoma', ASKED, resume],
+    ['numa aprovação', asked, SHOWN], ['numa pergunta', asked, shownWith({ act: 'answer' })], ['no que só o terminal resolve', asked, shownWith({ act: 'terminal' })],
+  ];
+  for (const [name, one, shown] of bad) assert.equal(orderFrom(one, shown), undefined, name);
 });

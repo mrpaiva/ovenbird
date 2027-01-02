@@ -123,13 +123,6 @@ test('janela, critério 20: com a leitura em erro, as frases do pedido continuam
   assert.equal(draw(openBox(asking()), broken).includes('run-notes'), false);
 });
 
-test('janela, critério 13: uma parada que a janela ainda não resolve continua com a linha do terminal', () => {
-  const resume = { act: 'resume' as const, question: 'O limite de gasto acabou. Retomar?', resume: { label: 'Retomar com mais US$ 2,00', line: '' } };
-  const html = draw(openBox({ ...asking(), stop: resume }));
-  assert.equal(html.includes('run-turn'), false);
-  assert.ok(text(html).includes('No terminal: ovenbird status aaaaaa'));
-});
-
 test('janela, critério 20: o aviso no alto traz o título, as linhas e o botão que o fecha, e sem aviso o lugar fica vazio', () => {
   assert.equal(drawNotices([]), '<div class="notices" role="status"></div>');
   assert.equal(text(drawNotices([{ id: 0, title: 'Frete', lines: ['O Ovenbird não aceitou:', 'mudou'] }])), 'Frete O Ovenbird não aceitou: mudou Fechar o aviso');
@@ -204,4 +197,84 @@ test('janela, critério 27: uma pergunta sem resposta que a janela possa dar fic
   const html = draw(openBox(question({ options: [] })));
   assert.equal(html.includes('run-turn'), false);
   assert.ok(text(html).includes('No terminal: ovenbird status aaaaaa'));
+});
+
+const RESUME = { label: 'Retomar com mais 30 min', line: 'Retomar continua a mesma conversa, de onde parou, com um limite igual ao primeiro.' };
+const STEP = { label: 'Retomar deste passo', line: 'Retomar não abre limite novo: o gasto e o tempo continuam de onde estavam.' };
+/** Uma parada, com a frase de abertura, a caixa e o gasto que se quiser. */
+const halted = (stop: RunPanel['stop'], more: Partial<RunPanel> = {}): RunPanel => ({ ...asking(), heading: 'Implementar', intro: undefined, ...more, stop });
+const limit = (usage: RunPanel['usage']): RunPanel =>
+  halted({ act: 'resume', question: 'O tempo acabou no meio de Implementar. Continuo?', ago: 'há 6 min', resume: RESUME }, { intro: 'Parei no limite de tempo. O que já foi feito está guardado.', usage });
+/** O quadro do tempo e do gasto: o texto, a largura de cada barra e quantas estão cheias. */
+const meters = (html: string): [string, string[], number] => {
+  const part = html.slice(html.indexOf('<div class="run-usage"'), html.indexOf('<div class="run-turn"'));
+  return [text(part), [...part.matchAll(/width:([^"]+)"/g)].map(([, width]) => width!), part.split('data-over').length - 1];
+};
+
+test('janela, critério 31: a parada por limite mostra a frase, o tempo e o gasto contra o que foi liberado, e o botão que diz o que libera', () => {
+  const html = draw(openBox(limit({ minutes: 30, of_minutes: 30, usd: 1.12, of_usd: 2 })));
+  assert.ok(text(html).includes('Implementar Parei no limite de tempo. O que já foi feito está guardado. Tempo de trabalho 30 min de 30 min Gasto US$ 1,12 de US$ 2,00'));
+  assert.deepEqual(meters(html).slice(1), [['100%', '56.00000000000001%'], 1]);
+  assert.equal(html.includes('run-alert'), false);
+  assert.equal(text(turnOf(html)), `Sua vez, há 6 min O tempo acabou no meio de Implementar. Continuo? ${RESUME.line} Retomar com mais 30 min`);
+  assert.deepEqual(buttons(html), [['Retomar com mais 30 min', false]]);
+});
+
+test('janela, critério 31: depois de retomar o limite soma; com gasto perdido, "ao menos"; sem limite, sem o "de" e sem barra; passado do limite, a barra para no fim', () => {
+  const cases: [NonNullable<RunPanel['usage']>, string, string[], number][] = [
+    [{ minutes: 31, of_minutes: 62, usd: 20.08, of_usd: 20 }, 'Tempo de trabalho 31 min de 62 min Gasto US$ 20,08 de US$ 20,00', ['50%', '100%'], 1],
+    [{ minutes: 3, of_minutes: 3, usd: 0.5, at_least: true }, 'Tempo de trabalho ao menos 3 min de 3 min Gasto ao menos US$ 0,50', ['100%'], 1],
+    [{ minutes: 0, of_minutes: 0.5, usd: 0, of_usd: 0 }, 'Tempo de trabalho 0 min de 0,5 min Gasto US$ 0,00 de US$ 0,00', ['0%', '100%'], 1],
+    [{ minutes: 7, usd: 2, of_usd: 4 }, 'Tempo de trabalho 7 min Gasto US$ 2,00 de US$ 4,00', ['50%'], 0],
+  ];
+  for (const [usage, ...seen] of cases) assert.deepEqual(meters(draw(openBox(limit(usage)))), seen);
+});
+
+test('janela, critério 32: no limite do plano, a caixa traz a hora da volta, e não há aviso nem gasto', () => {
+  const html = draw(openBox(halted({ act: 'resume', question: 'O limite do seu plano acabou no meio de Implementar. Continuo?', why: 'Ele volta às 15:04.', resume: { label: 'Retomar', line: 'Retomar tenta de novo.' } })));
+  assert.equal(text(turnOf(html)), 'Sua vez O limite do seu plano acabou no meio de Implementar. Continuo? Ele volta às 15:04. Retomar tenta de novo. Retomar');
+  assert.equal(/run-alert|run-usage/.test(html), false);
+});
+
+test('janela, critério 33: a queda e a falha mostram no aviso o que houve e o porquê, uma vez só, e a caixa retoma deste passo', () => {
+  for (const [intro, question, why] of [['O Ovenbird caiu às 14:32', 'A execução parou sem terminar. Retomo?', 'Parou em Provar a mudança.'], ['A execução falhou em Implementar.', 'Retomo?', 'claude: <b>erro</b>']] as const) {
+    const html = draw(openBox(halted({ act: 'resume', question, why, resume: STEP }, { intro })));
+    const alert = html.slice(html.indexOf('<div class="run-alert"'), html.indexOf('<div class="run-turn"'));
+    assert.equal(text(alert).replaceAll('&lt;', '<').replaceAll('&gt;', '>'), `${intro} ${why}`);
+    assert.equal(text(html).split(intro).length, 2, 'a frase sai uma vez');
+    assert.equal(text(turnOf(html)), `Sua vez ${question} ${STEP.line} Retomar deste passo`);
+  }
+  const plain = draw(openBox(halted({ act: 'resume', question: 'Retomo?', resume: STEP }, { intro: 'A execução falhou em Implementar.' })));
+  assert.ok(text(plain).includes('A execução falhou em Implementar. Sua vez'), 'sem o detalhe, só a frase');
+  const noHour = draw(openBox(halted({ act: 'resume', question: 'Retomo?', why: 'Parou em Revisar.', resume: STEP })));
+  assert.ok(text(turnOf(noHour)).includes('Parou em Revisar.'), 'sem a hora, o lugar fica na caixa');
+});
+
+test('janela, critérios 19 e 34: com o pedido a caminho, o botão se desliga e diz Enviando…; recusado, ele volta', () => {
+  const sent = then(openBox(limit(undefined)), { type: 'sent', option: 'resume' });
+  assert.deepEqual(buttons(draw(sent)), [['Enviando…', true]]);
+  const refused = then(sent, { type: 'answered', outcome: { refused: ['ela já voltou'] } });
+  assert.deepEqual(buttons(draw(refused)), [['Retomar com mais 30 min', false]]);
+  assert.ok(text(turnOf(draw(refused))).includes('O Ovenbird não aceitou: ela já voltou'));
+});
+
+test('janela, critério 35: o que só o terminal resolve mostra a pergunta, o motivo e os comandos, sem botão de pedido', () => {
+  const stuck = halted({ act: 'terminal', question: 'A fila está presa. O que faço?', why: 'O machine.json não pode ser lido.', hint: 'Para cancelar: ovenbird cancel aaaaaa' });
+  const html = draw(openBox(stuck));
+  assert.equal(text(turnOf(html)), 'Sua vez A fila está presa. O que faço? O machine.json não pode ser lido. No terminal: ovenbird status aaaaaa Para cancelar: ovenbird cancel aaaaaa');
+  assert.ok(html.includes('<code>ovenbird cancel aaaaaa</code>'));
+  assert.deepEqual(buttons(html), []);
+  assert.equal(text(html).split('No terminal:').length, 2);
+  const unknown = draw(openBox(halted({ act: 'terminal', question: 'Parou.' })));
+  assert.equal(text(turnOf(unknown)), 'Sua vez Parou. No terminal: ovenbird status aaaaaa');
+  // A execução muda por fora: a caixa antiga fica, e só o clique traz a nova.
+  const locked = then(openBox(stuck), { type: 'read', run: { ...stuck, seen: 3 } });
+  assert.deepEqual(buttons(draw(locked)), [['Ver o que mudou', false]]);
+});
+
+test('janela, critério 21: uma parada também mostra o que foi escrito para a pergunta de antes', () => {
+  for (const run of [limit(undefined), halted({ act: 'terminal', question: 'Parou.' })]) {
+    const html = draw(openBox(run), undefined, { seen: 2, text: '', before: 'uma linha só' });
+    assert.ok(text(turnOf(html)).includes('Você tinha escrito: uma linha só'));
+  }
 });

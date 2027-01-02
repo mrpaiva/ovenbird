@@ -1,9 +1,9 @@
 // O painel de uma execução: o projeto, o título, o resumo, as etiquetas e os passos, ou o aviso de que ela não pode ser lida; e, na
 // coluna da direita, a tabela dos casos com o que cada prova viu, o que fica de fora, os limites, a origem, os avisos e o ticket inteiro.
-// Numa aprovação ou numa pergunta, a caixa de "Sua vez", de `stop-box.tsx`, fica embaixo dela. Quem o abre sobre o quadro é `run-panel.tsx`.
+// Quando a execução espera a pessoa, a caixa de "Sua vez", de `stop-box.tsx`, fica embaixo dela. Quem o abre sobre o quadro é `run-panel.tsx`.
 import { type ReactNode, useState } from 'react';
-import type { PanelCell, PanelProblem, PanelProof, PanelStep, PanelStop, PanelTicket, RunPanel } from '../../../src/panel.ts';
-import { AnswerBox, ApprovalBox, Notes, type Turn } from './stop-box.tsx';
+import type { PanelCell, PanelProblem, PanelProof, PanelStep, PanelStop, PanelTicket, PanelUsage, RunPanel } from '../../../src/panel.ts';
+import { AnswerBox, ApprovalBox, Notes, ResumeBox, TerminalBox, type Turn } from './stop-box.tsx';
 import { type Arrow, arrowsOf, clean, cleanLines } from './view.ts';
 
 /** O traço de `ICONS.arrow`, de `board-page.tsx`, copiado porque aquele arquivo não o exporta. */
@@ -18,6 +18,9 @@ const KINDS: Record<PanelStep['kind'], string> = {
   agent: 'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4M2 20a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
   script: 'M12 19h8M4 17l6-6-6-6',
 };
+
+/** O triângulo de aviso. */
+const ALERT = 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01';
 
 /** Os traços de certo e de errado, de `MARKS`, em `board-page.tsx`, copiados porque aquele arquivo não os exporta. */
 const SIGNS: Partial<Record<PanelCell['mark'], { d: string; label: string }>> = {
@@ -119,6 +122,47 @@ function Found({ stop: { why, reason, tried = [] } }: { stop: PanelStop }) {
   );
 }
 
+/** O que já foi usado de um limite, com a barra contra o que foi liberado. Sem limite, só o que foi usado. */
+function Meter({ name, used, limit, write, isLeast }: { name: string; used: number; limit?: number; write: (amount: number) => string; isLeast: boolean }) {
+  const share = limit === undefined ? 0 : limit === 0 ? 1 : Math.min(used / limit, 1);
+  return (
+    <div className="run-meter" data-over={share === 1 || undefined}>
+      <p>{name}</p>
+      <p>
+        {isLeast ? 'ao menos ' : null}<b>{write(used)}</b>{limit === undefined ? null : ` de ${write(limit)}`}
+      </p>
+      {limit === undefined ? null : <span aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></span>}
+    </div>
+  );
+}
+
+const minutes = (amount: number): string => `${String(amount).replace('.', ',')} min`;
+const dollars = (amount: number): string => `US$ ${amount.toFixed(2).replace('.', ',')}`;
+
+/** O tempo e o gasto de uma parada por limite. */
+function Usage({ usage }: { usage: PanelUsage }) {
+  const isLeast = usage.at_least === true;
+  return (
+    <div className="run-usage">
+      <Meter name="Tempo de trabalho" used={usage.minutes} limit={usage.of_minutes} write={minutes} isLeast={isLeast} />
+      <Meter name="Gasto" used={usage.usd} limit={usage.of_usd} write={dollars} isLeast={isLeast} />
+    </div>
+  );
+}
+
+/** O aviso de uma queda ou de uma falha: o que houve, e onde ou por quê. */
+function Alert({ text, why }: { text: string; why?: string }) {
+  return (
+    <div className="run-alert">
+      <Icon d={ALERT} />
+      <div>
+        <p>{text}</p>
+        <Cut text={why} />
+      </div>
+    </div>
+  );
+}
+
 /** Abaixo da tabela, só o que veio: o que fica de fora, os limites, a origem, os avisos e o ticket inteiro, que abre sem código. */
 function TicketRest({ ticket }: { ticket?: PanelTicket }) {
   const facts = [
@@ -198,6 +242,20 @@ function Head({ run, mark, actions }: Frame & { run?: RunPanel }) {
   );
 }
 
+/** A caixa de cada parada. */
+function StopBox({ stop, isTold, turn }: { stop: NonNullable<RunPanel['stop']>; isTold: boolean; turn: Turn }) {
+  switch (stop.act) {
+    case 'approve':
+      return <ApprovalBox stop={stop} {...turn} />;
+    case 'answer':
+      return <AnswerBox stop={stop} {...turn} />;
+    case 'resume':
+      return <ResumeBox stop={stop} isTold={isTold} {...turn} />;
+    case 'terminal':
+      return <TerminalBox stop={stop} {...turn} />;
+  }
+}
+
 /**
  * Os passos à esquerda; à direita, o passo atual, a tabela e o resto do ticket, e por último a caixa de "Sua vez", ou a linha do
  * terminal onde a janela ainda não sabe responder. As frases de um pedido ficam no alto quando a caixa dele já não está.
@@ -210,8 +268,9 @@ function Columns({ run, turn }: { run: RunPanel; turn?: Turn }) {
   const heading = clean(run.heading ?? '');
   const intro = clean(run.intro ?? '');
   // Uma pergunta sem resposta que a janela possa dar fica com a linha do terminal.
-  const stop = run.stop?.act === 'approve' || (run.stop?.act === 'answer' && run.stop.options?.length > 0) ? run.stop : undefined;
-  const Box = stop?.act === 'answer' ? AnswerBox : ApprovalBox;
+  const stop = run.stop?.act === 'answer' && !(run.stop.options?.length > 0) ? undefined : run.stop;
+  // Numa queda ou falha, a frase de abertura é o aviso. Uma parada por tempo ou gasto também tem frase, e vem sempre com o que foi usado.
+  const isBroken = stop?.act === 'resume' && run.usage === undefined && intro !== '';
   return (
     <div className="run-columns">
       <div className="run-side">
@@ -240,16 +299,18 @@ function Columns({ run, turn }: { run: RunPanel; turn?: Turn }) {
       </div>
       <div className="run-main">
         {turn === undefined || stop !== undefined ? null : <Notes {...turn} />}
-        {heading === '' && intro === '' ? null : (
+        {heading === '' && (intro === '' || isBroken) ? null : (
           <div className="run-now">
             {heading === '' ? null : <h3>{heading}</h3>}
-            {intro === '' ? null : <p>{intro}</p>}
+            {intro === '' || isBroken ? null : <p>{intro}</p>}
           </div>
         )}
+        {isBroken ? <Alert text={intro} why={stop.why} /> : null}
+        {run.usage === undefined ? null : <Usage usage={run.usage} />}
         {stop?.act === 'answer' ? <Found stop={stop} /> : null}
         <CasesTable ticket={run.ticket} proof={run.proof} />
         <TicketRest ticket={run.ticket} />
-        {turn !== undefined && stop !== undefined ? <Box key={`${run.run} ${run.seen}`} stop={stop} {...turn} /> : hasYou ? (
+        {turn !== undefined && stop !== undefined ? <StopBox key={`${run.run} ${run.seen}`} stop={stop} isTold={isBroken} turn={turn} /> : hasYou ? (
           <p className="run-terminal">
             No terminal: <code>{`ovenbird status ${clean(run.run)}`}</code>
           </p>

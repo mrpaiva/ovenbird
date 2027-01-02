@@ -10,7 +10,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ELECTRON } from '../src/start.ts';
-import { agentSteps, AgentWorld, EDIT } from '../../tests/agents.ts';
+import { agentSteps, AgentWorld, EDIT, RUNTIME } from '../../tests/agents.ts';
 import { ticket } from '../../tests/tickets.ts';
 import { person as personStep } from '../../tests/world.ts';
 import { ASKED, CODING, conduct, DELIVERED, isConducted, lines, REPOSITORY, runsOf, snapshot, writeRun } from './runs.ts';
@@ -1356,6 +1356,97 @@ test('janela, critérios 26 a 30: com o motor de verdade, a janela responde a um
     await until(() => answers().length === 3 || undefined, 'a terceira resposta');
     assert.equal(answers()[2], 'continue: ', 'só espaços não vão como texto');
     await until(() => world.status(id).state === 'delivered' || undefined, 'a entrega');
+  });
+  const ended = finish(screen);
+  process.kill(starter.pid, 'SIGTERM');
+  await ended;
+});
+
+test('janela, critérios 31, 34 e 35: retomar manda um pedido só, sem resposta nem texto, e o que só o terminal resolve não tem botão', { timeout: 60_000 }, async (t) => {
+  const fake = await withFake(t, 'calado');
+  const { ask, src } = fake;
+  const file = path.join(src, 'pedidos');
+  const orders = (): string[] => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trimEnd().split('\n') : []);
+  fs.writeFileSync(path.join(src, 'pedido-modo'), 'calado');
+  fake.turn('vivo');
+  fake.turn('limite-3', 'painel-');
+  await fake.until(`${cardNamed('Leitor 1')} !== undefined`);
+  await ask({ click: cardNamed('Leitor 1') });
+  await fake.until(`${turnButton('Retomar com mais 30 min')}?.disabled === false`);
+  assert.equal(await ask({ page: `[...${PANEL}.querySelectorAll('.run-meter')].map((one) => one.innerText.replace(/\\s+/g, ' ')).join('; ')` }), 'Tempo de trabalho 30 min de 30 min; Gasto US$ 1,12 de US$ 2,00');
+  const wide = (await ask({ page: `[...${PANEL}.querySelectorAll('.run-meter i')].map((one) => one.getBoundingClientRect().width / one.parentElement.getBoundingClientRect().width)` })) as number[];
+  assert.deepEqual(wide.map((one) => Math.round(one * 100)), [100, 56]);
+
+  const fits = { run: 'aaaaa1', seen: 3, verb: 'resume' };
+  const wrong = [{ ...fits, seen: 2 }, { ...fits, option: 'approved' }, { ...fits, text: 'oi' }, { ...fits, verb: 'answer', option: 'resume' }];
+  const refused = { refused: ['o pedido não é um dos que o painel oferece; nada foi gravado'] };
+  assert.deepEqual(await ask({ page: `Promise.all(${JSON.stringify(wrong)}.map((one) => window.ovenbird.ask(one)))` }), wrong.map(() => refused));
+  await ask({ page: `{ const go = ${turnButton('Retomar com mais 30 min')}; go.click(); go.click(); }` });
+  await fake.until(`${turnButton('Enviando…')}?.disabled === true`);
+  await until(() => orders().length === 1 || undefined, 'o pedido');
+  fs.writeFileSync(path.join(src, 'pedido-modo'), 'feito');
+  await fake.until(`${TURN_TEXT}.includes('Gravado. O Ovenbird segue daqui.')`);
+  assert.deepEqual(orders().map((line) => JSON.parse(line) as object), [{ v: 1, ...fits }]);
+
+  // O segundo clique de um clique duplo em "Ver o que mudou" cairia no botão da caixa nova: ela começa desligada.
+  fake.turn('limite-4', 'painel-');
+  await fake.until(`${TURN_TEXT}.includes('O tempo acabou no evento 4.')`);
+  fake.turn('limite-5', 'painel-');
+  await fake.until(`${TURN_TEXT}.includes('A execução mudou.')`);
+  assert.equal(await ask({ page: `new Promise((done) => { ${turnButton('Ver o que mudou')}.click(); const look = () => ${TURN_TEXT}.includes('O tempo acabou no evento 5.') ? done(${FREE}) : requestAnimationFrame(look); look(); })` }), 0);
+  await fake.until(`${turnButton('Retomar com mais 30 min')}?.disabled === false`);
+
+  fake.turn('presa-6', 'painel-');
+  await fake.until(`${turnButton('Ver o que mudou')} !== undefined`);
+  await ask({ click: turnButton('Ver o que mudou') });
+  await fake.until(`${TURN_TEXT}.includes('Presa no evento 6.')`);
+  const said = (await ask({ page: TURN_TEXT })) as string;
+  for (const part of ['A outra espera você.', 'No terminal: ovenbird status aaaaa1', 'Para cancelar: ovenbird cancel aaaaa1']) assert.ok(said.includes(part), said);
+  assert.equal(await ask({ page: `${TURN}.querySelectorAll('button').length` }), 0);
+  assert.deepEqual(await ask({ page: `window.ovenbird.ask(${JSON.stringify({ ...fits, seen: 6 })})` }), refused);
+  assert.equal(orders().length, 1);
+});
+
+// Passa de 5 s pelo que prova: a janela de verdade, com o condutor de verdade, num limite de tempo que acaba e numa queda.
+test('janela, critérios 31, 33 e 34: com o motor de verdade, a janela retoma uma parada por tempo e uma queda, uma vez cada', { timeout: 120_000 }, async (t) => {
+  // O limite é de 3 s: a primeira chamada o gasta, e a queda é na segunda, já com o limite somado.
+  const world = new AgentWorld(t, { runtime: { ...RUNTIME, limits: { usd: 5, minutes: 0.05 } }, script: { implementer: [`${EDIT} spend(0.3); await sleep(60000);`, 'await sleep(60000);', `await sleep(1000); answer('done', { summary: 'troquei a cor' });`] } });
+  fs.writeFileSync(world.path('ticket.md'), ticket({ title: 'Parada' }));
+  const id = world.run();
+  await until(() => world.status(id).state === 'waiting' || undefined, 'a aprovação');
+  world.approve(id);
+  const resumed = (): object[] => world.events(id).filter(({ type }) => type === 'resumed').map((event) => { const { step, reason } = event as unknown as { step: string; reason: string }; return { step, reason }; });
+  await until(() => world.status(id).reason === 'time_limit' || undefined, 'o fim do tempo');
+  const dir = folder(t);
+  const { screen, starter } = await opened(t, [process.execPath, OPEN, USED, FOLLOW], world.home, { PATH: world.env.PATH!, PROBE_DIR: dir });
+  const ask = asker(dir);
+  const shows = async (code: string): Promise<number> =>
+    await ask({ page: `new Promise((done, fail) => { const end = Date.now() + 15000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? fail(new Error(document.body.innerText)) : setTimeout(look, 10); look(); })` }) as number;
+  await shows(`${cardNamed('Parada')} !== undefined`);
+  await ask({ click: cardNamed('Parada') });
+
+  await t.test('critérios 31 e 34: o botão diz o que libera, e é só isso que o motor libera', async () => {
+    await shows(`${turnButton('Retomar com mais 0,05 min')}?.disabled === false`);
+    const said = ((await ask({ page: PANEL_TEXT })) as string).replace(/\s+/g, ' ');
+    for (const part of ['Parei no limite de tempo. O que já foi feito está guardado.', 'de 0,05 min', 'US$ 0,30 de US$ 5,00', 'Retomar continua a mesma conversa, de onde parou']) assert.ok(said.includes(part), `${part}: ${said}`);
+    await ask({ click: turnButton('Retomar com mais 0,05 min') });
+    const at = await shows(`${PANEL}.querySelector('.run-step[data-state="now"]') !== null`);
+    const { at: saved } = world.events(id).findLast(({ type }) => type === 'resumed') as unknown as { at: string };
+    t.diagnostic(`retoma: ${at - Date.parse(saved)} ms`);
+    assert.ok(at - Date.parse(saved) <= CHANGE + DRAW);
+    assert.deepEqual(resumed(), [{ step: 'implement', reason: 'time_limit' }]);
+    const { limits } = world.status(id).usage as { limits: object };
+    assert.deepEqual(limits, { usd: 5, minutes: 0.1 });
+  });
+  await t.test('critérios 33 e 34: depois de uma queda, a janela diz a hora, retoma do mesmo passo, e nenhum limite novo se abre', async () => {
+    await world.called(id, 'implementer', 2);
+    process.kill(world.conductor(), 'SIGKILL');
+    await shows(`${turnButton('Retomar deste passo')}?.disabled === false`);
+    assert.match(await ask({ page: `${PANEL}.querySelector('.run-alert').innerText` }) as string, /^O Ovenbird caiu às \d\d:\d\d/);
+    await ask({ click: turnButton('Retomar deste passo') });
+    await until(() => world.status(id).state === 'delivered' || undefined, 'a entrega');
+    assert.deepEqual(resumed(), [{ step: 'implement', reason: 'time_limit' }, { step: 'implement', reason: 'interrupted' }]);
+    assert.deepEqual((world.status(id).usage as { limits: object }).limits, { usd: 5, minutes: 0.1 });
   });
   const ended = finish(screen);
   process.kill(starter.pid, 'SIGTERM');

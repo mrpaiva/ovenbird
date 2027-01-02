@@ -4,8 +4,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { PanelProblem, RunPanel } from '../../src/panel.ts';
 import { isRecord, isText, reason } from './reader.ts';
 
-/** O pedido de uma resposta, como a janela o tem. O `v` não está aqui: `sendOrder` o põe. */
-export type Order = { run: string; seen: number; verb: 'answer'; option: string; text?: string };
+/** O pedido de uma resposta, ou o de retomar, como a janela o tem. O `v` não está aqui: `sendOrder` o põe. */
+export type Order = { run: string; seen: number } & ({ verb: 'answer'; option: string; text?: string } | { verb: 'resume' });
 /** O que o programa do pedido respondeu, ou por que a janela não sabe o que ele respondeu. */
 export type Outcome = { done: true } | { refused: string[] } | { unknown: string };
 
@@ -15,8 +15,6 @@ const MAX_BYTES = 64 * 1024;
 const TEXT_LIMIT = 10_000;
 /** Os campos do pedido que a página pode mandar, além de `v`, que a janela não aceita. */
 const FIELDS = ['run', 'seen', 'verb', 'option', 'text'];
-/** As caixas que aceitam uma resposta. Uma lista escrita: o tipo do motor não traz `answer`, `resume` e `terminal` em `act`. */
-const ANSWERED: readonly string[] = ['approve', 'answer'];
 const UNREADABLE = 'a resposta do motor não pôde ser lida';
 /** As variáveis que são do Node, do `npm`, do Electron e da própria janela. Maiúsculas e minúsculas contam. */
 const DROPPED = /^(?:NODE_|npm_|ELECTRON_|OVENBIRD_APP_)/;
@@ -59,14 +57,19 @@ function readAnswer(bytes: Buffer): Outcome | undefined {
 /**
  * O pedido que a página manda, conferido contra a última mensagem que ela recebeu: devolve um pedido novo, montado campo a campo, ou
  * nada. Nada é copiado inteiro do que veio da página. Confere, nesta ordem: que é um objeto, que a última mensagem é uma execução
- * com caixa de aprovação ou resposta, que só tem campos conhecidos, que a execução, o número e o verbo batem, que o texto tem até
- * `TEXT_LIMIT` caracteres, e que a resposta é uma das oferecidas na caixa.
+ * com caixa, que só tem campos conhecidos, que a execução e o número batem, e que o verbo cabe na caixa. Um pedido de retomar só cabe
+ * na caixa que retoma, sem resposta nem texto. Numa aprovação ou pergunta, o texto tem até `TEXT_LIMIT` caracteres, e a resposta é
+ * uma das oferecidas.
  */
 export function orderFrom(asked: unknown, shown: RunPanel | PanelProblem | undefined): Order | undefined {
   if (!isRecord(asked) || shown?.type !== 'run' || shown.stop === undefined) return undefined;
   if (!Object.keys(asked).every((key) => FIELDS.includes(key))) return undefined;
   const { run, seen, verb, option, text } = asked;
-  if (run !== shown.run || seen !== shown.seen || verb !== 'answer' || !ANSWERED.includes(shown.stop.act)) return undefined;
+  if (run !== shown.run || seen !== shown.seen) return undefined;
+  if (verb === 'resume') {
+    return shown.stop.act === 'resume' && !('option' in asked) && !('text' in asked) ? { run: shown.run, seen: shown.seen, verb } : undefined;
+  }
+  if (verb !== 'answer' || (shown.stop.act !== 'approve' && shown.stop.act !== 'answer')) return undefined;
   let typed: string | undefined;
   if (text !== undefined) {
     if (!isText(text) || text.length > TEXT_LIMIT) return undefined;

@@ -120,3 +120,9 @@ test('janela, critério 21: o texto de uma pergunta que virou aprovação contin
   assert.deepEqual(draftOf(approving, { run: 'a', seen: 5 }), { seen: 5, text: '', before: 'de antes' });
   assert.equal(draftOf(nextDesk(approving, done('a')), { run: 'a', seen: 7 }).before, 'de antes');
 });
+
+test('janela, critério 21: o texto de uma pergunta que virou parada continua à vista, e o sim de retomar não o apaga', () => {
+  const halt = { act: 'resume', question: 'Retomo?', resume: { label: 'Retomar', line: 'l' } } as const;
+  const resuming = after(open('a'), news(read('a', 2, ASK)), typed('a', 'de antes'), news({ ...read('a', 5), stop: halt }), { type: 'look' }, sent('a'));
+  assert.equal(draftOf(nextDesk(resuming, done('a')), { run: 'a', seen: 7 }).before, 'de antes');
+});
