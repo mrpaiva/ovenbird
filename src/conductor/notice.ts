@@ -1,5 +1,5 @@
-import { CHECKS_FAILING, type Flow, isAwaiting, isExample, own, type RunState } from './run/index.ts';
-import { ENDING } from './system/index.ts';
+import { CHECKS_FAILING, type Flow, isAwaiting, isExample, own, type RunState } from '../run/index.ts';
+import { ENDING } from '../system/index.ts';
 
 /** O motivo a avisar para o estado em que o condutor parou, se ele merece um aviso. */
 export function reasonToNotify(flow: Flow, state: RunState): string | undefined {
