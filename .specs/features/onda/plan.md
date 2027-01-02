@@ -92,7 +92,7 @@ flowchart TD
   ] }
 ```
 
-`criteria` são números da spec. `after` e `allows` podem faltar. `allows` aceita `dados`, `login ou permissão`, `dinheiro`, `dependência`, `roda sozinho`, `atualização automática` e `regra do repositório`. `ticket` é um ticket que a pessoa já leu, e dispensa a escrita. Não há campo de gasto nem de tempo da onda.
+`criteria` são números da spec. `after` e `allows` podem faltar. `allows` aceita `dados`, `login ou permissão`, `dinheiro`, `dependência`, `roda sozinho`, `atualização automática` e `regra do repositório`. `ticket` é um ticket que a pessoa já leu, e dispensa a escrita; na S2 ele é obrigatório, e o exemplo acima só vale inteiro depois dela. Não há campo de gasto nem de tempo da onda.
 
 **Item:** a unidade que se cobre e se divide. É cada linha `- [ ] T9-C1 [critério 22] …` da issue. Se a issue não tem linhas assim, é cada critério da spec. **Parte:** o que vira um ticket e uma execução. Uma issue começa com uma parte, `46`; dividida, vira `46.1`, `46.2`.
 
@@ -330,12 +330,21 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
 **Acceptance Criteria**
 
 11. WHEN a pessoa roda `wave check` THEN the system SHALL mostrar as partes, a ordem e o que cada `allows` libera, sem gastar nem gravar
+    - a saída, com 0: `onda paralelo-3: 2 issues, da spec docs/spec.md`; depois, uma linha por issue, na ordem em que vão andar: `1. #46: critério 1` e `2. #47, depois de #46: critérios 3 e 2; libera: dados, login ou permissão`; por fim, `o arquivo e a spec estão certos; ainda não foram conferidos o fluxo da onda, os tickets e as branches`
+    - com uma issue só, `1 issue`; com três ou mais itens em `after` ou em `criteria`, `1, 2 e 3`; a cada vez, vai a primeira do arquivo cujas issues de `after` já foram
+    - a última linha muda na parte 2 da issue 115, quando o resto for conferido
 12. IF o arquivo, a spec ou uma issue não serve THEN `wave check` e `wave start` SHALL sair com 1 e um erro por linha
-    - campo desconhecido; critério que a spec não tem; dependência circular; issue repetida
-    - a linha `**Approved**` não começa por uma data `AAAA-MM-DD` seguida de `user: "…"` → `a spec <arquivo> não está aprovada`; `pendente` é recusado
-    - o projeto não tem `wave.flow`, ou esse fluxo não passa em `check` → `falta o fluxo da onda em <arquivo>`
-    - `after` fora da lista e fora da base → `#45 não está nesta onda nem na main`
-    - outra onda aberta no mesmo repositório; já existe a branch `onda` ou `onda/<nome>`
+    - o critério pedido é um número inteiro; um com letra, como `4a`, não pode ser pedido numa onda
+    - o arquivo que não pode ser lido (issue 115, parte 1, critério 3 do ticket), e aí só sai este erro: `não consegui ler a onda: <arquivo> não existe`; `a onda <arquivo> não é um JSON válido: <motivo>`; `a onda precisa ser um objeto JSON`
+    - o formato, com uma linha por erro, e aí só saem os erros dele: `campo desconhecido: <campo>`, e em `model` com a dica que os outros arquivos já dão; `falta o campo <campo>`; `version precisa ser 1`; `project precisa ser um texto`; `name só aceita letras minúsculas sem acento, números e hífen`; `spec precisa ser um caminho relativo dentro do repositório`; `issues precisa ser uma lista com ao menos uma issue`
+    - o formato de cada issue, com `#46: ` antes do erro, ou `issues: o item 2: ` quando a issue não é certa, contando a partir de 1: `precisa ser um objeto`; `issue precisa ser como "#46"`; `criteria precisa ser uma lista de números inteiros a partir de 1, sem repetir`; `after precisa ser uma lista de issues como "#46", sem repetir`; `ticket precisa ser um texto`; `allows só aceita, sem repetir: dados, login ou permissão, dinheiro, dependência, roda sozinho, atualização automática, regra do repositório`
+    - a lista (issue 115, parte 1, critério 4 do ticket): `#46 aparece mais de uma vez em issues`; `#47: #45 não está nesta onda`; `#46 e #47 esperam uma pela outra`; `#46, #47 e #48 esperam umas pelas outras`; `#46 espera por ela mesma`; nesta ordem, e com issue repetida as voltas não são procuradas
+    - a spec (issue 115, parte 1, critério 5 do ticket): `a spec <arquivo> não está aprovada`; `#46: a spec <arquivo> não tem o critério 99`; `#46: o critério 2 aparece mais de uma vez na spec <arquivo>`; `a spec <arquivo> não tem critérios numerados em ## Criteria`; `a spec <arquivo> não existe no commit <os 12 primeiros> de <repositório>`
+    - a spec está aprovada se a primeira linha que começa por `**Approved**:`, antes do primeiro título de nível 2 e fora de bloco de código, segue com uma data `AAAA-MM-DD`, um hífen entre espaços e `user: "…"`, com algo entre as aspas; `pendente` é recusado
+    - um critério da spec é uma linha `<número>. <texto>` sem recuo, fora de bloco de código, numa seção `## Criteria`; se há mais de uma seção com esse nome, valem todas
+    - o projeto (issue 115, parte 1, critério 6 do ticket): `não há uma configuração com o nome <nome>`; `projeto: base: <base> não é um commit de <repositório>`; a ordem é a dos erros da lista, depois os do projeto, e a spec só é lida se o projeto serve; e, na spec, a aprovação vem antes dos critérios. Um projeto que não pode ser lido dá os erros que `check` já dá; `project` é primeiro um nome configurado e só depois um caminho, a partir da pasta do arquivo da onda
+    - argumentos errados saem com 2, e não com 1: `falta o comando da onda: check`; `comando da onda desconhecido: foo`; `esperava 1 argumento(s) e recebi 0`; `esperava 1 argumento(s) e recebi 2`
+    - do fluxo e das branches, que são da parte 2 da issue 115 e ainda não existem: `falta o fluxo da onda em <arquivo>` (quando o projeto não tem `wave.flow`, ou esse fluxo não passa em `check`); `#45 não está nesta onda nem na main`, quando a branch de partida for conferida (até lá, o texto é `#45 não está nesta onda`); outra onda aberta no mesmo repositório, ou a branch `onda` ou `onda/<nome>` já existente
 13. WHEN a pessoa roda `wave start` THEN the system SHALL copiar a spec, as issues e os tickets, criar `onda/<nome>` na ponta da branch de partida e começar sem outra pergunta
     - `a onda <nome> começou, com <n> issues, na branch onda/<nome>`
     - a issue muda no GitHub depois → vale a cópia

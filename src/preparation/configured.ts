@@ -18,11 +18,16 @@ function configured(): string[] {
 
 /** O `projeto.json` que a pessoa disse, pelo caminho ou pelo nome que o `setup` deu. */
 export function findProject(given: string): string {
-  const names = configured();
-  if (names.includes(given)) return configDir(given).project;
   // Um caminho que não existe é recusado por quem o lê, com o motivo.
-  if (given.includes('/') || given.endsWith('.json') || fs.statSync(given, { throwIfNoEntry: false })?.isFile() === true) return given;
-  throw new Refused(`não há uma configuração com o nome ${oneLine(given)}`, names.length === 0
+  if (!configured().includes(given) && (given.includes('/') || given.endsWith('.json') || fs.statSync(given, { throwIfNoEntry: false })?.isFile() === true)) return given;
+  return findConfigured(given);
+}
+
+/** O `projeto.json` da configuração com esse nome. Sem ele, recusa: um arquivo da pasta atual com o mesmo nome não conta. */
+export function findConfigured(name: string): string {
+  const names = configured();
+  if (names.includes(name)) return configDir(name).project;
+  throw new Refused(`não há uma configuração com o nome ${oneLine(name)}`, names.length === 0
     ? 'nenhum projeto foi configurado; para configurar um: ovenbird setup <repositório>'
     : `as que existem: ${names.join(', ')}`);
 }

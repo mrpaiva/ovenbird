@@ -20,9 +20,10 @@ O motor, em `src/`, é dividido em módulos. Um módulo só usa os da coluna "Po
 | [`evaluation`](#evaluation) | aceite, medidas e o que espera a pessoa | `system`, `run`, `repository`, `ticket`, `delivery`, `agent` |
 | [`conductor`](#conductor) | roda os passos, percebe a queda e diz o motivo do aviso | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `agent` |
 | [`control`](#control) | o que a pessoa manda fazer com uma execução, sem imprimir nada | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `agent`, `preparation`, `evaluation` |
+| [`wave`](#wave) | confere o arquivo de uma onda e a spec dela, sem gravar nada | `system`, `run`, `repository`, `preparation` |
 | [`board`](#board) | o quadro da janela | `system`, `run`, `repository`, `proof`, `delivery`, `parallel`, `evaluation` |
 | [`window`](#window) | o painel de uma execução e o pedido que a janela manda | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control`, `board` |
-| [`terminal`](#terminal) | lê os argumentos e imprime | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control` |
+| [`terminal`](#terminal) | lê os argumentos e imprime | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control`, `wave` |
 
 ## Direto em `src/`
 
@@ -189,6 +190,14 @@ As portas do programa. Elas são abertas pelo caminho, às vezes por algo que co
 | --- | --- |
 | `src/control/index.ts` | a porta do módulo `control`: só o que os outros módulos usam dele |
 | `src/control/control.ts` | o que a pessoa manda fazer com uma execução, sem imprimir nada: começar, responder, avaliar, publicar, retomar, seguir sem esperar, cancelar (também conferido: só encerra a execução parada no evento que a pessoa viu, sem condutor vivo) e provar de novo; não fica com a trava depois de abrir o condutor |
+
+## wave
+
+| Arquivo | Papel |
+| --- | --- |
+| `src/wave/index.ts` | a porta do módulo `wave`: só o que os outros módulos usam dele |
+| `src/wave/wave.ts` | o formato do arquivo da onda, a lista de issues, a spec (aprovação e critérios) e a ordem em que as issues vão andar; funções puras |
+| `src/wave/check.ts` | `wave check`: lê o arquivo da onda, o projeto e a spec do commit de partida, e devolve as linhas ou os erros; só lê, e nada grava |
 
 ## board
 

@@ -1,6 +1,6 @@
-# Os critérios da onda: a chamada parada ou sem fim, tentar de novo, e o limite opcional
+# Os critérios da onda: a issue 114 e a parte 1 da issue 115
 
-São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114). A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e a parte 1 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que confere o arquivo da onda e a spec. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -48,6 +48,20 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 | 1 | o `setup` não grava `limits` nem `ticket.limits`, e diz `limite: nenhum`, com como pôr um, no lugar da linha `limits:` | passou | `tests/no-default-limits.test.ts`, `critério 1`, e `tests/c4-setup.test.ts` |
 | 2 | os três exemplos saem sem `limits` e sem `ticket.limits`; cada `testar.sh` põe, na cópia dele, os limites que o exemplo tinha, e eles cabem no que o script promete | passou | `tests/no-default-limits.test.ts`, `critério 2`, `tests/a8-example.test.ts` e `tests/d6-example.test.ts` |
 
+## Issue 115, parte 1: conferir o arquivo da onda e a spec
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | com o arquivo e a spec certos, `wave check` sai com 0 e mostra a ordem das issues, o que cada uma libera e o que ainda não foi conferido (spec 11) | passou | `tests/wave-check.test.ts`, `critério 1` |
+| 2 | o arquivo e a spec são lidos sem gastar nem gravar; o projeto por caminho parte da pasta da onda; um nome configurado vale primeiro, mesmo que termine em `.json`; a spec vem do commit de partida; um nome sem configuração é recusado (spec 11) | passou | `tests/wave-check.test.ts`, `critério 2` |
+| 3 | um formato errado sai com 1 e só com os erros do formato, um por linha, e um campo errado diz o que falta e onde (spec 12) | passou | `tests/wave-check.test.ts`, `critério 3` |
+| 4 | uma lista que não faz sentido sai com 1: issue repetida, `after` fora da onda e voltas de uma, duas ou três issues (spec 12) | passou | `tests/wave-check.test.ts`, `critério 4` |
+| 5 | uma spec que não serve sai com 1: fora do commit, sem aprovação, com critério ausente, repetido ou sem critérios; a spec da própria onda é conferida (spec 12) | passou | `tests/wave-check.test.ts`, `critério 5` |
+| 6 | os erros vêm juntos: os da lista, depois os do projeto, e os da spec só se o projeto serve; na spec, a aprovação antes dos critérios (spec 12) | passou | `tests/wave-check.test.ts`, `critério 6` |
+| 7 | argumentos errados saem com 2, e `--seen` não vale em `wave check` (spec 11 e 12) | passou | `tests/wave-check.test.ts`, `critério 7` |
+
+A parte 2 confere o fluxo da onda, os tickets, o que já está na branch de partida e as branches. Até lá, `wave check` não diz `válido`, e `wave start` ainda não existe.
+
 ## Como foi conferido, em 2026-12-30 (parte 1)
 
 - No computador, fora da caixa, na entrega do Ovenbird (`b3a9b0f`): 518 testes de 16 arquivos, nenhum falhou, `skipped 0`. Entram os que abrem o agente com o Claude de mentira, que a caixa da prova não deixa abrir.
@@ -77,6 +91,12 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 - No computador, fora da caixa, na entrega do Ovenbird (`4bf52d5`): 159 testes de 15 arquivos, nenhuma falha, `skipped 0`. Entram os do ticket, `deadlines`, `a3-claude`, `a7-tickets`, `a8-example`, `c4-setup`, `d6-example` e `p9-example`.
 - Na [revisão independente](../.specs/features/onda/review.md): o `setup` numa pasta pessoal com espaço, e cada `testar.sh` até o primeiro `run`, com um `ovenbird` falso e com o motor de verdade e o Claude de mentira. Nenhum defeito.
 - Na junção entrou um teste que roda cada `testar.sh` até o primeiro `run` e exige o limite já posto.
+
+## Como foi conferido, em 2027-01-02 (issue 115, parte 1)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`56dd576`): 1.645 testes de 50 arquivos, nenhuma falha, `skipped 0`.
+- Na [revisão independente](../.specs/features/onda/review.md): os sete critérios com entradas próprias, e a ordem e as voltas comparadas com outra conta em 40 mil listas sorteadas. Nenhum defeito que mude o resultado.
+- Na junção entraram seis testes, para as sabotagens que a revisão viu passar.
 
 ## O que não deu para testar
 

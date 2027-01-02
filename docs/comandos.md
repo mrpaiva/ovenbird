@@ -16,6 +16,7 @@
 | `ovenbird review <execução> <avaliação> ... [--seen <n>] [--said <palavras>]` | registra o que você achou de uma entrega; as avaliações estão em [Avaliar uma entrega](entrega.md#avaliar-uma-entrega) |
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
 | `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
+| `ovenbird wave check <onda.json>` | confere o arquivo de uma onda e a spec dela, e mostra a ordem das issues, ou um erro por linha; não gasta nem grava nada |
 
 `<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida ou uma recomendação de não mudar nada. Saída 2: argumentos errados.
 
@@ -26,3 +27,28 @@ O mesmo `status <execução> --json` explica uma parada com três campos, que s�
 Com `--said <palavras>`, junto com `--seen`, quem responde pela pessoa, com o sim dela numa conversa, guarda no evento o que ela disse. As palavras vão entre aspas, num argumento só, com até 2000 caracteres. Ficam só em `events.jsonl`: aos agentes vai só o texto da resposta. O `ovenbird status <execução>` mostra essas palavras, e em que resposta vieram; no `--json`, elas estão em `conversations`, inteiras. São o relato de quem rodou o comando, e nada confere se a pessoa disse isso mesmo. Não vale com `resume --now`, porque quem grava o fim da espera é o condutor, e não este comando.
 
 Dentro de uma caixa que encerra tudo ao fechar, como a do `bwrap` ou a do sandbox do Claude Code, `pending`, e um `answer` ou `resume` que foi aceito, escrevem uma vez na saída de erro: `aviso: este comando roda numa caixa que encerra tudo ao fechar; uma execução continuada daqui para no meio. Rode num terminal comum`. A saída comum, o código de saída e o que é gravado não mudam. Uma recusa não traz o aviso, e nem `reprove` nem os outros comandos. O `ovenbird pending --json` diz `"boxed":true` nessa caixa. A caixa é reconhecida pelo processo 1, que é o `bwrap`, ou pela variável `SANDBOX_RUNTIME=1`; se não dá para saber, o Ovenbird supõe que não há caixa. Não há opção nem variável para desligar o aviso: para não ter uma execução parada no meio, rode o comando num terminal comum.
+
+## O arquivo da onda
+
+`ovenbird wave check <onda.json>` lê a lista de issues que a pessoa aprova de uma vez, e a spec dela. O arquivo é assim:
+
+```json
+{"version":1,"name":"paralelo-3","project":"loja","spec":"docs/spec.md","issues":[
+  {"issue":"#47","criteria":[3,2],"after":["#46"],"allows":["dados","login ou permissão"],"ticket":"47.md"},
+  {"issue":"#46","criteria":[1],"ticket":"46.md"}]}
+```
+
+| Campo | O que quer dizer |
+| --- | --- |
+| `version` | `1`, o formato do arquivo |
+| `name` | o nome da onda: letras minúsculas sem acento, números e hífen |
+| `project` | o nome que o `setup` deu, ou o caminho do `projeto.json`; um caminho tem `/` ou termina em `.json`, e parte da pasta do arquivo da onda |
+| `spec` | a spec, como caminho dentro do repositório; ela é lida do commit de partida do projeto, e precisa estar aprovada |
+| `issues` | a lista, com ao menos uma issue |
+| `issue` | o número da issue, como `"#46"` |
+| `criteria` | os critérios da spec que a issue cobre: inteiros a partir de 1, sem repetir |
+| `after` | opcional: as issues que precisam andar antes desta |
+| `allows` | opcional: o que a issue libera; só `dados`, `login ou permissão`, `dinheiro`, `dependência`, `roda sozinho`, `atualização automática` e `regra do repositório` |
+| `ticket` | o arquivo do ticket da issue |
+
+O `wave check` ainda não confere o fluxo da onda, os tickets nem as branches: isso é da parte 2 da issue 115. `wave start` ainda não existe.

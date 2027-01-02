@@ -1,8 +1,8 @@
 /** A porta do módulo `run`: só o que os outros módulos usam. */
 export {
   ACCEPT, type AgentStep, approvalStep, APPROVED, APPROVED_SHORT, AS_IS, type Check, checkFields, checkFlow, checkProject, declaredVerdicts, deliverStep,
-  type Fields, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, needsCopy, offersShort, own, type PersonStep,
-  type Project, type ProjectCheck, proveStep, type ProveStep, type Side, type Step, type Terminal, text, ticketChanges, timeoutSeconds,
+  type Fields, type Flow, hasProof, isApproval, isApproving, isDeliver, isInside, isProve, isRecord, isTerminal, needsCopy, offersShort, own, type PersonStep,
+  type Project, type ProjectCheck, proveStep, type ProveStep, reach, type Side, type Step, type Terminal, text, ticketChanges, timeoutSeconds, version,
 } from './flow.ts';
 export {
   type CaseRecord, type Compared, type Conversation, type EventBody, Journal, type Pause, PAUSES, type PointingRole, type Prepared, type RunEvent,
