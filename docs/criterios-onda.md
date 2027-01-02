@@ -1,6 +1,6 @@
-# Os critérios da onda: a issue 114 e a parte 1 da issue 115
+# Os critérios da onda: a issue 114 e as partes 1 e 2 da issue 115
 
-São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e a parte 1 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que confere o arquivo da onda e a spec. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 e 2 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec e o fluxo da onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -60,7 +60,16 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 | 6 | os erros vêm juntos: os da lista, depois os do projeto, e os da spec só se o projeto serve; na spec, a aprovação antes dos critérios (spec 12) | passou | `tests/wave-check.test.ts`, `critério 6` |
 | 7 | argumentos errados saem com 2, e `--seen` não vale em `wave check` (spec 11 e 12) | passou | `tests/wave-check.test.ts`, `critério 7` |
 
-A parte 2 confere o fluxo da onda, os tickets, o que já está na branch de partida e as branches. Até lá, `wave check` não diz `válido`, e `wave start` ainda não existe.
+## Issue 115, parte 2: conferir o fluxo da onda
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | o `project.json` aceita o campo opcional `wave`, com `flow`; um `wave` errado é recusado em todo comando que lê o projeto, com o que falta e onde; com `wave` certo, `check` e `run` fazem o mesmo que sem ele, e não leem o fluxo da onda, nem quando ele falta ou está quebrado (spec 11 e 12) | passou | `tests/wave-flow.test.ts`, `critério 1` |
+| 2 | um fluxo da onda que não serve sai com 1, com uma linha por erro: a falta de `wave`, os erros de `ovenbird check` com `fluxo da onda: ` antes, e a falta de um passo que aprova o ticket ou que entrega numa branch (spec 12) | passou | `tests/wave-flow.test.ts`, `critério 2` |
+| 3 | com o fluxo certo, a última linha é `o arquivo, a spec e o fluxo estão certos; ainda não foram conferidos os tickets, as branches e a máquina`, e a lista de arquivos não muda (spec 11) | passou | `tests/wave-flow.test.ts`, `critério 3` |
+| 4 | os erros saem juntos, na ordem lista, projeto, fluxo da onda e spec; com o projeto errado, nem o fluxo nem a spec são lidos; com o fluxo errado, a spec ainda é (spec 12) | passou | `tests/wave-flow.test.ts`, `critério 4` |
+
+Os tickets são a parte 3 da issue 115. A branch de partida, as branches da onda, a máquina e o login vêm depois. `wave start` ainda não existe.
 
 ## Como foi conferido, em 2026-12-30 (parte 1)
 
