@@ -257,7 +257,7 @@ None - nenhuma rota de rede. Comandos novos, de quem tem acesso à conta na máq
 
 - `ovenbird wave check <onda.json>`: mostra partes, ordem e o que falta
 - `ovenbird wave start <onda.json>`: começa, e diz o nome da onda e o da branch
-- `ovenbird wave status [onda] [--json]`: partes, estados, decisões, gasto e tempo
+- `ovenbird wave status [onda]`: partes, estados, decisões, gasto e tempo. A issue 115, parte 6, traz só as partes e os estados: `--json`, o gasto e o tempo vêm depois
 - `ovenbird wave answer <onda> <parte> <retry|more|drop> [texto]`: traz uma parte de volta, libera mais um limite igual, ou tira a parte da onda
 - `ovenbird wave resume <onda>`: continua uma onda parada
 - `ovenbird wave cancel <onda>`: encerra, e diz o que fica guardado
@@ -271,12 +271,20 @@ Comandos que mudam: `setup` e `run` (critério 1), `check` e `ticket` (8), `stat
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
 | 1. Limite opcional em `claude.json` | `"limits": { "usd": 5, "minutes": 45 }`, `{ "usd": 5 }`, `{ "minutes": 45 }`, ou sem o campo `limits`; `ticket.limits` igual. `usd` é dólar estimado, e `minutes`, minuto de agente; número maior que 0. É o que a tela da issue 108 vai ler e gravar | `0` ou `null` para "sem limite": pareceria um limite de zero, e o motor de hoje já recusa os dois |
-| 2. Eventos da onda em arquivo próprio | `~/.local/state/ovenbird/waves/<id>/events.jsonl`, com `wave_started`, `part_added`, `ticket_ready`, `run_started`, `decided`, `run_resumed`, `part_split`, `split_refused`, `part_joined`, `part_aside`, `part_answered`, `audited`, `tip_adopted`, `wave_paused`, `wave_resumed`, `wave_reviewed`, `wave_published`, `wave_ended` | tipos novos no registro da execução: um Ovenbird antigo recusa o registro inteiro |
+| 2. Eventos da onda em arquivo próprio | `~/.local/state/ovenbird/waves/<id>/`, com `events.jsonl` e `lock`, a trava igual à de uma execução; os campos dos eventos que já existem estão logo abaixo da tabela. Os nomes: `wave_started`, `part_added`, `ticket_ready`, `run_started`, `decided`, `run_resumed`, `part_split`, `split_refused`, `part_joined`, `part_aside`, `part_answered`, `audited`, `tip_adopted`, `wave_paused`, `wave_resumed`, `wave_reviewed`, `wave_published`, `wave_ended` | tipos novos no registro da execução: um Ovenbird antigo recusa o registro inteiro |
 | 3. Divisão em campos fixos | veredito `split`, com `{ "parts": [{ "title": "…", "items": ["T9-C1"], "after": [1], "why": "…" }] }`; cada item em exatamente uma parte. A de conserto fica fora desta regra: não tem itens, não se divide, e há uma só | item em mais de uma parte: a soma cresceria a cada divisão, e nada garantiria o fim |
 | 4. Uma branch por onda | `refs/heads/onda/<nome>`, só com avanço direto, um commit por entrega com `Ovenbird-Run: <id>` | juntar cada entrega na `main` (Q1): o erro chegaria antes de a pessoa ver |
 | 5. O ticket diz o que cobre | `- covers: T9-C1, T9-C3` em `## Scope`, e cada critério termina com `[T9-C1]` | comparar os textos: uma frase reescrita pareceria um critério novo |
 | 6. Quem respondeu fica no evento | `answered` ganha `"by": "wave"`, e `run_created` ganha `"wave": { "id": "…", "part": "46.1" }` | adivinhar pelo texto da resposta: a pessoa pode escrever o mesmo texto |
 | 7. A onda tem fluxo próprio | em `project.json`, `"wave": { "flow": "onda/flow.json" }`; o exemplo novo tem `review: clean → audit → deliver` e `plan: split → ask_split` | o condutor enfiar passos no fluxo de hoje: contraria a D1, e o fluxo que roda não seria o do arquivo |
+
+Os campos da decisão 2, nos eventos que a issue 115, parte 6, já lê:
+
+- Em toda linha: `v` (1), `seq` (a partir de 1), `at` e `type`.
+- `wave_started`, sempre o primeiro: `name`, `project` (o nome do projeto), `repository`, `spec`, `base` (o commit de partida), `from` (a branch de partida, como `refs/heads/main`), `branch` (como `onda/n`) e `issues` (a lista do arquivo da onda, sem `ticket`).
+- `run_started`: `part` e `run`. `part_joined`: `part`, `run` e `commit`. `part_aside`: `part` e `reason`, um texto. `wave_ended`: `state`, que é `finished` ou `cancelled`.
+- A parte é o número da issue como texto, sem `#`: `"46"`. Uma issue tem uma parte só, até existir a divisão.
+- Os outros nomes da tabela são desconhecidos até a parte que os grava.
 
 - Nothing else in this change is hard to reverse
 
@@ -343,7 +351,7 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
     - a spec está aprovada se a primeira linha que começa por `**Approved**:`, antes do primeiro título de nível 2 e fora de bloco de código, segue com uma data `AAAA-MM-DD` que existe no calendário, um hífen entre espaços e `user: "…"`, com algo entre as aspas; `pendente` é recusado; uma aprovação dentro de um comentário HTML, inteira ou em parte, conta como se o que está nele não existisse; uma marca de comentário entre crases, ou que não fecha no parágrafo em que abriu, é texto, e não esconde a aprovação (issue 115, parte 4, critérios 1 e 3 do ticket)
     - um critério da spec é uma linha `<número>. <texto>` sem recuo, fora de bloco de código, numa seção `## Criteria`; se há mais de uma seção com esse nome, valem todas; um número dentro de um comentário HTML não conta nem repete, e um critério cujo texto está só num comentário HTML não é critério. Um comentário que começa a linha e nunca fecha esconde tudo o que vem depois; um aberto no meio de um parágrafo que não fecha nele é texto (issue 115, parte 4, critério 2 do ticket)
     - o projeto (issue 115, parte 1, critério 6 do ticket): `não há uma configuração com o nome <nome>`; `projeto: base: <base> não é um commit de <repositório>`; a ordem é a dos erros da lista, depois os do projeto, e a spec só é lida se o projeto serve; e, na spec, a aprovação vem antes dos critérios. Um projeto que não pode ser lido dá os erros que `check` já dá; `project` é primeiro um nome configurado e só depois um caminho, a partir da pasta do arquivo da onda
-    - argumentos errados saem com 2, e não com 1: `falta o comando da onda: check`; `comando da onda desconhecido: foo`; `esperava 1 argumento(s) e recebi 0`; `esperava 1 argumento(s) e recebi 2`
+    - argumentos errados saem com 2, e não com 1: `falta o comando da onda: check ou status`; `comando da onda desconhecido: foo`; `esperava 1 argumento(s) e recebi 0`; `esperava 1 argumento(s) e recebi 2`
     - do projeto, com a ordem lista, projeto, fluxo da onda, spec e tickets: com o projeto errado, nem o fluxo nem a spec são lidos; com o fluxo errado, a spec ainda é, e os tickets só são lidos se o projeto e o fluxo servem. Saem com o projeto `projeto: repository precisa ser a raiz do repositório, e não uma pasta de dentro dele: <pasta>` e os erros de `wave`: `projeto: wave precisa ser um objeto`, `projeto: wave: falta o campo flow`, `projeto: wave: flow precisa ser um texto`, `projeto: wave: campo desconhecido: <campo>` (issue 115, parte 2, critérios 1 e 4 do ticket)
     - do fluxo da onda: `falta o fluxo da onda em <arquivo>`, só quando o projeto não tem `wave`; os erros de `ovenbird check <fluxo.json>`, com `fluxo da onda: ` antes; `fluxo da onda: precisa de um passo que aprova o ticket` e `fluxo da onda: precisa de um passo que entrega numa branch` (issue 115, parte 2, critério 2 do ticket)
     - dos tickets, depois de tudo o mais (issue 115, parte 3, critérios 1 a 3 e 5 do ticket): `#46: não consegui ler o ticket: 46.md não existe`; `#46: o ticket está vazio: 46.md`; `#46: ticket: falta a seção ## Cases`; `#47: o ticket 46.md já é o da #46`; `#47: o ticket depende de #45, que não está em after na onda`; e, como aviso com saída 0, `#47: novoNome ainda não existe na main; será conferido quando #46 ficar pronta`, que só sai se não há nenhum erro
@@ -353,6 +361,7 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
     - `a onda <nome> começou, com <n> issues, na branch onda/<nome>`
     - a issue muda no GitHub depois → vale a cópia
 14. The system SHALL calcular o estado da onda só dos eventos, e decidir o próximo ato em código
+    - a issue 115, parte 6, cobre a primeira metade: o estado sai só dos eventos, em `wave status`; decidir o próximo ato fica para o condutor
 15. WHILE há mais de uma parte pronta para começar the system SHALL rodá-las ao mesmo tempo, dentro das vagas de `machine.json`, na ordem do arquivo
     - duas partes cujos tickets citam o mesmo arquivo → uma depois da outra
     - uma parte só começa quando todas as partes de cada issue do seu `after` entraram
@@ -369,6 +378,7 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
     - `wave resume` com commits da pessoa → roda ali os casos de tudo o que já entrou e os testes do projeto; passou, segue dessa ponta; falhou, continua parada e diz o que falhou
     - uma entrega sumiu da branch → recusa, e mostra o commit para onde voltar
 19. IF o condutor da onda cai THEN `wave status` SHALL mostrar `failed (interrupted)`, e `wave resume` SHALL continuar sem repetir execução nem entrega
+    - a issue 115, parte 6, cobre a primeira metade: `wave status` mostra `failed (interrupted)` quando ninguém segura a trava; `wave resume` fica para uma parte seguinte
     - caiu entre criar a execução e gravar → acha a execução pelo campo `wave` dela
 20. WHEN a pessoa roda `answer`, `resume`, `cancel` ou `publish` numa execução da onda THEN the system SHALL recusar com 1: `esta execução é da onda <nome>; use ovenbird wave`
     - `wave cancel` encerra as execuções, e guarda a branch da onda e as entregas

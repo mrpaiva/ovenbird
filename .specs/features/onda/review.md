@@ -138,3 +138,13 @@ Revisado: `c4cb377`, da execução `dhlmf6`, sobre `de62141`, em 2027-01-02, por
 - Um comentário entre crases dentro de `<div>`, `<p>` ou `<table>`, ou aberto numa citação (`> <!--`) e nunca fechado, ainda deixa valer o que a página esconde.
 - Uma spec certa é recusada quando crases atravessam linhas em volta de um `<!--`, quando um comentário abre num item de lista e só fecha fora dele, e com um `<!-->` sozinho.
 - O tempo cresce com o quadrado do tamanho quando há um comentário: 0,6 s com 300 critérios, 7 s com 1.000. A spec mais lenta do repositório leva 0,3 s.
+
+## Issue 115, parte 6: ver em que pé está uma onda
+
+Revisado: `4ad1fcb`, da execução `olssed`, sobre `de62141`, em 2027-01-02, por quem não escreveu o código. **Veredito: passa, sem defeito.**
+
+- **Critérios 1 a 6:** conferidos pelo comando, com ondas escritas à mão.
+- **Registro de uma execução:** a leitura mudou de lugar (`parseLines`, `readSettled`) e dá o mesmo: 123 comparações de comandos, 5.133 registros e 20 mil sequências.
+- **Consertos errados:** de 33, 20 passavam pelos testes. Os que mudam o que a pessoa vê ganharam teste na junção: a execução que entrou, a contagem da lista, quebras de linha nos textos, a ordem das ilegíveis e os campos de cada issue.
+
+**Ficam, por serem pequenos:** com `waves` sendo um arquivo, o erro sai em inglês (`ENOTDIR`); uma onda ilegível só se acha pelo identificador, porque o nome está no que não pôde ser lido; ver uma onda lê todas.

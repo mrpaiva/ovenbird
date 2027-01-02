@@ -395,7 +395,7 @@ test('issue 115, parte 1, critério 2: as recusas do projeto continuam, e check 
 test('issue 115, parte 1, critério 7: argumentos errados saem com 2 e a mensagem de hoje', (t) => {
   const mundo = world(t);
   // Um erro de uso mostra a mensagem e depois o uso: aqui, só a primeira linha importa.
-  assert.equal(lines(mundo.cli('wave').err)[0], 'falta o comando da onda: check');
+  assert.equal(lines(mundo.cli('wave').err)[0], 'falta o comando da onda: check ou status');
   assert.equal(lines(mundo.cli('wave', 'foo').err)[0], 'comando da onda desconhecido: foo');
   assert.deepEqual(lines(mundo.cli('wave', 'check').err)[0], 'esperava 1 argumento(s) e recebi 0');
   assert.deepEqual(lines(mundo.cli('wave', 'check', 'a', 'b').err)[0], 'esperava 1 argumento(s) e recebi 2');

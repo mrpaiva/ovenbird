@@ -100,17 +100,21 @@ export class UnreadableJournal extends Error {
   }
 }
 
-export type ParsedJournal = {
-  events: RunEvent[];
+export type ParsedLines<E> = {
+  events: E[];
   /** Tamanho em bytes da parte íntegra do arquivo. */
   goodBytes: number;
   /** Última linha incompleta, deixada por uma escrita interrompida. */
   torn?: string;
 };
+export type ParsedJournal = ParsedLines<RunEvent>;
 
-/** Só a última linha pode estar incompleta. Qualquer outro defeito torna o registro ilegível. */
-export function parseJournal(content: Buffer): ParsedJournal {
-  const events: RunEvent[] = [];
+/**
+ * Lê as linhas de um registro: a última pode estar cortada, e é devolvida à parte. `types` são os tipos conhecidos, e
+ * `isWhole` confere os campos de um evento desse tipo. Só a última linha pode estar incompleta. Qualquer outro defeito torna o registro ilegível.
+ */
+export function parseLines<E>(content: Buffer, types: readonly string[], isWhole: (event: Record<string, unknown>) => boolean = () => true): ParsedLines<E> {
+  const events: E[] = [];
   let start = 0;
   while (start < content.length) {
     const newline = content.indexOf(0x0a, start);
@@ -122,19 +126,25 @@ export function parseJournal(content: Buffer): ParsedJournal {
     }
     const line = events.length + 1;
     if (value === undefined) throw new UnreadableJournal(`linha ${line} de events.jsonl é ilegível`);
-    const event = value as Partial<RunEvent>;
-    if (event.v !== 1 || typeof event.at !== 'string' || !TYPES.includes(event.type ?? '')) {
-      const type: unknown = event.type;
-      const isUnknownEvent = event.v === 1 && typeof event.at === 'string' && event.seq === line && typeof type === 'string' && type !== '';
+    const event = value as Record<string, unknown>;
+    const type = event.type;
+    if (event.v !== 1 || typeof event.at !== 'string' || typeof type !== 'string' || !types.includes(type) || !isWhole(event)) {
+      const isUnknownEvent = event.v === 1 && typeof event.at === 'string' && event.seq === line && typeof type === 'string' && type !== ''
+        && !types.includes(type);
       throw new UnreadableJournal(`linha ${line} de events.jsonl não é um evento conhecido`, { isUnknownEvent });
     }
     if (event.seq !== line) {
-      throw new UnreadableJournal(`linha ${line} de events.jsonl tem seq ${event.seq}, e o esperado era ${line}`);
+      throw new UnreadableJournal(`linha ${line} de events.jsonl tem seq ${String(event.seq)}, e o esperado era ${line}`);
     }
-    events.push(event as RunEvent);
+    events.push(event as E);
     start = end + 1;
   }
   return { events, goodBytes: start };
+}
+
+/** Só a última linha pode estar incompleta. Qualquer outro defeito torna o registro ilegível. */
+export function parseJournal(content: Buffer): ParsedJournal {
+  return parseLines<RunEvent>(content, TYPES);
 }
 
 function parseLine(text: string): object | undefined {

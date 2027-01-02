@@ -17,6 +17,7 @@
 | `ovenbird publish <execução> [<dono/repositório>] [--into <branch>]` | envia a branch da entrega ao GitHub e abre o PR; sem o repositório, só mostra o que iria e para onde |
 | `ovenbird stats [projeto] [--json]` | mostra as medidas de um projeto, ou de todos, com a sequência geral |
 | `ovenbird wave check <onda.json>` | confere o arquivo de uma onda, a spec dela, o fluxo que o projeto escolhe para as ondas e o ticket de cada issue, e mostra a ordem das issues, ou um erro por linha; não gasta nem grava nada |
+| `ovenbird wave status [onda]` | mostra as ondas que começaram, ou em que pé está cada issue de uma, pelo nome ou pelo identificador; só lê |
 
 `<projeto>` é o nome que o `setup` deu, ou o caminho de um `projeto.json`. Saída 0: feito. Saída 1: recusado, com o motivo no stderr; no `ticket`, também quando sobra uma dúvida ou uma recomendação de não mudar nada. Saída 2: argumentos errados.
 
@@ -60,3 +61,23 @@ Cada ticket é conferido como `ovenbird check <projeto> <ticket>` faz, com o flu
 O `after` de `## Scope` só pode pedir o que a onda já garante, direta ou indiretamente: uma issue que não está em `after` na onda é recusada, e também `dono/repositório#N` e o nome de uma execução. Com uma issue repetida na lista, essa comparação espera o conserto da lista. Um nome que o ticket usa, que ainda não existe na branch de partida, não é erro quando a issue espera outra da onda: sai como aviso, com saída 0, e diz quando vai ser conferido. Havendo um erro em qualquer parte, os avisos não saem.
 
 O `wave check` ainda não confere as branches e a máquina, que vêm depois. `wave start` ainda não existe.
+
+## Ver uma onda
+
+`ovenbird wave status` lê só os eventos de cada onda, em `~/.local/state/ovenbird/waves/<id>/`, e não gasta nem grava nada. Sem argumento, mostra uma linha por onda, da mais nova para a mais antiga. Com o nome ou o identificador de uma, mostra uma linha por issue, na ordem do arquivo:
+
+```
+onda n (abc123): running
+projeto loja, na branch onda/n, a partir de main
+1. #46: joined, pela execução aaaaaa
+2. #47, depois de #46: running, na execução bbbbbb
+3. #48, depois de #46 e #47: waiting
+4. #49: aside, pela execução cccccc: o ticket se contradiz
+```
+
+- `waiting`: ainda não começou. `blocked`: espera uma issue de `after` que ficou de lado ou está bloqueada.
+- `running`: a execução anda. `joined`: a execução entrou na branch da onda. `aside`: a issue ficou de lado, com o motivo.
+- No cabeçalho, `running`, `finished` ou `cancelled`; `failed (interrupted)` quando a onda anda mas ninguém a conduz.
+- O identificador vale antes do nome: se o nome é de mais de uma onda, o comando pede o identificador.
+
+Nenhum comando cria uma onda ainda: ela só aparece quando o `wave start`, que vem depois, grava os eventos. `--json` também vem depois, e até lá sai com 2.
