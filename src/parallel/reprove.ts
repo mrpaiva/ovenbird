@@ -1,7 +1,7 @@
-import { BrokenCopy, findMove, type Move, onCopy, openObjects, shortName } from './repository/index.ts';
-import { blockedMove, checkDelivered, conflictText, MAX_TRIES } from './delivery/index.ts';
-import { oneLine, Refused } from './system/index.ts';
-import { deliverStep, type Flow, own, type Project, reviewState, type RunDir, type RunState } from './run/index.ts';
+import { BrokenCopy, findMove, type Move, onCopy, openObjects, shortName } from '../repository/index.ts';
+import { blockedMove, checkDelivered, conflictText, MAX_TRIES } from '../delivery/index.ts';
+import { oneLine, Refused } from '../system/index.ts';
+import { deliverStep, type Flow, own, type Project, reviewState, type RunDir, type RunState } from '../run/index.ts';
 import { Comparison, type Place } from './overlap.ts';
 
 /**

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Board } from '../src/board.ts';
-import * as figures from '../src/figures.ts';
+import * as figures from '../src/evaluation/figures.ts';
 import * as report from '../src/report.ts';
 import { World } from './world.ts';
 

@@ -5,7 +5,7 @@ import {
   type CaseResult, type CheckResult, CHECKS_FAILING, deliverStep, type Fields, type Finding, type Flow, hasProof, isApproval, isAwaiting, isDeliver,
   isExample, isProve, isRecord, isTerminal, type Outcome, own, proveStep, type Result, reviewState, type RunState, type Slot, type Times,
 } from './run/index.ts';
-import { isAdjusted } from './review.ts';
+import { isAdjusted } from './evaluation/index.ts';
 import { toSlug } from './delivery/index.ts';
 
 /** Em que coluna do quadro uma execução está. */

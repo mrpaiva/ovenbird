@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import type { EventBody } from '../src/run/journal.ts';
-import { type Facts, overallStreak, sharedStreak } from '../src/stats.ts';
+import { type Facts, overallStreak, sharedStreak } from '../src/evaluation/stats.ts';
 import { accepted, defect, Deliveries, noCase, refused, run, single } from './reviews.ts';
 
 type Later = EventBody & { minute?: number };

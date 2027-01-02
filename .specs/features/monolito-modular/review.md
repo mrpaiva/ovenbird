@@ -377,3 +377,15 @@ Os arquivos dos módulos `proof` e `delivery` foram para as pastas deles.
 | 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
 | 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos |
 | 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |
+
+## Parte 18: `parallel` e `evaluation` na pasta
+
+Revisado em 2027-01-02, por quem não construiu, com as dez partes de mover juntas, sobre `9fc5d2d`.
+
+Os arquivos dos módulos `parallel` e `evaluation` foram para as pastas deles.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
+| 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos |
+| 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |

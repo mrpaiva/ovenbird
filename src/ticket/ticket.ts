@@ -442,7 +442,7 @@ export const SCOPE = '## Scope';
 
 /**
  * Os arquivos previstos, o risco e de que o ticket depende. Uma linha que não foi entendida é um erro: um risco perdido levaria ao caminho curto.
- * `after` é lido mesmo sem `files` ou `risk`; a forma de cada item é conferida em `src/after.ts`.
+ * `after` é lido mesmo sem `files` ou `risk`; a forma de cada item é conferida em `src/parallel/after.ts`.
  */
 function readScope(lines: Line[], errors: string[]): { scope?: Scope; after?: After; afterErrors: string[] } {
   const { at, fields } = readFields(lines, SCOPE, ['files', 'risk', 'after'], errors);

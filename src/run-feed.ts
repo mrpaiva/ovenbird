@@ -13,7 +13,7 @@ import {
 import { type PanelDisk, type PanelProblem, type RunPanel, panel, samePanel, waitsApproval } from './panel.ts';
 import { look, workOf } from './seen.ts';
 import type { Seen } from './board.ts';
-import { runtimeIfThere } from './figures.ts';
+import { runtimeIfThere } from './evaluation/index.ts';
 import { suggest } from './intake.ts';
 import type { Suggestion } from './ticket/index.ts';
 

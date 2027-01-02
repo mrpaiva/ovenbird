@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { projectStats } from '../src/stats.ts';
+import { projectStats } from '../src/evaluation/stats.ts';
 import { accepted, Deliveries, delivery, measure, run, single } from './reviews.ts';
 import { flow, person, World } from './world.ts';
 

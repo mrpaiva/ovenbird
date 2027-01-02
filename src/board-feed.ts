@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { type Board, board, hasFoot, type Spend, sameBoard, type SeenSlots, todayOf } from './board.ts';
 import { aliveSlots, isRecord, lastWrite, listRuns, type Machine, readEvents, readMachine, type RunDir, type RunView, viewRun } from './run/index.ts';
 import { followRuns, write } from './follow.ts';
-import { toUsage } from './figures.ts';
+import { toUsage } from './evaluation/index.ts';
 import { look, workOf } from './seen.ts';
 
 /** O gasto que um evento grava, se é um número de zero para cima; senão `undefined`, e a soma não o conta. */

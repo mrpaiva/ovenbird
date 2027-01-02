@@ -1,13 +1,13 @@
 // O `after` de `## Scope`: de que outra issue ou execução o ticket depende, e em que pé ela está. Só lê o git e as execuções; não grava nada, e não espera por nenhuma delas.
 import path from 'node:path';
-import { branchBehind, BrokenCopy, onCopy, shortName } from './repository/index.ts';
-import { oneLine } from './system/index.ts';
+import { branchBehind, BrokenCopy, onCopy, shortName } from '../repository/index.ts';
+import { oneLine } from '../system/index.ts';
 import {
   deliverStep, findRun, isAwaiting, isTerminal, joinItems, listRuns, own, type Project, readCopy, reviewState, type RunDir, type RunState, type RunView,
   viewRun, type WaitsOn,
-} from './run/index.ts';
+} from '../run/index.ts';
 import { attempt, Comparison, folderExists, isSamePlace, type Place, repositoryOf, type Target } from './overlap.ts';
-import { type After, readTicket, type Ticket } from './ticket/index.ts';
+import { type After, readTicket, type Ticket } from '../ticket/index.ts';
 
 /** Um item de `after` com o que se sabe dele: a issue ou o nome da execução como o ticket o escreve, a execução achada e em que pé ela está. */
 export type Dependency = { on: string; run?: string; text: string };

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commonFiles, isSamePlace } from '../src/overlap.ts';
+import { commonFiles, isSamePlace } from '../src/parallel/overlap.ts';
 import { CLI, World } from './world.ts';
 
 // Os casos desta issue montam à mão as execuções, os clones e as entregas, numa pasta temporária só do teste.

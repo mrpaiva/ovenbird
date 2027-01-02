@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { overallStreak } from '../src/stats.ts';
+import { overallStreak } from '../src/evaluation/stats.ts';
 import { accepted, run, single } from './reviews.ts';
 
 const CLI = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
