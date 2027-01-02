@@ -10,7 +10,10 @@ import { openExit } from './exit.ts';
 import { afterTurn, callUsage, emptyTurn, lastRefusal, leftAfter, type OpencodeOutcome, opencodeArgs, outcomeOnDisk, outputUnread, readPiece, resumeTalk, spentTold, sumUsage, talkId, turnOutcome, type Turn } from './opencode.ts';
 import { type CallResult, runOpencode } from './opencode-call.ts';
 import { commandBox, type Mounted, oneLine, opencodeBox, openLog, PROOF_DIR, writeBoxFiles } from './system/index.ts';
-import { findingProblem, judgeAgain, judgeFinding, judgeReview } from './findings.ts';
+import {
+  alteredFile, type Bench, Cancelled, evidenceName, findingProblem, judgeAgain, judgeFinding, judgeReview, keepFiles, layFiles, proofProblems,
+  REVIEW_DIR, runAnswer,
+} from './proof/index.ts';
 import {
   type Action, activeStop, type AgentStep, balance, type CaseProgram, computeState, deliverStep, type EventBody, type Finding, type Flow,
   FORBIDDEN_NOTES, grantedLimits, isPlanLimit, isProve, isRetry, type Journal, offersShort, own, type Pause, type PlanStop, type Project, type Proof,
@@ -22,11 +25,9 @@ import {
   ignoredFiles, isWhole, lockedPaths, newRules, onCopy, openStore, pickRules, readDiff, readHabits, readTree, returnable, saveTree, snapshot,
   type TreeFile, treeOf, undoProtected,
 } from './repository/index.ts';
-import { describeShape } from './habits-report.ts';
+import { describeShape } from './delivery/index.ts';
 import { findProgram } from './preflight.ts';
-import { proofProblems, REVIEW_DIR } from './proof.ts';
 import { type Briefing, opencodePrompt, writeContinue, writePrompt, writeReturn } from './prompt.ts';
-import { alteredFile, type Bench, Cancelled, evidenceName, keepFiles, layFiles, runAnswer } from './prover.ts';
 import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-talk.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';

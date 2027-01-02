@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { judgeAgain, judgeReview } from '../src/findings.ts';
+import { judgeAgain, judgeReview } from '../src/proof/findings.ts';
 import { finished, flag, RUNTIME } from './agents.ts';
 import { assertState, done, FIXED, ProofWorld, read, review, says, sees, SOURCE, STRAIGHT, write } from './proofs.ts';
 import { kill, until } from './world.ts';

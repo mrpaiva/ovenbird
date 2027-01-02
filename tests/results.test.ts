@@ -10,7 +10,7 @@ import { World } from './world.ts';
 const ROOT = path.join(import.meta.dirname, '..');
 /** Os vinte tipos que saíram de `proof.ts`, `junit.ts`, `findings.ts`, `habits.ts`, `rules.ts` e `pull-text.ts`, além de `itemsBy`. */
 const TYPES = ['CaseProgram', 'Proof', 'Outcome', 'Why', 'CaseResult', 'CheckWhy', 'CheckResult', 'BaselineCheck', 'OldResult', 'NewResult', 'Comparison', 'GivenFinding', 'Guard', 'Finding', 'ReviewResult', 'Kept', 'Prefixes', 'PlanRule', 'ReviewedRule', 'Pending'];
-const OLD = ['src/proof.ts', 'src/junit.ts', 'src/findings.ts', 'src/repository/habits.ts', 'src/repository/rules.ts', 'src/pull-text.ts'];
+const OLD = ['src/proof/proof.ts', 'src/proof/junit.ts', 'src/proof/findings.ts', 'src/repository/habits.ts', 'src/repository/rules.ts', 'src/delivery/pull-text.ts'];
 
 /** Uma declaração do nome, e não um import ou um repasse. */
 const declared = (name: string): RegExp => new RegExp(String.raw`\b(?:function\s+${name}\s*\(|(?:const|let)\s+${name}\s*[=:]|type\s+${name}\s*=)`);

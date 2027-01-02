@@ -1,7 +1,6 @@
-import { type DeliveryInfo, deliveryLines, toDeliveryInfo } from './delivery-report.ts';
+import { type DeliveryInfo, deliveryLines, type HabitsInfo, habitsLines, templateWarning, toDeliveryInfo, toHabitsInfo } from './delivery/index.ts';
 import { oneLine, shellWord, shorten } from './system/index.ts';
 import { deliveryWarnings, outdatedWarnings } from './overlap.ts';
-import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
 import { BrokenCopy, listCopies, planRuleLines, readHabits, type RuleReport, ruleReportLines, workVersion } from './repository/index.ts';
 import {
   APPROVED_SHORT, type CaseRecord, CHECKS_FAILING, type Compared, copyProblem, type Decision, declaredVerdicts, deliverStep, type Flow, FLOW_START,
@@ -11,7 +10,7 @@ import {
 } from './run/index.ts';
 import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';
 import { suggest } from './intake.ts';
-import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
+import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof/index.ts';
 import { type Candidate, pendingItems, type PendingItem, type PendingKind, releasesOf } from './pending.ts';
 import { casesIfThere, money, runtimeIfThere, type RunUsage, toTimes, toUsage, type UsageInfo } from './figures.ts';
 import { isAdjusted, itemText, missingCase, newest } from './review.ts';

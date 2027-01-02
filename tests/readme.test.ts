@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { lanesOf } from '../app/src/page/view.ts';
 import { board, columnOf } from '../src/board.ts';
-import { deliveryText } from '../src/delivery.ts';
+import { deliveryText } from '../src/delivery/delivery.ts';
 import type { Flow } from '../src/run/flow.ts';
 import type { EventBody } from '../src/run/journal.ts';
 import { readTicket } from '../src/ticket/ticket.ts';

@@ -11,11 +11,11 @@ const ROOT = path.join(import.meta.dirname, '..');
 /** Uma declaração do nome, e não um import ou um repasse. */
 const declared = (name: string): RegExp => new RegExp(String.raw`\b(?:function\s+${name}\s*\(|(?:const|let)\s+${name}\s*[=:]|type\s+${name}\s*=)`);
 
-/** Os nomes que saíram de `src/delivery.ts` e de `src/habits-report.ts`, e onde estão agora. */
+/** Os nomes que saíram de `src/delivery/delivery.ts` e de `src/delivery/habits-report.ts`, e onde estão agora. */
 const ATTENTION = ['Changed', 'ERASES_POSIX', 'ERASES_LINE', 'isUnsure', 'speaksOfAccess', 'readAttention', 'pathWords'];
 const BRANCH = ['branchName', 'shortName'];
 const PLANNED = ['Planned', 'plannedBranch'];
-const OLD = ['src/delivery.ts', 'src/habits-report.ts'];
+const OLD = ['src/delivery/delivery.ts', 'src/delivery/habits-report.ts'];
 
 test('módulos, critério 24: as marcas de atenção, os nomes de branch e a branch planejada estão nos arquivos novos, e os dois antigos não os declaram nem repassam', () => {
   // Os mesmos valores do caso `mesma-leitura` do ticket.

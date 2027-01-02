@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { findMove } from '../src/repository/branch.ts';
 import { ERASES_LINE, ERASES_POSIX, readAttention } from '../src/repository/attention.ts';
-import { movedText } from '../src/delivery.ts';
+import { movedText } from '../src/delivery/delivery.ts';
 import type { Moved } from '../src/run/state.ts';
 import { type Copy, filteredChanges, readChanges, type Store } from '../src/repository/worktree.ts';
 import { DeliveryWorld } from './deliveries.ts';

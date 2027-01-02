@@ -13,7 +13,7 @@ import {
   approvalStep, checkFlow, checkProject, checkRoles, checkRuntime, deliverStep, type Flow, hasProof, isSameTicket, needsCopy, offersShort, type Prefixes,
   type Project, readCopy, readProject, rolesInUse, type RunDir, type RuntimePlan, type TicketState, ticketTitle, type TicketVersion, type WaitsOn,
 } from './run/index.ts';
-import { habitsLines, habitWarnings, toHabitsInfo } from './habits-report.ts';
+import { habitsLines, habitWarnings, toHabitsInfo } from './delivery/index.ts';
 import { checkMachine, findMissing } from './preflight.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
 import { checkWorker, cloudWarnings, opencodeModels, usesOpencode } from './programs.ts';

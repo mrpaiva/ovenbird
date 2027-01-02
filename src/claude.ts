@@ -6,7 +6,7 @@ import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, 
 import { RISK_NAMES } from './ticket/index.ts';
 import { AGENT_VERDICTS, ASKING, type CaseProgram, type GivenFinding, type Guard, type Halt, type Plan, type ReviewedRule, STOP_REASONS, type StopReason } from './run/index.ts';
 import { PROGRAM } from './claude-box.ts';
-import { readTail } from './prover.ts';
+import { readTail } from './proof/index.ts';
 
 /** Quem escreve e quem lê um ticket antes de haver uma execução, ao lado dos papéis do fluxo. */
 const WORKER_VERDICTS = { ...AGENT_VERDICTS, writer: ['drafted', 'not_recommended', 'open_question'], reader: ['read'] } as const satisfies Record<string, readonly string[]>;

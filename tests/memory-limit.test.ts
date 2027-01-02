@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import { test } from 'node:test';
-import { judgeFinding, seenText } from '../src/findings.ts';
+import { judgeFinding, seenText } from '../src/proof/findings.ts';
 import { memoryLimit, overText } from '../src/system/memory.ts';
 import { agentSteps, AgentWorld, finished } from './agents.ts';
 import { assertState, done, proof, ProofWorld, read } from './proofs.ts';

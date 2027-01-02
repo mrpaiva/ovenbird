@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Options } from './agents.ts';
-import { toSlug } from '../src/publishing.ts';
+import { toSlug } from '../src/delivery/publishing.ts';
 import { BRANCH, DeliveryWorld, TITLE } from './deliveries.ts';
 import { assertState, ProofWorld, read } from './proofs.ts';
 

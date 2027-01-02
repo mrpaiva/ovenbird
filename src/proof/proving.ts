@@ -2,14 +2,14 @@ import path from 'node:path';
 import {
   type Action, type CheckResult, CHECKS_FAILING, type Flow, isApproving, type Journal, type NewResult, own, type Project, type ProveStep, proveStep,
   type RunDir, type RunState, ticketChanges, timeoutSeconds,
-} from './run/index.ts';
-import { baseTree, type Copy, freeze, onCopy, openStore, readChanged, shortName, treeOf } from './repository/index.ts';
-import { shortId } from './system/index.ts';
+} from '../run/index.ts';
+import { baseTree, type Copy, freeze, onCopy, openStore, readChanged, shortName, treeOf } from '../repository/index.ts';
+import { shortId } from '../system/index.ts';
 import type { Report } from './junit.ts';
 import { failsWhole, judgeCheck, judgeNew, judgeOld } from './proof.ts';
 import { alteredFile, type Bench, Cancelled, readBaseline, runBaseline, runCases, runCheck } from './prover.ts';
 import { failingDetail } from './proof-report.ts';
-import { judgeChange, type Scope, type Ticket } from './ticket/index.ts';
+import { judgeChange, type Scope, type Ticket } from '../ticket/index.ts';
 
 export type ProofWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; approved: Ticket; scope?: Scope };
 

@@ -3,14 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { BrokenCopy, contains, findCommonDir, git, gitList, NO_NETWORK, onCopy, shortName, type Store, tipOf, toText, treeOf, tryMerge } from './repository/index.ts';
-import { count } from './delivery.ts';
+import { count, originSlug } from './delivery/index.ts';
 import { oneLine, shellWord } from './system/index.ts';
 import {
   approvalStep, copyProblem, type Delivery, listRuns, type Moved, readCopy, readFlow, readProject, reviewState, type RunDir, type RunState, type RunView,
   viewRun,
 } from './run/index.ts';
-import { someNames } from './proof.ts';
-import { originSlug } from './publishing.ts';
+import { someNames } from './proof/index.ts';
 import { readTicket } from './ticket/index.ts';
 
 /** Um lugar do git: a pasta do repositório, a pasta do git que ele compartilha, e o `origin` no GitHub, se há. */

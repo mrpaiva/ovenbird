@@ -5,11 +5,11 @@ import {
   timeoutSeconds, type Usage,
 } from './run/index.ts';
 import { runAgent } from './agent.ts';
-import { runDelivery } from './delivering.ts';
+import { runDelivery } from './delivery/index.ts';
 import { BrokenCopy, type Copy, discard, dropLeftovers, endRun, exportDeliverable, lockedPaths, onCopy, prepareCopy } from './repository/index.ts';
 import { commandBox, LOCK_FD, notify, type Outcome, runScript, WORK, writeBoxFiles } from './system/index.ts';
 import { reasonToNotify } from './notice.ts';
-import { needsBaseline, prepareBaseline, runProof } from './proving.ts';
+import { needsBaseline, prepareBaseline, runProof } from './proof/index.ts';
 import { type WaitOutcome, waitForOthers } from './dependency.ts';
 import { readTicket, type Ticket } from './ticket/index.ts';
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { code, commitMessage, countOpen, deliveryText, type Facts, openItems, openSummary, toFacts } from '../src/delivery.ts';
+import { code, commitMessage, countOpen, deliveryText, type Facts, openItems, openSummary, toFacts } from '../src/delivery/delivery.ts';
 import type { Flow } from '../src/run/flow.ts';
-import type { ProofInfo, ReviewerInfo, ShownCheck } from '../src/proof-report.ts';
+import type { ProofInfo, ReviewerInfo, ShownCheck } from '../src/proof/proof-report.ts';
 import type { Delivery, RunState } from '../src/run/state.ts';
 import { sha256 } from '../src/system/text.ts';
 import { finished } from './agents.ts';
