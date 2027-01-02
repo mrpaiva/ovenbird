@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { RunEvent } from '../src/run/journal.ts';
-import { toConversations } from '../src/report.ts';
+import { toConversations } from '../src/terminal/report.ts';
 import { sha256 } from '../src/system/text.ts';
 import { commit } from './tickets.ts';
 import { World } from './world.ts';

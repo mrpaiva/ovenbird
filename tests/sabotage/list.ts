@@ -202,13 +202,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-9',
     breaks: 'o comando sugerido não funciona quando a resposta tem espaço no nome',
-    edits: [{ file: 'src/report.ts', find: '${shellWord(verdict)}', put: '${oneLine(verdict)}' }],
+    edits: [{ file: 'src/terminal/report.ts', find: '${shellWord(verdict)}', put: '${oneLine(verdict)}' }],
     test: { file: 'tests/t5-status.test.ts', name: 'T27: resposta com espaço no nome sai entre aspas, e o comando mostrado funciona' },
   },
   {
     id: 'ticket-10',
     breaks: 'status perde o recuo feito com tabulação',
-    edits: [{ file: 'src/report.ts', find: "/^\\s*/.exec(line)![0].replaceAll('\\t', '    ').length", put: '/^ */.exec(line)![0].length' }],
+    edits: [{ file: 'src/terminal/report.ts', find: "/^\\s*/.exec(line)![0].replaceAll('\\t', '    ').length", put: '/^ */.exec(line)![0].length' }],
     test: { file: 'tests/t5-status.test.ts', name: 'T2: status mantém o recuo com tabulação e mostra os caracteres que invertem o texto' },
   },
   {
@@ -719,7 +719,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-4d',
     breaks: 'a aprovação não diz que seções estão só no arquivo',
-    edits: [{ file: 'src/report.ts', find: '  if (ticket.other_sections !== undefined) console.log(', put: '  if (ticket.other_sections !== undefined && ticket.version === 0) console.log(' }],
+    edits: [{ file: 'src/terminal/report.ts', find: '  if (ticket.other_sections !== undefined) console.log(', put: '  if (ticket.other_sections !== undefined && ticket.version === 0) console.log(' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C19: a aprovação mostra o problema, os arquivos previstos e o risco, e diz que seções estão só no arquivo' },
   },
   {

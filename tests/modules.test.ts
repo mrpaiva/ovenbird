@@ -11,7 +11,7 @@ type Source = { file: string; text: string };
 type Module = { name: string; uses: string[]; files: string[] };
 type Exception = [file: string, target: string];
 
-/** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
+/** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são as portas do programa que o chamam, direto em `src/` e sem `.ts`. */
 const MODULES: Module[] = [
   { name: 'system', uses: [], files: [] },
   { name: 'run', uses: ['system'], files: [] },
@@ -27,7 +27,7 @@ const MODULES: Module[] = [
   { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: [] },
   { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board-feed'] },
   { name: 'window', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control', 'board'], files: ['run-feed', 'run-order'] },
-  { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli', 'report'] },
+  { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli'] },
 ];
 
 /** Programas sem módulo: não importam nada do motor, e ninguém os importa. */
@@ -449,11 +449,40 @@ test('módulos, critério 6: a regra e a exceção nova estão em uma linha de C
   assert.ok(section.split('\n').some((line) => line.includes('tests/modules.test.ts') && line.includes('16 dos 70 arquivos') && line.includes('sim do dono do projeto')), 'a regra, o sim e o motivo precisam estar numa linha de ## Código');
 });
 
+/** O que fica direto em `src/`: programas abertos pelo caminho, às vezes por algo que começou antes da mudança. */
+const DOORS = ['after-crash.ts', 'board-feed.ts', 'bridge.ts', 'cli.ts', 'conductor.ts', 'relay.ts', 'run-feed.ts', 'run-order.ts', 'watch.sh'];
+
+test('módulos, critério 21: src/ tem só as nove portas do programa e as pastas dos módulos', () => {
+  const entries = fs.readdirSync(path.join(ROOT, 'src'), { withFileTypes: true });
+  assert.deepEqual(entries.filter((entry) => !entry.isDirectory()).map(({ name }) => name).sort(), DOORS);
+  assert.deepEqual(entries.filter((entry) => entry.isDirectory()).map(({ name }) => name).sort(), MODULES.map(({ name }) => name).sort());
+});
+
+test('módulos, critério 22: cada porta do programa importa só a porta do módulo dela, e relay e bridge não importam nada do motor', () => {
+  const calls: Record<string, string[]> = {
+    'src/after-crash.ts': ['src/conductor/index.ts'], 'src/board-feed.ts': ['src/board/index.ts'], 'src/bridge.ts': [],
+    'src/cli.ts': ['src/terminal/index.ts'], 'src/conductor.ts': ['src/conductor/index.ts'], 'src/relay.ts': [],
+    'src/run-feed.ts': ['src/window/index.ts'], 'src/run-order.ts': ['src/window/index.ts'],
+  };
+  const found = realSources().filter(({ file }) => /^src\/[^/]+\.ts$/.test(file)).map((source) => [source.file, scan(source).targets]);
+  assert.deepEqual(Object.fromEntries(found), calls);
+});
+
+test('módulos, critério 23: docs/arquivos.md mostra os módulos na ordem, com o que cada um pode usar e os arquivos dele', () => {
+  const doc = fs.readFileSync(path.join(ROOT, 'docs/arquivos.md'), 'utf8');
+  const rows = [...doc.matchAll(/^\| \[`([\w-]+)`\]\(#[\w-]+\) \| [^|]+ \| ([^|]+) \|$/gm)].map(([, name, uses]) => ({ name, uses: [...uses!.matchAll(/`([\w-]+)`/g)].map((m) => m[1]) }));
+  assert.deepEqual(rows, MODULES.map(({ name, uses }) => ({ name, uses })));
+  for (const { name } of MODULES) {
+    const section = doc.split(`\n## ${name}\n`)[1]?.split('\n## ')[0] ?? '';
+    for (const file of fs.readdirSync(path.join(ROOT, 'src', name))) assert.ok(section.includes(`\`src/${name}/${file}\``), `falta src/${name}/${file} na seção ${name}`);
+  }
+});
+
 test('módulos, critério 6: a decisão AD-010 do STATE.md traz as portas e o arquivo do teste', () => {
   const state = fs.readFileSync(path.join(ROOT, '.specs/STATE.md'), 'utf8');
   const rows = state.split('\n').filter((line) => line.startsWith('| AD-010 |'));
   assert.equal(rows.length, 1, 'a decisão AD-010 precisa ter uma linha só');
-  for (const text of ['src/cli.ts', 'src/conductor.ts', 'src/after-crash.ts', 'src/board-feed.ts', 'src/relay.ts', 'src/watch.sh', 'src/<módulo>/index.ts', 'tests/modules.test.ts', '2026-12-30']) {
+  for (const text of ['src/cli.ts', 'src/conductor.ts', 'src/after-crash.ts', 'src/board-feed.ts', 'src/run-feed.ts', 'src/run-order.ts', 'src/relay.ts', 'src/watch.sh', 'src/<módulo>/index.ts', 'tests/modules.test.ts', '2026-12-30']) {
     assert.ok(rows[0]!.includes(text), `a linha AD-010 precisa trazer ${text}`);
   }
 });

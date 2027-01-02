@@ -441,3 +441,20 @@ O quadro e o painel foram para `src/board/` e `src/window/`. `src/board-feed.ts`
 | 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |
 
 Os corpos viraram função, com os efeitos na mesma ordem. O leitor que recomeça abre de novo o arquivo de `src/`. Com a porta, ele carrega o módulo inteiro: sem execuções, o quadro foi de 154 para 202 ms, e o painel, de 185 para 225 ms.
+
+## Parte 23: `terminal` na pasta
+
+Revisado em 2027-01-02, por quem não construiu, com as dez partes de mover juntas, sobre `9fc5d2d`.
+
+O terminal foi para `src/terminal/`, e `src/cli.ts` ficou onde estava, com uma chamada só. `src/` tem agora nove portas do programa e quinze pastas. `docs/arquivos.md` mostra os módulos, e o `AGENTS.md` cita os caminhos novos.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 21 | passa | Um arquivo solto e uma pasta nova em `src/` derrubam o teste |
+| 22 | passa | `src/cli.ts` importando `run`, e `src/relay.ts` importando `system`, derrubam o teste |
+| 23 | passa | Um arquivo que falta no documento e um "Pode usar" errado derrubam o teste |
+| 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
+| 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos e as funções que a parte pede |
+| 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |
+
+Um acerto: o teste que proíbe o leitor do painel de alcançar o terminal passou a citar também `src/terminal/cli.ts`. Vinte chamadas dos programas, com pedidos certos e errados, deram a mesma saída, o mesmo erro e o mesmo código de antes da parte 14, fora a hora e o rastro de pilha.
