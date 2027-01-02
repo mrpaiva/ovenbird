@@ -20,7 +20,7 @@ const EXAMPLE_LINES = [
   'onda paralelo-3: 2 issues, da spec docs/spec.md',
   '1. #46: critério 1',
   '2. #47, depois de #46: critérios 3 e 2; libera: dados, login ou permissão',
-  'o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina',
+  'válido; a máquina e o login só são conferidos ao começar',
 ];
 
 /** Um ticket que passa na conferência com o fluxo da onda, com a seção de entrega e o `## Scope` que ela pede. */
@@ -38,6 +38,8 @@ function write(file: string, value: unknown): void {
 function world(t: TestContext, { spec = SPEC, project = {}, onda = EXAMPLE }: { spec?: string; project?: Record<string, unknown>; onda?: unknown } = {}): World {
   const mundo = new World(t);
   commit(mundo, { 'docs/spec.md': spec });
+  // O nome da branch inicial depende da máquina: a onda sempre parte da `main`.
+  execFileSync('git', ['branch', '-M', 'main'], { cwd: mundo.path('repo'), env: mundo.env });
   // O fluxo da onda é o de `examples/entrega`, por caminho inteiro: os testes que movem o `project.json` de pasta continuam achando o mesmo arquivo.
   const waveFlow = path.join(ROOT, 'examples', 'entrega', 'flow', 'flow.json');
   write(mundo.path('.config/ovenbird/loja/project.json'), { version: 1, name: 'loja', repository: mundo.path('repo'), flow: 'flow.json', wave: { flow: waveFlow }, ...project });
@@ -318,7 +320,7 @@ test('issue 115, parte 1, critério 6: os erros da lista vêm antes dos da aprov
     onda: wave([issue('#47', [1], { after: ['#45'] }), issue('#46', [9])]),
   });
   assert.deepEqual(lines(mundo.cli('wave', 'check', 'onda.json').err), [
-    '#47: #45 não está nesta onda',
+    '#47: #45 não está nesta onda nem na main: nenhuma execução foi iniciada',
     'a spec docs/spec.md não está aprovada',
     '#46: a spec docs/spec.md não tem o critério 9',
   ]);

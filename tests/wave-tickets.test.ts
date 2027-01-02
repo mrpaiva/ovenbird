@@ -43,7 +43,7 @@ const CERTO = [
   'onda n: 2 issues, da spec docs/spec.md',
   '1. #46: critério 1',
   '2. #47, depois de #46: critério 2',
-  'o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina',
+  'válido; a máquina e o login só são conferidos ao começar',
 ];
 
 function write(file: string, value: unknown): void {
@@ -370,8 +370,8 @@ test('issue 115, parte 3, critério 5: lista, projeto, fluxo, spec e tickets sae
   const result = check(mundo, mundo.home);
   assert.equal(result.code, 1);
   assert.deepEqual(result.err, [
-    '#47: #45 não está nesta onda',
-    '#46: #45 não está nesta onda',
+    '#47: #45 não está nesta onda nem na main: nenhuma execução foi iniciada',
+    '#46: #45 não está nesta onda nem na main: nenhuma execução foi iniciada',
     '#47: a spec docs/spec.md não tem o critério 9',
     '#47: não consegui ler o ticket: 47.md não existe',
     '#46: não consegui ler o ticket: 46.md não existe',
@@ -384,8 +384,8 @@ test('issue 115, parte 3, critério 5: sem o fluxo da onda no projeto, os ticket
   const result = check(mundo, mundo.home);
   assert.equal(result.code, 1);
   assert.deepEqual(result.err.map((line) => line.split(mundo.home).join('D')), [
-    '#47: #45 não está nesta onda',
-    '#46: #45 não está nesta onda',
+    '#47: #45 não está nesta onda nem na main: nenhuma execução foi iniciada',
+    '#46: #45 não está nesta onda nem na main: nenhuma execução foi iniciada',
     'falta o fluxo da onda em D/cfg/project.json',
     '#47: a spec docs/spec.md não tem o critério 9',
   ]);

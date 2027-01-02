@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -59,7 +59,7 @@ const ONDA = {
 };
 
 const SAIDA_CERTA = ['onda n: 2 issues, da spec docs/spec.md', '1. #46: critério 1', '2. #47, depois de #46: critério 2',
-  'o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina'];
+  'válido; a máquina e o login só são conferidos ao começar'];
 
 /** As linhas de um texto, sem a última vazia. */
 const lines = (text: string): string[] => (text === '' ? [] : text.replace(/\n$/, '').split('\n'));
@@ -90,6 +90,8 @@ type Options = { project?: Record<string, unknown>; waveFlow?: unknown; onda?: o
 function mundoOnda(t: TestContext, { project = {}, waveFlow = FLUXO_DA_ONDA, onda = ONDA, spec = SPEC }: Options = {}): World {
   const mundo = new World(t);
   commit(mundo, { 'docs/spec.md': spec, 'a.txt': 'a\n' });
+  // O nome da branch inicial depende da máquina: a onda sempre parte da `main`.
+  execFileSync('git', ['branch', '-M', 'main'], { cwd: mundo.path('repo'), env: mundo.env });
   writeJson(mundo.path('cfg/project.json'), {
     version: 1, name: 'loja', repository: mundo.path('repo'), flow: 'flow.json', wave: { flow: 'onda/flow.json' }, ...project,
   });
@@ -244,7 +246,7 @@ test('issue 115, parte 2, critério 4: erro na lista, sem wave e critério que f
   const result = runCli(mundo, mundo.home, 'wave', 'check', 'onda.json');
   assert.equal(result.code, 1);
   assert.deepEqual(comD(mundo, result.err), [
-    '#46: #45 não está nesta onda',
+    '#46: #45 não está nesta onda nem na main: nenhuma execução foi iniciada',
     'falta o fluxo da onda em D/cfg/project.json',
     '#47: a spec docs/spec.md não tem o critério 9',
   ]);
@@ -256,7 +258,7 @@ test('issue 115, parte 2, critério 4: com o fluxo da onda inválido, a spec ain
   const result = runCli(mundo, mundo.home, 'wave', 'check', 'onda.json');
   assert.equal(result.code, 1);
   assert.equal(result.err.length, 4);
-  assert.equal(result.err[0], '#46: #45 não está nesta onda');
+  assert.equal(result.err[0], '#46: #45 não está nesta onda nem na main: nenhuma execução foi iniciada');
   assert.ok(result.err[1]!.startsWith('fluxo da onda: '), result.err[1]);
   assert.equal(result.err[3], '#47: a spec docs/spec.md não tem o critério 9');
 });
