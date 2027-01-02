@@ -55,6 +55,6 @@ O projeto precisa de `"wave": {"flow": "onda/flow.json"}`, com o caminho a parti
 
 Cada ticket é conferido como `ovenbird check <projeto> <ticket>` faz, com o fluxo da onda, menos a máquina, o login, `tools` e `checks`, que dependem da hora de começar. Os tickets só são lidos quando o projeto e o fluxo da onda servem, e saem na ordem do arquivo. Um erro sai com a issue antes.
 
-O `after` de `## Scope` só pode pedir o que a onda já garante, direta ou indiretamente: uma issue que não está em `after` na onda é recusada. Um nome que o ticket usa, que ainda não existe na branch de partida, não é erro quando a issue espera outra da onda: sai como aviso, com saída 0, e diz quando vai ser conferido.
+O `after` de `## Scope` só pode pedir o que a onda já garante, direta ou indiretamente: uma issue que não está em `after` na onda é recusada, e também `dono/repositório#N` e o nome de uma execução. Com uma issue repetida na lista, essa comparação espera o conserto da lista. Um nome que o ticket usa, que ainda não existe na branch de partida, não é erro quando a issue espera outra da onda: sai como aviso, com saída 0, e diz quando vai ser conferido. Havendo um erro em qualquer parte, os avisos não saem.
 
 O `wave check` ainda não confere as branches e a máquina, que vêm depois. `wave start` ainda não existe.

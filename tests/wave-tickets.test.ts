@@ -104,6 +104,45 @@ test('issue 115, parte 3, critério 1: um ticket vazio sai com o caminho como es
   assert.deepEqual(result.err, ['#46: o ticket está vazio: 46.md']);
 });
 
+test('issue 115, parte 3, critério 1: um ticket só com espaços é vazio, e o caminho sai a partir da pasta da onda', (t) => {
+  const mundo = mundoOnda(t, { onda: { ...ONDA, project: '../cfg/project.json' } });
+  fs.mkdirSync(mundo.path('ondas'));
+  for (const name of ['onda.json', '47.md']) fs.renameSync(mundo.path(name), mundo.path(`ondas/${name}`));
+  write(mundo.path('ondas/46.md'), ' \n\t\n');
+  const result = check(mundo, mundo.home, 'ondas/onda.json');
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.err, ['#46: o ticket está vazio: ondas/46.md']);
+});
+
+test('issue 115, parte 3, critério 1: um ticket com vários erros leva a issue em cada linha', (t) => {
+  const mundo = mundoOnda(t, { tickets: { '46.md': '# x\n', '47.md': textOf({ after: '#46' }) } });
+  const result = check(mundo, mundo.home);
+  assert.equal(result.code, 1);
+  assert.ok(result.err.length > 1, result.err.join('\n'));
+  for (const line of result.err) assert.ok(line.startsWith('#46: ticket: '), line);
+});
+
+test('issue 115, parte 3, critério 1: o ticket é da pessoa: num fluxo sem caminho curto, uma seção a mais não é recusada', (t) => {
+  const livre = textOf().replace(/## Scope[\s\S]*$/, '## Notas\n\nx\n');
+  const mundo = mundoOnda(t, { tickets: { '46.md': livre, '47.md': textOf() } });
+  const file = mundo.path('cfg/onda/flow.json');
+  const flow = JSON.parse(fs.readFileSync(file, 'utf8')) as { steps: Record<string, { next: Record<string, string> }> };
+  for (const step of Object.values(flow.steps)) delete step.next.approved_short;
+  write(file, flow);
+  const result = check(mundo, mundo.home);
+  assert.equal(result.code, 0, result.err.join('\n'));
+  assert.deepEqual(result.err, []);
+});
+
+test('issue 115, parte 3, critério 1: um fifo no lugar do ticket é recusado, sem ficar esperando', (t) => {
+  const mundo = mundoOnda(t);
+  fs.rmSync(mundo.path('46.md'));
+  execFileSync('mkfifo', [mundo.path('46.md')]);
+  const result = spawnSync(process.execPath, [CLI, 'wave', 'check', 'onda.json'], { cwd: mundo.home, env: mundo.env, encoding: 'utf8', timeout: 20_000 });
+  assert.equal(result.status, 1, 'o comando ficou parado no fifo');
+  assert.deepEqual(lines(result.stderr), ['#46: o ticket precisa ser um arquivo comum: 46.md']);
+});
+
 test('issue 115, parte 3, critério 1: uma pasta no lugar do ticket não é lida como ticket', (t) => {
   const mundo = mundoOnda(t);
   fs.rmSync(mundo.path('46.md'));
@@ -181,11 +220,11 @@ test('issue 115, parte 3, critério 1: com a branch ovenbird, os dois tickets s�
   assert.ok(result.err[1]!.startsWith('#47: ') && result.err[1]!.includes('ovenbird'), result.err[1]);
 });
 
-test('issue 115, parte 3, critério 1: com as branches fix/a, fix/b e fix/c, tickets de defeito passam', (t) => {
+test('issue 115, parte 3, critério 1: com o costume fix/ no repositório, a branch ovenbird não atrapalha tickets de defeito', (t) => {
   // Um defeito precisa de um caso que falhe no código antigo.
   const falha = caseText('um', { criterion: '1', level: 'command', action: 'rodar x', expected: '`1`', uses: 'none', old_code: 'fails' });
   const mundo = mundoOnda(t, { tickets: { '46.md': textOf({ kind: 'defect', cases: falha }), '47.md': textOf({ kind: 'defect', cases: falha, after: '#46' }) } });
-  for (const name of ['fix/a', 'fix/b', 'fix/c']) git(mundo, 'branch', name);
+  for (const name of ['fix/a', 'fix/b', 'fix/c', 'ovenbird']) git(mundo, 'branch', name);
   const result = check(mundo, mundo.home);
   assert.equal(result.code, 0, result.err.join('\n'));
   assert.deepEqual(result.out, CERTO);
@@ -231,6 +270,14 @@ test('issue 115, parte 3, critério 2: com issue repetida na lista, a comparaç�
   assert.deepEqual(result.err, ['#47 aparece mais de uma vez em issues', '#47: ticket: falta a seção ## Cases']);
 });
 
+test('issue 115, parte 3, critério 2: com issue repetida, nem o after das outras é comparado, mas um item vazio ainda sai', () => {
+  const issues = [issue('#46', [1]), issue('#46', [1]), issue('#47', [2])];
+  assert.deepEqual(afterProblems(issues, '#47', { line: 12, items: ['#99'] }), []);
+  assert.deepEqual(afterProblems(issues, '#47', { line: 12, items: ['#99', ''] }), [
+    'ticket: linha 12: ## Scope: after precisa de uma issue, como #25, ou de uma execução que existe, e tem ""',
+  ]);
+});
+
 test('issue 115, parte 3, critério 2: depois de outro erro do mesmo ticket, o after sai por último', (t) => {
   const mundo = mundoOnda(t, { tickets: { '46.md': textOf(), '47.md': textOf({ cases: '', after: '#46' }) }, onda: ondaCom([issue('#46', [1]), issue('#47', [2])]) });
   const result = check(mundo, mundo.home);
@@ -253,6 +300,13 @@ test('issue 115, parte 3, critério 3: um nome que ainda não existe sai como av
   assert.equal(result.code, 0, result.err.join('\n'));
   assert.deepEqual(result.err, ['#47: novoNome ainda não existe na main; será conferido quando #46 ficar pronta']);
   assert.deepEqual(result.out, CERTO);
+});
+
+test('issue 115, parte 3, critério 3: a espera que vale é a da onda, mesmo que o ticket não a diga', (t) => {
+  const mundo = mundoOnda(t, { tickets: { '46.md': textOf(), '47.md': textOf({ uses: 'novoNome' }) } });
+  const result = check(mundo, mundo.home);
+  assert.equal(result.code, 0, result.err.join('\n'));
+  assert.deepEqual(result.err, ['#47: novoNome ainda não existe na main; será conferido quando #46 ficar pronta']);
 });
 
 test('issue 115, parte 3, critério 3: dois nomes que faltam saem um por linha', (t) => {

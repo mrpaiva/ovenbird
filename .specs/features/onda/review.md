@@ -112,3 +112,14 @@ Revisado: `9d4a013`, da execução `t0r0is`, sobre `92f63da`, em 2027-01-02, por
 - **Consertos errados:** de 21, os testes pegaram 18. Os três que escaparam ganharam teste na junção.
 
 **Já era assim:** um `repository` com quebra de linha no nome sai em duas linhas na recusa da raiz, em `check` e agora em `wave check`. O ticket mandou não mudar esse texto.
+
+## Issue 115, parte 3: conferir o ticket de cada issue
+
+Revisado: `938cbe7`, da execução `m6z38d`, sobre `d8f73d5`, em 2027-01-02, por quem não escreveu o código. **Veredito: os cinco critérios passam, sem defeito.**
+
+- **O ticket:** caminho com `..`, link, pasta, fifo, só espaços, BOM, CRLF e latin1. Em 21 comparações com `ovenbird check`, 20 deram as mesmas linhas, com a issue antes; a outra, `after: #99`, difere pela regra do critério 2.
+- **O `after`:** espera por três níveis é aceita; issue irmã, ordem inversa, a própria issue, `46` e `#046` são recusadas.
+- **Comandos de hoje:** `check`, `run` e `status` iguais antes e depois. `wave check` não grava nem chama o agente.
+- **Consertos errados:** de 29, os testes pegaram 17; 3 não deram para concluir. Os nove que escapavam ganharam teste na junção, e um deles mostrou que o teste das branches `fix/` passava sem provar nada.
+
+**Ficam, por serem raros:** um caminho que passa por dentro de um arquivo, um link que aponta para ele mesmo e um caminho com caractere nulo são recusados com o texto do Node, em inglês, como já é em `ovenbird check`. A linha do item vazio em `after` repete a de `src/parallel/after.ts`, e fala em execução, que a onda não aceita.
