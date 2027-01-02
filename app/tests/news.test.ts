@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Board } from '../../src/board.ts';
+import type { Board } from '../../src/board/index.ts';
 import { type Facts, hear, type News, RUN_WORDS, shown } from '../src/news.ts';
 
 const BOARD = { v: 1, type: 'board', at: '2026-01-01T12:00:00.000Z', cards: [], projects: [] } as Board;

@@ -1,7 +1,7 @@
 import { isUtf8 } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
-import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import type { PanelProblem, RunPanel } from '../../src/window/index.ts';
 import { isRecord, isText, reason } from './reader.ts';
 
 /** O pedido de uma resposta, ou o de retomar ou cancelar, como a janela o tem. O `v` não está aqui: `sendOrder` o põe. */

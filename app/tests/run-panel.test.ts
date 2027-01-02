@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { build } from 'esbuild';
-import type { Board, Card } from '../../src/board.ts';
+import type { Board, Card } from '../../src/board/index.ts';
 import type { RunReading } from '../src/controls.ts';
 import { type Place, placeOf } from '../src/page/view.ts';
 

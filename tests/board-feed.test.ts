@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { type Board, sameBoard } from '../src/board.ts';
+import { type Board, sameBoard } from '../src/board/board.ts';
 import type { Flow, Step } from '../src/run/flow.ts';
 import { Journal, parseJournal, UnreadableJournal } from '../src/run/journal.ts';
 import { evidenceName } from '../src/proof/prover.ts';

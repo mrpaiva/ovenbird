@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, Menu, nativeTheme, protocol, screen, session } from 'electron';
-import type { Board } from '../../src/board.ts';
-import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import type { Board } from '../../src/board/index.ts';
+import type { PanelProblem, RunPanel } from '../../src/window/index.ts';
 import { ASK_CHANNEL, isOrder, MAXIMIZED_CHANNEL, OPEN_CHANNEL, ORDER_CHANNEL, type Reading, READING_CHANNEL, RUN_CHANNEL, type RunReading } from './controls.ts';
 import { RUN_WORDS } from './news.ts';
 import { orderFrom, type Outcome, sendOrder } from './order.ts';

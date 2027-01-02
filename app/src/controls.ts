@@ -1,5 +1,5 @@
-import type { Board } from '../../src/board.ts';
-import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import type { Board } from '../../src/board/index.ts';
+import type { PanelProblem, RunPanel } from '../../src/window/index.ts';
 import type { Order as Asked, Outcome } from './order.ts';
 
 /** As três ordens que a página pode dar à janela. Nenhuma outra existe. */

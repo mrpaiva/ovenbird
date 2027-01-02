@@ -427,3 +427,17 @@ O condutor, a queda e o motivo do aviso foram para `src/conductor/`. `src/conduc
 | 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |
 
 Os corpos viraram função, com os efeitos na mesma ordem.
+
+## Parte 22: `board` e `window` na pasta
+
+Revisado em 2027-01-02, por quem não construiu, com as dez partes de mover juntas, sobre `9fc5d2d`.
+
+O quadro e o painel foram para `src/board/` e `src/window/`. `src/board-feed.ts`, `src/run-feed.ts` e `src/run-order.ts` ficaram onde estavam, com uma chamada só cada um. O aplicativo importa os tipos pelas portas.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
+| 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos e as funções que a parte pede |
+| 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |
+
+Os corpos viraram função, com os efeitos na mesma ordem. O leitor que recomeça abre de novo o arquivo de `src/`. Com a porta, ele carrega o módulo inteiro: sem execuções, o quadro foi de 154 para 202 ms, e o painel, de 185 para 225 ms.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { RunPanel } from '../../src/panel.ts';
+import type { RunPanel } from '../../src/window/index.ts';
 import type { Outcome } from '../src/order.ts';
 import { type Box, type BoxEvent, nextBox, openBox } from '../src/page/box.ts';
 

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { build } from 'esbuild';
-import type { PanelProblem, PanelProof, PanelTicket, RunPanel } from '../../src/panel.ts';
+import type { PanelProblem, PanelProof, PanelTicket, RunPanel } from '../../src/window/index.ts';
 import { arrowsOf, cleanLines } from '../src/page/view.ts';
 
 const APP = path.join(import.meta.dirname, '..');

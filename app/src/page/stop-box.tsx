@@ -1,6 +1,6 @@
 // A caixa de "Sua vez": a pergunta, as respostas que o motor aceita, ou o botão de retomar, a confirmação de cancelar, e o que houve com o pedido. Só desenha: o estado vem de `box.ts`.
 import { type KeyboardEvent as Press, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { PanelCancel, PanelResume, PanelStop, PanelTerminal } from '../../../src/panel.ts';
+import type { PanelCancel, PanelResume, PanelStop, PanelTerminal } from '../../../src/window/index.ts';
 import { type Box, CANCEL, type Wanted } from './box.ts';
 import type { Draft } from './desk.ts';
 import { clean, cleanLines } from './view.ts';

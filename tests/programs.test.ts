@@ -50,5 +50,5 @@ test('módulos, critério 16: runtime.ts e panel.ts não trazem claude fora de c
   const fake = "const a = 'Claude';\n// claude\n/* claude\n * claude\n";
   assert.equal(count(fake), 1);
   assert.ok(count(read('src/agent/programs.ts')) > 0);
-  assert.deepEqual([count(read('src/run/runtime.ts')), count(read('src/panel.ts'))], [0, 0]);
+  assert.deepEqual([count(read('src/run/runtime.ts')), count(read('src/window/panel.ts'))], [0, 0]);
 });

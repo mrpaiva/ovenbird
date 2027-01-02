@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Board } from '../../src/board.ts';
+import type { Board } from '../../src/board/index.ts';
 import type { Reading } from '../src/controls.ts';
 import type { News } from '../src/news.ts';
 import { watch } from '../src/watch.ts';
