@@ -168,3 +168,12 @@ Revisado: `f42c879`, da execução `vyk6zn`, sobre `fd4750b`, em 2027-01-02, por
 - **Consertos errados:** de 27, os testes pegaram 25; os outros dois ganharam teste na junção, e o pedido que vem da janela também.
 
 **Fica para quando a onda gravar execuções:** um campo `wave` malformado no registro dá o erro do JavaScript, em inglês.
+
+## Issue 115, parte 11: decidir o próximo ato de uma onda
+
+Revisado: `07757cc`, da execução `m43w2j`, sobre `4ca0629`, em 2027-01-02, por quem não escreveu o código. **Veredito: passa, sem defeito.**
+
+- **Critérios 1 a 3:** conferidos em cerca de 50 situações, com o estado tirado de eventos de verdade: fila, travada, pausa, reabertura, espera por outra e ticket com erros.
+- **Consertos errados:** de 48, nove passavam pelos testes; seis não mudam nada com estados que existem, e os outros três ganharam teste na junção.
+
+**Fica para o condutor:** a função espera o estado de `computeWave`; com o de `currentWave`, uma onda interrompida responde como se andasse.

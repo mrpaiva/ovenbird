@@ -361,7 +361,12 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
     - `a onda <nome> começou, com <n> issues, na branch onda/<nome>`
     - a issue muda no GitHub depois → vale a cópia
 14. The system SHALL calcular o estado da onda só dos eventos, e decidir o próximo ato em código
-    - a issue 115, parte 6, cobre a primeira metade: o estado sai só dos eventos, em `wave status`; decidir o próximo ato fica para o condutor
+    - a issue 115, parte 6, cobre a primeira metade: o estado sai só dos eventos, em `wave status`; a segunda metade é a parte 11
+    - a issue 115, parte 11, decide o próximo ato em `nextWaveAct`, uma parte por vez, e nenhum comando a usa ainda (o condutor vem depois, e andar em paralelo é o critério 15)
+    - os sete atos: `start`, `wait`, `approve`, `join`, `aside`, `pause` e `end`
+    - o motivo de ficar de lado: `espera uma resposta no passo <passo>: <pergunta>`, `parou no passo <passo> (<reason>): <detail>` (sem `detail`, termina no parêntese), `espera outra execução: <motivo>`, `o ticket não passa mais: <erros, separados por "; ">`, `a execução foi cancelada`, `a execução terminou sem entrega`, `a execução não pode ser lida: <motivo>` e `a execução não existe mais`
+    - pausam a onda, e não largam a parte: `usage_limit`, `paid_credits`, `free_limit`, `checks_failing` e `agent_unavailable`, em qualquer passo
+    - até existirem os critérios 21 e 23, as falhas técnicas, `interrupted`, `cost_limit`, `time_limit` e as perguntas põem a parte de lado
 15. WHILE há mais de uma parte pronta para começar the system SHALL rodá-las ao mesmo tempo, dentro das vagas de `machine.json`, na ordem do arquivo
     - duas partes cujos tickets citam o mesmo arquivo → uma depois da outra
     - uma parte só começa quando todas as partes de cada issue do seu `after` entraram
