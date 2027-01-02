@@ -7,7 +7,7 @@ import type { Finding, ReviewResult } from '../../src/results.ts';
 import { type Project, timeoutSeconds } from '../../src/flow.ts';
 import type { Pause } from '../../src/journal.ts';
 import type { Ran } from '../../src/proof.ts';
-import { normalize } from '../../src/text.ts';
+import { normalize } from '../../src/system/text.ts';
 import { type Bench, runAnswer } from '../../src/prover.ts';
 import { readEvents, runDir, type RunDir, viewRun } from '../../src/store.ts';
 import type { RunState } from '../../src/state.ts';

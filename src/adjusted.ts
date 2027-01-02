@@ -1,5 +1,4 @@
-import { shortId } from './text.ts';
-import { oneLine } from './errors.ts';
+import { oneLine, shortId } from './system/index.ts';
 import type { Project } from './flow.ts';
 import type { Compared } from './journal.ts';
 import { CANNOT_MERGE, contains, shortName, tipOf, tryMerge } from './branch.ts';

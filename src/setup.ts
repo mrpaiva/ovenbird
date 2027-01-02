@@ -1,6 +1,6 @@
 import { isDependency } from './short-path.ts';
 import { isRecord, own, type Project, type ProjectCheck } from './flow.ts';
-import { oneLine, shellWord } from './errors.ts';
+import { oneLine, shellWord } from './system/index.ts';
 
 /** O que o repositório mostra, no commit de onde as execuções vão partir. */
 export type Seen = { files: readonly string[]; packageJson?: string; hasModules: boolean };

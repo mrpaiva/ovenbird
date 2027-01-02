@@ -1,5 +1,4 @@
-import { oneLine } from './errors.ts';
-import { shorten } from './text.ts';
+import { oneLine, shorten } from './system/index.ts';
 import type { PlanRule, ReviewedRule } from './results.ts';
 
 /** Uma regra que ficou de fora, e quem disse. */

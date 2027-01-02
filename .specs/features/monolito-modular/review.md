@@ -324,3 +324,18 @@ Nove quebras feitas nesta revisão, com `npm run mutante`: o nome de volta em `s
 
 - **Acertado.** A regra podia deixar de exigir que `.claude` estivesse sozinho entre aspas, e nenhum teste caía. Entrou o exemplo `'.claude-box'`.
 - **Fica como está.** `docs/criterios-onda.md` ainda diz `runClaude`, porque conta o que havia naquele dia.
+
+## Parte 14: `system` na pasta
+
+Revisado em 2027-01-02, por quem não construiu, com as dez partes de mover juntas, sobre `9fc5d2d`.
+
+Os doze arquivos do módulo `system` foram para `src/system/`. Em `paths.ts`, os caminhos ganharam um nível. `tests/crash-window.test.ts` passou a falhar se o condutor de mentira não abrir, e a sabotagem `modulos-26` o prova.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 26 | passa | A sabotagem `modulos-26` derruba o teste da queda. Com o caminho velho do `runner`, o teste também cai, em vez de passar sem provar nada |
+| 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
+| 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos |
+| 25 | passa | `2miohn`, `azgh22`, `ihd3xr`, `wogvyb`, `l1lfng` e `vggnaq`, paradas, partem dos caminhos antigos e ficaram como estavam: o trabalho delas já foi entregue por outro caminho. Nenhum PR estava aberto |
+
+A busca de `tests/run-feed.test.ts` que prova que o leitor do painel só lê passou a seguir os nomes pela porta. Quatro quebras foram feitas nela, e os testes pegaram as quatro.

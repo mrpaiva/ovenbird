@@ -1,11 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { oneLine, Refused } from './errors.ts';
+import { acquireLock, configRoot, isLocked, oneLine, Refused } from './system/index.ts';
 import { checkFields, isRecord, version } from './flow.ts';
 import type { Journal, Slot } from './journal.ts';
-import { acquireLock, isLocked } from './lock.ts';
-import { configRoot } from './paths.ts';
 import { runsRoot, type RunDir } from './store.ts';
 
 /** Os totais que valem sem `machine.json`: 3 passos de agente e 2 de prova ao mesmo tempo. */

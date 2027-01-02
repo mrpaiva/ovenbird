@@ -1,8 +1,7 @@
 import { layCommit } from './delivery.ts';
-import { oneLine } from './errors.ts';
+import { type Language, oneLine } from './system/index.ts';
 import { deliveryLanguage, type Habits, LANGUAGE_NAMES, languageOf, listRules, untyped } from './habits.ts';
 import { type Planned, plannedBranch } from './planned.ts';
-import type { Language } from './text.ts';
 import { partLabels } from './pull-text.ts';
 
 /** O jeito do repositório e como a entrega vai sair, como o `status --json` os traz. */

@@ -1,4 +1,4 @@
-import { oneLine } from './errors.ts';
+import { oneLine } from './system/index.ts';
 import { type Check, checkFields, type Flow, offersShort, own, text } from './flow.ts';
 import { type Role, roleRuntime, type RuntimePlan } from './runtime.ts';
 import type { PathChoice } from './state.ts';

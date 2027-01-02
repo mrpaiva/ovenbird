@@ -84,8 +84,8 @@ test('A33: enquanto um processo de qualquer das duas caixas vive, resume recusa 
   const id = await world.approved();
   await crash(world, id, wrote(world, id, '#0af'));
   const { spawn } = await import('node:child_process');
-  const { identify } = await import('../src/process.ts');
-  const { recordStep } = await import('../src/lock.ts');
+  const { identify } = await import('../src/system/process.ts');
+  const { recordStep } = await import('../src/system/lock.ts');
   const alive = spawn('sleep', ['9874'], { env: world.env, stdio: 'ignore' });
   const dead = { pid: 1, born: 'nunca' };
   for (const order of [[dead, identify(alive.pid!)!], [identify(alive.pid!)!, dead]]) {

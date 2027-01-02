@@ -1,9 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Comment, fitIssue, type Issue, MAX_ISSUE } from './draft.ts';
-import { oneLine, Refused } from './errors.ts';
+import { oneLine, Refused, sha256 } from './system/index.ts';
 import { originSlug, personal } from './publishing.ts';
-import { sha256 } from './text.ts';
 
 /** O pedido que a pessoa apontou. `key` é o começo do nome dos arquivos dele. */
 export type IssueRef = { key: string } & ({ slug: string; number: number } | { file: string });

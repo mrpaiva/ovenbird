@@ -1,7 +1,6 @@
 import type { Changed } from './attention.ts';
 import { acceptedText, actionOf, code, count, type Facts, findOpen, movedText, names, nothingText, type OpenItem, openLine } from './delivery.ts';
-import { oneLine } from './errors.ts';
-import { type Language, normalize } from './text.ts';
+import { type Language, normalize, oneLine } from './system/index.ts';
 import type { Notice, ShownCheck } from './proof-report.ts';
 import type { Delivery } from './state.ts';
 import { scan, type TemplateLine, visible } from './template.ts';

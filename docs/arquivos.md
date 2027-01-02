@@ -43,18 +43,19 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/intake.ts` | o que uma execução recebe: lê e confere o fluxo, o projeto e o pedido inteiro, lê a versão nova do ticket e copia a pasta do fluxo |
 | `src/store.ts` | pasta da execução e leitura do estado atual; também reconhece, pelo nome, os projetos de exemplo |
 | `src/journal.ts` | gravação e leitura de `events.jsonl` |
-| `src/lock.ts` | trava da execução: pegá-la, ver quem a segura e encerrar o que sobrou do último passo; e a espera por uma trava, que a das cópias usa |
+| `src/system/index.ts` | a porta do módulo `system`: só o que os outros módulos usam dele |
+| `src/system/lock.ts` | trava da execução: pegá-la, ver quem a segura e encerrar o que sobrou do último passo; e a espera por uma trava, que a das cópias usa |
 | `src/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/plan-limit.ts` | se o limite do plano, ou a cota gratuita de um modelo do opencode, que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
-| `src/errors.ts` | os erros de pedido recusado e de uso errado, e a limpeza do texto que vem de fora: uma linha só, sem sequências de controle do terminal, e o jeito de citar caminhos e textos na tela |
-| `src/text.ts` | os textos de base: cortar, comparar, juntar nomes, encurtar um commit, o resumo sha256 e as línguas da entrega; funções puras |
-| `src/paths.ts` | todo caminho da máquina: a pasta pessoal, as pastas do Ovenbird dentro dela, os arquivos do motor que são abertos pelo caminho e o programa do Node; e o nome da pasta da prova dentro da pasta de trabalho |
-| `src/process.ts` | identificar e encerrar processos, e fechar o que um programa herdou aberto de quem o chamou |
-| `src/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
-| `src/log.ts` | o log de um passo, que para de crescer em 10 MB ou se o disco encher |
-| `src/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
+| `src/system/errors.ts` | os erros de pedido recusado e de uso errado, e a limpeza do texto que vem de fora: uma linha só, sem sequências de controle do terminal, e o jeito de citar caminhos e textos na tela |
+| `src/system/text.ts` | os textos de base: cortar, comparar, juntar nomes, encurtar um commit, o resumo sha256 e as línguas da entrega; funções puras |
+| `src/system/paths.ts` | todo caminho da máquina: a pasta pessoal, as pastas do Ovenbird dentro dela, os arquivos do motor que são abertos pelo caminho e o programa do Node; e o nome da pasta da prova dentro da pasta de trabalho |
+| `src/system/process.ts` | identificar e encerrar processos, e fechar o que um programa herdou aberto de quem o chamou |
+| `src/system/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
+| `src/system/log.ts` | o log de um passo, que para de crescer em 10 MB ou se o disco encher |
+| `src/system/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
-| `src/runner.ts` | executa um script no `bwrap` e lê o veredito |
+| `src/system/runner.ts` | executa um script no `bwrap` e lê o veredito |
 | `src/agent.ts`, `src/prompt.ts`, `src/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
 | `src/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura |
 | `src/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
@@ -73,7 +74,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/bridge.ts` | a ponte: roda dentro da caixa do opencode, abre o programa e leva as conexões dele ao socket da saída |
 | `src/exit.ts` | a saída: fora da caixa, só liga a `opencode.ai:443` |
 | `src/answers.ts` | os formatos em que o agente responde ao preparar um ticket, e a leitura deles; funções puras |
-| `src/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
+| `src/system/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
 | `src/worktree.ts`, `src/ending.ts` | a cópia de trabalho e a mudança que sai dela |
 | `src/delivery.ts` | o que a entrega diz: a mensagem do commit, o texto, o que ficou sem prova e o aviso de que a base andou; funções puras |
@@ -88,7 +89,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/repository.ts` | lê do commit de partida o que os três acima precisam |
 | `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos, e como a entrega vai sair, para o planejador |
 | `src/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
-| `src/machine.ts` | confere o espaço em disco, se há `bwrap` e se a caixa isola, e roda nela um comando da conferência |
-| `src/preflight.ts` | confere a máquina antes de gastar: junta o que `src/machine.ts` diz do disco e da caixa com o programa de cada agente (se existe, a versão, o login ou os modelos), e diz que programas a caixa não acha |
-| `src/notify.ts` | envia o aviso na área de trabalho e guarda o final dele, que o corte não alcança |
+| `src/system/machine.ts` | confere o espaço em disco, se há `bwrap` e se a caixa isola, e roda nela um comando da conferência |
+| `src/preflight.ts` | confere a máquina antes de gastar: junta o que `src/system/machine.ts` diz do disco e da caixa com o programa de cada agente (se existe, a versão, o login ou os modelos), e diz que programas a caixa não acha |
+| `src/system/notify.ts` | envia o aviso na área de trabalho e guarda o final dele, que o corte não alcança |
 | `src/notice.ts` | o motivo do aviso, pelo estado em que a execução parou; função pura |

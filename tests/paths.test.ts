@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
-import * as paths from '../src/paths.ts';
+import * as paths from '../src/system/paths.ts';
 
 test('módulos, critério 15: a pasta pessoal é lida a cada chamada, e os caminhos do motor continuam os mesmos', (t) => {
   const before = process.env.HOME;

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { oneLine, Refused } from './errors.ts';
+import { oneLine, Refused } from './system/index.ts';
 import type { Project } from './flow.ts';
 import type { Item } from './state.ts';
 import { blobAt, BrokenCopy, patchedBlob, resolveBase } from './worktree.ts';

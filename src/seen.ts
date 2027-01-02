@@ -5,7 +5,7 @@ import type { Seen } from './board.ts';
 import { awaitedNow } from './dependency.ts';
 import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './figures.ts';
 import { type Flow, isApproval, own } from './flow.ts';
-import { isConducted } from './lock.ts';
+import { isConducted } from './system/index.ts';
 import { readBaseline } from './prover.ts';
 import { queueOf } from './slots.ts';
 import { isAwaiting, type RunState } from './state.ts';

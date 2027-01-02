@@ -4,13 +4,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { oneLine } from './errors.ts';
+import { findOnPath, oneLine, PROOF_DIR, sha256, stateRoot, waitForLock } from './system/index.ts';
 import type { Project } from './flow.ts';
-import { waitForLock } from './lock.ts';
-import { PROOF_DIR, stateRoot } from './paths.ts';
-import { findOnPath } from './sandbox.ts';
 import type { RunDir } from './store.ts';
-import { sha256 } from './text.ts';
 
 /** A cópia de trabalho não pôde ser usada. Nunca é culpa do agente nem do ticket. */
 export class BrokenCopy extends Error {}

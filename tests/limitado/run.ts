@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
-import { memoryLimit } from '../../src/memory.ts';
+import { memoryLimit } from '../../src/system/memory.ts';
 
 /** `most`, ou o limite que este processo já tem, se for menor: ninguém pode aumentar o próprio. */
 export function allowed(most: number): number {

@@ -20,14 +20,14 @@ export function configRoot(): string {
 }
 
 /** O vigia que o lançador abre pelo caminho. */
-export const WATCH_FILE = path.join(import.meta.dirname, 'watch.sh');
+export const WATCH_FILE = path.join(import.meta.dirname, '..', 'watch.sh');
 /** O repasse da ferramenta de comando, que a caixa abre pelo caminho. */
-export const RELAY_FILE = path.join(import.meta.dirname, 'relay.ts');
+export const RELAY_FILE = path.join(import.meta.dirname, '..', 'relay.ts');
 /** A ponte que a caixa do opencode abre pelo caminho. */
-export const BRIDGE_FILE = path.join(import.meta.dirname, 'bridge.ts');
+export const BRIDGE_FILE = path.join(import.meta.dirname, '..', 'bridge.ts');
 /** As instruções dos papéis moram fora do código, um arquivo por papel e um com o que vale para todos. */
-export const ROLES_DIR = path.join(import.meta.dirname, '..', 'roles');
+export const ROLES_DIR = path.join(import.meta.dirname, '..', '..', 'roles');
 /** O fluxo e os modelos de que toda configuração parte. */
-export const EXAMPLE_DIR = path.join(import.meta.dirname, '..', 'examples', 'entrega');
+export const EXAMPLE_DIR = path.join(import.meta.dirname, '..', '..', 'examples', 'entrega');
 /** O programa do Node que está rodando. */
 export const NODE_FILE = process.execPath;

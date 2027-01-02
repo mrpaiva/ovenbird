@@ -3,10 +3,10 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { defaultLogin, PROGRAM, programBox } from './claude-box.ts';
-import { oneLine } from './errors.ts';
-import { bwrapProblem, checkIsolation, freeBytes, freeSpaceProblem, runInBox } from './machine.ts';
+import {
+  BRIDGE_COMMAND, bwrapProblem, checkIsolation, commandBox, findOnPath, freeBytes, freeSpaceProblem, oneLine, opencodeBox, runInBox, WORK, writeBoxFiles,
+} from './system/index.ts';
 import type { RuntimePlan } from './runtime.ts';
-import { BRIDGE_COMMAND, commandBox, findOnPath, opencodeBox, WORK, writeBoxFiles } from './sandbox.ts';
 import { runsRoot } from './store.ts';
 
 const MIN_VERSION = '2.1.354';

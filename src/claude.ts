@@ -1,13 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { oneLine } from './errors.ts';
-import { CHECK_EVERY_MS } from './runner.ts';
+import { CHECK_EVERY_MS, oneLine, openBox, RELAY_COMMAND } from './system/index.ts';
 import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, type WrongFix } from './answers.ts';
 import { RISK_NAMES } from './ticket.ts';
 import { AGENT_VERDICTS, ASKING, STOP_REASONS, type StopReason } from './runtime.ts';
 import { PROGRAM } from './claude-box.ts';
-import { openBox, RELAY_COMMAND } from './sandbox.ts';
 import type { CaseProgram, GivenFinding, Guard, ReviewedRule } from './results.ts';
 import { readTail } from './prover.ts';
 import type { Halt, Plan } from './state.ts';

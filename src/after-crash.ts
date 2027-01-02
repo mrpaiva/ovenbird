@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { killOrphans } from './lock.ts';
+import { killOrphans, notify } from './system/index.ts';
 import { reasonToNotify } from './notice.ts';
-import { notify } from './notify.ts';
 import { runDir, viewRun } from './store.ts';
 import { isAwaiting } from './state.ts';
 

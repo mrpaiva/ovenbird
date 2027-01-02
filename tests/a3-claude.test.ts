@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { agentArgs, probeArgs, readOutcome, findMismatch, windowOf } from '../src/claude.ts';
 import { serveCommands } from '../src/commands.ts';
-import { commandBox } from '../src/sandbox.ts';
+import { commandBox } from '../src/system/sandbox.ts';
 import { Bench, say, skip, structured, tool } from './real-claude.ts';
 
 // O Claude Code de verdade, numa caixa sem rede, falando com uma API de mentira: nenhum modelo é chamado e nada é gasto.

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { agentArgs } from '../src/claude.ts';
 import { toDraft } from '../src/answers.ts';
 import { adviceLines, draftProblems, fitIssue, fixLines, isGrounded, readDecision, renderTicket } from '../src/draft.ts';
-import { shellWord } from '../src/errors.ts';
+import { shellWord } from '../src/system/errors.ts';
 import { startProgress } from '../src/progress.ts';
 import { readRole } from '../src/roles.ts';
 import { checkWorker } from '../src/programs.ts';

@@ -1,4 +1,4 @@
-import { mentions, oneLine } from './errors.ts';
+import { mentions, oneLine } from './system/index.ts';
 import { scan } from './template.ts';
 
 export type Criterion = { id: string; text: string };

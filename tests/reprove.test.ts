@@ -8,7 +8,7 @@ import type { EventBody, RunEvent } from '../src/journal.ts';
 import { reasonToNotify } from '../src/notice.ts';
 import { measureTimes } from '../src/times.ts';
 import { computeState, reviewState, type RunState } from '../src/state.ts';
-import { sha256 } from '../src/text.ts';
+import { sha256 } from '../src/system/text.ts';
 import { agent } from './agents.ts';
 import { BRANCH, DeliveryWorld, DIE, movingSteps } from './deliveries.ts';
 import { assertState, done, proof, PROOF_RUNTIME, read, review, STRAIGHT } from './proofs.ts';

@@ -1,7 +1,6 @@
 import path from 'node:path';
-import { PROOF_DIR } from './paths.ts';
+import { normalize, PROOF_DIR, shorten } from './system/index.ts';
 import { failureOf, type Ran, REVIEW_DIR } from './proof.ts';
-import { normalize, shorten } from './text.ts';
 import { returnedLines } from './rules.ts';
 import type { Finding, GivenFinding, ReviewedRule } from './results.ts';
 

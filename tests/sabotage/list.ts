@@ -27,31 +27,31 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-1a',
     breaks: 'a retomada não olha se um processo do passo antigo ainda está vivo',
-    edits: [{ file: 'src/lock.ts', find: 'if (fd !== undefined && !lastStepAlive(path)) return fd;', put: 'if (fd !== undefined) return fd;' }],
+    edits: [{ file: 'src/system/lock.ts', find: 'if (fd !== undefined && !lastStepAlive(path)) return fd;', put: 'if (fd !== undefined) return fd;' }],
     test: { file: 'tests/s5-resume.test.ts', name: '26: com a trava livre e um processo do passo antigo ainda morrendo, resume sai com 1' },
   },
   {
     id: 'fluxo-1b',
     breaks: 'o condutor não anota qual é o processo 1 do passo',
-    edits: [{ file: 'src/sandbox.ts', find: '    recordStep(lockPath, ...[...open].flatMap(({ init }) => init ?? []));\n', put: '' }],
+    edits: [{ file: 'src/system/sandbox.ts', find: '    recordStep(lockPath, ...[...open].flatMap(({ init }) => init ?? []));\n', put: '' }],
     test: { file: 'tests/s5-resume.test.ts', name: '26: o condutor anota o processo 1 do passo antes de o script começar' },
   },
   {
     id: 'fluxo-2a',
     breaks: 'quando o bwrap de fora morre na preparação, ninguém encerra o que sobrou',
-    edits: [{ file: 'src/sandbox.ts', find: '      else killOrphans(lockPath, [...open].filter((other) => other !== box).flatMap(({ child, init }) => [child.pid ?? 0, init?.pid ?? 0]));\n', put: '' }],
+    edits: [{ file: 'src/system/sandbox.ts', find: '      else killOrphans(lockPath, [...open].filter((other) => other !== box).flatMap(({ child, init }) => [child.pid ?? 0, init?.pid ?? 0]));\n', put: '' }],
     test: { file: 'tests/crash-window.test.ts', name: '28: se só o bwrap de fora morre na preparação, o passo falha em vez de rodar para sempre' },
   },
   {
     id: 'fluxo-2b',
     breaks: 'um bwrap parado com a trava faz a execução parecer viva',
-    edits: [{ file: 'src/lock.ts', find: 'return isLocked(path) && orphans(path).length === 0;', put: 'return isLocked(path);' }],
+    edits: [{ file: 'src/system/lock.ts', find: 'return isLocked(path) && orphans(path).length === 0;', put: 'return isLocked(path);' }],
     test: { file: 'tests/crash-window.test.ts', name: '24, 26, 29: vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e resume funciona' },
   },
   {
     id: 'fluxo-2c',
     breaks: 'cancel não encerra o bwrap que ficou parado com a trava',
-    edits: [{ file: 'src/lock.ts', find: '    killOrphans(path);\n    const fd', put: '    const fd' }],
+    edits: [{ file: 'src/system/lock.ts', find: '    killOrphans(path);\n    const fd', put: '    const fd' }],
     test: { file: 'tests/crash-window.test.ts', name: '24, 26, 29: vigia e condutor mortos na preparação do bwrap aparecem como interrupted, e cancel funciona' },
   },
   {
@@ -78,13 +78,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-5',
     breaks: 'um aviso travado não tem prazo para terminar',
-    edits: [{ file: 'src/notify.ts', find: 'timeout: 2000, ', put: '' }],
+    edits: [{ file: 'src/system/notify.ts', find: 'timeout: 2000, ', put: '' }],
     test: { file: 'tests/s5-cancel.test.ts', name: '29: com o aviso travado depois de uma queda, cancel ainda deixa zero processos em 5 s' },
   },
   {
     id: 'fluxo-5b',
     breaks: 'um aviso travado volta a ter 5 s para terminar',
-    edits: [{ file: 'src/notify.ts', find: 'timeout: 2000', put: 'timeout: 5000' }],
+    edits: [{ file: 'src/system/notify.ts', find: 'timeout: 2000', put: 'timeout: 5000' }],
     test: { file: 'tests/s5-cancel.test.ts', name: '29: um aviso travado é encerrado em 2 s, e não nos 5 de antes' },
   },
   {
@@ -102,7 +102,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t1',
     breaks: 'o passo seguinte começa sem esperar a morte do processo 1',
-    edits: [{ file: 'src/sandbox.ts', find: '      if (box.init !== undefined) await waitUntilDead(box.init);\n', put: '' }],
+    edits: [{ file: 'src/system/sandbox.ts', find: '      if (box.init !== undefined) await waitUntilDead(box.init);\n', put: '' }],
     test: { file: 'tests/s1-run.test.ts', name: '6: o passo seguinte só começa quando o processo 1 do anterior morreu, por mais que ele demore' },
   },
   {
@@ -120,7 +120,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t4',
     breaks: 'status tenta pegar a trava',
-    edits: [{ file: 'src/lock.ts', find: 'return isLocked(path) && orphans(path).length === 0;', put: 'const fd = acquireLock(path);\n  if (fd !== undefined) fs.closeSync(fd);\n  return fd === undefined && orphans(path).length === 0;' }],
+    edits: [{ file: 'src/system/lock.ts', find: 'return isLocked(path) && orphans(path).length === 0;', put: 'const fd = acquireLock(path);\n  if (fd !== undefined) fs.closeSync(fd);\n  return fd === undefined && orphans(path).length === 0;' }],
     test: { file: 'tests/s1-run.test.ts', name: '8, 30: status nunca tenta pegar a trava' },
   },
   {
@@ -245,7 +245,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-d3',
     breaks: 'os caracteres que invertem a direção do texto chegam ao terminal',
-    edits: [{ file: 'src/errors.ts', find: '\\u202a-\\u202e', put: '' }],
+    edits: [{ file: 'src/system/errors.ts', find: '\\u202a-\\u202e', put: '' }],
     test: { file: 'tests/t5-status.test.ts', name: 'T2: status mantém o recuo com tabulação e mostra os caracteres que invertem o texto' },
   },
   {
@@ -275,7 +275,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-2a',
     breaks: 'quem implementa consegue mudar a prova',
-    edits: [{ file: 'src/sandbox.ts', find: "['--ro-bind', proof, `${WORK}/${PROOF_DIR}`]", put: "['--bind', proof, `${WORK}/${PROOF_DIR}`]" }],
+    edits: [{ file: 'src/system/sandbox.ts', find: "['--ro-bind', proof, `${WORK}/${PROOF_DIR}`]", put: "['--bind', proof, `${WORK}/${PROOF_DIR}`]" }],
     test: { file: 'tests/p3-apart.test.ts', name: 'P10: quem planeja e quem implementa leem e rodam a prova, e não conseguem mudá-la' },
   },
   {
@@ -785,19 +785,28 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'conversa-24b',
     breaks: 'um leitor com a trava partilhada conta como condutor',
-    edits: [{ file: 'src/lock.ts', find: "fields[1] !== 'FLOCK' || fields[3] !== 'WRITE'", put: "fields[1] !== 'FLOCK'" }],
+    edits: [{ file: 'src/system/lock.ts', find: "fields[1] !== 'FLOCK' || fields[3] !== 'WRITE'", put: "fields[1] !== 'FLOCK'" }],
     test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 2: um leitor com a trava partilhada não conta como condutor' },
   },
   {
     id: 'conversa-24c',
     breaks: 'o descritor do teste da trava fica aberto, e a trava não é solta na hora',
-    edits: [{ file: 'src/lock.ts', find: '.status === 1;\n  } finally {\n    fs.closeSync(fd);', put: '.status === 1;\n  } finally {' }],
+    edits: [{ file: 'src/system/lock.ts', find: '.status === 1;\n  } finally {\n    fs.closeSync(fd);', put: '.status === 1;\n  } finally {' }],
     test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 3: viewRun solta a trava na hora, sem sair do processo' },
   },
   {
     id: 'conversa-24d',
     breaks: 'o teste da trava roda mesmo com um dono à vista, e um bwrap largado passa a parecer um condutor de dentro da caixa',
-    edits: [{ file: 'src/lock.ts', find: 'if (isLocked(path)) return false;', put: '' }],
+    edits: [{ file: 'src/system/lock.ts', find: 'if (isLocked(path)) return false;', put: '' }],
     test: { file: 'tests/boxed-reading.test.ts', name: 'issue 67, critério 2: só um bwrap largado na trava, fora da caixa, dá failed interrupted sem testar a trava' },
+  },
+  {
+    id: 'modulos-26',
+    breaks: 'quando o condutor cai, ninguém encerra o que ele largou: nem quem olha a queda, nem o vigia',
+    edits: [
+      { file: 'src/after-crash.ts', find: 'killOrphans(run.lock);\n', put: '' },
+      { file: 'src/watch.sh', find: 'kill -KILL 0', put: 'exit 0' },
+    ],
+    test: { file: 'tests/crash-window.test.ts', name: '6, 26: condutor morto enquanto o bwrap começa não deixa processo nem trava' },
   },
 ];

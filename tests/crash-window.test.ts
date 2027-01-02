@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { acquireLock } from '../src/lock.ts';
+import { acquireLock } from '../src/system/lock.ts';
 import { flow, kill, script, until, World } from './world.ts';
 
 const SRC = path.join(import.meta.dirname, '..', 'src');
@@ -22,7 +22,9 @@ test('6, 26: condutor morto enquanto o bwrap começa não deixa processo nem tra
     // O programa de verdade, com um condutor que morre sozinho pouco depois de abrir o passo.
     fs.cpSync(SRC, path.join(dir, 'src'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'src', 'conductor.ts'), `
-      import { runScript } from './runner.ts';
+      import fs from 'node:fs';
+      import { runScript } from './system/runner.ts';
+      fs.writeFileSync(${JSON.stringify(path.join(dir, 'abriu'))}, '');
       setTimeout(() => process.kill(process.pid, 'SIGKILL'), ${(round % 24) / 2});
       runScript({ command: ['sleep', '9875'], declared: [], cwd: '/', input: {}, logPath: ${JSON.stringify(path.join(dir, 'log'))},
         lockPath: ${JSON.stringify(path.join(dir, 'lock'))}, timeoutSeconds: 99, isCancelled: () => false });
@@ -32,6 +34,7 @@ test('6, 26: condutor morto enquanto o bwrap começa não deixa processo nem tra
     });
     fs.closeSync(lock);
     await new Promise((resolve) => watcher.on('exit', resolve));
+    assert.ok(fs.existsSync(path.join(dir, 'abriu')), `queda ${round}: o condutor de mentira não abriu, e nada foi provado`);
     await sleep(50);
     const free = acquireLock(path.join(dir, 'lock'));
     assert.notEqual(free, undefined, `queda ${round}: a trava ficou presa`);

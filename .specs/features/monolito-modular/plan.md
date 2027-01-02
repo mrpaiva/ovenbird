@@ -31,7 +31,7 @@ Quando isto ficar pronto, quem muda uma parte lê a porta das outras, e não o c
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
 | Uma execução criada antes deixar de ser lida ou retomada | nenhuma parte muda o que se grava; três execuções gravadas pelo motor de hoje ficam em `tests/` e são lidas em todo CI | 7, 8, 9 |
-| Uma execução em andamento quebrar porque a pasta mudou no disco | os sete arquivos abertos pelo caminho nunca saem de `src/` (porta 1), e o condutor já aberto não abre nenhum outro do motor | 10, 11 |
+| Uma execução em andamento quebrar porque a pasta mudou no disco | os nove arquivos abertos pelo caminho nunca saem de `src/` (porta 1), e o condutor já aberto não abre nenhum outro do motor | 10, 11 |
 | A janela aberta perder o leitor | `src/board-feed.ts` fica no lugar, e é por esse caminho que o leitor recomeça | 12 |
 | Um teste ser afrouxado para a mudança passar | nas partes de mover, o diff dos testes só tem caminho de import; a revisão confere linha por linha | 24 |
 | Um teste de proteção continuar verde sem provar mais nada | o programa que o teste escreve em texto precisa dizer que abriu, e uma sabotagem nova confirma que o teste cai | 26 |
@@ -106,9 +106,11 @@ Um módulo só importa os da coluna "Pode usar", que estão sempre acima dele na
 
 São 69 arquivos. O 70º, `relay`, é uma porta do programa e não importa nada.
 
+Depois desta spec veio o 15º módulo, `window`, entre `board` e `terminal`: o painel de uma execução e o pedido que a janela manda, com `panel`, `run-feed` e `run-order`. Ele é da [spec agir-na-janela](../agir-na-janela/plan.md), e sai da raiz na parte 22.
+
 ### O que fica direto em `src/`
 
-Sete arquivos são abertos pelo caminho, por algo que pode ter começado antes da mudança. Eles nunca saem do lugar. O sétimo, `src/bridge.ts`, veio com a caixa do opencode, em 2026-12-31:
+Nove arquivos são abertos pelo caminho, por algo que pode ter começado antes da mudança. Eles nunca saem do lugar. O sétimo, `src/bridge.ts`, veio com a caixa do opencode, em 2026-12-31; `src/run-feed.ts` e `src/run-order.ts`, com o painel da janela, em 2027-01-01:
 
 | Porta do programa | Quem abre | O que passa a ter |
 | --- | --- | --- |
@@ -116,6 +118,7 @@ Sete arquivos são abertos pelo caminho, por algo que pode ter começado antes d
 | `src/conductor.ts` | `watch.sh` | chama `conductor` |
 | `src/after-crash.ts` | `watch.sh`, também o de uma execução já aberta | chama `conductor` |
 | `src/board-feed.ts` | `app/src/main.ts`, e o próprio leitor, por `process.execve` | chama `board` |
+| `src/run-feed.ts` e `src/run-order.ts` | `app/src/main.ts`, e o próprio leitor do painel, por `process.execve` | chamam `window` |
 | `src/relay.ts` | a caixa do agente, a cada passo de uma execução já aberta | fica igual |
 | `src/bridge.ts` | a caixa do opencode, como o `relay` na do Claude Code | fica igual |
 | `src/watch.sh` | `launch` | fica igual |
@@ -205,7 +208,7 @@ Os números foram contados em `f708152`: arquivos de `src/` de fora que mudam de
 | 19 | mover `agent` | 6 | 13 | 9 | 18 | mecânica |
 | 20 | mover `preparation` e `control` | 5 | 3 | 14 | 19 | mecânica |
 | 21 | mover `conductor`, e deixar as duas portas dele | 1 | 3 | 4 | 20 | mecânica, menos as portas |
-| 22 | mover `board`, e deixar a porta dele; 8 arquivos de `app/` mudam de import | 0 | 3 | 0 | 21 | mecânica, menos a porta |
+| 22 | mover `board` e `window`, e deixar as portas deles; 8 arquivos de `app/` mudam de import | 0 | 3 | 0 | 21 | mecânica, menos a porta |
 | 23 | mover `terminal`, e deixar a porta dele; `docs/arquivos.md` e `AGENTS.md`; o mapa do teste fica só com as pastas | 1 | 0 | 2 | 22 | mecânica, menos a porta |
 
 - **Até a parte 13, os arquivos ficam direto em `src/`.** Um arquivo novo já nasce com o nome que terá no módulo. Assim o ciclo some, na parte 9, antes de qualquer pasta existir, e quem parar no meio já tem o ganho.
@@ -252,7 +255,7 @@ None - nenhum comando, opção, texto ou formato de saída muda
 
 | One-way door | Literal shape | Alternative rejected |
 | --- | --- | --- |
-| 1. Os sete caminhos que não saem de `src/` | `src/cli.ts`, `src/conductor.ts`, `src/after-crash.ts`, `src/board-feed.ts`, `src/relay.ts`, `src/bridge.ts`, `src/watch.sh`; nenhum outro arquivo fica direto ali | mover também estes, com o caminho novo em quem os abre: um condutor, um vigia ou um leitor aberto antes procuraria o caminho antigo, e a execução quebraria |
+| 1. Os nove caminhos que não saem de `src/` | `src/cli.ts`, `src/conductor.ts`, `src/after-crash.ts`, `src/board-feed.ts`, `src/run-feed.ts`, `src/run-order.ts`, `src/relay.ts`, `src/bridge.ts`, `src/watch.sh`; nenhum outro arquivo fica direto ali | mover também estes, com o caminho novo em quem os abre: um condutor, um vigia ou um leitor aberto antes procuraria o caminho antigo, e a execução quebraria |
 | 2. Um módulo só é visto pela porta | `src/<módulo>/index.ts`, com `export { a, type A } from './a.ts'` e nome por nome, sem `export *` | uma pasta por módulo sem porta: qualquer arquivo de dentro viraria contrato, que é o problema de hoje. Um pacote por módulo, com `workspaces`: `tests/app-boundary.test.ts` proíbe, e o motor não tem build |
 | 3. O que cada módulo pode usar é uma lista fechada | em `tests/modules.test.ts`: `{ name: 'ticket', uses: ['system', 'run', 'repository'] }` | uma biblioteca que vigia imports: a issue a deixa fora, e o teste do aplicativo já lê imports em 10 linhas |
 
@@ -299,7 +302,7 @@ A pessoa atualiza o Ovenbird e não perde nenhum trabalho. É a parte 2, e vale 
    - o projeto dela é recriado pelo teste, com autor e data fixos, para o commit de partida ser o gravado
 9. WHEN a pessoa dá `resume` na que parou por queda THEN the system SHALL retomar do passo gravado e terminar
    - o fluxo dela só tem scripts, sem cópia do projeto
-10. The pasta `src/` SHALL ter, em qualquer parte, os sete arquivos da porta 1
+10. The pasta `src/` SHALL ter, em qualquer parte, os nove arquivos da porta 1
 11. WHILE uma execução está em andamento, WHEN todos os outros arquivos do motor somem do disco THEN o condutor já aberto SHALL rodar os passos que faltam, até um passo de agente que usa a ferramenta de comando
     - o teste usa uma cópia do motor, e nunca a pasta do repositório
 12. WHEN o leitor aberto vê um evento que não conhece THEN ele SHALL recomeçar por `src/board-feed.ts`, sem fechar a entrada nem a saída
@@ -357,13 +360,15 @@ Partes 14 a 23.
 
 **Acceptance Criteria**
 
-21. WHEN a parte 23 entra THEN `src/` SHALL ter só os sete arquivos da porta 1 e as 14 pastas, e o teste SHALL falhar com qualquer outro arquivo ali
-22. The sete portas do programa SHALL importar só a porta do módulo que a tabela diz, e `src/relay.ts` e `src/bridge.ts` SHALL não importar nada do motor
-23. The tabela de `docs/arquivos.md`, "Onde fica cada coisa", SHALL mostrar os 14 módulos, na ordem, com o que cada um faz e o que pode usar, e os arquivos de cada um; e o `AGENTS.md` SHALL citar os arquivos pelo caminho novo
+21. WHEN a parte 23 entra THEN `src/` SHALL ter só os nove arquivos da porta 1 e as 15 pastas, e o teste SHALL falhar com qualquer outro arquivo ali
+22. The nove portas do programa SHALL importar só a porta do módulo que a tabela diz, e `src/relay.ts` e `src/bridge.ts` SHALL não importar nada do motor
+23. The tabela de `docs/arquivos.md`, "Onde fica cada coisa", SHALL mostrar os 15 módulos, na ordem, com o que cada um faz e o que pode usar, e os arquivos de cada um; e o `AGENTS.md` SHALL citar os arquivos pelo caminho novo
 
 ### Valem em todas as partes
 
 24. The suíte SHALL passar no CI com o total de antes mais os testes novos, e o diff dos testes que já existem SHALL ter só caminho de import, caminho de arquivo em texto e o argumento novo de `checkRuntime`
+    - na parte 14 muda também a busca de `tests/run-feed.test.ts` que prova que o leitor do painel não alcança o que grava: pela porta de um módulo, ela segue só os nomes importados, porque a porta repassa também o que o leitor não usa
+    - nas partes de mover, uma busca que confere um import pelo texto passa a procurar a porta do módulo
     - na parte 12 muda também o texto que a sabotagem `fluxo-7` procura, com `askedAt` no lugar de `calledAt()`, e a cópia dele em `tests/deadlines.test.ts`
 25. IF uma execução que ainda não terminou, um PR aberto ou uma entrega ainda não juntada muda um arquivo da parte THEN a parte SHALL esperar
     - `waiting` e `failed` contam: a pessoa pode retomar a execução depois, e ela partiria do código antigo

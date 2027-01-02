@@ -38,10 +38,10 @@ test('módulos, critério 16: a caixa do Claude Code monta as mesmas opções, n
   ]);
 
   const claudeBox = read('src/claude-box.ts');
-  const sandbox = read('src/sandbox.ts');
+  const sandbox = read('src/system/sandbox.ts');
   for (const name of ['PROGRAM', 'PROGRAM_ENV', 'programBox', 'loginArgs']) {
     assert.match(claudeBox, declared(name), `${name} devia estar em src/claude-box.ts`);
-    assert.doesNotMatch(sandbox, declared(name), `${name} não devia estar em src/sandbox.ts`);
+    assert.doesNotMatch(sandbox, declared(name), `${name} não devia estar em src/system/sandbox.ts`);
   }
   assert.doesNotMatch(claudeBox, REEXPORT);
   assert.doesNotMatch(sandbox, REEXPORT);
@@ -69,7 +69,7 @@ test('módulos, critério 16: sandbox.ts, machine.ts e intake.ts não trazem cla
   const fake = "const a = 'Claude';\nimport x from 'claude';\n// claude\n/* claude\n * claude\n";
   assert.equal(count(fake), 1);
   assert.ok(count(read('src/claude-box.ts')) > 0);
-  assert.deepEqual(['src/sandbox.ts', 'src/machine.ts', 'src/intake.ts'].map((file) => count(read(file))), [0, 0, 0]);
+  assert.deepEqual(['src/system/sandbox.ts', 'src/system/machine.ts', 'src/intake.ts'].map((file) => count(read(file))), [0, 0, 0]);
 });
 
 test('módulos, critério 16: a frase do programa que sumiu do PATH fica em claude-box.ts, e agent.ts e drafting.ts a usam', () => {

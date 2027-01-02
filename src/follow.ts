@@ -1,7 +1,7 @@
 // O laço de um leitor aberto: acompanha as execuções até a entrada fechar. Serve a qualquer programa que o chame; só lê o disco, e importar o arquivo não faz nada.
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { NODE_FILE } from './paths.ts';
+import { NODE_FILE } from './system/index.ts';
 import { keepEvents, listRuns, type RunView, viewRun } from './store.ts';
 
 /** Escreve uma mensagem numa linha JSON, na saída padrão. */

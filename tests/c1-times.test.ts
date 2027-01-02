@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, RunEvent } from '../src/journal.ts';
-import { oneLine } from '../src/errors.ts';
+import { oneLine } from '../src/system/errors.ts';
 import { duration, measureTimes, timeLines, type Until } from '../src/times.ts';
 import { proofSteps, ProofWorld } from './proofs.ts';
 import { flow, kill, person, script, until, World } from './world.ts';

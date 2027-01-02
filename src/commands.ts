@@ -2,9 +2,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { openLog } from './log.ts';
+import { type Box, openBox, openLog } from './system/index.ts';
 import { asData } from './prompt.ts';
-import { type Box, openBox } from './sandbox.ts';
 
 export const COMMAND_SECONDS = 600;
 /** O que o agente recebe da saída de um comando, em caracteres: metade do começo e metade do fim. */

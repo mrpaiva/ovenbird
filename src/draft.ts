@@ -1,5 +1,5 @@
 import { ADVICE_REASONS, type Advice, type Draft, type WrongFix } from './answers.ts';
-import { oneLine } from './errors.ts';
+import { oneLine } from './system/index.ts';
 import { asData, BOX_LIMITS } from './prompt.ts';
 import { readTicket } from './ticket.ts';
 

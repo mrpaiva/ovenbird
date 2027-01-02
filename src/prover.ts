@@ -1,17 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { oneLine, plain } from './errors.ts';
+import { CHECK_EVERY_MS, commandBox, oneLine, openBox, openLog, plain, PROOF_DIR, sha256, shorten, writeBoxFiles } from './system/index.ts';
 import type { Project, ProjectCheck, Side } from './flow.ts';
 import { countOf, readJunit, type Report } from './junit.ts';
-import { openLog } from './log.ts';
-import { PROOF_DIR } from './paths.ts';
 import { aboutCase, type CheckRan, judgeCase, type Ran, screenResult } from './proof.ts';
 import type { BaselineCheck, CaseResult, Proof } from './results.ts';
-import { CHECK_EVERY_MS } from './runner.ts';
-import { commandBox, openBox, writeBoxFiles } from './sandbox.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { sha256, shorten } from './text.ts';
 import { discard, exportTree, type Store } from './worktree.ts';
 
 export const MAX_OBSERVED_BYTES = 64 * 1024;

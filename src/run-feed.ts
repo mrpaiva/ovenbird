@@ -2,9 +2,9 @@
 // cada prova viu e, quando a execução espera a pessoa, a caixa dela, com o que a pessoa pode fazer. Tudo numa linha JSON, com o que
 // `src/panel.ts` decide. Sem `--follow`, lê uma vez e sai. Com `--follow` depois da execução, fica aberto: escreve de novo quando a linha
 // muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê: não grava nada, e não importa o que grava (`src/control.ts`,
-// `src/launch.ts` e `src/cli.ts`).
+// `src/system/launch.ts` e `src/cli.ts`).
 import { followRuns, write } from './follow.ts';
-import { oneLine } from './errors.ts';
+import { oneLine } from './system/index.ts';
 import { isHalfAbandoned } from './ending.ts';
 import type { RunEvent } from './journal.ts';
 import { type PanelDisk, type PanelProblem, type RunPanel, panel, samePanel, waitsApproval } from './panel.ts';

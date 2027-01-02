@@ -1,5 +1,5 @@
 // O que o opencode diz na saída, uma linha de evento JSON por vez. Funções puras: quem chama é que abre o processo e lê o arquivo.
-import { oneLine } from './errors.ts';
+import { oneLine } from './system/index.ts';
 import { type Fields, isRecord } from './flow.ts';
 import { type AgentOutcome, emptyStream, mayBeEvent, readAnswer, readOutcome } from './claude.ts';
 import type { RunEvent, Usage } from './journal.ts';

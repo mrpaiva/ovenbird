@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
-import { oneLine, Refused } from './errors.ts';
+import { oneLine, Refused } from './system/index.ts';
 
 /**
  * Procura nomes num commit do repositório e devolve onde cada um foi achado: `arquivo:linha`, ou só o

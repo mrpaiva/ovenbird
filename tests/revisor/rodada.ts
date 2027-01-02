@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { acquireLock } from '../../src/lock.ts';
+import { acquireLock } from '../../src/system/lock.ts';
 import { passedItems } from './conferir.ts';
 import { git, type Place } from './entrega.ts';
 import type { Round } from './lista.ts';

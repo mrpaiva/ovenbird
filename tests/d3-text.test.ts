@@ -4,7 +4,7 @@ import { code, commitMessage, countOpen, deliveryText, type Facts, openItems, op
 import type { Flow } from '../src/flow.ts';
 import type { ProofInfo, ReviewerInfo, ShownCheck } from '../src/proof-report.ts';
 import type { Delivery, RunState } from '../src/state.ts';
-import { sha256 } from '../src/text.ts';
+import { sha256 } from '../src/system/text.ts';
 import { finished } from './agents.ts';
 import { BRANCH, CHANGES, CHECK, deliverySteps, DeliveryWorld, promise, promised, TITLE } from './deliveries.ts';
 import { assertState, done, FIXED, proof, read, review, sees } from './proofs.ts';

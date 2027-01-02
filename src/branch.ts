@@ -1,4 +1,4 @@
-import { oneLine } from './errors.ts';
+import { oneLine } from './system/index.ts';
 import { untyped } from './habits.ts';
 import type { Moved } from './state.ts';
 import { BrokenCopy, git, NO_NETWORK, type Store, toText } from './worktree.ts';
