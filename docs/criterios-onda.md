@@ -1,6 +1,6 @@
-# Os critérios da onda: a issue 114 e as partes 1 e 2 da issue 115
+# Os critérios da onda: a issue 114 e as partes 1 a 3 da issue 115
 
-São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 e 2 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec e o fluxo da onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 3 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda e os tickets. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -66,10 +66,20 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 | --- | --- | --- | --- |
 | 1 | o `project.json` aceita o campo opcional `wave`, com `flow`; um `wave` errado é recusado em todo comando que lê o projeto, com o que falta e onde; com `wave` certo, `check` e `run` fazem o mesmo que sem ele, e não leem o fluxo da onda, nem quando ele falta ou está quebrado (spec 11 e 12) | passou | `tests/wave-flow.test.ts`, `critério 1` |
 | 2 | um fluxo da onda que não serve sai com 1, com uma linha por erro: a falta de `wave`, os erros de `ovenbird check` com `fluxo da onda: ` antes, e a falta de um passo que aprova o ticket ou que entrega numa branch (spec 12) | passou | `tests/wave-flow.test.ts`, `critério 2` |
-| 3 | com o fluxo certo, a última linha é `o arquivo, a spec e o fluxo estão certos; ainda não foram conferidos os tickets, as branches e a máquina`, e a lista de arquivos não muda (spec 11) | passou | `tests/wave-flow.test.ts`, `critério 3` |
+| 3 | com o fluxo certo, a última linha diz o que falta conferir (a parte 3 a trocou: ver abaixo), e a lista de arquivos não muda (spec 11) | passou | `tests/wave-flow.test.ts`, `critério 3` |
 | 4 | os erros saem juntos, na ordem lista, projeto, fluxo da onda e spec; com o projeto errado, nem o fluxo nem a spec são lidos; com o fluxo errado, a spec ainda é (spec 12) | passou | `tests/wave-flow.test.ts`, `critério 4` |
 
-Os tickets são a parte 3 da issue 115. A branch de partida, as branches da onda, a máquina e o login vêm depois. `wave start` ainda não existe.
+Os tickets são conferidos na parte 3 da issue 115. A branch de partida, as branches da onda, a máquina e o login vêm depois. `wave start` ainda não existe.
+
+## Issue 115, parte 3: conferir o ticket de cada issue
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | cada ticket é lido do caminho que parte da pasta da onda, ou é absoluto; um que não existe, está vazio, não é arquivo comum ou não está em UTF-8 sai com a issue antes; um mesmo arquivo em dois itens sai uma vez, com o caminho do segundo (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 1` |
+| 2 | o `after` de `## Scope` só pode pedir o que a onda já garante, direta ou indiretamente; o que não está lá sai com a issue antes, depois dos outros erros do ticket (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 2` |
+| 3 | um nome que falta no ticket, de uma issue que espera outra da onda, é aviso com saída 0, e diz quando vai ser conferido; sem espera, é o erro de hoje (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 3` |
+| 4 | com tudo certo, a última linha é `o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina` (spec 11) | passou | `tests/wave-tickets.test.ts`, `critério 4` |
+| 5 | os erros dos tickets vêm por último, depois da lista, do projeto, do fluxo e da spec, na ordem do arquivo; com o projeto ou o fluxo errado, nenhum ticket é lido (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 5` |
 
 ## Como foi conferido, em 2026-12-30 (parte 1)
 
@@ -112,6 +122,12 @@ Os tickets são a parte 3 da issue 115. A branch de partida, as branches da onda
 - No computador, fora da caixa, na entrega do Ovenbird (`9d4a013`): 1.555 testes de 48 arquivos, nenhuma falha, `skipped 0`.
 - Na [revisão independente](../.specs/features/onda/review.md): os quatro critérios com entradas próprias, e `check`, `run` e `status` comparados antes e depois. Nenhum defeito.
 - Na junção entraram três conferências, para as sabotagens que a revisão viu passar.
+
+## Como foi conferido, em 2027-01-02 (issue 115, parte 3)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`938cbe7`): 756 testes de 30 arquivos, nenhuma falha, `skipped 0`.
+- Na [revisão independente](../.specs/features/onda/review.md): os cinco critérios com entradas próprias, e 21 tickets comparados com o `ovenbird check`. Nenhum defeito.
+- Na junção entraram seis testes, e um foi refeito, para as sabotagens que a revisão viu passar.
 
 ## O que não deu para testar
 

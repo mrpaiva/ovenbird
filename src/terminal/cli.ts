@@ -294,11 +294,13 @@ function publishArgs(args: string[]): { id: string; slug?: string; into?: string
 }
 
 /** `wave check <onda.json>`: só confere e mostra a ordem; não gasta nem grava nada. */
-function wave(args: string[]): void {
+async function wave(args: string[]): Promise<void> {
   const [command, ...rest] = args;
   if (command === undefined) throw new BadUsage('falta o comando da onda: check');
   if (command !== 'check') throw new BadUsage(`comando da onda desconhecido: ${command}`);
-  for (const line of checkWave(exactly(rest, 1)[0]!)) console.log(line);
+  const { lines, warnings } = await checkWave(exactly(rest, 1)[0]!);
+  warn({ warnings });
+  for (const line of lines) console.log(line);
 }
 
 function stats(args: string[]): void {

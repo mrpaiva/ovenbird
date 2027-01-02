@@ -321,7 +321,7 @@ function listFlowFiles(root: string): FlowFiles {
 }
 
 /** O ticket que vai à aprovação é relido depois, e a cópia dele precisa ser igual ao original, byte a byte. */
-function readTicketFile(file: string): string {
+export function readTicketFile(file: string): string {
   if (fs.statSync(file, { throwIfNoEntry: false })?.isFile() === false) throw new Refused(`o ticket precisa ser um arquivo comum: ${file}`);
   const text = readText(file, 'o ticket');
   if (!isUtf8(fs.readFileSync(file))) throw new Refused(`o ticket não está em UTF-8: ${file}`);

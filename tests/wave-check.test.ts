@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkFormat, listProblems, specProblems, waveLines, type Wave, type WaveIssue } from '../src/wave/wave.ts';
-import { commit } from './tickets.ts';
+import { commit, ticket } from './tickets.ts';
 import { CLI, World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -20,8 +20,11 @@ const EXAMPLE_LINES = [
   'onda paralelo-3: 2 issues, da spec docs/spec.md',
   '1. #46: critério 1',
   '2. #47, depois de #46: critérios 3 e 2; libera: dados, login ou permissão',
-  'o arquivo, a spec e o fluxo estão certos; ainda não foram conferidos os tickets, as branches e a máquina',
+  'o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina',
 ];
+
+/** Um ticket que passa na conferência com o fluxo da onda, com a seção de entrega e o `## Scope` que ela pede. */
+const TICKET = `${ticket({ delivery: '- title: x\n- changes: x\n- check: x' })}\n## Scope\n\n- files: docs/spec.md\n- risk: none\n`;
 
 /** As linhas de um texto, sem a última vazia. */
 const lines = (text: string): string[] => (text === '' ? [] : text.replace(/\n$/, '').split('\n'));
@@ -39,6 +42,9 @@ function world(t: TestContext, { spec = SPEC, project = {}, onda = EXAMPLE }: { 
   const waveFlow = path.join(ROOT, 'examples', 'entrega', 'flow', 'flow.json');
   write(mundo.path('.config/ovenbird/loja/project.json'), { version: 1, name: 'loja', repository: mundo.path('repo'), flow: 'flow.json', wave: { flow: waveFlow }, ...project });
   write(mundo.path('onda.json'), onda);
+  // Os tickets das duas issues de EXAMPLE, ao lado da onda: a conferência deles não é o foco destes testes.
+  write(mundo.path('46.md'), TICKET);
+  write(mundo.path('47.md'), TICKET);
   return mundo;
 }
 
@@ -105,6 +111,8 @@ test('issue 115, parte 1, critério 2: o projeto por caminho parte da pasta da o
   fs.rmSync(mundo.path('.config'), { recursive: true });
   fs.mkdirSync(mundo.path('ondas/a'), { recursive: true });
   fs.renameSync(mundo.path('onda.json'), mundo.path('ondas/a/onda.json'));
+  fs.renameSync(mundo.path('46.md'), mundo.path('ondas/a/46.md'));
+  fs.renameSync(mundo.path('47.md'), mundo.path('ondas/a/47.md'));
   // Uma mudança sem commit na spec não conta: vale o que está no commit.
   fs.writeFileSync(mundo.path('repo/docs/spec.md'), 'nada\n');
   const before = listing(mundo.home);
@@ -148,6 +156,8 @@ test('issue 115, parte 1, critério 2: um caminho só com o nome do arquivo part
   const mundo = world(t, { onda: { ...EXAMPLE, project: 'projeto.json' } });
   fs.mkdirSync(mundo.path('ondas'));
   fs.renameSync(mundo.path('onda.json'), mundo.path('ondas/onda.json'));
+  fs.renameSync(mundo.path('46.md'), mundo.path('ondas/46.md'));
+  fs.renameSync(mundo.path('47.md'), mundo.path('ondas/47.md'));
   fs.renameSync(mundo.path('.config/ovenbird/loja/project.json'), mundo.path('ondas/projeto.json'));
   // Um arquivo com esse nome na pasta atual não é lido: a pasta atual não conta.
   write(mundo.path('projeto.json'), {});

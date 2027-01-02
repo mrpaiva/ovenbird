@@ -59,7 +59,7 @@ const ONDA = {
 };
 
 const SAIDA_CERTA = ['onda n: 2 issues, da spec docs/spec.md', '1. #46: critério 1', '2. #47, depois de #46: critério 2',
-  'o arquivo, a spec e o fluxo estão certos; ainda não foram conferidos os tickets, as branches e a máquina'];
+  'o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina'];
 
 /** As linhas de um texto, sem a última vazia. */
 const lines = (text: string): string[] => (text === '' ? [] : text.replace(/\n$/, '').split('\n'));
@@ -220,16 +220,16 @@ test('issue 115, parte 2, critério 2: o caminho de wave.flow parte da pasta do 
   const mundo = mundoOnda(t, { onda: { ...ONDA, project: '../../cfg/project.json' } });
   fs.mkdirSync(mundo.path('ondas/a'), { recursive: true });
   fs.renameSync(mundo.path('onda.json'), mundo.path('ondas/a/onda.json'));
+  fs.renameSync(mundo.path('46.md'), mundo.path('ondas/a/46.md'));
+  fs.renameSync(mundo.path('47.md'), mundo.path('ondas/a/47.md'));
   // De dentro do repositório, nenhum caminho relativo ao fluxo pode valer: só o da pasta do projeto.
   const result = runCli(mundo, mundo.path('repo'), 'wave', 'check', mundo.path('ondas/a/onda.json'));
   assert.equal(result.code, 0, result.err.join('\n'));
   assert.deepEqual(result.out, SAIDA_CERTA);
 });
 
-test('issue 115, parte 2, critério 3: com os tickets apagados, a última linha é a nova, sem erro e sem gravar nada', (t) => {
+test('issue 115, parte 2, critério 3: com o fluxo certo, a última linha diz o que falta conferir, sem erro e sem gravar nada', (t) => {
   const mundo = mundoOnda(t);
-  fs.rmSync(mundo.path('46.md'));
-  fs.rmSync(mundo.path('47.md'));
   const antes = listing(mundo.home);
   const result = runCli(mundo, mundo.home, 'wave', 'check', 'onda.json');
   assert.equal(result.code, 0, result.err.join('\n'));
