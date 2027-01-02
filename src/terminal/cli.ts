@@ -1,6 +1,7 @@
 import { draftTicket, findProject, loadFlow, loadRequest, setup } from '../preparation/index.ts';
 import { BadUsage, calledAt, isBoxed, oneLine, Refused, shortId } from '../system/index.ts';
 import { type Conversation, listRuns, readProject, viewRun } from '../run/index.ts';
+import { checkWave } from '../wave/index.ts';
 import {
   answerRun, cancelRun, existing, prepareRun, previewPublish, publishDelivery, readable, reproveRun, requestWarnings, resumeNow, resumeRun,
   type Reviewed, reviewRun, startRun,
@@ -30,6 +31,7 @@ const USAGE = `uso:
   ovenbird review <execução> engano <número> <motivo> [--seen <n>] [--said <palavras>]
   ovenbird publish <execução> [<dono/repositório>] [--into <branch>]
   ovenbird stats [projeto] [--json]
+  ovenbird wave check <onda.json>
 
 <projeto> é o nome que o setup deu, ou o caminho de um projeto.json
 <issue> é o número dela, dono/repositório#25 ou um arquivo`;
@@ -86,6 +88,8 @@ async function main(args: string[]): Promise<void> {
       return publish(rest);
     case 'stats':
       return stats(rest);
+    case 'wave':
+      return wave(rest);
     case 'help':
     case '--help':
     case '-h':
@@ -287,6 +291,14 @@ function publishArgs(args: string[]): { id: string; slug?: string; into?: string
   if (extra.length > 0 || slug?.startsWith('-')) throw new BadUsage(`argumento inesperado: ${extra[0] ?? slug}`);
   if (slug !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(slug)) throw new BadUsage(`o destino é <dono/repositório>, e veio ${oneLine(slug)}`);
   return { id, ...(slug === undefined ? {} : { slug }), ...(into === undefined ? {} : { into }) };
+}
+
+/** `wave check <onda.json>`: só confere e mostra a ordem; não gasta nem grava nada. */
+function wave(args: string[]): void {
+  const [command, ...rest] = args;
+  if (command === undefined) throw new BadUsage('falta o comando da onda: check');
+  if (command !== 'check') throw new BadUsage(`comando da onda desconhecido: ${command}`);
+  for (const line of checkWave(exactly(rest, 1)[0]!)) console.log(line);
 }
 
 function stats(args: string[]): void {

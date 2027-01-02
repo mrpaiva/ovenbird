@@ -59,6 +59,13 @@ type Work = Pick<Request, 'base' | 'from' | 'runtime' | 'roleFiles' | 'warnings'
  * O projeto e o fluxo conferidos, com o que os passos dele precisam da máquina e do repositório.
  */
 export async function loadProject(projectPath: string): Promise<{ project: Project; flow: Flow; flowText: string; work: Work }> {
+  const project = readProjectFile(projectPath);
+  const { flow, text: flowText } = loadFlow(project.flow);
+  return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow) : {} };
+}
+
+/** O `projeto.json` lido e conferido, com os caminhos dele resolvidos. Não lê o fluxo nem a máquina: a onda usa só isto. */
+export function readProjectFile(projectPath: string): Project {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
   if (errors.length > 0) throw new Refused(...errors.map((error) => `projeto: ${error}`));
@@ -76,9 +83,16 @@ export async function loadProject(projectPath: string): Promise<{ project: Proje
   if (!fs.statSync(project.repository, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Refused(`projeto: repository não é uma pasta que existe: ${project.repository}`);
   }
+  return project;
+}
 
-  const { flow, text: flowText } = loadFlow(project.flow);
-  return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow) : {} };
+/** O commit de partida do projeto, que é o `base` ou o `HEAD`. Recusa com a mensagem de hoje se ele não é um commit. */
+export function findStart(project: Project): string {
+  try {
+    return resolveBase(project.repository, project.base ?? 'HEAD');
+  } catch (error) {
+    throw new Refused(`projeto: base: ${oneLine(project.base ?? 'HEAD')} não é um commit de ${project.repository} (${(error as Error).message})`);
+  }
 }
 
 /** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
@@ -157,9 +171,9 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
   }
   let base = '';
   try {
-    base = resolveBase(project.repository, project.base ?? 'HEAD');
+    base = findStart(project);
   } catch (error) {
-    errors.push(`projeto: base: ${oneLine(project.base ?? 'HEAD')} não é um commit de ${project.repository} (${(error as Error).message})`);
+    errors.push((error as Error).message);
   }
   if (base !== '' && !isRoot(project.repository)) {
     errors.push(`projeto: repository precisa ser a raiz do repositório, e não uma pasta de dentro dele: ${project.repository}`);
@@ -310,20 +324,20 @@ function readTicketFile(file: string): string {
   return text;
 }
 
-function readText(file: string, what: string): string {
+export function readText(file: string, what: string): string {
   try {
     return fs.readFileSync(file, 'utf8');
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     const why = { ENOENT: 'não existe', EISDIR: 'é uma pasta', EACCES: 'sem permissão de leitura' }[code ?? ''];
-    throw new Refused(`não consegui ler ${what}: ${file} ${why ?? code}`);
+    throw new Refused(`não consegui ler ${what}: ${oneLine(file)} ${why ?? code}`);
   }
 }
 
-function parse(text: string, what: string): unknown {
+export function parse(text: string, what: string): unknown {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Refused(`${what} não é um JSON válido: ${oneLine((error as Error).message)}`);
+    throw new Refused(`${oneLine(what)} não é um JSON válido: ${oneLine((error as Error).message)}`);
   }
 }

@@ -425,7 +425,7 @@ function checkReadonly(inside: string, source: unknown): string[] {
   return text(source) === undefined ? [] : [`readonly: ${oneLine(inside)} precisa apontar para uma pasta ou um arquivo`];
 }
 
-function isInside(file: string): boolean {
+export function isInside(file: string): boolean {
   const parts = file.replace(/\/$/, '').split('/');
   return parts.every((part) => part !== '' && part !== '.' && part !== '..') && parts[0] !== '.git';
 }
@@ -541,7 +541,7 @@ function exits(step: unknown, limitsSpent: boolean): string[] {
   return targets.map(([, target]) => target).filter((target) => typeof target === 'string');
 }
 
-function reach(graph: Graph, from: string[]): Set<string> {
+export function reach(graph: Graph, from: string[]): Set<string> {
   const seen = new Set(from);
   for (const name of seen) for (const target of graph.get(name) ?? []) seen.add(target);
   return seen;
