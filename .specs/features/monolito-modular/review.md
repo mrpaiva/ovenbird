@@ -290,3 +290,20 @@ Quebras feitas nesta revisão, com `npm run mutante`: a atualização automátic
 
 - **Acertado.** A tabela de critérios dizia que testes ligados não rodaram, e que as variáveis desligam o programa.
 - **Fica como está.** Nenhum teste cai se `src/preflight.ts` passar outra pasta como própria da caixa. Já era assim. Só faria diferença para quem tem a pasta pessoal em `/home/agent`.
+
+## Parte 11, segundo ticket: os nomes dos programas de agente
+
+Revisado: `61d8677`, da execução `snkyun`, sobre `688685d`, em 2027-01-02.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 16 | em parte | `src/runtime.ts` e `src/panel.ts` não trazem mais o nome. As declarações que saíram estão em `src/programs.ts`, iguais. A regra que acusa o nome fora de `agent` é do terceiro ticket |
+| 17 | passa | `checkRuntime` usa só a função que recebe, e os textos de recusa são os de antes, comparados com os do código antigo. O critério foi acertado na spec: desde o opencode, `implementer` tem outro texto |
+| 24 | passa | Nos testes antigos só mudaram o lugar de onde se importa e o argumento novo de `checkRuntime` |
+| 25 | passa | `2miohn`, `l1lfng`, `vggnaq` e `wogvyb`, paradas, também mexem nestes arquivos, e ficaram como estavam: o trabalho delas já foi entregue por outro caminho |
+
+Dez quebras feitas nesta revisão, com `npm run mutante`: quem escreve código trocado nos papéis e no ticket, `short` e `reader` sem conferência, o painel sem um dos dois casos em que a conversa não continua, o texto do `implementer` nos outros papéis, um modelo que começa por `-`, o opencode contado num fluxo sem `implementer`, e o nome de volta em `src/runtime.ts`. Os testes pegaram as dez.
+
+### Achados
+
+- **Acertado.** Um comentário de `src/runtime.ts` não dizia de onde vem a função que confere um papel, e um teste importava duas vezes do mesmo arquivo.

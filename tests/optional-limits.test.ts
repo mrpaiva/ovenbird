@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { agentArgs, probeArgs } from '../src/claude.ts';
 import { leftAfter } from '../src/opencode.ts';
+import { checkWorker } from '../src/programs.ts';
 import { balance, checkRuntime, grantedLimits, limitText, type RuntimePlan } from '../src/runtime.ts';
 import type { RunState } from '../src/state.ts';
 import { AgentWorld, EDIT, finished, flag, RUNTIME } from './agents.ts';
@@ -26,12 +27,12 @@ const BAD = FIXED.replace('? 0', '? (total > 250 ? 1 : 0)');
 test('issue 114, parte 3, critério 1: claude.json aceita sem limits, só usd, só minutes ou os dois', () => {
   const roles = ['planner', 'implementer'] as const;
   const base = noLimits(RUNTIME);
-  assert.deepEqual(checkRuntime(base, roles), []);
+  assert.deepEqual(checkRuntime(base, roles, checkWorker), []);
   for (const limits of [{ usd: 5 }, { minutes: 45 }, { usd: 5, minutes: 45 }]) {
-    assert.deepEqual(checkRuntime({ ...base, limits }, roles), [], JSON.stringify(limits));
+    assert.deepEqual(checkRuntime({ ...base, limits }, roles, checkWorker), [], JSON.stringify(limits));
   }
   // Os dois de hoje continuam valendo como estão.
-  assert.deepEqual(checkRuntime(RUNTIME, roles), []);
+  assert.deepEqual(checkRuntime(RUNTIME, roles, checkWorker), []);
 });
 
 test('issue 114, parte 3, critério 1: grantedLimits deixa ausente o limite que não existe', () => {
@@ -64,7 +65,7 @@ test('issue 114, parte 3, critério 2: limits inválido diz o motivo, sem aceita
     [{ usd: 5, horas: 1 }, 'limits: campo desconhecido: horas'],
   ];
   for (const [limits, expected] of cases) {
-    assert.deepEqual(checkRuntime({ ...base, limits }, roles), [expected], JSON.stringify(limits));
+    assert.deepEqual(checkRuntime({ ...base, limits }, roles, checkWorker), [expected], JSON.stringify(limits));
   }
 });
 

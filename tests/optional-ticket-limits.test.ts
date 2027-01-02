@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { checkWorker } from '../src/programs.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { flag } from './agents.ts';
 import { DRAFT, DraftWorld, LAST_CASE, TICKET_RUNTIME, WRONG } from './drafts.ts';
@@ -22,10 +23,10 @@ const TWO_WRITES = {
 
 test('issue 114, parte 4, critério 1: ticket aceita sem limits, só usd, só minutes ou os dois', () => {
   for (const limits of [undefined, { usd: 5 }, { minutes: 45 }, { usd: 5, minutes: 45 }]) {
-    assert.deepEqual(checkRuntime(withLimits(limits), []), [], JSON.stringify(limits));
+    assert.deepEqual(checkRuntime(withLimits(limits), [], checkWorker), [], JSON.stringify(limits));
   }
   // O plan de hoje, com os dois limites, continua valendo sem mudar nada.
-  assert.deepEqual(checkRuntime(TICKET_RUNTIME, []), []);
+  assert.deepEqual(checkRuntime(TICKET_RUNTIME, [], checkWorker), []);
 });
 
 test('issue 114, parte 4, critério 2: ticket.limits que não serve diz o motivo, depois de ticket:', () => {
@@ -43,7 +44,7 @@ test('issue 114, parte 4, critério 2: ticket.limits que não serve diz o motivo
     [3, 'ticket: limits precisa ser um objeto'],
   ];
   for (const [limits, expected] of cases) {
-    assert.deepEqual(checkRuntime(withLimits(limits), []), [expected], JSON.stringify(limits));
+    assert.deepEqual(checkRuntime(withLimits(limits), [], checkWorker), [expected], JSON.stringify(limits));
   }
 });
 

@@ -67,6 +67,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
 | `src/claude-box.ts` | a caixa do Claude Code: o que ela monta do login, as variáveis que o acalmam, onde o programa aparece nela e a pasta do login padrão |
+| `src/programs.ts` | o que o motor sabe de cada programa de agente: o nome, o formato do modelo e do esforço, que papel pode usá-lo, os modelos que uma execução pede e o aviso de que o código sai do computador; funções puras |
 | `src/opencode-call.ts` | faz uma chamada do opencode na caixa dele, acompanha a saída e o encerra na hora certa |
 | `src/opencode.ts` | lê o que o opencode diz na saída e decide o desfecho, o lembrete, a retomada e quando ele parou de avançar; funções puras |
 | `src/bridge.ts` | a ponte: roda dentro da caixa do opencode, abre o programa e leva as conexões dele ao socket da saída |
