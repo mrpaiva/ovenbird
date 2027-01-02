@@ -7,7 +7,7 @@ import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './figures
 import { diedAt, type Flow, isApproval, isAwaiting, own, queueOf, readEvents, readProject, type RunDir, type RunState, type RunView } from './run/index.ts';
 import { isConducted } from './system/index.ts';
 import { readBaseline } from './prover.ts';
-import { git } from './worktree.ts';
+import { git } from './repository/index.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
 const NO_COPY = '(ticket sem cópia)';

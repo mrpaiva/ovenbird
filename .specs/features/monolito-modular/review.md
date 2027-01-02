@@ -353,3 +353,15 @@ Os dez arquivos do módulo `run` foram para `src/run/`.
 | 25 | passa | `2miohn`, `azgh22`, `ihd3xr`, `wogvyb`, `l1lfng` e `vggnaq`, paradas, partem dos caminhos antigos e ficaram como estavam: o trabalho delas já foi entregue por outro caminho. Nenhum PR estava aberto |
 
 Dois acertos: um teste deixaria `results.ts` repassar um nome de outro módulo, e um comentário citava um caminho antigo.
+
+## Parte 16: `repository` e `ticket` na pasta
+
+Revisado em 2027-01-02, por quem não construiu, com as dez partes de mover juntas, sobre `9fc5d2d`.
+
+Os arquivos dos módulos `repository` e `ticket` foram para as pastas deles. Os testes que conferem quem não importa quem passaram a valer também para as pastas que ainda vão nascer.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
+| 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos |
+| 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |

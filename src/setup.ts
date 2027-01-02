@@ -1,4 +1,4 @@
-import { isDependency } from './short-path.ts';
+import { isDependency } from './ticket/index.ts';
 import { isRecord, own, type Project, type ProjectCheck } from './run/index.ts';
 import { oneLine, shellWord } from './system/index.ts';
 

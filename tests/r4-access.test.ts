@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { isUnsure, readAttention, speaksOfAccess } from '../src/attention.ts';
-import { pickRules } from '../src/habits.ts';
+import { isUnsure, readAttention, speaksOfAccess } from '../src/repository/attention.ts';
+import { pickRules } from '../src/repository/habits.ts';
 import { DeliveryWorld } from './deliveries.ts';
 import { assertState, done, proof, read } from './proofs.ts';
 

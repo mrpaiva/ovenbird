@@ -1,10 +1,9 @@
-import type { Changed } from './attention.ts';
+import { type Changed, scan, type TemplateLine, visible } from './repository/index.ts';
 import { acceptedText, actionOf, code, count, type Facts, findOpen, movedText, names, nothingText, type OpenItem, openLine } from './delivery.ts';
 import { type Language, normalize, oneLine } from './system/index.ts';
 import type { Notice, ShownCheck } from './proof-report.ts';
 import type { Delivery, Pending } from './run/index.ts';
-import { scan, type TemplateLine, visible } from './template.ts';
-import type { Promised } from './ticket.ts';
+import type { Promised } from './ticket/index.ts';
 
 /** Uma regra que a mudança não segue, como o PR a mostra. */
 export type UnmetRule = { text: string; at: string; why: string };

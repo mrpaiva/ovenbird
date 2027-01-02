@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { dependencyLines } from './after.ts';
 import { namesOf, releasedNow } from './dependency.ts';
 import { readPrepared } from './drafting.ts';
-import { currentCopy, endRun, isHalfAbandoned, keepDelivery } from './ending.ts';
+import { BrokenCopy, currentCopy, endRun, freeze, isHalfAbandoned, keepDelivery, onCopy, tipOf } from './repository/index.ts';
 import { acquireIdle, acquireLock, launchConductor, oneLine, Refused, shellWord } from './system/index.ts';
 import { findProject } from './configured.ts';
 import {
@@ -19,13 +19,11 @@ import { findItem, fits, itemText, type ReviewRequest } from './review.ts';
 import { deliveryWarnings, overlapWarnings } from './overlap.ts';
 import { unproven } from './proof.ts';
 import { planReopening } from './reprove.ts';
-import { LOCKED } from './short-path.ts';
+import { LOCKED } from './ticket/index.ts';
 import { saveRoles } from './roles.ts';
 import { casesIfThere, promiseIfThere } from './figures.ts';
 import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
 import { checkDelivered, destinations, publish } from './publishing.ts';
-import { tipOf } from './branch.ts';
-import { BrokenCopy, freeze, onCopy } from './worktree.ts';
 
 /** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução, com o limite no fim. */
 export type Ready = { request: Request; prepared?: Prepared; warnings: string[] };

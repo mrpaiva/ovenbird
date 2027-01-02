@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { CHANGES, CHECK, deliverySteps, DeliveryWorld, promise, promised, TITLE } from './deliveries.ts';
 import { freight, proofSteps, ProofWorld } from './proofs.ts';
 import { NO_RULES } from './tickets.ts';

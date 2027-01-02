@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { finished, type Options } from './agents.ts';
 import { hidePath, mentions } from '../src/system/errors.ts';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { BRANCH, DeliveryWorld, movingSteps, promise, promised } from './deliveries.ts';
 import { assertState, done, FIXED, read, STRAIGHT, write } from './proofs.ts';
 import { caseText } from './tickets.ts';

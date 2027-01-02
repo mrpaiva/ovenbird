@@ -5,7 +5,7 @@
 // `src/system/launch.ts` e `src/cli.ts`).
 import { followRuns, write } from './follow.ts';
 import { oneLine } from './system/index.ts';
-import { isHalfAbandoned } from './ending.ts';
+import { isHalfAbandoned } from './repository/index.ts';
 import {
   copyProblem, findRun, type Flow, grantedLimits, listRuns, offersShort, own, readCopy, readEvents, readIfThere, readMachine, readProject, type Role,
   roleRuntime, type RoleRuntime, type RunDir, type RunEvent, type RunState, type RuntimePlan, type RunView, type SourceState, sourceState, viewRun,
@@ -15,7 +15,7 @@ import { look, workOf } from './seen.ts';
 import type { Seen } from './board.ts';
 import { runtimeIfThere } from './figures.ts';
 import { suggest } from './intake.ts';
-import type { Suggestion } from './short-path.ts';
+import type { Suggestion } from './ticket/index.ts';
 
 /**
  * O texto do ticket que o painel mostra, e o estado do arquivo de origem: o da cópia da versão atual, ou o `ticket.md` de uma execução

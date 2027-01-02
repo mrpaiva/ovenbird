@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { newRules, returnable, returnedLines, reportRules, ruleReportLines } from '../src/rules.ts';
+import { newRules, returnable, returnedLines, reportRules, ruleReportLines } from '../src/repository/rules.ts';
 import { finished, split } from './agents.ts';
 import { deliverySteps } from './deliveries.ts';
 import { assertState, done, FIXED, read, review, sees, SOURCE, write } from './proofs.ts';

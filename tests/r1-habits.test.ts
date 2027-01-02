@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { commitStyle, languageOf, listRules, reachable, ruleFiles, type TreeFile } from '../src/habits.ts';
+import { commitStyle, languageOf, listRules, reachable, ruleFiles, type TreeFile } from '../src/repository/habits.ts';
 import { AgentWorld, agentSteps } from './agents.ts';
 import { DeliveryWorld, promise, promised } from './deliveries.ts';
 import { ENGLISH, english, HabitWorld, TYPED } from './repositories.ts';

@@ -17,8 +17,7 @@ import {
 import { money } from './figures.ts';
 import { releasesOf } from './pending.ts';
 import { caseLine, silenceText, untestedText } from './proof.ts';
-import type { Suggestion } from './short-path.ts';
-import { type Case, OUTSIDE, readTicket } from './ticket.ts';
+import { type Case, OUTSIDE, readTicket, type Suggestion } from './ticket/index.ts';
 
 /** Um passo do painel: o nome como a janela o chama, o tipo, onde ele está, e o tempo, a volta e a posição quando há. */
 export type PanelStep = {
@@ -120,7 +119,7 @@ export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: numbe
 /**
  * O que vem do disco além do texto do ticket: o estado do arquivo de origem, os limites já liberados, o problema da cópia da versão atual, e a sugestão do caminho.
  * Numa parada por limite, `given` são os limites de `runtime.json`, sem o que já foi liberado, e `program` é o programa do papel do passo atual. Cada um falta quando não se pôde ler.
- * `halfAbandoned` é `true` quando uma nova prova foi abandonada pela metade (`isHalfAbandoned`, de `src/ending.ts`); falta, ou é `false`, no resto e quando ela não pôde ser conferida.
+ * `halfAbandoned` é `true` quando uma nova prova foi abandonada pela metade (`isHalfAbandoned`, de `src/repository/ending.ts`); falta, ou é `false`, no resto e quando ela não pôde ser conferida.
  */
 export type PanelDisk = { source?: SourceState; limits?: Limits; given?: Limits; program?: RoleRuntime['program']; problem?: string; suggestion?: Suggestion; halfAbandoned?: boolean };
 

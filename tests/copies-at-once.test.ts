@@ -22,8 +22,8 @@ import { pathToFileURL } from 'node:url';
 const job = JSON.parse(process.argv[2]);
 const home = process.env.HOME;
 const load = (name) => import(pathToFileURL(path.join(job.src, name)).href);
-const { createCopy, dropCopy } = await load('worktree.ts');
-const { dropLeftovers } = await load('ending.ts');
+const { createCopy, dropCopy } = await load('repository/worktree.ts');
+const { dropLeftovers } = await load('repository/ending.ts');
 const { runDir } = await load('run/store.ts');
 if (job.window !== undefined) {
   const original = fs.rmdirSync;

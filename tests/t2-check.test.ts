@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { checkFlow } from '../src/run/flow.ts';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { approval, approvedFlow, approvedScripts, caseText, commit, ticket } from './tickets.ts';
 import { flow, person, script, World } from './world.ts';
 

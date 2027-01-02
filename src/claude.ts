@@ -3,7 +3,7 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { CHECK_EVERY_MS, oneLine, openBox, RELAY_COMMAND } from './system/index.ts';
 import { ADVICE_REASONS, type Advice, type Draft, MAX_WRONG, toAdvice, toDraft, type WrongFix } from './answers.ts';
-import { RISK_NAMES } from './ticket.ts';
+import { RISK_NAMES } from './ticket/index.ts';
 import { AGENT_VERDICTS, ASKING, type CaseProgram, type GivenFinding, type Guard, type Halt, type Plan, type ReviewedRule, STOP_REASONS, type StopReason } from './run/index.ts';
 import { PROGRAM } from './claude-box.ts';
 import { readTail } from './prover.ts';

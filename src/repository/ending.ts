@@ -3,8 +3,8 @@ import path from 'node:path';
 import {
   computeState, type EventBody, type Flow, hasProof, isTerminal, type Journal, listRuns, needsCopy, type Project, readIfThere, readProject, type RunDir,
   type RunState, saveVersion, syncRun, type Terminal, type Usage, viewRun,
-} from './run/index.ts';
-import { acquireLock } from './system/index.ts';
+} from '../run/index.ts';
+import { acquireLock } from '../system/index.ts';
 import { BrokenCopy, ChangedAfterProof, type Copy, createCopy, discard, dropCopy, findCommonDir, finishDrop, layTree, listCopies, onCopy, openCopy, saveChanges, saveTree } from './worktree.ts';
 
 /** A versão do ticket a que a cópia de trabalho pertence. */

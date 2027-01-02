@@ -11,7 +11,7 @@ import { Journal, parseJournal, UnreadableJournal } from '../src/run/journal.ts'
 import { evidenceName } from '../src/prover.ts';
 import { needsBaseline } from '../src/proving.ts';
 import { readProject, runDir, type RunDir, viewRun } from '../src/run/store.ts';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { sha256 } from '../src/system/text.ts';
 import { commit } from './tickets.ts';
 import { kill, until, World } from './world.ts';

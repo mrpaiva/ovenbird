@@ -6,13 +6,12 @@ import {
 } from './run/index.ts';
 import { runAgent } from './agent.ts';
 import { runDelivery } from './delivering.ts';
-import { dropLeftovers, endRun, prepareCopy } from './ending.ts';
+import { BrokenCopy, type Copy, discard, dropLeftovers, endRun, exportDeliverable, lockedPaths, onCopy, prepareCopy } from './repository/index.ts';
 import { commandBox, LOCK_FD, notify, type Outcome, runScript, WORK, writeBoxFiles } from './system/index.ts';
 import { reasonToNotify } from './notice.ts';
 import { needsBaseline, prepareBaseline, runProof } from './proving.ts';
 import { type WaitOutcome, waitForOthers } from './dependency.ts';
-import { type Ticket, readTicket } from './ticket.ts';
-import { BrokenCopy, type Copy, discard, exportDeliverable, lockedPaths, onCopy } from './worktree.ts';
+import { readTicket, type Ticket } from './ticket/index.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {
   const project = readProject(run);

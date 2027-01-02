@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { BOX_LIMITS, type Briefing, writeContinue, writePrompt, writeReturn } from '../src/prompt.ts';
 import type { Instructions } from '../src/roles.ts';
-import { BrokenCopy, changedAlong, type Store } from '../src/worktree.ts';
+import { BrokenCopy, changedAlong, type Store } from '../src/repository/worktree.ts';
 import { split } from './agents.ts';
 import { ALONE } from './tickets.ts';
 import { World } from './world.ts';

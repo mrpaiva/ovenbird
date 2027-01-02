@@ -11,7 +11,7 @@ import { startProgress } from '../src/progress.ts';
 import { readRole } from '../src/roles.ts';
 import { checkWorker } from '../src/programs.ts';
 import { checkRuntime } from '../src/run/runtime.ts';
-import { readTicket } from '../src/ticket.ts';
+import { readTicket } from '../src/ticket/ticket.ts';
 import { flag, spentOut, split } from './agents.ts';
 import { comment, DRAFT, DraftWorld, LAST_CASE, TICKET_RUNTIME, WRONG } from './drafts.ts';
 import { shortSteps, small } from './shorts.ts';

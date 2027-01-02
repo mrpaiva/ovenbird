@@ -1,9 +1,8 @@
 // A entrega que partiu da branch de outro trabalho é comparada com o squash dela na branch principal, refazendo o merge em
 // memória sobre o commit logo antes dele. Só lê os objetos do git, e nunca decide por título, autor, data ou reflog.
-import { CANNOT_MERGE, tipOf, tryMerge } from './branch.ts';
+import { BrokenCopy, CANNOT_MERGE, type Store, tipOf, tryMerge } from './repository/index.ts';
 import { targetOf } from './publishing.ts';
 import type { Delivery } from './run/index.ts';
-import { BrokenCopy, type Store } from './worktree.ts';
 
 /** O que `compare` já tem pronto para ler o git: a mesma leitura, sem repetir o código dela aqui. */
 export type Reading = {

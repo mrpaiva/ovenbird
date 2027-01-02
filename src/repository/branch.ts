@@ -1,6 +1,6 @@
-import { oneLine } from './system/index.ts';
+import { oneLine } from '../system/index.ts';
 import { untyped } from './habits.ts';
-import type { Moved } from './run/index.ts';
+import type { Moved } from '../run/index.ts';
 import { BrokenCopy, git, NO_NETWORK, type Store, toText } from './worktree.ts';
 
 /** De quem é o commit: a identidade que o git da pessoa usaria naquele repositório. */

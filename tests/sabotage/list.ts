@@ -144,19 +144,19 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-1a',
     breaks: 'um título recuado dentro de um critério fecha a seção',
-    edits: [{ file: 'src/ticket.ts', find: 'const heading = /^(#{1,6})', put: 'const heading = /^ {0,3}(#{1,6})' }],
+    edits: [{ file: 'src/ticket/ticket.ts', find: 'const heading = /^(#{1,6})', put: 'const heading = /^ {0,3}(#{1,6})' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T10: título recuado é parte do item, e o que vem depois dele não some' },
   },
   {
     id: 'ticket-1b',
     breaks: 'um caso ou critério fora da seção dele some sem erro',
-    edits: [{ file: 'src/ticket.ts', find: '      else if (!line.fenced) checkLost(line, errors);\n', put: '' }],
+    edits: [{ file: 'src/ticket/ticket.ts', find: '      else if (!line.fenced) checkLost(line, errors);\n', put: '' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T10: caso ou critério que ficou fora da seção, por um título errado, é recusado' },
   },
   {
     id: 'ticket-2',
     breaks: 'uma linha colada à continuação de um critério some sem erro',
-    edits: [{ file: 'src/ticket.ts', find: '        open.rest.push(text);\n        glued = true;\n', put: '        open.rest.push(text);\n' }],
+    edits: [{ file: 'src/ticket/ticket.ts', find: '        open.rest.push(text);\n        glued = true;\n', put: '        open.rest.push(text);\n' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T10: em Criteria, linha colada à continuação depois de um branco é recusado com o número da linha' },
   },
   {
@@ -172,25 +172,25 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-4',
     breaks: 'o mesmo caminho escrito de dois jeitos só é achado em um deles',
-    edits: [{ file: 'src/names.ts', find: 'for (const name of paths.get(file) ?? []) found', put: 'for (const name of (paths.get(file) ?? []).slice(-1)) found' }],
+    edits: [{ file: 'src/repository/names.ts', find: 'for (const name of paths.get(file) ?? []) found', put: 'for (const name of (paths.get(file) ?? []).slice(-1)) found' }],
     test: { file: 'tests/t3-names.test.ts', name: 'T16: o mesmo caminho escrito de dois jeitos, e nomes que parecem caminho de fora, padrão ou opção' },
   },
   {
     id: 'ticket-5',
     breaks: 'um nome que parece um caminho de fora do repositório vai para a busca de caminhos',
-    edits: [{ file: 'src/names.ts', find: '[...paths.keys()].filter((file) => !/^(\\.|\\.\\.|\\/.*|\\.\\.\\/.*)$/s.test(file));', put: '[...paths.keys()];' }],
+    edits: [{ file: 'src/repository/names.ts', find: '[...paths.keys()].filter((file) => !/^(\\.|\\.\\.|\\/.*|\\.\\.\\/.*)$/s.test(file));', put: '[...paths.keys()];' }],
     test: { file: 'tests/t3-names.test.ts', name: 'T16: o mesmo caminho escrito de dois jeitos, e nomes que parecem caminho de fora, padrão ou opção' },
   },
   {
     id: 'ticket-6',
     breaks: 'forma é achado dentro de formação',
-    edits: [{ file: 'src/names.ts', find: 'if (!hasWord(text, name)) continue;', put: 'if (!text.includes(name)) continue;' }],
+    edits: [{ file: 'src/repository/names.ts', find: 'if (!hasWord(text, name)) continue;', put: 'if (!text.includes(name)) continue;' }],
     test: { file: 'tests/t3-names.test.ts', name: 'T16: parte de uma palavra acentuada não é a palavra' },
   },
   {
     id: 'ticket-7',
     breaks: 'um termo vago em itálico passa como esperado válido',
-    edits: [{ file: 'src/ticket.ts', find: '(?<![\\\\p{L}\\\\p{N}])${term.replace(\' \', \'\\\\s+\')}(?![\\\\p{L}\\\\p{N}])', put: '(?<![\\\\p{L}\\\\p{N}_])${term.replace(\' \', \'\\\\s+\')}(?![\\\\p{L}\\\\p{N}_])' }],
+    edits: [{ file: 'src/ticket/ticket.ts', find: '(?<![\\\\p{L}\\\\p{N}])${term.replace(\' \', \'\\\\s+\')}(?![\\\\p{L}\\\\p{N}])', put: '(?<![\\\\p{L}\\\\p{N}_])${term.replace(\' \', \'\\\\s+\')}(?![\\\\p{L}\\\\p{N}_])' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T12: ênfase do Markdown não esconde o termo vago' },
   },
   {
@@ -227,13 +227,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-12',
     breaks: 'um Kind dentro de um bloco de código vale como o verdadeiro',
-    edits: [{ file: 'src/ticket.ts', find: 'const value = fenced ? undefined : ', put: 'const value = ' }],
+    edits: [{ file: 'src/ticket/ticket.ts', find: 'const value = fenced ? undefined : ', put: 'const value = ' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T9: Kind só vale uma vez, antes da primeira seção e fora de bloco de código' },
   },
   {
     id: 'ticket-d1',
     breaks: 'um critério com o número em negrito passa como contexto',
-    edits: [{ file: 'src/ticket.ts', find: ' || /^[\\s>*_|\\p{Cf}]+\\d+[a-z]?[.)]/iu.test(line)', put: '' }],
+    edits: [{ file: 'src/ticket/ticket.ts', find: ' || /^[\\s>*_|\\p{Cf}]+\\d+[a-z]?[.)]/iu.test(line)', put: '' }],
     test: { file: 'tests/t2-check.test.ts', name: 'T10: em Criteria, número em negrito é recusado com o número da linha' },
   },
   {
@@ -317,7 +317,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-7',
     breaks: 'um código diferente do que foi provado é entregue',
-    edits: [{ file: 'src/worktree.ts', find: '  if (proven !== undefined && tree !== proven) throw new ChangedAfterProof();\n', put: '' }],
+    edits: [{ file: 'src/repository/worktree.ts', find: '  if (proven !== undefined && tree !== proven) throw new ChangedAfterProof();\n', put: '' }],
     test: { file: 'tests/p6-accept.test.ts', name: 'P28: uma mudança depois da prova para no fim, e resume prova de novo' },
   },
   {
@@ -347,7 +347,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-10',
     breaks: 'o que está em .ovenbird entra na mudança',
-    edits: [{ file: 'src/worktree.ts', find: '  if (copy.proves) removeInside(copy, PROOF_DIR);\n', put: '' }],
+    edits: [{ file: 'src/repository/worktree.ts', find: '  if (copy.proves) removeInside(copy, PROOF_DIR);\n', put: '' }],
     test: { file: 'tests/p6-accept.test.ts', name: 'P10: o que aparecer em .ovenbird na cópia nunca vira mudança' },
   },
   {
@@ -401,7 +401,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-2',
     breaks: 'uma branch que já tem o nome da entrega é levada para outro commit',
-    edits: [{ file: 'src/delivering.ts', find: 'ready === undefined && isTaken(repository, branch)', put: 'n < 0' }, { file: 'src/branch.ts', find: ", commit, '0'.repeat(commit.length)], {", put: ', commit], {' }],
+    edits: [{ file: 'src/delivering.ts', find: 'ready === undefined && isTaken(repository, branch)', put: 'n < 0' }, { file: 'src/repository/branch.ts', find: ", commit, '0'.repeat(commit.length)], {", put: ', commit], {' }],
     test: { file: 'tests/d1-branch.test.ts', name: 'D5: um nome ocupado ganha o primeiro número livre, e a branch que existia não muda' },
   },
   {
@@ -437,13 +437,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-6a',
     breaks: 'os ganchos da pessoa rodam quando a branch nasce',
-    edits: [{ file: 'src/worktree.ts', find: "  'core.hooksPath': '/dev/null',\n", put: '' }],
+    edits: [{ file: 'src/repository/worktree.ts', find: "  'core.hooksPath': '/dev/null',\n", put: '' }],
     test: { file: 'tests/d1-branch.test.ts', name: 'D6: nenhum programa da pessoa roda, e o commit sai com a identidade dela naquele repositório' },
   },
   {
     id: 'entrega-6b',
     breaks: 'procurar conflito roda o programa de juntar arquivos da pessoa',
-    edits: [{ file: 'src/worktree.ts', find: "    if (name.startsWith('merge.')) config[name] = 'false';", put: "    if (name.startsWith('merge.')) continue;" }],
+    edits: [{ file: 'src/repository/worktree.ts', find: "    if (name.startsWith('merge.')) config[name] = 'false';", put: "    if (name.startsWith('merge.')) continue;" }],
     test: { file: 'tests/d4-notices.test.ts', name: 'D6, D15: procurar conflito não roda programa nenhum, e segue os atributos da base, e não os da mudança' },
   },
   {
@@ -497,7 +497,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-13',
     breaks: 'um arquivo que mexe em login passa por comum',
-    edits: [{ file: 'src/attention.ts', find: 'access === true || words.some((word) => ACCESS.has(word))', put: 'access === true || words.length < 0' }],
+    edits: [{ file: 'src/repository/attention.ts', find: 'access === true || words.some((word) => ACCESS.has(word))', put: 'access === true || words.length < 0' }],
     test: { file: 'tests/d4-notices.test.ts', name: 'D16: login ou permissão: marca pelo caminho, e não marca o que só parece' },
   },
   {
@@ -509,7 +509,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-r1',
     breaks: 'um arquivo da mudança que a base nova ignora some da entrega',
-    edits: [{ file: 'src/worktree.ts', find: "git(['read-tree', copy.start ?? copy.base], { copy });\n  git(['add',", put: "git(['read-tree', copy.base], { copy });\n  git(['add'," }],
+    edits: [{ file: 'src/repository/worktree.ts', find: "git(['read-tree', copy.start ?? copy.base], { copy });\n  git(['add',", put: "git(['read-tree', copy.base], { copy });\n  git(['add'," }],
     test: { file: 'tests/d9-review.test.ts', name: 'D30: um arquivo da mudança que a base nova passou a ignorar continua nela, até o fim' },
   },
   {
@@ -521,7 +521,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-r3',
     breaks: 'num clone parcial, a entrega fala com o remoto sem a pessoa pedir',
-    edits: [{ file: 'src/branch.ts', find: 'ok, env: NO_NETWORK,', put: 'ok,' }],
+    edits: [{ file: 'src/repository/branch.ts', find: 'ok, env: NO_NETWORK,', put: 'ok,' }],
     test: { file: 'tests/d9-review.test.ts', name: 'D4, D15: num clone parcial, conferir se a mudança entra não busca nada na rede' },
   },
   {
@@ -533,7 +533,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-r5',
     breaks: 'cancelar com o disco cheio, no meio da troca de base, perde a mudança',
-    edits: [{ file: 'src/ending.ts', find: '    if (!state.copied && state.carried !== undefined) {\n      // Nenhuma pasta', put: '    if (state.copied && state.carried !== undefined) {\n      // Nenhuma pasta' }],
+    edits: [{ file: 'src/repository/ending.ts', find: '    if (!state.copied && state.carried !== undefined) {\n      // Nenhuma pasta', put: '    if (state.copied && state.carried !== undefined) {\n      // Nenhuma pasta' }],
     test: { file: 'tests/d9-review.test.ts', name: 'D32: com o disco cheio na troca de base, cancel não perde a mudança: grava para a base nova, ou diz que não encerrou' },
   },
   {
@@ -563,13 +563,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-2b',
     breaks: 'mudar uma regra do repositório não pede atenção',
-    edits: [{ file: 'src/attention.ts', find: '      ...(rule === true ? [\'muda uma regra do repositório\'] : []),\n', put: '      ...(rule === true ? [] : []),\n' }],
+    edits: [{ file: 'src/repository/attention.ts', find: '      ...(rule === true ? [\'muda uma regra do repositório\'] : []),\n', put: '      ...(rule === true ? [] : []),\n' }],
     test: { file: 'tests/r4-access.test.ts', name: 'R25: mudar um arquivo de regra é marcado, também o que um link faz ser; o README não' },
   },
   {
     id: 'regras-3a',
     breaks: 'uma regra que o planejador disse não seguir some do status e da entrega',
-    edits: [{ file: 'src/rules.ts', find: 'const unmet: UnmetRule[] = planned.filter(({ broken }) => broken !== \'\')', put: 'const unmet: UnmetRule[] = planned.filter(({ broken }) => broken === \'?\')' }],
+    edits: [{ file: 'src/repository/rules.ts', find: 'const unmet: UnmetRule[] = planned.filter(({ broken }) => broken !== \'\')', put: 'const unmet: UnmetRule[] = planned.filter(({ broken }) => broken === \'?\')' }],
     test: { file: 'tests/r6-review.test.ts', name: 'R12: sem revisão, o plano ainda mostra o que não segue, e o que ninguém conferiu' },
   },
   {
@@ -581,7 +581,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-3c',
     breaks: 'uma regra citada de um arquivo que não existe some, em vez de aparecer com o aviso',
-    edits: [{ file: 'src/repository.ts', find: '  return rules.map((rule, i) => {\n', put: '  return rules.filter((_, i) => cited[i] !== undefined).map((rule, i) => {\n' }],
+    edits: [{ file: 'src/repository/repository.ts', find: '  return rules.map((rule, i) => {\n', put: '  return rules.filter((_, i) => cited[i] !== undefined).map((rule, i) => {\n' }],
     test: { file: 'tests/r5-rules.test.ts', name: 'R8: as regras do plano aparecem no status e chegam ao implementador, com o arquivo de verdade e o que não foi achado' },
   },
   {
@@ -617,7 +617,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-6b',
     breaks: 'um modelo que não fecha um comentário esconde o resto do texto',
-    edits: [{ file: 'src/template.ts', find: 'if (open !== undefined) return', put: 'if (open !== undefined && text === \'\') return' }],
+    edits: [{ file: 'src/repository/template.ts', find: 'if (open !== undefined) return', put: 'if (open !== undefined && text === \'\') return' }],
     test: { file: 'tests/r3-pull.test.ts', name: 'R18: por que um modelo não serve' },
   },
   {
@@ -635,7 +635,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-8',
     breaks: 'a branch de uma entrega pode ter o nome de outra',
-    edits: [{ file: 'src/branch.ts', find: '  if (name !== undefined) return `${name}-${run}`;', put: '  if (name !== undefined) return name;' }],
+    edits: [{ file: 'src/repository/branch.ts', find: '  if (name !== undefined) return `${name}-${run}`;', put: '  if (name !== undefined) return name;' }],
     test: { file: 'tests/r2-branch.test.ts', name: 'R14: a branch do ticket termina com a execução; um começo ocupado é recusado no check, no run e na resposta' },
   },
   {
@@ -647,25 +647,25 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-10',
     breaks: 'um código de sessão que mexe em login perde a marca',
-    edits: [{ file: 'src/attention.ts', find: 'access === true || words', put: 'access === undefined && words' }],
+    edits: [{ file: 'src/repository/attention.ts', find: 'access === true || words', put: 'access === undefined && words' }],
     test: { file: 'tests/r4-access.test.ts', name: 'R23: vale o que o arquivo tem, antes ou depois da mudança; o que não dá para ler é marcado' },
   },
   {
     id: 'regras-11',
     breaks: 'só o arquivo de regras de um programa de agente conta',
-    edits: [{ file: 'src/habits.ts', find: '(agents\\.md|claude\\.md|gemini\\.md|', put: '(claude\\.md|' }],
+    edits: [{ file: 'src/repository/habits.ts', find: '(agents\\.md|claude\\.md|gemini\\.md|', put: '(claude\\.md|' }],
     test: { file: 'tests/r1-habits.test.ts', name: 'R1: a lista tem cada nome, sem diferenciar maiúsculas, na ordem da spec e da raiz para dentro' },
   },
   {
     id: 'curto-1a',
     breaks: 'um risco só desaconselha o curto, em vez de o proibir',
-    edits: [{ file: 'src/short-path.ts', find: 'if (risky.length > 0) return { path: \'full\', locked: true,', put: 'if (risky.length > 0) return { path: \'full\', locked: false,' }],
+    edits: [{ file: 'src/ticket/short-path.ts', find: 'if (risky.length > 0) return { path: \'full\', locked: true,', put: 'if (risky.length > 0) return { path: \'full\', locked: false,' }],
     test: { file: 'tests/c3-short.test.ts', name: 'C5, C6: num ticket com risco o curto não é opção, e approved_short é recusado sem gravar nada' },
   },
   {
     id: 'curto-1b',
     breaks: 'o risco que só o texto do ticket diz não conta',
-    edits: [{ file: 'src/short-path.ts', find: 'risksIn([title, ...criteria, changes].join(\'\\n\'))', put: 'risksIn(\'\')' }],
+    edits: [{ file: 'src/ticket/short-path.ts', find: 'risksIn([title, ...criteria, changes].join(\'\\n\'))', put: 'risksIn(\'\')' }],
     test: { file: 'tests/c2-suggest.test.ts', name: 'C5: o título, os critérios e changes também são lidos, com a palavra no motivo' },
   },
   {
@@ -689,13 +689,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-3',
     breaks: 'um arquivo fora dos previstos segue com a revisão curta',
-    edits: [{ file: 'src/short-path.ts', find: 'filter(({ file }) => (isCounted(file) || isSpec(file)) && !files.includes(file))', put: 'filter(() => false)' }],
+    edits: [{ file: 'src/ticket/short-path.ts', find: 'filter(({ file }) => (isCounted(file) || isSpec(file)) && !files.includes(file))', put: 'filter(() => false)' }],
     test: { file: 'tests/c3-short.test.ts', name: 'C10: um arquivo fora dos previstos passa ao completo depois da prova, com a revisão completa e a mesma prova' },
   },
   {
     id: 'curto-3b',
     breaks: 'uma spec fora dos previstos muda sem ninguém saber',
-    edits: [{ file: 'src/short-path.ts', find: '(isCounted(file) || isSpec(file))', put: 'isCounted(file)' }],
+    edits: [{ file: 'src/ticket/short-path.ts', find: '(isCounted(file) || isSpec(file))', put: 'isCounted(file)' }],
     test: { file: 'tests/c3-short.test.ts', name: 'C4, C10: a documentação não conta no que o ticket prevê nem no que a mudança toca, e uma spec fora dos previstos conta' },
   },
   {
@@ -707,7 +707,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-4b',
     breaks: 'uma seção livre num ticket gerado passa sem ninguém ver',
-    edits: [{ file: 'src/check.ts', find: 'if (generated) errors.push(...others.map(', put: 'if (generated && text === \'\') errors.push(...others.map(' }],
+    edits: [{ file: 'src/ticket/check.ts', find: 'if (generated) errors.push(...others.map(', put: 'if (generated && text === \'\') errors.push(...others.map(' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C19: um campo do ticket gerado não consegue abrir outra seção, e uma em ## Problem é recusada' },
   },
   {

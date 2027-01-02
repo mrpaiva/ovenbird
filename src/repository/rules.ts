@@ -1,5 +1,5 @@
-import { oneLine, shorten } from './system/index.ts';
-import type { PlanRule, ReviewedRule } from './run/index.ts';
+import { oneLine, shorten } from '../system/index.ts';
+import type { PlanRule, ReviewedRule } from '../run/index.ts';
 
 /** Uma regra que ficou de fora, e quem disse. */
 export type UnmetRule = { text: string; at: string; where?: string; why: string; by: 'planner' | 'reviewer'; unfound?: true; unseen?: true };

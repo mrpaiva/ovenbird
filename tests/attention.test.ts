@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { isUnsure, pathWords, readAttention, speaksOfAccess } from '../src/attention.ts';
-import { branchName, shortName } from '../src/branch.ts';
-import { plannedBranch } from '../src/planned.ts';
+import { isUnsure, pathWords, readAttention, speaksOfAccess } from '../src/repository/attention.ts';
+import { branchName, shortName } from '../src/repository/branch.ts';
+import { plannedBranch } from '../src/ticket/planned.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 
@@ -37,9 +37,9 @@ test('módulos, critério 24: as marcas de atenção, os nomes de branch e a bra
   }), 'fix/acao-rapida-abc123');
 
   // A busca tem de achar cada declaração no arquivo novo; senão a conferência dos antigos passaria sem provar nada.
-  const attention = fs.readFileSync(path.join(ROOT, 'src', 'attention.ts'), 'utf8');
-  const branch = fs.readFileSync(path.join(ROOT, 'src', 'branch.ts'), 'utf8');
-  const planned = fs.readFileSync(path.join(ROOT, 'src', 'planned.ts'), 'utf8');
+  const attention = fs.readFileSync(path.join(ROOT, 'src', 'repository', 'attention.ts'), 'utf8');
+  const branch = fs.readFileSync(path.join(ROOT, 'src', 'repository', 'branch.ts'), 'utf8');
+  const planned = fs.readFileSync(path.join(ROOT, 'src', 'ticket', 'planned.ts'), 'utf8');
   for (const name of ATTENTION) assert.match(attention, declared(name), `a busca acha ${name} em attention.ts`);
   for (const name of BRANCH) assert.match(branch, declared(name), `a busca acha ${name} em branch.ts`);
   for (const name of PLANNED) assert.match(planned, declared(name), `a busca acha ${name} em planned.ts`);
@@ -54,20 +54,20 @@ test('módulos, critério 24: as marcas de atenção, os nomes de branch e a bra
 
 test('módulos, critério 13: a atenção, os nomes de branch e a branch planejada não dependem da entrega, e habits.ts não depende do ticket', () => {
   const read = (file: string): string => fs.readFileSync(path.join(ROOT, 'src', file), 'utf8');
-  const attention = read('attention.ts');
-  const branch = read('branch.ts');
-  const planned = read('planned.ts');
-  const habits = read('habits.ts');
+  const attention = read('repository/attention.ts');
+  const branch = read('repository/branch.ts');
+  const planned = read('ticket/planned.ts');
+  const habits = read('repository/habits.ts');
 
   // A busca tem de achar um import que existe em cada arquivo; senão a conferência abaixo passaria sem provar nada.
-  assert.match(attention, /from '\.\/run\/index\.ts'/, 'a busca acha o import de run em attention.ts');
+  assert.match(attention, /from '\.\.\/run\/index\.ts'/, 'a busca acha o import de run em attention.ts');
   assert.match(branch, /from '\.\/habits\.ts'/, 'a busca acha o import de habits.ts em branch.ts');
-  assert.match(planned, /from '\.\/branch\.ts'/, 'a busca acha o import de branch.ts em planned.ts');
-  assert.match(habits, /from '\.\/system\/index\.ts'/, 'a busca acha o import de system em habits.ts');
+  assert.match(planned, /from '\.\.\/repository\/index\.ts'/, 'a busca acha o import de repository em planned.ts');
+  assert.match(habits, /from '\.\.\/system\/index\.ts'/, 'a busca acha o import de system em habits.ts');
 
   for (const [file, source] of [['attention.ts', attention], ['branch.ts', branch], ['planned.ts', planned]] as const) {
-    assert.doesNotMatch(source, /from '\.\/delivery\.ts'/, `${file} não importa delivery.ts`);
-    assert.doesNotMatch(source, /from '\.\/habits-report\.ts'/, `${file} não importa habits-report.ts`);
+    assert.doesNotMatch(source, /from '[^']*\/delivery(?:\.ts|\/)/, `${file} não importa delivery`);
+    assert.doesNotMatch(source, /from '[^']*\/habits-report\.ts'/, `${file} não importa habits-report.ts`);
   }
-  assert.doesNotMatch(habits, /from '\.\/ticket\.ts'/, 'habits.ts não importa ticket.ts');
+  assert.doesNotMatch(habits, /from '[^']*\/ticket(?:\.ts|\/)/, 'habits.ts não importa ticket');
 });

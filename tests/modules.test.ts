@@ -15,8 +15,8 @@ type Exception = [file: string, target: string];
 const MODULES: Module[] = [
   { name: 'system', uses: [], files: [] },
   { name: 'run', uses: ['system'], files: [] },
-  { name: 'repository', uses: ['system', 'run'], files: ['attention', 'branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
-  { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['check', 'planned', 'short-path', 'ticket'] },
+  { name: 'repository', uses: ['system', 'run'], files: [] },
+  { name: 'ticket', uses: ['system', 'run', 'repository'], files: [] },
   { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: ['findings', 'junit', 'proof', 'proof-report', 'prover', 'proving'] },
   { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: ['delivering', 'delivery', 'delivery-report', 'habits-report', 'publishing', 'pull-text'] },
   { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: ['after', 'dependency', 'others', 'overlap', 'reprove'] },
@@ -225,7 +225,7 @@ function straySystem(all: Source[]): string[] {
 
 /** O nome do programa do agente, em qualquer caixa: só o módulo agent o traz. */
 const VENDOR = /claude/gi;
-/** Os nomes de arquivos da pessoa, que não são o programa: `claude.json`, `claude.md` e `.claude` sozinhos entre aspas, e `claude\.md` numa expressão regular, como a de `src/habits.ts`. */
+/** Os nomes de arquivos da pessoa, que não são o programa: `claude.json`, `claude.md` e `.claude` sozinhos entre aspas, e `claude\.md` numa expressão regular, como a de `src/repository/habits.ts`. */
 const PERSON_FILES = /(['"])(?:claude\.json|claude\.md|\.claude)\1|claude\\\.md\b/g;
 
 /** Uma frase por arquivo de `src/` fora do módulo agent que traz o nome numa linha de código. Não contam os nomes de arquivos da pessoa nem o caminho de um import. */
@@ -261,7 +261,7 @@ test('módulos, critérios 1 a 5: o motor e o aplicativo seguem a lista de módu
 
 test('módulos, critérios 1 e 2: a busca acha os imports que a regra precisa ver, ou não prova nada', () => {
   const pairs = realSources().flatMap((source) => scan(source).targets.map((target) => `${source.file} -> ${target}`));
-  for (const pair of ['src/run/state.ts -> src/run/flow.ts', 'src/agent.ts -> src/claude.ts', 'src/branch.ts -> src/run/index.ts', 'app/src/news.ts -> src/board.ts']) {
+  for (const pair of ['src/run/state.ts -> src/run/flow.ts', 'src/agent.ts -> src/claude.ts', 'src/repository/branch.ts -> src/run/index.ts', 'app/src/news.ts -> src/board.ts']) {
     assert.ok(pairs.includes(pair), `a busca precisa achar ${pair}, ou não prova nada`);
   }
 });

@@ -4,8 +4,8 @@ import { CHECK_EVERY_MS, commandBox, oneLine, openBox, openLog, plain, PROOF_DIR
 import type { BaselineCheck, CaseResult, Project, ProjectCheck, Proof, RunDir, Side } from './run/index.ts';
 import { countOf, readJunit, type Report } from './junit.ts';
 import { aboutCase, type CheckRan, judgeCase, type Ran, screenResult } from './proof.ts';
-import type { Ticket } from './ticket.ts';
-import { discard, exportTree, type Store } from './worktree.ts';
+import type { Ticket } from './ticket/index.ts';
+import { discard, exportTree, type Store } from './repository/index.ts';
 
 export const MAX_OBSERVED_BYTES = 64 * 1024;
 export const MAX_JUNIT_BYTES = 50 * 1024 * 1024;
