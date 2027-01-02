@@ -251,7 +251,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-1a',
     breaks: 'um caso que não rodou esconde um que falhou',
-    edits: [{ file: 'src/proof.ts', find: "(['failed', 'environment', 'inconclusive'] as const)", put: "(['environment', 'inconclusive', 'failed'] as const)" }],
+    edits: [{ file: 'src/proof/proof.ts', find: "(['failed', 'environment', 'inconclusive'] as const)", put: "(['environment', 'inconclusive', 'failed'] as const)" }],
     test: { file: 'tests/proof.test.ts', name: 'P4, P17: falha vence tudo, depois a máquina, depois o que não rodou; só tudo certo é passed' },
   },
   {
@@ -281,7 +281,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-2b',
     breaks: 'um arquivo da prova trocado roda como se fosse o original',
-    edits: [{ file: 'src/prover.ts', find: '    if (sha256(fs.readFileSync(file)) !== sum) return `mudou ${file}`;\n', put: '' }],
+    edits: [{ file: 'src/proof/prover.ts', find: '    if (sha256(fs.readFileSync(file)) !== sum) return `mudou ${file}`;\n', put: '' }],
     test: { file: 'tests/p3-apart.test.ts', name: 'P12: um arquivo da prova que mudou para a execução antes de rodar qualquer caso, e resume continua depois de restaurado' },
   },
   {
@@ -293,25 +293,25 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-4a',
     breaks: 'um nome que não existe conta como o defeito',
-    edits: [{ file: 'src/proof.ts', find: "const term = side === 'old' ? missingCode(observed, about) : undefined;", put: 'const term = undefined as string | undefined;' }],
+    edits: [{ file: 'src/proof/proof.ts', find: "const term = side === 'old' ? missingCode(observed, about) : undefined;", put: 'const term = undefined as string | undefined;' }],
     test: { file: 'tests/p4-routes.test.ts', name: 'P15: um import quebrado e um nome que não existe voltam ao testador, com o motivo e o fim da saída; na segunda, a pessoa é chamada' },
   },
   {
     id: 'prova-4b',
     breaks: 'um programa que não respondeu conta como o defeito',
-    edits: [{ file: 'src/proof.ts', find: "const broken = tried.filter(({ why }) => why !== 'different');", put: "const broken = tried.filter(({ why }) => why === 'missing_code');" }],
+    edits: [{ file: 'src/proof/proof.ts', find: "const broken = tried.filter(({ why }) => why !== 'different');", put: "const broken = tried.filter(({ why }) => why === 'missing_code');" }],
     test: { file: 'tests/proof.test.ts', name: 'P3, P15, P16: no código antigo, o defeito precisa aparecer em todos os que deviam mostrá-lo' },
   },
   {
     id: 'prova-5',
     breaks: 'ninguém avisa que a prova espera outra coisa que não o que o ticket diz',
-    edits: [{ file: 'src/proof-report.ts', find: 'given !== undefined && !matchesTicket(expected, given)', put: "given === ''" }],
+    edits: [{ file: 'src/proof/proof-report.ts', find: 'given !== undefined && !matchesTicket(expected, given)', put: "given === ''" }],
     test: { file: 'tests/p1-proof.test.ts', name: 'P2: o status avisa quando o valor entre crases do ticket não é o que a prova espera, e quando não há nenhum' },
   },
   {
     id: 'prova-6',
     breaks: 'o que o programa imprime vira a resposta dele',
-    edits: [{ file: 'src/prover.ts', find: "const observed = shown.answer?.toString('utf8') ?? '';", put: 'const observed = shown.last;' }],
+    edits: [{ file: 'src/proof/prover.ts', find: "const observed = shown.answer?.toString('utf8') ?? '';", put: 'const observed = shown.last;' }],
     test: { file: 'tests/p3-apart.test.ts', name: 'P13: o resultado sai do que o programa gravou, e nunca do que ele imprimiu; a caixa não tem rede nem login' },
   },
   {
@@ -323,25 +323,25 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-8a',
     breaks: 'um teste do projeto que sumiu passa em silêncio',
-    edits: [{ file: 'src/proof.ts', find: 'found.missing.length + found.unclear.length > 0', put: 'found.unclear.length > 0' }],
+    edits: [{ file: 'src/proof/proof.ts', find: 'found.missing.length + found.unclear.length > 0', put: 'found.unclear.length > 0' }],
     test: { file: 'tests/p5-checks.test.ts', name: 'P22: um teste que sumiu: inconclusive' },
   },
   {
     id: 'prova-8b',
     breaks: 'um teste que piorou não conta',
-    edits: [{ file: 'src/junit.ts', find: 'const worse = failed > oldFailed;', put: 'const worse = failed > oldFailed && oldPassed === 0;' }],
+    edits: [{ file: 'src/proof/junit.ts', find: 'const worse = failed > oldFailed;', put: 'const worse = failed > oldFailed && oldPassed === 0;' }],
     test: { file: 'tests/p5-checks.test.ts', name: 'P22: um teste que passava e agora falha: failed' },
   },
   {
     id: 'prova-9a',
     breaks: 'uma opinião do revisor sobre algo que já era assim segura a entrega',
-    edits: [{ file: 'src/findings.ts', find: "return note('o código antigo já não respondia o esperado, e nenhum critério do ticket fala disso');", put: 'return confirmed();' }],
+    edits: [{ file: 'src/proof/findings.ts', find: "return note('o código antigo já não respondia o esperado, e nenhum critério do ticket fala disso');", put: 'return confirmed();' }],
     test: { file: 'tests/p8-review.test.ts', name: 'P33: cada achado roda nos dois códigos, e só o confirmado bloqueia' },
   },
   {
     id: 'prova-9b',
     breaks: 'o mesmo achado com outra hora na resposta nunca chega à pessoa',
-    edits: [{ file: 'src/findings.ts', find: 'const ids = confirmed.map(({ id }) => id).sort();', put: 'const ids = confirmed.map(({ id, observed }) => [id, observed]);' }],
+    edits: [{ file: 'src/proof/findings.ts', find: 'const ids = confirmed.map(({ id }) => id).sort();', put: 'const ids = confirmed.map(({ id, observed }) => [id, observed]);' }],
     test: { file: 'tests/p8-review.test.ts', name: 'P34, P35: o mesmo achado pela segunda vez chama a pessoa sem pagar o modelo, qualquer que seja a resposta, e ela pode entregar assim' },
   },
   {
@@ -353,13 +353,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-11',
     breaks: 'um link deixado em /out é tratado como arquivo',
-    edits: [{ file: 'src/prover.ts', find: '  if (!stat.isFile()) return `${name} não é um arquivo comum`;\n', put: '' }],
+    edits: [{ file: 'src/proof/prover.ts', find: '  if (!stat.isFile()) return `${name} não é um arquivo comum`;\n', put: '' }],
     test: { file: 'tests/p3-apart.test.ts', name: 'P14: um link em /out/observed conta como não ter respondido, e o resultado diz' },
   },
   {
     id: 'prova-12a',
     breaks: 'um relatório que os testes do projeto não gravam só aparece depois de pagar um modelo',
-    edits: [{ file: 'src/prover.ts', find: 'if (check.junit === true && report === undefined) return broken(', put: 'if (check.junit === true && exit < 0) return broken(' }],
+    edits: [{ file: 'src/proof/prover.ts', find: 'if (check.junit === true && report === undefined) return broken(', put: 'if (check.junit === true && exit < 0) return broken(' }],
     test: { file: 'tests/p5-checks.test.ts', name: 'P23: um item que não grava o relatório que promete para antes de qualquer modelo, e resume roda de novo' },
   },
   {
@@ -371,13 +371,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-r1',
     breaks: 'dois testes com o mesmo nome contam como um só',
-    edits: [{ file: 'src/junit.ts', find: 'else outcomes.push(outcome);', put: 'else outcomes[0] = outcome;' }],
+    edits: [{ file: 'src/proof/junit.ts', find: 'else outcomes.push(outcome);', put: 'else outcomes[0] = outcome;' }],
     test: { file: 'tests/p10-review.test.ts', name: 'P22: vários com o mesmo nome, outro quebra onde já falhava um: failed' },
   },
   {
     id: 'prova-r2',
     breaks: 'a falha que o relatório do Node conta e não nomeia é ignorada',
-    edits: [{ file: 'src/junit.ts', find: 'if (unnamed > 0) report', put: 'if (unnamed > 999) report' }],
+    edits: [{ file: 'src/proof/junit.ts', find: 'if (unnamed > 0) report', put: 'if (unnamed > 999) report' }],
     test: { file: 'tests/p10-review.test.ts', name: 'P22: um teste que tem outros dentro quebra, e já havia um vermelho: failed' },
   },
   {
@@ -389,49 +389,49 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-r4',
     breaks: 'um teste consertado esconde outro que quebrou, se os dois têm o mesmo nome',
-    edits: [{ file: 'src/junit.ts', find: "unclear: !worse && (became('passed', 'failed') || became('skipped', 'failed'))", put: 'unclear: false' }],
+    edits: [{ file: 'src/proof/junit.ts', find: "unclear: !worse && (became('passed', 'failed') || became('skipped', 'failed'))", put: 'unclear: false' }],
     test: { file: 'tests/p10-review.test.ts', name: 'P22: um conserta e outro quebra, em um laço com o mesmo nome: a pessoa é que diz' },
   },
   {
     id: 'entrega-1',
     breaks: 'a cópia que mudou depois da prova é entregue',
-    edits: [{ file: 'src/delivering.ts', find: '  if (tree !== state.proof?.now?.tree) {', put: "  if (tree === '') {" }],
+    edits: [{ file: 'src/delivery/delivering.ts', find: '  if (tree !== state.proof?.now?.tree) {', put: "  if (tree === '') {" }],
     test: { file: 'tests/d1-branch.test.ts', name: 'D3: a cópia que mudou depois da prova não vira branch, e resume volta à prova' },
   },
   {
     id: 'entrega-2',
     breaks: 'uma branch que já tem o nome da entrega é levada para outro commit',
-    edits: [{ file: 'src/delivering.ts', find: 'ready === undefined && isTaken(repository, branch)', put: 'n < 0' }, { file: 'src/repository/branch.ts', find: ", commit, '0'.repeat(commit.length)], {", put: ', commit], {' }],
+    edits: [{ file: 'src/delivery/delivering.ts', find: 'ready === undefined && isTaken(repository, branch)', put: 'n < 0' }, { file: 'src/repository/branch.ts', find: ", commit, '0'.repeat(commit.length)], {", put: ', commit], {' }],
     test: { file: 'tests/d1-branch.test.ts', name: 'D5: um nome ocupado ganha o primeiro número livre, e a branch que existia não muda' },
   },
   {
     id: 'entrega-3a',
     breaks: 'o envio vai a todos os endereços que o remoto tem',
-    edits: [{ file: 'src/publishing.ts', find: "'--no-recurse-submodules', url,", put: "'--no-recurse-submodules', 'origin'," }],
+    edits: [{ file: 'src/delivery/publishing.ts', find: "'--no-recurse-submodules', url,", put: "'--no-recurse-submodules', 'origin'," }],
     test: { file: 'tests/d7-publish.test.ts', name: 'D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá, e o PR abre com o texto' },
   },
   {
     id: 'entrega-3b',
     breaks: 'uma etiqueta da pessoa vai junto no envio',
-    edits: [{ file: 'src/publishing.ts', find: "['push', '--no-follow-tags', ", put: "['push', " }],
+    edits: [{ file: 'src/delivery/publishing.ts', find: "['push', '--no-follow-tags', ", put: "['push', " }],
     test: { file: 'tests/d7-publish.test.ts', name: 'D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá, e o PR abre com o texto' },
   },
   {
     id: 'entrega-4a',
     breaks: 'a entrega não diz que ninguém revisou',
-    edits: [{ file: 'src/delivery.ts', find: "    ...(unreviewed === undefined ? [] : [{ kind: 'unreviewed' as const }]),\n", put: '' }],
+    edits: [{ file: 'src/delivery/delivery.ts', find: "    ...(unreviewed === undefined ? [] : [{ kind: 'unreviewed' as const }]),\n", put: '' }],
     test: { file: 'tests/d3-text.test.ts', name: 'D11: nenhuma revisão não é Nada' },
   },
   {
     id: 'entrega-4b',
     breaks: 'um defeito confirmado que a pessoa mandou entregar some do texto',
-    edits: [{ file: 'src/delivery.ts', find: "...(reviewer?.state === 'defect' ? reviewer", put: "...(reviewer?.state === 'defect' && cases.length < 0 ? reviewer" }],
+    edits: [{ file: 'src/delivery/delivery.ts', find: "...(reviewer?.state === 'defect' ? reviewer", put: "...(reviewer?.state === 'defect' && cases.length < 0 ? reviewer" }],
     test: { file: 'tests/d3-text.test.ts', name: 'D11: um defeito que a pessoa mandou entregar e um caso aceito sem prova aparecem no texto e no status' },
   },
   {
     id: 'entrega-5',
     breaks: 'o texto não diz que o começo vem do ticket, e não da prova',
-    edits: [{ file: 'src/delivery.ts', find: "[promise.changes, '', 'Texto do ticket, aprovado antes do código. O que foi provado são os casos, mais abaixo.']", put: '[promise.changes]' }],
+    edits: [{ file: 'src/delivery/delivery.ts', find: "[promise.changes, '', 'Texto do ticket, aprovado antes do código. O que foi provado são os casos, mais abaixo.']", put: '[promise.changes]' }],
     test: { file: 'tests/d3-text.test.ts', name: 'D10: o texto inteiro, quando nada ficou de fora' },
   },
   {
@@ -449,43 +449,43 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-7',
     breaks: 'um arquivo que o projeto cifra vai cru para o commit',
-    edits: [{ file: 'src/delivering.ts', find: 'if (filtered !== undefined) throw', put: 'if (filtered === null) throw' }],
+    edits: [{ file: 'src/delivery/delivering.ts', find: 'if (filtered !== undefined) throw', put: 'if (filtered === null) throw' }],
     test: { file: 'tests/d5-crash.test.ts', name: 'D19: um arquivo com filtro não vira commit, e a mudança provada não se perde' },
   },
   {
     id: 'entrega-8a',
     breaks: 'uma branch que já está no GitHub é sobrescrita',
-    edits: [{ file: 'src/publishing.ts', find: 'if (sent !== undefined && sent !== delivery.commit) {', put: "if (sent === '') {" }, { file: 'src/publishing.ts', find: 'if (sent === undefined) send(', put: 'if (sent !== delivery.commit) send(' }, { file: 'src/publishing.ts', find: '`${commit}:refs/heads/${branch}`', put: '`+${commit}:refs/heads/${branch}`' }],
+    edits: [{ file: 'src/delivery/publishing.ts', find: 'if (sent !== undefined && sent !== delivery.commit) {', put: "if (sent === '') {" }, { file: 'src/delivery/publishing.ts', find: 'if (sent === undefined) send(', put: 'if (sent !== delivery.commit) send(' }, { file: 'src/delivery/publishing.ts', find: '`${commit}:refs/heads/${branch}`', put: '`+${commit}:refs/heads/${branch}`' }],
     test: { file: 'tests/d7-publish.test.ts', name: 'D27: uma branch que já está lá com outro commit nunca é sobrescrita, e a recusa do gancho da pessoa aparece' },
   },
   {
     id: 'entrega-8b',
     breaks: 'repetir o publish abre outro PR',
-    edits: [{ file: 'src/publishing.ts', find: '  if (open !== undefined) return {', put: "  if (open?.url === '') return {" }],
+    edits: [{ file: 'src/delivery/publishing.ts', find: '  if (open !== undefined) return {', put: "  if (open?.url === '') return {" }],
     test: { file: 'tests/d7-publish.test.ts', name: 'D24, D25: sem destino só mostra; com ele, só a branch vai, só para lá, e o PR abre com o texto' },
   },
   {
     id: 'entrega-9',
     breaks: 'o que um agente disse chama gente e fecha issue no GitHub',
-    edits: [{ file: 'src/delivery.ts', find: "  return `${'`'.repeat(longest + 1)}${pad}${line}${pad}${'`'.repeat(longest + 1)}`;", put: '  return `${pad}${line}${pad}`.slice(0, longest + 1e6);' }],
+    edits: [{ file: 'src/delivery/delivery.ts', find: "  return `${'`'.repeat(longest + 1)}${pad}${line}${pad}${'`'.repeat(longest + 1)}`;", put: '  return `${pad}${line}${pad}`.slice(0, longest + 1e6);' }],
     test: { file: 'tests/d3-text.test.ts', name: 'D13: o que veio de fora vira código numa linha, e não sai dele' },
   },
   {
     id: 'entrega-10',
     breaks: 'o texto leva as pastas da máquina da pessoa',
-    edits: [{ file: 'src/delivery.ts', find: 'hidePath(text, dir, name, CUT)', put: "(dir === name ? '' : text)" }],
+    edits: [{ file: 'src/delivery/delivery.ts', find: 'hidePath(text, dir, name, CUT)', put: "(dir === name ? '' : text)" }],
     test: { file: 'tests/d3-text.test.ts', name: 'D13: as pastas da máquina viram nomes antes de qualquer corte, menos no que a pessoa escreveu' },
   },
   {
     id: 'entrega-11',
     breaks: 'a branch nasce antes de os eventos dizerem o nome dela',
-    edits: [{ file: 'src/delivering.ts', find: "  journal.append({ type: 'branching', step, branch, commit, base });\n  createBranch(copy, repository, branch, commit, base);", put: "  createBranch(copy, repository, branch, commit, base);\n  journal.append({ type: 'branching', step, branch, commit, base });" }],
+    edits: [{ file: 'src/delivery/delivering.ts', find: "  journal.append({ type: 'branching', step, branch, commit, base });\n  createBranch(copy, repository, branch, commit, base);", put: "  createBranch(copy, repository, branch, commit, base);\n  journal.append({ type: 'branching', step, branch, commit, base });" }],
     test: { file: 'tests/d5-crash.test.ts', name: 'D18, D20: morto com a branch criada, e o passo aberto, resume termina com uma branch só' },
   },
   {
     id: 'entrega-12a',
     breaks: 'a entrega não diz que a base andou depois da prova',
-    edits: [{ file: 'src/delivery.ts', find: '  if (moved === undefined || from === undefined) return undefined;', put: "  if (moved === undefined || from === undefined || base !== '') return undefined;" }],
+    edits: [{ file: 'src/delivery/delivery.ts', find: '  if (moved === undefined || from === undefined) return undefined;', put: "  if (moved === undefined || from === undefined || base !== '') return undefined;" }],
     test: { file: 'tests/d4-notices.test.ts', name: 'D14, D15, D16: com a main adiante, a entrega sai na base provada e avisa no texto e no status' },
   },
   {
@@ -503,7 +503,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-14',
     breaks: 'a prova é refeita enquanto a base andar',
-    edits: [{ file: 'src/delivering.ts', find: 'if (state.moves >= MAX_MOVES)', put: 'if (state.moves >= MAX_MOVES * 100)' }],
+    edits: [{ file: 'src/delivery/delivering.ts', find: 'if (state.moves >= MAX_MOVES)', put: 'if (state.moves >= MAX_MOVES * 100)' }],
     test: { file: 'tests/d8-moved.test.ts', name: 'D33: a base que anda pela terceira vez chama a pessoa, sem provar de novo' },
   },
   {
@@ -515,7 +515,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'entrega-r2',
     breaks: 'a mudança que não entra inteira na base nova sai pela metade, sem ninguém saber',
-    edits: [{ file: 'src/delivering.ts', find: 'if (lost.length > 0) return ask(', put: 'if (lost.length < 0) return ask(' }],
+    edits: [{ file: 'src/delivery/delivering.ts', find: 'if (lost.length > 0) return ask(', put: 'if (lost.length < 0) return ask(' }],
     test: { file: 'tests/d9-review.test.ts', name: 'D33: se a base levou para um lugar protegido um arquivo que a mudança edita, a pessoa é chamada, com o nome dele' },
   },
   {
@@ -575,7 +575,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-3b',
     breaks: 'uma regra não seguida não vai para o PR',
-    edits: [{ file: 'src/delivering.ts', find: '.filter(({ unfound }) => unfound !== true)', put: '.filter(({ unfound }) => unfound === undefined && files.length < 0)' }],
+    edits: [{ file: 'src/delivery/delivering.ts', find: '.filter(({ unfound }) => unfound !== true)', put: '.filter(({ unfound }) => unfound === undefined && files.length < 0)' }],
     test: { file: 'tests/r6-review.test.ts', name: 'R11, R12, R20: na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR' },
   },
   {
@@ -611,7 +611,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-6a',
     breaks: 'o texto no meio do modelo esconde o que ficou sem prova, e ninguém confere',
-    edits: [{ file: 'src/pull-text.ts', find: 'if (isClear && isShown(text, labels.unproven, end)) return', put: "if (text !== '') return" }],
+    edits: [{ file: 'src/delivery/pull-text.ts', find: 'if (isClear && isShown(text, labels.unproven, end)) return', put: "if (text !== '') return" }],
     test: { file: 'tests/r3-pull.test.ts', name: 'R17: se o nosso texto muda o sentido do modelo, ele vai inteiro antes, e nada se esconde' },
   },
   {
@@ -623,13 +623,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-6c',
     breaks: 'sem lugar no modelo, o que ficou sem prova some',
-    edits: [{ file: 'src/pull-text.ts', find: '    ...given.filter((part) => !placed.has(part) && part !== \'changes\' && part !== \'files\').map(own),\n', put: '' }],
+    edits: [{ file: 'src/delivery/pull-text.ts', find: '    ...given.filter((part) => !placed.has(part) && part !== \'changes\' && part !== \'files\').map(own),\n', put: '' }],
     test: { file: 'tests/r3-pull.test.ts', name: 'R17: o que não tem lugar vai para fora do modelo, e nada some' },
   },
   {
     id: 'regras-7',
     breaks: 'o Ovenbird marca as caixas do modelo pela pessoa',
-    edits: [{ file: 'src/pull-text.ts', find: '    out.push(text);\n', put: '    out.push(text.replace(\'[ ]\', \'[x]\'));\n' }],
+    edits: [{ file: 'src/delivery/pull-text.ts', find: '    out.push(text);\n', put: '    out.push(text.replace(\'[ ]\', \'[x]\'));\n' }],
     test: { file: 'tests/r3-pull.test.ts', name: 'R17: o modelo inteiro continua lá, letra por letra, e só entram linhas' },
   },
   {
@@ -641,7 +641,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-9',
     breaks: 'sem o texto do PR, o relatório da pessoa vai no lugar',
-    edits: [{ file: 'src/publishing.ts', find: 'return delivery.pull_text === undefined ? run.delivery : run.pull;', put: 'return delivery.pull_text === undefined || !fs.existsSync(run.pull) ? run.delivery : run.pull;' }],
+    edits: [{ file: 'src/delivery/publishing.ts', find: 'return delivery.pull_text === undefined ? run.delivery : run.pull;', put: 'return delivery.pull_text === undefined || !fs.existsSync(run.pull) ? run.delivery : run.pull;' }],
     test: { file: 'tests/d7-publish.test.ts', name: 'D26: cada coisa que impede o PR é dita, sai com 1 e não envia nada' },
   },
   {
@@ -761,13 +761,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-1d',
     breaks: 'um risco que aparece depois de a execução sair do curto não refaz a prova',
-    edits: [{ file: 'src/proving.ts', find: "state.path === 'short' || state.proof!.short === true", put: "state.path === 'short'" }],
+    edits: [{ file: 'src/proof/proving.ts', find: "state.path === 'short' || state.proof!.short === true", put: "state.path === 'short'" }],
     test: { file: 'tests/c3-short.test.ts', name: 'C11: depois de sair do curto por outro motivo, um risco ainda refaz a prova que veio dele' },
   },
   {
     id: 'curto-8a',
     breaks: 'a execução começa a gastar com um item de checks que já falha inteiro',
-    edits: [{ file: 'src/proving.ts', find: 'const failing = canStop ? checks.filter(failsWhole) : [];', put: 'const failing: typeof checks = [];' }],
+    edits: [{ file: 'src/proof/proving.ts', find: 'const failing = canStop ? checks.filter(failsWhole) : [];', put: 'const failing: typeof checks = [];' }],
     test: { file: 'tests/c6-failing.test.ts', name: 'C23: itens que falham inteiros param a execução antes de qualquer modelo, uma linha para cada um, com o que fazer' },
   },
   {

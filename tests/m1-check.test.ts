@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import type { Ran } from '../src/proof.ts';
+import type { Ran } from '../src/proof/proof.ts';
 import { ABOVE, edited, MeasureWorld, processesOf, RIGHT } from './measures.ts';
 import { checkAll, digestOf, judgeCheck, judgeSuite, passedItems } from './revisor/conferir.ts';
 import { checkPublic, type Item, readDelivery, Unfit } from './revisor/entrega.ts';

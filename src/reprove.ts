@@ -1,10 +1,8 @@
 import { BrokenCopy, findMove, type Move, onCopy, openObjects, shortName } from './repository/index.ts';
-import { blockedMove, MAX_TRIES } from './delivering.ts';
-import { conflictText } from './delivery.ts';
+import { blockedMove, checkDelivered, conflictText, MAX_TRIES } from './delivery/index.ts';
 import { oneLine, Refused } from './system/index.ts';
 import { deliverStep, type Flow, own, type Project, reviewState, type RunDir, type RunState } from './run/index.ts';
 import { Comparison, type Place } from './overlap.ts';
-import { checkDelivered } from './publishing.ts';
 
 /**
  * O que `reprove` vai provar: o passo que entrega, a base de hoje e a mudança já junta com ela. Recusa com o texto do

@@ -17,8 +17,8 @@ const MODULES: Module[] = [
   { name: 'run', uses: ['system'], files: [] },
   { name: 'repository', uses: ['system', 'run'], files: [] },
   { name: 'ticket', uses: ['system', 'run', 'repository'], files: [] },
-  { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: ['findings', 'junit', 'proof', 'proof-report', 'prover', 'proving'] },
-  { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: ['delivering', 'delivery', 'delivery-report', 'habits-report', 'publishing', 'pull-text'] },
+  { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: [] },
+  { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: [] },
   { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: ['after', 'dependency', 'others', 'overlap', 'reprove'] },
   { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'answers', 'claude', 'claude-box', 'commands', 'exit', 'handoff', 'opencode', 'opencode-call', 'planner-talk', 'preflight', 'programs', 'prompt', 'roles'] },
   { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
@@ -344,8 +344,8 @@ test('módulos, critério 1: crase sem ${} e import() com segundo argumento são
 });
 
 test('módulos, critério 1: o exemplo do ticket, com os módulos de verdade', () => {
-  assert.deepEqual(problems([at('src/run/state.ts', "import type { Proof } from '../proof.ts';")], MODULES, []), ['src/run/state.ts importa src/proof.ts: run não pode usar proof']);
-  assert.deepEqual(problems([at('src/proof.ts', "import type { Side } from './run/index.ts';")], MODULES, []), []);
+  assert.deepEqual(problems([at('src/run/state.ts', "import type { Proof } from '../proof/index.ts';")], MODULES, []), ['src/run/state.ts importa src/proof/index.ts: run não pode usar proof']);
+  assert.deepEqual(problems([at('src/proof/proof.ts', "import type { Side } from '../run/index.ts';")], MODULES, []), []);
 });
 
 test('módulos, critério 2: outro módulo sem ser pela porta é acusado, em src/ e em app/', () => {

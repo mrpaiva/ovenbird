@@ -58,19 +58,19 @@ test('módulos, critério 13: o aviso, o log e o lançamento não importam o que
   const notify = read('src/system/notify.ts');
   const launch = read('src/system/launch.ts');
   const log = read('src/system/log.ts');
-  const prover = read('src/prover.ts');
+  const prover = read('src/proof/prover.ts');
 
   // A busca tem de achar um import que existe em cada arquivo; senão a conferência abaixo passaria sem provar nada.
   assert.match(notify, /from '\.\/errors\.ts'/, 'a busca acha o import de errors.ts em notify.ts');
   assert.match(launch, /from 'node:child_process'/, 'a busca acha o import de node:child_process em launch.ts');
   assert.match(log, /from 'node:fs'/, 'a busca acha o import de node:fs em log.ts');
-  assert.match(prover, /from '\.\/system\/index\.ts'/, 'a busca acha o import de system em prover.ts');
+  assert.match(prover, /from '\.\.\/system\/index\.ts'/, 'a busca acha o import de system em prover.ts');
 
   const later = /from '\.\.\//;
   for (const [file, source] of [['notify.ts', notify], ['launch.ts', launch], ['log.ts', log]] as const) {
     assert.doesNotMatch(source, later, `${file} não importa nada de fora de system`);
   }
-  assert.doesNotMatch(prover, /from '\.\/commands\.ts'/, 'prover.ts não importa commands.ts');
+  assert.doesNotMatch(prover, /from '[^']*\/(?:commands\.ts|agent\/)/, 'prover.ts não importa commands.ts');
 });
 
 test('módulos, spec: o condutor é lançado pela pasta da execução, em texto, e o vigia recebe essa pasta', async (t) => {

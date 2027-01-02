@@ -17,13 +17,12 @@ import { compareDelivery } from './adjusted.ts';
 import { currentCommit, findCase } from './cases.ts';
 import { findItem, fits, itemText, type ReviewRequest } from './review.ts';
 import { deliveryWarnings, overlapWarnings } from './overlap.ts';
-import { unproven } from './proof.ts';
+import { unproven } from './proof/index.ts';
 import { planReopening } from './reprove.ts';
 import { LOCKED } from './ticket/index.ts';
 import { saveRoles } from './roles.ts';
 import { casesIfThere, promiseIfThere } from './figures.ts';
-import { summaryLines, toDeliveryInfo } from './delivery-report.ts';
-import { checkDelivered, destinations, publish } from './publishing.ts';
+import { checkDelivered, destinations, publish, summaryLines, toDeliveryInfo } from './delivery/index.ts';
 
 /** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução, com o limite no fim. */
 export type Ready = { request: Request; prepared?: Prepared; warnings: string[] };

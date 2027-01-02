@@ -17,7 +17,7 @@ import {
   approvalStep, duration, type Flow, isRecord, limitText, limitWarnings, offersShort, type Prefixes, type Prepared, type Project, queueOf, queueText,
   requireMachine, runDir, type RunDir, type RuntimePlan, takeSlot,
 } from './run/index.ts';
-import { habitsLines, toHabitsInfo } from './habits-report.ts';
+import { habitsLines, toHabitsInfo } from './delivery/index.ts';
 import { Blocked, checkTicket, checkUnwritten, readTicket, suggestionLine } from './ticket/index.ts';
 import { loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';

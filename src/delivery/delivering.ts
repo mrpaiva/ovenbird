@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import {
   BrokenCopy, changedText, type Contents, type Copy, createBranch, createCommit, deliveryLanguage, filteredChanges, findMove, freeze, hasEntry, isSame,
   isTaken, isWhole, lostIn, type Move, onCopy, readAttention, readChanged, readHabits, readTree, shortName, tipOf, treeOf,
-} from './repository/index.ts';
+} from '../repository/index.ts';
 import { commitMessage, conflictText, deliveryText, type Facts, toFacts } from './delivery.ts';
-import { homeDir, oneLine, PROOF_DIR, sha256, shellWord, shortId } from './system/index.ts';
-import { type Case, pathText, plannedBranch, type Promised, type Ticket } from './ticket/index.ts';
-import { type Action, type Delivery, type Flow, type Journal, type Moved, own, type Project, type RunDir, type RunState, saveVersion } from './run/index.ts';
-import { readNotices, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
+import { homeDir, oneLine, PROOF_DIR, sha256, shellWord, shortId } from '../system/index.ts';
+import { type Case, pathText, plannedBranch, type Promised, type Ticket } from '../ticket/index.ts';
+import { type Action, type Delivery, type Flow, type Journal, type Moved, own, type Project, type RunDir, type RunState, saveVersion } from '../run/index.ts';
+import { readNotices, toProofInfo, toReviewerInfo, toRuleReport } from '../proof/index.ts';
 import { pullText } from './pull-text.ts';
 
 type DeliveryWork = { run: RunDir; flow: Flow; journal: Journal; project: Project; kind: Ticket['kind']; cases: Case[]; promise: Promised };

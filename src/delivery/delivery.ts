@@ -1,8 +1,8 @@
-import { type RuleReport, ruleReportLines, shortName } from './repository/index.ts';
-import { CUT, hidePath, joinSome, type Language, normalize, oneLine, plain, shorten, shortId } from './system/index.ts';
-import type { Decision, Delivery, Finding, Flow, Project, RunState } from './run/index.ts';
-import { checkTexts, type Notice, type ProofInfo, type ReviewerInfo, type ShownCheck } from './proof-report.ts';
-import type { Case, Promised } from './ticket/index.ts';
+import { type RuleReport, ruleReportLines, shortName } from '../repository/index.ts';
+import { CUT, hidePath, joinSome, type Language, normalize, oneLine, plain, shorten, shortId } from '../system/index.ts';
+import type { Decision, Delivery, Finding, Flow, Project, RunState } from '../run/index.ts';
+import { checkTexts, type Notice, type ProofInfo, type ReviewerInfo, type ShownCheck } from '../proof/index.ts';
+import type { Case, Promised } from '../ticket/index.ts';
 
 /** Tudo de que o texto da entrega precisa, já sem as pastas da máquina no que não veio do ticket. */
 export type Facts = {

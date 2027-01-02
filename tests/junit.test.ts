@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareReports, readJunit } from '../src/junit.ts';
+import { compareReports, readJunit } from '../src/proof/junit.ts';
 
 const suite = (inside: string): string => `<?xml version="1.0"?>\n<testsuites>\n${inside}\n</testsuites>\n`;
 const one = (name: string, inside = '', extra = ''): string => `<testcase name="${name}" classname="test"${extra}>${inside}</testcase>`;

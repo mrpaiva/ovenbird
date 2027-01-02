@@ -1,14 +1,14 @@
 import path from 'node:path';
-import { normalize, oneLine, shorten } from './system/index.ts';
+import { normalize, oneLine, shorten } from '../system/index.ts';
 import {
   type BaselineCheck, type CaseResult, type CheckResult, deliverStep, type Finding, type Flow, type Guard, hasDefect, isApproving, own, type Result,
   type ReviewResult, type RunDir, type RunState, ticketChanges,
-} from './run/index.ts';
+} from '../run/index.ts';
 import {
   alreadyPassed, brokenText, failsWhole, matchesTicket, silenceText, someNames, UNCLEAR, untestedText,
 } from './proof.ts';
-import { reportRules, type RuleReport } from './repository/index.ts';
-import type { Case } from './ticket/index.ts';
+import { reportRules, type RuleReport } from '../repository/index.ts';
+import type { Case } from '../ticket/index.ts';
 
 /** Quantas letras de um valor cabem numa linha do `status`. O valor inteiro está na evidência. */
 const MAX_VALUE = 200;

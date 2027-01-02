@@ -61,12 +61,13 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/system/runner.ts` | executa um script no `bwrap` e lê o veredito |
 | `src/agent.ts`, `src/prompt.ts`, `src/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
 | `src/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura |
-| `src/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
-| `src/junit.ts` | lê o relatório dos testes do projeto e compara o antes com o depois; funções puras |
-| `src/findings.ts` | decide se um achado do revisor bloqueia; funções puras |
-| `src/prover.ts` | roda um caso, um teste do projeto ou um achado, cada um numa caixa e numa pasta limpas, e guarda a evidência |
-| `src/proving.ts` | conduz os passos com `prove` |
-| `src/proof-report.ts` | o que o `status` diz da prova e da revisão |
+| `src/proof/index.ts` | a porta do módulo `proof`: só o que os outros módulos usam dele |
+| `src/proof/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
+| `src/proof/junit.ts` | lê o relatório dos testes do projeto e compara o antes com o depois; funções puras |
+| `src/proof/findings.ts` | decide se um achado do revisor bloqueia; funções puras |
+| `src/proof/prover.ts` | roda um caso, um teste do projeto ou um achado, cada um numa caixa e numa pasta limpas, e guarda a evidência |
+| `src/proof/proving.ts` | conduz os passos com `prove` |
+| `src/proof/proof-report.ts` | o que o `status` diz da prova e da revisão |
 | `skills/ovenbird/` | a [instrução](conversa.md) que um agente segue para conversar pela pessoa |
 | `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
 | `src/claude.ts` | chama o Claude Code e entende o que ele responde |
@@ -80,18 +81,19 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/system/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
 | `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
 | `src/repository/worktree.ts`, `src/repository/ending.ts` | a cópia de trabalho e a mudança que sai dela |
-| `src/delivery.ts` | o que a entrega diz: a mensagem do commit, o texto, o que ficou sem prova e o aviso de que a base andou; funções puras |
+| `src/delivery/index.ts` | a porta do módulo `delivery`: só o que os outros módulos usam dele |
+| `src/delivery/delivery.ts` | o que a entrega diz: a mensagem do commit, o texto, o que ficou sem prova e o aviso de que a base andou; funções puras |
 | `src/repository/attention.ts` | o que marca uma mudança delicada, pelos nomes dos arquivos e pelo que há neles: dados, login ou permissão, atualização automática, o que roda sozinho e regra do repositório; funções puras |
 | `src/ticket/planned.ts` | o nome da branch que a entrega vai ter, pelo ticket e pelo costume do repositório; funções puras |
 | `src/reprove.ts` | confere se uma entrega pode ser provada de novo na base de hoje, e diz por que não pode |
-| `src/delivering.ts`, `src/repository/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou; o nome da branch da entrega e o nome curto de uma referência ficam em `src/repository/branch.ts` |
-| `src/delivery-report.ts` | o que o `status` diz da entrega |
+| `src/delivery/delivering.ts`, `src/repository/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou; o nome da branch da entrega e o nome curto de uma referência ficam em `src/repository/branch.ts` |
+| `src/delivery/delivery-report.ts` | o que o `status` diz da entrega |
 | `src/repository/habits.ts` | o jeito de um repositório: que arquivos são regra, a língua, o formato dos commits e o nome das branches; funções puras |
 | `src/repository/rules.ts` | as regras que um plano ou uma revisão citam: o trecho existe, o que volta e o que cada linha diz; funções puras |
-| `src/repository/template.ts`, `src/pull-text.ts` | leem o modelo de PR e escrevem o `pr.md` nele; funções puras |
+| `src/repository/template.ts`, `src/delivery/pull-text.ts` | leem o modelo de PR e escrevem o `pr.md` nele; funções puras |
 | `src/repository/repository.ts` | lê do commit de partida o que os três acima precisam |
-| `src/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos, e como a entrega vai sair, para o planejador |
-| `src/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
+| `src/delivery/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos, e como a entrega vai sair, para o planejador |
+| `src/delivery/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
 | `src/system/machine.ts` | confere o espaço em disco, se há `bwrap` e se a caixa isola, e roda nela um comando da conferência |
 | `src/preflight.ts` | confere a máquina antes de gastar: junta o que `src/system/machine.ts` diz do disco e da caixa com o programa de cada agente (se existe, a versão, o login ou os modelos), e diz que programas a caixa não acha |
 | `src/system/notify.ts` | envia o aviso na área de trabalho e guarda o final dele, que o corte não alcança |

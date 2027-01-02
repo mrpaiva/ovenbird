@@ -16,7 +16,7 @@ import {
 } from './run/index.ts';
 import { money } from './figures.ts';
 import { releasesOf } from './pending.ts';
-import { caseLine, silenceText, untestedText } from './proof.ts';
+import { caseLine, silenceText, untestedText } from './proof/index.ts';
 import { type Case, OUTSIDE, readTicket, type Suggestion } from './ticket/index.ts';
 
 /** Um passo do painel: o nome como a janela o chama, o tipo, onde ele está, e o tempo, a volta e a posição quando há. */

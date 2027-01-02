@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { BrokenCopy, shortName, tipOf } from './repository/index.ts';
+import { BrokenCopy, shortName, tipOf } from '../repository/index.ts';
 import { countOpen, movedText, type OpenCount, openSummary } from './delivery.ts';
 import { readFacts } from './delivering.ts';
-import { oneLine, sha256, shellWord, shortId } from './system/index.ts';
-import type { Delivery, Flow, Project, RunDir, RunState } from './run/index.ts';
+import { oneLine, sha256, shellWord, shortId } from '../system/index.ts';
+import type { Delivery, Flow, Project, RunDir, RunState } from '../run/index.ts';
 import { templateWarning } from './habits-report.ts';
 import { pendingLine } from './pull-text.ts';
-import type { Case } from './ticket/index.ts';
+import type { Case } from '../ticket/index.ts';
 
 /** Uma branch que a execução criou, e se ela ainda existe. `null` quando não deu para conferir. */
 type Seen = { branch: string; exists: boolean | null; old?: true; abandoned?: true };

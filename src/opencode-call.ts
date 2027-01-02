@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { CANCEL_GRACE_SECONDS, exitProblem, follow, GRACE_SECONDS } from './claude.ts';
 import { beat, type CallEnd, callEnd, type CallStop, emptyTurn, isStuck, reminderLine, readTurnLine, silencedTurn, startPulse, type Turn } from './opencode.ts';
-import { readTail } from './prover.ts';
+import { readTail } from './proof/index.ts';
 import { BRIDGE_COMMAND, CHECK_EVERY_MS, openBox } from './system/index.ts';
 
 /**

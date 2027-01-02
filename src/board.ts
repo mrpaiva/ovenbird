@@ -1,13 +1,12 @@
 import path from 'node:path';
 import { oneLine, shorten } from './system/index.ts';
-import { seenText } from './findings.ts';
+import { caseLine, checkLines, failsWhole, seenText, UNCHANGED } from './proof/index.ts';
 import {
   type CaseResult, type CheckResult, CHECKS_FAILING, deliverStep, type Fields, type Finding, type Flow, hasProof, isApproval, isAwaiting, isDeliver,
   isExample, isProve, isRecord, isTerminal, type Outcome, own, proveStep, type Result, reviewState, type RunState, type Slot, type Times,
 } from './run/index.ts';
-import { caseLine, checkLines, failsWhole, UNCHANGED } from './proof.ts';
 import { isAdjusted } from './review.ts';
-import { toSlug } from './publishing.ts';
+import { toSlug } from './delivery/index.ts';
 
 /** Em que coluna do quadro uma execução está. */
 export type Column = 'queue' | 'proof' | 'code' | 'check' | 'you' | 'delivered';
@@ -670,7 +669,7 @@ function shownStep(flow: Flow, state: RunState): string | undefined {
 
 /**
  * Os testes do projeto no código de partida precisam rodar antes do próximo passo. É a mesma conta de `needsBaseline`, em
- * `src/proving.ts`, com uma diferença: num passo que já começou, vale a coluna do passo. `needsBaseline` pede o `Journal` e o
+ * `src/proof/proving.ts`, com uma diferença: num passo que já começou, vale a coluna do passo. `needsBaseline` pede o `Journal` e o
  * ticket aprovado, que o quadro não tem, e por isso a conta é refeita aqui, com as mesmas funções.
  */
 function runsChecks(flow: Flow, state: RunState, hasEvidence: boolean): boolean {

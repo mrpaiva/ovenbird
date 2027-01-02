@@ -3,7 +3,7 @@ import type { Compared, Delivery, Project, RunDir, RunState } from './run/index.
 import { BrokenCopy, CANNOT_MERGE, contains, git, gitList, NO_NETWORK, onCopy, openStore, shortName, tipOf, toText, tryMerge } from './repository/index.ts';
 import { adjustedIn, mainBeyond, squashesOnMain } from './redone-merge.ts';
 import { isAdjusted } from './review.ts';
-import { targetOf } from './publishing.ts';
+import { targetOf } from './delivery/index.ts';
 
 /** Uma referência da branch de partida, com o commit em que está agora. */
 type Start = { ref: string; tip: string };
