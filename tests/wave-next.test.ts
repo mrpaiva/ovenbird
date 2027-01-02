@@ -116,6 +116,15 @@ test('issue 115, parte 11, critério 1: uma parte que vem antes na lista e ainda
   assert.deepEqual(nextWaveAct(wave([], issues), new Map()), { do: 'start', part: '46' });
 });
 
+test('issue 115, parte 11, critério 1: uma parte com duas issues em after espera as duas, em qualquer ordem', () => {
+  for (const after of [['#46', '#48'], ['#48', '#46']]) {
+    const issues: Issue[] = [{ issue: '#46', criteria: [1] }, { issue: '#47', criteria: [2], after }, { issue: '#48', criteria: [3] }];
+    const one = [started('46', 'aaaaaa'), joined('46', 'aaaaaa')];
+    assert.deepEqual(nextWaveAct(wave(one, issues), new Map()), { do: 'start', part: '48' });
+    assert.deepEqual(nextWaveAct(wave([...one, started('48', 'bbbbbb'), joined('48', 'bbbbbb')], issues), new Map()), { do: 'start', part: '47' });
+  }
+});
+
 test('issue 115, parte 11, critério 1: uma issue de after fora da onda conta como pronta', () => {
   const issues: Issue[] = [{ issue: '#47', criteria: [2], after: ['#45'] }];
   assert.deepEqual(nextWaveAct(wave([], issues), new Map()), { do: 'start', part: '47' });
@@ -199,6 +208,14 @@ test('issue 115, parte 11, critério 2: uma entrega que falhou e uma parada inte
   assert.deepEqual(nextWaveAct(PART_46, views(['aaaaaa', interrupted])), { do: 'aside', part: '46', run: 'aaaaaa', reason: 'parou no passo faz (interrupted): d' });
 });
 
+test('issue 115, parte 11, critério 2: a primeira travada do agente é espera, e a segunda seguida põe de lado', () => {
+  const idle: Ev = { type: 'failed', step: 'faz', reason: 'agent_idle', detail: 'd' };
+  const once = run(FLOW, ASKED_APPROVE, APPROVED, FAZ, idle);
+  const twice = run(FLOW, ASKED_APPROVE, APPROVED, FAZ, idle, { ...FAZ, visit: 2 }, idle);
+  assert.deepEqual(nextWaveAct(PART_46, views(['aaaaaa', once])), { do: 'wait', part: '46', run: 'aaaaaa' });
+  assert.deepEqual(nextWaveAct(PART_46, views(['aaaaaa', twice])), { do: 'aside', part: '46', run: 'aaaaaa', reason: 'parou no passo faz (agent_idle): d' });
+});
+
 test('issue 115, parte 11, critério 2: uma falha sem detail, ou com detail vazio, termina no parêntese', () => {
   const bare = run(FLOW, ASKED_APPROVE, APPROVED, FAZ, { type: 'failed', step: 'faz', reason: 'exit' });
   const empty = run(FLOW, ASKED_APPROVE, APPROVED, FAZ, { type: 'failed', step: 'faz', reason: 'exit', detail: '' });
@@ -224,13 +241,16 @@ test('issue 115, parte 11, critério 2: uma aprovação que volta com erros no t
 });
 
 test('issue 115, parte 11, critério 2: uma aprovação que volta sem erros é uma pergunta qualquer', () => {
-  const again: Ev[] = [
-    { type: 'asked', step: 'approve', question: 'Aprova?', options: ['approved', 'change_ticket', 'cancel'] },
-    { type: 'answered', step: 'approve', verdict: 'change_ticket', text: '', at: AT, ticket: { version: 2, sha256: 'y', found: {}, source: '/t.md' } },
-    { type: 'asked', step: 'approve', question: 'Aprova?', options: ['approved', 'change_ticket', 'cancel'] },
-  ];
-  const state = run(FLOW, ...again);
-  state.state.ticket!.lastApproved = 1;
+  const pergunta = { kind: 'person', question: 'Segue?', next: { sim: 'faz', troca: 'approve', cancel: 'cancelled' } };
+  const flow = { ...FLOW, steps: { ...FLOW.steps, pergunta } } as unknown as Flow;
+  const state = run(
+    flow, ASKED_APPROVE, APPROVED, FAZ,
+    { type: 'step_finished', step: 'faz', verdict: 'duvida' },
+    { type: 'asked', step: 'pergunta', question: 'Segue?', options: ['sim', 'troca', 'cancel'] },
+    { type: 'answered', step: 'pergunta', verdict: 'troca', text: '', ticket: { version: 2, sha256: 'y', found: {} } },
+    ASKED_APPROVE,
+  );
+  assert.equal(state.state.ticket!.approved, false);
   assert.deepEqual(nextWaveAct(PART_46, views(['aaaaaa', state])), { do: 'aside', part: '46', run: 'aaaaaa', reason: 'espera uma resposta no passo approve: Aprova?' });
 });
 

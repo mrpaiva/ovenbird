@@ -24,12 +24,17 @@ export type WaitsOn = { issue: string } | { run: string };
 /** Os papéis que podem apontar que a execução espera outra: todos, menos o revisor, que não escreve nada que a espere. */
 export type PointingRole = Exclude<Role, 'reviewer'>;
 
+/** A onda e a parte de que a execução é. O nome vai junto para a recusa não depender da pasta da onda. */
+export type WaveOfRun = { id: string; name: string; part: string };
+
 export type EventBody =
   /** A execução espera uma vaga do tipo `slot` para o passo `step`. */
   | { type: 'queued'; step: string; slot: Slot }
   /** A vaga foi dada depois de uma espera gravada em `queued`. */
   | { type: 'slot_granted'; step: string; slot: Slot }
   | { type: 'run_created'; project: string; flow: string; base?: string; from?: string; ticket?: TicketVersion & { source: string };
+    /** Ausente fora de uma onda. */
+    wave?: WaveOfRun;
     /** O começo do nome da branch da entrega para cada tipo de ticket, se o repositório tem esse costume. */
     branches?: Prefixes;
     /** Quanto o `ovenbird ticket` levou e gastou para escrever este ticket. */

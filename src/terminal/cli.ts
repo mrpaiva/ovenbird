@@ -343,7 +343,7 @@ async function answer(id: string, verdict: string, text: string, seen: string | 
 }
 
 async function resume(id: string, now: boolean, seen: string | undefined, conversation: { conversation?: Conversation }): Promise<void> {
-  // `resumeNow` e `resumeRun` conferem a máquina antes de tudo, como antes.
+  // `resumeNow` e `resumeRun` recusam primeiro a execução que é de uma onda, e depois conferem a máquina, antes do resto.
   if (now) {
     const names = await resumeNow(id, { seen });
     console.log(`a execução ${id} vai seguir sem esperar ${names}`);
