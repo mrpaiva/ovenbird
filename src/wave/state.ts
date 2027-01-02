@@ -97,6 +97,17 @@ export function computeWave(events: readonly WaveEvent[]): WaveState {
   };
 }
 
+/**
+ * A onda que está aberta: o nome e o repositório que o `wave_started` gravou, quando ela ainda não teve `wave_ended`. Uma onda
+ * que ninguém conduz continua aberta: pode ser retomada. Erra como `computeWave` erra, com um registro que não se lê.
+ */
+export function openStart(events: readonly WaveEvent[]): { name: string; repository: string } | undefined {
+  const state = computeWave(events);
+  const [start] = events;
+  if (state.status !== 'running' || start?.type !== 'wave_started') return undefined;
+  return { name: start.name, repository: start.repository };
+}
+
 /** Uma onda que anda sem ninguém a conduzir foi interrompida. Só vale depois de `readSettled` confirmar que nada mudou. */
 export function currentWave(isConducted: () => boolean, read: () => WaveState, isHeld: () => boolean = () => false): WaveState {
   return readSettled(isConducted, read, (state) => state.status === 'running', (state): WaveState => ({

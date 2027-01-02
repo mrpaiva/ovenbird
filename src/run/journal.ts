@@ -156,6 +156,21 @@ function parseLine(text: string): object | undefined {
   }
 }
 
+/**
+ * Acrescenta um evento ao arquivo e só volta depois que ele está em disco. Com `goodBytes`, corta antes o que uma escrita
+ * interrompida deixou depois da parte íntegra.
+ */
+export function appendEvent(file: string, event: { v: 1; seq: number; at: string }, goodBytes?: number): void {
+  const fd = fs.openSync(file, 'a');
+  try {
+    if (goodBytes !== undefined) fs.ftruncateSync(fd, goodBytes);
+    fs.writeFileSync(fd, JSON.stringify(event) + '\n');
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /** Escreve eventos. Só quem tem a trava da execução pode abrir um `Journal`. */
 export class Journal {
   readonly events: RunEvent[];
@@ -180,14 +195,7 @@ export class Journal {
       ...body,
       ...(this.#torn !== undefined ? { discarded: this.#torn.slice(0, 2000) } : {}),
     } as RunEvent;
-    const fd = fs.openSync(this.path, 'a');
-    try {
-      if (this.#torn !== undefined) fs.ftruncateSync(fd, this.#goodBytes);
-      fs.writeFileSync(fd, JSON.stringify(event) + '\n');
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
+    appendEvent(this.path, event, this.#torn === undefined ? undefined : this.#goodBytes);
     this.#torn = undefined;
     this.events.push(event);
     return event;

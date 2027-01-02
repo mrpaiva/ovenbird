@@ -1,6 +1,6 @@
-# Os critérios da onda: a issue 114 e as partes 1 a 6 da issue 115
+# Os critérios da onda: a issue 114 e as partes 1 a 6 e a 10 da issue 115
 
-São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 6 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda, os tickets e o que já está no repositório, e mostram em que pé está uma onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 6 e a 10 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda, os tickets e o que já está no repositório, mostram em que pé está uma onda e a abrem. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -110,6 +110,15 @@ Os tickets são conferidos na parte 3 da issue 115, e o que já está no reposit
 | 6 | uma onda que não pode ser lida diz a linha e o motivo, e sai com 1; só a última linha cortada é ignorada (spec 14) | passou | `tests/wave-status.test.ts`, `critério 6` |
 
 Nenhum comando cria uma onda ainda: `wave start` grava os eventos, e vem numa parte seguinte.
+
+## Issue 115, parte 10: abrir uma onda
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | `openWave` copia a lista, a spec e os tickets conferidos para `waves/<id>/`, cria a branch `onda/<nome>` no commit de partida e grava `wave_started`; a cópia é a do texto conferido, mesmo que o arquivo mude no meio; a pasta aberta, o índice e as outras branches não mudam (spec 13) | passou | `tests/wave-open.test.ts`, `critério 1` |
+| 2 | o que `wave check` recusa, a partida que não é branch, a onda já aberta no repositório, e a branch que ocupa o nome ou mudou, recusam sem deixar pasta nem branch; uma onda que não pode ser lida vira aviso; uma falha depois da branch desfaz a pasta e a branch (spec 12) | passou | `tests/wave-open.test.ts`, `critério 2` |
+
+Nenhum comando usa `openWave` ainda: `wave start` o chama numa parte seguinte. A saída de `wave check` não mudou.
 
 ## Como foi conferido, em 2026-12-30 (parte 1)
 

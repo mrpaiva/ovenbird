@@ -4,7 +4,7 @@ A configuração feita pelo `setup` e os tickets moram em `~/.config/ovenbird/<p
 
 O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events.jsonl` é o registro, e o estado é sempre calculado a partir dele. `ticket.md` é a primeira versão do ticket, e as seguintes são `ticket-2.md`, `ticket-3.md`. Numa entrega reaberta com `reprove`, `deliveries/<n>/` guarda a `entrega.md`, o `pr.md` e o `changes.patch` da entrega que foi reaberta, de número `n`. `changes-<versão>.patch` é o trabalho de uma versão do ticket que foi trocada; `changes-<versão>-espera-<n>.patch` é o código escrito antes de uma espera que um agente apontou, comparado com a base antiga, e `n` conta toda espera que acabou na execução. `waiting_on` e `wait_over` marcam o começo e o fim de uma espera. A conversa do opencode fica na pasta `opencode/` da execução.
 
-Uma onda mora em `~/.local/state/ovenbird/waves/<id>/`, ao lado de `runs/`, com `events.jsonl` e `lock`, a trava. O estado dela sai só dos eventos.
+Uma onda mora em `~/.local/state/ovenbird/waves/<id>/`, ao lado de `runs/`, com `events.jsonl` e `lock`, a trava, e a cópia do que foi conferido ao abrir: `wave.json`, `spec.md` e `tickets/<número>.md`. O estado dela sai só dos eventos.
 
 O motor, em `src/`, é dividido em módulos. Um módulo só usa os da coluna "Pode usar", e só pela porta deles, `src/<módulo>/index.ts`; `tests/modules.test.ts` confere.
 
@@ -22,7 +22,7 @@ O motor, em `src/`, é dividido em módulos. Um módulo só usa os da coluna "Po
 | [`evaluation`](#evaluation) | aceite, medidas e o que espera a pessoa | `system`, `run`, `repository`, `ticket`, `delivery`, `agent` |
 | [`conductor`](#conductor) | roda os passos, percebe a queda e diz o motivo do aviso | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `agent` |
 | [`control`](#control) | o que a pessoa manda fazer com uma execução, sem imprimir nada | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `agent`, `preparation`, `evaluation` |
-| [`wave`](#wave) | confere o arquivo de uma onda, a spec dela, o fluxo da onda, o ticket de cada issue, o que já está na branch de partida e as branches que ocupam o nome da onda, sem gravar nada; mostra em que pé está uma onda | `system`, `run`, `repository`, `ticket`, `parallel`, `preparation` |
+| [`wave`](#wave) | confere o arquivo de uma onda, a spec dela, o fluxo da onda, o ticket de cada issue, o que já está na branch de partida e as branches que ocupam o nome da onda, sem gravar nada; abre uma onda, copiando o que foi conferido, criando a branch e gravando o começo; mostra em que pé está uma onda | `system`, `run`, `repository`, `ticket`, `parallel`, `preparation` |
 | [`board`](#board) | o quadro da janela | `system`, `run`, `repository`, `proof`, `delivery`, `parallel`, `evaluation` |
 | [`window`](#window) | o painel de uma execução e o pedido que a janela manda | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control`, `board` |
 | [`terminal`](#terminal) | lê os argumentos e imprime | `system`, `run`, `repository`, `ticket`, `proof`, `delivery`, `parallel`, `preparation`, `evaluation`, `control`, `wave` |
@@ -71,8 +71,8 @@ As portas do programa. Elas são abertas pelo caminho, às vezes por algo que co
 | `src/run/runtime.ts` | formato do `RuntimePlan`, papéis e saldo dos limites; funções puras |
 | `src/run/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/run/versions.ts` | grava e confere as versões do ticket |
-| `src/run/store.ts` | pasta da execução e leitura do estado atual; também reconhece, pelo nome, os projetos de exemplo; a comparação da trava com os eventos também serve à onda |
-| `src/run/journal.ts` | gravação e leitura de `events.jsonl`; a leitura das linhas serve também à onda |
+| `src/run/store.ts` | pasta da execução e leitura do estado atual; também reconhece, pelo nome, os projetos de exemplo; a comparação da trava com os eventos também serve à onda; montar e dar nome a uma pasta (`draftDir`, `publishDir`, `syncDir`) serve também à onda |
+| `src/run/journal.ts` | gravação e leitura de `events.jsonl`; a leitura das linhas e a gravação de um evento (`appendEvent`) servem também à onda |
 | `src/run/slots.ts` | vagas de agente e de prova: a fila em `~/.local/state/ovenbird/slots/` e os totais de `~/.config/ovenbird/machine.json` |
 | `src/run/plan-limit.ts` | se o limite do plano, ou a cota gratuita de um modelo do opencode, que acabou numa execução ainda vale para as outras, em funções puras, e a leitura dos eventos delas |
 
@@ -82,9 +82,9 @@ As portas do programa. Elas são abertas pelo caminho, às vezes por algo que co
 | --- | --- |
 | `src/repository/index.ts` | a porta do módulo `repository`: só o que os outros módulos usam dele |
 | `src/repository/names.ts` | procura no repositório os nomes que o ticket cita |
-| `src/repository/worktree.ts`, `src/repository/ending.ts` | a cópia de trabalho e a mudança que sai dela |
+| `src/repository/worktree.ts`, `src/repository/ending.ts` | a cópia de trabalho e a mudança que sai dela; a trava das ondas (`oneWaveAtATime`), uma de cada vez por repositório |
 | `src/repository/attention.ts` | o que marca uma mudança delicada, pelos nomes dos arquivos e pelo que há neles: dados, login ou permissão, atualização automática, o que roda sozinho e regra do repositório; funções puras |
-| `src/repository/branch.ts` | o nome da branch da entrega e o nome curto de uma referência |
+| `src/repository/branch.ts` | o nome da branch da entrega e o nome curto de uma referência; criar (`startBranch`) e apagar (`dropBranch`) uma branch sem corrida |
 | `src/repository/habits.ts` | o jeito de um repositório: que arquivos são regra, a língua, o formato dos commits e o nome das branches; funções puras |
 | `src/repository/rules.ts` | as regras que um plano ou uma revisão citam: o trecho existe, o que volta e o que cada linha diz; funções puras |
 | `src/repository/template.ts` | lê o modelo de PR do repositório; funções puras |
@@ -199,10 +199,11 @@ As portas do programa. Elas são abertas pelo caminho, às vezes por algo que co
 | --- | --- |
 | `src/wave/index.ts` | a porta do módulo `wave`: só o que os outros módulos usam dele |
 | `src/wave/wave.ts` | o formato do arquivo da onda, a lista de issues, a spec (aprovação e critérios), os passos que o fluxo da onda exige e a ordem em que as issues vão andar; a regra do `after` dos tickets; o que já está na branch de partida para as issues de fora da lista (`Outside`) e as linhas delas; funções puras |
-| `src/wave/check.ts` | `wave check`: lê o arquivo da onda, o projeto, as branches que ocupam o nome da onda, o fluxo da onda, a spec do commit de partida, o que já foi entregue das issues de fora da lista e o ticket de cada issue, e devolve as linhas, os avisos ou os erros; só lê, e nada grava |
+| `src/wave/check.ts` | `wave check`: lê o arquivo da onda, o projeto, as branches que ocupam o nome da onda, o fluxo da onda, a spec do commit de partida, o que já foi entregue das issues de fora da lista e o ticket de cada issue, e devolve as linhas, os avisos ou os erros, e o que leu (`CheckedWave`), para a abertura copiar o mesmo texto; só lê, e nada grava |
 | `src/wave/events.ts` | os eventos de uma onda, com os campos de cada um, e a leitura das linhas de `events.jsonl`; funções puras |
-| `src/wave/state.ts` | o estado de uma onda a partir dos eventos, a linha de cada issue e a lista de ondas; funções puras |
-| `src/wave/status.ts` | `wave status`: lê as pastas de `waves/`, e mostra a lista ou o detalhe de uma onda; só lê |
+| `src/wave/state.ts` | o estado de uma onda a partir dos eventos, a linha de cada issue e a lista de ondas; `openStart`, a onda que ainda está aberta; funções puras |
+| `src/wave/status.ts` | `wave status`: lê as pastas de `waves/`, e mostra a lista ou o detalhe de uma onda; só lê; `listWaves`, `readWave` e `wavesRoot` dão as ondas a quem abre uma |
+| `src/wave/open.ts` | `openWave`: abre uma onda a partir do arquivo que `wave check` aceita; confere de novo a partida e as ondas abertas no repositório, copia o conferido para `waves/<id>/`, cria a branch `onda/<nome>` e grava `wave_started`; uma abertura de cada vez por repositório, e desfaz a pasta e a branch se algo falha depois da cópia |
 
 ## board
 

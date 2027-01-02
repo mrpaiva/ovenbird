@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isId, UnreadableJournal } from '../run/index.ts';
 import { isConducted, isHeldUnseen, oneLine, Refused, stateRoot } from '../system/index.ts';
-import { parseWave } from './events.ts';
+import { parseWave, type WaveEvent } from './events.ts';
 import { computeWave, currentWave, listLine, statusLines, type WaveState } from './state.ts';
 
 /** Uma onda lida, ou o motivo de não poder ser lida. */
@@ -17,6 +17,22 @@ function readEvents(file: string): Buffer {
     if (code === 'ENOENT') throw new UnreadableJournal('events.jsonl não existe');
     throw new UnreadableJournal(`não consegui abrir events.jsonl: ${String(code)}`);
   }
+}
+
+/** A pasta das ondas, dentro do estado do Ovenbird. */
+export function wavesRoot(): string {
+  return path.join(stateRoot(), 'waves');
+}
+
+/** Os identificadores das ondas que têm pasta, em ordem. Sem a pasta, nenhum. Só lê. */
+export function listWaves(): string[] {
+  const root = wavesRoot();
+  return fs.existsSync(root) ? fs.readdirSync(root).filter((name) => isId(name)).sort() : [];
+}
+
+/** Os eventos de uma onda, como estão no disco agora, já lidos. Uma onda que não se lê dá erro, com o motivo. */
+export function readWave(id: string): WaveEvent[] {
+  return parseWave(readEvents(path.join(wavesRoot(), id, 'events.jsonl')));
 }
 
 /** Uma onda, do jeito que `currentWave` a vê. Um erro dela não esconde as outras. */
@@ -42,9 +58,8 @@ function newestFirst(a: { id: string; state: WaveState }, b: { id: string; state
  * Só lê: nunca cria nem muda nada em `waves/`.
  */
 export function waveStatus(wanted?: string): string[] {
-  const root = path.join(stateRoot(), 'waves');
-  const ids = fs.existsSync(root) ? fs.readdirSync(root).filter((name) => isId(name)).sort() : [];
-  const views = ids.map((id) => viewWave(root, id));
+  const root = wavesRoot();
+  const views = listWaves().map((id) => viewWave(root, id));
   const readable = views.filter((view): view is Extract<View, { state: WaveState }> => 'state' in view).sort(newestFirst);
   const unreadable = views.filter((view): view is Extract<View, { problem: string }> => 'problem' in view);
 

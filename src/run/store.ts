@@ -101,40 +101,52 @@ export function listRuns(): RunDir[] {
   return fs.readdirSync(root).filter((name) => isId(name)).map((name) => runDir(path.join(root, name)));
 }
 
-/** Monta a pasta fora da lista. Ela só aparece para o `status` em `publishRun`, já com a trava presa. */
-export function draftRun(): RunDir {
-  const root = runsRoot();
+/** Monta uma pasta fora da lista, com o nome `.new-`, dentro de `root`. Ela só aparece em `publishDir`. */
+export function draftDir(root: string): string {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
-  const run = runDir(fs.mkdtempSync(path.join(root, '.new-')));
-  fs.mkdirSync(run.logs);
-  return run;
+  return fs.mkdtempSync(path.join(root, '.new-'));
 }
 
-export function publishRun(draft: RunDir): RunDir {
+/** Dá à pasta montada um nome de seis letras ou números, dentro de `root`, e devolve o caminho dela. Sorteia outro se o nome já existe. */
+export function publishDir(draft: string, root: string): string {
   for (;;) {
     const id = Array.from({ length: 6 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[randomInt(36)]).join('');
-    const dir = path.join(runsRoot(), id);
+    const dir = path.join(root, id);
     try {
-      fs.renameSync(draft.dir, dir);
+      fs.renameSync(draft, dir);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code === 'ENOTEMPTY' || code === 'EEXIST') continue;
       throw error;
     }
-    return runDir(dir);
+    return dir;
   }
+}
+
+/** Garante que a pasta, e o que ela tem de nome, sobrevive a uma queda de energia. */
+export function syncDir(dir: string): void {
+  const fd = fs.openSync(dir, 'r');
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Monta a pasta fora da lista. Ela só aparece para o `status` em `publishRun`, já com a trava presa. */
+export function draftRun(): RunDir {
+  const run = runDir(draftDir(runsRoot()));
+  fs.mkdirSync(run.logs);
+  return run;
+}
+
+export function publishRun(draft: RunDir): RunDir {
+  return runDir(publishDir(draft.dir, runsRoot()));
 }
 
 /** Garante que a pasta da execução, com este nome, sobrevive a uma queda de energia. */
 export function syncRun(run: RunDir): void {
-  for (const dir of [run.dir, path.dirname(run.dir)]) {
-    const fd = fs.openSync(dir, 'r');
-    try {
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-  }
+  for (const dir of [run.dir, path.dirname(run.dir)]) syncDir(dir);
 }
 
 export function readProject(run: RunDir): Project {

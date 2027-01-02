@@ -94,10 +94,22 @@ function hasContents(raw: string, { tree, parent, message }: Contents): boolean 
 export function createBranch(store: Store, repository: string, branch: string, commit: string, parent: string): void {
   const pack = git.raw(['pack-objects', '--revs', '--stdout', '--quiet'], { copy: { ...store, dir: repository }, input: Buffer.from(`${commit}\n^${parent}\n`) });
   git(['unpack-objects', '-q'], { cwd: repository, input: pack });
-  // Sem commit anterior, o git só aceita se ninguém criou a branch desde que o nome foi escolhido.
-  git(['update-ref', '-m', 'ovenbird: entrega', `refs/heads/${branch}`, commit, '0'.repeat(commit.length)], {
-    cwd: repository, env: readSignature(repository), extra: { 'core.fsync': 'loose-object,reference' },
+  startBranch(repository, branch, commit, 'ovenbird: entrega', readSignature(repository));
+}
+
+/**
+ * Cria `refs/heads/<branch>` em `commit`, sem nada mais tocado. Sem commit anterior, o git só aceita se ninguém criou a
+ * branch desde que o nome foi escolhido. `env` é a identidade do reflog, e `reason` a linha dele.
+ */
+export function startBranch(repository: string, branch: string, commit: string, reason: string, env: Signature = {}): void {
+  git(['update-ref', '-m', reason, `refs/heads/${branch}`, commit, '0'.repeat(commit.length)], {
+    cwd: repository, env, extra: { 'core.fsync': 'loose-object,reference' },
   });
+}
+
+/** Apaga a branch só se ela ainda está em `commit`: o git recusa se outra coisa a mudou. */
+export function dropBranch(repository: string, branch: string, commit: string): void {
+  git(['update-ref', '-d', `refs/heads/${branch}`, commit], { cwd: repository, extra: { 'core.fsync': 'loose-object,reference' } });
 }
 
 /** `tip` é onde a branch está hoje, e `tree`, a mudança já junta com ela, quando não há conflito. */

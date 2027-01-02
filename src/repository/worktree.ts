@@ -314,8 +314,8 @@ export function finishDrop(dir: string, commonDir: string, wait = true): void {
  * Uma vez de cada vez por repositório: criar e apagar uma cópia mexem no registro do git, e um não pode tirar o que o outro
  * acabou de pôr. Os arquivos do projeto ficam de fora, para um repositório grande não fazer os outros esperarem.
  */
-function oneAtATime<T>(commonDir: string, work: () => T, wait = true): T {
-  const lock = waitTurn(commonDir, wait);
+function oneAtATime<T>(commonDir: string, work: () => T, wait = true, kind: LockKind = 'copies'): T {
+  const lock = waitTurn(commonDir, wait, kind);
   try {
     return work();
   } finally {
@@ -324,18 +324,30 @@ function oneAtATime<T>(commonDir: string, work: () => T, wait = true): T {
 }
 
 /**
+ * Uma onda de cada vez por repositório: a de abrir uma onda procura a onda aberta, cria a branch e dá o nome à pasta sem
+ * outra por cima. É uma trava à parte da das cópias. `work` precisa ser síncrono: a trava é solta quando ele volta.
+ */
+export function oneWaveAtATime<T>(commonDir: string, work: () => T): T {
+  return oneAtATime(commonDir, work, true, 'waves');
+}
+
+/** De que trava se trata: a das cópias, que é a de sempre, ou a das ondas. */
+type LockKind = 'copies' | 'waves';
+
+/**
  * Espera a vez e devolve o descritor da trava. O `realpathSync` faz dois
  * caminhos do mesmo repositório darem a mesma trava. O arquivo nunca é apagado, porque apagá-lo deixaria dois processos
  * com travas diferentes. Quem está com a trava não pode pedi-la de novo, porque esperaria por si mesmo.
  */
-function waitTurn(commonDir: string, wait: boolean): number {
+function waitTurn(commonDir: string, wait: boolean, kind: LockKind): number {
+  const name = kind === 'copies' ? 'das cópias' : 'das ondas';
   try {
     const locks = path.join(stateRoot(), 'locks');
     fs.mkdirSync(locks, { recursive: true, mode: 0o700 });
     // Sem `wait` (só a limpeza do início usa), a trava ocupada e a que não pode ser usada dão o mesmo erro.
-    return waitForLock(path.join(locks, `copies-${sha256(fs.realpathSync(commonDir)).slice(0, 16)}`), wait, personEnv());
+    return waitForLock(path.join(locks, `${kind}-${sha256(fs.realpathSync(commonDir)).slice(0, 16)}`), wait, personEnv());
   } catch (error) {
-    throw new BrokenCopy(`não consegui usar a trava das cópias: ${(error as Error).message}`, { cause: error });
+    throw new BrokenCopy(`não consegui usar a trava ${name}: ${(error as Error).message}`, { cause: error });
   }
 }
 

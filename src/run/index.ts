@@ -6,7 +6,7 @@ export {
 } from './flow.ts';
 export {
   type CaseRecord, type Compared, type Conversation, type EventBody, Journal, parseLines, type Pause, PAUSES, type PointingRole, type Prepared,
-  type RunEvent, type Slot, type TicketVersion, type Usage, type WaitsOn, UnreadableJournal,
+  type RunEvent, type Slot, type TicketVersion, type Usage, type WaitsOn, UnreadableJournal, appendEvent,
 } from './journal.ts';
 export { activeStop, isPlanLimit, isRetry, limitWarnings, type PlanStop, quotaStop, type QuotaStop, readPlanFacts, readQuotaFacts } from './plan-limit.ts';
 export {
@@ -25,8 +25,8 @@ export {
   triedOf, visitsLeft,
 } from './state.ts';
 export {
-  currentTitle, diedAt, draftRun, findRun, isExample, isId, keepEvents, lastWrite, listRuns, markAlive, publishRun, readEvents, readFlow, readProject,
-  readRuntime, readSettled, type RunDir, runDir, runsRoot, type RunView, syncRun, ticketTitle, viewRun,
+  currentTitle, diedAt, draftDir, draftRun, findRun, isExample, isId, keepEvents, lastWrite, listRuns, markAlive, publishDir, publishRun, readEvents,
+  readFlow, readProject, readRuntime, readSettled, type RunDir, runDir, runsRoot, type RunView, syncDir, syncRun, ticketTitle, viewRun,
 } from './store.ts';
 export { duration, joinItems, measureTimes, timeLines, type Times } from './times.ts';
 export { copyProblem, isSameTicket, readCopy, readIfThere, saveVersion, type SourceState, sourceState } from './versions.ts';
