@@ -91,7 +91,6 @@ export function setup(given: string): { lines: string[]; warnings: string[] } {
     if (['ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) throw taken(name, place.dir);
     throw error;
   }
-  const { limits } = JSON.parse(runtime) as { limits: { usd: number; minutes: number } };
   return {
     lines: [
       `projeto ${name} configurado em ${place.dir}`,
@@ -100,7 +99,7 @@ export function setup(given: string): { lines: string[]; warnings: string[] } {
       ...deduced.map(({ field, text }) => `  ${field}: ${text}`),
       '  review: true (outro agente revisa a mudança)',
       `confira em ${place.runtime}:`,
-      `  limits: até US$ ${limits.usd} e ${limits.minutes} min por execução, com os modelos de cada papel`,
+      `  limite: nenhum; para pôr um, acrescente limits em ${place.runtime}`,
       `para conferir um ticket: ovenbird check ${name} <ticket.md>`,
     ],
     warnings: [

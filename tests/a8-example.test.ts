@@ -31,6 +31,8 @@ test('A40: o exemplo do roteiro vai de run a delivered, e a prova dele pega um c
 });
 
 test('A40: o limite das duas execuções do roteiro cabe em US$ 1', () => {
-  const { limits } = JSON.parse(fs.readFileSync(path.join(EXAMPLE, 'claude.json'), 'utf8'));
-  assert.ok(limits.usd * 2 <= 1);
+  // O exemplo não traz limite: o que põe é o testar.sh, na cópia dele.
+  const script = fs.readFileSync(path.join(EXAMPLE, 'testar.sh'), 'utf8');
+  const usd = Number(/limits: \{ usd: ([\d.]+), minutes: \d+ \}/.exec(script)![1]);
+  assert.ok(usd * 2 <= 1);
 });

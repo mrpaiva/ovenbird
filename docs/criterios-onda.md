@@ -1,6 +1,6 @@
 # Os critérios da onda: a chamada parada ou sem fim, tentar de novo, e o limite opcional
 
-São as quatro primeiras de cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114). A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114). A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -41,6 +41,13 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 | 2 | `ticket.limits` inválido recusa com 1 antes de gastar, com as frases de `limits` depois de `ticket: `; `{}` diz o que fazer, e sem o campo `ticket` a recusa não pede o teto | passou | `tests/optional-ticket-limits.test.ts`, `critério 2` (função e recusa de processo) |
 | 3 | `ovenbird ticket` para só no limite que existe, diz `limite: nenhum` ou o limite que vale, não passa `--max-budget-usd` sem limite de custo e para no gasto e no tempo de cada limite | passou | `tests/optional-ticket-limits.test.ts`, `critério 3`, e `tests/c5-ticket.test.ts` |
 
+## Parte 5: o que nasce sem limite
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | o `setup` não grava `limits` nem `ticket.limits`, e diz `limite: nenhum`, com como pôr um, no lugar da linha `limits:` | passou | `tests/no-default-limits.test.ts`, `critério 1`, e `tests/c4-setup.test.ts` |
+| 2 | os três exemplos saem sem `limits` e sem `ticket.limits`; cada `testar.sh` põe, na cópia dele, os limites que o exemplo tinha, e eles cabem no que o script promete | passou | `tests/no-default-limits.test.ts`, `critério 2`, `tests/a8-example.test.ts` e `tests/d6-example.test.ts` |
+
 ## Como foi conferido, em 2026-12-30 (parte 1)
 
 - No computador, fora da caixa, na entrega do Ovenbird (`b3a9b0f`): 518 testes de 16 arquivos, nenhum falhou, `skipped 0`. Entram os que abrem o agente com o Claude de mentira, que a caixa da prova não deixa abrir.
@@ -69,3 +76,4 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 
 - **Esperar 15 minutos de verdade.** Os testes de processo trocam o prazo pelo parâmetro `idleSeconds` de `runClaude`, de 1 s ou 1,5 s; só o teste de função usa os 900 s do código.
 - **Uma parada com a API de verdade.** Só um uso mostra.
+- **Os três `testar.sh` inteiros, com estes limites.** Eles chamam o Claude de verdade, e por isso não rodaram aqui. O teste da parte 5 roda só a linha que põe os limites, na cópia, e confere o que ela grava e o que o script promete.
