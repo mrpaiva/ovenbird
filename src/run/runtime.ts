@@ -1,4 +1,4 @@
-import { oneLine } from './system/index.ts';
+import { oneLine } from '../system/index.ts';
 import {
   type AgentStep, approvalStep, type Check, checkFields, type Flow, hasProof, isLimitVerdict, isProve, isRecord, own, type Project, record, type Side, text, version,
 } from './flow.ts';

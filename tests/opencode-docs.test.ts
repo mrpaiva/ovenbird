@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { emptyStream, findStall } from '../src/claude.ts';
 import { afterTurn, emptyTurn, isStuck, startPulse, turnOutcome } from '../src/opencode.ts';
 import { checkWorker, cloudWarnings } from '../src/programs.ts';
-import { checkRuntime, ROLES, type RuntimePlan } from '../src/runtime.ts';
+import { checkRuntime, ROLES, type RuntimePlan } from '../src/run/runtime.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');

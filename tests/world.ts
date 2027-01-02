@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { RunEvent } from '../src/journal.ts';
+import type { RunEvent } from '../src/run/journal.ts';
 
 export const CLI = path.join(import.meta.dirname, '..', 'src', 'cli.ts');
 

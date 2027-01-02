@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import type { Flow } from '../src/flow.ts';
-import type { EventBody } from '../src/journal.ts';
+import type { Flow } from '../src/run/flow.ts';
+import type { EventBody } from '../src/run/journal.ts';
 import { AgentWorld } from './agents.ts';
 import { accepted, Deliveries, delivery, measure, noCase, refused, run } from './reviews.ts';
 import { commit } from './tickets.ts';

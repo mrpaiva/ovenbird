@@ -2,7 +2,7 @@
 // memória sobre o commit logo antes dele. Só lê os objetos do git, e nunca decide por título, autor, data ou reflog.
 import { CANNOT_MERGE, tipOf, tryMerge } from './branch.ts';
 import { targetOf } from './publishing.ts';
-import type { Delivery } from './state.ts';
+import type { Delivery } from './run/index.ts';
 import { BrokenCopy, type Store } from './worktree.ts';
 
 /** O que `compare` já tem pronto para ler o git: a mesma leitura, sem repetir o código dela aqui. */

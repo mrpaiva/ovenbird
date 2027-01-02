@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { Flow } from '../src/flow.ts';
+import type { Flow } from '../src/run/flow.ts';
 import { reasonToNotify } from '../src/notice.ts';
-import type { RunState } from '../src/state.ts';
+import type { RunState } from '../src/run/state.ts';
 import { run, single } from './reviews.ts';
 import { flow, person, script, World } from './world.ts';
 

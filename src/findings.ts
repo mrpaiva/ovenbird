@@ -2,7 +2,7 @@ import path from 'node:path';
 import { normalize, PROOF_DIR, shorten } from './system/index.ts';
 import { failureOf, type Ran, REVIEW_DIR } from './proof.ts';
 import { returnedLines } from './rules.ts';
-import type { Finding, GivenFinding, ReviewedRule } from './results.ts';
+import type { Finding, GivenFinding, ReviewedRule } from './run/index.ts';
 
 /** O que impede um achado de ser conferido, antes de rodar qualquer coisa. */
 export function findingProblem({ text, criterion, command, expected }: GivenFinding, criteria: readonly string[], files: Record<string, string>): string | undefined {

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { type CheckResult, type NewResult, itemsBy } from '../src/results.ts';
+import { type CheckResult, type NewResult, itemsBy } from '../src/run/results.ts';
 import { World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -24,20 +24,20 @@ const check = (name: string, outcome: CheckResult['outcome'], passed: number): C
 test('módulos, critério 13: os resultados gravados são importados sem nenhum outro arquivo do motor', (t) => {
   const world = new World(t);
   const base = world.path('base');
-  fs.mkdirSync(path.join(base, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'src', 'run'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(base, 'package.json'));
-  fs.copyFileSync(path.join(ROOT, 'src', 'results.ts'), path.join(base, 'src', 'results.ts'));
+  fs.copyFileSync(path.join(ROOT, 'src', 'run', 'results.ts'), path.join(base, 'src', 'run', 'results.ts'));
 
-  const url = pathToFileURL(path.join(base, 'src', 'results.ts')).href;
+  const url = pathToFileURL(path.join(base, 'src', 'run', 'results.ts')).href;
   const code = `await import(${JSON.stringify(url)}); console.log('ok');`;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: base, env: world.env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), 'ok');
 
   // Um `import type` some na execução, e a cópia sozinha não o acusaria: o texto confere.
-  const source = fs.readFileSync(path.join(ROOT, 'src', 'results.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'src', 'run', 'results.ts'), 'utf8');
   assert.doesNotMatch(source, /^\s*import\b/m, 'results.ts não tem import');
-  assert.doesNotMatch(source, /from '\.\//, 'results.ts não importa arquivo do motor');
+  assert.doesNotMatch(source, /from '\.{1,2}\//, 'results.ts não importa arquivo do motor');
 });
 
 test('módulos, critério 24: os vinte tipos e itemsBy estão em results.ts, e os seis arquivos antigos não os declaram nem repassam', () => {
@@ -56,7 +56,7 @@ test('módulos, critério 24: os vinte tipos e itemsBy estão em results.ts, e o
   assert.deepEqual(itemsBy(result, 'inconclusive'), []);
 
   assert.equal(TYPES.length, 20);
-  const source = fs.readFileSync(path.join(ROOT, 'src', 'results.ts'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'src', 'run', 'results.ts'), 'utf8');
   for (const name of [...TYPES, 'itemsBy']) {
     // A busca tem de achar a declaração no arquivo novo; senão a conferência dos antigos passaria sem provar nada.
     assert.match(source, declared(name), `a busca acha ${name} em results.ts`);

@@ -1,15 +1,14 @@
 import path from 'node:path';
-import { type Flow, isApproving, own, type Project, type ProveStep, proveStep, ticketChanges, timeoutSeconds } from './flow.ts';
+import {
+  type Action, type CheckResult, CHECKS_FAILING, type Flow, isApproving, type Journal, type NewResult, own, type Project, type ProveStep, proveStep,
+  type RunDir, type RunState, ticketChanges, timeoutSeconds,
+} from './run/index.ts';
 import { shortName } from './branch.ts';
 import { shortId } from './system/index.ts';
-import type { Journal } from './journal.ts';
 import type { Report } from './junit.ts';
 import { failsWhole, judgeCheck, judgeNew, judgeOld } from './proof.ts';
-import type { CheckResult, NewResult } from './results.ts';
 import { alteredFile, type Bench, Cancelled, readBaseline, runBaseline, runCases, runCheck } from './prover.ts';
 import { failingDetail } from './proof-report.ts';
-import { type Action, CHECKS_FAILING, type RunState } from './state.ts';
-import type { RunDir } from './store.ts';
 import { judgeChange } from './short-path.ts';
 import { readChanged } from './repository.ts';
 import type { Scope, Ticket } from './ticket.ts';

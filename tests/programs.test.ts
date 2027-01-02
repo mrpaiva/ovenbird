@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { checkWorker } from '../src/programs.ts';
-import { checkRuntime } from '../src/runtime.ts';
+import { checkRuntime } from '../src/run/runtime.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 
@@ -50,5 +50,5 @@ test('módulos, critério 16: runtime.ts e panel.ts não trazem claude fora de c
   const fake = "const a = 'Claude';\n// claude\n/* claude\n * claude\n";
   assert.equal(count(fake), 1);
   assert.ok(count(read('src/programs.ts')) > 0);
-  assert.deepEqual([count(read('src/runtime.ts')), count(read('src/panel.ts'))], [0, 0]);
+  assert.deepEqual([count(read('src/run/runtime.ts')), count(read('src/panel.ts'))], [0, 0]);
 });

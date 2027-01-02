@@ -22,9 +22,9 @@ const job = JSON.parse(process.argv[2]);
 const load = (name) => import(pathToFileURL(path.join(job.src, name)).href);
 const { createCopy } = await load('worktree.ts');
 const { dropLeftovers, endRun, prepareCopy } = await load('ending.ts');
-const { runDir, readFlow, readProject } = await load('store.ts');
-const { Journal } = await load('journal.ts');
-const { computeState } = await load('state.ts');
+const { runDir, readFlow, readProject } = await load('run/store.ts');
+const { Journal } = await load('run/journal.ts');
+const { computeState } = await load('run/state.ts');
 const actions = {
   criar: () => createCopy(runDir(job.dir), job.version ?? 1, job.base, job.project),
   limpar: () => dropLeftovers(),

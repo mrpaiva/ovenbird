@@ -1,11 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CHECK_EVERY_MS, commandBox, oneLine, openBox, openLog, plain, PROOF_DIR, sha256, shorten, writeBoxFiles } from './system/index.ts';
-import type { Project, ProjectCheck, Side } from './flow.ts';
+import type { BaselineCheck, CaseResult, Project, ProjectCheck, Proof, RunDir, Side } from './run/index.ts';
 import { countOf, readJunit, type Report } from './junit.ts';
 import { aboutCase, type CheckRan, judgeCase, type Ran, screenResult } from './proof.ts';
-import type { BaselineCheck, CaseResult, Proof } from './results.ts';
-import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
 import { discard, exportTree, type Store } from './worktree.ts';
 

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { type Facts, findOpen, openItems, openSummary, countOpen } from '../src/delivery.ts';
 import type { ProofInfo, ReviewerInfo, ShownCheck } from '../src/proof-report.ts';
 import { pendingLine, type PullInput, pullText } from '../src/pull-text.ts';
-import type { Pending } from '../src/results.ts';
+import type { Pending } from '../src/run/results.ts';
 import { findTemplate, readTemplate, scan } from '../src/template.ts';
 import { sha256 } from '../src/system/text.ts';
 import { assertState, done, proof, read, review } from './proofs.ts';

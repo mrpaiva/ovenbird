@@ -3,27 +3,24 @@ import { oneLine, shellWord, shorten } from './system/index.ts';
 import { deliveryWarnings, outdatedWarnings } from './overlap.ts';
 import { habitsLines, type HabitsInfo, templateWarning, toHabitsInfo } from './habits-report.ts';
 import { planRuleLines, type RuleReport, ruleReportLines } from './rules.ts';
-import type { PlanRule } from './results.ts';
+import {
+  APPROVED_SHORT, type CaseRecord, CHECKS_FAILING, type Compared, copyProblem, type Decision, declaredVerdicts, deliverStep, type Flow, FLOW_START,
+  FORBIDDEN_NOTES, type HaltInfo, hasProof, isApproval, isApproving, isAwaiting, isDeliver, isTerminal, type Item, offersShort, own, type PathChoice,
+  type Pause, type PlanRule, type Queue, queueOf, queueText, readCopy, readEvents, readProject, type Result, type ReviewState, reviewState, type RunDir,
+  type RunEvent, type RunState, type RunView, type SourceState, sourceState, STOP_REASONS, ticketChanges, timeLines, type Times, toHalt, triedOf,
+} from './run/index.ts';
 import { workVersion } from './ending.ts';
-import { APPROVED_SHORT, declaredVerdicts, deliverStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isTerminal, offersShort, own, ticketChanges } from './flow.ts';
 import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';
 import { suggest } from './intake.ts';
-import type { CaseRecord, Compared, Pause, RunEvent } from './journal.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { type Candidate, pendingItems, type PendingItem, type PendingKind, releasesOf } from './pending.ts';
 import { casesIfThere, money, runtimeIfThere, type RunUsage, toTimes, toUsage, type UsageInfo } from './figures.ts';
-import { STOP_REASONS } from './runtime.ts';
 import { readHabits } from './repository.ts';
 import { isAdjusted, itemText, missingCase, newest } from './review.ts';
 import { pathText, type Suggestion, suggestionLine } from './short-path.ts';
-import { CHECKS_FAILING, type Decision, FLOW_START, FORBIDDEN_NOTES, type HaltInfo, isAwaiting, type Item, type PathChoice, type Result, type ReviewState, reviewState, type RunState, toHalt, triedOf } from './state.ts';
 import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
-import { type Queue, queueOf, queueText } from './slots.ts';
-import { readEvents, readProject, type RunDir, type RunView } from './store.ts';
 import { type Case, type Promised, readTicket, RISK_NAMES, type Scope, type Ticket } from './ticket.ts';
 import { type Dependency, dependencyLines, describeAfter, pendingNames } from './after.ts';
-import { timeLines, type Times } from './times.ts';
-import { copyProblem, readCopy, type SourceState, sourceState } from './versions.ts';
 import { BrokenCopy, listCopies } from './worktree.ts';
 
 /** O ticket de uma execução com aprovação. Critérios e casos só vêm enquanto ele espera ser aprovado. */

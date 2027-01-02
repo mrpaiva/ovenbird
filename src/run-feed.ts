@@ -6,19 +6,16 @@
 import { followRuns, write } from './follow.ts';
 import { oneLine } from './system/index.ts';
 import { isHalfAbandoned } from './ending.ts';
-import type { RunEvent } from './journal.ts';
+import {
+  copyProblem, findRun, type Flow, grantedLimits, listRuns, offersShort, own, readCopy, readEvents, readIfThere, readMachine, readProject, type Role,
+  roleRuntime, type RoleRuntime, type RunDir, type RunEvent, type RunState, type RuntimePlan, type RunView, type SourceState, sourceState, viewRun,
+} from './run/index.ts';
 import { type PanelDisk, type PanelProblem, type RunPanel, panel, samePanel, waitsApproval } from './panel.ts';
-import { readMachine } from './slots.ts';
-import { findRun, listRuns, readEvents, readProject, type RunDir, type RunView, viewRun } from './store.ts';
-import type { RunState } from './state.ts';
 import { look, workOf } from './seen.ts';
 import type { Seen } from './board.ts';
 import { runtimeIfThere } from './figures.ts';
-import { grantedLimits, type Role, roleRuntime, type RoleRuntime, type RuntimePlan } from './runtime.ts';
-import { type Flow, offersShort, own } from './flow.ts';
 import { suggest } from './intake.ts';
 import type { Suggestion } from './short-path.ts';
-import { copyProblem, readCopy, readIfThere, type SourceState, sourceState } from './versions.ts';
 
 /**
  * O texto do ticket que o painel mostra, e o estado do arquivo de origem: o da cópia da versão atual, ou o `ticket.md` de uma execução

@@ -1,11 +1,9 @@
 // O quadro: lê as execuções do disco e escreve uma linha JSON na saída padrão. Sem argumento, uma vez e sai com 0; com `--follow`, fica aberto e escreve de novo quando o quadro muda, com um sinal de vida a cada 5 s, até a entrada fechar. Só lê. A origem no git de cada pasta é lida uma vez na vida do leitor aberto (uma origem trocada só aparece quando ele reabre); o `machine.json` é lido a cada leitura. Com `--follow`, o `events.jsonl` só é relido quando o inode, o tamanho ou a data mudam. Com `--follow`, um evento de tipo desconhecido faz o leitor recomeçar uma vez por execução, no mesmo processo, com o motor do disco; a origem no git é lida de novo quando ele recomeça.
 import fs from 'node:fs';
 import { type Board, board, hasFoot, type Spend, sameBoard, type SeenSlots, todayOf } from './board.ts';
-import { isRecord } from './flow.ts';
+import { aliveSlots, isRecord, lastWrite, listRuns, type Machine, readEvents, readMachine, type RunDir, type RunView, viewRun } from './run/index.ts';
 import { followRuns, write } from './follow.ts';
 import { toUsage } from './figures.ts';
-import { aliveSlots, type Machine, readMachine } from './slots.ts';
-import { lastWrite, listRuns, readEvents, type RunDir, type RunView, viewRun } from './store.ts';
 import { look, workOf } from './seen.ts';
 
 /** O gasto que um evento grava, se é um número de zero para cima; senão `undefined`, e a soma não o conta. */

@@ -7,11 +7,11 @@ import readline from 'node:readline';
 import { test } from 'node:test';
 import { type AgentOutcome, agentArgs, callProgram, emptyStream, findStall, type Finished, readLine, readOutcome, type Stop, type Stream } from '../src/claude.ts';
 import { serveCommands } from '../src/commands.ts';
-import type { Flow } from '../src/flow.ts';
-import type { RunEvent } from '../src/journal.ts';
+import type { Flow } from '../src/run/flow.ts';
+import type { RunEvent } from '../src/run/journal.ts';
 import { programBox } from '../src/claude-box.ts';
 import { commandBox, writeBoxFiles } from '../src/system/sandbox.ts';
-import { computeState, nextAction } from '../src/state.ts';
+import { computeState, nextAction } from '../src/run/state.ts';
 import { AgentWorld, EDIT, flag } from './agents.ts';
 import { DraftWorld } from './drafts.ts';
 

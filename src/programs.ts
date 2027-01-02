@@ -1,7 +1,5 @@
 import { oneLine } from './system/index.ts';
-import { type Check, checkFields, type Flow, offersShort, own, text } from './flow.ts';
-import { type Role, roleRuntime, type RuntimePlan } from './runtime.ts';
-import type { PathChoice } from './state.ts';
+import { type Check, checkFields, type Flow, offersShort, own, type PathChoice, type Role, roleRuntime, type RuntimePlan, text } from './run/index.ts';
 
 export type ClaudeRuntime = { program: 'claude-code'; model: string; effort: string };
 /** O opencode só escreve o código: planejar, provar e revisar continuam com o Claude Code. */

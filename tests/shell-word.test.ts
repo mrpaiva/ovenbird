@@ -5,8 +5,8 @@ import { oneLine, shellWord } from '../src/system/errors.ts';
 import { findingPrograms } from '../src/handoff.ts';
 import { type Briefing, writePrompt } from '../src/prompt.ts';
 import type { Instructions } from '../src/roles.ts';
-import type { Finding } from '../src/results.ts';
-import type { RunDir } from '../src/store.ts';
+import type { Finding } from '../src/run/results.ts';
+import type { RunDir } from '../src/run/store.ts';
 
 /** Uma palavra em cada parte, como em `tests/planner-message.test.ts`. */
 const INSTRUCTIONS: Instructions = { role: 'PAPEL', everyone: 'PARA-TODOS', goOn: 'AO-CONTINUAR', refused: 'RECUSADA', lost: 'PERDIDA', revise: 'REVISE', noPlan: 'SEM-PLANO', bigDiff: 'GRANDE' };

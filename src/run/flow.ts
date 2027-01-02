@@ -1,4 +1,4 @@
-import { oneLine } from './system/index.ts';
+import { oneLine } from '../system/index.ts';
 
 export const TERMINALS = ['delivered', 'cancelled'] as const;
 export type Terminal = (typeof TERMINALS)[number];

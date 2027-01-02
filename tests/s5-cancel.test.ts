@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import { timeoutSeconds } from '../src/flow.ts';
+import { timeoutSeconds } from '../src/run/flow.ts';
 import { flow, kill, person, script, until, World } from './world.ts';
 
 /** `a` termina; `b` espera o arquivo `go` e só então responde. */

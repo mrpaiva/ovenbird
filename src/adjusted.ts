@@ -1,12 +1,9 @@
 import { oneLine, shortId } from './system/index.ts';
-import type { Project } from './flow.ts';
-import type { Compared } from './journal.ts';
+import type { Compared, Delivery, Project, RunDir, RunState } from './run/index.ts';
 import { CANNOT_MERGE, contains, shortName, tipOf, tryMerge } from './branch.ts';
 import { adjustedIn, mainBeyond, squashesOnMain } from './redone-merge.ts';
 import { isAdjusted } from './review.ts';
 import { targetOf } from './publishing.ts';
-import type { RunDir } from './store.ts';
-import type { Delivery, RunState } from './state.ts';
 import { BrokenCopy, git, gitList, NO_NETWORK, onCopy, openStore, toText } from './worktree.ts';
 
 /** Uma referência da branch de partida, com o commit em que está agora. */

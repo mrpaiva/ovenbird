@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import type { RunEvent } from '../src/journal.ts';
+import type { RunEvent } from '../src/run/journal.ts';
 import { toConversations } from '../src/report.ts';
 import { sha256 } from '../src/system/text.ts';
 import { commit } from './tickets.ts';

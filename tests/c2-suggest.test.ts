@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Changed } from '../src/attention.ts';
-import { checkFlow } from '../src/flow.ts';
+import { checkFlow } from '../src/run/flow.ts';
 import { checkWorker } from '../src/programs.ts';
-import { checkRuntime } from '../src/runtime.ts';
+import { checkRuntime } from '../src/run/runtime.ts';
 import { type Asked, isDependency, isDocs, isTest, judgeChange, risksIn, suggestionLine, suggestPath } from '../src/short-path.ts';
 import { readTicket } from '../src/ticket.ts';
 import { shortSteps, SHORT_RUNTIME, small } from './shorts.ts';

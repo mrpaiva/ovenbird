@@ -14,7 +14,7 @@ type Exception = [file: string, target: string];
 /** Os módulos na ordem: cada um só usa os que vêm antes dele, e só pela porta `src/<módulo>/index.ts`. `files` são os arquivos diretos de hoje, sem `.ts`. */
 const MODULES: Module[] = [
   { name: 'system', uses: [], files: [] },
-  { name: 'run', uses: ['system'], files: ['flow', 'journal', 'plan-limit', 'results', 'runtime', 'slots', 'state', 'store', 'times', 'versions'] },
+  { name: 'run', uses: ['system'], files: [] },
   { name: 'repository', uses: ['system', 'run'], files: ['attention', 'branch', 'ending', 'habits', 'names', 'repository', 'rules', 'template', 'worktree'] },
   { name: 'ticket', uses: ['system', 'run', 'repository'], files: ['check', 'planned', 'short-path', 'ticket'] },
   { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: ['findings', 'junit', 'proof', 'proof-report', 'prover', 'proving'] },
@@ -261,7 +261,7 @@ test('módulos, critérios 1 a 5: o motor e o aplicativo seguem a lista de módu
 
 test('módulos, critérios 1 e 2: a busca acha os imports que a regra precisa ver, ou não prova nada', () => {
   const pairs = realSources().flatMap((source) => scan(source).targets.map((target) => `${source.file} -> ${target}`));
-  for (const pair of ['src/state.ts -> src/flow.ts', 'src/agent.ts -> src/claude.ts', 'src/branch.ts -> src/state.ts', 'app/src/news.ts -> src/board.ts']) {
+  for (const pair of ['src/run/state.ts -> src/run/flow.ts', 'src/agent.ts -> src/claude.ts', 'src/branch.ts -> src/run/index.ts', 'app/src/news.ts -> src/board.ts']) {
     assert.ok(pairs.includes(pair), `a busca precisa achar ${pair}, ou não prova nada`);
   }
 });
@@ -344,8 +344,8 @@ test('módulos, critério 1: crase sem ${} e import() com segundo argumento são
 });
 
 test('módulos, critério 1: o exemplo do ticket, com os módulos de verdade', () => {
-  assert.deepEqual(problems([at('src/state.ts', "import type { Proof } from './proof.ts';")], MODULES, []), ['src/state.ts importa src/proof.ts: run não pode usar proof']);
-  assert.deepEqual(problems([at('src/proof.ts', "import type { Side } from './flow.ts';")], MODULES, []), []);
+  assert.deepEqual(problems([at('src/run/state.ts', "import type { Proof } from '../proof.ts';")], MODULES, []), ['src/run/state.ts importa src/proof.ts: run não pode usar proof']);
+  assert.deepEqual(problems([at('src/proof.ts', "import type { Side } from './run/index.ts';")], MODULES, []), []);
 });
 
 test('módulos, critério 2: outro módulo sem ser pela porta é acusado, em src/ e em app/', () => {
@@ -391,7 +391,7 @@ test('módulos, critério 2: uma exceção deixa passar a frase da porta', () =>
 
 test('módulos, critério 2: a busca lê src/ e app/, e não tests/', () => {
   const files = realSources().map((source) => source.file);
-  assert.ok(files.includes('src/state.ts') && files.includes('app/src/news.ts'));
+  assert.ok(files.includes('src/run/state.ts') && files.includes('app/src/news.ts'));
   assert.ok(files.every((file) => !file.startsWith('tests/') && !file.includes('node_modules')));
 });
 
@@ -492,7 +492,7 @@ test('módulos, critério 14: só o módulo system chama os programas do sistema
 test('módulos, critério 14: cada texto do sistema é acusado fora de system, e um comentário não', () => {
   const sysMsg = (file: string, system: string) => `${file} usa ${system}: o que é do sistema operacional fica no módulo system`;
   const shMsg = (file: string) => `${file} abre um sh: o que é do sistema operacional fica no módulo system`;
-  const times = (text: string) => straySystem([at('src/times.ts', text)]);
+  const times = (text: string) => straySystem([at('src/run/times.ts', text)]);
   const CODE_LINES: [string, string][] = [
     ["const a = 'bwrap';", "'bwrap'"],
     ["const a = 'flock';", "'flock'"],
@@ -500,15 +500,15 @@ test('módulos, critério 14: cada texto do sistema é acusado fora de system, e
     ['process.kill(1);', 'process.kill'],
     ["const a = '/proc/self';", '/proc/'],
   ];
-  for (const [line, system] of CODE_LINES) assert.deepEqual(times(line), [sysMsg('src/times.ts', system)], line);
-  assert.deepEqual(times("const a = 'bwrap';\nconst b = 'bwrap';"), [sysMsg('src/times.ts', "'bwrap'")]);
-  assert.deepEqual(times("const a = 1; // 'bwrap'"), [sysMsg('src/times.ts', "'bwrap'")]);
+  for (const [line, system] of CODE_LINES) assert.deepEqual(times(line), [sysMsg('src/run/times.ts', system)], line);
+  assert.deepEqual(times("const a = 'bwrap';\nconst b = 'bwrap';"), [sysMsg('src/run/times.ts', "'bwrap'")]);
+  assert.deepEqual(times("const a = 1; // 'bwrap'"), [sysMsg('src/run/times.ts', "'bwrap'")]);
   assert.deepEqual(straySystem([at('src/relay.ts', "const a = 'bwrap';")]), [sysMsg('src/relay.ts', "'bwrap'")]);
   for (const call of ["spawn('sh', []);", "spawnSync('sh', []);", "execFile('sh', []);", "execFileSync('sh', []);"]) {
-    assert.deepEqual(times(call), [shMsg('src/times.ts')], call);
+    assert.deepEqual(times(call), [shMsg('src/run/times.ts')], call);
   }
-  assert.deepEqual(times("spawnSync(\n  'sh', ['-c', 'true']);"), [shMsg('src/times.ts')]);
-  assert.deepEqual(times("const a = 1; // spawn('sh', [])"), [shMsg('src/times.ts')]);
+  assert.deepEqual(times("spawnSync(\n  'sh', ['-c', 'true']);"), [shMsg('src/run/times.ts')]);
+  assert.deepEqual(times("const a = 1; // spawn('sh', [])"), [shMsg('src/run/times.ts')]);
   // Uma linha só de comentário, começada por `//`, `/*` ou ` * `, não conta.
   assert.deepEqual(times("// 'bwrap'\n/* 'flock' */\n * 'notify-send'\n// process.kill\n/* /proc/ */\n// spawn('sh', [])\n/* spawn('sh', []) */\n * spawn('sh', [])"), []);
   // O mesmo código, no módulo system e fora do motor, não é acusado.
@@ -526,8 +526,8 @@ test('módulos, critério 16: só o módulo agent traz o nome do Claude', () => 
 });
 
 test('módulos, critério 16: o nome do Claude é acusado fora de agent, e cada exceção não', () => {
-  const msg = 'src/times.ts usa claude: o programa do agente fica no módulo agent';
-  const times = (text: string) => strayVendor([at('src/times.ts', text)]);
+  const msg = 'src/run/times.ts usa claude: o programa do agente fica no módulo agent';
+  const times = (text: string) => strayVendor([at('src/run/times.ts', text)]);
   const FLAGGED = [
     "export const QUEM = 'Claude Code';",
     "const a = 'claude';",
@@ -546,7 +546,7 @@ test('módulos, critério 16: o nome do Claude é acusado fora de agent, e cada 
   // Duas linhas de código com o nome no mesmo arquivo dão uma frase só.
   assert.deepEqual(times("const a = 'claude';\nconst b = 'claude';"), [msg]);
   // Dois arquivos dão duas frases, e `src/relay.ts`, sem módulo, também é acusado.
-  assert.deepEqual(strayVendor([at('src/times.ts', "const a = 'claude';"), at('src/relay.ts', "const a = 'claude';")]), [msg, 'src/relay.ts usa claude: o programa do agente fica no módulo agent']);
+  assert.deepEqual(strayVendor([at('src/run/times.ts', "const a = 'claude';"), at('src/relay.ts', "const a = 'claude';")]), [msg, 'src/relay.ts usa claude: o programa do agente fica no módulo agent']);
   assert.deepEqual(strayVendor([at('src/relay.ts', "const a = 'claude';")]), ['src/relay.ts usa claude: o programa do agente fica no módulo agent']);
   const EXEMPT = [
     "const a = 'claude.json';",

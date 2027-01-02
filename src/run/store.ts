@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isConducted, isHeldUnseen, oneLine, stateRoot } from './system/index.ts';
+import { isConducted, isHeldUnseen, oneLine, stateRoot } from '../system/index.ts';
 import type { Flow, Project } from './flow.ts';
 import { parseJournal, type RunEvent, UnreadableJournal } from './journal.ts';
 import type { RuntimePlan } from './runtime.ts';

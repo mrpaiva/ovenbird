@@ -339,3 +339,17 @@ Os doze arquivos do módulo `system` foram para `src/system/`. Em `paths.ts`, os
 | 25 | passa | `2miohn`, `azgh22`, `ihd3xr`, `wogvyb`, `l1lfng` e `vggnaq`, paradas, partem dos caminhos antigos e ficaram como estavam: o trabalho delas já foi entregue por outro caminho. Nenhum PR estava aberto |
 
 A busca de `tests/run-feed.test.ts` que prova que o leitor do painel só lê passou a seguir os nomes pela porta. Quatro quebras foram feitas nela, e os testes pegaram as quatro.
+
+## Parte 15: `run` na pasta
+
+Revisado em 2027-01-02, por quem não construiu, com as dez partes de mover juntas, sobre `9fc5d2d`.
+
+Os dez arquivos do módulo `run` foram para `src/run/`.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
+| 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos |
+| 25 | passa | `2miohn`, `azgh22`, `ihd3xr`, `wogvyb`, `l1lfng` e `vggnaq`, paradas, partem dos caminhos antigos e ficaram como estavam: o trabalho delas já foi entregue por outro caminho. Nenhum PR estava aberto |
+
+Dois acertos: um teste deixaria `results.ts` repassar um nome de outro módulo, e um comentário citava um caminho antigo.

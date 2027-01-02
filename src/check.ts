@@ -1,11 +1,9 @@
 // A conferência de um ticket contra o repositório e o fluxo, sem preparar a execução que vai usá-lo.
 import { tipOf } from './branch.ts';
 import { homeDir, oneLine, Refused, sha256 } from './system/index.ts';
-import { deliverStep, type Flow, hasProof, offersShort, own } from './flow.ts';
-import type { TicketVersion } from './journal.ts';
+import { deliverStep, type Flow, hasProof, offersShort, own, type Prefixes, type TicketVersion } from './run/index.ts';
 import { findNames } from './names.ts';
 import { plannedBranch } from './planned.ts';
-import type { Prefixes } from './results.ts';
 import { type Hidden, type Promised, readTicket, type Ticket } from './ticket.ts';
 import { git } from './worktree.ts';
 

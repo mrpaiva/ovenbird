@@ -1,6 +1,5 @@
 import { isAdjusted } from './review.ts';
-import { type Item, type ReviewState, reviewState, type RunState, type Stop } from './state.ts';
-import { isExample } from './store.ts';
+import { isExample, type Item, type ReviewState, reviewState, type RunState, type Stop } from './run/index.ts';
 
 /** Quantas entregas aceitas seguidas abrem a conversa sobre merge automático. */
 export const TARGET = 10;

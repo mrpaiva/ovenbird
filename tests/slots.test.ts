@@ -3,7 +3,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { parseMachine, placeOf, queueOf } from '../src/slots.ts';
+import { parseMachine, placeOf, queueOf } from '../src/run/slots.ts';
 import { flow, script, until, World } from './world.ts';
 
 const single = () => flow('a', { a: script('a', { done: 'delivered' }) });

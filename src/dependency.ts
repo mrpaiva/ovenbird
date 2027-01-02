@@ -7,11 +7,11 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { awaitedNames, type Checked, checkAfter, keyOf, nameOf, namesToCome, waitingFor, waitsOn, type Who } from './after.ts';
 import { dropCopies, retireCopies, saveWork, workVersion } from './ending.ts';
 import { notify, oneLine, Refused } from './system/index.ts';
-import type { Flow, Project } from './flow.ts';
-import type { Journal, PointingRole, WaitsOn } from './journal.ts';
+import {
+  currentTitle, type Flow, isAwaiting, type Journal, markAlive, type PointingRole, type Project, type RunDir, type RunState, type RunView, startsOver,
+  type WaitsOn,
+} from './run/index.ts';
 import { checkTicket } from './check.ts';
-import { isAwaiting, type RunState, startsOver } from './state.ts';
-import { currentTitle, markAlive, type RunDir, type RunView } from './store.ts';
 import { readTicket } from './ticket.ts';
 import { BrokenCopy, onCopy } from './worktree.ts';
 

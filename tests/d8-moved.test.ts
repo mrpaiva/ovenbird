@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { checkFlow } from '../src/flow.ts';
+import { checkFlow } from '../src/run/flow.ts';
 import { finished } from './agents.ts';
 import { BRANCH, deliverySteps, DeliveryWorld, movingSteps, promise, promised } from './deliveries.ts';
 import { assertState, done, FIXED, proof, read, review, SOURCE, STRAIGHT, write } from './proofs.ts';

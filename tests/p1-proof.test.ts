@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import type { CaseResult } from '../src/results.ts';
+import type { CaseResult } from '../src/run/results.ts';
 import { AgentWorld, finished, flag } from './agents.ts';
 import { CASE_1, CASE_2, done, FIXED, freight, proof, ProofWorld, read, says, sees, SOURCE, STRAIGHT, write } from './proofs.ts';
 import { caseText } from './tickets.ts';

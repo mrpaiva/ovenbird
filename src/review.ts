@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { BadUsage, oneLine, Refused } from './system/index.ts';
-import type { Compared } from './journal.ts';
-import { type Item, type Review, reviewState } from './state.ts';
+import { type Compared, type Item, type Review, reviewState } from './run/index.ts';
 import { isDocs } from './short-path.ts';
 
 /** Há algum arquivo que não é documentação entre os que diferem do que foi provado? Um teste também conta. */

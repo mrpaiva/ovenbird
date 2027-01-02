@@ -11,7 +11,7 @@ import {
 } from '../src/opencode.ts';
 import { type CallResult, runOpencode } from '../src/opencode-call.ts';
 import { commandBox, findOnPath, opencodeBox, writeBoxFiles } from '../src/system/sandbox.ts';
-import type { RoleRuntime } from '../src/runtime.ts';
+import type { RoleRuntime } from '../src/run/runtime.ts';
 import { AgentWorld, agent, RUNTIME } from './agents.ts';
 import { assertState } from './proofs.ts';
 import { approval } from './tickets.ts';

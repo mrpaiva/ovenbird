@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Flow } from '../src/flow.ts';
+import type { Flow } from '../src/run/flow.ts';
 import { reasonToNotify } from '../src/notice.ts';
 import { openLog } from '../src/system/log.ts';
-import type { RunState } from '../src/state.ts';
-import { isExample } from '../src/store.ts';
+import type { RunState } from '../src/run/state.ts';
+import { isExample } from '../src/run/store.ts';
 import { World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -18,7 +18,7 @@ const LAUNCH = path.join(ROOT, 'src/system/launch.ts');
 const declared = (name: string): RegExp => new RegExp(String.raw`\b(?:function\s+${name}\s*\(|(?:const|let)\s+${name}\s*[=:]|type\s+${name}\s*=)`);
 
 /** Os quatro nomes que saíram de `src/commands.ts`, `src/system/notify.ts` e `src/stats.ts`, e onde estão agora. */
-const NEW: Record<string, string[]> = { 'src/system/log.ts': ['openLog', 'MAX_LOG_BYTES'], 'src/notice.ts': ['reasonToNotify'], 'src/store.ts': ['isExample'] };
+const NEW: Record<string, string[]> = { 'src/system/log.ts': ['openLog', 'MAX_LOG_BYTES'], 'src/notice.ts': ['reasonToNotify'], 'src/run/store.ts': ['isExample'] };
 const OLD = ['src/commands.ts', 'src/system/notify.ts', 'src/stats.ts'];
 
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');

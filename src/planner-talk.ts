@@ -1,6 +1,6 @@
 // Decide se o planejador que volta continua a conversa da última resposta dele, ou abre outra. Função pura: sem disco nem relógio.
 import { windowOf, type Stream } from './claude.ts';
-import type { RunState, TalkPiece } from './state.ts';
+import type { RunState, TalkPiece } from './run/index.ts';
 
 /** O cache de 1 hora do login do plano, com 5 minutos de folga: 55 minutos desde a última escrita em que o modelo falou. */
 const MAX_AGE_MS = 55 * 60 * 1000;

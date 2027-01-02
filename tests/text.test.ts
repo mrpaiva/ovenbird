@@ -9,11 +9,11 @@ import * as habits from '../src/habits.ts';
 import * as paths from '../src/system/paths.ts';
 import * as proof from '../src/proof.ts';
 import * as text from '../src/system/text.ts';
-import * as versions from '../src/versions.ts';
+import * as versions from '../src/run/versions.ts';
 import { World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
-/** Os textos de base que saíram de `src/proof.ts`, `src/delivery.ts`, `src/versions.ts` e `src/habits.ts`. */
+/** Os textos de base que saíram de `src/proof.ts`, `src/delivery.ts`, `src/run/versions.ts` e `src/habits.ts`. */
 const MOVED = ['shorten', 'CUT', 'normalize', 'joinSome', 'shortId', 'sha256', 'Language'];
 /** Os valores de runtime que os arquivos antigos não podem mais exportar. */
 const VALUES = ['shorten', 'CUT', 'normalize', 'joinSome', 'shortId', 'sha256', 'PROOF_DIR'];
@@ -57,7 +57,7 @@ test('módulos, critério 24: os textos e o caminho de base têm os mesmos valor
   }
   assert.match(pathsSource, declared('PROOF_DIR'), 'a busca acha PROOF_DIR em paths.ts');
 
-  const old = { 'src/proof.ts': proof, 'src/delivery.ts': delivery, 'src/versions.ts': versions, 'src/habits.ts': habits };
+  const old = { 'src/proof.ts': proof, 'src/delivery.ts': delivery, 'src/run/versions.ts': versions, 'src/habits.ts': habits };
   for (const [file, mod] of Object.entries(old)) {
     const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
     for (const name of VALUES) assert.ok(!Object.keys(mod).includes(name), `${file} não exporta ${name}`);

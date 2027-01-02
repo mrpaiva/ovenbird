@@ -9,18 +9,16 @@
 // valer). Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
 import { columnOf, dayHour, footParts, knownStop, projectOf, returnReason, type Seen, sinceOf, spentPart, stageOf, waitOf } from './board.ts';
 import { joinSome, normalize, oneLine, shorten } from './system/index.ts';
-import { ACCEPT, APPROVED, APPROVED_SHORT, AS_IS, approvalStep, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, offersShort, own, type PersonStep, type Step, ticketChanges } from './flow.ts';
+import {
+  ACCEPT, approvalStep, APPROVED, APPROVED_SHORT, AS_IS, type Attempt, type CaseResult, declaredVerdicts, duration, type Flow, hasProof, isApproval,
+  isApproving, isAwaiting, isDeliver, isProve, isRecord, isTerminal, type Limits, offersShort, type Outcome, own, PAUSES, type PersonStep,
+  type ProofState, type RoleRuntime, type RunEvent, type RunState, type SourceState, type Step, ticketChanges, toHalt,
+} from './run/index.ts';
 import { money } from './figures.ts';
-import { PAUSES, type RunEvent } from './journal.ts';
 import { releasesOf } from './pending.ts';
 import { caseLine, silenceText, untestedText } from './proof.ts';
-import type { CaseResult, Outcome } from './results.ts';
-import { type Attempt, isAwaiting, type ProofState, type RunState, toHalt } from './state.ts';
-import type { Limits, RoleRuntime } from './runtime.ts';
 import type { Suggestion } from './short-path.ts';
-import { duration } from './times.ts';
 import { type Case, OUTSIDE, readTicket } from './ticket.ts';
-import type { SourceState } from './versions.ts';
 
 /** Um passo do painel: o nome como a janela o chama, o tipo, onde ele está, e o tempo, a volta e a posição quando há. */
 export type PanelStep = {

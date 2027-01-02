@@ -1,8 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { killOrphans, notify } from './system/index.ts';
 import { reasonToNotify } from './notice.ts';
-import { runDir, viewRun } from './store.ts';
-import { isAwaiting } from './state.ts';
+import { isAwaiting, runDir, viewRun } from './run/index.ts';
 
 // Chamado pelo vigia quando o condutor morre. O motivo vem do estado, e não da morte: se o condutor
 // caiu enquanto avisava que terminou, o que aconteceu com a execução continua sendo ter terminado.

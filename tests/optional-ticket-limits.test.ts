@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { checkWorker } from '../src/programs.ts';
-import { checkRuntime } from '../src/runtime.ts';
+import { checkRuntime } from '../src/run/runtime.ts';
 import { flag } from './agents.ts';
 import { DRAFT, DraftWorld, LAST_CASE, TICKET_RUNTIME, WRONG } from './drafts.ts';
 

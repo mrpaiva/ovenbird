@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkFlow } from '../src/flow.ts';
+import { checkFlow } from '../src/run/flow.ts';
 import { agent, type Options, RUNTIME } from './agents.ts';
 import { freight, proofSteps, ProofWorld } from './proofs.ts';
 import { caseText } from './tickets.ts';

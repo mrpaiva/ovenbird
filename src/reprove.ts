@@ -2,11 +2,9 @@ import { findMove, shortName, type Move } from './branch.ts';
 import { blockedMove, MAX_TRIES } from './delivering.ts';
 import { conflictText } from './delivery.ts';
 import { oneLine, Refused } from './system/index.ts';
-import { deliverStep, type Flow, own, type Project } from './flow.ts';
+import { deliverStep, type Flow, own, type Project, reviewState, type RunDir, type RunState } from './run/index.ts';
 import { Comparison, type Place } from './overlap.ts';
 import { checkDelivered } from './publishing.ts';
-import { reviewState, type RunState } from './state.ts';
-import type { RunDir } from './store.ts';
 import { BrokenCopy, onCopy, openObjects } from './worktree.ts';
 
 /**

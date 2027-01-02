@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { branchName } from '../src/branch.ts';
-import { checkFlow } from '../src/flow.ts';
+import { checkFlow } from '../src/run/flow.ts';
 import { BRANCH, deliverySteps, DeliveryWorld } from './deliveries.ts';
 import { assertState, done, FIXED, freight, proofSteps, read, STRAIGHT } from './proofs.ts';
 import { flow, person, script } from './world.ts';

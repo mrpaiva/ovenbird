@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
-import type { RunEvent } from '../src/journal.ts';
-import type { Flow } from '../src/flow.ts';
-import { activeStop, isPlanLimit, planFacts } from '../src/plan-limit.ts';
-import { computeState } from '../src/state.ts';
+import type { RunEvent } from '../src/run/journal.ts';
+import type { Flow } from '../src/run/flow.ts';
+import { activeStop, isPlanLimit, planFacts } from '../src/run/plan-limit.ts';
+import { computeState } from '../src/run/state.ts';
 import { commit } from './tickets.ts';
 import { World } from './world.ts';
 

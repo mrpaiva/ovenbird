@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { own } from './flow.ts';
-import type { Comparison } from './results.ts';
+import { type Comparison, own } from './run/index.ts';
 
 /** Como um teste terminou: quem não rodou não passou, e nem por isso falhou. */
 export type TestOutcome = 'passed' | 'failed' | 'skipped';
