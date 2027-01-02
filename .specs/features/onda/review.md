@@ -98,6 +98,17 @@ Revisado: `56dd576`, da execução `729urj`, sobre `5ca628f`, em 2027-01-02, por
 - **Fora do Scope:** `src/preparation/configured.ts` ganhou `findConfigured`, porque `findProject` aceita um arquivo da pasta atual e o critério 2 não.
 - **Consertos errados:** de 39, os testes pegaram 12. Dos 27 que escaparam, 4 não mudam nada do que o ticket pede; para os outros entraram seis testes na junção, e 21 deles, refeitos, caem.
 
-**Fica para a parte 2:** uma aprovação dentro de um comentário HTML ainda vale, uma data que não existe também, e um `repository` que não é a raiz do repositório só é recusado no `run`.
+**Fica para a parte 4:** uma aprovação dentro de um comentário HTML ainda vale, e uma data que não existe também. Um `repository` que não é a raiz do repositório foi resolvido na parte 2.
 
 **Acertado na junção:** a spec não dizia que `ticket` é obrigatório nesta fase, nem a dica que sai com um campo `model`.
+
+## Issue 115, parte 2: conferir o fluxo da onda
+
+Revisado: `9d4a013`, da execução `t0r0is`, sobre `92f63da`, em 2027-01-02, por quem não escreveu o código. **Veredito: os quatro critérios passam, sem defeito.**
+
+- **O campo `wave`:** nulo, lista, texto, `__proto__` e `flow` vazio são recusados com o mesmo texto em `check`, `run`, `ticket` e `wave check`.
+- **O fluxo:** pasta no lugar do arquivo, JSON quebrado e passos errados saem como em `ovenbird check <fluxo>`, com o prefixo em cada linha.
+- **Comandos de hoje:** `check`, `run` e `status` iguais antes e depois, com e sem `wave`. A recusa da raiz saiu igual em seis situações com vários erros juntos.
+- **Consertos errados:** de 21, os testes pegaram 18. Os três que escaparam ganharam teste na junção.
+
+**Já era assim:** um `repository` com quebra de linha no nome sai em duas linhas na recusa da raiz, em `check` e agora em `wave check`. O ticket mandou não mudar esse texto.

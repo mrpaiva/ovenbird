@@ -107,6 +107,12 @@ Os tickets são a parte 3 da issue 115. A branch de partida, as branches da onda
 - Na [revisão independente](../.specs/features/onda/review.md): os sete critérios com entradas próprias, e a ordem e as voltas comparadas com outra conta em 40 mil listas sorteadas. Nenhum defeito que mude o resultado.
 - Na junção entraram seis testes, para as sabotagens que a revisão viu passar.
 
+## Como foi conferido, em 2027-01-02 (issue 115, parte 2)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`9d4a013`): 1.555 testes de 48 arquivos, nenhuma falha, `skipped 0`.
+- Na [revisão independente](../.specs/features/onda/review.md): os quatro critérios com entradas próprias, e `check`, `run` e `status` comparados antes e depois. Nenhum defeito.
+- Na junção entraram três conferências, para as sabotagens que a revisão viu passar.
+
 ## O que não deu para testar
 
 - **Esperar 15 minutos de verdade.** Os testes de processo trocam o prazo pelo parâmetro `idleSeconds` de `runClaude`, de 1 s ou 1,5 s; só o teste de função usa os 900 s do código.

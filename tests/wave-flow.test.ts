@@ -116,12 +116,13 @@ test('issue 115, parte 2, critério 1: o campo wave do projeto é um objeto com 
     [[], 'wave precisa ser um objeto'],
     [{}, 'wave: falta o campo flow'],
     [{ flow: 1 }, 'wave: flow precisa ser um texto'],
+    [{ flow: ' ' }, 'wave: flow precisa ser um texto'],
     [{ flow: 'x', cor: 1 }, 'wave: campo desconhecido: cor'],
   ];
   for (const [wave, line] of cases) assert.deepEqual(checkProject({ ...base, wave }), [line]);
 });
 
-test('issue 115, parte 2, critério 1: com wave certo ou errado, check faz o mesmo sem o fluxo da onda ser lido', (t) => {
+test('issue 115, parte 2, critério 1: com wave certo, check faz o mesmo, sem ler o fluxo da onda, nem quando ele falta ou está quebrado', (t) => {
   const sem = mundoOnda(t, { project: { wave: undefined } });
   const semSaida = runCli(sem, sem.home, 'check', 'cfg/project.json', '46.md');
   assert.equal(semSaida.code, 0, semSaida.err.join('\n'));
@@ -169,6 +170,12 @@ test('issue 115, parte 2, critério 2: sem wave, a falta sai com o caminho do pr
   const byName = runCli(nomeado, nomeado.home, 'wave', 'check', 'onda.json');
   assert.equal(byName.code, 1);
   assert.deepEqual(byName.err, [`falta o fluxo da onda em ${nomeado.path('.config/ovenbird/loja/project.json')}`]);
+});
+
+test('issue 115, parte 2, critério 2: um projeto em pasta com quebra de linha no nome sai numa linha só', (t) => {
+  const mundo = mundoOnda(t, { project: { wave: undefined }, onda: { ...ONDA, project: 'c\nfg/project.json' } });
+  fs.renameSync(mundo.path('cfg'), mundo.path('c\nfg'));
+  assert.deepEqual(comD(mundo, runCli(mundo, mundo.home, 'wave', 'check', 'onda.json').err), ['falta o fluxo da onda em D/c fg/project.json']);
 });
 
 test('issue 115, parte 2, critério 2: um fluxo da onda quebrado sai com as linhas de check, cada uma com o prefixo', (t) => {
@@ -265,6 +272,16 @@ test('issue 115, parte 2, critério 4: com repository numa pasta de dentro do re
     '#46: #45 não está nesta onda',
     'projeto: repository precisa ser a raiz do repositório, e não uma pasta de dentro dele: D/repo/docs',
   ]);
+});
+
+test('issue 115, parte 2, critério 4: com a base errada e repository numa pasta de dentro, sai a base, como em check', (t) => {
+  const mundo = mundoOnda(t, { project: { base: 'nada' } });
+  const file = mundo.path('cfg/project.json');
+  writeJson(file, { ...JSON.parse(fs.readFileSync(file, 'utf8')), repository: mundo.path('repo/docs') });
+  const { code, err } = runCli(mundo, mundo.home, 'wave', 'check', 'onda.json');
+  assert.equal(code, 1);
+  assert.equal(err.length, 1, err.join('\n'));
+  assert.ok(err[0]!.startsWith('projeto: base: nada não é um commit de '), err[0]);
 });
 
 test('issue 115, parte 2, critério 4: com repository que não existe, saem só a lista e o erro do projeto', (t) => {
