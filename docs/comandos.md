@@ -51,6 +51,8 @@ Dentro de uma caixa que encerra tudo ao fechar, como a do `bwrap` ou a do sandbo
 | `allows` | opcional: o que a issue libera; só `dados`, `login ou permissão`, `dinheiro`, `dependência`, `roda sozinho`, `atualização automática` e `regra do repositório` |
 | `ticket` | o arquivo do ticket da issue; o caminho parte da pasta do arquivo da onda, ou é absoluto, e cada issue tem o seu arquivo |
 
+A spec está aprovada com uma linha `**Approved**: AAAA-MM-DD - user: "…"` antes do primeiro título de nível 2, com uma data que existe no calendário. O que está num comentário HTML, aprovação ou critério, não conta. Um comentário aberto no meio de um parágrafo, que não fecha nele, é texto, como na página.
+
 O projeto precisa de `"wave": {"flow": "onda/flow.json"}`, com o caminho a partir da pasta do `project.json`. O fluxo precisa passar em `ovenbird check <fluxo.json>` e ter um passo que aprova o ticket e um que entrega numa branch. Os erros saem juntos, na ordem: lista, projeto, fluxo da onda, spec e tickets.
 
 Cada ticket é conferido como `ovenbird check <projeto> <ticket>` faz, com o fluxo da onda, menos a máquina, o login, `tools` e `checks`, que dependem da hora de começar. Os tickets só são lidos quando o projeto e o fluxo da onda servem, e saem na ordem do arquivo. Um erro sai com a issue antes.
