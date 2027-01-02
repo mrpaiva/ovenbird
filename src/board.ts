@@ -335,17 +335,27 @@ export function sameBoard(a: Board, b: Board): boolean {
 type Place = 'old' | 'cancelled' | { column: Column; line?: string; review?: string; counted?: false };
 
 /**
+ * A etiqueta do gasto, como o pé do cartão a escreve: `US$ 0,22`, com `ao menos` na frente quando a conta ficou incompleta. Falta
+ * sem etapa ou sem gasto gravado. A confirmação de cancelar usa o mesmo texto, para não haver duas contas.
+ */
+export function spentPart({ times, spent }: Seen): string | undefined {
+  if (times === undefined || times.stages.length === 0 || spent === undefined) return undefined;
+  return `${spent.incomplete ? 'ao menos ' : ''}US$ ${spent.usd}`;
+}
+
+/**
  * As partes do pé do cartão, na ordem: o tempo de trabalho e, se há, o gasto: `6 min` e `US$ 0,22`. O tempo é o `total` do
  * `status`, em segundos; o quadro escreve minutos para baixo. Sem nenhuma etapa, não há partes; sem gasto gravado, sai só o
  * tempo. O painel usa as mesmas partes como etiquetas; `footOf` as junta com ` · `, para não haver duas contas.
  */
-export function footParts({ times, spent }: Seen): string[] {
+export function footParts(one: Seen): string[] {
+  const { times } = one;
   if (times === undefined || times.stages.length === 0) return [];
   // Abaixo de um minuto, "ao menos menos de 1 min" não diz nada.
   const late = times.total >= 60 && times.stages.some(({ at_least: atLeast }) => atLeast === true);
   const worked = `${late ? 'ao menos ' : ''}${workedText(times.total)}`;
-  if (spent === undefined) return [worked];
-  return [worked, `${spent.incomplete ? 'ao menos ' : ''}US$ ${spent.usd}`];
+  const spent = spentPart(one);
+  return spent === undefined ? [worked] : [worked, spent];
 }
 
 /** O pé do cartão: as partes de `footParts` juntadas com ` · `, ou `undefined` quando não há nenhuma. */
