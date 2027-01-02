@@ -234,7 +234,9 @@ Parte 11, terceiro e último ticket. Resultado de 2027-01-02, com Node 24.18.0, 
 
 Rodaram:
 
-- Na caixa: `npm run typecheck`, sem erro; `node --test tests/modules.test.ts tests/claude-box.test.ts`, com 39 testes e nenhuma falha; os 3 programas da prova em `.ovenbird/`, com a saída igual à esperada (`[0,"o programa claude não está mais no PATH"]`, `true` e `0`); a conferência `testes`, com 114 casos e nenhuma falha; e a conferência `sabotagens em dia`, sem trecho desatualizado. `tests/stalled-call.test.ts`, que mudou, não roda inteiro na caixa, porque abre outra caixa. A suíte inteira fica para o CI.
+- Na caixa: `npm run typecheck`, sem erro; `node --test tests/modules.test.ts tests/claude-box.test.ts`, com 39 testes e nenhuma falha; os 3 programas da prova em `.ovenbird/`, com a saída igual à esperada (`[0,"o programa claude não está mais no PATH"]`, `true` e `0`); a conferência `testes`, com 114 casos e nenhuma falha; e a conferência `sabotagens em dia`, sem trecho desatualizado. `tests/stalled-call.test.ts`, que mudou, não roda inteiro na caixa, porque abre outra caixa.
+- Fora da caixa: 25 arquivos ligados à mudança, com 715 testes, nenhuma falha e nenhum pulado. `tests/stalled-call.test.ts` está entre eles.
+- `npm --prefix app run check`: 306 testes e nenhuma falha.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |

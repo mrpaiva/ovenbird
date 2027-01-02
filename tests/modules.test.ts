@@ -538,6 +538,7 @@ test('módulos, critério 16: o nome do Claude é acusado fora de agent, e cada 
     "const a = ['claude.json', 'claude'];",
     "const a = 'troque em claude.json';",
     "const a = '/x/.claude';",
+    "const a = '.claude-box';",
     'const a = /claude.md/;',
     'const a = 1; // claude',
   ];
