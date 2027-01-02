@@ -17,7 +17,8 @@ import { PROOF_DIR } from './paths.ts';
 import { readHabits, readPlanned, readPrefixes, readTree } from './repository.ts';
 import { type Suggestion, suggestionLine, suggestPath } from './short-path.ts';
 import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
-import { checkRoles, checkRuntime, cloudWarnings, opencodeModels, rolesInUse, type RuntimePlan, usesOpencode } from './runtime.ts';
+import { checkWorker, cloudWarnings, opencodeModels, usesOpencode } from './programs.ts';
+import { checkRoles, checkRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { readTicket } from './ticket.ts';
 import type { TicketState } from './state.ts';
 import { readProject, type RunDir, ticketTitle } from './store.ts';
@@ -151,7 +152,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
     if (project.runtime === undefined) errors.push('projeto: falta o campo runtime: o arquivo do RuntimePlan, com o modelo de cada papel e, se você quiser, os limites');
     else {
       const given = parse(readText(project.runtime, 'o RuntimePlan'), `o RuntimePlan ${project.runtime}`);
-      const problems = checkRuntime(given, roles);
+      const problems = checkRuntime(given, roles, checkWorker);
       errors.push(...problems.map((problem) => `RuntimePlan: ${problem}`));
       if (problems.length === 0) {
         runtime = given as RuntimePlan;

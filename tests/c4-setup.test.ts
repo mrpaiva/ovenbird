@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkProject } from '../src/flow.ts';
+import { checkWorker } from '../src/programs.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { deduce } from '../src/setup.ts';
 import { ShortWorld, small } from './shorts.ts';
@@ -185,7 +186,7 @@ test('C13, C15: a configuração que sai do setup é aceita pelo check, com o ca
   const { next } = JSON.parse(fs.readFileSync(world.config('loja', 'flow/flow.json'), 'utf8')).steps.approve;
   assert.equal(next.approved_short, next.approved);
   const runtime = JSON.parse(fs.readFileSync(world.config('loja', 'claude.json'), 'utf8'));
-  assert.deepEqual(checkRuntime(runtime, ['tester', 'planner', 'implementer', 'reviewer']), []);
+  assert.deepEqual(checkRuntime(runtime, ['tester', 'planner', 'implementer', 'reviewer'], checkWorker), []);
   assert.deepEqual(Object.keys(runtime.short), ['tester', 'planner', 'reviewer']);
 });
 

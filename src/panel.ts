@@ -341,7 +341,7 @@ function cancelOf(one: Seen, state: RunState, title: string, act: 'approve' | 'a
  */
 function continuesTalk(flow: Flow, state: RunState, program: RoleRuntime['program'] | undefined): boolean {
   const step = own(flow.steps, state.current);
-  if (step === undefined || step.kind !== 'agent' || !state.started || state.session === undefined || program !== 'claude-code') return false;
+  if (step === undefined || step.kind !== 'agent' || !state.started || state.session === undefined || program === undefined || program === 'opencode') return false;
   return !(step.role === 'planner' && state.replied?.session === state.session);
 }
 

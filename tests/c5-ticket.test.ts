@@ -9,6 +9,7 @@ import { adviceLines, draftProblems, fitIssue, fixLines, isGrounded, readDecisio
 import { shellWord } from '../src/errors.ts';
 import { startProgress } from '../src/progress.ts';
 import { readRole } from '../src/roles.ts';
+import { checkWorker } from '../src/programs.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { readTicket } from '../src/ticket.ts';
 import { flag, spentOut, split } from './agents.ts';
@@ -574,8 +575,8 @@ test('C22: um preparo que não dá para entender é recusado, e um ticket à mã
 
 test('C17: sem o campo ticket, ou com ele errado, o comando diz o que falta', (t) => {
   const roles = ['tester', 'planner', 'implementer', 'reviewer'] as const;
-  assert.deepEqual(checkRuntime(TICKET_RUNTIME, roles), []);
-  assert.deepEqual(checkRuntime({ ...TICKET_RUNTIME, ticket: { writer: { program: 'claude-code', model: 'a' }, limits: { usd: 0, minutes: 1 }, leitor: {} } }, roles), [
+  assert.deepEqual(checkRuntime(TICKET_RUNTIME, roles, checkWorker), []);
+  assert.deepEqual(checkRuntime({ ...TICKET_RUNTIME, ticket: { writer: { program: 'claude-code', model: 'a' }, limits: { usd: 0, minutes: 1 }, leitor: {} } }, roles, checkWorker), [
     'ticket: campo desconhecido: leitor', 'ticket: falta o campo reader', 'ticket: writer: falta o campo effort', 'ticket: limits: usd precisa ser um número maior que 0',
   ]);
   const { ticket: _, ...runtime } = TICKET_RUNTIME;

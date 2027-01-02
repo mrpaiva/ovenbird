@@ -168,7 +168,7 @@ Restam ciclos só de tipo entre arquivos do mesmo módulo: `journal`, `runtime` 
 | domain | none - nenhum termo muda de sentido |
 | stored data | nothing to migrate - nenhum evento, arquivo ou campo muda |
 | readers | none - ninguém passa a ver dado novo |
-| shared code | `checkRuntime` passa a receber os programas aceitos - callers (`grep -rn "checkRuntime("`): `src/intake.ts`, `src/report.ts`, `tests/c2-suggest.test.ts`, `tests/c4-setup.test.ts`, `tests/c5-ticket.test.ts` (criterion 17) |
+| shared code | `checkRuntime` passa a receber os programas aceitos - callers (`grep -rn "checkRuntime("`): `src/intake.ts`, `src/figures.ts`, `tests/c2-suggest.test.ts`, `tests/c4-setup.test.ts`, `tests/c5-ticket.test.ts` (criterion 17) |
 | shared code | `launchConductor` passa a receber a pasta, e não o `RunDir` - callers: `src/cli.ts` (criterion 14) |
 | shared code | as declarações da tabela de imports mudam de arquivo, com o mesmo nome e o mesmo corpo - callers: contados por parte em [Parts](#parts) (criterion 24) |
 
@@ -334,7 +334,7 @@ Parte 11. Um segundo programa entra mexendo num módulo.
 
 16. The `tests/modules.test.ts` SHALL falhar se uma linha de código fora de `agent` trouxer `claude`, em qualquer caixa, menos as da lista de exceções dele
     - ficam na lista: `claude.json`, o arquivo que a pessoa edita; e `claude.md` e `.claude`, nomes de arquivos do repositório dela
-17. IF o `claude.json` traz um `program` que não é `claude-code` THEN the system SHALL recusar com o texto de hoje, `só pode ser "claude-code"`
+17. IF o `claude.json` traz um `program` que o papel não aceita THEN the system SHALL recusar com o texto de hoje: `só pode ser "claude-code"`, ou `só pode ser "claude-code" ou "opencode"` no `implementer`
 
 ### S6: o motor sem o terminal (P1)
 

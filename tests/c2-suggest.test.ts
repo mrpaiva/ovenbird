@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Changed } from '../src/attention.ts';
 import { checkFlow } from '../src/flow.ts';
+import { checkWorker } from '../src/programs.ts';
 import { checkRuntime } from '../src/runtime.ts';
 import { type Asked, isDependency, isDocs, isTest, judgeChange, risksIn, suggestionLine, suggestPath } from '../src/short-path.ts';
 import { readTicket } from '../src/ticket.ts';
@@ -131,6 +132,6 @@ test('C7: approved_short só vale num fluxo com prova, e leva ao mesmo passo que
 });
 
 test('C8: um modelo errado em short é recusado como em roles', () => {
-  assert.deepEqual(checkRuntime(SHORT_RUNTIME, ['planner']), []);
-  assert.deepEqual(checkRuntime({ ...SHORT_RUNTIME, short: { dono: {}, tester: { program: 'claude-code', model: '-x', effort: 'high' } } }, ['planner']), ['short: papel desconhecido: dono', 'short.tester: model não parece o nome de um modelo']);
+  assert.deepEqual(checkRuntime(SHORT_RUNTIME, ['planner'], checkWorker), []);
+  assert.deepEqual(checkRuntime({ ...SHORT_RUNTIME, short: { dono: {}, tester: { program: 'claude-code', model: '-x', effort: 'high' } } }, ['planner'], checkWorker), ['short: papel desconhecido: dono', 'short.tester: model não parece o nome de um modelo']);
 });

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { checkWorker } from '../src/programs.ts';
 import { checkRuntime, ROLES } from '../src/runtime.ts';
 import { World } from './world.ts';
 
@@ -40,7 +41,7 @@ test('issue 114, parte 5, critério 1: o setup não grava limite e diz como pôr
   assert.equal('limits' in runtime.ticket, false);
   assert.ok(runtime.ticket.writer);
   assert.ok(runtime.ticket.reader);
-  assert.deepEqual(checkRuntime(runtime, [...ROLES]), []);
+  assert.deepEqual(checkRuntime(runtime, [...ROLES], checkWorker), []);
 });
 
 test('issue 114, parte 5, critério 2: os três exemplos não trazem limite, e checkRuntime os aceita', () => {
@@ -48,7 +49,7 @@ test('issue 114, parte 5, critério 2: os três exemplos não trazem limite, e c
     const runtime = JSON.parse(fs.readFileSync(path.join(EXAMPLES, name, 'claude.json'), 'utf8'));
     assert.equal('limits' in runtime, false, `${name} traz limits`);
     assert.equal('limits' in (runtime.ticket ?? {}), false, `${name} traz ticket.limits`);
-    assert.deepEqual(checkRuntime(runtime, []), []);
+    assert.deepEqual(checkRuntime(runtime, [], checkWorker), []);
   }
 });
 
@@ -67,7 +68,7 @@ for (const [name, { runs, limits }] of Object.entries(PUT)) {
     execFileSync('sh', ['-euc', line], { env: { ...process.env, dir } });
     const after = JSON.parse(fs.readFileSync(path.join(dir, 'claude.json'), 'utf8'));
     assert.deepEqual(after, { ...before, limits });
-    assert.deepEqual(checkRuntime(after, []), []);
+    assert.deepEqual(checkRuntime(after, [], checkWorker), []);
 
     const ask = lines.find((text) => text.startsWith("printf 'O teste vai chamar o Claude"))!;
     const promised = Number(/até cerca de US\$ ([\d,]+)/.exec(ask)![1]!.replace(',', '.'));

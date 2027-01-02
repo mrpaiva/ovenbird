@@ -28,7 +28,8 @@ import { takeStepSlot } from './slots.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { checkQuotes, readHabits, readTree } from './repository.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
-import { balance, claudeModels, grantedLimits, type Role, type RoleRuntime, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
+import { type ClaudeRuntime, claudeModels, type OpencodeRuntime } from './programs.ts';
+import { balance, grantedLimits, type Role, roleRuntime, rolesInUse, type RuntimePlan } from './runtime.ts';
 import { briefOthers, judgePointed, type Pointed } from './others.ts';
 import { newRules, returnable } from './rules.ts';
 import { commandBox, type Mounted, opencodeBox, writeBoxFiles } from './sandbox.ts';
@@ -52,8 +53,8 @@ export type AgentWork = {
 };
 
 /** O papel no caminho, com o programa que o chama. Só quem implementa pode usar o opencode: outro papel com ele é defeito do Ovenbird. */
-function chosenRuntime(runtime: RuntimePlan, role: Role, path: RunState['path']): RoleRuntime {
-  const chosen = roleRuntime(runtime, role, path)!;
+function chosenRuntime(runtime: RuntimePlan, role: Role, path: RunState['path']): ClaudeRuntime | OpencodeRuntime {
+  const chosen = roleRuntime(runtime, role, path)! as ClaudeRuntime | OpencodeRuntime;
   if (chosen.program === 'opencode' && role !== 'implementer') throw new Error(`defeito do Ovenbird: o papel ${role} usa o opencode, e só quem implementa pode usá-lo`);
   return chosen;
 }

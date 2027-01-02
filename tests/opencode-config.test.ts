@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import { runAgent } from '../src/agent.ts';
 import type { Flow } from '../src/flow.ts';
-import { checkRuntime, type Role, roleRuntime, type RuntimePlan, usesOpencode } from '../src/runtime.ts';
+import { checkWorker, usesOpencode } from '../src/programs.ts';
+import { checkRuntime, type Role, roleRuntime, type RuntimePlan } from '../src/runtime.ts';
 import type { RunState } from '../src/state.ts';
 import { agent, agentSteps, AgentWorld, RUNTIME } from './agents.ts';
 import { DraftWorld, TICKET_RUNTIME } from './drafts.ts';
@@ -26,7 +27,7 @@ const ONLY_ROLE = 'program: o opencode só escreve o código; use "claude-code" 
 function plan(roles: Record<string, unknown>, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { version: 1, roles, limits: { usd: 1, minutes: 1 }, ...extra };
 }
-const check = (value: unknown, used: Role[] = ['planner', 'implementer']): string[] => checkRuntime(value, used);
+const check = (value: unknown, used: Role[] = ['planner', 'implementer']): string[] => checkRuntime(value, used, checkWorker);
 const ROLES_OK = { planner: CLAUDE, implementer: CLAUDE };
 
 /** Um fluxo com o caminho curto, e um sem ele, só para ver se `usesOpencode` olha o `approved_short`. */

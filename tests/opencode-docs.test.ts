@@ -6,7 +6,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { emptyStream, findStall } from '../src/claude.ts';
 import { afterTurn, emptyTurn, isStuck, startPulse, turnOutcome } from '../src/opencode.ts';
-import { checkRuntime, cloudWarnings, ROLES, type RuntimePlan } from '../src/runtime.ts';
+import { checkWorker, cloudWarnings } from '../src/programs.ts';
+import { checkRuntime, ROLES, type RuntimePlan } from '../src/runtime.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -61,7 +62,7 @@ test('issue 171, parte J, critério 2: o exemplo da Seção é um RuntimePlan qu
   const [block] = [...text.matchAll(/^```json\s*\n([^]*?)^```\s*$/gm)].map((match) => match[1]!);
   assert.ok(block !== undefined, 'o bloco json da Seção não fecha');
   const plan = JSON.parse(block) as RuntimePlan;
-  assert.deepEqual(checkRuntime(plan, ROLES), []);
+  assert.deepEqual(checkRuntime(plan, ROLES, checkWorker), []);
   assert.deepEqual(plan.roles.implementer, { program: 'opencode', model: 'opencode/deepseek-v4.1-flash-free' });
   for (const role of ['planner', 'tester', 'reviewer'] as const) {
     assert.equal(plan.roles[role]?.program, 'claude-code', `o papel ${role} deveria ser do Claude Code`);

@@ -218,9 +218,19 @@ Rodaram:
 
 A suíte inteira ficou para o CI.
 
+Parte 11, segundo ticket. Resultado de 2027-01-01, com Node 24.18.0, numa caixa Linux.
+
+O que o motor sabia de cada programa de agente saiu de `src/runtime.ts`, do módulo `run`, e foi para `src/programs.ts`, do módulo `agent`: o nome de cada programa, o formato do modelo e do esforço, quem pode usar o opencode, os modelos que uma execução pede e o aviso da nuvem. `checkRuntime` recebe de quem chama a função que confere um papel (`checkWorker`, de `src/programs.ts`), e `src/intake.ts` e `src/figures.ts` passam essa função. `src/runtime.ts` e `src/panel.ts` não trazem mais `claude` fora de comentário. Os textos de recusa são os mesmos.
+
+Rodaram:
+
+- Na caixa: `npm run typecheck`, sem erro; `node --test tests/programs.test.ts tests/modules.test.ts`, com 36 testes e nenhuma falha; os 3 programas da prova em `.ovenbird/`, com a saída igual à esperada; a conferência `testes`, com 112 casos e nenhuma falha; e a conferência `sabotagens em dia`, sem trecho desatualizado.
+- Na caixa, não rodaram inteiros: `tests/c4-setup.test.ts`, `tests/c5-ticket.test.ts`, `tests/no-default-limits.test.ts`, `tests/opencode-check.test.ts`, `tests/opencode-config.test.ts`, `tests/opencode-docs.test.ts`, `tests/opencode-run.test.ts`, `tests/optional-limits.test.ts` e `tests/optional-ticket-limits.test.ts`. Deles, 215 casos, com 91 passando, 68 falhando e 56 pulados. As falhas vêm da caixa dos comandos, que não cria o namespace `bwrap` aqui (`a caixa dos comandos não isola`). Uma delas é um `SyntaxError` de JSON vazio, de um comando que não chegou a rodar. Esses nove arquivos ficam para rodar fora da caixa, com `node --test` sobre a lista deles.
+
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 16 | só o agente conhece o fornecedor: a caixa, as variáveis e a pasta do login do Claude Code ficam em `src/claude-box.ts`, e `src/sandbox.ts`, `src/machine.ts` e `src/intake.ts` não trazem o nome `claude` | em parte: falta a regra em `tests/modules.test.ts` que acusa o nome fora de `agent` | `módulos, critério 16`, em `tests/claude-box.test.ts` |
+| 16 | só o agente conhece o fornecedor: a caixa, as variáveis e a pasta do login do Claude Code ficam em `src/claude-box.ts`; os nomes dos programas ficam em `src/programs.ts`; e `src/sandbox.ts`, `src/machine.ts`, `src/intake.ts`, `src/runtime.ts` e `src/panel.ts` não trazem o nome `claude` | em parte: falta a regra em `tests/modules.test.ts` que acusa o nome fora de `agent` | `módulos, critério 16`, em `tests/claude-box.test.ts` e `tests/programs.test.ts` |
+| 17 | `checkRuntime` recebe de quem chama a função que confere um papel, e um `program` que o papel não aceita é recusado com o texto de hoje | passou | `módulos, critério 17`, em `tests/programs.test.ts` |
 
 ## S6: o motor sem o terminal
 

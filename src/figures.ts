@@ -1,4 +1,5 @@
 import { type Flow, isTerminal, own } from './flow.ts';
+import { checkWorker } from './programs.ts';
 import { checkRuntime, grantedLimits, type Limits, type Role, roleRuntime, type RuntimePlan } from './runtime.ts';
 import type { RunState, Share } from './state.ts';
 import { lastWrite, readEvents, readRuntime, type RunDir, type RunView } from './store.ts';
@@ -62,7 +63,7 @@ export function toUsage({ run, flow, state }: RunView): RunUsage {
 export function runtimeIfThere(run: RunDir): RuntimePlan | undefined {
   try {
     const runtime = readRuntime(run);
-    return checkRuntime(runtime, []).length === 0 ? runtime : undefined;
+    return checkRuntime(runtime, [], checkWorker).length === 0 ? runtime : undefined;
   } catch {
     return undefined;
   }
