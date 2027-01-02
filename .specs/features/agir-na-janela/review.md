@@ -436,3 +436,22 @@ Treze quebras de propósito: os testes pegaram dez. As outras três ganharam tes
 - **Corrigido.** Colar mais de 10.000 caracteres cortava o texto sem aviso.
 - **Corrigido.** Uma pergunta sem nenhuma resposta ficava sem botão e sem a linha do terminal.
 - **Fica como está.** Ao fechar e reabrir o painel durante um "Enviar", "Enviando…" aparece na resposta que ele usou, e não no botão.
+
+## Parte 5-1, segunda metade: os textos da confirmação
+
+Revisado: `43aedc5`, da execução `i6cu8b`, sobre `90aaa7e`, em 2027-01-01. Só o leitor mudou: a janela ainda não mostra a confirmação.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 35 | passa no leitor | A nova prova abandonada pela metade perde o comando do terminal e ganha os textos de abandonar |
+| 36 | passa no leitor | O título, a frase, os itens e o botão; sem gasto gravado, sem o item dele; sem "Nenhuma branch é criada." quando já há uma |
+| 38 | passa no leitor | A branch é a da última entrega, também numa entrega reaberta duas vezes |
+
+Os três casos do ticket foram refeitos por outro script, com o mesmo resultado. Onze quebras de propósito: os testes pegaram nove.
+
+### Achados
+
+- **Corrigido, no comentário.** `abandonedBox` ainda dizia que o comando do terminal termina a nova prova. Agora é o `cancel` dela.
+- **Aceito.** As outras duas quebras tiram a proteção contra um erro ao montar os textos, e uma nova prova sem entrega anterior, que o motor não grava.
+- **Até a parte 5-2.** A caixa da nova prova abandonada pela metade mostra só `ovenbird status`, que diz como seguir: o botão que a termina vem com a confirmação.
+- **Não visto.** Nenhuma execução de verdade era uma nova prova nesta hora: esses textos foram conferidos em execuções montadas.
