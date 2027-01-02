@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
-import { type Box, openBox, openLog } from './system/index.ts';
+import { type Box, openBox, openLog } from '../system/index.ts';
 import { asData } from './prompt.ts';
 
 export const COMMAND_SECONDS = 600;

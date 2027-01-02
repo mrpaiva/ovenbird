@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { emptyStream, exitProblem, follow, hasSession, readLine, readStream } from '../src/claude.ts';
-import { emptyTurn, readTurnLine } from '../src/opencode.ts';
+import { emptyStream, exitProblem, follow, hasSession, readLine, readStream } from '../src/agent/claude.ts';
+import { emptyTurn, readTurnLine } from '../src/agent/opencode.ts';
 import { World } from './world.ts';
 
 // O condutor lê o que os programas dos agentes escrevem. Uma linha que nunca termina não pode ocupar a memória dele.

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emptyStream, readLine, windowOf, type Stream } from '../src/claude.ts';
+import { emptyStream, readLine, windowOf, type Stream } from '../src/agent/claude.ts';
 import type { Flow } from '../src/run/flow.ts';
 import type { EventBody, RunEvent, Usage } from '../src/run/journal.ts';
-import { chooseTalk, talkInQuestion, type Piece, type Talk } from '../src/planner-talk.ts';
+import { chooseTalk, talkInQuestion, type Piece, type Talk } from '../src/agent/planner-talk.ts';
 import { computeState, type RunState } from '../src/run/state.ts';
 
 // Os limites da spec aparecem como números nos testes; a constante do código não entra aqui.

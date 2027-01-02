@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Changed } from '../src/repository/attention.ts';
 import { checkFlow } from '../src/run/flow.ts';
-import { checkWorker } from '../src/programs.ts';
+import { checkWorker } from '../src/agent/programs.ts';
 import { checkRuntime } from '../src/run/runtime.ts';
 import { type Asked, isDependency, isDocs, isTest, judgeChange, risksIn, suggestionLine, suggestPath } from '../src/ticket/short-path.ts';
 import { readTicket } from '../src/ticket/ticket.ts';

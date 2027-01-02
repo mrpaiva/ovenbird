@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { oneLine, shellWord } from '../src/system/errors.ts';
-import { findingPrograms } from '../src/handoff.ts';
-import { type Briefing, writePrompt } from '../src/prompt.ts';
-import type { Instructions } from '../src/roles.ts';
+import { findingPrograms } from '../src/agent/handoff.ts';
+import { type Briefing, writePrompt } from '../src/agent/prompt.ts';
+import type { Instructions } from '../src/agent/roles.ts';
 import type { Finding } from '../src/run/results.ts';
 import type { RunDir } from '../src/run/store.ts';
 

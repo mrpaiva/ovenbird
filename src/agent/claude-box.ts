@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { closedBox, HOME, homeDir, type Mounted, relayArgs, WORK, workArgs } from './system/index.ts';
+import { closedBox, HOME, homeDir, type Mounted, relayArgs, WORK, workArgs } from '../system/index.ts';
 
 export const PROGRAM = '/opt/claude/claude';
 

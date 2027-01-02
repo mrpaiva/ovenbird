@@ -332,7 +332,7 @@ function cancelOf(one: Seen, state: RunState, title: string, act: 'approve' | 'a
 /**
  * Diz se retomar continua a conversa do passo atual, e não começa outra etapa. Só vale num passo de agente que já começou, com uma
  * conversa, e com o Claude Code. Quem planeja só continua se essa conversa ainda não teve uma resposta: depois dela, o motor pode
- * abrir outra (`src/planner-talk.ts`).
+ * abrir outra (`src/agent/planner-talk.ts`).
  */
 function continuesTalk(flow: Flow, state: RunState, program: RoleRuntime['program'] | undefined): boolean {
   const step = own(flow.steps, state.current);

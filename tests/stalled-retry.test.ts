@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { emptyStream, readLine } from '../src/claude.ts';
+import { emptyStream, readLine } from '../src/agent/claude.ts';
 import type { Flow } from '../src/run/flow.ts';
 import type { RunEvent } from '../src/run/journal.ts';
-import { chooseTalk, type Piece, talkInQuestion } from '../src/planner-talk.ts';
+import { chooseTalk, type Piece, talkInQuestion } from '../src/agent/planner-talk.ts';
 import { computeState, countStall, nextAction, type RunState, stalledTree, visitsLeft } from '../src/run/state.ts';
 import { measureTimes } from '../src/run/times.ts';
 import { AgentWorld, agent, agentSteps, EDIT, flag } from './agents.ts';

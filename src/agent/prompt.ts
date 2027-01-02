@@ -1,8 +1,8 @@
 import type { Worker } from './claude.ts';
-import { type Language, oneLine, shellWord } from './system/index.ts';
-import { type Answer, type Decision, type Halt, isApproving, type Plan, type PlanRule, type ProjectCheck, type Result } from './run/index.ts';
-import { LANGUAGE_NAMES, MAX_RULES } from './repository/index.ts';
-import type { OtherRun } from './parallel/index.ts';
+import { type Language, oneLine, shellWord } from '../system/index.ts';
+import { type Answer, type Decision, type Halt, isApproving, type Plan, type PlanRule, type ProjectCheck, type Result } from '../run/index.ts';
+import { LANGUAGE_NAMES, MAX_RULES } from '../repository/index.ts';
+import type { OtherRun } from '../parallel/index.ts';
 import type { Instructions } from './roles.ts';
 
 export type Briefing = {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
-import { runAgent } from '../src/agent.ts';
+import { runAgent } from '../src/agent/agent.ts';
 import type { Flow } from '../src/run/flow.ts';
-import { checkWorker, usesOpencode } from '../src/programs.ts';
+import { checkWorker, usesOpencode } from '../src/agent/programs.ts';
 import { checkRuntime, type Role, roleRuntime, type RuntimePlan } from '../src/run/runtime.ts';
 import type { RunState } from '../src/run/state.ts';
 import { agent, agentSteps, AgentWorld, RUNTIME } from './agents.ts';

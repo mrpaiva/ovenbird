@@ -61,8 +61,9 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/system/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
 | `src/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/system/runner.ts` | executa um script no `bwrap` e lê o veredito |
-| `src/agent.ts`, `src/prompt.ts`, `src/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
-| `src/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura |
+| `src/agent/index.ts` | a porta do módulo `agent`: só o que os outros módulos usam dele |
+| `src/agent/agent.ts`, `src/agent/prompt.ts`, `src/agent/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
+| `src/agent/planner-talk.ts` | decide se o planejador que volta continua a conversa de antes ou abre outra; função pura |
 | `src/proof/index.ts` | a porta do módulo `proof`: só o que os outros módulos usam dele |
 | `src/proof/proof.ts` | as regras da prova: o que é uma prova quebrada, comparar com o esperado e juntar tudo num veredito; funções puras |
 | `src/proof/junit.ts` | lê o relatório dos testes do projeto e compara o antes com o depois; funções puras |
@@ -71,17 +72,17 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/proof/proving.ts` | conduz os passos com `prove` |
 | `src/proof/proof-report.ts` | o que o `status` diz da prova e da revisão |
 | `skills/ovenbird/` | a [instrução](conversa.md) que um agente segue para conversar pela pessoa |
-| `roles/`, `src/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
-| `src/claude.ts` | chama o Claude Code e entende o que ele responde |
-| `src/claude-box.ts` | a caixa do Claude Code: o que ela monta do login, as variáveis que o acalmam, onde o programa aparece nela e a pasta do login padrão |
-| `src/programs.ts` | o que o motor sabe de cada programa de agente: o nome, o formato do modelo e do esforço, que papel pode usá-lo, os modelos que uma execução pede e o aviso de que o código sai do computador; funções puras |
-| `src/opencode-call.ts` | faz uma chamada do opencode na caixa dele, acompanha a saída e o encerra na hora certa |
-| `src/opencode.ts` | lê o que o opencode diz na saída e decide o desfecho, o lembrete, a retomada e quando ele parou de avançar; funções puras |
+| `roles/`, `src/agent/roles.ts` | as instruções de cada papel, e a cópia que a execução guarda |
+| `src/agent/claude.ts` | chama o Claude Code e entende o que ele responde |
+| `src/agent/claude-box.ts` | a caixa do Claude Code: o que ela monta do login, as variáveis que o acalmam, onde o programa aparece nela e a pasta do login padrão |
+| `src/agent/programs.ts` | o que o motor sabe de cada programa de agente: o nome, o formato do modelo e do esforço, que papel pode usá-lo, os modelos que uma execução pede e o aviso de que o código sai do computador; funções puras |
+| `src/agent/opencode-call.ts` | faz uma chamada do opencode na caixa dele, acompanha a saída e o encerra na hora certa |
+| `src/agent/opencode.ts` | lê o que o opencode diz na saída e decide o desfecho, o lembrete, a retomada e quando ele parou de avançar; funções puras |
 | `src/bridge.ts` | a ponte: roda dentro da caixa do opencode, abre o programa e leva as conexões dele ao socket da saída |
-| `src/exit.ts` | a saída: fora da caixa, só liga a `opencode.ai:443` |
-| `src/answers.ts` | os formatos em que o agente responde ao preparar um ticket, e a leitura deles; funções puras |
+| `src/agent/exit.ts` | a saída: fora da caixa, só liga a `opencode.ai:443` |
+| `src/agent/answers.ts` | os formatos em que o agente responde ao preparar um ticket, e a leitura deles; funções puras |
 | `src/system/sandbox.ts` | as caixas do `bwrap`: o que cada uma enxerga |
-| `src/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
+| `src/agent/commands.ts`, `src/relay.ts` | a ferramenta de comando do agente, atendida fora da caixa dele |
 | `src/repository/worktree.ts`, `src/repository/ending.ts` | a cópia de trabalho e a mudança que sai dela |
 | `src/delivery/index.ts` | a porta do módulo `delivery`: só o que os outros módulos usam dele |
 | `src/delivery/delivery.ts` | o que a entrega diz: a mensagem do commit, o texto, o que ficou sem prova e o aviso de que a base andou; funções puras |
@@ -97,6 +98,6 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/delivery/habits-report.ts` | o que o `check` e a aprovação dizem do repositório, com os avisos, e como a entrega vai sair, para o planejador |
 | `src/delivery/publishing.ts` | o `publish`: o único lugar que envia algo, com o git e o `gh` da pessoa; o `ticket` só lê a issue por eles |
 | `src/system/machine.ts` | confere o espaço em disco, se há `bwrap` e se a caixa isola, e roda nela um comando da conferência |
-| `src/preflight.ts` | confere a máquina antes de gastar: junta o que `src/system/machine.ts` diz do disco e da caixa com o programa de cada agente (se existe, a versão, o login ou os modelos), e diz que programas a caixa não acha |
+| `src/agent/preflight.ts` | confere a máquina antes de gastar: junta o que `src/system/machine.ts` diz do disco e da caixa com o programa de cada agente (se existe, a versão, o login ou os modelos), e diz que programas a caixa não acha |
 | `src/system/notify.ts` | envia o aviso na área de trabalho e guarda o final dele, que o corte não alcança |
 | `src/notice.ts` | o motivo do aviso, pelo estado em que a execução parou; função pura |

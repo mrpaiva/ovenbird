@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type OpencodeOutcome, emptyTurn, readTurnLine, talkId, turnOutcome, turnUsage, type Turn } from '../src/opencode.ts';
+import { type OpencodeOutcome, emptyTurn, readTurnLine, talkId, turnOutcome, turnUsage, type Turn } from '../src/agent/opencode.ts';
 
 // As funções que decidem o que o opencode disse. Nenhum processo, nenhum arquivo, nenhum relógio: a hora é o número escrito aqui.
 

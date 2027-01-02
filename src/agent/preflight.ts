@@ -5,8 +5,8 @@ import path from 'node:path';
 import { defaultLogin, PROGRAM, programBox } from './claude-box.ts';
 import {
   BRIDGE_COMMAND, bwrapProblem, checkIsolation, commandBox, findOnPath, freeBytes, freeSpaceProblem, oneLine, opencodeBox, runInBox, WORK, writeBoxFiles,
-} from './system/index.ts';
-import { runsRoot, type RuntimePlan } from './run/index.ts';
+} from '../system/index.ts';
+import { runsRoot, type RuntimePlan } from '../run/index.ts';
 
 const MIN_VERSION = '2.1.354';
 const MIN_OPENCODE = '2.6.7';

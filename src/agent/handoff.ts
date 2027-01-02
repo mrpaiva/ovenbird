@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { sha256, shellWord, shorten } from './system/index.ts';
-import { brokenText, caseLine, checkLines, evidenceName, namedFiles, readTail } from './proof/index.ts';
-import type { CaseResult, Finding, Kept, Project, Proof, ProofState, RunDir } from './run/index.ts';
-import type { Ticket } from './ticket/index.ts';
+import { sha256, shellWord, shorten } from '../system/index.ts';
+import { brokenText, caseLine, checkLines, evidenceName, namedFiles, readTail } from '../proof/index.ts';
+import type { CaseResult, Finding, Kept, Project, Proof, ProofState, RunDir } from '../run/index.ts';
+import type { Ticket } from '../ticket/index.ts';
 
 /** O que um agente recebe do fim da saída de um programa, em caracteres. */
 const MAX_TAIL = 2000;

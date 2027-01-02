@@ -2,7 +2,7 @@ import {
   checkRuntime, type Flow, grantedLimits, isTerminal, lastWrite, type Limits, measureTimes, own, readCopy, readEvents, readRuntime, type Role,
   roleRuntime, type RunDir, type RunState, type RuntimePlan, type RunView, type Share, type Times,
 } from '../run/index.ts';
-import { checkWorker } from '../programs.ts';
+import { checkWorker } from '../agent/index.ts';
 import { type Case, type Promised, readTicket } from '../ticket/index.ts';
 
 /** Gasto e tempo dos agentes contra os limites já liberados. `role` e `model` são os do agente que está rodando. */

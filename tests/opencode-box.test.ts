@@ -5,9 +5,9 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { serveCommands } from '../src/commands.ts';
-import { openExit } from '../src/exit.ts';
-import { programBox } from '../src/claude-box.ts';
+import { serveCommands } from '../src/agent/commands.ts';
+import { openExit } from '../src/agent/exit.ts';
+import { programBox } from '../src/agent/claude-box.ts';
 import { BRIDGE_COMMAND, commandBox, findOnPath, openBox, opencodeBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { World } from './world.ts';
 

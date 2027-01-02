@@ -9,31 +9,31 @@ import { serveCommands } from './commands.ts';
 import { openExit } from './exit.ts';
 import { afterTurn, callUsage, emptyTurn, lastRefusal, leftAfter, type OpencodeOutcome, opencodeArgs, outcomeOnDisk, outputUnread, readPiece, resumeTalk, spentTold, sumUsage, talkId, turnOutcome, type Turn } from './opencode.ts';
 import { type CallResult, runOpencode } from './opencode-call.ts';
-import { commandBox, type Mounted, oneLine, opencodeBox, openLog, PROOF_DIR, writeBoxFiles } from './system/index.ts';
+import { commandBox, type Mounted, oneLine, opencodeBox, openLog, PROOF_DIR, writeBoxFiles } from '../system/index.ts';
 import {
   alteredFile, type Bench, Cancelled, evidenceName, findingProblem, judgeAgain, judgeFinding, judgeReview, keepFiles, layFiles, proofProblems,
   REVIEW_DIR, runAnswer,
-} from './proof/index.ts';
+} from '../proof/index.ts';
 import {
   type Action, activeStop, type AgentStep, balance, type CaseProgram, computeState, deliverStep, type EventBody, type Finding, type Flow,
   FORBIDDEN_NOTES, grantedLimits, isPlanLimit, isProve, isRetry, type Journal, offersShort, own, type Pause, type PlanStop, type Project, type Proof,
   proveStep, type ProveStep, quotaStop, type QuotaStop, readPlanFacts, readQuotaFacts, type ReviewResult, type Role, roleRuntime, rolesInUse,
   type RunDir, type RunState, type RuntimePlan, stalledTree, takeStepSlot, timeoutSeconds, type Usage, visitsLeft,
-} from './run/index.ts';
+} from '../run/index.ts';
 import {
   baseTree, BrokenCopy, changedAlong, changedNames, checkQuotes, clean, type Copy, deliveryLanguage, diffSummary, discard, exportTree, freeze,
   ignoredFiles, isWhole, lockedPaths, newRules, onCopy, openStore, pickRules, readDiff, readHabits, readTree, returnable, saveTree, snapshot,
   type TreeFile, treeOf, undoProtected,
-} from './repository/index.ts';
-import { describeShape } from './delivery/index.ts';
+} from '../repository/index.ts';
+import { describeShape } from '../delivery/index.ts';
 import { findProgram } from './preflight.ts';
 import { type Briefing, opencodePrompt, writeContinue, writePrompt, writeReturn } from './prompt.ts';
 import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-talk.ts';
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { type ClaudeRuntime, claudeModels, type OpencodeRuntime } from './programs.ts';
-import { briefOthers, judgePointed, type Pointed } from './parallel/index.ts';
-import { readTicket, type Ticket } from './ticket/index.ts';
+import { briefOthers, judgePointed, type Pointed } from '../parallel/index.ts';
+import { readTicket, type Ticket } from '../ticket/index.ts';
 
 export type AgentWork = {
   run: RunDir;
