@@ -162,7 +162,7 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 33 | provado: o leitor põe a hora da queda na frase (no mesmo dia ou em outro), a pergunta e o lugar do cartão; nas falhas, a frase do quadro e `Retomo?`; e o botão `Retomar deste passo`, com a linha que diz que retomar não abre limite novo; o desenho e o botão estão na parte 4-2, abaixo | passou | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 33` |
-| 35 | provado: no que a janela não resolve, a pergunta e o motivo; com o condutor vivo (espera de outra execução presa e fila presa por `machine.json`), também `Para cancelar`; numa parada que o quadro não conhece, sem ele; na nova prova abandonada pela metade, a pergunta, sem comando, e a caixa vale antes de uma parada por limite; o cancelar dessa caixa é o critério 38, na parte 5-1; o desenho está na parte 4-2, abaixo; falta o botão que abandona a nova prova, da parte 5-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 35` |
+| 35 | provado: no que a janela não resolve, a pergunta e o motivo; com o condutor vivo (espera de outra execução presa e fila presa por `machine.json`), também `Para cancelar`; numa parada que o quadro não conhece, sem ele; na nova prova abandonada pela metade, a pergunta, sem comando, e a caixa vale antes de uma parada por limite; o cancelar dessa caixa é o critério 38, na parte 5-1; o desenho está na parte 4-2, e o botão que a abandona, na parte 5-2, abaixo | passou | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 35` |
 
 ## Parte 3-1: a caixa de uma pergunta
 
@@ -182,7 +182,7 @@ Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no motor: `s
 | --- | --- | --- | --- |
 | 16 | um `seen` velho e uma execução que já terminou são recusados com as frases do motor, com saída 1 e nada gravado | passou | `tests/run-order.test.ts`, `janela, critério 16` |
 | 17 | `cancel` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois | passou | `tests/run-order.test.ts`, `janela, critério 17` |
-| 39 | encerra como `ovenbird cancel`, com `kept` e `died_at`; recusa um condutor vivo e uma mudança antes da trava, sem deixar o arquivo `cancel`; vale com a saída fechada; falta a janela mostrar a recusa | em parte | `tests/run-order.test.ts`, `janela, critério 39`; `tests/control.test.ts`, `janela, critério 39`; `tests/reprove.test.ts`, `janela, critério 39` |
+| 39 | encerra como `ovenbird cancel`, com `kept` e `died_at`; recusa um condutor vivo e uma mudança antes da trava, sem deixar o arquivo `cancel`; vale com a saída fechada; a recusa na janela está na parte 5-2, abaixo | passou | `tests/run-order.test.ts`, `janela, critério 39`; `tests/control.test.ts`, `janela, critério 39`; `tests/reprove.test.ts`, `janela, critério 39` |
 
 ## Parte 5-1, segunda metade: os textos da confirmação
 
@@ -190,8 +190,8 @@ Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no leitor: `
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
-| 36 | provado: título, frase, itens e botão da confirmação numa aprovação, numa pergunta, num limite, numa queda e numa falha; o gasto é o da etiqueta, com `ao menos`; sem o item do gasto quando não há etiqueta; sem o da branch quando já há uma; nada no que só o terminal resolve; falta o desenho, o foco em "Voltar", o clique e a conferência do campo, que são da parte 5-2 | em parte | `tests/panel.test.ts`, `janela, critério 36`; `tests/run-feed.test.ts`, `janela, critério 36` |
-| 38 | provado: os textos de abandonar a nova prova, com a branch da entrega que volta a valer, também quando a nova prova criou outra branch, e na abandonada pela metade, sem o comando do terminal; falta o botão e a janela, que são da parte 5-2 | em parte | `tests/panel.test.ts`, `janela, critério 38`; `tests/run-feed.test.ts`, `janela, critério 38` |
+| 36 | provado: título, frase, itens e botão da confirmação numa aprovação, numa pergunta, num limite, numa queda e numa falha; o gasto é o da etiqueta, com `ao menos`; sem o item do gasto quando não há etiqueta; sem o da branch quando já há uma; nada no que só o terminal resolve; o desenho, o foco e o clique estão na parte 5-2, abaixo | passou | `tests/panel.test.ts`, `janela, critério 36`; `tests/run-feed.test.ts`, `janela, critério 36` |
+| 38 | provado: os textos de abandonar a nova prova, com a branch da entrega que volta a valer, também quando a nova prova criou outra branch, e na abandonada pela metade, sem o comando do terminal; o botão está na parte 5-2, abaixo | passou | `tests/panel.test.ts`, `janela, critério 38`; `tests/run-feed.test.ts`, `janela, critério 38` |
 
 ## Parte 2-4: aprovar pela janela
 
@@ -233,9 +233,20 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249). O painel de uma 
 | 32 | a pergunta do quadro, a hora da volta, "Retomar" e a linha dele | passou | `app/tests/stop-box.test.ts`, `janela, critério 32` |
 | 33 | o aviso com a hora da queda, ou com a frase da falha, e o porquê embaixo; a caixa com "Retomar deste passo" | passou | `app/tests/stop-box.test.ts` e `app/tests/window.ts`, `janela, critério 33` |
 | 34 | um clique retoma uma vez, também com dois cliques seguidos: no limite de tempo, só ele soma; numa queda, nenhum; o passo volta a andar na tela em cerca de 0,2 s | passou | `app/tests/window.ts` e `app/tests/order.test.ts`, `janela, critério 34` |
-| 35 | a pergunta, o motivo, `ovenbird status` e, quando há, o comando que cancela ou termina, sem botão; um pedido de retomar feito por fora é recusado | passou | `app/tests/stop-box.test.ts` e `app/tests/window.ts`, `janela, critério 35` |
+| 35 | a pergunta, o motivo, `ovenbird status` e, quando há, o comando que cancela ou termina, sem botão de pedido, menos o que abandona a nova prova, da parte 5-2; um pedido de retomar feito por fora é recusado | passou | `app/tests/stop-box.test.ts` e `app/tests/window.ts`, `janela, critério 35` |
+
+## Parte 5-2: cancelar pela janela
+
+Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250). Toda caixa que a pessoa pode cancelar ganha o botão, que abre a confirmação. Os testes que abrem o Electron usam o condutor de verdade, com um agente de mentira.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 36 | o botão aparece na aprovação, na pergunta, no limite, na queda e na falha, e abre a confirmação com os textos do motor, o foco em "Voltar" e nada pedido | passou; visto no Electron em 1440 × 900, no claro e no escuro, igual à tela aprovada, menos o que a spec lista | `app/tests/stop-box.test.ts` e `app/tests/window.ts`, `janela, critério 36` |
+| 37 | "Voltar", Esc e um clique fora fecham só a confirmação; o segundo clique de um clique duplo que a fecha não cai no que está embaixo; confirmado, a execução termina cancelada, o painel fecha e o cartão sai do quadro | passou | `app/tests/window.ts` e `app/tests/desk.test.ts`, `janela, critério 37` |
+| 38 | numa nova prova, os textos e o botão são os de abandonar, também na que parou pela metade | passou | `app/tests/stop-box.test.ts` e `app/tests/window.ts`, `janela, critério 38` |
+| 39 | se a execução mudou, a recusa do motor aparece na caixa, e nada é cancelado; se muda com a confirmação aberta, ela fecha | passou | `app/tests/window.ts`, `janela, critério 39` |
+| 40 | violeta nos botões de ação, vermelho só no que cancela e nos avisos de erro, magenta só em "Sua vez" | passou | `app/tests/stop-box.test.ts` e `app/tests/board-page.test.ts`, `janela, critério 40` |
 
 ## O que falta
 
-- O desenho da aprovação, o da pergunta e o da parada foram vistos numa tela virtual, e ainda não na tela da pessoa.
-- O programa já aceita `cancel`, e o leitor já traz os textos da confirmação (critérios 36 e 38). `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`; falta, na parte 5-2, a confirmação na janela, com o desenho, o foco em "Voltar", o clique e a conferência do campo `cancel`.
+- O desenho da aprovação, o da pergunta, o da parada e o da confirmação foram vistos numa tela virtual, e ainda não na tela da pessoa.

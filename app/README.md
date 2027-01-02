@@ -8,7 +8,9 @@ Num ticket que espera aprovação, o painel traz a caixa "Sua vez", com "Aprovar
 
 Numa pergunta, a caixa traz uma linha por resposta que o motor aceita. As teclas de 1 a 9 levam o foco a ela, e Enter ou um clique responde. O que você escreve em "Ou escreva do seu jeito" vai com a resposta escolhida; "Enviar", ou Ctrl+Enter, usa a que a linha debaixo do campo diz. O texto fica até o motor o gravar, também com o painel fechado, mas não com a janela fechada.
 
-Numa parada por tempo ou gasto, o painel mostra quanto já foi usado de cada limite, e o botão diz o que libera, como "Retomar com mais 30 min". Numa queda ou falha, um aviso diz o que houve, e "Retomar deste passo" não abre limite novo. No que a janela não resolve, a caixa mostra o comando do terminal. Cancelar também ainda é lá, e vem na próxima parte da [spec](../.specs/features/agir-na-janela/plan.md).
+Numa parada por tempo ou gasto, o painel mostra quanto já foi usado de cada limite, e o botão diz o que libera, como "Retomar com mais 30 min". Numa queda ou falha, um aviso diz o que houve, e "Retomar deste passo" não abre limite novo. No que a janela não resolve, a caixa mostra o comando do terminal.
+
+Toda execução que espera você tem "Cancelar a execução", que abre uma confirmação: nada é pedido até o botão vermelho, e Esc, "Voltar" ou um clique fora a fecham. Numa nova prova, o botão é "Abandonar a nova prova", e a entrega de antes volta a valer. Uma execução que ainda está rodando se cancela no terminal, com `ovenbird cancel`.
 
 ## Abrir
 

@@ -1,13 +1,13 @@
 // Liga `desk.ts` à janela: manda o pedido, conta os 10 s sem resposta e lê a execução de novo quando não se sabe se ele foi gravado.
 import { useCallback, useEffect, useReducer, useRef } from 'react';
-import type { Box } from './box.ts';
+import { type Box, CANCEL, type Wanted } from './box.ts';
 import { type Desk, type DeskEvent, EMPTY_DESK, nextDesk } from './desk.ts';
 
 /** Quanto a caixa espera a resposta do motor antes de dizer que ainda espera. */
 const SLOW_MS = 10_000;
 
-/** O que um clique na caixa faz: numa parada que se retoma, pede para retomar; nas outras, manda a resposta oferecida, com o texto da pessoa, se houver. */
-export type Send = (box: Box, option: string, text?: string) => void;
+/** O que um clique na caixa faz: `CANCEL` pede para cancelar; numa parada que se retoma, qualquer outra pede para retomar; nas outras, manda a resposta oferecida, com o texto da pessoa, se houver. */
+export type Send = (box: Box, option: Wanted, text?: string) => void;
 
 export function useDesk(): { desk: Desk; tell: (event: DeskEvent) => void; send: Send } {
   const [desk, tell] = useReducer(nextDesk, EMPTY_DESK);
@@ -18,7 +18,7 @@ export function useDesk(): { desk: Desk; tell: (event: DeskEvent) => void; send:
     asking.current.add(run);
     tell({ type: 'sent', run, option });
     const slow = setTimeout(() => tell({ type: 'slow', run }), SLOW_MS);
-    window.ovenbird.ask(stop?.act === 'resume' ? { run, seen, verb: 'resume' } : { run, seen, verb: 'answer', option, ...(text.trim() === '' ? {} : { text }) })
+    window.ovenbird.ask(option === CANCEL ? { run, seen, verb: 'cancel' } : stop?.act === 'resume' ? { run, seen, verb: 'resume' } : { run, seen, verb: 'answer', option, ...(text.trim() === '' ? {} : { text }) })
       .catch((error: unknown) => ({ unknown: error instanceof Error ? error.message : String(error) }))
       .then((outcome) => {
         clearTimeout(slow);

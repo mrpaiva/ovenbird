@@ -1267,6 +1267,9 @@ test('janela, critérios 15, 16 e 21 a 25: com o motor de verdade, a janela apro
   });
 });
 
+/** A confirmação de cancelar, e o botão dela que cancela. */
+const DIALOG = `document.querySelector('dialog[open]')`;
+const RED = `document.querySelector('.run-danger')`;
 /** Um agente que não consegue seguir, e diz o motivo e o que já tentou. */
 const STUCK = `answer('contradiction', { summary: 'O aviso do topo diz o contrário.', stop: { reason: 'ticket_conflict', tried: ['li o aviso', 'procurei no ticket'] } });`;
 const FIXED = `${EDIT} answer('done', { summary: 'troquei a cor' });`;
@@ -1447,6 +1450,176 @@ test('janela, critérios 31, 33 e 34: com o motor de verdade, a janela retoma um
     await until(() => world.status(id).state === 'delivered' || undefined, 'a entrega');
     assert.deepEqual(resumed(), [{ step: 'implement', reason: 'time_limit' }, { step: 'implement', reason: 'interrupted' }]);
     assert.deepEqual((world.status(id).usage as { limits: object }).limits, { usd: 5, minutes: 0.1 });
+  });
+  const ended = finish(screen);
+  process.kill(starter.pid, 'SIGTERM');
+  await ended;
+});
+
+test('janela, critérios 36 a 39: a confirmação abre com o foco em Voltar, e nada é pedido até o botão vermelho', { timeout: 60_000 }, async (t) => {
+  const fake = await withFake(t, 'calado');
+  const { ask, src } = fake;
+  const file = path.join(src, 'pedidos');
+  const orders = (): string[] => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trimEnd().split('\n') : []);
+  const opening = async (): Promise<void> => {
+    await ask({ click: turnButton('Cancelar a execução') });
+    await fake.until(`${DIALOG} !== null && !${RED}.disabled`);
+  };
+  const isShut = `${DIALOG} === null && ${PANEL} !== null`;
+  const isBack = `document.activeElement === ${turnButton('Cancelar a execução')}`;
+  fs.writeFileSync(path.join(src, 'pedido-modo'), 'calado');
+  fake.turn('vivo');
+  fake.turn('limite-3', 'painel-');
+  await fake.until(`${cardNamed('Leitor 1')} !== undefined`);
+  await ask({ click: cardNamed('Leitor 1') });
+  await fake.until(`${turnButton('Cancelar a execução')}?.disabled === false`);
+
+  await t.test('critério 36: o foco em Voltar, e um clique duplo no botão não confirma nem fecha', async () => {
+    const seen = await ask({ page: `new Promise((done) => { ${turnButton('Cancelar a execução')}.focus(); ${turnButton('Cancelar a execução')}.click(); const look = () => ${DIALOG} === null ? requestAnimationFrame(look) : done([${RED}.disabled, document.activeElement.textContent, ${DIALOG}.innerText.replace(/\\s+/g, ' ')]); look(); })` });
+    assert.deepEqual(seen, [true, 'Voltar', 'Cancelar esta execução? Ela sai do quadro. O ticket fica guardado. Voltar Cancelar a execução']);
+    await ask({ page: `${DIALOG}.click()` });
+    assert.equal(await ask({ page: `${DIALOG} !== null` }), true);
+    await fake.until(`!${RED}.disabled`);
+  });
+  await t.test('critério 37: Esc, Voltar e um clique fora fecham só a confirmação, e o foco volta ao botão', async () => {
+    // Depois de um clique no texto, nada tem o foco, e Esc ainda fecha só ela.
+    await ask({ click: `${DIALOG}.querySelector('p')` });
+    await ask({ press: ['Escape'] });
+    await fake.until(`${isShut} && ${isBack}`);
+    await opening();
+    await ask({ press: ['Enter'] });
+    await fake.until(`${isShut} && ${isBack}`);
+    await opening();
+    await ask({ click: 'document.documentElement' });
+    await fake.until(`${isShut} && ${isBack}`);
+    assert.deepEqual(orders(), []);
+  });
+  await t.test('critério 37: o segundo clique de um clique duplo que fecha a confirmação não cai no que está embaixo dela', async () => {
+    const resume = `${PANEL}.querySelector('.run-turn .run-act')`;
+    assert.equal(await ask({ page: `${resume}.disabled` }), false);
+    // Neste tamanho, o botão de retomar fica fora da confirmação, debaixo do escurecido.
+    await ask({ size: [960, 600] });
+    await fake.until('innerWidth === 960');
+    for (const under of [resume, `document.querySelector('.sheet-scrim')`]) {
+      await opening();
+      await ask({ click: under });
+      await ask({ click: under });
+      await fake.until(`${DIALOG} === null`);
+      assert.equal(await ask({ page: `${PANEL} !== null` }), true, 'o painel continua aberto');
+      assert.deepEqual(orders(), []);
+    }
+    await ask({ size: [1440, 900] });
+  });
+  await t.test('critério 37: depois de "Voltar", o botão vermelho já não cancela', async () => {
+    await opening();
+    await ask({ page: `{ const go = ${RED}; go.previousElementSibling.click(); new Promise((done) => setTimeout(() => { go.click(); done(true); }, 100)); }` });
+    await fake.until(isShut);
+    assert.deepEqual(orders(), []);
+    assert.equal(await ask({ page: `${turnButton('Cancelar a execução')}?.disabled` }), false);
+  });
+  await t.test('critério 36: numa janela baixa, um título muito longo rola dentro da confirmação, e ela cabe inteira', async () => {
+    await ask({ size: [960, 600] });
+    await fake.until('innerWidth === 960');
+    await opening();
+    const fits = await ask({ page: `{ const at = ${DIALOG}; at.querySelector('p').textContent = 'título longo '.repeat(200); [at.getBoundingClientRect().bottom <= innerHeight, at.scrollHeight > at.clientHeight]; }` });
+    assert.deepEqual(fits, [true, true]);
+    await ask({ press: ['Escape'] });
+    await fake.until(isShut);
+    await ask({ size: [1440, 900] });
+  });
+  await t.test('critério 37: apertar dentro e soltar fora não fecha, e Esc segurado fecha só a confirmação', async () => {
+    await opening();
+    const drag = `{ const at = ${DIALOG}; at.querySelector('p').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); at.dispatchEvent(new MouseEvent('click', { bubbles: true })); new Promise((done) => setTimeout(() => done(at.hasAttribute('data-closing')), 50)); }`;
+    assert.equal(await ask({ page: drag }), false);
+    await ask({ press: ['Escape'] });
+    await fake.until(isShut);
+    await ask({ page: `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true }))` });
+    assert.equal(await ask({ page: `${PANEL} !== null` }), true);
+  });
+  await t.test('critério 21: a execução muda com a confirmação aberta: ela fecha, sem pedir nada', async () => {
+    await opening();
+    fake.turn('limite-4', 'painel-');
+    await fake.until(`${isShut} && ${TURN_TEXT}.includes('A execução mudou.')`);
+    assert.deepEqual(orders(), []);
+    await ask({ click: turnButton('Ver o que mudou') });
+    await fake.until(`${turnButton('Cancelar a execução')}?.disabled === false`);
+  });
+  await t.test('critérios 19 e 39: confirmado, um pedido só; recusado, a caixa diz por quê', async () => {
+    await opening();
+    await ask({ page: `{ const go = ${RED}; go.click(); go.click(); }` });
+    await fake.until(`${DIALOG} === null && ${turnButton('Enviando…')}?.disabled === true`);
+    // O foco fica no painel, e não se perde na página.
+    await fake.until(`document.activeElement.matches('.sheet')`);
+    await until(() => orders().length === 1 || undefined, 'o pedido');
+    fs.writeFileSync(path.join(src, 'pedido-modo'), 'recusa');
+    await fake.until(`${TURN_TEXT}.includes('O Ovenbird não aceitou:') && ${turnButton('Cancelar a execução')}?.disabled === false`);
+    assert.deepEqual(orders().map((line) => JSON.parse(line) as object), [{ v: 1, run: 'aaaaa1', seen: 4, verb: 'cancel' }]);
+  });
+  await t.test('critério 38: a nova prova que parou pela metade tem só o botão que a abandona, e o painel fecha com o sim', async () => {
+    fake.turn('metade-5', 'painel-');
+    await fake.until(`${turnButton('Ver o que mudou')} !== undefined`);
+    await ask({ click: turnButton('Ver o que mudou') });
+    await fake.until(`${turnButton('Abandonar a nova prova')}?.disabled === false`);
+    assert.equal(await ask({ page: `${TURN}.querySelectorAll('button').length` }), 1);
+    fs.writeFileSync(path.join(src, 'pedido-modo'), 'feito');
+    await ask({ click: turnButton('Abandonar a nova prova') });
+    await fake.until(`${DIALOG} !== null && !${RED}.disabled`);
+    assert.equal(await ask({ page: `${RED}.textContent` }), 'Abandonar a nova prova');
+    await ask({ click: RED });
+    await fake.until(`${PANEL} === null`);
+    assert.equal(await ask({ page: `document.activeElement.innerText.includes('Leitor 1')` }), true, 'o foco volta ao cartão');
+  });
+});
+
+// Passa de 5 s pelo que prova: a janela de verdade, com o motor de verdade, que cancela uma execução e recusa a outra.
+test('janela, critérios 37 e 39: com o motor de verdade, a janela cancela a execução que a pessoa viu, e não a que mudou', { timeout: 120_000 }, async (t) => {
+  const world = new AgentWorld(t);
+  const waiting = async (title: string): Promise<string> => {
+    fs.writeFileSync(world.path('ticket.md'), ticket({ title }));
+    const id = world.run();
+    await until(() => world.status(id).state === 'waiting' || undefined, 'a aprovação');
+    return id;
+  };
+  const [gone, changed] = [await waiting('Sai do quadro'), await waiting('Muda antes')];
+  const dir = folder(t);
+  const { screen, starter } = await opened(t, [process.execPath, OPEN, USED, FOLLOW], world.home, { PATH: world.env.PATH!, PROBE_DIR: dir });
+  const ask = asker(dir);
+  const shows = async (code: string): Promise<number> =>
+    await ask({ page: `new Promise((done, fail) => { const end = Date.now() + 15000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? fail(new Error(document.body.innerText)) : setTimeout(look, 10); look(); })` }) as number;
+  const confirming = async (title: string): Promise<void> => {
+    await shows(`${cardNamed(title)} !== undefined`);
+    await ask({ click: cardNamed(title) });
+    await shows(`${turnButton('Cancelar a execução')}?.disabled === false`);
+    await ask({ click: turnButton('Cancelar a execução') });
+    await shows(`${DIALOG} !== null && !${RED}.disabled`);
+  };
+
+  await t.test('critério 39: a execução muda entre a tela e o clique: o motor recusa, e nada fica gravado', async () => {
+    await confirming('Muda antes');
+    // Com o leitor parado, a tela fica para trás, e quem confere é o motor.
+    const reader = processes().find(({ command }) => command[1]?.endsWith('src/run-feed.ts') && command[2] === changed)!;
+    process.kill(reader.pid, 'SIGSTOP');
+    fs.writeFileSync(world.path('ticket.md'), ticket({ title: 'Muda antes, na versão 2' }));
+    assert.equal(world.cli('answer', changed, 'change_ticket').code, 0);
+    await until(() => world.status(changed).state === 'waiting' || undefined, 'a versão 2');
+    const before = world.events(changed);
+    await ask({ click: RED });
+    await shows(`${TURN_TEXT}.includes('mudou desde que você a viu')`);
+    assert.deepEqual(world.events(changed), before);
+    assert.equal(fs.existsSync(world.runPath(changed, 'cancel')), false);
+    process.kill(reader.pid, 'SIGCONT');
+    await shows(`${DIALOG} === null`);
+    await ask({ press: ['Escape'] });
+    await shows(`${PANEL} === null`);
+  });
+  await t.test('critério 37: confirmada, a execução termina cancelada, o painel fecha e o cartão sai do quadro', async () => {
+    await confirming('Sai do quadro');
+    assert.match(await ask({ page: `${DIALOG}.innerText` }) as string, /“Sai do quadro” sai do quadro e não pode ser retomada\./);
+    await ask({ click: RED });
+    await shows(`${PANEL} === null && ${cardNamed('Sai do quadro')} === undefined`);
+    assert.equal(world.status(gone).state, 'cancelled');
+    assert.equal(await ask({ page: 'document.title' }), 'Ovenbird');
+    assert.equal(world.status(changed).state, 'waiting');
   });
   const ended = finish(screen);
   process.kill(starter.pid, 'SIGTERM');

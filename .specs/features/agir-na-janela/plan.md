@@ -2,8 +2,8 @@
 
 **Approved**: 2027-01-01 - pelo dono do projeto. Pergunta: "Aprovar a spec de aprovar e responder pela janela, com as três escolhas recomendadas?"; escolha: "Aprovar como recomendado": as 5 issues e as 15 partes, um PR por parte, com revisão e CI verde
 **Settled mid-build:** parte 1-5: o painel cobre só a área do quadro (1); a conta de "Sua vez" é de todos os cartões da coluna (4); a tabela das provas rola para o lado quando não cabe (6); o cartão do quadro diz se a pessoa aprova ou responde, em `act` (2)
-**Review:** pendente
-**Fix pass:** pendente
+**Review:** cada parte foi revisada por quem não a construiu, de 2027-01-01 a 2027-01-02 ([review.md](review.md))
+**Fix pass:** feito em cada parte, antes do PR dela; o grave foi o clique duplo em "Ver o que mudou", que respondia ao que ninguém leu (21)
 **Break the plan:** round 1 - critical: 1, high: 2, todos aceitos - "Enviar" gravaria uma objeção como "Aceitar sem prova", e agora só usa resposta que leva a quem planeja ou a quem escreve a prova (29); uma pausa de 1 s deixaria aprovar uma versão que a pessoa não leu, e agora a caixa antiga fica travada até ela clicar em "Ver o que mudou" (8, 17, 21, 39); cancelar nunca funcionaria com o condutor vivo à espera, e essas duas paradas mostram o comando do terminal (35, 36)
 
 Escrita sobre a `main` em `9d2341d`. É a fatia 4 do plano da interface, com o mínimo da fatia 2 de que ela depende. Não cria código. O que muda na spec [janela-e-quadro](../janela-e-quadro/plan.md) está em [Changes underneath](#shape).
@@ -288,6 +288,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
 36. WHEN a pessoa clica em "Cancelar a execução", na caixa de uma aprovação, pergunta, limite, queda ou falha THEN the system SHALL mostrar a confirmação de `captures/cancelar-claro.png` (`captures/cancelar-escuro.png`), menos o que Differences listar, com o foco em "Voltar", sem pedir nada ainda
     - sem gasto gravado, a linha do gasto não aparece
 37. WHEN a pessoa clica em "Voltar", aperta Esc ou clica fora THEN the system SHALL fechar só a confirmação; WHEN clica em "Cancelar a execução", na confirmação, THEN a execução SHALL terminar cancelada, o painel fechar e o cartão sair do quadro
+    - o segundo clique de um clique duplo que fecha a confirmação não vale: por meio segundo, nada do que está embaixo dela recebe cliques
 38. IF a execução é a nova prova de uma entrega THEN the system SHALL trocar a confirmação por "Abandonar a nova prova?", "“<título>” volta a valer como foi entregue, na branch <branch>. O que a nova prova fez não fica guardado." e o botão "Abandonar a nova prova"
     - depois, o cartão volta a "Entregue"
 39. IF a execução mudou entre a tela e o clique de cancelar, ou outro terminal a retomou THEN the system SHALL não cancelar nada nem deixar um pedido de cancelamento para o condutor vivo, e mostrar a recusa

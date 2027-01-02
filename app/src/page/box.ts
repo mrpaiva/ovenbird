@@ -3,14 +3,19 @@
 import type { RunPanel } from '../../../src/panel.ts';
 import type { Outcome } from '../order.ts';
 
+/** O que `sending` guarda num pedido de cancelar. Não é um texto: um fluxo pode ter uma resposta chamada `cancel` que leva a outro passo. */
+export const CANCEL: unique symbol = Symbol.for('ovenbird.cancel');
+/** O que um clique pede: uma das respostas, ou cancelar. */
+export type Wanted = string | typeof CANCEL;
+
 /**
  * A caixa de uma mensagem. `run` é a que a pessoa vê; `latest` é a última que chegou. `isOff` desliga os botões; `notes` são os textos
  * para mostrar; `canLook` liga "Ver o que mudou"; `sending` é a resposta do pedido a caminho. `awaits` é a leitura que falta: `change`,
  * depois de gravado, uma de outro `seen`; `reading`, sem saber a resposta, qualquer uma que venha depois.
  */
-export type Box = { run: RunPanel; latest: RunPanel; isOff: boolean; notes: string[]; canLook: boolean; sending: string | null; awaits: 'change' | 'reading' | null };
+export type Box = { run: RunPanel; latest: RunPanel; isOff: boolean; notes: string[]; canLook: boolean; sending: Wanted | null; awaits: 'change' | 'reading' | null };
 /** O que acontece com a caixa: uma leitura, um pedido mandado, os 10 s sem resposta, a resposta do motor, ou "Ver o que mudou". */
-export type BoxEvent = { type: 'read'; run: RunPanel } | { type: 'sent'; option: string } | { type: 'slow' } | { type: 'answered'; outcome: Outcome } | { type: 'look' };
+export type BoxEvent = { type: 'read'; run: RunPanel } | { type: 'sent'; option: Wanted } | { type: 'slow' } | { type: 'answered'; outcome: Outcome } | { type: 'look' };
 
 const CHANGED = 'A execução mudou.';
 const WAITING = 'Ainda estou esperando o motor. Não precisa clicar de novo.';

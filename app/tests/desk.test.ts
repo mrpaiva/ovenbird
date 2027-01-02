@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PanelStop, RunPanel } from '../../src/panel.ts';
+import { CANCEL } from '../src/page/box.ts';
 import { type Desk, type DeskEvent, draftOf, EMPTY_DESK, nextDesk } from '../src/page/desk.ts';
 
 const STOP: PanelStop = { act: 'approve', question: 'Aprova este caso?', options: [{ verdict: 'approved', title: 'Aprovar e começar' }] };
@@ -125,4 +126,19 @@ test('janela, critério 21: o texto de uma pergunta que virou parada continua à
   const halt = { act: 'resume', question: 'Retomo?', resume: { label: 'Retomar', line: 'l' } } as const;
   const resuming = after(open('a'), news(read('a', 2, ASK)), typed('a', 'de antes'), news({ ...read('a', 5), stop: halt }), { type: 'look' }, sent('a'));
   assert.equal(draftOf(nextDesk(resuming, done('a')), { run: 'a', seen: 7 }).before, 'de antes');
+});
+
+test('janela, critério 37: cancelada a execução, o painel fecha; recusado o pedido, ele fica; e em outro painel nada fecha', () => {
+  const cancel: DeskEvent = { type: 'sent', run: 'a', option: CANCEL };
+  const start = [open('a'), news(read('a')), typed('a', 'meu'), cancel];
+  const closed = after(...start, done('a'));
+  assert.equal(closed.opened, undefined);
+  assert.equal(closed.boxes.size, 0);
+  assert.deepEqual(closed.notices, []);
+  const kept = after(...start, refused('a'));
+  assert.equal(kept.opened, 'a');
+  assert.equal(kept.boxes.get('a')!.isOff, false);
+  assert.equal(after(...start, open('b'), done('a')).opened, 'b');
+  assert.equal(after(open('a'), news(read('a')), sent('a'), done('a')).opened, 'a', 'só o sim de cancelar fecha o painel');
+  assert.equal(after(open('a'), news(read('a')), { type: 'sent', run: 'a', option: 'cancel' }, done('a')).opened, 'a', 'uma resposta chamada cancel é só uma resposta');
 });

@@ -2,7 +2,7 @@
 // avisos das respostas que chegaram assim, e o que a pessoa escreveu e ainda não mandou. Funções puras: sem React, sem relógio e sem `window`. Quem manda o pedido é `use-desk.ts`.
 import type { Outcome } from '../order.ts';
 import type { RunReading } from '../controls.ts';
-import { type Box, nextBox, openBox } from './box.ts';
+import { type Box, CANCEL, type Wanted, nextBox, openBox } from './box.ts';
 
 /** O aviso de uma resposta que chegou sem o painel dela à vista. Fica até a pessoa o fechar. */
 export type Notice = { id: number; title: string; lines: string[] };
@@ -15,7 +15,7 @@ export type DeskEvent =
   | { type: 'close' }
   | ({ type: 'news' } & RunReading)
   | { type: 'typed'; run: string; seen: number; text: string }
-  | { type: 'sent'; run: string; option: string }
+  | { type: 'sent'; run: string; option: Wanted }
   | { type: 'slow'; run: string }
   | { type: 'answered'; run: string; outcome: Outcome }
   | { type: 'look' }
@@ -69,6 +69,8 @@ function onAnswered(before: Desk, run: string, outcome: Outcome): Desk {
   // A aprovação não leva texto: o que foi escrito para uma pergunta de antes continua à vista.
   const desk = 'done' in outcome && box.run.stop?.act === 'answer' ? forget(before, run) : before;
   const answered = { type: 'answered', outcome } as const;
+  // Cancelada, a execução não tem mais o que mostrar: o painel fecha.
+  if (run === desk.opened && 'done' in outcome && box.sending === CANCEL) return leave({ ...desk, boxes: withBox(desk.boxes, run, undefined) }, undefined);
   if (run === desk.opened) return { ...desk, boxes: withBox(desk.boxes, run, nextBox(box, answered)) };
   const boxes = withBox(desk.boxes, run, undefined);
   if ('done' in outcome) return { ...desk, boxes };

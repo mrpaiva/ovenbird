@@ -141,6 +141,11 @@ function isUsage(value: unknown): boolean {
     && (value.of_usd === undefined || isAmount(value.of_usd)) && (value.at_least === undefined || value.at_least === true);
 }
 
+/** Os textos da confirmação de cancelar: o título, a frase, o botão e os itens, que podem faltar. */
+function isCancel(value: unknown): boolean {
+  return isRecord(value) && isText(value.title) && isText(value.line) && isText(value.button) && (value.points === undefined || isTexts(value.points));
+}
+
 /** O que a caixa de retomar diz: o nome do botão e a linha do que ele libera. */
 function isResume(value: unknown): boolean {
   return isRecord(value) && isText(value.label) && isText(value.line);
@@ -163,7 +168,8 @@ function isStop(value: unknown): boolean {
     && (value.paths === undefined || isPaths(value.paths))
     && (value.errors === undefined || isTexts(value.errors))
     && isMissingOrText(value.why) && isMissingOrText(value.reason) && (value.tried === undefined || isTexts(value.tried)) && isMissingOrText(value.textGoesTo)
-    && (value.act === 'resume' ? isResume(value.resume) : value.resume === undefined) && isMissingOrText(value.hint);
+    && (value.act === 'resume' ? isResume(value.resume) : value.resume === undefined) && isMissingOrText(value.hint)
+    && (value.cancel === undefined || isCancel(value.cancel));
 }
 
 /**

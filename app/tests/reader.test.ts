@@ -493,6 +493,7 @@ const STOP = {
 /** A mínima com a caixa de aprovação dada, com uma troca na caixa. Um campo `undefined` some da linha. */
 const withStop = (change: object): unknown => run({ stop: { ...STOP, ...change } });
 const RESUME = { act: 'resume', question: 'q', resume: { label: 'Retomar', line: 'l' } };
+const CANCEL = { title: 't', line: 'l', points: ['p'], button: 'b' };
 const USAGE = { minutes: 31, of_minutes: 60, usd: 1.12, of_usd: 2, at_least: true };
 const withPaths = (change: object): unknown => withStop({ paths: { ...STOP.paths, ...change } });
 
@@ -506,6 +507,8 @@ test('janela, critério 17: a caixa com a forma certa é aceita, e a mensagem sa
   accepted(run({ stop: RESUME }), 'ato resume');
   accepted(run({ stop: { ...RESUME, why: 'w', since: 's', ago: 'agora' } }), 'retomar com o motivo e a espera');
   accepted(run({ stop: { act: 'terminal', question: 'q', hint: 'h' } }), 'comando do terminal');
+  for (const stop of [STOP, { ...STOP, act: 'answer' }, RESUME, { act: 'terminal', question: 'q' }]) accepted(run({ stop: { ...stop, cancel: CANCEL } }), `cancelar em ${stop.act}`);
+  accepted(withStop({ cancel: { ...CANCEL, points: undefined } }), 'cancelar sem itens');
   accepted(run({ stop: RESUME, usage: USAGE }), 'gasto completo');
   accepted(run({ stop: RESUME, usage: { minutes: 0, usd: 0 } }), 'gasto sem limites');
   accepted(withStop({ since: 's', ago: undefined }), 'espera só com a hora');
@@ -551,6 +554,8 @@ test('janela, critério 17: a caixa com outra forma recusa a linha inteira', () 
     ['retomar sem o botão', run({ stop: { act: 'resume', question: 'q' } })], ['botão nulo', run({ stop: { ...RESUME, resume: null } })],
     ['botão sem nome', run({ stop: { ...RESUME, resume: { line: 'l' } } })], ['botão sem linha', run({ stop: { ...RESUME, resume: { label: 'Retomar' } } })],
     ['nome do botão número', run({ stop: { ...RESUME, resume: { label: 1, line: 'l' } } })], ['botão de retomar numa aprovação', withStop({ resume: RESUME.resume })],
+    ['cancelar nulo', withStop({ cancel: null })], ['cancelar sem título', withStop({ cancel: { ...CANCEL, title: undefined } })], ['cancelar sem frase', withStop({ cancel: { ...CANCEL, line: 1 } })],
+    ['cancelar sem botão', withStop({ cancel: { ...CANCEL, button: undefined } })], ['item de cancelar número', withStop({ cancel: { ...CANCEL, points: [1] } })],
     ['comando número', run({ stop: { act: 'terminal', question: 'q', hint: 1 } })], ['gasto nulo', run({ usage: null })], ['gasto lista', run({ usage: [] })],
     ['gasto sem minutos', run({ usage: { ...USAGE, minutes: undefined } })], ['gasto sem dinheiro', run({ usage: { ...USAGE, usd: undefined } })],
     ['minutos texto', run({ usage: { ...USAGE, minutes: '31' } })], ['minutos negativos', run({ usage: { ...USAGE, minutes: -1 } })],

@@ -476,3 +476,35 @@ As 330 mensagens que os testes do leitor montam foram aceitas pela janela. Treze
 - **Corrigido.** Um motivo comprido encostava na linha de baixo.
 - **Aceito.** Uma parada por tempo ou gasto sem nenhum gasto gravado sairia com o aviso vermelho. O motor só para por limite depois de gravar um gasto, e nem uma queda na primeira chamada o provocou.
 - **Aceito.** Na queda, o aviso diz a hora e, embaixo, o lugar, e as duas frases começam iguais. São os textos da spec.
+
+## Parte 5-2: cancelar pela janela
+
+Revisado por um agente que não construiu a parte, em 2027-01-01, antes das correções abaixo, com o Electron e o condutor de verdade e um agente de mentira.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 36 | passa | O botão em cada parada que se pode cancelar, e a confirmação com os textos do motor |
+| 37 | passa, com as correções | Cancelar na aprovação, na pergunta, no limite de tempo e depois de uma queda, com o motor de verdade |
+| 38 | passa | Uma nova prova abandonada depois de uma queda e pela metade: a entrega volta a valer |
+| 39 | passa | A recusa quando outro terminal já tinha retomado a execução |
+| 40 | passa | As cores e as fotos |
+
+Quatorze quebras de propósito: os testes pegaram treze. A outra, a caixa do terminal nascer ligada, não muda nada: ela não tem botão.
+
+### Achados
+
+- **Corrigido, grave.** Num fluxo com uma resposta chamada `cancel` que leva a outro passo, clicar nela cancelava a execução sem confirmação. O cancelar deixou de ser marcado por um texto.
+- **Corrigido, grave.** O segundo clique de um clique duplo que fecha a confirmação caía no que estava embaixo: aprovava, retomava ou fechava o painel. A confirmação some na hora, mas segura os cliques por meio segundo.
+- **Corrigido.** Apertar dentro da confirmação e soltar fora a fechava.
+- **Corrigido.** Esc segurado fechava a confirmação e o painel.
+- **Corrigido.** O foco se perdia na página depois do pedido, ou se a leitura falhasse com a confirmação aberta.
+- **Corrigido.** Um título muito longo deixava os botões fora de uma janela baixa: agora a confirmação rola.
+- **Corrigido, em parte.** A barra da janela escurecia. Ela fica clara, como na tela aprovada, mas com a confirmação aberta um clique nela só fecha a confirmação.
+- **Fica como está.** Depois de cancelar, o foco se perde na página quando o cartão some ou muda de coluna, como já acontece com todo cartão.
+
+A segunda revisão conferiu as correções com o mouse e o teclado do Chromium e não achou defeito grave. Quatro das quatorze quebras novas passavam pelos testes e mudavam algo. Três ganharam teste: soltar o botão fora, o vermelho ligado enquanto a confirmação some e os botões fora de uma janela baixa. Ficam como estão, sem pedir nada ao motor:
+
+- o foco quando a leitura falha com a confirmação aberta, corrigido e conferido à mão, sem teste;
+- o segundo clique no vermelho, 400 ms depois do primeiro, cai no quadro, porque o painel já fechou;
+- apertar fora e soltar dentro fecha a confirmação;
+- três Esc seguidos fecham a confirmação e o painel.

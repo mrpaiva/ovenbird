@@ -792,7 +792,7 @@ const PASSED_A = { case: 'a', outcome: 'passed', expected: '0', observed: '0' };
 const FAILED_B = { case: 'b', outcome: 'failed', why: 'different', expected: '15', observed: '2' };
 const MISSING_STOP = { reason: 'missing', tried: ['li o README', ' ', 'procurei no código'] };
 
-test('janela, critério 26: o leitor põe na caixa de uma pergunta o que foi perguntado, o motivo e o que foi tentado, e o intro sai com a tentativa provada', (t) => {
+test('janela, critério 26: o leitor põe na caixa de uma pergunta o que foi perguntado, o motivo e o que foi tentado, sem intro quando nada foi provado', (t) => {
   const world = feed(t);
   writeRun(world, RUN, [
     created(world),

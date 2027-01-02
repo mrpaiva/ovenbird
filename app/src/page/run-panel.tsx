@@ -70,7 +70,9 @@ export function RunPanel({ run, onTitle, onNews, ...rest }: Props & { run: strin
   const { close, place, reading } = rest;
   const turn = place?.turn;
   const isOff = rest.turn?.box.isOff;
-  const title = reading !== undefined && 'run' in reading && reading.run.type === 'run' ? clean(reading.run.title) : '';
+  const read = reading !== undefined && 'run' in reading && reading.run.type === 'run' ? reading.run : undefined;
+  const isRead = read !== undefined;
+  const title = clean(read?.title ?? '');
 
   useEffect(() => {
     const stop = window.ovenbird.onRun(onNews);
@@ -83,13 +85,14 @@ export function RunPanel({ run, onTitle, onNews, ...rest }: Props & { run: strin
     // O botão que a pessoa usou se desliga, na ponta ou com o pedido a caminho, ou some: o foco volta ao painel, e não se perde na página.
     const at = document.activeElement;
     if (at === document.body || at?.matches(':disabled') === true) panel.current?.focus({ preventScroll: true });
-  }, [run, turn?.previous, turn?.next, isOff]);
+  }, [run, turn?.previous, turn?.next, isOff, isRead]);
   useEffect(() => {
     if (title !== '') onTitle(title);
   }, [title, onTitle]);
   useEffect(() => {
-    const press = ({ key }: KeyboardEvent): void => {
-      if (key === 'Escape') close();
+    const press = ({ key, repeat }: KeyboardEvent): void => {
+      // Com a confirmação de cancelar aberta, Esc fecha só ela, também se a pessoa segura a tecla.
+      if (key === 'Escape' && !repeat && document.querySelector('dialog[open]') === null) close();
     };
     document.addEventListener('keydown', press);
     return () => document.removeEventListener('keydown', press);

@@ -1,12 +1,12 @@
-// A caixa de "Sua vez": a pergunta, as respostas que o motor aceita, ou o botão de retomar, e o que houve com o pedido. Só desenha: o estado vem de `box.ts`.
+// A caixa de "Sua vez": a pergunta, as respostas que o motor aceita, ou o botão de retomar, a confirmação de cancelar, e o que houve com o pedido. Só desenha: o estado vem de `box.ts`.
 import { type KeyboardEvent as Press, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { PanelResume, PanelStop, PanelTerminal } from '../../../src/panel.ts';
-import type { Box } from './box.ts';
+import type { PanelCancel, PanelResume, PanelStop, PanelTerminal } from '../../../src/panel.ts';
+import { type Box, CANCEL, type Wanted } from './box.ts';
 import type { Draft } from './desk.ts';
 import { clean, cleanLines } from './view.ts';
 
 /** O que a caixa precisa para responder: o estado dela, o que a pessoa já escreveu e o que os botões e o campo fazem. */
-export type Turn = { box: Box; draft: Draft; type: (text: string) => void; send: (option: string, text?: string) => void; look: () => void };
+export type Turn = { box: Box; draft: Draft; type: (text: string) => void; send: (option: Wanted, text?: string) => void; look: () => void };
 
 /** As duas respostas que aprovam. As outras leem o ticket de novo. */
 const APPROVING: readonly string[] = ['approved', 'approved_short'];
@@ -43,6 +43,79 @@ export function Notes({ box: { notes, canLook }, look }: Pick<Turn, 'box' | 'loo
       {notes.map((note, index) => <p key={index}>{clean(note)}</p>)}
       {canLook ? <button type="button" className="run-plain" onClick={look}>Ver o que mudou</button> : null}
     </div>
+  );
+}
+
+/**
+ * A confirmação de cancelar, sobre a janela inteira. Nada é pedido até o botão vermelho. O segundo clique de um clique duplo não pode
+ * valer: ao abrir, o botão vermelho e o clique fora começam desligados; ao fechar, ela some na hora, mas ainda segura os cliques por um
+ * instante, porque embaixo dela há botões que aprovam, respondem e fecham o painel.
+ */
+export function Confirm({ cancel: { title, line, points = [], button }, isOff, confirm, close }: { cancel: PanelCancel; isOff: boolean; confirm: () => void; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const isFresh = useFresh();
+  const [isClosing, setClosing] = useState(false);
+  /** Onde a pessoa apertou: selecionar um texto e soltar fora não é um clique fora. */
+  const pressedAt = useRef<EventTarget>(null);
+  const name = useId();
+  useLayoutEffect(() => dialog.current?.showModal(), []);
+  // Com o pedido a caminho, ou a execução mudada por fora, não há mais o que confirmar.
+  useLayoutEffect(() => {
+    if (isOff) setClosing(true);
+  }, [isOff]);
+  useEffect(() => {
+    if (!isClosing) return;
+    // Fechar pelo elemento, e não só o tirar da página, devolve o foco ao botão que o abriu.
+    const shut = setTimeout(() => dialog.current?.close(), SETTLE_MS);
+    return () => clearTimeout(shut);
+  }, [isClosing]);
+  const back = (): void => setClosing(true);
+  return (
+    <dialog
+      className="confirm"
+      aria-labelledby={name}
+      data-closing={isClosing || undefined}
+      ref={dialog}
+      onClose={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        back();
+      }}
+      onMouseDown={(event) => {
+        pressedAt.current = event.target;
+        // Um aperto fora não tira o foco de "Voltar".
+        if (event.target === dialog.current) event.preventDefault();
+      }}
+      onClick={({ target }) => !isFresh && target === dialog.current && pressedAt.current === target && back()}
+    >
+      <div>
+        <h3 id={name}>{clean(title)}</h3>
+        <p>{clean(line)}</p>
+        {points.length === 0 ? null : <ul>{points.map((point, index) => <li key={index}>{clean(point)}</li>)}</ul>}
+        <div className="confirm-go">
+          <button type="button" className="run-plain" autoFocus onClick={back}>Voltar</button>
+          <button type="button" className="run-danger" disabled={isFresh || isClosing} onClick={confirm}>{clean(button)}</button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** O botão que abre a confirmação. Se a caixa se desliga com ela aberta, porque a execução mudou por fora, ela fecha sem pedir nada. */
+function Cancel({ cancel, box, isOff, send }: Pick<Turn, 'box' | 'send'> & { cancel?: PanelCancel; isOff: boolean }) {
+  const [isAsking, setAsking] = useState(false);
+  if (cancel === undefined) return null;
+  const close = (): void => {
+    setAsking(false);
+    // O botão que a abriu pode estar desligado, com o pedido a caminho: o foco fica no painel, e não se perde na página.
+    const at = document.activeElement;
+    if (at === document.body || at?.closest('dialog') != null) document.querySelector<HTMLElement>('.sheet')?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      <button type="button" className="run-plain" aria-haspopup="dialog" disabled={isOff} onClick={() => setAsking(true)}>{box.sending === CANCEL ? SENDING : clean(cancel.button)}</button>
+      {isAsking ? <Confirm cancel={cancel} isOff={isOff} confirm={() => send(CANCEL)} close={close} /> : null}
+    </>
   );
 }
 
@@ -110,7 +183,7 @@ export function ApprovalBox({ stop, box, draft, send, look }: Omit<Turn, 'type'>
   // Enquanto a pessoa não escolhe, vale a sugestão de agora: ela pode sumir com um erro do ticket e voltar depois.
   const [picked, pick] = useState<string>();
   // Com um pedido a caminho, vale o que foi mandado, também se o painel fechou e voltou.
-  const wanted = box.sending !== null && APPROVING.includes(box.sending) ? box.sending : picked ?? suggested;
+  const wanted = typeof box.sending === 'string' && APPROVING.includes(box.sending) ? box.sending : picked ?? suggested;
   const chosen = (approving.find(({ verdict }) => verdict === wanted) ?? approving[0])?.verdict;
   return (
     <div className="run-turn" role="group" aria-label="Sua vez">
@@ -119,11 +192,10 @@ export function ApprovalBox({ stop, box, draft, send, look }: Omit<Turn, 'type'>
       {stop.paths === undefined || chosen === undefined ? null : <Paths paths={stop.paths} approving={approving} chosen={chosen} isOff={isOff} choose={pick} />}
       <Before draft={draft} />
       <Notes box={box} look={look} />
-      {chosen === undefined ? null : (
-        <div className="run-go">
-          <button type="button" className="run-act" disabled={isOff} onClick={() => send(chosen)}>{box.sending === chosen ? SENDING : 'Aprovar e começar'}</button>
-        </div>
-      )}
+      <div className="run-go">
+        {chosen === undefined ? null : <button type="button" className="run-act" disabled={isOff} onClick={() => send(chosen)}>{box.sending === chosen ? SENDING : 'Aprovar e começar'}</button>}
+        <Cancel cancel={stop.cancel} box={box} isOff={isOff} send={send} />
+      </div>
       {rest.map(({ verdict, title, help }) => (
         <div className="run-other" key={verdict}>
           <p title={clean(help ?? '') || undefined}>{clean(help ?? '')}</p>
@@ -155,15 +227,17 @@ export function ResumeBox({ stop, isTold, box, draft, send, look }: Omit<Turn, '
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d={PLAY} />
           </svg>
-          {box.sending === null ? clean(stop.resume.label) : SENDING}
+          {box.sending === null || box.sending === CANCEL ? clean(stop.resume.label) : SENDING}
         </button>
+        <Cancel cancel={stop.cancel} box={box} isOff={isOff} send={send} />
       </div>
     </div>
   );
 }
 
-/** A caixa de uma parada que só o terminal resolve: a pergunta, o motivo e os comandos, sem botão de pedido. */
-export function TerminalBox({ stop, box, draft, look }: Pick<Turn, 'box' | 'draft' | 'look'> & { stop: PanelTerminal }) {
+/** A caixa de uma parada que só o terminal resolve: a pergunta, o motivo e os comandos. O único pedido que ela faz é abandonar uma nova prova que parou pela metade. */
+export function TerminalBox({ stop, box, draft, send, look }: Omit<Turn, 'type'> & { stop: PanelTerminal }) {
+  const isOff = useFresh() || box.isOff;
   const hint = clean(stop.hint ?? '');
   const commandAt = hint.indexOf('ovenbird ');
   return (
@@ -176,6 +250,7 @@ export function TerminalBox({ stop, box, draft, look }: Pick<Turn, 'box' | 'draf
         <p className="run-terminal">No terminal: <code>{`ovenbird status ${clean(box.run.run)}`}</code></p>
         {hint === '' ? null : <p className="run-terminal">{hint.slice(0, Math.max(commandAt, 0))}<code>{hint.slice(Math.max(commandAt, 0))}</code></p>}
       </div>
+      <div className="run-go"><Cancel cancel={stop.cancel} box={box} isOff={isOff} send={send} /></div>
     </div>
   );
 }
@@ -254,7 +329,8 @@ export function AnswerBox({ stop, box, draft, type, send, look }: Turn & { stop:
       </div>
       <Notes box={box} look={look} />
       <Before draft={draft} />
-      {usual === undefined ? null : <Words usual={clean(usual.title)} isOff={isOff} draft={draft} type={type} submit={() => go(usual.verdict, true)} isSending={box.sending !== null && isTyped} />}
+      <div className="run-go"><Cancel cancel={stop.cancel} box={box} isOff={isOff} send={send} /></div>
+      {usual === undefined ? null : <Words usual={clean(usual.title)} isOff={isOff} draft={draft} type={type} submit={() => go(usual.verdict, true)} isSending={box.sending !== null && box.sending !== CANCEL && isTyped} />}
     </div>
   );
 }

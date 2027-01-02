@@ -3,6 +3,7 @@ import nest from '../../../docs/marca/ninho.png';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
 import type { RunReading } from '../controls.ts';
+import type { Wanted } from './box.ts';
 import { RunPanel } from './run-panel.tsx';
 import { useDesk } from './use-desk.ts';
 import { draftOf, type Notice } from './desk.ts';
@@ -409,10 +410,13 @@ export function BoardPage({ onTitle = NOTHING, ...props }: Props & { onTitle?: (
   const hear = useCallback((news: RunReading) => tell({ type: 'news', ...news }), [tell]);
   // O foco volta ao cartão depois de o quadro voltar a responder, sem rolar nada.
   useEffect(() => {
-    if (opened !== undefined || last.current === undefined) return;
+    if (opened !== undefined) return;
+    // O painel também fecha sozinho, quando a pessoa cancela a execução dele.
+    onTitle(undefined);
+    if (last.current === undefined) return;
     [...document.querySelectorAll<HTMLElement>('article')].find((card) => card.dataset.run === last.current)?.focus({ preventScroll: true });
     last.current = undefined;
-  }, [opened]);
+  }, [opened, onTitle]);
   const choose = (project?: Chosen): void => {
     // O menu continua à vista com o painel aberto, e leva de volta ao quadro: o foco fica nele.
     if (opened !== undefined) {
@@ -432,7 +436,7 @@ export function BoardPage({ onTitle = NOTHING, ...props }: Props & { onTitle?: (
     box,
     draft: draftOf(desk, box.run),
     type: (text: string) => tell({ type: 'typed', run: box.run.run, seen: box.run.seen, text }),
-    send: (option: string, text?: string) => send(box, option, text),
+    send: (option: Wanted, text?: string) => send(box, option, text),
     look: () => tell({ type: 'look' }),
   };
   return (

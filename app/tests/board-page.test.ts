@@ -421,6 +421,16 @@ test('critério 9: o magenta só aparece em Sua vez: uma vez no CSS, em --you, e
   assert.equal(laneNamed(html, 'you').body.includes('<article'), true);
 });
 
+test('janela, critério 40: o vermelho de um botão é só o do que cancela, e o violeta é só o dos botões de ação', () => {
+  const using = (color: string): string[] => [...CLARO].filter(([, decls]) => [...decls.values()].some((value) => value.includes(`var(${color})`))).map(([selector]) => selector);
+  assert.deepEqual(using('--alert').sort(), ['.run-alert', '.run-danger']);
+  assert.equal(CLARO.get('.run-danger')?.get('color'), 'var(--error)');
+  for (const name of ['.run-act', '.run-plain', '.run-option']) assert.equal(using('--error').includes(name), false, name);
+  assert.equal(CLARO.get('.run-act')?.get('background'), 'var(--accent)');
+  for (const name of ['.run-danger', '.run-plain', '.run-option']) assert.equal(using('--accent').includes(name), false, name);
+  for (const color of ['--alert', '--accent']) assert.equal([...ESCURO.values()].some((decls) => [...decls.values()].some((value) => value.includes(`var(${color})`))), false, 'o tema escuro só troca o valor das cores');
+});
+
 // critério 10
 const COLORS = [
   { use: 'fundo da coluna', selector: 'section', prop: 'background', light: '#eff2fc', dark: '#110f23' },
