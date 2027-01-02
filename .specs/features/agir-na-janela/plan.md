@@ -212,6 +212,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
     - a resposta chega com o painel fechado ou em outra execução → a recusa, ou esta frase, aparece no alto da janela com o título do ticket, até a pessoa a fechar; o sim não mostra nada
     - se a leitura seguinte traz outra pergunta, vale o critério 21: a pessoa clica em "Ver o que mudou" antes de responder
 21. IF a execução muda por fora enquanto a caixa está aberta, por outro terminal por exemplo, THEN the system SHALL manter a caixa antiga com os botões desligados e mostrar "A execução mudou." e o botão "Ver o que mudou"; só o clique nele traz a caixa nova
+    - a caixa nova começa desligada por meio segundo: o segundo clique de um clique duplo não responde ao que a pessoa não leu
     - não há tempo que a destrave: a versão 2 do ticket não pode ser aprovada por quem ainda lê a 1
     - a confirmação de cancelar que estava aberta fecha, sem pedir nada
     - o texto não enviado não passa para o campo novo: fica acima dele, em "Você tinha escrito:", para copiar

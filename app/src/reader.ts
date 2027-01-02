@@ -19,7 +19,7 @@ const KINDS: Record<PanelStep['kind'], true> = { person: true, agent: true, scri
 const STATES: Record<PanelStep['state'], true> = { you: true, now: true, done: true, todo: true };
 const CELLS: Record<PanelCell['mark'], true> = { '✓': true, '✕': true, '–': true };
 const PATHS: Record<NonNullable<PanelStop['paths']>['chosen'], true> = { short: true, full: true };
-/** Uma lista escrita, e não `PanelStop['act']`: o tipo do motor ainda só traz `approve`. */
+/** Uma lista escrita, e não o tipo do motor, que ainda não traz `terminal`. */
 const STOP_ACTS: readonly string[] = ['approve', 'answer', 'resume', 'terminal'];
 
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -139,12 +139,13 @@ function isPaths(value: unknown): boolean {
   return isRecord(value) && isText(value.chosen) && Object.hasOwn(PATHS, value.chosen) && typeof value.locked === 'boolean' && isText(value.line) && isMissingOrText(value.why);
 }
 
-/** A caixa `Sua vez` de uma aprovação: o ato conhecido e a pergunta em texto; a espera, as respostas, o caminho e os erros vêm ou não vêm. */
+/** A caixa `Sua vez`: o ato conhecido e a pergunta em texto; a espera, as respostas e o que é só da aprovação ou só da pergunta vêm ou não vêm. */
 function isStop(value: unknown): boolean {
   return isRecord(value) && isText(value.act) && STOP_ACTS.includes(value.act) && isText(value.question) && isMissingOrText(value.since) && isMissingOrText(value.ago)
     && (value.options === undefined || (Array.isArray(value.options) && value.options.every(isOption)))
     && (value.paths === undefined || isPaths(value.paths))
-    && (value.errors === undefined || isTexts(value.errors));
+    && (value.errors === undefined || isTexts(value.errors))
+    && isMissingOrText(value.why) && isMissingOrText(value.reason) && (value.tried === undefined || isTexts(value.tried)) && isMissingOrText(value.textGoesTo);
 }
 
 /**

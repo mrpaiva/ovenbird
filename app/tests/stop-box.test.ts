@@ -8,7 +8,7 @@ import { after, test } from 'node:test';
 import { build } from 'esbuild';
 import type { PanelStop, RunPanel } from '../../src/panel.ts';
 import { type Box, type BoxEvent, nextBox, openBox } from '../src/page/box.ts';
-import type { Notice } from '../src/page/desk.ts';
+import type { Draft, Notice } from '../src/page/desk.ts';
 
 const APP = path.join(import.meta.dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovenbird-caixa-'));
@@ -21,14 +21,14 @@ await build({
       import { Notices } from './src/page/board-page.tsx';
       import { PanelView } from './src/page/run-panel.tsx';
       const nothing = () => {};
-      export const draw = (box, reading = { run: box.latest }) => renderToStaticMarkup(<PanelView reading={reading} turn={{ box, send: nothing, look: nothing }} open={nothing} close={nothing} />);
+      export const draw = (box, reading = { run: box.latest }, draft = { seen: box.run.seen, text: '' }) => renderToStaticMarkup(<PanelView reading={reading} turn={{ box, draft, type: nothing, send: nothing, look: nothing }} open={nothing} close={nothing} />);
       export const drawNotices = (notices) => renderToStaticMarkup(<Notices notices={notices} dismiss={nothing} />);`,
     resolveDir: APP, sourcefile: 'case.tsx', loader: 'tsx',
   },
   outfile, bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic',
   loader: { '.png': 'file', '.woff2': 'dataurl', '.css': 'empty' }, logLevel: 'silent',
 });
-const { draw, drawNotices } = createRequire(import.meta.url)(outfile) as { draw: (box: Box, reading?: unknown) => string; drawNotices: (notices: Notice[]) => string };
+const { draw, drawNotices } = createRequire(import.meta.url)(outfile) as { draw: (box: Box, reading?: unknown, draft?: Draft) => string; drawNotices: (notices: Notice[]) => string };
 
 const FULL = { verdict: 'approved', title: 'Completo', help: 'planeja antes' };
 const SHORT = { verdict: 'approved_short', title: 'Curto', help: 'vai direto ao código' };
@@ -124,7 +124,8 @@ test('janela, critério 20: com a leitura em erro, as frases do pedido continuam
 });
 
 test('janela, critério 13: uma parada que a janela ainda não resolve continua com a linha do terminal', () => {
-  const html = draw(openBox(asking({ act: 'answer' })));
+  const resume = { act: 'resume' as const, question: 'O limite de gasto acabou. Retomar?', resume: { label: 'Retomar com mais US$ 2,00', line: '' } };
+  const html = draw(openBox({ ...asking(), stop: resume }));
   assert.equal(html.includes('run-turn'), false);
   assert.ok(text(html).includes('No terminal: ovenbird status aaaaaa'));
 });
@@ -132,4 +133,75 @@ test('janela, critério 13: uma parada que a janela ainda não resolve continua 
 test('janela, critério 20: o aviso no alto traz o título, as linhas e o botão que o fecha, e sem aviso o lugar fica vazio', () => {
   assert.equal(drawNotices([]), '<div class="notices" role="status"></div>');
   assert.equal(text(drawNotices([{ id: 0, title: 'Frete', lines: ['O Ovenbird não aceitou:', 'mudou'] }])), 'Frete O Ovenbird não aceitou: mudou Fechar o aviso');
+});
+
+const FIX = { verdict: 'fix', title: 'Continuar', help: 'o próximo passo é Planejar' };
+const ACCEPT = { verdict: 'accept', title: 'Aceitar sem prova', help: 'a entrega registra o que não foi provado' };
+const question = (stop: Partial<PanelStop> = {}): RunPanel => ({
+  ...asking(), heading: 'Decidir o que apareceu', intro: '1 de 2 casos passaram na 2ª tentativa.',
+  stop: { act: 'answer', question: 'Isto ficou sem prova. Aceita assim?', ago: 'há 4 min', options: [ACCEPT, FIX], textGoesTo: 'fix', ...stop },
+});
+const field = (html: string): string => html.slice(html.indexOf('<textarea'), html.indexOf('</textarea>'));
+
+test('janela, critério 26: a pergunta mostra, na ordem, os casos que passaram, o resumo do último passo, o motivo e o que já foi tentado', () => {
+  const html = text(draw(openBox(question({ why: 'Mudei o frete.', reason: 'O aviso diz o contrário.', tried: ['mudar o texto', 'mudar a conta'] }))));
+  const order = ['Decidir o que apareceu 1 de 2 casos passaram na 2ª tentativa.', 'Mudei o frete.', 'O aviso diz o contrário.', 'Já tentei:', 'mudar o texto', 'mudar a conta', 'Sua vez, há 4 min', 'Isto ficou sem prova. Aceita assim?'];
+  assert.deepEqual(order.map((part) => html.indexOf(part)).toSorted((a, b) => a - b), order.map((part) => html.indexOf(part)));
+  assert.equal(html.includes('No terminal:'), false);
+  assert.ok(order.every((part) => html.includes(part)));
+  assert.equal(text(draw(openBox(question()))).includes('Já tentei:'), false);
+});
+
+test('janela, critério 27: uma linha por resposta, na ordem do motor, com o título, o apoio e a tecla, até a nona', () => {
+  assert.deepEqual(buttons(draw(openBox(question()))), [['Aceitar sem prova a entrega registra o que não foi provado 1', false], ['Continuar o próximo passo é Planejar 2', false], ['Enviar', true]]);
+  const many = Array.from({ length: 10 }, (_, i) => ({ verdict: `v${i}`, title: `Seguir ${i}`, help: 'x' }));
+  const named = buttons(draw(openBox(question({ options: many })))).map(([name]) => name);
+  assert.deepEqual(named.slice(8), ['Seguir 8 x 9', 'Seguir 9 x']);
+});
+
+test('janela, critério 29: o campo diz com que resposta "Enviar" vai, e ele só se liga com texto; sem resposta para o texto, não há campo', () => {
+  const draft = (written: string): Draft => ({ seen: 2, text: written });
+  const isOff = (written: string): boolean => buttons(draw(openBox(question()), undefined, draft(written))).at(-1)![1];
+  assert.ok(text(draw(openBox(question()))).includes('O texto vai junto com a opção que você clicar. Enviar usa “Continuar”.'));
+  assert.deepEqual([isOff(''), isOff(' \n '), isOff('assim')], [true, true, false]);
+  assert.ok(field(draw(openBox(question()))).includes('maxLength="10000"'));
+  const none = draw(openBox(question({ textGoesTo: undefined })));
+  assert.equal(none.includes('<textarea'), false);
+  assert.equal(none.includes('Enviar'), false);
+});
+
+test('janela, critérios 19 e 30: com o pedido a caminho, o texto fica e não muda; recusado, a recusa aparece, e ele volta a poder mudar', () => {
+  const draft: Draft = { seen: 2, text: 'o meu texto' };
+  const sent = then(openBox(question()), { type: 'sent', option: 'fix' });
+  const going = draw(sent, undefined, draft);
+  assert.ok(field(going).includes('readOnly=""') && field(going).endsWith('o meu texto'));
+  assert.deepEqual(buttons(going).map(([, isOff]) => isOff), [true, true, true]);
+  assert.ok(text(going).includes('Enviando…'));
+  const refused = draw(then(sent, { type: 'answered', outcome: { refused: ['a resposta não aceita texto'] } }), undefined, draft);
+  assert.ok(text(refused).includes('O Ovenbird não aceitou: a resposta não aceita texto'));
+  assert.ok(field(refused).endsWith('o meu texto') && !field(refused).includes('readOnly'));
+  assert.deepEqual(buttons(refused).map(([, isOff]) => isOff), [false, false, false]);
+});
+
+test('janela, critério 21: o que foi escrito para outra pergunta fica acima do campo, como texto, e não dentro dele', () => {
+  const html = draw(openBox(question()), undefined, { seen: 2, text: '', before: 'o de <b>antes</b>' });
+  assert.ok(html.includes('<p>Você tinha escrito:</p><pre>o de &lt;b&gt;antes&lt;/b&gt;</pre>'));
+  assert.equal(field(html).includes('antes'), false);
+  assert.ok(html.indexOf('Você tinha escrito:') < html.indexOf('<textarea'));
+});
+
+test('janela, critério 21: uma aprovação também mostra o que foi escrito para a pergunta de antes', () => {
+  assert.ok(text(draw(openBox(asking()), undefined, { seen: 2, text: '', before: 'de antes' })).includes('Você tinha escrito: de antes'));
+  assert.equal(draw(openBox(asking())).includes('Você tinha escrito:'), false);
+});
+
+test('janela, critério 29: com 10.000 caracteres, o campo avisa que o resto não entra; com 9.999, não', () => {
+  const says = (size: number): boolean => text(draw(openBox(question()), undefined, { seen: 2, text: 'a'.repeat(size) })).includes('O texto chegou ao limite de 10.000 caracteres');
+  assert.deepEqual([says(9_999), says(10_000)], [false, true]);
+});
+
+test('janela, critério 27: uma pergunta sem resposta que a janela possa dar fica com a linha do terminal', () => {
+  const html = draw(openBox(question({ options: [] })));
+  assert.equal(html.includes('run-turn'), false);
+  assert.ok(text(html).includes('No terminal: ovenbird status aaaaaa'));
 });
