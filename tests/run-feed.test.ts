@@ -108,6 +108,12 @@ test('janela, critério 5: o leitor escreve uma linha com o cabeçalho de uma es
           { verdict: 'approved', title: 'Aprovar e começar' },
           { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: `Para mudar o ticket, edite ${world.path('ticket.md')} e clique aqui.` },
         ],
+        cancel: {
+          title: 'Cancelar esta execução?',
+          line: '“Frete grátis” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.',
+          points: ['O ticket, o registro e a mudança feita até aqui ficam guardados.', 'Nenhuma branch é criada.'],
+          button: 'Cancelar a execução',
+        },
       },
     },
   );
@@ -814,6 +820,12 @@ test('janela, critério 26: o leitor põe na caixa de uma pergunta o que foi per
       { verdict: 'change_ticket', title: 'Mudar o ticket', help: `edite ${world.path('ticket.md')} antes de clicar; você aprova de novo` },
     ],
     textGoesTo: 'continue',
+    cancel: {
+      title: 'Cancelar esta execução?',
+      line: '“Frete grátis” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.',
+      points: ['O ticket, o registro e a mudança feita até aqui ficam guardados.', 'Nenhuma branch é criada.'],
+      button: 'Cancelar a execução',
+    },
   });
 });
 
@@ -1066,7 +1078,7 @@ test('janela, critério 35: uma falha gravada sem o passo é terminal, com o mot
   assert.equal('resume' in stop, false);
 });
 
-test('janela, critério 35: uma nova prova abandonada pela metade traz a pergunta e o comando de terminar, sem título, motivo, intro nem botão', (t) => {
+test('janela, critério 35: uma nova prova abandonada pela metade traz a pergunta, sem comando, sem título, motivo, intro nem botão', (t) => {
   const world = feed(t);
   writeRun(world, RUN, newProofOf(world));
   const dir = world.path('.local', 'state', 'ovenbird', 'runs', RUN);
@@ -1080,7 +1092,7 @@ test('janela, critério 35: uma nova prova abandonada pela metade traz a pergunt
   const stop = line.stop as Record<string, unknown>;
   assert.equal(stop.act, 'terminal');
   assert.equal(stop.question, 'A nova prova estava sendo abandonada e parou no meio.');
-  assert.equal(stop.hint, 'Para terminar: ovenbird cancel aaaaaa');
+  assert.equal('hint' in stop, false);
   assert.equal('why' in stop, false);
   assert.equal('resume' in stop, false);
 });
@@ -1113,4 +1125,89 @@ test('janela, critério 35: com a entrega de antes trocada por um link que apont
   const stop = line.stop as Record<string, unknown>;
   assert.equal(stop.act, 'resume');
   assert.equal(stop.question, 'A execução parou sem terminar. Retomo?');
+});
+
+/** O `cancel` de uma execução que sai do quadro, com os itens dados, como o leitor o escreve. */
+const CANCEL_RUN = (...points: string[]) => ({
+  title: 'Cancelar esta execução?',
+  line: '“Frete grátis” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.',
+  points,
+  button: 'Cancelar a execução',
+});
+/** O `cancel` de abandonar uma nova prova, com a branch da entrega que volta a valer. */
+const ABANDON_RUN = (branch: string) => ({
+  title: 'Abandonar a nova prova?',
+  line: `“Frete grátis” volta a valer como foi entregue, na branch ${branch}. O que a nova prova fez não fica guardado.`,
+  button: 'Abandonar a nova prova',
+});
+const FICA_RUN = 'O ticket, o registro e a mudança feita até aqui ficam guardados.';
+const SEM_BRANCH_RUN = 'Nenhuma branch é criada.';
+
+test('janela, critério 36: o leitor põe o cancelar numa parada por créditos, com o gasto da etiqueta', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, { type: 'paused', step: 'write_proof', reason: 'paid_credits', detail: 'acabou', usage: { usd: 0.47, seconds: 60, models: ['sonnet'] } }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.deepEqual((line.stop as Record<string, unknown>).cancel, CANCEL_RUN(FICA_RUN, SEM_BRANCH_RUN, 'O gasto até aqui, US$ 0,47, continua contado.'));
+});
+
+test('janela, critério 36: uma aprovação sem gasto traz o cancelar só com os dois itens fixos', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.deepEqual((line.stop as Record<string, unknown>).cancel, CANCEL_RUN(FICA_RUN, SEM_BRANCH_RUN));
+});
+
+test('janela, critério 36: uma queda depois de a branch ser gravada não traz o item de nenhuma branch', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [...deliveryOf(world).slice(0, 16), { type: 'branching', step: 'deliver', branch: 'fix/x', commit: 'b', base: 'a' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.equal((line.stop as Record<string, unknown>).act, 'resume');
+  assert.deepEqual((line.stop as Record<string, unknown>).cancel, CANCEL_RUN(FICA_RUN));
+});
+
+test('janela, critério 36: um lua_cheia é só do terminal, e a linha não traz cancelar', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [created(world), ASKED, APPROVED, WRITING, { type: 'paused', step: 'write_proof', reason: 'lua_cheia', detail: 'x' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'terminal');
+  assert.equal('cancel' in stop, false);
+});
+
+test('janela, critério 38: uma nova prova parada em prove_old traz Abandonar a nova prova, com a branch da entrega de antes', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [...deliveryOf(world), { type: 'reopened', step: 'deliver', base: 'b', tree: 'd' }, startsStep('prove_old'), { type: 'paused', step: 'prove_old', reason: 'paid_credits', detail: 'acabou' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'resume');
+  assert.deepEqual(stop.cancel, ABANDON_RUN('fix/x'));
+});
+
+test('janela, critério 38: uma nova prova que já gravou outra branch e caiu diz a branch da entrega de antes, fix/x', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, [...newProofOf(world).slice(0, -1), { type: 'branching', step: 'deliver', branch: 'fix/x-2', commit: 'c', base: 'b' }]);
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  assert.deepEqual((line.stop as Record<string, unknown>).cancel, ABANDON_RUN('fix/x'));
+});
+
+test('janela, critério 38: uma nova prova abandonada pela metade, no disco, é terminal sem hint nem resume, com o cancelar que diz fix/x', (t) => {
+  const world = feed(t);
+  writeRun(world, RUN, newProofOf(world));
+  const dir = world.path('.local', 'state', 'ovenbird', 'runs', RUN);
+  fs.writeFileSync(path.join(dir, 'entrega.md'), 'Entrega nova.\n');
+  fs.mkdirSync(path.join(dir, 'deliveries', '1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'deliveries', '1', 'entrega.md'), 'Entrega nova.\n');
+  const { code, err, line } = readRun(world);
+  assert.equal(code, 0, err);
+  const stop = line.stop as Record<string, unknown>;
+  assert.equal(stop.act, 'terminal');
+  assert.equal('hint' in stop, false);
+  assert.equal('resume' in stop, false);
+  assert.deepEqual(stop.cancel, ABANDON_RUN('fix/x'));
 });

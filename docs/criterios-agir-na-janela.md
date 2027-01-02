@@ -157,12 +157,12 @@ Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `
 
 ## Parte 4-1, última parte: a queda, a falha e o que só o terminal resolve
 
-Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa execução que caiu ou falhou, quando e onde ela parou e o que retomar faz; no que a janela não resolve, a pergunta e o comando do terminal; e numa nova prova abandonada pela metade, o comando que a termina. O desenho e o botão são da parte 4-2. O cancelar da nova prova é da parte 5.
+Da [issue 249](https://github.com/mrpaiva/ovenbird/issues/249), só no leitor: `src/panel.ts` e `src/run-feed.ts` dizem, numa execução que caiu ou falhou, quando e onde ela parou e o que retomar faz; no que a janela não resolve, a pergunta e o comando do terminal; e numa nova prova abandonada pela metade, a pergunta, sem comando. Os textos de abandonar a nova prova estão na parte 5-1. O desenho e o botão são da parte 4-2; o botão que abandona a nova prova é da parte 5-2.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 33 | provado: o leitor põe a hora da queda na frase (no mesmo dia ou em outro), a pergunta e o lugar do cartão; nas falhas, a frase do quadro e `Retomo?`; e o botão `Retomar deste passo`, com a linha que diz que retomar não abre limite novo; falta o desenho e o botão, que são da parte 4-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 33` |
-| 35 | provado: no que a janela não resolve, a pergunta e o motivo; com o condutor vivo (espera de outra execução presa e fila presa por `machine.json`), também `Para cancelar`; numa parada que o quadro não conhece, sem ele; na nova prova abandonada pela metade, a pergunta e `Para terminar: ovenbird cancel <execução>`, que vale antes de uma parada por limite; falta o desenho e a conferência dos campos na janela, que são da parte 4-2, e o botão que cancela a nova prova, que é da parte 5 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 35` |
+| 35 | provado: no que a janela não resolve, a pergunta e o motivo; com o condutor vivo (espera de outra execução presa e fila presa por `machine.json`), também `Para cancelar`; numa parada que o quadro não conhece, sem ele; na nova prova abandonada pela metade, a pergunta, sem comando, e a caixa vale antes de uma parada por limite; o cancelar dessa caixa é o critério 38, na parte 5-1; falta o desenho e a conferência dos campos na janela, que são da parte 4-2, e o botão, que é da parte 5-2 | em parte | `tests/panel.test.ts` e `tests/run-feed.test.ts`, `janela, critério 35` |
 
 ## Parte 3-1: a caixa de uma pergunta
 
@@ -183,6 +183,15 @@ Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no motor: `s
 | 16 | um `seen` velho e uma execução que já terminou são recusados com as frases do motor, com saída 1 e nada gravado | passou | `tests/run-order.test.ts`, `janela, critério 16` |
 | 17 | `cancel` com `option` ou `text`, de qualquer valor, é recusado com o nome do primeiro dos dois | passou | `tests/run-order.test.ts`, `janela, critério 17` |
 | 39 | encerra como `ovenbird cancel`, com `kept` e `died_at`; recusa um condutor vivo e uma mudança antes da trava, sem deixar o arquivo `cancel`; vale com a saída fechada; falta a janela mostrar a recusa | em parte | `tests/run-order.test.ts`, `janela, critério 39`; `tests/control.test.ts`, `janela, critério 39`; `tests/reprove.test.ts`, `janela, critério 39` |
+
+## Parte 5-1, segunda metade: os textos da confirmação
+
+Da [issue 250](https://github.com/mrpaiva/ovenbird/issues/250), só no leitor: `src/panel.ts` e `src/board.ts` (a etiqueta do gasto) põem em `stop.cancel` os textos da confirmação de cancelar, e os de abandonar uma nova prova, com a branch da entrega que volta a valer. O desenho, o foco e o clique são da parte 5-2.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 36 | provado: título, frase, itens e botão da confirmação numa aprovação, numa pergunta, num limite, numa queda e numa falha; o gasto é o da etiqueta, com `ao menos`; sem o item do gasto quando não há etiqueta; sem o da branch quando já há uma; nada no que só o terminal resolve; falta o desenho, o foco em "Voltar", o clique e a conferência do campo, que são da parte 5-2 | em parte | `tests/panel.test.ts`, `janela, critério 36`; `tests/run-feed.test.ts`, `janela, critério 36` |
+| 38 | provado: os textos de abandonar a nova prova, com a branch da entrega que volta a valer, também quando a nova prova criou outra branch, e na abandonada pela metade, sem o comando do terminal; falta o botão e a janela, que são da parte 5-2 | em parte | `tests/panel.test.ts`, `janela, critério 38`; `tests/run-feed.test.ts`, `janela, critério 38` |
 
 ## Parte 2-4: aprovar pela janela
 
@@ -205,5 +214,5 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247). O painel de uma 
 
 - Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
 - O desenho da aprovação foi visto numa tela virtual, e ainda não na tela da pessoa.
-- Da parte 4-1, falta só a janela: a parte 4-2 faz o desenho, o botão de retomar (critérios 31 a 34), as linhas do terminal (critério 35) e a conferência na janela dos campos novos, `usage`, `resume` e `hint`. O botão que cancela a nova prova é da parte 5.
-- O programa já aceita `cancel`, mas `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`. Faltam os textos da confirmação, critério 38, na outra metade da parte 5-1, e a confirmação na janela, na parte 5-2.
+- Da parte 4-1, falta só a janela: a parte 4-2 faz o desenho, o botão de retomar (critérios 31 a 34), as linhas do terminal (critério 35) e a conferência na janela dos campos novos, `usage`, `resume` e `cancel`. O botão que cancela a nova prova é da parte 5-2.
+- O programa já aceita `cancel`, e o leitor já traz os textos da confirmação (critérios 36 e 38). `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`; falta, na parte 5-2, a confirmação na janela, com o desenho, o foco em "Voltar", o clique e a conferência do campo `cancel`.

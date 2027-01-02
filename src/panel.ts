@@ -3,10 +3,11 @@
 // cada tentativa) e a caixa `Sua vez`: numa espera de aprovação, a pergunta, as respostas que o motor aceita, o caminho que ele sugere
 // ou o que impede a aprovação; numa pergunta de um passo de pessoa, o que foi perguntado, por que o agente parou, o que ele tentou, as
 // respostas que o motor aceita e para qual delas vai um texto livre; numa parada por limite, o limite que acabou, o gasto e o que retomar
-// libera; numa queda ou numa falha, quando e onde foi, e o que retomar faz; no que só o terminal resolve, a pergunta e o comando; e
-// numa nova prova abandonada pela metade, o comando que a termina. Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê
-// nada, e o relógio não entra.
-import { columnOf, dayHour, footParts, knownStop, projectOf, returnReason, type Seen, sinceOf, stageOf, waitOf } from './board.ts';
+// libera; numa queda ou numa falha, quando e onde foi, e o que retomar faz; no que só o terminal resolve, a pergunta e, com o condutor
+// vivo, o comando; e numa nova prova abandonada pela metade, a pergunta, sem comando. Em toda parada que a pessoa pode cancelar, `cancel`
+// traz os textos da confirmação (o que sai do quadro, o que fica guardado, quanto já foi gasto, ou, numa nova prova, a entrega que volta a
+// valer). Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
+import { columnOf, dayHour, footParts, knownStop, projectOf, returnReason, type Seen, sinceOf, spentPart, stageOf, waitOf } from './board.ts';
 import { oneLine } from './errors.ts';
 import { ACCEPT, APPROVED, APPROVED_SHORT, AS_IS, approvalStep, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, offersShort, own, type PersonStep, type Step, ticketChanges } from './flow.ts';
 import { money } from './figures.ts';
@@ -64,19 +65,26 @@ export type PanelCell = { mark: '✓' | '✕' | '–'; text?: string };
 export type PanelProof = { labels: string[]; rows: { id: string; expected?: string; cells: PanelCell[] }[] };
 
 /**
+ * Os textos da confirmação de cancelar: o título, a frase, o botão e, quando há, os itens do que fica. `points` falta numa nova prova
+ * que a pessoa abandona, porque abandonar só volta à entrega de antes. Quem monta a confirmação lê só esses campos.
+ */
+export type PanelCancel = { title: string; line: string; points?: string[]; button: string };
+
+/**
  * A caixa de uma parada que se retoma: uma parada por limite, uma queda e uma falha. A espera e a pergunta, como no cartão do quadro,
  * e o botão que retoma. `act` é sempre `resume`, e `options` não se aplica: por isso não vem, e `options?: undefined` só existe para
  * quem lê a caixa de qualquer tipo. `why` é a hora da volta de um limite, ou o lugar ou o motivo de uma queda ou falha, quando o cartão
  * os tem.
  */
-export type PanelResume = { since?: string; ago?: string; question: string; why?: string; act: 'resume'; resume: { label: string; line: string }; options?: undefined };
+export type PanelResume = { since?: string; ago?: string; question: string; why?: string; act: 'resume'; resume: { label: string; line: string }; options?: undefined; cancel?: PanelCancel };
 
 /**
  * A caixa de uma parada que só o terminal resolve: a espera de outra execução presa, a fila presa, uma parada que o quadro não
  * conhece, e a nova prova abandonada pela metade. `question` e `why` são os do cartão, ou a pergunta da nova prova. `hint` é o comando
- * do terminal, quando o condutor está vivo ou a nova prova pode ser terminada; sem ele, não há comando que a janela possa dar.
+ * do terminal, e só vem com o condutor vivo; sem ele, não há comando que a janela possa dar. A nova prova abandonada pela metade não
+ * traz `hint`: quem a abandona usa o `cancel` dela, com o botão da confirmação. `cancel` vem quando a pessoa pode cancelar a parada.
  */
-export type PanelTerminal = { since?: string; ago?: string; question: string; why?: string; act: 'terminal'; hint?: string; resume?: undefined; options?: undefined };
+export type PanelTerminal = { since?: string; ago?: string; question: string; why?: string; act: 'terminal'; hint?: string; resume?: undefined; options?: undefined; cancel?: PanelCancel };
 
 /**
  * O gasto de uma parada por limite: os minutos e o dinheiro que os agentes já usaram, e o que já foi liberado de cada limite (`of_`).
@@ -105,9 +113,11 @@ export type PanelStop = {
   reason?: string;
   tried?: string[];
   textGoesTo?: string;
+  /** Os textos da confirmação de cancelar; falta quando `cancelOf` não os pôde montar. */
+  cancel?: PanelCancel;
 };
 
-/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. `heading` e `stop` vêm numa espera de resposta, numa parada que se retoma (por limite, queda ou falha) e numa parada que só o terminal resolve: o `stop` é a caixa `Sua vez`, a `PanelResume` ou a `PanelTerminal`; `heading` falta só quando o passo atual já é um fim; `intro` vem na aprovação, numa pergunta com casos provados, numa parada de tempo ou de gasto, e numa queda ou falha que tem o que dizer; `usage` só numa parada de tempo ou de gasto. */
+/** A linha do cabeçalho de uma execução que pode ser lida. `summary` falta quando não há o primeiro parágrafo do ticket. `steps` é a lista dos passos, e vem vazia quando não pôde ser lida. `ticket` falta quando a execução não tem nada do ticket para mostrar. `proof` falta sem prova para mostrar: num fluxo sem prova, sem resultado, ou numa versão do ticket que ainda não foi aprovada. `heading` e `stop` vêm numa espera de resposta, numa parada que se retoma (por limite, queda ou falha) e numa parada que só o terminal resolve: o `stop` é a caixa `Sua vez`, a `PanelResume` ou a `PanelTerminal`; `stop.cancel` vem em toda caixa que a pessoa pode cancelar (uma espera de resposta, uma parada que se retoma, e a nova prova abandonada pela metade), e falta numa espera que só o terminal resolve; `heading` falta só quando o passo atual já é um fim; `intro` vem na aprovação, numa pergunta com casos provados, numa parada de tempo ou de gasto, e numa queda ou falha que tem o que dizer; `usage` só numa parada de tempo ou de gasto. */
 export type RunPanel = { v: 1; type: 'run'; at: string; run: string; seen: number; project: string; title: string; summary?: string; chips: string[]; steps: PanelStep[]; heading?: string; intro?: string; ticket?: PanelTicket; proof?: PanelProof; usage?: PanelUsage; stop?: PanelStop | PanelResume | PanelTerminal };
 
 /**
@@ -132,6 +142,7 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     const why = one.problem === undefined ? '' : oneLine(one.problem);
     return { v: 1, type: 'problem', text: 'Não consigo ler esta execução.', ...(why === '' ? {} : { why }) };
   }
+  const title = one.title === '' ? one.run : one.title;
   const summary = summaryOf(ticket);
   const tag = tagOf(state);
   const part = ticketOf(state, ticket, disk);
@@ -143,6 +154,9 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
   const heading = stop === undefined ? box?.heading : stop.act === 'approve' ? APPROVAL_HEADING : QUESTION_HEADING;
   const intro = stop === undefined ? box?.intro : stop.act === 'approve' ? APPROVAL_INTRO : attemptsIntro(flow, state);
   const shown = stop ?? box?.stop;
+  // O `cancel` é posto aqui, uma vez, sobre a caixa já escolhida: nenhuma parada fica sem ele por esquecimento.
+  const cancel = shown === undefined ? undefined : cancelOf(one, state, title, shown.act, abandoned !== undefined);
+  const withCancel = shown === undefined ? undefined : cancel === undefined ? shown : { ...shown, cancel };
   return {
     v: 1,
     type: 'run',
@@ -150,7 +164,7 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     run: one.run,
     seen: state.lastSeq,
     project: projectOf(one.project).name,
-    title: one.title === '' ? one.run : one.title,
+    title,
     ...(summary === undefined ? {} : { summary }),
     chips: [...(tag === undefined ? [] : [tag]), ...footParts(one)],
     steps: stepsOf(one, flow, state, events),
@@ -159,7 +173,7 @@ export function panel(one: Seen | undefined, at: string, ticket?: string, events
     ...(part === undefined ? {} : { ticket: part }),
     ...(proof === undefined ? {} : { proof }),
     ...(box?.usage === undefined ? {} : { usage: box.usage }),
-    ...(shown === undefined ? {} : { stop: shown }),
+    ...(withCancel === undefined ? {} : { stop: withCancel }),
   };
 }
 
@@ -201,7 +215,7 @@ function limitBox(one: Seen, flow: Flow, state: RunState, at: string, events: re
 
 /** O botão que retoma uma queda ou uma falha: retomar não abre limite novo, e o gasto e o tempo seguem de onde estavam. */
 const RESUME_STEP = { label: 'Retomar deste passo', line: 'Retomar não abre limite novo: o gasto e o tempo continuam de onde estavam.' };
-/** A pergunta de uma nova prova abandonada pela metade: o motor recusa retomar, e só o comando do terminal a termina. */
+/** A pergunta de uma nova prova abandonada pela metade: o motor recusa retomar, e a caixa não traz comando; quem a abandona usa o `cancel`. */
 const ABANDONED_QUESTION = 'A nova prova estava sendo abandonada e parou no meio.';
 
 /**
@@ -239,7 +253,7 @@ function abandonedBox(one: Seen, flow: Flow, state: RunState, at: string, disk: 
     const heading = headingOf(flow, state);
     return {
       ...(heading === undefined ? {} : { heading }),
-      stop: { ...sinceOf(one, at), question: ABANDONED_QUESTION, act: 'terminal', hint: `Para terminar: ovenbird cancel ${one.run}` },
+      stop: { ...sinceOf(one, at), question: ABANDONED_QUESTION, act: 'terminal' },
     };
   } catch {
     return undefined;
@@ -280,6 +294,40 @@ function haltBox(one: Seen, flow: Flow, state: RunState, at: string): HaltBox | 
     return {
       ...(heading === undefined ? {} : { heading }),
       stop: { ...since, question: wait.question, ...(wait.why === undefined ? {} : { why: wait.why }), act: 'terminal', ...(hint === undefined ? {} : { hint }) },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Os textos da confirmação de cancelar para uma parada, ou `undefined` quando ela não tem cancelar. Cancelar tira a execução do quadro;
+ * numa nova prova, o que a pessoa abandona é a nova prova, e a entrega de antes volta a valer, com a branch da última entrega. Um
+ * erro tira só o `cancel`, e a linha segue.
+ */
+function cancelOf(one: Seen, state: RunState, title: string, act: 'approve' | 'answer' | 'resume' | 'terminal', isAbandoned: boolean): PanelCancel | undefined {
+  try {
+    if (act === 'terminal' && !isAbandoned) return undefined;
+    if (isAbandoned || state.reopened !== undefined) {
+      const last = state.earlier.at(-1);
+      if (last === undefined) return undefined;
+      return {
+        title: 'Abandonar a nova prova?',
+        line: `“${title}” volta a valer como foi entregue, na branch ${oneLine(last.delivery.branch)}. O que a nova prova fez não fica guardado.`,
+        button: 'Abandonar a nova prova',
+      };
+    }
+    const spent = spentPart(one);
+    const points = [
+      'O ticket, o registro e a mudança feita até aqui ficam guardados.',
+      ...(state.branches.length === 0 ? ['Nenhuma branch é criada.'] : []),
+      ...(spent === undefined ? [] : [`O gasto até aqui, ${spent}, continua contado.`]),
+    ];
+    return {
+      title: 'Cancelar esta execução?',
+      line: `“${title}” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.`,
+      points,
+      button: 'Cancelar a execução',
     };
   } catch {
     return undefined;

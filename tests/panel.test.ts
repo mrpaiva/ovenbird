@@ -72,6 +72,12 @@ test('janela, critério 5: a linha do cabeçalho de uma espera de aprovação sa
         { verdict: 'approved', title: 'Aprovar e começar' },
         { verdict: 'change_ticket', title: 'Ler o ticket de novo', help: 'Para mudar o ticket, edite /x/ticket.md e clique aqui.' },
       ],
+      cancel: {
+        title: 'Cancelar esta execução?',
+        line: '“Frete grátis” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.',
+        points: ['O ticket, o registro e a mudança feita até aqui ficam guardados.', 'Nenhuma branch é criada.', 'O gasto até aqui, US$ 0,22, continua contado.'],
+        button: 'Cancelar a execução',
+      },
     },
   });
   assert.deepEqual(Object.keys(line), ['v', 'type', 'at', 'run', 'seen', 'project', 'title', 'summary', 'chips', 'steps', 'heading', 'intro', 'ticket', 'stop']);
@@ -984,6 +990,12 @@ test('janela, critério 26: a caixa de uma pergunta traz Decidir o que apareceu,
       { verdict: 'change_ticket', title: 'Mudar o ticket', help: 'edite /x/ticket.md antes de clicar; você aprova de novo' },
     ],
     textGoesTo: 'continue',
+    cancel: {
+      title: 'Cancelar esta execução?',
+      line: '“Frete grátis” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.',
+      points: ['O ticket, o registro e a mudança feita até aqui ficam guardados.', 'Nenhuma branch é criada.'],
+      button: 'Cancelar a execução',
+    },
   });
 });
 
@@ -1585,7 +1597,7 @@ test('janela, critério 35: uma fila presa por machine.json é terminal, com o e
   assert.equal(cabecalho(seen(events), AT).stop, undefined);
 });
 
-test('janela, critério 35: uma nova prova abandonada pela metade é terminal antes da parada por limite, com o comando de terminar', () => {
+test('janela, critério 35: uma nova prova abandonada pela metade é terminal antes da parada por limite, sem o comando de terminar', () => {
   const events = story(1, ...BEGIN_LIMIT, SESSION_OF('write_proof', 's1'), PAUSE_AT('time_limit', 'write_proof', USED_OF(1.12, 1859)));
   const line = inteira(seen(events), AT, undefined, events, { ...LIMIT_DISK, halfAbandoned: true });
   const stop = line.stop as PanelTerminal;
@@ -1596,7 +1608,7 @@ test('janela, critério 35: uma nova prova abandonada pela metade é terminal an
   assert.equal(stop.question, HALF_QUESTION);
   assert.equal(stop.since, events.at(-1)?.at);
   assert.equal(stop.ago, 'há 11 h');
-  assert.equal(stop.hint, 'Para terminar: ovenbird cancel aaaaaa');
+  assert.equal('hint' in stop, false);
   assert.equal('why' in stop, false);
   assert.equal('resume' in stop, false);
   assert.equal('options' in stop, false);
@@ -1613,4 +1625,174 @@ test('janela, critério 35: a nova prova abandonada vale antes de uma queda e de
   assert.equal((aprova.stop as PanelTerminal).act, 'terminal');
   const andando = story(1, CREATED, ASKED, APPROVED, WRITE);
   assert.equal(inteira(seen(andando), AT, undefined, andando, { halfAbandoned: true }).stop, undefined);
+});
+
+/** Os textos de cancelar que os casos dos critérios 36 e 38 repetem. */
+const FICA = 'O ticket, o registro e a mudança feita até aqui ficam guardados.';
+const SEM_BRANCH = 'Nenhuma branch é criada.';
+const SAI = (title: string): string => `“${title}” sai do quadro e não pode ser retomada. Para tentar de novo, você começa outra com o mesmo ticket.`;
+/** O `cancel` de uma execução que sai do quadro, com os itens que ela traz. */
+const CANCEL = (title: string, ...points: string[]) => ({ title: 'Cancelar esta execução?', line: SAI(title), points, button: 'Cancelar a execução' });
+/** O `cancel` de abandonar uma nova prova: sem `points`, e com a branch da entrega que volta a valer. */
+const ABANDONAR = (title: string, branch: string) => ({
+  title: 'Abandonar a nova prova?',
+  line: `“${title}” volta a valer como foi entregue, na branch ${branch}. O que a nova prova fez não fica guardado.`,
+  button: 'Abandonar a nova prova',
+});
+const SEM_ETAPA: Times = { stages: [], total: 0, waiting: 0 };
+const GASTO = { usd: '0,47', incomplete: false };
+const PROVE_D: EventBody = { type: 'step_started', step: 'prove', visit: 1, interrupted: false, tree: 'd' } as EventBody;
+const REOPENED_D: EventBody = { ...REOPENED, tree: 'd' } as EventBody;
+const PROVED_OLD: EventBody = finished('prove_old', 'ready_changed', { data: { side: 'old', proof: 1, cases: [] } } as Partial<EventBody>);
+const PROVED_NEW: EventBody = finished('prove', 'passed', { data: { side: 'new', proof: 1, cases: [], checks: [] } } as Partial<EventBody>);
+/** Uma nova prova que chegou a entregar: a entrega nova fica com a branch dada, e sem `ended`, como numa queda no fim dela. */
+const NEW_DELIVERY = (branch: string): EventBody[] => [
+  ...DELIVERED,
+  REOPENED_D,
+  started('prove_old'),
+  PROVED_OLD,
+  PROVE_D,
+  PROVED_NEW,
+  started('review'),
+  finished('review', 'skipped'),
+  started('deliver'),
+  finished('deliver', 'done', { data: { delivery: { branch, commit: 'c', base: 'b', attention: [] } } } as Partial<EventBody>),
+];
+
+test('janela, critério 36: uma aprovação traz Cancelar esta execução?, a frase, os dois itens fixos e o botão', () => {
+  const line = inteira(seen(WAITING()), AT);
+  assert.deepEqual(line.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH));
+});
+
+test('janela, critério 36: uma pergunta de passo de pessoa traz o cancelar, com os dois itens fixos', () => {
+  const line = inteira(seen(story(1, ...tester({ stop: MISSING }))), AT);
+  assert.equal(line.stop?.act, 'answer');
+  assert.deepEqual(line.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH));
+});
+
+test('janela, critério 36: uma parada por limite de créditos pagos traz o cancelar, com o gasto da etiqueta', () => {
+  const line = inteira(seen(story(1, ...BEGIN_LIMIT, WRITE, PAUSE_AT('paid_credits')), { times: SIX_MINUTES, spent: GASTO }), AT);
+  assert.equal(line.stop?.act, 'resume');
+  assert.deepEqual(line.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH, 'O gasto até aqui, US$ 0,47, continua contado.'));
+});
+
+test('janela, critério 36: uma queda traz o cancelar, com os dois itens fixos', () => {
+  const line = inteira(caiu(story(1, CREATED, ASKED, APPROVED, WRITE)), AT);
+  assert.equal(line.stop?.act, 'resume');
+  assert.deepEqual(line.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH));
+});
+
+test('janela, critério 36: uma falha conhecida traz o cancelar, com os dois itens fixos', () => {
+  const one = seen(story(1, CREATED, ASKED, APPROVED, WRITE, FAILED_WRITE('o programa saiu com 1')), { failedStep: 'write_proof' });
+  const line = inteira(one, AT);
+  assert.equal(line.stop?.act, 'resume');
+  assert.deepEqual(line.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH));
+});
+
+test('janela, critério 36: um gasto com ao menos sai com ao menos no item, como na última etiqueta do quadro', () => {
+  const line = inteira(seen(WAITING(), { times: SIX_MINUTES, spent: { usd: '0,47', incomplete: true } }), AT);
+  assert.equal(line.chips.at(-1), 'ao menos US$ 0,47');
+  assert.deepEqual(line.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH, 'O gasto até aqui, ao menos US$ 0,47, continua contado.'));
+});
+
+test('janela, critério 36: sem etiqueta de gasto o item do gasto não vem, com tempo sem gasto ou com gasto sem etapa', () => {
+  const semGasto = inteira(seen(WAITING(), { times: SIX_MINUTES }), AT);
+  assert.deepEqual(semGasto.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH));
+  const semEtapa = inteira(seen(WAITING(), { times: SEM_ETAPA, spent: GASTO }), AT);
+  assert.deepEqual(semEtapa.stop?.cancel, CANCEL('Frete grátis', FICA, SEM_BRANCH));
+});
+
+test('janela, critério 36: uma queda depois de a branch ser gravada não traz o item de nenhuma branch', () => {
+  const events = [...DELIVERED.slice(0, 16), { type: 'branching', step: 'deliver', branch: 'fix/x', commit: 'b', base: 'a' } as EventBody];
+  const line = inteira(caiu(story(1, ...events)), AT);
+  assert.deepEqual(line.stop?.cancel, CANCEL('Frete grátis', FICA));
+});
+
+test('janela, critério 36: sem título, a frase do cancelar usa o identificador da execução', () => {
+  const line = inteira(seen(WAITING(), { title: '' }), AT);
+  assert.deepEqual(line.stop?.cancel, CANCEL('aaaaaa', FICA, SEM_BRANCH));
+});
+
+test('janela, critério 36: uma parada que só o terminal resolve não traz cancelar, nos quatro casos', () => {
+  const lua = story(1, CREATED, ASKED, APPROVED, SESSION_OF('write_proof', 's1'), PAUSE_AT('lua_cheia', 'write_proof'));
+  const espera = story(1, CREATED, ASKED, APPROVED, WRITE, WAIT_WRITING);
+  const fila = story(1, CREATED, ASKED, APPROVED, QUEUED);
+  const nova = story(1, ...DELIVERED, REOPENED, started('prove_old'), PAUSE_AT('lua_cheia', 'prove_old'));
+  const lines = [
+    inteira(seen(lua), AT),
+    inteira(seen(espera, { awaited: ['Rode a execução bbbbbb antes.'] }), AT),
+    inteira(seen(fila, { hasBadMachine: true, machineProblem: 'machine.json: não é JSON' }), AT),
+    inteira(seen(nova), AT),
+  ];
+  for (const line of lines) {
+    assert.equal(line.stop?.act, 'terminal');
+    assert.equal(line.stop?.cancel, undefined);
+  }
+});
+
+test('janela, critério 38: uma nova prova parada em prove_old por créditos pagos traz Abandonar a nova prova, com a branch da entrega de antes', () => {
+  const events = story(1, ...DELIVERED, REOPENED, started('prove_old'), PAUSE_AT('paid_credits', 'prove_old'));
+  const line = inteira(seen(events, { times: SIX_MINUTES, spent: GASTO }), AT);
+  assert.equal(line.stop?.act, 'resume');
+  assert.deepEqual(line.stop?.cancel, ABANDONAR('Frete grátis', 'fix/x'));
+});
+
+test('janela, critério 38: uma nova prova com uma pergunta em ask_proof traz o mesmo botão, com a resposta', () => {
+  const events = story(1, ...DELIVERED, REOPENED, started('prove_old'), finished('prove_old', 'not_reproduced', { data: { side: 'old', proof: 1, cases: [] } } as Partial<EventBody>), ASK_OTHER);
+  const line = inteira(seen(events, { times: SIX_MINUTES, spent: GASTO }), AT);
+  assert.equal(line.stop?.act, 'answer');
+  assert.deepEqual(line.stop?.cancel, ABANDONAR('Frete grátis', 'fix/x'));
+});
+
+test('janela, critério 38: uma nova prova que troca o ticket e pede a aprovação traz o mesmo botão', () => {
+  const changed = { type: 'answered', step: 'ask_proof', verdict: 'change_ticket', text: '', ticket: { version: 2, sha256: 'b', found: {} } } as EventBody;
+  const asked = { type: 'asked', step: 'ask_proof', question: 'Como seguir?', options: ['redo_proof', 'recheck', 'change_ticket', 'cancel'] } as EventBody;
+  const events = story(1, ...DELIVERED, REOPENED, started('prove_old'), finished('prove_old', 'not_reproduced', { data: { side: 'old', proof: 1, cases: [] } } as Partial<EventBody>), asked, changed, ASKED);
+  const line = inteira(seen(events, { times: SIX_MINUTES, spent: GASTO }), AT);
+  assert.equal(line.stop?.act, 'approve');
+  assert.deepEqual(line.stop?.cancel, ABANDONAR('Frete grátis', 'fix/x'));
+});
+
+test('janela, critério 38: uma nova prova que já gravou outra branch e caiu na entrega diz a branch da entrega de antes', () => {
+  const events = [...DELIVERED, REOPENED_D, started('prove_old'), PROVED_OLD, PROVE_D, PROVED_NEW, started('review'), finished('review', 'skipped'), started('deliver'), { type: 'branching', step: 'deliver', branch: 'fix/x-2', commit: 'c', base: 'b' } as EventBody];
+  const line = inteira(caiu(story(1, ...events)), AT);
+  assert.equal(line.stop?.act, 'resume');
+  assert.deepEqual(line.stop?.cancel, ABANDONAR('Frete grátis', 'fix/x'));
+});
+
+test('janela, critério 38: uma entrega reaberta duas vezes diz a branch da segunda entrega, e não a da primeira', () => {
+  const events = [
+    ...NEW_DELIVERY('fix/x-2'),
+    { type: 'ended', state: 'delivered' } as EventBody,
+    { type: 'reopened', step: 'deliver', base: 'c', tree: 'e' } as EventBody,
+    started('prove_old', 2),
+    PAUSE_AT('paid_credits', 'prove_old'),
+  ];
+  const line = inteira(seen(story(1, ...events)), AT);
+  assert.equal(line.stop?.act, 'resume');
+  assert.deepEqual(line.stop?.cancel, ABANDONAR('Frete grátis', 'fix/x-2'));
+});
+
+test('janela, critério 38: uma branch de entrega com quebra de linha no nome sai numa linha só', () => {
+  const events = [
+    ...DELIVERED.slice(0, 16),
+    finished('deliver', 'done', { data: { delivery: { branch: 'fix/x\nnova', commit: 'b', base: 'a', attention: [] } } } as Partial<EventBody>),
+    { type: 'ended', state: 'delivered' } as EventBody,
+    REOPENED,
+    started('prove_old'),
+    PAUSE_AT('paid_credits', 'prove_old'),
+  ];
+  const line = inteira(seen(story(1, ...events)), AT);
+  assert.deepEqual(line.stop?.cancel, ABANDONAR('Frete grátis', 'fix/x nova'));
+});
+
+test('janela, critério 38: uma nova prova abandonada pela metade é terminal, sem hint nem resume, com o cancelar que diz fix/x', () => {
+  const events = story(1, ...NEW_DELIVERY('fix/x-2'));
+  const line = inteira(caiu(events), AT, undefined, undefined, { halfAbandoned: true });
+  const stop = line.stop as PanelTerminal;
+  assert.equal(stop.act, 'terminal');
+  assert.equal(stop.question, HALF_QUESTION);
+  assert.equal('hint' in stop, false);
+  assert.equal('resume' in stop, false);
+  assert.deepEqual(stop.cancel, ABANDONAR('Frete grátis', 'fix/x'));
 });

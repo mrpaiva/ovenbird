@@ -278,7 +278,7 @@ A pessoa lê os casos, clica, e a execução anda. É aqui que nasce o caminho d
 35. IF a janela não sabe resolver a parada THEN the system SHALL mostrar a pergunta e o motivo do quadro e "No terminal: ovenbird status <execução>", sem botão de pedido, nem o de cancelar
     - espera de outra execução que precisa da pessoa; fila presa por `machine.json`: nas duas, o condutor está vivo, o pedido com número seria sempre recusado, e aparece também "Para cancelar: ovenbird cancel <execução>"
     - motivo desconhecido
-    - nova prova abandonada pela metade → a pergunta é "A nova prova estava sendo abandonada e parou no meio.", sem retomar, com a linha "Para terminar: ovenbird cancel <execução>", que vale até a parte 5 pôr no lugar dela o botão do critério 38
+    - nova prova abandonada pela metade → a pergunta é "A nova prova estava sendo abandonada e parou no meio.", sem retomar, com o botão "Abandonar a nova prova", do critério 38, a única exceção à falta de botão de pedido
 
 ### S5: Cancelar (P2)
 
@@ -369,6 +369,7 @@ Aprovadas em 2027-01-01. As decisões estão em `.specs/STATE.md`, de AD-011 a A
 | linhas do registro, "Fim do registro deste passo" e "Abrir o registro inteiro" | nada, nesta fatia | y - Q1 |
 | "O ticket aprovado, o registro e a cópia do projeto ficam guardados." | "O ticket, o registro e a mudança feita até aqui ficam guardados.": o motor guarda a mudança e apaga a cópia | y - Q1 |
 | "O gasto até aqui, US$ 0,47, continua na conta do dia." | "O gasto até aqui, US$ 0,47, continua contado.": ele pode ser de outro dia | y - Q1 |
+| "Nenhuma branch é criada.", sempre | o mesmo item, menos quando a execução já gravou uma branch, como numa queda no meio da entrega: cancelar não apaga a que existe | y - ticket da parte 5-1 |
 | "Conversar" no painel, e os controles que AD-001 já tira | nada | y - Q1 |
 | o campo "Ou diga o que falta ou está errado", na aprovação | "Para mudar o ticket, edite <caminho> e clique aqui.", com "Ler o ticket de novo" | y - Q2 |
 | botões de resposta e campo no cartão do quadro | um botão que abre o painel | y - Q3 |
