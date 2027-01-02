@@ -123,3 +123,28 @@ Revisado: `938cbe7`, da execução `m6z38d`, sobre `d8f73d5`, em 2027-01-02, por
 - **Consertos errados:** de 29, os testes pegaram 17; 3 não deram para concluir. Os nove que escapavam ganharam teste na junção, e um deles mostrou que o teste das branches `fix/` passava sem provar nada.
 
 **Ficam, por serem raros:** um caminho que passa por dentro de um arquivo, um link que aponta para ele mesmo e um caminho com caractere nulo são recusados com o texto do Node, em inglês, como já é em `ovenbird check`. A linha do item vazio em `after` repete a de `src/parallel/after.ts`, e fala em execução, que a onda não aceita.
+
+## Issue 115, parte 4: ler da spec só o que aparece na página
+
+Revisado: `c4cb377`, da execução `dhlmf6`, sobre `de62141`, em 2027-01-02, por quem não escreveu o código. **Veredito: passa, com um defeito corrigido na junção.**
+
+- **Corrigido:** com `Nota <!-- antigo:`, `2. dois` e `-->` no mesmo parágrafo, o critério 2 escondido contava. `scan` tomava o `2.` por um item de lista, e no CommonMark só o 1 abre uma lista abaixo de um texto.
+- **Comparação:** 20 mil specs montadas por combinação contra o pandoc, no modo CommonMark. As specs do repositório dão o mesmo resultado de antes.
+- **Datas:** bissextos, mês 13, dia 00 e 2100-02-29 certos.
+- **Consertos errados:** de 26, os testes pegaram 20; quatro não mudam nada, e os outros dois ganharam teste.
+
+**Ficam, por serem raros:**
+
+- Um comentário entre crases dentro de `<div>`, `<p>` ou `<table>`, ou aberto numa citação (`> <!--`) e nunca fechado, ainda deixa valer o que a página esconde.
+- Uma spec certa é recusada quando crases atravessam linhas em volta de um `<!--`, quando um comentário abre num item de lista e só fecha fora dele, e com um `<!-->` sozinho.
+- O tempo cresce com o quadrado do tamanho quando há um comentário: 0,6 s com 300 critérios, 7 s com 1.000. A spec mais lenta do repositório leva 0,3 s.
+
+## Issue 115, parte 6: ver em que pé está uma onda
+
+Revisado: `4ad1fcb`, da execução `olssed`, sobre `de62141`, em 2027-01-02, por quem não escreveu o código. **Veredito: passa, sem defeito.**
+
+- **Critérios 1 a 6:** conferidos pelo comando, com ondas escritas à mão.
+- **Registro de uma execução:** a leitura mudou de lugar (`parseLines`, `readSettled`) e dá o mesmo: 123 comparações de comandos, 5.133 registros e 20 mil sequências.
+- **Consertos errados:** de 33, 20 passavam pelos testes. Os que mudam o que a pessoa vê ganharam teste na junção: a execução que entrou, a contagem da lista, quebras de linha nos textos, a ordem das ilegíveis e os campos de cada issue.
+
+**Ficam, por serem pequenos:** com `waves` sendo um arquivo, o erro sai em inglês (`ENOTDIR`); uma onda ilegível só se acha pelo identificador, porque o nome está no que não pôde ser lido; ver uma onda lê todas.

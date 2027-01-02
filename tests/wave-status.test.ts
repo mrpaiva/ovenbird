@@ -140,6 +140,27 @@ test('issue 115, parte 6, critério 1: uma parte que já começou não vira bloc
   assert.equal(status(mundo, ['abc123']).out[3], '2. #47, depois de #46: running, na execução bbbbbb');
 });
 
+test('issue 115, parte 6, critério 1: uma parte que entrou mostra a execução que entrou, não a última que começou', (t) => {
+  const mundo = new World(t);
+  const entered = joined('46', 'aaaaaa')[1]!;
+  writeWave(mundo, 'abc123', [started([issue(46)]), runStarted('46', 'aaaaaa'), runStarted('46', 'bbbbbb'), entered, ended('finished')]);
+  assert.equal(status(mundo, ['abc123']).out[2], '1. #46: joined, pela execução aaaaaa');
+});
+
+test('issue 115, parte 6, critério 1: nome, projeto, branches e execução com quebra saem numa linha só', (t) => {
+  const mundo = new World(t);
+  writeWave(mundo, 'abc123', [
+    { ...started([issue(46), issue(47)], 'n\num'), project: 'lo\nja', from: 'refs/heads/ma\nin', branch: 'onda/\nn' },
+    runStarted('46', 'aaa\naaa'), ...joined('47', 'bbb\nbbb'), ended('cancelled'),
+  ]);
+  assert.deepEqual(status(mundo, ['abc123']).out, [
+    'onda n um (abc123): cancelled', 'projeto lo ja, na branch onda/ n, a partir de ma in',
+    '1. #46: running, na execução aaa aaa', '2. #47: joined, pela execução bbb bbb',
+  ]);
+  assert.deepEqual(status(mundo, []).out, ['abc123  n um  cancelled  1 de 2 issues na branch']);
+  assert.deepEqual(status(mundo, ['x\ny']).err, ['não há uma onda x y']);
+});
+
 test('issue 115, parte 6, critério 2: uma onda que terminou sai com o fim que os eventos dizem, sem trava', (t) => {
   const mundo = new World(t);
   writeWave(mundo, 'abc123', [started(), ...joined('46', 'aaaaaa'), ...joined('47', 'bbbbbb'), ended('finished')]);
@@ -186,6 +207,18 @@ test('issue 115, parte 6, critério 4: uma linha por onda, da mais nova para a m
     ],
     err: [],
   });
+});
+
+test('issue 115, parte 6, critério 4: a lista conta só as que entraram, e as ilegíveis vão pelo identificador', (t) => {
+  const mundo = new World(t);
+  writeWave(mundo, 'abc123', [started(), ...joined('46', 'aaaaaa'), aside('47', 'motivo'), ended('finished')]);
+  writeWave(mundo, 'zzz999', [{ type: 'foo' }]);
+  writeLock(mundo, 'bbb999');
+  assert.deepEqual(status(mundo, []).out, [
+    'abc123  n  finished  1 de 2 issues na branch',
+    'bbb999  não consegui ler: events.jsonl não existe',
+    'zzz999  não consegui ler: linha 1 de events.jsonl não é um evento conhecido',
+  ]);
 });
 
 test('issue 115, parte 6, critério 4: com a mesma hora, a lista vai pelo identificador, e uma issue só diz "issue"', (t) => {
@@ -265,6 +298,8 @@ test('issue 115, parte 6, critério 6: um registro sem nenhum evento, ou sem o a
   assert.deepEqual(status(mundo, ['abc123']), { code: 1, out: [], err: ['a onda abc123 não pode ser lida: events.jsonl não tem nenhum evento'] });
   writeLock(mundo, 'def456');
   assert.deepEqual(status(mundo, ['def456']), { code: 1, out: [], err: ['a onda def456 não pode ser lida: events.jsonl não existe'] });
+  fs.mkdirSync(path.join(waveDir(mundo, 'def456'), 'events.jsonl'));
+  assert.deepEqual(status(mundo, ['def456']).err, ['a onda def456 não pode ser lida: não consegui abrir events.jsonl: EISDIR']);
 });
 
 test('issue 115, parte 6, critério 6: seq errado e linha que não é JSON têm os textos do registro de uma execução', (t) => {
@@ -329,6 +364,8 @@ test('issue 115, parte 6, critério 6: cada campo que falta, ou que é de outro 
   const badIssues: unknown[] = [
     [], 'x', [{ issue: '#46' }], [{ issue: '46', criteria: [1] }], [{ issue: '#46', criteria: [0] }],
     [{ issue: '#46', criteria: [1], after: 'x' }], [{ issue: '#46', criteria: [1], allows: 'x' }],
+    [{ issue: '#46x', criteria: [1] }], [{ issue: '#46', criteria: [1.5] }],
+    [{ issue: '#46', criteria: [1], after: ['x'] }], [{ issue: '#46', criteria: [1], allows: [1] }],
   ];
   for (const issues of badIssues) {
     assert.throws(
@@ -426,6 +463,7 @@ test('issue 115, parte 6, critério 1: --json, antes ou depois do nome, e dois a
   for (const args of [['--json'], ['abc123', '--json'], ['--json', 'abc123'], ['abc123', 'extra']]) {
     const result = status(mundo, args);
     assert.equal(result.code, 2, args.join(' '));
+    assert.ok(result.err.includes('  ovenbird wave status [onda]'), result.err.join('\n'));
     assert.equal(result.err[0], `argumento inesperado: ${args.find((arg) => arg.startsWith('-')) ?? args[1]}`);
   }
 });

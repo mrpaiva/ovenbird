@@ -1,6 +1,6 @@
-# Os critérios da onda: a issue 114 e as partes 1 a 3 e a 6 da issue 115
+# Os critérios da onda: a issue 114 e as partes 1 a 4 e a 6 da issue 115
 
-São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 3 e a 6 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda e os tickets, e mostram em que pé está uma onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 4 e a 6 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda e os tickets, e mostram em que pé está uma onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -81,6 +81,14 @@ Os tickets são conferidos na parte 3 da issue 115. A branch de partida, as bran
 | 4 | com tudo certo, a última linha é `o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina` (spec 11) | passou | `tests/wave-tickets.test.ts`, `critério 4` |
 | 5 | os erros dos tickets vêm por último, depois da lista, do projeto, do fluxo e da spec, na ordem do arquivo; com o projeto ou o fluxo errado, nenhum ticket é lido (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 5` |
 
+## Issue 115, parte 4: ler da spec só o que aparece na página
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | uma aprovação dentro de um comentário HTML, inteira ou em parte, não vale; um comentário que começa a linha e nunca fecha esconde o que vem depois; uma marca de comentário entre crases, ou que não fecha no parágrafo, é texto e não esconde a aprovação (spec 12) | passou | `tests/wave-spec.test.ts`, `critério 1` |
+| 2 | um critério dentro de um comentário HTML não conta nem repete, e um critério só com o texto num comentário não é critério; um comentário aberto no meio de um parágrafo que não fecha nele é texto (spec 12) | passou | `tests/wave-spec.test.ts`, `critério 2` |
+| 3 | a data da aprovação precisa existir no calendário: 30 de fevereiro e o mês 13 não valem, e 29 de fevereiro de ano bissexto vale (spec 12) | passou | `tests/wave-spec.test.ts`, `critério 3` |
+
 ## Issue 115, parte 6: ver em que pé está uma onda
 
 | # | Critério | Resultado | Onde olhar |
@@ -141,6 +149,16 @@ Nenhum comando cria uma onda ainda: `wave start` grava os eventos, e vem numa pa
 - No computador, fora da caixa, na entrega do Ovenbird (`938cbe7`): 756 testes de 30 arquivos, nenhuma falha, `skipped 0`.
 - Na [revisão independente](../.specs/features/onda/review.md): os cinco critérios com entradas próprias, e 21 tickets comparados com o `ovenbird check`. Nenhum defeito.
 - Na junção entraram seis testes, e um foi refeito, para as sabotagens que a revisão viu passar.
+
+## Como foi conferido, em 2027-01-02 (issue 115, parte 4)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`c4cb377`): 340 testes de 13 arquivos, nenhuma falha, `skipped 0`.
+- Na [revisão independente](../.specs/features/onda/review.md): 20 mil specs montadas por combinação, comparadas com um leitor de CommonMark. Um critério escondido no meio de um parágrafo ainda contava, e foi corrigido na junção, com teste. Os casos raros que ficam estão na revisão.
+
+## Como foi conferido, em 2027-01-02 (issue 115, parte 6)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`4ad1fcb`): 1.685 testes de 56 arquivos, nenhuma falha, `skipped 0`.
+- Na [revisão independente](../.specs/features/onda/review.md): nenhum defeito. Leitura do registro de execuções igual à de antes em 123 comparações de comandos. Os testes que faltavam entraram na junção.
 
 ## O que não deu para testar
 

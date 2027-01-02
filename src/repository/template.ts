@@ -77,7 +77,9 @@ export function scan(text: string): { lines: TemplateLine[]; isClear: boolean; o
     const plain = { text: line, comment: false, open: false, code: false, folded: folds > 0 };
     const wide = widen(bare);
     const indent = wide.search(/\S/);
-    const isText = indent !== -1 && (indent >= (items.at(-1) ?? 0) + 4 || !startsBlock(wide.slice(indent), true));
+    // Fora de uma lista, só o número 1 com um texto abre uma logo abaixo de um parágrafo: `2. dois` segue o texto de cima.
+    const isText = indent !== -1 && (indent >= (items.at(-1) ?? 0) + 4 || !startsBlock(wide.slice(indent), true)
+      || items.length === 0 && /^\d{1,9}[.)](?:\s|$)/.test(wide.slice(indent)) && !/^0*1[.)]\s+\S/.test(wide.slice(indent)));
     if (block?.kind === 'comment' && block.inText) {
       // Um comentário no meio de um parágrafo só existe se acaba nele. Senão era só texto, e o que veio depois dele também contava.
       if (!isText) block = undefined;
