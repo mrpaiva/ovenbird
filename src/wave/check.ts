@@ -1,18 +1,20 @@
 import path from 'node:path';
-import { pendingNames } from '../parallel/index.ts';
+import { checkAfter, pendingNames } from '../parallel/index.ts';
 import { checkRoot, findConfigured, findProject, findStart, loadFlow, parse, readProjectFile, readText, readTicketFile } from '../preparation/index.ts';
-import { blobAt, branchBehind, readBlobs, readPrefixes, shortName } from '../repository/index.ts';
+import { blobAt, branchBehind, git, readBlobs, readPrefixes, shortName, tipOf } from '../repository/index.ts';
 import type { Flow, Prefixes, Project } from '../run/index.ts';
 import { oneLine, Refused, shortId } from '../system/index.ts';
 import { checkTicket, readTicket } from '../ticket/index.ts';
-import { afterProblems, checkFormat, flowProblems, listProblems, specProblems, waveLines, type Wave, type WaveIssue } from './wave.ts';
+import {
+  afterProblems, checkFormat, flowProblems, joinedIssues, listProblems, type Outside, specProblems, waveLines, type Wave, type WaveIssue,
+} from './wave.ts';
 
-/** O que se sabe do projeto, do commit de partida e do fluxo da onda, quando eles servem. */
-type Source = { project: Project; commit: string; flow: Flow };
+/** O que se sabe do projeto, do commit de partida e do fluxo da onda, quando eles servem. `outside` é o que se viu das issues de `after` fora da lista. */
+type Source = { project: Project; commit: string; flow: Flow; outside: Outside };
 
 /**
- * Confere o arquivo da onda, o projeto, o fluxo da onda, a spec e o ticket de cada issue. Devolve as linhas que mostram a
- * ordem, e os avisos do que ainda não dá para conferir. Lê o disco e o git, e não grava nada.
+ * Confere o arquivo da onda, o projeto, as branches, o fluxo da onda, a spec e o ticket de cada issue. Devolve as linhas que
+ * mostram a ordem, e os avisos do que ainda não dá para conferir. Lê o disco e o git, e não grava nada.
  */
 export async function checkWave(file: string): Promise<{ lines: string[]; warnings: string[] }> {
   const value = parse(readText(file, 'a onda'), `a onda ${file}`);
@@ -22,16 +24,18 @@ export async function checkWave(file: string): Promise<{ lines: string[]; warnin
   const source = readSource(file, wave);
   // Os tickets só são lidos quando o projeto e o fluxo servem: sem eles, não há com o que conferir.
   const tickets = source.source === undefined ? { errors: [], warnings: [] } : await readTickets(file, wave, source.source);
-  const problems = [...listProblems(wave.issues), ...source.problems, ...tickets.errors];
+  const outside = source.outside;
+  const problems = [...listProblems(wave.issues, outside), ...source.problems, ...tickets.errors];
   if (problems.length > 0) throw new Refused(...problems);
-  return { lines: waveLines(wave), warnings: tickets.warnings };
+  return { lines: waveLines(wave, outside), warnings: tickets.warnings };
 }
 
 /**
- * Os erros do projeto, do fluxo da onda e da spec, nessa ordem. Com o projeto errado, nem o fluxo nem a spec são lidos;
- * com o fluxo errado, a spec ainda é. `source` só existe quando o projeto e o fluxo servem, mesmo que a spec tenha erro.
+ * Os erros do projeto, das branches, do fluxo da onda e da spec, nessa ordem. Com o projeto errado, nada mais é lido; com
+ * o fluxo errado, a spec ainda é. `source` só existe quando o projeto e o fluxo servem, mesmo que a spec tenha erro.
+ * `outside` só volta quando o projeto pode ser lido: sem ele não há onde olhar as issues de fora da lista.
  */
-function readSource(file: string, wave: Wave): { problems: string[]; source?: Source } {
+function readSource(file: string, wave: Wave): { problems: string[]; source?: Source; outside?: Outside } {
   let commit: string;
   let project: Project;
   let projectPath: string;
@@ -48,11 +52,37 @@ function readSource(file: string, wave: Wave): { problems: string[]; source?: So
   }
   const root = checkRoot(project.repository);
   if (root.length > 0) return { problems: root };
+  const outside = readOutside(project, commit, wave);
   const waveFlow = readWaveFlow(project, projectPath);
   return {
-    problems: [...waveFlow.problems, ...readSpec(project.repository, commit, wave)],
-    ...(waveFlow.flow === undefined ? {} : { source: { project, commit, flow: waveFlow.flow } }),
+    problems: [...takenName(project.repository, wave.name), ...waveFlow.problems, ...readSpec(project.repository, commit, wave)],
+    outside,
+    ...(waveFlow.flow === undefined ? {} : { source: { project, commit, flow: waveFlow.flow, outside } }),
   };
+}
+
+/**
+ * O que se vê de cada issue de `after` que não está na lista, no commit de partida. Junta uma vez só, sem repetir, e não
+ * chama `checkAfter` quando não há nada de fora. `source` é vazio: um nome como `45.md` faria a `#45` ser recusada como a
+ * issue do próprio ticket, que não é este.
+ */
+function readOutside(project: Project, commit: string, wave: Wave): Outside {
+  const listed = new Set(wave.issues.map(({ issue }) => issue));
+  const outside = [...new Set(wave.issues.flatMap(({ after = [] }) => after))].filter((id) => !listed.has(id));
+  if (outside.length === 0) return { items: [] };
+  return checkAfter(outside, { project, source: '' }, commit);
+}
+
+/**
+ * As branches que ocupam o nome da onda, no repositório (o remoto não conta): a branch `onda`, ou uma `onda/<nome>` ou
+ * dentro de `onda/<nome>/`. Uma linha por caso, a primeira achada na ordem do git.
+ */
+function takenName(repository: string, name: string): string[] {
+  if (tipOf(repository, 'refs/heads/onda') !== undefined) {
+    return [`já existe uma branch chamada onda em ${oneLine(repository)}, e o git não aceita outra que comece por onda/; troque o nome dela`];
+  }
+  const ref = git(['for-each-ref', '--count=1', '--format=%(refname)', `refs/heads/onda/${name}`], { cwd: repository }).trim();
+  return ref === '' ? [] : [`já existe a branch ${oneLine(shortName(ref))} em ${oneLine(repository)}; troque o nome da onda`];
 }
 
 /** O fluxo da onda: a falta dele no projeto, ou o que o arquivo tem de errado, cada linha com o prefixo que diz de onde vem. */
@@ -96,19 +126,22 @@ async function readTickets(file: string, wave: Wave, source: Source): Promise<{ 
       continue;
     }
     seen.set(key, item.issue);
-    const one = await checkOne(item, shown, wave.issues, { ...source, prefixes, start });
+    const one = await checkOne(item, shown, wave.issues, { ...source, prefixes, start, joined: joinedIssues(source.outside) });
     errors.push(...one.errors);
     warnings.push(...one.warnings);
   }
   return { errors, warnings };
 }
 
-/** O ticket de uma issue: se ele existe, não está vazio e passa na conferência com o fluxo da onda, e se o `after` dele é o que a onda diz. */
+/**
+ * O ticket de uma issue: se ele existe, não está vazio e passa na conferência com o fluxo da onda, e se o `after` dele é o que a onda diz.
+ * As issues de `after` já juntadas na partida não contam como espera: um nome que falta no ticket continua sendo erro.
+ */
 async function checkOne(
   item: WaveIssue,
   shown: string,
   issues: readonly WaveIssue[],
-  { project, commit, flow, prefixes, start }: Source & { prefixes: Prefixes | undefined; start?: string },
+  { project, commit, flow, prefixes, start, joined }: Source & { prefixes: Prefixes | undefined; start?: string; joined: Set<string> },
 ): Promise<{ errors: string[]; warnings: string[] }> {
   const prefix = `${item.issue}: `;
   let text: string;
@@ -118,7 +151,7 @@ async function checkOne(
     return { errors: [`${prefix}${oneLine((error as Error).message)}`], warnings: [] };
   }
   if (text.trim() === '') return { errors: [`${prefix}o ticket está vazio: ${oneLine(shown)}`], warnings: [] };
-  const waits = item.after ?? [];
+  const waits = (item.after ?? []).filter((id) => !joined.has(id));
   const { ticket, after } = readTicket(text);
   const errors: string[] = [];
   const warnings: string[] = [];

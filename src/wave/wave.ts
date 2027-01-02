@@ -53,15 +53,42 @@ export function checkFormat(value: unknown): string[] {
 }
 
 /**
- * O que a lista tem de errado como um todo: issue repetida, `after` fora da onda e voltas. Voltas só são procuradas
- * quando não há issue repetida, porque o grafo fica ambíguo.
+ * O que se viu de cada issue de `after` que não está na lista: a issue como o `after` a escreve, o que se vê dela, se a
+ * entrega já está na branch de partida, e se deu para conferir. `start` é o nome curto da branch de partida.
  */
-export function listProblems(issues: readonly WaveIssue[]): string[] {
+export type Outside = { start?: string; items: readonly { on: string; text: string; joined: boolean; known: boolean }[] };
+
+/** As issues de fora da lista cuja entrega já está na branch de partida: elas contam como prontas. */
+export function joinedIssues(outside: Outside): Set<string> {
+  return new Set(outside.items.filter(({ joined }) => joined).map(({ on }) => on));
+}
+
+/**
+ * A linha de uma issue de fora da lista, quando ela não conta como pronta. Sem o que se viu, diz só que ela não está na
+ * onda; sem dizer se foi entregue, diz o motivo; com o que se viu, diz em que pé ela está na partida.
+ */
+function outsideLine(issue: string, target: string, { start, items }: Outside): string | undefined {
+  const seen = items.find(({ on }) => on === target);
+  if (seen === undefined) return `${issue}: ${target} não está nesta onda`;
+  if (seen.joined) return undefined;
+  if (!seen.known) return `${issue}: ${target} não está nesta onda, e não deu para conferir se já foi entregue: ${seen.text.replace(/^não deu para conferir: /, '')}`;
+  return `${issue}: ${target} não está nesta onda nem na ${start ?? 'branch de partida'}: ${seen.text}`;
+}
+
+/**
+ * O que a lista tem de errado como um todo: issue repetida, `after` fora da onda e voltas. Voltas só são procuradas
+ * quando não há issue repetida, porque o grafo fica ambíguo. `outside` diz o que se viu das issues de fora da lista.
+ */
+export function listProblems(issues: readonly WaveIssue[], outside: Outside = { items: [] }): string[] {
   const ids = issues.map(({ issue }) => issue);
   const repeated = [...new Set(ids.filter((id) => ids.indexOf(id) !== ids.lastIndexOf(id)))];
   const found = repeated.map((id) => `${id} aparece mais de uma vez em issues`);
   for (const { issue, after = [] } of issues) {
-    for (const target of after) if (!ids.includes(target)) found.push(`${issue}: ${target} não está nesta onda`);
+    for (const target of after) {
+      if (ids.includes(target)) continue;
+      const line = outsideLine(issue, target, outside);
+      if (line !== undefined) found.push(line);
+    }
   }
   if (repeated.length === 0) found.push(...loopLines(issues));
   return [...new Set(found)];
@@ -200,20 +227,24 @@ export function flowProblems(flow: Flow): string[] {
   ];
 }
 
-/** A onda na ordem em que as issues vão andar, com o que cada uma libera, e o aviso do que ainda não foi conferido. */
-export function waveLines({ name: label, spec: file, issues: list }: Wave): string[] {
-  const done = new Set<string>();
+/**
+ * A onda na ordem em que as issues vão andar, com o que cada uma libera, e o aviso do que ainda não foi conferido. Uma issue
+ * de fora já entregue na partida conta como pronta, e sai na linha com ` (já na <partida>)`.
+ */
+export function waveLines({ name: label, spec: file, issues: list }: Wave, outside: Outside = { items: [] }): string[] {
+  const done = joinedIssues(outside);
+  const start = outside.start ?? 'branch de partida';
   const waiting = [...list];
   const order: WaveIssue[] = [];
   while (waiting.length > 0) {
-    // Um arquivo sem ciclo e com todas as issues de `after` na lista sempre tem uma issue pronta.
+    // Um arquivo sem ciclo e com todas as issues de `after` na lista ou já juntadas sempre tem uma issue pronta.
     const index = waiting.findIndex(({ after = [] }) => after.every((id) => done.has(id)));
     const [next] = waiting.splice(index, 1);
     done.add(next!.issue);
     order.push(next!);
   }
   const lines = order.map((one, at) => {
-    const after = one.after ?? [];
+    const after = (one.after ?? []).map((id) => (outside.items.some(({ on, joined }) => joined && on === id) ? `${id} (já na ${start})` : id));
     const head = `${at + 1}. ${one.issue}${after.length === 0 ? '' : `, depois de ${joinItems(after)}`}: `
       + `${one.criteria.length === 1 ? 'critério' : 'critérios'} ${joinItems(one.criteria.map(String))}`;
     const allows = one.allows ?? [];
@@ -222,6 +253,6 @@ export function waveLines({ name: label, spec: file, issues: list }: Wave): stri
   return [
     `onda ${oneLine(label)}: ${list.length} ${list.length === 1 ? 'issue' : 'issues'}, da spec ${oneLine(file)}`,
     ...lines,
-    'o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina',
+    'válido; a máquina e o login só são conferidos ao começar',
   ];
 }

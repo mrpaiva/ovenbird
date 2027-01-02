@@ -148,3 +148,13 @@ Revisado: `4ad1fcb`, da execução `olssed`, sobre `de62141`, em 2027-01-02, por
 - **Consertos errados:** de 33, 20 passavam pelos testes. Os que mudam o que a pessoa vê ganharam teste na junção: a execução que entrou, a contagem da lista, quebras de linha nos textos, a ordem das ilegíveis e os campos de cada issue.
 
 **Ficam, por serem pequenos:** com `waves` sendo um arquivo, o erro sai em inglês (`ENOTDIR`); uma onda ilegível só se acha pelo identificador, porque o nome está no que não pôde ser lido; ver uma onda lê todas.
+
+## Issue 115, parte 5: conferir o que já está no repositório
+
+Revisado: `20c840e`, da execução `55vzmr`, sobre `a454122`, em 2027-01-02, por quem não escreveu o código. **Veredito: passa, sem defeito.**
+
+- **Critérios 1 a 4:** conferidos pelo comando em cerca de 55 repositórios montados à mão. Em dez situações, o motivo é o mesmo que `ovenbird check` dá.
+- **O que já funcionava:** 455 testes passam, e em 43 situações só muda o que o ticket pede.
+- **Consertos errados:** de 36, 14 passavam pelos testes; dois não mudam nada, e os outros 12 ganharam teste na junção.
+
+**Fica, por ser raro:** num repositório corrompido, em que a branch `onda` aponta para um commit que não existe, o comando diz `válido`.
