@@ -40,8 +40,11 @@ export async function prepareRun(projectPath: string, ticketPath: string): Promi
   };
 }
 
-/** Cria a execução, abre o condutor e devolve o identificador. Fecha a trava que pegou, com ou sem erro. */
-export function startRun({ request, prepared }: Ready): string {
+/**
+ * Cria a execução, abre o condutor e devolve o identificador. Fecha a trava que pegou, com ou sem erro.
+ * `wave` é a onda e a parte de que a execução é; sem ele, a execução não é de onda nenhuma.
+ */
+export function startRun({ request, prepared }: Ready, { wave }: { wave?: RunState['wave'] } = {}): string {
   const draft = draftRun();
   let started: RunDir;
   let lock: number | undefined;
@@ -61,6 +64,7 @@ export function startRun({ request, prepared }: Ready): string {
         ...(request.prefixes === undefined ? {} : { branches: request.prefixes }),
         ...(request.version === undefined ? {} : { ticket: request.version }),
         ...(prepared === undefined ? {} : { prepared }),
+        ...(wave === undefined ? {} : { wave }),
       });
       copyFlow(request, draft.flowDir);
       fs.writeFileSync(draft.project, JSON.stringify(request.project, null, 2) + '\n');
@@ -80,8 +84,9 @@ export function startRun({ request, prepared }: Ready): string {
 }
 
 /** O `resume` sem `--now`: retoma uma execução failed ou parada num limite. `askedAt` é a hora do pedido, e não a de quando o programa abriu. */
-export async function resumeRun(id: string, { seen, conversation, askedAt = Date.now() }: { seen?: string; conversation?: Conversation; askedAt?: number } = {}): Promise<void> {
-  refuseWaveRun(id);
+/** `wave` é o identificador da onda que move a execução; sem ele, é a pessoa, e uma execução de onda é recusada. */
+export async function resumeRun(id: string, { seen, conversation, askedAt = Date.now(), wave }: { seen?: string; conversation?: Conversation; askedAt?: number; wave?: string } = {}): Promise<void> {
+  refuseWaveRun(id, wave);
   requireMachine();
   const { run, state } = readable(id);
   checkSeen(id, state, seen);
@@ -105,9 +110,10 @@ export async function resumeRun(id: string, { seen, conversation, askedAt = Date
 /**
  * Responde a uma execução parada numa pergunta. Não imprime nada: quem mostra a frase de sucesso é o comando.
  * `askedAt` é a hora do pedido, como em `resumeRun`; sem ele, vale a hora da chamada. Sempre fecha a trava que pegou.
+ * `wave` é o identificador da onda que move a execução: a resposta grava `by: 'wave'`. Sem ele, é a pessoa.
  */
-export async function answerRun(id: string, verdict: string, { text = '', seen, conversation, askedAt = Date.now() }: { text?: string; seen?: string; conversation?: Conversation; askedAt?: number } = {}): Promise<void> {
-  refuseWaveRun(id);
+export async function answerRun(id: string, verdict: string, { text = '', seen, conversation, askedAt = Date.now(), wave }: { text?: string; seen?: string; conversation?: Conversation; askedAt?: number; wave?: string } = {}): Promise<void> {
+  refuseWaveRun(id, wave);
   requireMachine();
   const { run, flow, state } = readable(id);
   checkSeen(id, state, seen);
@@ -133,7 +139,8 @@ export async function answerRun(id: string, verdict: string, { text = '', seen, 
     // Com a trava presa e antes do evento: uma versão citada está sempre em disco, e ninguém mais escreve nela.
     if (next !== undefined) saveVersion(run.ticketVersion(next.version.version), next.text);
     journal.append({
-      type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version, ...(next.base === undefined ? {} : { base: next.base }) }), ...accepted, ...(conversation === undefined ? {} : { conversation }),
+      type: 'answered', step: state.current, verdict, text, ...(next === undefined ? {} : { ticket: next.version, ...(next.base === undefined ? {} : { base: next.base }) }), ...accepted,
+      ...(wave === undefined ? {} : { by: 'wave' as const }), ...(conversation === undefined ? {} : { conversation }),
     });
     // `relaunch` fecha a trava sempre: depois dele, este processo não fecha o descritor de novo.
     held = undefined;
@@ -322,9 +329,10 @@ export async function resumeNow(id: string, { seen: expected }: { seen?: string 
  * Encerra a execução. Devolve `kept` com a branch da entrega de antes, quando só a nova prova foi abandonada.
  * Com `seen`, só encerra a execução parada no evento que a pessoa viu: recusa um condutor vivo e nunca deixa o pedido de
  * cancelamento. `askedAt` é a hora do pedido, como em `resumeRun`. A trava é sempre fechada.
+ * `wave` é o identificador da onda que move a execução; sem ele, é a pessoa.
  */
-export async function cancelRun(id: string, { seen, askedAt = Date.now() }: { seen?: string; askedAt?: number } = {}): Promise<{ kept?: string }> {
-  refuseWaveRun(id);
+export async function cancelRun(id: string, { seen, askedAt = Date.now(), wave }: { seen?: string; askedAt?: number; wave?: string } = {}): Promise<{ kept?: string }> {
+  refuseWaveRun(id, wave);
   const { run, flow, state } = readable(id);
   checkSeen(id, state, seen);
   if (isTerminal(state.status)) throw new Refused(`a execução ${id} já terminou: ${state.status}`);
@@ -562,11 +570,18 @@ async function takeOver(run: RunDir, seen: RunState, askedAt: number): Promise<{
 /**
  * É a primeira recusa de quem move uma execução, antes da máquina, de `--seen` e do estado. Uma execução que não existe ou não
  * pode ser lida passa por aqui sem erro, para a ordem dos erros continuar a de hoje.
+ * Com o identificador da onda certa, ela deixa passar; com identificador numa execução que não é de onda, recusa. Compara
+ * com `undefined`, e não por verdadeiro ou falso: o texto vazio é um identificador.
  */
-function refuseWaveRun(id: string): void {
+function refuseWaveRun(id: string, wave?: string): void {
   const run = findRun(id);
-  const wave = run === undefined ? undefined : viewRun(run).state?.wave;
-  if (wave !== undefined) throw new Refused(`esta execução é da onda ${oneLine(wave.name)}; use ovenbird wave`);
+  const state = run === undefined ? undefined : viewRun(run).state;
+  if (state === undefined) return;
+  if (state.wave === undefined) {
+    if (wave !== undefined) throw new Refused(`a execução ${id} não é de uma onda`);
+    return;
+  }
+  if (wave === undefined || wave !== state.wave.id) throw new Refused(`esta execução é da onda ${oneLine(state.wave.name)}; use ovenbird wave`);
 }
 
 /**

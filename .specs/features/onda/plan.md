@@ -275,7 +275,7 @@ Comandos que mudam: `setup` e `run` (critério 1), `check` e `ticket` (8), `stat
 | 3. Divisão em campos fixos | veredito `split`, com `{ "parts": [{ "title": "…", "items": ["T9-C1"], "after": [1], "why": "…" }] }`; cada item em exatamente uma parte. A de conserto fica fora desta regra: não tem itens, não se divide, e há uma só | item em mais de uma parte: a soma cresceria a cada divisão, e nada garantiria o fim |
 | 4. Uma branch por onda | `refs/heads/onda/<nome>`, só com avanço direto, um commit por entrega com `Ovenbird-Run: <id>` | juntar cada entrega na `main` (Q1): o erro chegaria antes de a pessoa ver |
 | 5. O ticket diz o que cobre | `- covers: T9-C1, T9-C3` em `## Scope`, e cada critério termina com `[T9-C1]` | comparar os textos: uma frase reescrita pareceria um critério novo |
-| 6. Quem respondeu fica no evento | `answered` ganha `"by": "wave"`, e `run_created` ganha `"wave": { "id": "…", "name": "…", "part": "46.1" }`; o nome vai junto para a recusa não depender de outra pasta | adivinhar pelo texto da resposta: a pessoa pode escrever o mesmo texto |
+| 6. Quem respondeu fica no evento | `answered` ganha `"by": "wave"`, e `run_created` ganha `"wave": { "id": "…", "name": "…", "part": "46.1" }`; o nome vai junto para a recusa não depender de outra pasta. `wave` é gravado por `startRun`, no `run_created` da execução, e `by` por `answerRun`, no `answered`; os dois ficam no `events.jsonl` da execução, e só quando quem chama passa a onda: a resposta da pessoa fica sem `by` (issue 115, parte 8) | adivinhar pelo texto da resposta: a pessoa pode escrever o mesmo texto |
 | 7. A onda tem fluxo próprio | em `project.json`, `"wave": { "flow": "onda/flow.json" }`; o exemplo novo tem `review: clean → audit → deliver` e `plan: split → ask_split` | o condutor enfiar passos no fluxo de hoje: contraria a D1, e o fluxo que roda não seria o do arquivo |
 
 Os campos da decisão 2, nos eventos que a issue 115, parte 6, já lê:
@@ -384,6 +384,7 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
     - `wave cancel` encerra as execuções, e guarda a branch da onda e as entregas; fica para uma parte seguinte
     - vale também para `resume --now` e para `publish` com e sem destino, sem gravar nem enviar nada, e é a primeira recusa: vem antes da máquina, de `--seen` e do estado
     - `status <execução>` mostra `onda: <nome>, parte <parte>` logo depois de `estado:`, e o `--json` traz `wave`; a issue 115, parte 7, cobre tudo isso
+    - a onda passa pela recusa com o identificador dela em `answerRun`, `resumeRun` e `cancelRun`; com identificador, uma execução que não é de onda recusa com `a execução <id> não é de uma onda`, sem gravar (issue 115, parte 8)
 
 ### S3: Nenhuma parada à toa (P1)
 
@@ -400,6 +401,7 @@ Depende da S2.
 22. WHEN a onda responde a uma execução THEN the system SHALL gravar `by: "wave"`, sem liberar visita extra nem zerar visitas, falhas seguidas ou provas refeitas
     - o planejador pergunta na terceira visita → não há quarta, e a parte fica de lado
     - a pessoa responde fora da onda → libera mais uma visita, como hoje
+    - a issue 115, parte 8, grava `by`; não liberar visita extra nem zerar contas fica para outra issue
 23. WHEN uma execução da onda para num passo de pessoa THEN the system SHALL seguir a tabela da Shape, linha por linha, e nunca aceitar caso sem prova
     - uma parte bate no limite que a pessoa configurou → fica `held`, não é retomada sozinha, e as que não dependem dela seguem: `a 46 chegou ao limite de US$ 5; para liberar mais um igual: ovenbird wave answer <onda> 46 more`
     - um ticket que a pessoa entregou e se contradiz → de lado, sem reescrever; até a S4 existir, todo ticket é assim

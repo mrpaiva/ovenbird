@@ -59,7 +59,8 @@ export type EventBody =
    * `unproven` e `unproven_checks` são o que a pessoa aceitou sem prova: casos e testes do projeto. `base` só vem com um
    * ticket novo no lugar de um que não passou depois da espera: é o commit de hoje, com que o novo foi conferido.
    */
-  | { type: 'answered'; step: string; verdict: string; text: string; ticket?: TicketVersion; base?: string; unproven?: string[]; unproven_checks?: string[]; conversation?: Conversation }
+  /** `by` só existe quando quem respondeu foi a onda; a resposta da pessoa não o tem. */
+  | { type: 'answered'; step: string; verdict: string; text: string; by?: 'wave'; ticket?: TicketVersion; base?: string; unproven?: string[]; unproven_checks?: string[]; conversation?: Conversation }
   | { type: 'failed'; step: string; reason: string; detail: string; usage?: Usage }
   /** `model` é o modelo que ia ser chamado, só com `usage_limit`, `paid_credits` ou `free_limit`; `from_run`, a execução que bateu no limite, só numa pausa por causa de outra. */
   | { type: 'paused'; step: string; reason: Pause; detail: string; resets_at?: string; model?: string; from_run?: string; usage?: Usage }
