@@ -1,6 +1,6 @@
-# Os critérios da onda: a issue 114 e as partes 1 a 3 da issue 115
+# Os critérios da onda: a issue 114 e as partes 1 a 3 e a 6 da issue 115
 
-São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 3 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda e os tickets. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 3 e a 6 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda e os tickets, e mostram em que pé está uma onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -80,6 +80,19 @@ Os tickets são conferidos na parte 3 da issue 115. A branch de partida, as bran
 | 3 | um nome que falta no ticket, de uma issue que espera outra da onda, é aviso com saída 0, e diz quando vai ser conferido; sem espera, é o erro de hoje (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 3` |
 | 4 | com tudo certo, a última linha é `o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina` (spec 11) | passou | `tests/wave-tickets.test.ts`, `critério 4` |
 | 5 | os erros dos tickets vêm por último, depois da lista, do projeto, do fluxo e da spec, na ordem do arquivo; com o projeto ou o fluxo errado, nenhum ticket é lido (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 5` |
+
+## Issue 115, parte 6: ver em que pé está uma onda
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | o estado sai só dos eventos da onda: uma linha por issue, na ordem do arquivo, com a execução de cada parte, e `aside` e `blocked` como os eventos dizem (spec 14) | passou | `tests/wave-status.test.ts`, `critério 1` |
+| 2 | o fim que os eventos dizem, `finished` ou `cancelled`, no lugar de `running` (spec 14) | passou | `tests/wave-status.test.ts`, `critério 2` |
+| 3 | uma onda que anda sem ninguém a segurar sai como `failed (interrupted)`, e as linhas das issues não mudam (spec 19) | passou | `tests/wave-status.test.ts`, `critério 3` |
+| 4 | sem onda, `nenhuma onda`; com ondas, uma linha por onda, da mais nova para a mais antiga, e a que não pode ser lida no fim (spec 14) | passou | `tests/wave-status.test.ts`, `critério 4` |
+| 5 | o identificador ou o nome acha a onda; um nome de mais de uma, ou de nenhuma, sai com 1 (spec 14) | passou | `tests/wave-status.test.ts`, `critério 5` |
+| 6 | uma onda que não pode ser lida diz a linha e o motivo, e sai com 1; só a última linha cortada é ignorada (spec 14) | passou | `tests/wave-status.test.ts`, `critério 6` |
+
+Nenhum comando cria uma onda ainda: `wave start` grava os eventos, e vem numa parte seguinte.
 
 ## Como foi conferido, em 2026-12-30 (parte 1)
 

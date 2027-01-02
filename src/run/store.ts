@@ -84,8 +84,13 @@ export function runsRoot(): string {
   return path.join(stateRoot(), 'runs');
 }
 
+/** O identificador de uma execução tem a mesma forma que o de uma onda: seis letras minúsculas ou números. */
+export function isId(name: string): boolean {
+  return ID.test(name);
+}
+
 export function findRun(id: string): RunDir | undefined {
-  if (!ID.test(id)) return undefined;
+  if (!isId(id)) return undefined;
   const dir = path.join(runsRoot(), id);
   return fs.existsSync(dir) ? runDir(dir) : undefined;
 }
@@ -93,7 +98,7 @@ export function findRun(id: string): RunDir | undefined {
 export function listRuns(): RunDir[] {
   const root = runsRoot();
   if (!fs.existsSync(root)) return [];
-  return fs.readdirSync(root).filter((name) => ID.test(name)).map((name) => runDir(path.join(root, name)));
+  return fs.readdirSync(root).filter((name) => isId(name)).map((name) => runDir(path.join(root, name)));
 }
 
 /** Monta a pasta fora da lista. Ela só aparece para o `status` em `publishRun`, já com a trava presa. */
@@ -258,21 +263,35 @@ export function diedAt(run: RunDir, { reason }: RunState): { died_at?: string } 
   return reason === 'interrupted' ? { died_at: new Date(lastWrite(run)).toISOString() } : {};
 }
 
+/** Estado atual de uma execução: o laço de `readSettled`, com a execução que espera, parou ou terminou já de volta. */
+export function currentState(isConducted: () => boolean, read: () => RunState, isHeld: () => boolean = () => false): RunState {
+  return readSettled(isConducted, read, (state) => state.status === 'running' || isAwaiting(state), (state): RunState => ({
+    ...state, status: 'failed', reason: 'interrupted', detail: 'o condutor morreu',
+  }), isHeld);
+}
+
 /**
  * Uma execução `running` sem condutor foi interrompida. Como a leitura dos eventos e a da trava
  * são dois instantes, só vale quando nada mudou entre duas leituras seguidas. No leitor aberto, o inode, o tamanho e a data
  * iguais bastam como segunda leitura.
  * Antes de reler, `isHeld` testa a trava de verdade, para quando `/proc/locks` não mostra o dono (dentro de uma caixa):
  * presa, há condutor que daqui não se vê; solta, os eventos são lidos de novo, porque ele pode ter gravado o fim e saído.
- * A trava nunca é testada numa execução que espera a pessoa, parou ou terminou, porque a função já voltou antes.
+ * `isMoving` diz quando o estado ainda anda; o que não anda volta logo, sem testar a trava. É o laço de `currentState`, que
+ * serve também a uma onda: `interrupt` diz como fica o estado que não mudou entre duas leituras.
  */
-export function currentState(isConducted: () => boolean, read: () => RunState, isHeld: () => boolean = () => false): RunState {
+export function readSettled<S extends { lastSeq: number }>(
+  isConducted: () => boolean,
+  read: () => S,
+  isMoving: (state: S) => boolean,
+  interrupt: (state: S) => S,
+  isHeld: () => boolean = () => false,
+): S {
   let lastSeq = -1;
   for (;;) {
     const conducted = isConducted();
     const state = read();
-    if ((state.status !== 'running' && !isAwaiting(state)) || conducted) return state;
-    if (state.lastSeq === lastSeq) return { ...state, status: 'failed', reason: 'interrupted', detail: 'o condutor morreu' };
+    if (!isMoving(state) || conducted) return state;
+    if (state.lastSeq === lastSeq) return interrupt(state);
     if (isHeld()) return state;
     lastSeq = state.lastSeq;
   }
