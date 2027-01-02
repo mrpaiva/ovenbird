@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { dependencyLines } from './after.ts';
-import { namesOf, releasedNow } from './dependency.ts';
+import { deliveryWarnings, dependencyLines, namesOf, overlapWarnings, planReopening, releasedNow } from './parallel/index.ts';
 import { readPrepared } from './drafting.ts';
 import { BrokenCopy, currentCopy, endRun, freeze, isHalfAbandoned, keepDelivery, onCopy, tipOf } from './repository/index.ts';
 import { acquireIdle, acquireLock, launchConductor, oneLine, Refused, shellWord } from './system/index.ts';
@@ -13,15 +12,11 @@ import {
   ticketChanges, viewRun,
 } from './run/index.ts';
 import { copyFlow, loadNextVersion, loadRequest, type Request, suggest } from './intake.ts';
-import { compareDelivery } from './adjusted.ts';
+import { casesIfThere, compareDelivery, findItem, fits, itemText, promiseIfThere, type ReviewRequest } from './evaluation/index.ts';
 import { currentCommit, findCase } from './cases.ts';
-import { findItem, fits, itemText, type ReviewRequest } from './review.ts';
-import { deliveryWarnings, overlapWarnings } from './overlap.ts';
 import { unproven } from './proof/index.ts';
-import { planReopening } from './reprove.ts';
 import { LOCKED } from './ticket/index.ts';
 import { saveRoles } from './roles.ts';
-import { casesIfThere, promiseIfThere } from './figures.ts';
 import { checkDelivered, destinations, publish, summaryLines, toDeliveryInfo } from './delivery/index.ts';
 
 /** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução, com o limite no fim. */

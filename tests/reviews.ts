@@ -2,7 +2,7 @@ import type { TestContext } from 'node:test';
 import type { Flow } from '../src/run/flow.ts';
 import type { EventBody, RunEvent, TicketVersion } from '../src/run/journal.ts';
 import { computeState } from '../src/run/state.ts';
-import { type Facts, projectStats, type Stats } from '../src/stats.ts';
+import { type Facts, projectStats, type Stats } from '../src/evaluation/stats.ts';
 import { flow, script, World } from './world.ts';
 
 /** Um mundo em que cada `run` entrega na hora. */

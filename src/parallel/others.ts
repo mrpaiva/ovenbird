@@ -1,14 +1,14 @@
 // As outras execuções, para quem trabalha numa: confere se dá para esperar pela que um agente apontou, e, se não dá, por quê; e lista as que ainda vão trazer algo, para os agentes. Só lê o git e as execuções; não grava nada, e não espera por nenhuma delas.
 import { issueOf, keyOf, nameOf, stepOf, type Who } from './after.ts';
-import { shortName } from './repository/index.ts';
-import { oneLine } from './system/index.ts';
+import { shortName } from '../repository/index.ts';
+import { oneLine } from '../system/index.ts';
 import {
   deliverStep, findRun, type Flow, isAwaiting, listRuns, type Project, readCopy, reviewState, type RunDir, type RunState, type RunView, viewRun,
   type WaitsOn,
-} from './run/index.ts';
+} from '../run/index.ts';
 import { attempt, Comparison, folderExists, isSamePlace, type Place, repositoryOf } from './overlap.ts';
 import { whoOf } from './dependency.ts';
-import { readTicket } from './ticket/index.ts';
+import { readTicket } from '../ticket/index.ts';
 
 /** Espera pela execução apontada (`wait`), ou a pergunta segue à pessoa: sem motivo (`ask`), ou com o motivo que a linha do resumo diz. */
 export type Pointed = 'wait' | 'ask' | { why: string };

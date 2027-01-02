@@ -44,13 +44,13 @@ test('módulos, critério 24: a conferência do ticket está em check.ts, e inta
 test('módulos, critério 13: a conferência, a espera e o aviso de arquivos em comum não dependem da entrada da execução', () => {
   const read = (file: string): string => fs.readFileSync(path.join(ROOT, 'src', file), 'utf8');
   const check = read('ticket/check.ts');
-  const dependency = read('dependency.ts');
-  const overlap = read('overlap.ts');
+  const dependency = read('parallel/dependency.ts');
+  const overlap = read('parallel/overlap.ts');
 
   // A busca tem de achar um import que existe em cada arquivo; senão a conferência abaixo passaria sem provar nada.
   assert.match(check, /from '\.\/ticket\.ts'/, 'a busca acha o import de ticket.ts em check.ts');
-  assert.match(dependency, /from '\.\/ticket\/index\.ts'/, 'a busca acha o import de ticket em dependency.ts');
-  assert.match(overlap, /from '\.\/ticket\/index\.ts'/, 'a busca acha o import de ticket em overlap.ts');
+  assert.match(dependency, /from '\.\.\/ticket\/index\.ts'/, 'a busca acha o import de ticket em dependency.ts');
+  assert.match(overlap, /from '\.\.\/ticket\/index\.ts'/, 'a busca acha o import de ticket em overlap.ts');
 
   for (const [file, source] of [['check.ts', check], ['dependency.ts', dependency], ['overlap.ts', overlap]] as const) {
     assert.doesNotMatch(source, /from '[^']*\/(?:intake\.ts|preparation\/)/, `${file} não importa intake.ts`);

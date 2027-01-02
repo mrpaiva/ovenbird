@@ -22,16 +22,18 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/run/times.ts` | o tempo de cada etapa, a partir dos eventos; funções puras |
 | `src/repository/index.ts` | a porta do módulo `repository`: só o que os outros módulos usam dele |
 | `src/repository/names.ts` | procura no repositório os nomes que o ticket cita |
-| `src/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
-| `src/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
-| `src/redone-merge.ts` | acha o squash de uma entrega na branch principal, quando ela partiu da branch de outro trabalho, e o compara com o merge refeito em memória; só lê os objetos do git |
-| `src/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
-| `src/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s, avisa `precisa de você` uma vez por motivo e atende `resume --now`; a espera que um agente aponta também, e o fim dela guarda o código antes de recomeçar |
-| `src/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está, se já foi juntada, o que a pessoa precisa fazer (`precisa de você`) e os nomes que ainda não existem; só lendo o git e as execuções |
-| `src/others.ts` | confere se dá para esperar pela execução que um agente apontou, e diz por que não (`não existe neste repositório`, `já está na main`, `foi cancelada` e outros); também lista as outras execuções para os agentes; só lendo o git e as execuções |
-| `src/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
-| `src/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
-| `src/figures.ts` | as contas de tempo, gasto e casos de uma execução, que o terminal e a janela usam; só lê |
+| `src/evaluation/index.ts` | a porta do módulo `evaluation`: só o que os outros módulos usam dele |
+| `src/evaluation/review.ts` | os pedidos do `review`, e se cabem na avaliação de agora; funções puras |
+| `src/evaluation/adjusted.ts` | compara a entrega com o que foi provado, pela branch da entrega e pela de partida, só lendo os objetos do git |
+| `src/evaluation/redone-merge.ts` | acha o squash de uma entrega na branch principal, quando ela partiu da branch de outro trabalho, e o compara com o merge refeito em memória; só lê os objetos do git |
+| `src/parallel/index.ts` | a porta do módulo `parallel`: só o que os outros módulos usam dele |
+| `src/parallel/overlap.ts` | avisa que outra execução ou entrega mexe nos mesmos arquivos, e quando a prova de uma entrega ficou velha: o que é o mesmo repositório, o que já foi juntado e a lista em comum, só lendo o git |
+| `src/parallel/dependency.ts` | a espera pelo `after` do `## Scope`: grava `waiting_on` e `wait_over`, confere a partida a cada 5 s, avisa `precisa de você` uma vez por motivo e atende `resume --now`; a espera que um agente aponta também, e o fim dela guarda o código antes de recomeçar |
+| `src/parallel/after.ts` | o `after` do `## Scope`: de que issue ou execução o ticket depende, em que pé ela está, se já foi juntada, o que a pessoa precisa fazer (`precisa de você`) e os nomes que ainda não existem; só lendo o git e as execuções |
+| `src/parallel/others.ts` | confere se dá para esperar pela execução que um agente apontou, e diz por que não (`não existe neste repositório`, `já está na main`, `foi cancelada` e outros); também lista as outras execuções para os agentes; só lendo o git e as execuções |
+| `src/evaluation/stats.ts` | sequência, entregas e paradas de cada projeto, e a sequência geral; funções puras |
+| `src/evaluation/pending.ts` | quem espera a pessoa, e em que ordem; funções puras |
+| `src/evaluation/figures.ts` | as contas de tempo, gasto e casos de uma execução, que o terminal e a janela usam; só lê |
 | `src/board.ts` | o cartão de cada execução no quadro: a coluna, a frase, os casos, o motivo da volta, o tempo e o gasto, e o que ela espera da pessoa; os projetos; as vagas ocupadas; e o gasto de hoje; funções puras |
 | `src/seen.ts` | lê uma execução do disco para quem a mostra: o que o cartão do quadro usa, e o tempo e o gasto; não faz nada ao ser importado; só lê |
 | `src/follow.ts` | o laço de um leitor aberto: escreve numa linha JSON o que quem o chama leu das execuções, de novo quando isso muda, e um sinal de vida a cada 5 s, até a entrada fechar; recomeça com o motor do disco diante de um evento que não conhece; não faz nada ao ser importado; só lê |
@@ -85,7 +87,7 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/delivery/delivery.ts` | o que a entrega diz: a mensagem do commit, o texto, o que ficou sem prova e o aviso de que a base andou; funções puras |
 | `src/repository/attention.ts` | o que marca uma mudança delicada, pelos nomes dos arquivos e pelo que há neles: dados, login ou permissão, atualização automática, o que roda sozinho e regra do repositório; funções puras |
 | `src/ticket/planned.ts` | o nome da branch que a entrega vai ter, pelo ticket e pelo costume do repositório; funções puras |
-| `src/reprove.ts` | confere se uma entrega pode ser provada de novo na base de hoje, e diz por que não pode |
+| `src/parallel/reprove.ts` | confere se uma entrega pode ser provada de novo na base de hoje, e diz por que não pode |
 | `src/delivery/delivering.ts`, `src/repository/branch.ts` | conduzem o passo de entrega, criam o commit e a branch, e veem se a base andou; o nome da branch da entrega e o nome curto de uma referência ficam em `src/repository/branch.ts` |
 | `src/delivery/delivery-report.ts` | o que o `status` diz da entrega |
 | `src/repository/habits.ts` | o jeito de um repositório: que arquivos são regra, a língua, o formato dos commits e o nome das branches; funções puras |

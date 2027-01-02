@@ -1,6 +1,6 @@
 import { type DeliveryInfo, deliveryLines, type HabitsInfo, habitsLines, templateWarning, toDeliveryInfo, toHabitsInfo } from './delivery/index.ts';
 import { oneLine, shellWord, shorten } from './system/index.ts';
-import { deliveryWarnings, outdatedWarnings } from './overlap.ts';
+import { type Awaited, awaitedNow, deliveryWarnings, type Dependency, dependencyLines, describeAfter, outdatedWarnings, pendingNames, type WaitFor } from './parallel/index.ts';
 import { BrokenCopy, listCopies, planRuleLines, readHabits, type RuleReport, ruleReportLines, workVersion } from './repository/index.ts';
 import {
   APPROVED_SHORT, type CaseRecord, CHECKS_FAILING, type Compared, copyProblem, type Decision, declaredVerdicts, deliverStep, type Flow, FLOW_START,
@@ -8,15 +8,13 @@ import {
   type Pause, type PlanRule, type Queue, queueOf, queueText, readCopy, readEvents, readProject, type Result, type ReviewState, reviewState, type RunDir,
   type RunEvent, type RunState, type RunView, type SourceState, sourceState, STOP_REASONS, ticketChanges, timeLines, type Times, toHalt, triedOf,
 } from './run/index.ts';
-import { type Awaited, awaitedNow, type WaitFor } from './dependency.ts';
 import { suggest } from './intake.ts';
 import { type ProofInfo, proofLines, type ReviewerInfo, reviewerLines, toProofInfo, toReviewerInfo, toRuleReport } from './proof/index.ts';
-import { type Candidate, pendingItems, type PendingItem, type PendingKind, releasesOf } from './pending.ts';
-import { casesIfThere, money, runtimeIfThere, type RunUsage, toTimes, toUsage, type UsageInfo } from './figures.ts';
-import { isAdjusted, itemText, missingCase, newest } from './review.ts';
+import {
+  type Candidate, casesIfThere, isAdjusted, itemText, missingCase, money, newest, type Overall, type PendingItem, pendingItems, type PendingKind,
+  releasesOf, runtimeIfThere, type RunUsage, type Stats, TARGET, toTimes, toUsage, type Unreadable, type UsageInfo,
+} from './evaluation/index.ts';
 import { type Case, pathText, type Promised, readTicket, RISK_NAMES, type Scope, type Suggestion, suggestionLine, type Ticket } from './ticket/index.ts';
-import { type Overall, type Stats, TARGET, type Unreadable } from './stats.ts';
-import { type Dependency, dependencyLines, describeAfter, pendingNames } from './after.ts';
 
 /** O ticket de uma execução com aprovação. Critérios e casos só vêm enquanto ele espera ser aprovado. */
 type TicketInfo = {

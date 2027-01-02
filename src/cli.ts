@@ -6,8 +6,7 @@ import { loadFlow, loadRequest } from './intake.ts';
 import { type Conversation, listRuns, readProject, viewRun } from './run/index.ts';
 import { answerRun, cancelRun, existing, prepareRun, previewPublish, publishDelivery, readable, reproveRun, requestWarnings, resumeNow, resumeRun, reviewRun, startRun, type Reviewed } from './control.ts';
 import { comparedText, printOverall, printPending, printRun, printRuns, printStats, printStreak, printUnreadable, unreadableText } from './report.ts';
-import { isAdjusted, missingCase, parseReview, type ReviewRequest } from './review.ts';
-import { type Facts, type Overall, projectStats, type Stats, sharedStreak, type Unreadable } from './stats.ts';
+import { type Facts, isAdjusted, missingCase, type Overall, parseReview, projectStats, type ReviewRequest, sharedStreak, type Stats, type Unreadable } from './evaluation/index.ts';
 
 const USAGE = `uso:
   ovenbird setup <repositório>

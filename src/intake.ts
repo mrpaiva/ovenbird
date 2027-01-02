@@ -7,7 +7,7 @@ import {
 } from './repository/index.ts';
 import { checkTicket, type Planned, readTicket, type Suggestion, suggestionLine, suggestPath } from './ticket/index.ts';
 import { defaultLogin } from './claude-box.ts';
-import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from './after.ts';
+import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from './parallel/index.ts';
 import { oneLine, PROOF_DIR, Refused, shellWord } from './system/index.ts';
 import {
   approvalStep, checkFlow, checkProject, checkRoles, checkRuntime, deliverStep, type Flow, hasProof, isSameTicket, needsCopy, offersShort, type Prefixes,

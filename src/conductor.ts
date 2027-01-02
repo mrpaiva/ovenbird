@@ -10,7 +10,7 @@ import { BrokenCopy, type Copy, discard, dropLeftovers, endRun, exportDeliverabl
 import { commandBox, LOCK_FD, notify, type Outcome, runScript, WORK, writeBoxFiles } from './system/index.ts';
 import { reasonToNotify } from './notice.ts';
 import { needsBaseline, prepareBaseline, runProof } from './proof/index.ts';
-import { type WaitOutcome, waitForOthers } from './dependency.ts';
+import { waitForOthers, type WaitOutcome } from './parallel/index.ts';
 import { readTicket, type Ticket } from './ticket/index.ts';
 
 async function conduct(run: RunDir, flow: Flow, journal: Journal): Promise<void> {

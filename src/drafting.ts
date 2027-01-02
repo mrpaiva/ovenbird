@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { measure } from './agent.ts';
-import { dependencyLines, findAfter, namesToCome, pendingNames } from './after.ts';
+import { dependencyLines, findAfter, namesToCome, pendingNames } from './parallel/index.ts';
 import { type Advice, toAdvice } from './answers.ts';
 import { blobAt, discard, exportTree, findNames, onCopy, openStore, readHabits, readPrefixes, treeOf } from './repository/index.ts';
 import { type AgentOutcome, agentArgs, callProgram, type Finished, readOutcome, type Worker } from './claude.ts';

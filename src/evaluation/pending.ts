@@ -1,4 +1,4 @@
-import { type Flow, isApproval, isExample, type Limits, own, PAUSES, type PersonStep, reviewState, type RunState } from './run/index.ts';
+import { type Flow, isApproval, isExample, type Limits, own, PAUSES, type PersonStep, reviewState, type RunState } from '../run/index.ts';
 import { itemText } from './review.ts';
 import type { Facts } from './stats.ts';
 

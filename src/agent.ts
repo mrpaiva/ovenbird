@@ -32,7 +32,7 @@ import { chooseTalk, type Piece, talkInQuestion, type Talk } from './planner-tal
 import { describeOldProof, describeProof, describeResults, failedOutputs, findingPrograms } from './handoff.ts';
 import { BrokenRoles, type Instructions, readInstructions } from './roles.ts';
 import { type ClaudeRuntime, claudeModels, type OpencodeRuntime } from './programs.ts';
-import { briefOthers, judgePointed, type Pointed } from './others.ts';
+import { briefOthers, judgePointed, type Pointed } from './parallel/index.ts';
 import { readTicket, type Ticket } from './ticket/index.ts';
 
 export type AgentWork = {

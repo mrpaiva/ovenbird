@@ -14,8 +14,7 @@ import {
   isApproving, isAwaiting, isDeliver, isProve, isRecord, isTerminal, type Limits, offersShort, type Outcome, own, PAUSES, type PersonStep,
   type ProofState, type RoleRuntime, type RunEvent, type RunState, type SourceState, type Step, ticketChanges, toHalt,
 } from './run/index.ts';
-import { money } from './figures.ts';
-import { releasesOf } from './pending.ts';
+import { money, releasesOf } from './evaluation/index.ts';
 import { caseLine, silenceText, untestedText } from './proof/index.ts';
 import { type Case, OUTSIDE, readTicket, type Suggestion } from './ticket/index.ts';
 

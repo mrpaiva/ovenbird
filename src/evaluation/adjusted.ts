@@ -1,9 +1,9 @@
-import { oneLine, shortId } from './system/index.ts';
-import type { Compared, Delivery, Project, RunDir, RunState } from './run/index.ts';
-import { BrokenCopy, CANNOT_MERGE, contains, git, gitList, NO_NETWORK, onCopy, openStore, shortName, tipOf, toText, tryMerge } from './repository/index.ts';
+import { oneLine, shortId } from '../system/index.ts';
+import type { Compared, Delivery, Project, RunDir, RunState } from '../run/index.ts';
+import { BrokenCopy, CANNOT_MERGE, contains, git, gitList, NO_NETWORK, onCopy, openStore, shortName, tipOf, toText, tryMerge } from '../repository/index.ts';
 import { adjustedIn, mainBeyond, squashesOnMain } from './redone-merge.ts';
 import { isAdjusted } from './review.ts';
-import { targetOf } from './delivery/index.ts';
+import { targetOf } from '../delivery/index.ts';
 
 /** Uma referência da branch de partida, com o commit em que está agora. */
 type Start = { ref: string; tip: string };
