@@ -39,6 +39,16 @@ test('issue 115, parte 4, critério 2: critério dentro de um comentário HTML n
   assert.deepEqual(problems(spec([APPROVED], ['1. um', '<!--', '2. dois --> fim'])), [MISSING_2]);
 });
 
+test('issue 115, parte 4, critério 2: um critério escondido no meio de um parágrafo não conta nem repete', () => {
+  const nota = ['Nota <!-- antigo:', '2. dois', '-->', ''];
+  assert.deepEqual(problems(spec([APPROVED], [...nota, '1. um'])), [MISSING_2]);
+  assert.deepEqual(problems(spec([APPROVED], [...nota, '1. um', '2. dois'])), []);
+  // Depois de um item de lista, o 2 começa outro item, e o comentário de cima não o esconde.
+  assert.deepEqual(problems(spec([APPROVED], ['1. um <!-- nota', '2. dois', '-->'])), []);
+  // O 1 abre uma lista mesmo abaixo de um texto.
+  assert.deepEqual(problems(spec([APPROVED], ['Nota <!-- antigo:', '1. um', '2. dois'])), []);
+});
+
 test('issue 115, parte 4, critério 2: o mesmo número dentro e fora de um comentário conta uma vez', () => {
   assert.deepEqual(problems(spec([APPROVED], ['1. um', '2. dois', '<!--', '2. outro', '-->'])), []);
   assert.deepEqual(problems(spec([APPROVED], ['1. um', '2. dois <!-- nota -->'])), []);
@@ -64,6 +74,8 @@ test('issue 115, parte 4, critério 1: um <!-- que a página mostra como texto n
   assert.deepEqual(problems(spec(['**Approved**: 2026-12-30 - user: "pode tirar o `<!--`"'])), []);
   assert.deepEqual(problems(spec(['**Approved**: 2026-12-30 - user: "pode <!-- sim"'])), []);
   assert.deepEqual(problems(spec(['**Approved**: 2026-12-30 - user: "<!-- pode"'])), []);
+  assert.deepEqual(problems(spec(['**Approved**: 2026-12-30 - user: "pode `<!--`" e `-->`'])), []);
+  assert.deepEqual(specProblems({ spec: 'docs/spec.md', issues: [] }, '# Loja\n\n**Approved**: 2026-12-30 - user: "<!-- pode"'), [NO_CRITERIA]);
   assert.deepEqual(problems(spec(['**Status**: x <!-- nota', APPROVED])), []);
   assert.deepEqual(problems(spec(['**Status**: x <!-- nota', APPROVED, '', 'fim -->'])), []);
   assert.deepEqual(problems(spec(['**Status**: x <!-- nota', APPROVED, '- item -->'])), []);
