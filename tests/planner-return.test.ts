@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { type TestContext, test } from 'node:test';
-import { agentArgs, probeArgs } from '../src/claude.ts';
+import { agentArgs, probeArgs } from '../src/agent/claude.ts';
 import { agent, agentSteps, AgentWorld, type Seen, EDIT, finished, flag, RUNTIME, spentOut } from './agents.ts';
 import { DeliveryWorld, movingSteps } from './deliveries.ts';
 import { assertState, done, proof, ProofWorld, review, SOURCE, sees, write } from './proofs.ts';

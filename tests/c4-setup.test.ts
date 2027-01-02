@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { checkProject } from '../src/run/flow.ts';
-import { checkWorker } from '../src/programs.ts';
+import { checkWorker } from '../src/agent/programs.ts';
 import { checkRuntime } from '../src/run/runtime.ts';
 import { deduce } from '../src/setup.ts';
 import { ShortWorld, small } from './shorts.ts';

@@ -16,7 +16,7 @@ import { casesIfThere, compareDelivery, findItem, fits, itemText, promiseIfThere
 import { currentCommit, findCase } from './cases.ts';
 import { unproven } from './proof/index.ts';
 import { LOCKED } from './ticket/index.ts';
-import { saveRoles } from './roles.ts';
+import { saveRoles } from './agent/index.ts';
 import { checkDelivered, destinations, publish, summaryLines, toDeliveryInfo } from './delivery/index.ts';
 
 /** O que `prepareRun` confere e lê: o pedido, o preparo e os avisos que o comando mostra antes de criar a execução, com o limite no fim. */

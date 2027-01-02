@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { emptyStream, findStall } from '../src/claude.ts';
-import { afterTurn, emptyTurn, isStuck, startPulse, turnOutcome } from '../src/opencode.ts';
-import { checkWorker, cloudWarnings } from '../src/programs.ts';
+import { emptyStream, findStall } from '../src/agent/claude.ts';
+import { afterTurn, emptyTurn, isStuck, startPulse, turnOutcome } from '../src/agent/opencode.ts';
+import { checkWorker, cloudWarnings } from '../src/agent/programs.ts';
 import { checkRuntime, ROLES, type RuntimePlan } from '../src/run/runtime.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -49,7 +49,7 @@ function sourceNames(dir = path.join(ROOT, 'src')): string[] {
 }
 
 test('issue 171, parte J, critério 1: a instalação dá a versão que o preflight confere e o endereço do opencode', () => {
-  const found = /const MIN_OPENCODE = '([^']+)'/.exec(read('src/preflight.ts'))?.[1];
+  const found = /const MIN_OPENCODE = '([^']+)'/.exec(read('src/agent/preflight.ts'))?.[1];
   assert.equal(found, '2.6.7');
   const install = read('docs/instalacao.md');
   assert.ok(install.includes('2.6.7'), 'docs/instalacao.md não diz a versão 2.6.7');

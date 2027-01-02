@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import { findProgram } from '../../src/preflight.ts';
+import { findProgram } from '../../src/agent/preflight.ts';
 import { checkAll, digestOf } from './conferir.ts';
 import type { Item, Place } from './entrega.ts';
 import { type Round, roundWith } from './lista.ts';

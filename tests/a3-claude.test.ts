@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { agentArgs, probeArgs, readOutcome, findMismatch, windowOf } from '../src/claude.ts';
-import { serveCommands } from '../src/commands.ts';
+import { agentArgs, probeArgs, readOutcome, findMismatch, windowOf } from '../src/agent/claude.ts';
+import { serveCommands } from '../src/agent/commands.ts';
 import { commandBox } from '../src/system/sandbox.ts';
 import { Bench, say, skip, structured, tool } from './real-claude.ts';
 

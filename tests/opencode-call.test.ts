@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { follow } from '../src/claude.ts';
-import { callEnd, emptyTurn, opencodeArgs, readTurnLine, turnOutcome, type Turn } from '../src/opencode.ts';
-import { type CallResult, runOpencode } from '../src/opencode-call.ts';
+import { follow } from '../src/agent/claude.ts';
+import { callEnd, emptyTurn, opencodeArgs, readTurnLine, turnOutcome, type Turn } from '../src/agent/opencode.ts';
+import { type CallResult, runOpencode } from '../src/agent/opencode-call.ts';
 import { opencodeBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { World } from './world.ts';
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { probeArgs } from '../src/claude.ts';
+import { probeArgs } from '../src/agent/claude.ts';
 import { agentSteps, AgentWorld, EDIT, flag } from './agents.ts';
 import { Bench, say, skip } from './real-claude.ts';
 import { commit, ticket } from './tickets.ts';

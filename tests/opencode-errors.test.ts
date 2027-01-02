@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { serveCommands } from '../src/commands.ts';
-import { type Address, openExit } from '../src/exit.ts';
+import { serveCommands } from '../src/agent/commands.ts';
+import { type Address, openExit } from '../src/agent/exit.ts';
 import {
   beat, type CallStop, callEnd, emptyTurn, isStuck, opencodeArgs, readTurnLine, type Pulse, silencedTurn, startPulse, turnOutcome, type Turn,
-} from '../src/opencode.ts';
-import { type CallResult, runOpencode } from '../src/opencode-call.ts';
+} from '../src/agent/opencode.ts';
+import { type CallResult, runOpencode } from '../src/agent/opencode-call.ts';
 import { commandBox, findOnPath, opencodeBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import type { RoleRuntime } from '../src/run/runtime.ts';
 import { AgentWorld, agent, RUNTIME } from './agents.ts';

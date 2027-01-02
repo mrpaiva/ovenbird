@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_DIFF_BYTES } from '../src/agent.ts';
+import { MAX_DIFF_BYTES } from '../src/agent/agent.ts';
 import { AgentWorld, EDIT, type Script } from './agents.ts';
 
 const DONE = `${EDIT} answer('done');`;

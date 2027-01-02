@@ -4,7 +4,7 @@ import {
   owesWait, own, type Project, readCopy, readFlow, readProject, readRuntime, type RunDir, runDir, type RunState, syncRun, takeStepSlot, type TicketState,
   timeoutSeconds, type Usage,
 } from './run/index.ts';
-import { runAgent } from './agent.ts';
+import { runAgent } from './agent/index.ts';
 import { runDelivery } from './delivery/index.ts';
 import { BrokenCopy, type Copy, discard, dropLeftovers, endRun, exportDeliverable, lockedPaths, onCopy, prepareCopy } from './repository/index.ts';
 import { commandBox, LOCK_FD, notify, type Outcome, runScript, WORK, writeBoxFiles } from './system/index.ts';

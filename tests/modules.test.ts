@@ -20,7 +20,7 @@ const MODULES: Module[] = [
   { name: 'proof', uses: ['system', 'run', 'repository', 'ticket'], files: [] },
   { name: 'delivery', uses: ['system', 'run', 'repository', 'ticket', 'proof'], files: [] },
   { name: 'parallel', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery'], files: [] },
-  { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: ['agent', 'answers', 'claude', 'claude-box', 'commands', 'exit', 'handoff', 'opencode', 'opencode-call', 'planner-talk', 'preflight', 'programs', 'prompt', 'roles'] },
+  { name: 'agent', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel'], files: [] },
   { name: 'preparation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'parallel', 'agent'], files: ['cases', 'configured', 'draft', 'drafting', 'intake', 'issue', 'progress', 'setup'] },
   { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: [] },
   { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor', 'notice'] },
@@ -261,7 +261,7 @@ test('módulos, critérios 1 a 5: o motor e o aplicativo seguem a lista de módu
 
 test('módulos, critérios 1 e 2: a busca acha os imports que a regra precisa ver, ou não prova nada', () => {
   const pairs = realSources().flatMap((source) => scan(source).targets.map((target) => `${source.file} -> ${target}`));
-  for (const pair of ['src/run/state.ts -> src/run/flow.ts', 'src/agent.ts -> src/claude.ts', 'src/repository/branch.ts -> src/run/index.ts', 'app/src/news.ts -> src/board.ts']) {
+  for (const pair of ['src/run/state.ts -> src/run/flow.ts', 'src/agent/agent.ts -> src/agent/claude.ts', 'src/repository/branch.ts -> src/run/index.ts', 'app/src/news.ts -> src/board.ts']) {
     assert.ok(pairs.includes(pair), `a busca precisa achar ${pair}, ou não prova nada`);
   }
 });
@@ -519,8 +519,8 @@ test('módulos, critério 14: cada texto do sistema é acusado fora de system, e
 });
 
 test('módulos, critério 16: só o módulo agent traz o nome do Claude', () => {
-  // A busca precisa achar o nome num arquivo de mentira, ou não prova nada. O de verdade é o da caixa, que não usa `src/claude.ts`.
-  const box = realSources().find((source) => source.file === 'src/claude-box.ts')!;
+  // A busca precisa achar o nome num arquivo de mentira, ou não prova nada. O de verdade é o da caixa, que não usa `src/agent/claude.ts`.
+  const box = realSources().find((source) => source.file === 'src/agent/claude-box.ts')!;
   assert.deepEqual(strayVendor([at('src/outro.ts', box.text)]), ['src/outro.ts usa claude: o programa do agente fica no módulo agent']);
   report(strayVendor(realSources()));
 });
@@ -567,5 +567,5 @@ test('módulos, critério 16: o nome do Claude é acusado fora de agent, e cada 
   ];
   for (const text of EXEMPT) assert.deepEqual(times(text), [], text);
   // Um nome em código, fora de `src/`, ou no módulo agent, não é acusado.
-  assert.deepEqual(strayVendor([at('src/claude.ts', "const a = 'claude';"), at('src/agent/x.ts', "const a = 'claude';"), at('app/src/x.ts', "const a = 'claude';")]), []);
+  assert.deepEqual(strayVendor([at('src/agent/claude.ts', "const a = 'claude';"), at('src/agent/x.ts', "const a = 'claude';"), at('app/src/x.ts', "const a = 'claude';")]), []);
 });

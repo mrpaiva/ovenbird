@@ -6,7 +6,7 @@ import {
   writtenRules,
 } from './repository/index.ts';
 import { checkTicket, type Planned, readTicket, type Suggestion, suggestionLine, suggestPath } from './ticket/index.ts';
-import { defaultLogin } from './claude-box.ts';
+import { BrokenRoles, checkMachine, checkWorker, cloudWarnings, defaultLogin, findMissing, loadRoles, opencodeModels, type RoleFiles, usesOpencode } from './agent/index.ts';
 import { checkAfter, type Dependency, findAfter, keyOf, pendingNames, waitsOn } from './parallel/index.ts';
 import { oneLine, PROOF_DIR, Refused, shellWord } from './system/index.ts';
 import {
@@ -14,9 +14,6 @@ import {
   type Project, readCopy, readProject, rolesInUse, type RunDir, type RuntimePlan, type TicketState, ticketTitle, type TicketVersion, type WaitsOn,
 } from './run/index.ts';
 import { habitsLines, habitWarnings, toHabitsInfo } from './delivery/index.ts';
-import { checkMachine, findMissing } from './preflight.ts';
-import { BrokenRoles, loadRoles, type RoleFiles } from './roles.ts';
-import { checkWorker, cloudWarnings, opencodeModels, usesOpencode } from './programs.ts';
 
 const MAX_FLOW_BYTES = 10 * 1024 * 1024;
 

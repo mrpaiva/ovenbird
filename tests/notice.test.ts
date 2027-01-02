@@ -17,9 +17,9 @@ const LAUNCH = path.join(ROOT, 'src/system/launch.ts');
 /** Uma declaração do nome, e não um import ou um repasse. */
 const declared = (name: string): RegExp => new RegExp(String.raw`\b(?:function\s+${name}\s*\(|(?:const|let)\s+${name}\s*[=:]|type\s+${name}\s*=)`);
 
-/** Os quatro nomes que saíram de `src/commands.ts`, `src/system/notify.ts` e `src/evaluation/stats.ts`, e onde estão agora. */
+/** Os quatro nomes que saíram de `src/agent/commands.ts`, `src/system/notify.ts` e `src/evaluation/stats.ts`, e onde estão agora. */
 const NEW: Record<string, string[]> = { 'src/system/log.ts': ['openLog', 'MAX_LOG_BYTES'], 'src/notice.ts': ['reasonToNotify'], 'src/run/store.ts': ['isExample'] };
-const OLD = ['src/commands.ts', 'src/system/notify.ts', 'src/evaluation/stats.ts'];
+const OLD = ['src/agent/commands.ts', 'src/system/notify.ts', 'src/evaluation/stats.ts'];
 
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
 

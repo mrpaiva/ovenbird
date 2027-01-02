@@ -287,7 +287,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-3',
     breaks: 'o testador recebe o que o código novo respondeu',
-    edits: [{ file: 'src/agent.ts', find: '...(lastWork?.result.step === step ? { lastWork } : {}),', put: '...(lastWork === undefined ? {} : { lastWork }),' }],
+    edits: [{ file: 'src/agent/agent.ts', find: '...(lastWork?.result.step === step ? { lastWork } : {}),', put: '...(lastWork === undefined ? {} : { lastWork }),' }],
     test: { file: 'tests/p3-apart.test.ts', name: 'P11: o testador que refaz a prova só vê o commit de partida, a prova dele e o que ela viu no código antigo' },
   },
   {
@@ -365,7 +365,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'prova-12b',
     breaks: 'a revisão que já estava no disco é paga de novo',
-    edits: [{ file: 'src/agent.ts', find: "if (state.unread && answered.kind === 'verdict') {", put: "if (state.unread && worker !== 'reviewer' && answered.kind === 'verdict') {" }],
+    edits: [{ file: 'src/agent/agent.ts', find: "if (state.unread && answered.kind === 'verdict') {", put: "if (state.unread && worker !== 'reviewer' && answered.kind === 'verdict') {" }],
     test: { file: 'tests/p6-accept.test.ts', name: 'P29: morto com a resposta do reviewer já no disco, resume a usa sem chamar o modelo' },
   },
   {
@@ -551,13 +551,13 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-1b',
     breaks: 'um arquivo protegido que uma regra mandou mudar segue mudado',
-    edits: [{ file: 'src/agent.ts', find: '  undoProtected(copy, (undone) => note({ undone }));', put: '  if (before === notePath) undoProtected(copy, (undone) => note({ undone }));' }],
+    edits: [{ file: 'src/agent/agent.ts', find: '  undoProtected(copy, (undone) => note({ undone }));', put: '  if (before === notePath) undoProtected(copy, (undone) => note({ undone }));' }],
     test: { file: 'tests/r5-rules.test.ts', name: 'R6: uma regra que manda mexer no que é protegido não muda nada: a mudança é desfeita, e o veredito é blocked' },
   },
   {
     id: 'regras-2a',
     breaks: 'quem lê a regra já afrouxada pela mudança não fica sabendo',
-    edits: [{ file: 'src/prompt.ts', find: '    ruleDiff !== undefined && section(', put: '    ruleDiff?.text === \'\' && section(' }],
+    edits: [{ file: 'src/agent/prompt.ts', find: '    ruleDiff !== undefined && section(', put: '    ruleDiff?.text === \'\' && section(' }],
     test: { file: 'tests/r6-review.test.ts', name: 'R10: a mudança altera um arquivo de regra: quem revisa e quem é chamado de novo veem o texto de antes' },
   },
   {
@@ -587,25 +587,25 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'regras-4a',
     breaks: 'uma regra volta ao planejador a cada revisão',
-    edits: [{ file: 'src/agent.ts', find: 'if (state.returned === true || state.proof?.accepted', put: 'if (state.proof?.accepted' }],
+    edits: [{ file: 'src/agent/agent.ts', find: 'if (state.returned === true || state.proof?.accepted', put: 'if (state.proof?.accepted' }],
     test: { file: 'tests/r6-review.test.ts', name: 'R11, R12, R20: na segunda revisão nada volta, nem a mesma regra nem outra, e as duas vão para a entrega e o PR' },
   },
   {
     id: 'regras-4b',
     breaks: 'uma regra volta mesmo sem visitas para o caminho inteiro',
-    edits: [{ file: 'src/agent.ts', find: 'return needed === undefined || visitsLeft', put: 'return needed !== 0 || visitsLeft' }],
+    edits: [{ file: 'src/agent/agent.ts', find: 'return needed === undefined || visitsLeft', put: 'return needed !== 0 || visitsLeft' }],
     test: { file: 'tests/r6-review.test.ts', name: 'R11: não volta quando sobra uma visita do implementador, e não duas: a revisão termina clean' },
   },
   {
     id: 'regras-4c',
     breaks: 'uma regra volta mesmo com mais da metade do limite gasto',
-    edits: [{ file: 'src/agent.ts', find: '>= usd / 2 &&', put: '>= 0 * usd &&' }],
+    edits: [{ file: 'src/agent/agent.ts', find: '>= usd / 2 &&', put: '>= 0 * usd &&' }],
     test: { file: 'tests/r6-review.test.ts', name: 'R11: não volta quando já se gastou mais da metade: a revisão termina clean' },
   },
   {
     id: 'regras-5',
     breaks: 'a mudança provada se perde quando o ajuste de uma regra não dá certo',
-    edits: [{ file: 'src/agent.ts', find: 'onCopy(() => saveTree(run, project, state.base!, state.proof!.now!.tree, run.proven));', put: 'onCopy(() => saveTree(run, project, state.base!, treeOf(project.repository, state.base!), run.proven));' }],
+    edits: [{ file: 'src/agent/agent.ts', find: 'onCopy(() => saveTree(run, project, state.base!, state.proof!.now!.tree, run.proven));', put: 'onCopy(() => saveTree(run, project, state.base!, treeOf(project.repository, state.base!), run.proven));' }],
     test: { file: 'tests/r6-review.test.ts', name: 'R11: a execução para depois da volta, e o status diz onde está a mudança provada, até o ticket mudar' },
   },
   {
@@ -677,7 +677,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-2a',
     breaks: 'a revisão curta perde o que a completa procura',
-    edits: [{ file: 'src/roles.ts', find: '`${files[`${role}.md`]!.trim()}${light === undefined ? \'\' : `\\n\\n${light.trim()}`}`', put: 'light === undefined ? files[`${role}.md`]!.trim() : light.trim()' }],
+    edits: [{ file: 'src/agent/roles.ts', find: '`${files[`${role}.md`]!.trim()}${light === undefined ? \'\' : `\\n\\n${light.trim()}`}`', put: 'light === undefined ? files[`${role}.md`]!.trim() : light.trim()' }],
     test: { file: 'tests/c3-short.test.ts', name: 'C4, C8, C9: check e a aprovação sugerem o curto, e ele usa os modelos dele, os mesmos passos e a revisão curta' },
   },
   {
@@ -713,7 +713,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'curto-4c',
     breaks: 'quem escreve o ticket pode mudar arquivos',
-    edits: [{ file: 'src/claude.ts', find: '  writer: READ_TOOLS,', put: '  writer: [...READ_TOOLS, \'Edit\'],' }],
+    edits: [{ file: 'src/agent/claude.ts', find: '  writer: READ_TOOLS,', put: '  writer: [...READ_TOOLS, \'Edit\'],' }],
     test: { file: 'tests/c5-ticket.test.ts', name: 'C19: quem escreve e quem lê só têm ferramentas de leitura, e a issue vai marcada como dado' },
   },
   {

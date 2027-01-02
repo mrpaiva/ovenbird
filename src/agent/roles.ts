@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROLES_DIR } from './system/index.ts';
-import type { Role } from './run/index.ts';
+import { ROLES_DIR } from '../system/index.ts';
+import type { Role } from '../run/index.ts';
 
 /** O que vale para todos os papéis. */
 const COMMON = 'comum.md';

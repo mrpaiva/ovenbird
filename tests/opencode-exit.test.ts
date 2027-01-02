@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { type Address, openExit } from '../src/exit.ts';
+import { type Address, openExit } from '../src/agent/exit.ts';
 import { World } from './world.ts';
 
 const N = '\r\n';

@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { measure } from './agent.ts';
+import {
+  type Advice, agentArgs, type AgentOutcome, callProgram, findProgram, type Finished, measure, PROGRAM_GONE, programBox, readOutcome, readRole, toAdvice,
+  type Worker,
+} from './agent/index.ts';
 import { dependencyLines, findAfter, namesToCome, pendingNames } from './parallel/index.ts';
-import { type Advice, toAdvice } from './answers.ts';
 import { blobAt, discard, exportTree, findNames, onCopy, openStore, readHabits, readPrefixes, treeOf } from './repository/index.ts';
-import { type AgentOutcome, agentArgs, callProgram, type Finished, readOutcome, type Worker } from './claude.ts';
-import { PROGRAM_GONE, programBox } from './claude-box.ts';
 import { findProject } from './configured.ts';
 import {
   adviceLines, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk,
@@ -21,9 +21,7 @@ import { habitsLines, toHabitsInfo } from './delivery/index.ts';
 import { Blocked, checkTicket, checkUnwritten, readTicket, suggestionLine } from './ticket/index.ts';
 import { loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';
-import { findProgram } from './preflight.ts';
 import { type Progress, startProgress } from './progress.ts';
-import { readRole } from './roles.ts';
 
 /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */
 const MAX_RETURNS = 2;

@@ -5,8 +5,8 @@ import path from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { agentArgs, answerTool } from '../src/claude.ts';
-import { COMMAND_SECONDS, serveCommands } from '../src/commands.ts';
+import { agentArgs, answerTool } from '../src/agent/claude.ts';
+import { COMMAND_SECONDS, serveCommands } from '../src/agent/commands.ts';
 import { commandBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { until, World } from './world.ts';
 

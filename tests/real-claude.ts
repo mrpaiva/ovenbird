@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
-import { emptyStream, readLine, type Stream } from '../src/claude.ts';
-import { findProgram } from '../src/preflight.ts';
-import { PROGRAM, programBox } from '../src/claude-box.ts';
+import { emptyStream, readLine, type Stream } from '../src/agent/claude.ts';
+import { findProgram } from '../src/agent/preflight.ts';
+import { PROGRAM, programBox } from '../src/agent/claude-box.ts';
 import { writeBoxFiles } from '../src/system/sandbox.ts';
 
 /** O Claude Code instalado aqui, ou o motivo de pular: a suíte passa sem ele, e nunca usa o login nem gasta. */

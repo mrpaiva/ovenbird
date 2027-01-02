@@ -32,10 +32,10 @@ test('módulos, critério 14: a conferência do disco e da caixa fica em src/sys
   assert.equal(typeof checkIsolation, 'function');
   assert.equal(typeof runInBox, 'function');
 
-  // A busca precisa achar as quatro funções em src/system/machine.ts, e nenhuma em src/preflight.ts, ou não prova nada.
+  // A busca precisa achar as quatro funções em src/system/machine.ts, e nenhuma em src/agent/preflight.ts, ou não prova nada.
   const count = (file: string) => (fs.readFileSync(path.join(import.meta.dirname, '..', 'src', file), 'utf8').match(FUNCTIONS) ?? []).length;
   assert.equal(count('system/machine.ts'), 4);
-  assert.equal(count('preflight.ts'), 0);
+  assert.equal(count('agent/preflight.ts'), 0);
 });
 
 test('módulos, critério 14: waitForLock recusa a trava ocupada sem deixar o arquivo aberto, e pega a livre', (t) => {

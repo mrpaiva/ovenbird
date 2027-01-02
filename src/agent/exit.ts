@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { oneLine } from './system/index.ts';
+import { oneLine } from '../system/index.ts';
 
 // A saída: o único caminho para fora da caixa do opencode. Roda do lado de fora, com o condutor. Só liga a opencode.ai:443, e o
 // endereço vem do código, nunca do pedido. Depois do pedido, não olha o conteúdo: repassa os bytes nos dois sentidos, e anota

@@ -1,6 +1,5 @@
-import { ADVICE_REASONS, type Advice, type Draft, type WrongFix } from './answers.ts';
+import { type Advice, ADVICE_REASONS, asData, BOX_LIMITS, type Draft, type WrongFix } from './agent/index.ts';
 import { oneLine } from './system/index.ts';
-import { asData, BOX_LIMITS } from './prompt.ts';
 import { readTicket } from './ticket/index.ts';
 
 /** Um texto que começa por um bloco de código. Com outra crase na linha, é só um trecho dela. */
