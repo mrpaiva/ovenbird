@@ -413,3 +413,26 @@ Os três casos do ticket foram refeitos por outro script, com o mesmo resultado.
 - **Aceito.** Das outras duas quebras, uma não muda nada: um passo que já é um fim não está no fluxo, e sai sem título do mesmo jeito. A outra só aparece se a conta da caixa de um limite der erro: em vez de nenhuma caixa, viria a do terminal.
 - **Corrigido, no documento.** A tabela dizia que `Para cancelar` vale também numa parada desconhecida. O código e a spec só o mostram com o condutor vivo.
 - **Não visto.** Nenhuma execução de verdade estava caída ou com falha nesta hora: as caixas foram conferidas em execuções montadas.
+
+## Parte 3-2: responder pela janela
+
+Revisado por um agente que não construiu a parte, em 2027-01-01, antes das correções abaixo, com o Electron e o condutor de verdade e um agente de mentira.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 18 a 20 | passa | A recusa na caixa, com o texto no lugar; a falta de resposta, só em teste de unidade e por leitura |
+| 21 | passa, com as correções | A caixa travada e o texto de antes |
+| 26 e 27 | passa | O resumo, o motivo, "Já tentei:", a ordem das respostas e as teclas até a nona. Texto de agente com HTML sai como texto |
+| 28 a 30 | passa | O clique leva o texto; a tecla só leva o foco; Enter quebra a linha; Ctrl+Enter envia; "Mudar o ticket" com texto é recusado |
+
+Treze quebras de propósito: os testes pegaram dez. As outras três ganharam teste: "Enviar" com a primeira resposta em vez da do texto, a caixa presa numa janela baixa e um texto só de espaços.
+
+### Achados
+
+- **Corrigido, grave.** O segundo clique de um clique duplo em "Ver o que mudou" caía num botão da caixa nova. Ele respondeu a uma pergunta que ninguém leu e, numa janela baixa, aprovou a versão nova de um ticket. A aprovação da parte 2-4 tinha o mesmo defeito. Toda caixa nova agora começa desligada por meio segundo.
+- **Corrigido, no teste.** O teste com o motor de verdade falhava quando o agente de mentira respondia rápido demais.
+- **Corrigido.** O texto escrito para uma pergunta sumia se ela virasse aprovação.
+- **Corrigido.** Depois de uma recusa, o foco ia para o painel, e digitar "1" e um espaço respondia. Ele volta ao campo, se há texto nele.
+- **Corrigido.** Colar mais de 10.000 caracteres cortava o texto sem aviso.
+- **Corrigido.** Uma pergunta sem nenhuma resposta ficava sem botão e sem a linha do terminal.
+- **Fica como está.** Ao fechar e reabrir o painel durante um "Enviar", "Enviando…" aparece na resposta que ele usou, e não no botão.

@@ -84,7 +84,12 @@ const EXAMPLES: Example[] = [
   },
   {
     id: 'z8f3ke', project: 'loja', title: 'Juntar canecas iguais no carrinho',
-    events: [...proofReady(22, 'x.', 0.1), started(20, 'plan'), finished(17, 'plan', 'product_question', { summary: 'Caneca azul e caneca verde: uma linha ou duas?', ...spent(0.09, 180) }),
+    written: {
+      problem: 'Quem põe a mesma caneca duas vezes no carrinho passa a ver uma linha só, com a quantidade somada.',
+      cases: [['duas-iguais', 'pôr duas canecas azuis no carrinho', '1 linha, com 2 canecas'], ['uma-so', 'pôr uma caneca no carrinho', '1 linha, com 1 caneca']],
+      outside: 'Juntar produtos diferentes num kit.',
+    },
+    events: [...proofReady(22, 'x.', 0.1, { expected: '1 linha, com 2 canecas', observed: '2 linhas', right: '1 linha, com 1 caneca' }), started(20, 'plan'), finished(17, 'plan', 'product_question', { summary: 'Caneca azul e caneca verde: uma linha ou duas?', ...spent(0.09, 180) }),
       { ago: 17, type: 'asked', step: 'ask_work', question: 'Como seguir?', options: ['continue', 'cancel'] }],
   },
   {

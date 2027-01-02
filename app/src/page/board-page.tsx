@@ -5,7 +5,7 @@ import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
 import type { RunReading } from '../controls.ts';
 import { RunPanel } from './run-panel.tsx';
 import { useDesk } from './use-desk.ts';
-import type { Notice } from './desk.ts';
+import { draftOf, type Notice } from './desk.ts';
 import { type Chosen, clean, type LaneView, lanesOf, placeOf, projectName, projectsOf, type ProjectView, waitingIn } from './view.ts';
 
 /** Sem `board` nem `error`, o leitor ainda não respondeu. */
@@ -428,7 +428,13 @@ export function BoardPage({ onTitle = NOTHING, ...props }: Props & { onTitle?: (
   };
   const place = board === undefined || opened === undefined ? undefined : placeOf(board, opened, chosen);
   const box = opened === undefined ? undefined : desk.boxes.get(opened);
-  const turn = box && { box, send: (option: string) => send(box, option), look: () => tell({ type: 'look' }) };
+  const turn = box && {
+    box,
+    draft: draftOf(desk, box.run),
+    type: (text: string) => tell({ type: 'typed', run: box.run.run, seen: box.run.seen, text }),
+    send: (option: string, text?: string) => send(box, option, text),
+    look: () => tell({ type: 'look' }),
+  };
   return (
     <>
       <Notices notices={desk.notices} dismiss={dismiss} />

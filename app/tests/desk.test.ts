@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PanelStop, RunPanel } from '../../src/panel.ts';
-import { type Desk, type DeskEvent, EMPTY_DESK, nextDesk } from '../src/page/desk.ts';
+import { type Desk, type DeskEvent, draftOf, EMPTY_DESK, nextDesk } from '../src/page/desk.ts';
 
 const STOP: PanelStop = { act: 'approve', question: 'Aprova este caso?', options: [{ verdict: 'approved', title: 'Aprovar e começar' }] };
 let hour = 0;
@@ -86,4 +86,37 @@ test('janela, critério 20: um problema na leitura não apaga a caixa do pedido 
   const desk = after(open('a'), news(read('a')), sent('a'), { type: 'news', id: 'a', reading: { run: { v: 1, type: 'problem', text: 'Não consigo ler esta execução.' } } });
   assert.equal(desk.boxes.get('a')!.sending, 'approved');
   assert.deepEqual(desk.reading, { run: { v: 1, type: 'problem', text: 'Não consigo ler esta execução.' } });
+});
+
+/** A caixa de uma pergunta, com a resposta que os pedidos destes testes mandam. */
+const ASK: PanelStop = { ...STOP, act: 'answer' };
+const typed = (run: string, text: string, seen = 2): DeskEvent => ({ type: 'typed', run, seen, text });
+
+test('janela, critérios 29 e 30: o texto fica com a recusa, sem resposta e com o painel fechado, e só o sim o apaga', () => {
+  const at = { run: 'a', seen: 2 };
+  const start = [open('a'), news(read('a', 2, ASK)), typed('a', 'meu'), sent('a')];
+  assert.deepEqual(draftOf(after(...start), at), { seen: 2, text: 'meu' });
+  for (const answer of [refused('a'), unknown('a')]) {
+    assert.equal(draftOf(after(...start, answer), at).text, 'meu');
+    assert.equal(draftOf(after(...start, { type: 'close' }, answer), at).text, 'meu');
+  }
+  assert.equal(draftOf(after(...start, done('a')), at).text, '');
+  assert.equal(draftOf(after(...start, { type: 'close' }, done('a')), at).text, '');
+  assert.equal(draftOf(after(...start), { run: 'b', seen: 2 }).text, '', 'o de uma execução não aparece em outra');
+});
+
+test('janela, critério 21: na pergunta seguinte, o campo começa vazio, e o texto de antes continua à parte, também depois de outro ser escrito', () => {
+  const first = after(open('a'), news(read('a')), typed('a', 'de antes'));
+  assert.deepEqual(draftOf(first, { run: 'a', seen: 5 }), { seen: 5, text: '', before: 'de antes' });
+  const second = nextDesk(first, typed('a', 'novo', 5));
+  assert.deepEqual(draftOf(second, { run: 'a', seen: 5 }), { seen: 5, text: 'novo', before: 'de antes' });
+  const blank = nextDesk(second, typed('a', ' ', 5));
+  assert.deepEqual(draftOf(blank, { run: 'a', seen: 7 }), { seen: 7, text: '', before: 'de antes' }, 'um campo vazio não apaga o que havia');
+  assert.deepEqual(draftOf(second, { run: 'a', seen: 7 }), { seen: 7, text: '', before: 'novo' });
+});
+
+test('janela, critério 21: o texto de uma pergunta que virou aprovação continua à vista, e o sim da aprovação não o apaga', () => {
+  const approving = after(open('a'), news(read('a', 2, ASK)), typed('a', 'de antes'), news(read('a', 5)), { type: 'look' }, sent('a'));
+  assert.deepEqual(draftOf(approving, { run: 'a', seen: 5 }), { seen: 5, text: '', before: 'de antes' });
+  assert.equal(draftOf(nextDesk(approving, done('a')), { run: 'a', seen: 7 }).before, 'de antes');
 });
