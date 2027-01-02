@@ -256,6 +256,19 @@ fs.writeFileSync('lista.json', JSON.stringify(lista));
   assert.deepEqual(foto(world), antes);
 });
 
+test('issue 115, parte 7, critério 1: o pedido da janela numa execução da onda é recusado, e nada é gravado', async (t) => {
+  const world = await mundo(t, ASKED, WAVE);
+  const antes = foto(world);
+  for (const pedido of [{ verb: 'answer', option: 'sim' }, { verb: 'resume' }, { verb: 'cancel' }]) {
+    const { status, stdout } = spawnSync(process.execPath, [path.join(ROOT, 'src', 'run-order.ts')], {
+      cwd: world.home, env: world.env, encoding: 'utf8', input: JSON.stringify({ v: 1, run: RUN, seen: 2, ...pedido }),
+    });
+    assert.equal(status, 1, pedido.verb);
+    assert.deepEqual(JSON.parse(stdout), { v: 1, refused: [ONDA] });
+  }
+  assert.deepEqual(foto(world), antes);
+});
+
 test('issue 115, parte 7, critério 2: status de uma execução da onda mostra a onda logo depois de estado', async (t) => {
   const world = await mundo(t, ASKED, WAVE);
   const linhas = linhasDe(world.cli('status', RUN).out);
@@ -285,6 +298,20 @@ test('issue 115, parte 7, critério 2: nome com quebra de linha sai numa linha s
   const world = await mundo(t, ASKED, { ...WAVE, name: 'telas\nde junho' });
   assert.ok(linhasDe(world.cli('status', RUN).out).includes('onda: telas de junho, parte 46'));
   assert.equal(world.status(RUN).wave.name, 'telas\nde junho');
+});
+
+test('issue 115, parte 7, critério 2: parte com quebra de linha sai numa linha só no texto', async (t) => {
+  const world = await mundo(t, ASKED, { ...WAVE, part: '46\nb' });
+  assert.ok(linhasDe(world.cli('status', RUN).out).includes('onda: n, parte 46 b'));
+});
+
+test('issue 115, parte 7, critério 2: a onda vem antes do que a execução aguarda', async (t) => {
+  const espera = { type: 'waiting_on', step: 'faz', by: 'ticket', reason: 'after: #25', on: [{ issue: '#25' }] };
+  const world = await mundo(t, [...ASKED, ...ANSWERED, espera], WAVE, true);
+  const linhas = linhasDe(world.cli('status', RUN).out);
+  const at = linhas.indexOf('onda: n, parte 46');
+  assert.ok(linhas[at - 1]?.startsWith('estado:'));
+  assert.ok(linhas[at + 1]?.startsWith('aguardando:'), linhas.join('\n'));
 });
 
 test('issue 115, parte 7, critério 2: computeState copia wave de run_created, e sem ele não há a chave', () => {

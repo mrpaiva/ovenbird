@@ -1,6 +1,6 @@
-# Os critérios da onda: a issue 114 e as partes 1 a 4, a 6 e a 7 da issue 115
+# Os critérios da onda: a issue 114 e as partes 1 a 7 da issue 115
 
-São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 4, a 6 e a 7 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda e os tickets, mostram em que pé está uma onda, e recusam mover por fora uma execução da onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
+São as cinco partes da [issue 114](https://github.com/mrpaiva/ovenbird/issues/114), e as partes 1 a 7 da [issue 115](https://github.com/mrpaiva/ovenbird/issues/115), que conferem o arquivo da onda, a spec, o fluxo da onda, os tickets e o que já está no repositório, mostram em que pé está uma onda, e recusam mover por fora uma execução da onda. A primeira, a chamada parada ou sem fim, liga aos critérios 5, 6 e 9 da [spec da onda](../.specs/features/onda/plan.md): os critérios 1 a 3 do ticket dela são os 5 e 6 da spec, e o 4 é o 9 (os prazos, que não mudam) e o "para como hoje". A segunda, tentar de novo sozinho, é o critério 7 da spec, e o que a spec não diz está escrito nele: os testes dela têm `issue 114, parte 2, critério N` no nome. A terceira, os limites de custo e tempo opcionais, é a S1 da spec: cobre os critérios 1 a 4, 8 e 10 dela, que são os critérios 1 a 6 do ticket. A quarta, o limite opcional de `ovenbird ticket`, é o último item do critério 8 da spec. A quinta, o `setup` e os exemplos sem limite, é o critério 1 da S1 da spec. O nome dos testes diz a parte, como `issue 114, parte 4, critério N`, e o N é o do ticket. Os de função abrem o código direto; os de processo abrem o programa do agente com o Claude de mentira, e por isso ficam fora da caixa.
 
 ## Parte 1: a chamada parada ou sem fim
 
@@ -66,10 +66,10 @@ Os testes de processo dos critérios 1 e 3 não rodam na caixa do Ovenbird, porq
 | --- | --- | --- | --- |
 | 1 | o `project.json` aceita o campo opcional `wave`, com `flow`; um `wave` errado é recusado em todo comando que lê o projeto, com o que falta e onde; com `wave` certo, `check` e `run` fazem o mesmo que sem ele, e não leem o fluxo da onda, nem quando ele falta ou está quebrado (spec 11 e 12) | passou | `tests/wave-flow.test.ts`, `critério 1` |
 | 2 | um fluxo da onda que não serve sai com 1, com uma linha por erro: a falta de `wave`, os erros de `ovenbird check` com `fluxo da onda: ` antes, e a falta de um passo que aprova o ticket ou que entrega numa branch (spec 12) | passou | `tests/wave-flow.test.ts`, `critério 2` |
-| 3 | com o fluxo certo, a última linha diz o que falta conferir (a parte 3 a trocou: ver abaixo), e a lista de arquivos não muda (spec 11) | passou | `tests/wave-flow.test.ts`, `critério 3` |
+| 3 | com o fluxo certo, a última linha diz o que falta conferir (a parte 3 a trocou, e a parte 5 a trocou de novo: ver abaixo), e a lista de arquivos não muda (spec 11) | passou | `tests/wave-flow.test.ts`, `critério 3` |
 | 4 | os erros saem juntos, na ordem lista, projeto, fluxo da onda e spec; com o projeto errado, nem o fluxo nem a spec são lidos; com o fluxo errado, a spec ainda é (spec 12) | passou | `tests/wave-flow.test.ts`, `critério 4` |
 
-Os tickets são conferidos na parte 3 da issue 115. A branch de partida, as branches da onda, a máquina e o login vêm depois. `wave start` ainda não existe.
+Os tickets são conferidos na parte 3 da issue 115, e o que já está no repositório, na parte 5. A máquina e o login só são conferidos ao começar, e `wave start` ainda não existe.
 
 ## Issue 115, parte 3: conferir o ticket de cada issue
 
@@ -78,7 +78,7 @@ Os tickets são conferidos na parte 3 da issue 115. A branch de partida, as bran
 | 1 | cada ticket é lido do caminho que parte da pasta da onda, ou é absoluto; um que não existe, está vazio, não é arquivo comum ou não está em UTF-8 sai com a issue antes; um mesmo arquivo em dois itens sai uma vez, com o caminho do segundo (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 1` |
 | 2 | o `after` de `## Scope` só pode pedir o que a onda já garante, direta ou indiretamente; o que não está lá sai com a issue antes, depois dos outros erros do ticket (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 2` |
 | 3 | um nome que falta no ticket, de uma issue que espera outra da onda, é aviso com saída 0, e diz quando vai ser conferido; sem espera, é o erro de hoje (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 3` |
-| 4 | com tudo certo, a última linha é `o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina` (spec 11) | passou | `tests/wave-tickets.test.ts`, `critério 4` |
+| 4 | com tudo certo, a última linha é `o arquivo, a spec, o fluxo e os tickets estão certos; ainda não foram conferidas as branches e a máquina` (spec 11); a parte 5 a trocou por `válido; a máquina e o login só são conferidos ao começar` | passou | `tests/wave-tickets.test.ts`, `critério 4` |
 | 5 | os erros dos tickets vêm por último, depois da lista, do projeto, do fluxo e da spec, na ordem do arquivo; com o projeto ou o fluxo errado, nenhum ticket é lido (spec 12) | passou | `tests/wave-tickets.test.ts`, `critério 5` |
 
 ## Issue 115, parte 4: ler da spec só o que aparece na página
@@ -88,6 +88,15 @@ Os tickets são conferidos na parte 3 da issue 115. A branch de partida, as bran
 | 1 | uma aprovação dentro de um comentário HTML, inteira ou em parte, não vale; um comentário que começa a linha e nunca fecha esconde o que vem depois; uma marca de comentário entre crases, ou que não fecha no parágrafo, é texto e não esconde a aprovação (spec 12) | passou | `tests/wave-spec.test.ts`, `critério 1` |
 | 2 | um critério dentro de um comentário HTML não conta nem repete, e um critério só com o texto num comentário não é critério; um comentário aberto no meio de um parágrafo que não fecha nele é texto (spec 12) | passou | `tests/wave-spec.test.ts`, `critério 2` |
 | 3 | a data da aprovação precisa existir no calendário: 30 de fevereiro e o mês 13 não valem, e 29 de fevereiro de ano bissexto vale (spec 12) | passou | `tests/wave-spec.test.ts`, `critério 3` |
+
+## Issue 115, parte 5: conferir o que já está no repositório
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 1 | um `after` que cita uma issue de fora da lista, já entregue pelo Ovenbird e juntada na branch de partida, é aceito e sai com ` (já na main)`; um nome que não existe no ticket continua sendo erro; a #47 avisa só sobre a que falta; squash e base `trunk` contam (spec 11) | passou | `tests/wave-repository.test.ts`, `critério 1` |
+| 2 | uma issue de fora que não está nem na lista nem na partida sai com 1 e diz em que pé está, ou o motivo, quando não dá para saber se foi entregue; sem projeto legível, sai `não está nesta onda` (spec 12) | passou | `tests/wave-repository.test.ts`, `critério 2` |
+| 3 | uma branch `onda`, `onda/<nome>` ou dentro de `onda/<nome>/` no repositório sai com 1, depois da lista e do projeto e antes do fluxo; só as do repositório contam (spec 12) | passou | `tests/wave-repository.test.ts`, `critério 3` |
+| 4 | com tudo certo, a última linha é `válido; a máquina e o login só são conferidos ao começar`, a saída de erro é vazia e nada é criado nem apagado (spec 11) | passou | `tests/wave-repository.test.ts`, `critério 4` |
 
 ## Issue 115, parte 6: ver em que pé está uma onda
 
@@ -164,10 +173,20 @@ O `wave cancel` fica para uma parte seguinte, e o condutor da onda passa pela re
 - No computador, fora da caixa, na entrega do Ovenbird (`c4cb377`): 340 testes de 13 arquivos, nenhuma falha, `skipped 0`.
 - Na [revisão independente](../.specs/features/onda/review.md): 20 mil specs montadas por combinação, comparadas com um leitor de CommonMark. Um critério escondido no meio de um parágrafo ainda contava, e foi corrigido na junção, com teste. Os casos raros que ficam estão na revisão.
 
+## Como foi conferido, em 2027-01-02 (issue 115, parte 5)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`20c840e`): 404 testes de 15 arquivos, nenhuma falha, `skipped 0`.
+- Na [revisão independente](../.specs/features/onda/review.md): cerca de 55 repositórios montados à mão, sem defeito. Os testes que faltavam entraram na junção.
+
 ## Como foi conferido, em 2027-01-02 (issue 115, parte 6)
 
 - No computador, fora da caixa, na entrega do Ovenbird (`4ad1fcb`): 1.685 testes de 56 arquivos, nenhuma falha, `skipped 0`.
 - Na [revisão independente](../.specs/features/onda/review.md): nenhum defeito. Leitura do registro de execuções igual à de antes em 123 comparações de comandos. Os testes que faltavam entraram na junção.
+
+## Como foi conferido, em 2027-01-02 (issue 115, parte 7)
+
+- No computador, fora da caixa, na entrega do Ovenbird (`f42c879`): 1.796 testes de 60 arquivos, nenhuma falha, `skipped 0`.
+- Na [revisão independente](../.specs/features/onda/review.md): os dois critérios com entradas próprias, e 896 comparações de comandos fora da onda iguais às de antes. Nenhum defeito. Os testes que faltavam entraram na junção.
 
 ## O que não deu para testar
 
