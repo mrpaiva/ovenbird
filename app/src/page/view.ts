@@ -15,7 +15,7 @@ const COLUMNS: { column: Column; name: string }[] = [
   { column: 'delivered', name: 'Entregue' },
 ];
 
-/** A regra de `oneLine`, em `src/errors.ts`. O aplicativo só importa tipos do motor, por isso ela é repetida aqui. */
+/** A regra de `oneLine`, em `src/system/errors.ts`. O aplicativo só importa tipos do motor, por isso ela é repetida aqui. */
 export const clean = (text: string): string =>
   text
     .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')

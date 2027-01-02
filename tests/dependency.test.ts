@@ -11,7 +11,7 @@ import { briefOthers, type OtherRun, otherRuns, stateText } from '../src/others.
 import { type Briefing, writePrompt } from '../src/prompt.ts';
 import { readInstructions } from '../src/roles.ts';
 import { agentArgs, type AgentOutcome, emptyStream, readLine, readOutcome, type Worker } from '../src/claude.ts';
-import { acquireLock } from '../src/lock.ts';
+import { acquireLock } from '../src/system/lock.ts';
 import { checkTicket } from '../src/check.ts';
 import type { Flow } from '../src/flow.ts';
 import type { EventBody, PointingRole, RunEvent, WaitsOn } from '../src/journal.ts';

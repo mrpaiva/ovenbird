@@ -296,3 +296,13 @@ A suíte inteira ficou para o CI.
 | 18 | um programa começa, responde, acompanha até `delivered`, avalia uma entrega, publica uma, vê o que iria num PR e cancela uma execução sem escrever na saída nem no erro, e não segura a trava depois de abrir o condutor; na publicação, a exceção é o que o `git` e os ganchos escrevem no erro durante o envio | passou | `módulos, critério 18`, em `tests/control.test.ts` |
 | 19 | `control` lança `Refused` com o mesmo texto que o comando mostra hoje, nas cinco recusas de retomar, cancelar e refazer, nas quatro recusas de `answerRun`, nas recusas de `reviewRun` e nas recusas de `publishDelivery`; a resposta do `gh` que não é JSON passa como erro de JSON | passou | `módulos, critério 19`, em `tests/control.test.ts` |
 | 20 | `run`, `resume`, `cancel`, `reprove`, `answer`, `review` e `publish` mantêm a saída, o erro e o código de saída de hoje; sem destino, as linhas de `publish` saem juntas no fim | passou | os testes que já existiam: `tests/s1-run.test.ts`, `tests/s5-resume.test.ts`, `tests/s5-cancel.test.ts`, `tests/reprove.test.ts`, `tests/s4-person.test.ts`, `tests/t1-approval.test.ts`, `tests/seen.test.ts`, `tests/said.test.ts`, `tests/v1-review.test.ts`, `tests/v2-items.test.ts`, `tests/adjusted.test.ts`, `tests/stats-overall.test.ts`, `tests/unwritable-run.test.ts`, `tests/d7-publish.test.ts`, `tests/publish-invitation.test.ts`, `tests/outdated-proof.test.ts` e `tests/r3-pull.test.ts` |
+
+## S7: cada arquivo na pasta do seu módulo
+
+Partes 14 a 23, feitas por um script que move os arquivos e troca os caminhos. Nada muda no uso. Resultado de 2027-01-02, com Node 24.18.0, na nuvem.
+
+Em cada parte rodaram o `npm run typecheck` e os testes dos limites, dos documentos e dos caminhos em texto, sem falha. A suíte inteira fica para o CI. Os testes que usam o Claude Code instalado não rodaram aqui.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 26 | sem quem encerre os processos largados, o teste da queda falha, e o condutor de mentira prova que abriu | passou | a sabotagem `modulos-26`, e `tests/crash-window.test.ts` |

@@ -1,8 +1,7 @@
 import { spawnSync, type StdioOptions } from 'node:child_process';
 import fs from 'node:fs';
 import { contains, shortName, tipOf } from './branch.ts';
-import { shortId } from './text.ts';
-import { oneLine, Refused, shellWord } from './errors.ts';
+import { oneLine, Refused, shellWord, shortId } from './system/index.ts';
 import type { Project } from './flow.ts';
 import type { EventBody } from './journal.ts';
 import { type Delivery, reviewState, type RunState } from './state.ts';

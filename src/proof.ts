@@ -1,12 +1,10 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { oneLine } from './errors.ts';
+import { normalize, oneLine, PROOF_DIR, shorten } from './system/index.ts';
 import type { Side } from './flow.ts';
 import { compareReports, countOf, type Report } from './junit.ts';
-import { PROOF_DIR } from './paths.ts';
 import type { BaselineCheck, CaseProgram, CaseResult, CheckResult, NewResult, Outcome } from './results.ts';
 import type { Case, Ticket } from './ticket.ts';
-import { normalize, shorten } from './text.ts';
 
 /** Onde o revisor deixa os programas dele. */
 export const REVIEW_DIR = `${PROOF_DIR}/review`;

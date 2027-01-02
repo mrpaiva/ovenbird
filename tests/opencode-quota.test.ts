@@ -6,7 +6,7 @@ import { type TestContext, test } from 'node:test';
 import type { EventBody, RunEvent } from '../src/journal.ts';
 import { quotaFacts, quotaStop } from '../src/plan-limit.ts';
 import type { RoleRuntime } from '../src/runtime.ts';
-import { findOnPath } from '../src/sandbox.ts';
+import { findOnPath } from '../src/system/sandbox.ts';
 import { AgentWorld, agent, flag, RUNTIME } from './agents.ts';
 import { assertState, FIXED, PROOF_RUNTIME, ProofWorld } from './proofs.ts';
 import { approval } from './tickets.ts';

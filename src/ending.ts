@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type Flow, hasProof, isTerminal, needsCopy, type Project, type Terminal } from './flow.ts';
 import type { EventBody, Journal, Usage } from './journal.ts';
-import { acquireLock } from './lock.ts';
+import { acquireLock } from './system/index.ts';
 import { computeState, type RunState } from './state.ts';
 import { listRuns, readProject, type RunDir, syncRun, viewRun } from './store.ts';
 import { readIfThere, saveVersion } from './versions.ts';

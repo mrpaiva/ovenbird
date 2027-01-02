@@ -1,11 +1,10 @@
 import path from 'node:path';
-import { oneLine } from './errors.ts';
+import { oneLine, shorten } from './system/index.ts';
 import { seenText } from './findings.ts';
 import { deliverStep, type Fields, type Flow, hasProof, isApproval, isDeliver, isProve, isRecord, isTerminal, own, proveStep } from './flow.ts';
 import type { Slot } from './journal.ts';
 import { caseLine, checkLines, failsWhole, UNCHANGED } from './proof.ts';
 import type { CaseResult, CheckResult, Finding, Outcome } from './results.ts';
-import { shorten } from './text.ts';
 import { isAdjusted } from './review.ts';
 import { CHECKS_FAILING, isAwaiting, type Result, reviewState, type RunState } from './state.ts';
 import { isExample } from './store.ts';

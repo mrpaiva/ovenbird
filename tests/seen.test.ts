@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { sha256 } from '../src/text.ts';
+import { sha256 } from '../src/system/text.ts';
 import { commit, ticket } from './tickets.ts';
 import { flow, script, until, World } from './world.ts';
 import { BOX_WARNING, inBox } from './saved.ts';

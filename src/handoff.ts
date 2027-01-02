@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { shellWord } from './errors.ts';
+import { sha256, shellWord, shorten } from './system/index.ts';
 import { namedFiles } from './findings.ts';
 import type { Project } from './flow.ts';
 import { brokenText, caseLine, checkLines } from './proof.ts';
@@ -9,7 +9,6 @@ import { evidenceName, readTail } from './prover.ts';
 import type { ProofState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Ticket } from './ticket.ts';
-import { sha256, shorten } from './text.ts';
 
 /** O que um agente recebe do fim da saída de um programa, em caracteres. */
 const MAX_TAIL = 2000;

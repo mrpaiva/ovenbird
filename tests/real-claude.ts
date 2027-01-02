@@ -6,7 +6,7 @@ import type { TestContext } from 'node:test';
 import { emptyStream, readLine, type Stream } from '../src/claude.ts';
 import { findProgram } from '../src/preflight.ts';
 import { PROGRAM, programBox } from '../src/claude-box.ts';
-import { writeBoxFiles } from '../src/sandbox.ts';
+import { writeBoxFiles } from '../src/system/sandbox.ts';
 
 /** O Claude Code instalado aqui, ou o motivo de pular: a suíte passa sem ele, e nunca usa o login nem gasta. */
 export const real: string | undefined = findProgram();

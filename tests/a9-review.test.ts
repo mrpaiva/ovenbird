@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { identify } from '../src/process.ts';
+import { identify } from '../src/system/process.ts';
 import { AgentWorld, EDIT, flag, RUNTIME } from './agents.ts';
 import { ticket } from './tickets.ts';
 import { CLI, kill, until } from './world.ts';

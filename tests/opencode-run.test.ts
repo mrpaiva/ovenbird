@@ -10,7 +10,7 @@ import type { RunEvent } from '../src/journal.ts';
 import { callUsage, emptyTurn, opencodeArgs, readTurnLine, turnOutcome, type Turn } from '../src/opencode.ts';
 import { claudeModels } from '../src/programs.ts';
 import type { RoleRuntime, RuntimePlan } from '../src/runtime.ts';
-import { findOnPath } from '../src/sandbox.ts';
+import { findOnPath } from '../src/system/sandbox.ts';
 import { AgentWorld, agent, agentSteps, RUNTIME } from './agents.ts';
 import { assertState, FIXED } from './proofs.ts';
 import { ShortWorld, SHORT_RUNTIME } from './shorts.ts';

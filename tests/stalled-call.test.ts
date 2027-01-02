@@ -10,7 +10,7 @@ import { serveCommands } from '../src/commands.ts';
 import type { Flow } from '../src/flow.ts';
 import type { RunEvent } from '../src/journal.ts';
 import { programBox } from '../src/claude-box.ts';
-import { commandBox, writeBoxFiles } from '../src/sandbox.ts';
+import { commandBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { computeState, nextAction } from '../src/state.ts';
 import { AgentWorld, EDIT, flag } from './agents.ts';
 import { DraftWorld } from './drafts.ts';

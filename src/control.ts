@@ -4,7 +4,7 @@ import { dependencyLines } from './after.ts';
 import { namesOf, releasedNow } from './dependency.ts';
 import { readPrepared } from './drafting.ts';
 import { currentCopy, endRun, isHalfAbandoned, keepDelivery } from './ending.ts';
-import { oneLine, Refused, shellWord } from './errors.ts';
+import { acquireIdle, acquireLock, launchConductor, oneLine, Refused, shellWord } from './system/index.ts';
 import { findProject } from './configured.ts';
 import { ACCEPT, APPROVED_SHORT, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isTerminal, own, type PersonStep, type Project, proveStep, ticketChanges } from './flow.ts';
 import { copyFlow, loadNextVersion, loadRequest, type Request, suggest } from './intake.ts';
@@ -12,8 +12,6 @@ import { type Compared, type Conversation, type EventBody, Journal, type Prepare
 import { compareDelivery } from './adjusted.ts';
 import { currentCommit, findCase } from './cases.ts';
 import { findItem, fits, itemText, type ReviewRequest } from './review.ts';
-import { launchConductor } from './launch.ts';
-import { acquireIdle, acquireLock } from './lock.ts';
 import { deliveryWarnings, overlapWarnings } from './overlap.ts';
 import { unproven } from './proof.ts';
 import { planReopening } from './reprove.ts';

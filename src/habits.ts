@@ -1,7 +1,6 @@
 import path from 'node:path';
-import { oneLine } from './errors.ts';
+import { type Language, oneLine } from './system/index.ts';
 import type { Template } from './template.ts';
-import type { Language } from './text.ts';
 import type { Prefixes } from './results.ts';
 
 export const LANGUAGE_NAMES: Record<Language, string> = { en: 'inglês', pt: 'português' };

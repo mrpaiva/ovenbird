@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type TestContext, test } from 'node:test';
 import type { EventBody } from '../src/journal.ts';
-import { isConducted, isLocked } from '../src/lock.ts';
+import { isConducted, isLocked } from '../src/system/lock.ts';
 import { runDir, viewRun } from '../src/store.ts';
 import { commit } from './tickets.ts';
 import { CLI, flow, kill, person, script, until, World } from './world.ts';

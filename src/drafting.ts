@@ -12,7 +12,7 @@ import {
   adviceLines, draftProblems, errorsPrompt, fixLines, groundPrompt, isDecided, isGrounded, type Issue, readDecision, readerPrompt, renderTicket, type Talk,
   writerPrompt, wrongPrompt,
 } from './draft.ts';
-import { oneLine, Refused, shellWord } from './errors.ts';
+import { acquireLock, oneLine, Refused, sha256, shellWord, stateRoot, writeBoxFiles } from './system/index.ts';
 import { approvalStep, type Flow, isRecord, offersShort, type Project } from './flow.ts';
 import { habitsLines, toHabitsInfo } from './habits-report.ts';
 import { Blocked, checkTicket, checkUnwritten } from './check.ts';
@@ -20,21 +20,17 @@ import { loadProject, suggest } from './intake.ts';
 import { findIssue, readIssue } from './issue.ts';
 import type { Prefixes } from './results.ts';
 import type { Prepared } from './journal.ts';
-import { acquireLock } from './lock.ts';
 import { limitWarnings } from './plan-limit.ts';
 import { findProgram } from './preflight.ts';
-import { stateRoot } from './paths.ts';
 import { type Progress, startProgress } from './progress.ts';
 import { readHabits, readPrefixes } from './repository.ts';
 import { readRole } from './roles.ts';
 import { limitText, type RuntimePlan } from './runtime.ts';
-import { writeBoxFiles } from './sandbox.ts';
 import { suggestionLine } from './short-path.ts';
 import { runDir, type RunDir } from './store.ts';
 import { queueOf, queueText, requireMachine, takeSlot } from './slots.ts';
 import { readTicket } from './ticket.ts';
 import { duration } from './times.ts';
-import { sha256 } from './text.ts';
 import { blobAt, discard, exportTree, onCopy, openStore, treeOf } from './worktree.ts';
 
 /** Quantas vezes um ticket que não passa na conferência volta a quem o escreveu. */

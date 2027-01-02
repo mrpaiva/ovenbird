@@ -6,8 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { COMMAND_SECONDS, MAX_ANSWER_CHARS, serveCommands } from '../src/commands.ts';
-import { MAX_LOG_BYTES } from '../src/log.ts';
-import { commandBox, writeBoxFiles } from '../src/sandbox.ts';
+import { MAX_LOG_BYTES } from '../src/system/log.ts';
+import { commandBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { agentSteps, AgentWorld, EDIT, flag } from './agents.ts';
 import { script, until, World } from './world.ts';
 

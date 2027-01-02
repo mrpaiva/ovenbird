@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { oneLine, shellWord } from '../src/errors.ts';
+import { oneLine, shellWord } from '../src/system/errors.ts';
 import { findingPrograms } from '../src/handoff.ts';
 import { type Briefing, writePrompt } from '../src/prompt.ts';
 import type { Instructions } from '../src/roles.ts';

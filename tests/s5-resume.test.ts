@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { test, type TestContext } from 'node:test';
-import { acquireLock, recordStep } from '../src/lock.ts';
-import { identify } from '../src/process.ts';
+import { acquireLock, recordStep } from '../src/system/lock.ts';
+import { identify } from '../src/system/process.ts';
 import { flow, kill, person, script, until, World } from './world.ts';
 
 /** `a` termina; `b` espera o arquivo `go` e só então responde. */

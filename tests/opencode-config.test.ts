@@ -11,7 +11,7 @@ import { DraftWorld, TICKET_RUNTIME } from './drafts.ts';
 import { DeliveryWorld } from './deliveries.ts';
 import { ShortWorld, SHORT_RUNTIME } from './shorts.ts';
 import { approval, NO_RULES } from './tickets.ts';
-import { findOnPath } from '../src/sandbox.ts';
+import { findOnPath } from '../src/system/sandbox.ts';
 import { spawnSync } from 'node:child_process';
 
 const REAL_BWRAP = findOnPath('bwrap');

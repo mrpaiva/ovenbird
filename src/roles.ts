@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROLES_DIR } from './paths.ts';
+import { ROLES_DIR } from './system/index.ts';
 import type { Role } from './runtime.ts';
 
 /** O que vale para todos os papéis. */

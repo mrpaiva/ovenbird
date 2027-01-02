@@ -19,8 +19,8 @@ function cabecalho(): string {
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as control from ${motor('control.ts')};
 import * as store from ${motor('store.ts')};
-import { acquireLock } from ${motor('lock.ts')};
-import { Refused } from ${motor('errors.ts')};
+import { acquireLock } from ${motor('system/lock.ts')};
+import { Refused } from ${motor('system/errors.ts')};
 
 const lista = [];
 const anota = (valor) => {

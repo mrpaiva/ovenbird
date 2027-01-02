@@ -6,15 +6,15 @@ import { type TestContext, test } from 'node:test';
 import { emptyTurn, lastRefusal, opencodeArgs, outputUnread, readPiece, reminderLine, resumeTalk, spentTold, talkId, type Turn } from '../src/opencode.ts';
 import { type EventBody, Journal, type RunEvent } from '../src/journal.ts';
 import { opencodePrompt, writeContinue } from '../src/prompt.ts';
-import { ROLES_DIR } from '../src/paths.ts';
+import { ROLES_DIR } from '../src/system/paths.ts';
 import { readInstructions } from '../src/roles.ts';
 import type { RoleRuntime } from '../src/runtime.ts';
-import { findOnPath } from '../src/sandbox.ts';
+import { findOnPath } from '../src/system/sandbox.ts';
 import { type RunDir, runDir } from '../src/store.ts';
 import { AgentWorld, agent, RUNTIME } from './agents.ts';
 import { assertState } from './proofs.ts';
 import { approval, ticket } from './tickets.ts';
-import { sha256 } from '../src/text.ts';
+import { sha256 } from '../src/system/text.ts';
 import { flow, kill, person, script, until, type World } from './world.ts';
 
 // Os casos que só leem texto rodam em qualquer máquina. Os que abrem a caixa pulam, com o motivo escrito, quando o `bwrap`

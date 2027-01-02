@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { missingIdentity, tipOf } from './branch.ts';
-import { oneLine, Refused, shellWord } from './errors.ts';
-import { configRoot, EXAMPLE_DIR } from './paths.ts';
+import { configRoot, EXAMPLE_DIR, oneLine, Refused, shellWord } from './system/index.ts';
 import { readBlobs, readTree } from './repository.ts';
 import { deduce } from './setup.ts';
 import { git, isRoot } from './worktree.ts';

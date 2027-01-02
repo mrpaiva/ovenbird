@@ -3,12 +3,11 @@ import { type Contents, createBranch, createCommit, findMove, isSame, isTaken, t
 import { readAttention } from './attention.ts';
 import { commitMessage, conflictText, deliveryText, type Facts, toFacts } from './delivery.ts';
 import { changedText } from './ending.ts';
-import { oneLine, shellWord } from './errors.ts';
+import { homeDir, oneLine, PROOF_DIR, sha256, shellWord, shortId } from './system/index.ts';
 import { deliveryLanguage } from './habits.ts';
 import { plannedBranch } from './planned.ts';
 import { type Flow, own, type Project } from './flow.ts';
 import type { Journal } from './journal.ts';
-import { homeDir, PROOF_DIR } from './paths.ts';
 import { readNotices, toProofInfo, toReviewerInfo, toRuleReport } from './proof-report.ts';
 import { pullText } from './pull-text.ts';
 import { readChanged, readHabits, readTree } from './repository.ts';
@@ -16,7 +15,6 @@ import { pathText } from './short-path.ts';
 import type { Action, Delivery, Moved, RunState } from './state.ts';
 import type { RunDir } from './store.ts';
 import type { Case, Promised, Ticket } from './ticket.ts';
-import { sha256, shortId } from './text.ts';
 import { saveVersion } from './versions.ts';
 import { BrokenCopy, type Copy, filteredChanges, freeze, hasEntry, isWhole, lostIn, onCopy, treeOf } from './worktree.ts';
 

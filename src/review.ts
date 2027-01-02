@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { BadUsage, oneLine, Refused } from './errors.ts';
+import { BadUsage, oneLine, Refused } from './system/index.ts';
 import type { Compared } from './journal.ts';
 import { type Item, type Review, reviewState } from './state.ts';
 import { isDocs } from './short-path.ts';

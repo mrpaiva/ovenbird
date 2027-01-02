@@ -8,7 +8,7 @@
 // traz os textos da confirmação (o que sai do quadro, o que fica guardado, quanto já foi gasto, ou, numa nova prova, a entrega que volta a
 // valer). Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
 import { columnOf, dayHour, footParts, knownStop, projectOf, returnReason, type Seen, sinceOf, spentPart, stageOf, waitOf } from './board.ts';
-import { oneLine } from './errors.ts';
+import { joinSome, normalize, oneLine, shorten } from './system/index.ts';
 import { ACCEPT, APPROVED, APPROVED_SHORT, AS_IS, approvalStep, declaredVerdicts, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, offersShort, own, type PersonStep, type Step, ticketChanges } from './flow.ts';
 import { money } from './figures.ts';
 import { PAUSES, type RunEvent } from './journal.ts';
@@ -18,7 +18,6 @@ import type { CaseResult, Outcome } from './results.ts';
 import { type Attempt, isAwaiting, type ProofState, type RunState, toHalt } from './state.ts';
 import type { Limits, RoleRuntime } from './runtime.ts';
 import type { Suggestion } from './short-path.ts';
-import { joinSome, normalize, shorten } from './text.ts';
 import { duration } from './times.ts';
 import { type Case, OUTSIDE, readTicket } from './ticket.ts';
 import type { SourceState } from './versions.ts';

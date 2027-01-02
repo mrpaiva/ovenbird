@@ -1,11 +1,10 @@
 import { shortName } from './branch.ts';
-import { hidePath, oneLine, plain } from './errors.ts';
+import { CUT, hidePath, joinSome, type Language, normalize, oneLine, plain, shorten, shortId } from './system/index.ts';
 import type { Flow, Project } from './flow.ts';
 import type { Finding } from './results.ts';
 import { checkTexts, type Notice, type ProofInfo, type ReviewerInfo, type ShownCheck } from './proof-report.ts';
 import { type RuleReport, ruleReportLines } from './rules.ts';
 import type { Decision, Delivery, RunState } from './state.ts';
-import { CUT, joinSome, type Language, normalize, shorten, shortId } from './text.ts';
 import type { Case, Promised } from './ticket.ts';
 
 /** Tudo de que o texto da entrega precisa, já sem as pastas da máquina no que não veio do ticket. */

@@ -7,7 +7,7 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { serveCommands } from '../src/commands.ts';
 import { openExit } from '../src/exit.ts';
-import { commandBox, writeBoxFiles } from '../src/sandbox.ts';
+import { commandBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { until, World } from './world.ts';
 
 // O que um programa de dentro da caixa pode ocupar da memória do condutor, que é quem atende os dois sockets.

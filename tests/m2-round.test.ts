@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { acquireLock } from '../src/lock.ts';
+import { acquireLock } from '../src/system/lock.ts';
 import { ABOVE, FINDS, past, processesOf, ROUND, RoundWorld } from './measures.ts';
 import { roundWith } from './revisor/lista.ts';
 import { fits, pendingOf, pilotProblem, slotsOf, spentOf } from './revisor/registro.ts';

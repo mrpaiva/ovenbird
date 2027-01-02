@@ -6,9 +6,9 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import * as delivery from '../src/delivery.ts';
 import * as habits from '../src/habits.ts';
-import * as paths from '../src/paths.ts';
+import * as paths from '../src/system/paths.ts';
 import * as proof from '../src/proof.ts';
-import * as text from '../src/text.ts';
+import * as text from '../src/system/text.ts';
 import * as versions from '../src/versions.ts';
 import { World } from './world.ts';
 
@@ -24,11 +24,11 @@ const declared = (name: string): RegExp => new RegExp(String.raw`\b(?:function\s
 test('módulos, critério 13: os textos e o caminho de base são importados só com errors.ts', (t) => {
   const world = new World(t);
   const base = world.path('base');
-  fs.mkdirSync(path.join(base, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(base, 'src/system'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(base, 'package.json'));
-  for (const file of ['src/errors.ts', 'src/text.ts', 'src/paths.ts']) fs.copyFileSync(path.join(ROOT, file), path.join(base, file));
+  for (const file of ['src/system/errors.ts', 'src/system/text.ts', 'src/system/paths.ts']) fs.copyFileSync(path.join(ROOT, file), path.join(base, file));
 
-  const url = (file: string): string => pathToFileURL(path.join(base, 'src', file)).href;
+  const url = (file: string): string => pathToFileURL(path.join(base, 'src/system', file)).href;
   const code = `await import(${JSON.stringify(url('text.ts'))}); await import(${JSON.stringify(url('paths.ts'))}); console.log('ok');`;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: base, env: world.env, encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
@@ -49,8 +49,8 @@ test('módulos, critério 24: os textos e o caminho de base têm os mesmos valor
   assert.equal(text.shortId('0123456789abcdef'), '0123456789ab');
   assert.equal(text.sha256('a').slice(0, 8), 'ca978112');
 
-  const textSource = fs.readFileSync(path.join(ROOT, 'src', 'text.ts'), 'utf8');
-  const pathsSource = fs.readFileSync(path.join(ROOT, 'src', 'paths.ts'), 'utf8');
+  const textSource = fs.readFileSync(path.join(ROOT, 'src/system/text.ts'), 'utf8');
+  const pathsSource = fs.readFileSync(path.join(ROOT, 'src/system/paths.ts'), 'utf8');
   for (const name of MOVED) {
     // A busca tem de achar a declaração no arquivo novo; senão a conferência dos antigos passaria sem provar nada.
     assert.match(textSource, declared(name), `a busca acha ${name} em text.ts`);

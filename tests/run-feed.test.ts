@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { stripTypeScriptTypes } from 'node:module';
-import { sha256 } from '../src/text.ts';
+import { sha256 } from '../src/system/text.ts';
 import { single } from './reviews.ts';
 import { commit } from './tickets.ts';
 import { until, World } from './world.ts';
@@ -275,7 +275,31 @@ function importsOf(file: string): string[] {
     .map((match) => match[1] ?? match[2] ?? match[3]!)
     .filter((target) => target.startsWith('.'))
     .map((target) => path.posix.join(path.posix.dirname(file), target.replace(/\.js$/, '.ts')))
-    .filter((target) => fs.existsSync(path.join(ROOT, target)));
+    .filter((target) => fs.existsSync(path.join(ROOT, target)))
+    .flatMap((target) => (DOOR.test(target) ? behindDoor(code, target) : [target]));
+}
+
+/** A porta de um módulo, que só repassa nomes. */
+const DOOR = /^src\/[^/]+\/index\.ts$/;
+/** Os nomes de `{ a, b as c }`, como o outro arquivo os chama. */
+const namesIn = (list: string): string[] => list.split(',').map((name) => name.trim().split(/\s+as\s+/)[0]!).filter((name) => name !== '');
+
+/**
+ * Os arquivos de trás da porta que trazem os nomes que `code` importa dela. A porta repassa também o que o leitor não
+ * usa, e segui-la inteira acusaria todo leitor. Um import que não diz os nomes alcança a porta inteira.
+ */
+function behindDoor(code: string, door: string): string[] {
+  const module = path.posix.basename(path.posix.dirname(door));
+  const exported = [...stripTypeScriptTypes(fs.readFileSync(path.join(ROOT, door), 'utf8')).matchAll(/export\s*\{([^}]*)\}\s*from\s*'\.\/([^']+)'/g)]
+    .map((match) => ({ names: namesIn(match[1]!), file: path.posix.join(path.posix.dirname(door), match[2]!) }));
+  const uses = [...code.matchAll(new RegExp(`['"][^'"]*/${module}/index\\.ts['"]`, 'g'))].length;
+  const named = [...code.matchAll(new RegExp(`import\\s*\\{([^}]*)\\}\\s*from\\s*['"][^'"]*/${module}/index\\.ts['"]`, 'g'))];
+  if (uses !== named.length) return exported.map(({ file }) => file);
+  return [...new Set(named.flatMap((match) => namesIn(match[1]!)).map((name) => {
+    const from = exported.find(({ names }) => names.includes(name));
+    assert.ok(from, `a porta ${door} precisa repassar ${name}`);
+    return from.file;
+  }))];
 }
 
 /** Tudo o que um arquivo alcança pelos imports, ele mesmo incluído. */
@@ -309,10 +333,10 @@ test('janela, critério 11: o leitor não alcança o que grava: control, launch 
   // Sem estas três pontas, a busca não prova nada: o leitor precisa alcançar o que lê, e o que escreve pelo programa de pedido, sim.
   assert.ok(reached.has('src/seen.ts'), 'a busca tem de alcançar src/seen.ts');
   assert.ok(reached.has('src/store.ts'), 'a busca tem de alcançar src/store.ts');
-  for (const banned of ['src/control.ts', 'src/launch.ts', 'src/cli.ts']) assert.equal(reached.has(banned), false, `o leitor não pode alcançar ${banned}`);
+  for (const banned of ['src/control.ts', 'src/system/launch.ts', 'src/cli.ts']) assert.equal(reached.has(banned), false, `o leitor não pode alcançar ${banned}`);
   const writer = reach('src/run-order.ts');
   assert.ok(writer.has('src/control.ts'), 'a busca tem de alcançar src/control.ts a partir de src/run-order.ts');
-  assert.ok(writer.has('src/launch.ts'), 'a busca tem de alcançar src/launch.ts a partir de src/run-order.ts');
+  assert.ok(writer.has('src/system/launch.ts'), 'a busca tem de alcançar src/system/launch.ts a partir de src/run-order.ts');
 });
 
 // O que o ticket diz no leitor: os casos, o que fica de fora, os limites, o texto inteiro e os avisos, numa execução de verdade.

@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { findOnPath } from '../src/sandbox.ts';
+import { findOnPath } from '../src/system/sandbox.ts';
 import { World, until } from './world.ts';
 
 /** O código do Ovenbird que o processo de teste importa. */

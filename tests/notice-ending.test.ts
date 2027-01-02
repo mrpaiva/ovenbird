@@ -8,7 +8,7 @@ import type { RunState } from '../src/state.ts';
 import { run, single } from './reviews.ts';
 import { flow, person, script, World } from './world.ts';
 
-const NOTIFY = path.join(import.meta.dirname, '..', 'src', 'notify.ts');
+const NOTIFY = path.join(import.meta.dirname, '..', 'src', 'system', 'notify.ts');
 const ENDING = '; veja com ovenbird pending';
 
 const askFlow = (question: string): Flow => flow('build', {

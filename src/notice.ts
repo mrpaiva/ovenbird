@@ -1,5 +1,5 @@
 import { type Flow, own } from './flow.ts';
-import { ENDING } from './notify.ts';
+import { ENDING } from './system/index.ts';
 import { CHECKS_FAILING, isAwaiting, type RunState } from './state.ts';
 import { isExample } from './store.ts';
 

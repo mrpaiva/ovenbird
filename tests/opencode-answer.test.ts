@@ -7,7 +7,7 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { agentArgs, answerTool } from '../src/claude.ts';
 import { COMMAND_SECONDS, serveCommands } from '../src/commands.ts';
-import { commandBox, writeBoxFiles } from '../src/sandbox.ts';
+import { commandBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { until, World } from './world.ts';
 
 // Os testes com `processo` no nome abrem a caixa de verdade, e por isso não rodam dentro de outra caixa.

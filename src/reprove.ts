@@ -1,7 +1,7 @@
 import { findMove, shortName, type Move } from './branch.ts';
 import { blockedMove, MAX_TRIES } from './delivering.ts';
 import { conflictText } from './delivery.ts';
-import { oneLine, Refused } from './errors.ts';
+import { oneLine, Refused } from './system/index.ts';
 import { deliverStep, type Flow, own, type Project } from './flow.ts';
 import { Comparison, type Place } from './overlap.ts';
 import { checkDelivered } from './publishing.ts';

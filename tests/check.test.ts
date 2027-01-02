@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { Blocked, checkUnwritten, privateDirs } from '../src/check.ts';
-import { Refused } from '../src/errors.ts';
+import { Refused } from '../src/system/errors.ts';
 import type { Flow } from '../src/flow.ts';
 import { commit } from './tickets.ts';
 import { World } from './world.ts';

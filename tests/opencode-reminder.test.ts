@@ -7,7 +7,7 @@ import { type TestContext, test } from 'node:test';
 import { exitProblem, follow } from '../src/claude.ts';
 import { afterTurn, callEnd, callUsage, emptyTurn, leftAfter, type OpencodeOutcome, opencodeArgs, readTurnLine, sumUsage, turnOutcome, type Turn } from '../src/opencode.ts';
 import type { RoleRuntime } from '../src/runtime.ts';
-import { findOnPath } from '../src/sandbox.ts';
+import { findOnPath } from '../src/system/sandbox.ts';
 import { AgentWorld, agent, RUNTIME } from './agents.ts';
 import { assertState } from './proofs.ts';
 import { approval } from './tickets.ts';

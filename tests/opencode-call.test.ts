@@ -6,7 +6,7 @@ import { type TestContext, test } from 'node:test';
 import { follow } from '../src/claude.ts';
 import { callEnd, emptyTurn, opencodeArgs, readTurnLine, turnOutcome, type Turn } from '../src/opencode.ts';
 import { type CallResult, runOpencode } from '../src/opencode-call.ts';
-import { opencodeBox, writeBoxFiles } from '../src/sandbox.ts';
+import { opencodeBox, writeBoxFiles } from '../src/system/sandbox.ts';
 import { World } from './world.ts';
 
 // Os testes de função rodam em qualquer caixa. Os que abrem a caixa de verdade, com um opencode de mentira escrito

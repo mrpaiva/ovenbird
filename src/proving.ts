@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { type Flow, isApproving, own, type Project, type ProveStep, proveStep, ticketChanges, timeoutSeconds } from './flow.ts';
 import { shortName } from './branch.ts';
-import { shortId } from './text.ts';
+import { shortId } from './system/index.ts';
 import type { Journal } from './journal.ts';
 import type { Report } from './junit.ts';
 import { failsWhole, judgeCheck, judgeNew, judgeOld } from './proof.ts';

@@ -1,8 +1,7 @@
 import type { Worker } from './claude.ts';
-import { oneLine, shellWord } from './errors.ts';
+import { type Language, oneLine, shellWord } from './system/index.ts';
 import { isApproving, type ProjectCheck } from './flow.ts';
 import { LANGUAGE_NAMES, MAX_RULES } from './habits.ts';
-import type { Language } from './text.ts';
 import type { OtherRun } from './others.ts';
 import type { Instructions } from './roles.ts';
 import type { PlanRule } from './results.ts';

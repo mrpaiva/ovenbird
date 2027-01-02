@@ -63,7 +63,7 @@ test('módulos, critério 13: a atenção, os nomes de branch e a branch planeja
   assert.match(attention, /from '\.\/state\.ts'/, 'a busca acha o import de state.ts em attention.ts');
   assert.match(branch, /from '\.\/habits\.ts'/, 'a busca acha o import de habits.ts em branch.ts');
   assert.match(planned, /from '\.\/branch\.ts'/, 'a busca acha o import de branch.ts em planned.ts');
-  assert.match(habits, /from '\.\/text\.ts'/, 'a busca acha o import de text.ts em habits.ts');
+  assert.match(habits, /from '\.\/system\/index\.ts'/, 'a busca acha o import de system em habits.ts');
 
   for (const [file, source] of [['attention.ts', attention], ['branch.ts', branch], ['planned.ts', planned]] as const) {
     assert.doesNotMatch(source, /from '\.\/delivery\.ts'/, `${file} não importa delivery.ts`);

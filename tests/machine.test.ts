@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { bwrapProblem, checkIsolation, freeBytes, freeSpaceProblem, runInBox } from '../src/machine.ts';
-import { acquireLock, waitForLock } from '../src/lock.ts';
+import { bwrapProblem, checkIsolation, freeBytes, freeSpaceProblem, runInBox } from '../src/system/machine.ts';
+import { acquireLock, waitForLock } from '../src/system/lock.ts';
 import { World } from './world.ts';
 
 const FUNCTIONS = /^(?:export )?(?:async )?function (?:freeBytes|freeSpaceProblem|checkIsolation|runInBox)\(/gm;
 
-test('módulos, critério 14: a conferência do disco e da caixa fica em src/machine.ts', (t) => {
+test('módulos, critério 14: a conferência do disco e da caixa fica em src/system/machine.ts', (t) => {
   const world = new World(t);
   const saved = process.env.PATH;
   t.after(() => {
@@ -32,9 +32,9 @@ test('módulos, critério 14: a conferência do disco e da caixa fica em src/mac
   assert.equal(typeof checkIsolation, 'function');
   assert.equal(typeof runInBox, 'function');
 
-  // A busca precisa achar as quatro funções em src/machine.ts, e nenhuma em src/preflight.ts, ou não prova nada.
+  // A busca precisa achar as quatro funções em src/system/machine.ts, e nenhuma em src/preflight.ts, ou não prova nada.
   const count = (file: string) => (fs.readFileSync(path.join(import.meta.dirname, '..', 'src', file), 'utf8').match(FUNCTIONS) ?? []).length;
-  assert.equal(count('machine.ts'), 4);
+  assert.equal(count('system/machine.ts'), 4);
   assert.equal(count('preflight.ts'), 0);
 });
 

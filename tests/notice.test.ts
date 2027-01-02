@@ -6,20 +6,20 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Flow } from '../src/flow.ts';
 import { reasonToNotify } from '../src/notice.ts';
-import { openLog } from '../src/log.ts';
+import { openLog } from '../src/system/log.ts';
 import type { RunState } from '../src/state.ts';
 import { isExample } from '../src/store.ts';
 import { World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
-const LAUNCH = path.join(ROOT, 'src', 'launch.ts');
+const LAUNCH = path.join(ROOT, 'src/system/launch.ts');
 
 /** Uma declaração do nome, e não um import ou um repasse. */
 const declared = (name: string): RegExp => new RegExp(String.raw`\b(?:function\s+${name}\s*\(|(?:const|let)\s+${name}\s*[=:]|type\s+${name}\s*=)`);
 
-/** Os quatro nomes que saíram de `src/commands.ts`, `src/notify.ts` e `src/stats.ts`, e onde estão agora. */
-const NEW: Record<string, string[]> = { 'src/log.ts': ['openLog', 'MAX_LOG_BYTES'], 'src/notice.ts': ['reasonToNotify'], 'src/store.ts': ['isExample'] };
-const OLD = ['src/commands.ts', 'src/notify.ts', 'src/stats.ts'];
+/** Os quatro nomes que saíram de `src/commands.ts`, `src/system/notify.ts` e `src/stats.ts`, e onde estão agora. */
+const NEW: Record<string, string[]> = { 'src/system/log.ts': ['openLog', 'MAX_LOG_BYTES'], 'src/notice.ts': ['reasonToNotify'], 'src/store.ts': ['isExample'] };
+const OLD = ['src/commands.ts', 'src/system/notify.ts', 'src/stats.ts'];
 
 const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
@@ -55,20 +55,20 @@ test('módulos, critério 24: os quatro nomes estão nos arquivos novos, com o m
 });
 
 test('módulos, critério 13: o aviso, o log e o lançamento não importam o que vem depois deles, e a prova não importa o comando do agente', () => {
-  const notify = read('src/notify.ts');
-  const launch = read('src/launch.ts');
-  const log = read('src/log.ts');
+  const notify = read('src/system/notify.ts');
+  const launch = read('src/system/launch.ts');
+  const log = read('src/system/log.ts');
   const prover = read('src/prover.ts');
 
   // A busca tem de achar um import que existe em cada arquivo; senão a conferência abaixo passaria sem provar nada.
   assert.match(notify, /from '\.\/errors\.ts'/, 'a busca acha o import de errors.ts em notify.ts');
   assert.match(launch, /from 'node:child_process'/, 'a busca acha o import de node:child_process em launch.ts');
   assert.match(log, /from 'node:fs'/, 'a busca acha o import de node:fs em log.ts');
-  assert.match(prover, /from '\.\/sandbox\.ts'/, 'a busca acha o import de sandbox.ts em prover.ts');
+  assert.match(prover, /from '\.\/system\/index\.ts'/, 'a busca acha o import de system em prover.ts');
 
-  const later = /from '\.\/(?:stats|store|state|flow|commands)\.ts'/;
+  const later = /from '\.\.\//;
   for (const [file, source] of [['notify.ts', notify], ['launch.ts', launch], ['log.ts', log]] as const) {
-    assert.doesNotMatch(source, later, `${file} não importa stats, store, state, flow nem commands`);
+    assert.doesNotMatch(source, later, `${file} não importa nada de fora de system`);
   }
   assert.doesNotMatch(prover, /from '\.\/commands\.ts'/, 'prover.ts não importa commands.ts');
 });

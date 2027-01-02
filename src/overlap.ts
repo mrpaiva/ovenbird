@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { contains, shortName, tipOf, tryMerge } from './branch.ts';
 import { count } from './delivery.ts';
-import { oneLine, shellWord } from './errors.ts';
+import { oneLine, shellWord } from './system/index.ts';
 import { approvalStep } from './flow.ts';
 import { someNames } from './proof.ts';
 import { originSlug } from './publishing.ts';
