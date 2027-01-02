@@ -7,16 +7,16 @@
 // vivo, o comando; e numa nova prova abandonada pela metade, a pergunta, sem comando. Em toda parada que a pessoa pode cancelar, `cancel`
 // traz os textos da confirmação (o que sai do quadro, o que fica guardado, quanto já foi gasto, ou, numa nova prova, a entrega que volta a
 // valer). Só funções puras: quem chama lê o disco e diz a hora; aqui não se lê nada, e o relógio não entra.
-import { columnOf, dayHour, footParts, knownStop, projectOf, returnReason, type Seen, sinceOf, spentPart, stageOf, waitOf } from './board.ts';
-import { joinSome, normalize, oneLine, shorten } from './system/index.ts';
+import { columnOf, dayHour, footParts, knownStop, projectOf, returnReason, type Seen, sinceOf, spentPart, stageOf, waitOf } from '../board/index.ts';
+import { joinSome, normalize, oneLine, shorten } from '../system/index.ts';
 import {
   ACCEPT, approvalStep, APPROVED, APPROVED_SHORT, AS_IS, type Attempt, type CaseResult, declaredVerdicts, duration, type Flow, hasProof, isApproval,
   isApproving, isAwaiting, isDeliver, isProve, isRecord, isTerminal, type Limits, offersShort, type Outcome, own, PAUSES, type PersonStep,
   type ProofState, type RoleRuntime, type RunEvent, type RunState, type SourceState, type Step, ticketChanges, toHalt,
-} from './run/index.ts';
-import { money, releasesOf } from './evaluation/index.ts';
-import { caseLine, silenceText, untestedText } from './proof/index.ts';
-import { type Case, OUTSIDE, readTicket, type Suggestion } from './ticket/index.ts';
+} from '../run/index.ts';
+import { money, releasesOf } from '../evaluation/index.ts';
+import { caseLine, silenceText, untestedText } from '../proof/index.ts';
+import { type Case, OUTSIDE, readTicket, type Suggestion } from '../ticket/index.ts';
 
 /** Um passo do painel: o nome como a janela o chama, o tipo, onde ele está, e o tempo, a volta e a posição quando há. */
 export type PanelStep = {

@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import type { PanelProblem, RunPanel } from '../../src/window/index.ts';
 import { orderEnvironment, orderFrom, type Order, type Outcome, sendOrder } from '../src/order.ts';
 import { flow, person, until, World } from '../../tests/world.ts';
 import { REPOSITORY } from './runs.ts';

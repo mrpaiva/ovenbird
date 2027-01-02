@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { board, type Board, type Card, type Column, columnOf, hasFoot, originOf, sameBoard, type Seen, type Spend, todayOf } from '../src/board.ts';
+import { board, type Board, type Card, type Column, columnOf, hasFoot, originOf, sameBoard, type Seen, type Spend, todayOf } from '../src/board/board.ts';
 import type { Flow, Step } from '../src/run/flow.ts';
 import type { Compared, EventBody } from '../src/run/journal.ts';
 import type { Result, RunState } from '../src/run/state.ts';

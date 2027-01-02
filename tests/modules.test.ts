@@ -25,8 +25,8 @@ const MODULES: Module[] = [
   { name: 'evaluation', uses: ['system', 'run', 'repository', 'ticket', 'delivery', 'agent'], files: [] },
   { name: 'conductor', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent'], files: ['after-crash', 'conductor'] },
   { name: 'control', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'agent', 'preparation', 'evaluation'], files: [] },
-  { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board', 'board-feed', 'follow', 'seen'] },
-  { name: 'window', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control', 'board'], files: ['panel', 'run-feed', 'run-order'] },
+  { name: 'board', uses: ['system', 'run', 'repository', 'proof', 'delivery', 'parallel', 'evaluation'], files: ['board-feed'] },
+  { name: 'window', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control', 'board'], files: ['run-feed', 'run-order'] },
   { name: 'terminal', uses: ['system', 'run', 'repository', 'ticket', 'proof', 'delivery', 'parallel', 'preparation', 'evaluation', 'control'], files: ['cli', 'report'] },
 ];
 
@@ -261,7 +261,7 @@ test('módulos, critérios 1 a 5: o motor e o aplicativo seguem a lista de módu
 
 test('módulos, critérios 1 e 2: a busca acha os imports que a regra precisa ver, ou não prova nada', () => {
   const pairs = realSources().flatMap((source) => scan(source).targets.map((target) => `${source.file} -> ${target}`));
-  for (const pair of ['src/run/state.ts -> src/run/flow.ts', 'src/agent/agent.ts -> src/agent/claude.ts', 'src/repository/branch.ts -> src/run/index.ts', 'app/src/news.ts -> src/board.ts']) {
+  for (const pair of ['src/run/state.ts -> src/run/flow.ts', 'src/agent/agent.ts -> src/agent/claude.ts', 'src/repository/branch.ts -> src/run/index.ts', 'app/src/news.ts -> src/board/index.ts']) {
     assert.ok(pairs.includes(pair), `a busca precisa achar ${pair}, ou não prova nada`);
   }
 });

@@ -1,7 +1,7 @@
 // O que a janela guarda dos pedidos quando a pessoa fecha o painel ou abre outro: funções puras, sem Electron.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PanelStop, RunPanel } from '../../src/panel.ts';
+import type { PanelStop, RunPanel } from '../../src/window/index.ts';
 import { CANCEL } from '../src/page/box.ts';
 import { type Desk, type DeskEvent, draftOf, EMPTY_DESK, nextDesk } from '../src/page/desk.ts';
 

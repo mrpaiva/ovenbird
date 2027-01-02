@@ -2,12 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Seen } from './board.ts';
-import { awaitedNow } from './parallel/index.ts';
-import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from './evaluation/index.ts';
-import { diedAt, type Flow, isApproval, isAwaiting, own, queueOf, readEvents, readProject, type RunDir, type RunState, type RunView } from './run/index.ts';
-import { isConducted } from './system/index.ts';
-import { readBaseline } from './proof/index.ts';
-import { git } from './repository/index.ts';
+import { awaitedNow } from '../parallel/index.ts';
+import { casesIfThere, money, runtimeIfThere, toTimes, toUsage } from '../evaluation/index.ts';
+import { diedAt, type Flow, isApproval, isAwaiting, own, queueOf, readEvents, readProject, type RunDir, type RunState, type RunView } from '../run/index.ts';
+import { isConducted } from '../system/index.ts';
+import { readBaseline } from '../proof/index.ts';
+import { git } from '../repository/index.ts';
 
 /** O texto que `currentTitle` devolve quando não acha nenhuma cópia do ticket. Aqui conta como sem título. */
 const NO_COPY = '(ticket sem cópia)';

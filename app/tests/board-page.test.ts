@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { build } from 'esbuild';
-import type { Board, Card } from '../../src/board.ts';
+import type { Board, Card } from '../../src/board/index.ts';
 import { type Chosen, lanesOf, projectsOf } from '../src/page/view.ts';
 
 const APP = path.join(import.meta.dirname, '..');
@@ -34,7 +34,7 @@ const { draw, drawChosen } = requireFrom(outfile) as {
 };
 
 type Entry = Partial<Omit<Card, 'column' | 'counted'>> & { title: string; column: string; counted?: boolean };
-/** Um quadro como `src/board.ts` o monta. Sem `projects`, há um só, `loja`, com a chave `k1`, sem nada fora do quadro: `cancelled` e `old` são 0. */
+/** Um quadro como `src/board/board.ts` o monta. Sem `projects`, há um só, `loja`, com a chave `k1`, sem nada fora do quadro: `cancelled` e `old` são 0. */
 const quadro = (cards: Entry[], projects: { key: string; name: string; beside?: string; cancelled?: number; old?: number }[] = [{ key: 'k1', name: 'loja' }]) => ({
   v: 1, type: 'board', at: '2026-01-01T12:00:00.000Z',
   cards: cards.map((card, index) => ({ run: `r${index + 1}`, project: 'k1', ...card })),

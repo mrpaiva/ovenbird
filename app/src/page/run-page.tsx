@@ -2,7 +2,7 @@
 // coluna da direita, a tabela dos casos com o que cada prova viu, o que fica de fora, os limites, a origem, os avisos e o ticket inteiro.
 // Quando a execução espera a pessoa, a caixa de "Sua vez", de `stop-box.tsx`, fica embaixo dela. Quem o abre sobre o quadro é `run-panel.tsx`.
 import { type ReactNode, useState } from 'react';
-import type { PanelCell, PanelProblem, PanelProof, PanelStep, PanelStop, PanelTicket, PanelUsage, RunPanel } from '../../../src/panel.ts';
+import type { PanelCell, PanelProblem, PanelProof, PanelStep, PanelStop, PanelTicket, PanelUsage, RunPanel } from '../../../src/window/index.ts';
 import { AnswerBox, ApprovalBox, Notes, ResumeBox, TerminalBox, type Turn } from './stop-box.tsx';
 import { type Arrow, arrowsOf, clean, cleanLines } from './view.ts';
 

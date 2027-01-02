@@ -43,7 +43,7 @@ test('janela, critério 21: a busca acusa cada jeito de importar, e aceita impor
     "import '../../src/run/store.ts';", "const s = await import('../../src/run/store.ts');", "require('../../src/run/store.ts');", "export * from '../../src/run/store.ts';",
     "import type { A } from './a.ts';\nimport { listRuns } from '../../src/run/store.ts';",
   ]) assert.deepEqual(app(text), ['app/src/main.ts importa src/run/store.ts'], text);
-  assert.deepEqual(app("import type { Run } from '../../src/run/store.ts';\nimport type {\n  Board,\n} from '../../src/board.ts';"), []);
+  assert.deepEqual(app("import type { Run } from '../../src/run/store.ts';\nimport type {\n  Board,\n} from '../../src/board/board.ts';"), []);
   assert.deepEqual(app("import { open } from '../src/start.ts';"), []);
   assert.deepEqual(engineUsesApp([{ file: 'src/cli.ts', text: "import type { Card } from '../app/src/card.ts';" }]), ['src/cli.ts importa app/src/card.ts']);
 });

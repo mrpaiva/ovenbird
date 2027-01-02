@@ -1,6 +1,6 @@
 // O que a página mostra de um quadro e de uma execução, com todos os projetos ou com um só. Funções puras, sem React nem janela.
-import type { Board, Card, Column } from '../../../src/board.ts';
-import type { PanelStep } from '../../../src/panel.ts';
+import type { Board, Card, Column } from '../../../src/board/index.ts';
+import type { PanelStep } from '../../../src/window/index.ts';
 
 type Project = Board['projects'][number];
 /** O projeto escolhido. O nome fica junto da chave, porque um quadro novo pode não trazer mais o projeto. */

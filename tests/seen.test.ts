@@ -414,7 +414,7 @@ test('issue 65, critério 4: pending --json mantém as chaves de hoje, com seen,
   assert.equal(Object.hasOwn(item, 'dir'), false);
 });
 
-// Daqui para baixo se testa `src/seen.ts`: a leitura de uma execução fora do leitor do quadro. Um programa de fora importa o arquivo e grava o que viu.
+// Daqui para baixo se testa `src/board/seen.ts`: a leitura de uma execução fora do leitor do quadro. Um programa de fora importa o arquivo e grava o que viu.
 
 const SRC = path.join(import.meta.dirname, '..', 'src');
 
@@ -424,14 +424,14 @@ function programa(world: World, corpo: string): void {
   world.program = world.path('programa.mjs');
 }
 
-test('janela, critério 11: importar src/seen.ts não escreve nada, e look e workOf são funções', (t) => {
+test('janela, critério 11: importar src/board/seen.ts não escreve nada, e look e workOf são funções', (t) => {
   const world = new World(t);
   world.env.GIT_CONFIG_GLOBAL = '/dev/null';
   programa(
     world,
     [
       "import fs from 'node:fs';",
-      `import * as seen from ${JSON.stringify(path.join(SRC, 'seen.ts'))};`,
+      `import * as seen from ${JSON.stringify(path.join(SRC, 'board/seen.ts'))};`,
       `fs.writeFileSync(${JSON.stringify(world.path('resposta.json'))}, JSON.stringify([typeof seen.look, typeof seen.workOf]));`,
       '',
     ].join('\n'),
@@ -471,7 +471,7 @@ test('janela, critério 5: look e workOf leem uma execução fora do leitor do q
     world,
     [
       "import fs from 'node:fs';",
-      `import { look, workOf } from ${JSON.stringify(path.join(SRC, 'seen.ts'))};`,
+      `import { look, workOf } from ${JSON.stringify(path.join(SRC, 'board/seen.ts'))};`,
       `import { findRun, viewRun } from ${JSON.stringify(path.join(SRC, 'run/store.ts'))};`,
       `const view = viewRun(findRun(${JSON.stringify(ID)}));`,
       'const one = look(view, [view], undefined);',

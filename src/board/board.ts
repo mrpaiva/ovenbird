@@ -1,12 +1,12 @@
 import path from 'node:path';
-import { oneLine, shorten } from './system/index.ts';
-import { caseLine, checkLines, failsWhole, seenText, UNCHANGED } from './proof/index.ts';
+import { oneLine, shorten } from '../system/index.ts';
+import { caseLine, checkLines, failsWhole, seenText, UNCHANGED } from '../proof/index.ts';
 import {
   type CaseResult, type CheckResult, CHECKS_FAILING, deliverStep, type Fields, type Finding, type Flow, hasProof, isApproval, isAwaiting, isDeliver,
   isExample, isProve, isRecord, isTerminal, type Outcome, own, proveStep, type Result, reviewState, type RunState, type Slot, type Times,
-} from './run/index.ts';
-import { isAdjusted } from './evaluation/index.ts';
-import { toSlug } from './delivery/index.ts';
+} from '../run/index.ts';
+import { isAdjusted } from '../evaluation/index.ts';
+import { toSlug } from '../delivery/index.ts';
 
 /** Em que coluna do quadro uma execução está. */
 export type Column = 'queue' | 'proof' | 'code' | 'check' | 'you' | 'delivered';
@@ -751,7 +751,7 @@ function actOf({ flow, state }: Seen): Card['act'] {
 
 /**
  * Uma data como hora de quadro, na hora do computador: `às HH:MM` no mesmo dia de `at`, e `em DD/MM, às HH:MM` nos outros. Um texto
- * que não é data devolve `undefined`. O painel também a usa, para a hora da queda e a da volta de um limite (`src/panel.ts`).
+ * que não é data devolve `undefined`. O painel também a usa, para a hora da queda e a da volta de um limite (`src/window/panel.ts`).
  */
 export function dayHour(when: string, at: string): string | undefined {
   const date = new Date(when);
@@ -866,7 +866,7 @@ function knownWait(one: Seen, flow: Flow, state: RunState, at: string): Wait | u
 
 /**
  * A espera de uma execução pela regra da parada, ou `undefined` quando a regra não a cobre, ou ela dá erro. O quadro e o painel
- * usam esta mesma resposta para saber se conhecem a parada (`src/panel.ts`), e um erro conta como parada desconhecida nos dois.
+ * usam esta mesma resposta para saber se conhecem a parada (`src/window/panel.ts`), e um erro conta como parada desconhecida nos dois.
  */
 export function knownStop(one: Seen, at: string): Wait | undefined {
   const { flow, state } = one;

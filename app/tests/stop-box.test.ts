@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { build } from 'esbuild';
-import type { PanelCancel, PanelStop, RunPanel } from '../../src/panel.ts';
+import type { PanelCancel, PanelStop, RunPanel } from '../../src/window/index.ts';
 import { type Box, CANCEL as CHOSEN_CANCEL, type BoxEvent, nextBox, openBox } from '../src/page/box.ts';
 import type { Draft, Notice } from '../src/page/desk.ts';
 

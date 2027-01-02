@@ -1,7 +1,7 @@
 import logo from '../../../docs/marca/logo.png';
 import nest from '../../../docs/marca/ninho.png';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import type { Board, Card, Column, Mark, Row } from '../../../src/board.ts';
+import type { Board, Card, Column, Mark, Row } from '../../../src/board/index.ts';
 import type { RunReading } from '../controls.ts';
 import type { Wanted } from './box.ts';
 import { RunPanel } from './run-panel.tsx';

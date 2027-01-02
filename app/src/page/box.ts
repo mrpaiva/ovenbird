@@ -1,6 +1,6 @@
 // O que a caixa de "Sua vez" diz de um pedido, e quando ela para de aceitar cliques. Funções puras: sem React, sem relógio e sem
 // `window`. Quem conta os 10 s e desenha a caixa é a parte 2-4.
-import type { RunPanel } from '../../../src/panel.ts';
+import type { RunPanel } from '../../../src/window/index.ts';
 import type { Outcome } from '../order.ts';
 
 /** O que `sending` guarda num pedido de cancelar. Não é um texto: um fluxo pode ter uma resposta chamada `cancel` que leva a outro passo. */

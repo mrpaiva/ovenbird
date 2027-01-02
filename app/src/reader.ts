@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
-import type { Board, Card, Column, Mark } from '../../src/board.ts';
-import type { PanelCell, PanelProblem, PanelStep, PanelStop, RunPanel } from '../../src/panel.ts';
+import type { Board, Card, Column, Mark } from '../../src/board/index.ts';
+import type { PanelCell, PanelProblem, PanelStep, PanelStop, RunPanel } from '../../src/window/index.ts';
 import type { News, Said } from './news.ts';
 
 /** Diz ao Electron qual é o Node da pessoa. Quem a escreve é `start`, por cima de qualquer valor que já exista. */

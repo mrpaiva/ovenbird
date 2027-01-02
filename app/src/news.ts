@@ -1,7 +1,7 @@
 // O que a janela mostra, do que ouviu de um leitor: o do quadro ou o do painel. Funções puras: quem junta os fatos é o processo principal,
 // e o relógio vem de fora.
-import type { Board } from '../../src/board.ts';
-import type { PanelProblem, RunPanel } from '../../src/panel.ts';
+import type { Board } from '../../src/board/index.ts';
+import type { PanelProblem, RunPanel } from '../../src/window/index.ts';
 import type { Shown } from './controls.ts';
 
 /** O que cada leitor escreve: o do quadro, um quadro; o do painel, uma execução. */

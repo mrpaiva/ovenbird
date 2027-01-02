@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { World, until } from './world.ts';
 
-const FOLLOW = path.join(import.meta.dirname, '..', 'src', 'follow.ts');
+const FOLLOW = path.join(import.meta.dirname, '..', 'src', 'board', 'follow.ts');
 const ID = 'aaaaaa';
 const NOVA = 'aaaaab';
 
@@ -86,7 +86,7 @@ test('janela, critério 8: um programa de fora vê uma execução nova por follo
   assert.ok(ate.every(([antes]) => antes === 1), JSON.stringify(pares));
 });
 
-test('janela, critério 8: importar src/follow.ts não escreve nada, e followRuns e write são funções', async (t) => {
+test('janela, critério 8: importar src/board/follow.ts não escreve nada, e followRuns e write são funções', async (t) => {
   const world = new World(t);
   world.env.GIT_CONFIG_GLOBAL = '/dev/null';
   world.env.TZ = 'UTC';

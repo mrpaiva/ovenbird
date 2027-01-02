@@ -1,4 +1,4 @@
-import type { Board } from '../../src/board.ts';
+import type { Board } from '../../src/board/index.ts';
 import type { Shown } from './controls.ts';
 import { BOARD_WORDS, type Facts, hear, type News, type Said, shown, SILENCE_MS } from './news.ts';
 
