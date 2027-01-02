@@ -72,7 +72,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-4',
     breaks: 'toda morte do condutor avisa que a execução foi interrompida',
-    edits: [{ file: 'src/after-crash.ts', find: 'view.flow && view.state && reasonToNotify(view.flow, view.state);', put: "view.flow && view.state && reasonToNotify(view.flow, { ...view.state, status: 'failed', reason: 'interrupted' });" }],
+    edits: [{ file: 'src/conductor/after-crash.ts', find: 'view.flow && view.state && reasonToNotify(view.flow, view.state);', put: "view.flow && view.state && reasonToNotify(view.flow, { ...view.state, status: 'failed', reason: 'interrupted' });" }],
     test: { file: 'tests/s4-person.test.ts', name: '23: condutor morto enquanto avisa não vira um aviso falso de queda' },
   },
   {
@@ -108,7 +108,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t2',
     breaks: 'o condutor não aplica o prazo padrão',
-    edits: [{ file: 'src/conductor.ts', find: 'timeoutSeconds: timeoutSeconds(step),', put: 'timeoutSeconds: step.timeout_seconds ?? Infinity,' }],
+    edits: [{ file: 'src/conductor/conductor.ts', find: 'timeoutSeconds: timeoutSeconds(step),', put: 'timeoutSeconds: step.timeout_seconds ?? Infinity,' }],
     test: { file: 'tests/s5-cancel.test.ts', name: '28: o condutor aplica o prazo de 1800 segundos quando o fluxo não traz o campo' },
   },
   {
@@ -138,7 +138,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'fluxo-t7',
     breaks: 'uma execução cancelada também avisa',
-    edits: [{ file: 'src/notice.ts', find: "    case 'delivered':\n", put: "    case 'cancelled':\n    case 'delivered':\n" }],
+    edits: [{ file: 'src/conductor/notice.ts', find: "    case 'delivered':\n", put: "    case 'cancelled':\n    case 'delivered':\n" }],
     test: { file: 'tests/s4-person.test.ts', name: '21: resposta que leva a cancelled encerra a execução' },
   },
   {
@@ -239,7 +239,7 @@ export const SABOTAGES: Sabotage[] = [
   {
     id: 'ticket-d2',
     breaks: 'com a cópia estragada, a resposta que cancela vira ticket_altered',
-    edits: [{ file: 'src/conductor.ts', find: "if (given.problem !== undefined && current !== 'cancelled') {", put: 'if (given.problem !== undefined) {' }],
+    edits: [{ file: 'src/conductor/conductor.ts', find: "if (given.problem !== undefined && current !== 'cancelled') {", put: 'if (given.problem !== undefined) {' }],
     test: { file: 'tests/t1-approval.test.ts', name: 'T5: com a cópia apagada, approved é recusado, status avisa e cancel funciona' },
   },
   {
@@ -804,7 +804,7 @@ export const SABOTAGES: Sabotage[] = [
     id: 'modulos-26',
     breaks: 'quando o condutor cai, ninguém encerra o que ele largou: nem quem olha a queda, nem o vigia',
     edits: [
-      { file: 'src/after-crash.ts', find: 'killOrphans(run.lock);\n', put: '' },
+      { file: 'src/conductor/after-crash.ts', find: 'killOrphans(run.lock);\n', put: '' },
       { file: 'src/watch.sh', find: 'kill -KILL 0', put: 'exit 0' },
     ],
     test: { file: 'tests/crash-window.test.ts', name: '6, 26: condutor morto enquanto o bwrap começa não deixa processo nem trava' },

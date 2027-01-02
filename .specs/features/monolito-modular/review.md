@@ -413,3 +413,17 @@ Os arquivos dos módulos `preparation` e `control` foram para as pastas deles.
 | 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
 | 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos |
 | 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |
+
+## Parte 21: `conductor` na pasta
+
+Revisado em 2027-01-02, por quem não construiu, com as dez partes de mover juntas, sobre `9fc5d2d`.
+
+O condutor, a queda e o motivo do aviso foram para `src/conductor/`. `src/conductor.ts` e `src/after-crash.ts` ficaram onde estavam, com uma chamada só cada um.
+
+| # | Resultado | O que foi conferido |
+| --- | --- | --- |
+| 2 | passa | Nenhuma porta exporta um nome que ninguém de fora usa, e cada uma carrega sozinha, sem efeito |
+| 24 | passa | Cada arquivo movido foi comparado com o de antes, sem os imports: sobraram só os caminhos e as funções que a parte pede |
+| 25 | passa | Nenhuma execução aberta: as seis paradas foram canceladas em 2027-01-02, com o sim do dono do projeto, e a mudança das quatro que tinham código ficou em `changes.patch`. Nenhum PR estava aberto |
+
+Os corpos viraram função, com os efeitos na mesma ordem.

@@ -60,8 +60,10 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/system/process.ts` | identificar e encerrar processos, e fechar o que um programa herdou aberto de quem o chamou |
 | `src/system/memory.ts` | quanta memória uma caixa usa, e quanto ela pode usar |
 | `src/system/log.ts` | o log de um passo, que para de crescer em 10 MB ou se o disco encher |
-| `src/system/launch.ts`, `src/watch.sh`, `src/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
-| `src/conductor.ts` | executa um passo por vez até terminar ou parar |
+| `src/system/launch.ts`, `src/watch.sh`, `src/after-crash.ts`, `src/conductor/after-crash.ts` | lançam o condutor solto do terminal e avisam se ele morrer |
+| `src/conductor.ts` | a porta do programa que o vigia abre: chama `src/conductor/conductor.ts` |
+| `src/conductor/index.ts` | a porta do módulo `conductor`: só o que os outros módulos usam dele |
+| `src/conductor/conductor.ts` | executa um passo por vez até terminar ou parar |
 | `src/system/runner.ts` | executa um script no `bwrap` e lê o veredito |
 | `src/agent/index.ts` | a porta do módulo `agent`: só o que os outros módulos usam dele |
 | `src/agent/agent.ts`, `src/agent/prompt.ts`, `src/agent/handoff.ts` | conduz um passo de agente e escreve o que ele recebe |
@@ -102,4 +104,4 @@ O estado de uma execução mora em `~/.local/state/ovenbird/runs/<id>/`. `events
 | `src/system/machine.ts` | confere o espaço em disco, se há `bwrap` e se a caixa isola, e roda nela um comando da conferência |
 | `src/agent/preflight.ts` | confere a máquina antes de gastar: junta o que `src/system/machine.ts` diz do disco e da caixa com o programa de cada agente (se existe, a versão, o login ou os modelos), e diz que programas a caixa não acha |
 | `src/system/notify.ts` | envia o aviso na área de trabalho e guarda o final dele, que o corte não alcança |
-| `src/notice.ts` | o motivo do aviso, pelo estado em que a execução parou; função pura |
+| `src/conductor/notice.ts` | o motivo do aviso, pelo estado em que a execução parou; função pura |
