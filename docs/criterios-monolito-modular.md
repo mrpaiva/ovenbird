@@ -301,8 +301,11 @@ A suíte inteira ficou para o CI.
 
 Partes 14 a 23, feitas por um script que move os arquivos e troca os caminhos. Nada muda no uso. Resultado de 2027-01-02, com Node 24.18.0, na nuvem.
 
-Em cada parte rodaram o `npm run typecheck` e os testes dos limites, dos documentos e dos caminhos em texto, sem falha. A suíte inteira fica para o CI. Os testes que usam o Claude Code instalado não rodaram aqui.
+Em cada parte rodaram o `npm run typecheck` e os testes dos limites, dos documentos e dos caminhos em texto, sem falha. A suíte inteira fica para o CI. Os que usam o Claude Code instalado rodaram com as dez partes juntas: `tests/a3-claude.test.ts`, `tests/a7-tickets.test.ts` e `tests/deadlines.test.ts`, 19 testes, `skipped 0`.
 
 | # | Critério | Resultado | Onde olhar |
 | --- | --- | --- | --- |
 | 26 | sem quem encerre os processos largados, o teste da queda falha, e o condutor de mentira prova que abriu | passou | a sabotagem `modulos-26`, e `tests/crash-window.test.ts` |
+| 21 | `src/` tem só as nove portas do programa e as quinze pastas | passou | `módulos, critério 21`, em `tests/modules.test.ts` |
+| 22 | cada porta do programa importa só a porta do módulo dela, e `relay` e `bridge` não importam nada do motor | passou | `módulos, critério 22`, em `tests/modules.test.ts` |
+| 23 | `docs/arquivos.md` mostra os módulos na ordem, o que cada um pode usar e os arquivos de cada um | passou | `módulos, critério 23`, em `tests/modules.test.ts` |

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { Board } from '../src/board/board.ts';
 import * as figures from '../src/evaluation/figures.ts';
-import * as report from '../src/report.ts';
+import * as report from '../src/terminal/report.ts';
 import { World } from './world.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -17,7 +17,7 @@ test('módulos, critério 13: o leitor do quadro abre e escreve o quadro sem rep
   const motor = world.path('motor');
   fs.cpSync(path.join(ROOT, 'src'), path.join(motor, 'src'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(motor, 'package.json'));
-  fs.rmSync(path.join(motor, 'src', 'report.ts'));
+  fs.rmSync(path.join(motor, 'src', 'terminal'), { recursive: true });
   fs.rmSync(path.join(motor, 'src', 'cli.ts'));
 
   const dir = world.runPath('aaaaa1');
@@ -48,7 +48,7 @@ test('módulos, critério 24: as cinco contas estão em figures.ts, e report.ts 
   for (const name of NAMES) assert.equal(typeof (figures as Record<string, unknown>)[name], 'function', `figures.ts exporta ${name}`);
   const exported = Object.keys(report);
   for (const name of NAMES) assert.ok(!exported.includes(name), `report.ts não exporta ${name}`);
-  const text = fs.readFileSync(path.join(ROOT, 'src', 'report.ts'), 'utf8');
+  const text = fs.readFileSync(path.join(ROOT, 'src', 'terminal', 'report.ts'), 'utf8');
   for (const name of NAMES) assert.doesNotMatch(text, new RegExp(`\\b(?:function|const|let)\\s+${name}\\b`), `report.ts não declara ${name}`);
   assert.equal(figures.money(1234.5), '1234,50');
 });
