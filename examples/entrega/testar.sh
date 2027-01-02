@@ -11,6 +11,8 @@ state() { ovenbird status "$1" --json | sed -n 's/^  "state": "\(.*\)",$/\1/p'; 
 [ ! -e "$dir" ] || { echo "a pasta $dir já existe; apague ou passe outra"; exit 2; }
 mkdir -p "$dir"
 cp -R "$here/repo" "$here/flow" "$here/project.json" "$here/claude.json" "$here/ticket.md" "$dir/"
+# O exemplo não traz limite: este é o máximo prometido antes do Enter.
+node -e 'const fs = require("node:fs"); const [, file] = process.argv; const runtime = JSON.parse(fs.readFileSync(file, "utf8")); fs.writeFileSync(file, JSON.stringify({ ...runtime, limits: { usd: 2, minutes: 30 } }));' "$dir/claude.json"
 git -C "$dir/repo" init -q
 git -C "$dir/repo" symbolic-ref HEAD refs/heads/main
 # O commit da entrega sai nesta identidade.

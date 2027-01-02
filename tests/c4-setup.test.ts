@@ -149,7 +149,7 @@ test('C13, C14: setup grava a configuração inteira e diz cada coisa que deduzi
     '  protected: package.json, vitest.config.ts',
     '  review: true (outro agente revisa a mudança)',
     `confira em ${world.config('loja', 'claude.json')}:`,
-    '  limits: até US$ 2 e 30 min por execução, com os modelos de cada papel',
+    `  limite: nenhum; para pôr um, acrescente limits em ${world.config('loja', 'claude.json')}`,
     'para conferir um ticket: ovenbird check loja <ticket.md>', '',
   ]);
 });

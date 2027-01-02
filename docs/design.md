@@ -306,7 +306,7 @@ O que precisa de alguém para avançar.
 | [Janela e quadro](../.specs/features/janela-e-quadro/plan.md) | a pessoa vê num aplicativo, sem digitar nada, em que etapa está cada execução e qual espera por ela | spec aprovada; a construção espera a fatia Paralelo e a issue #76 |
 | [Agir na janela](../.specs/features/agir-na-janela/plan.md) | a pessoa abre o cartão e ali mesmo aprova, responde, retoma ou cancela, sem terminal | spec aprovada |
 | [Plano mais barato](../.specs/features/plano-mais-barato/plan.md) | o planejador que refaz um plano continua a conversa, em vez de reler o projeto | a S1, continuar a conversa, está [pronta e medida](criterios-plano-mais-barato.md); a leitura menor no primeiro plano ficou para depois |
-| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; da primeira issue, encerrar a chamada parada ou sem fim, tentar de novo sozinho e o limite opcional, numa execução e em `ovenbird ticket`, estão [construídos](criterios-onda.md); falta o que o `setup` e os exemplos gravam, que não depende da onda |
+| [Onda](../.specs/features/onda/plan.md) | a pessoa aprova uma lista de issues uma vez, e o Ovenbird segue sem parar no que não é decisão dela | spec aprovada; a primeira issue está inteira [construída](criterios-onda.md): encerrar a chamada parada ou sem fim, tentar de novo sozinho, e o limite opcional numa execução e em `ovenbird ticket`, que o `setup` e os exemplos não gravam mais; falta a onda em si |
 | [Tela](#tela) | casos executados no aplicativo aberto | spike |
 | [Banco de prova](#banco-de-prova) | a fábrica refaz issues resolvidas e recebe nota | bloqueada por Tela, só para a issue B; a issue A pode rodar antes |
 | [Paralelo](#paralelo) | várias execuções ao mesmo tempo sem disputar a máquina | clara — 2 defaults assumidos |
@@ -486,7 +486,7 @@ O condutor entrega ao agente o papel, o ticket congelado, a última falha e a wo
 **Confirmado pelo dono do projeto em 2026-12-24**
 
 1. Qual modelo forte usar. **Default: Opus 5.6 para planejar, provar e revisar.** O executor já está decidido: Haiku 5.5 pela assinatura, escolha do dono do projeto em 2026-12-23. Depois disso, o opencode passou a permitir um modelo aberto na nuvem para escrever; o modelo local fica para depois.
-2. Limite por ticket. **Default: US$ 5 estimados.** É arbitrário e deve ser trocado pelos dados das primeiras execuções.
+2. Limite por ticket. **Default: US$ 5 estimados.** É arbitrário e deve ser trocado pelos dados das primeiras execuções. Desde a issue #114, nada é limitado se a pessoa não pedir.
 
 ---
 

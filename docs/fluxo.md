@@ -88,7 +88,7 @@ O projeto ganha estes campos:
 
 | Campo | O que diz |
 | --- | --- |
-| `runtime` | o arquivo com o modelo de cada papel e, se você quiser, os limites, como [este](../examples/agente/claude.json); obrigatório |
+| `runtime` | o arquivo com o modelo de cada papel, como [este](../examples/agente/claude.json), e, se você quiser, os limites, no campo `limits`; obrigatório |
 | `protected` | o que o agente não pode mudar, como configuração de testes e de CI; obrigatório, e pode ser `[]`. Só `*`, `**` e `?` são especiais, e o nome de uma pasta vale para tudo dentro dela |
 | `base` | de que commit a cópia parte; sem ele, `HEAD` |
 | `readonly` | pastas prontas que os comandos enxergam dentro da cópia: `{ "node_modules": "/srv/deps/loja/node_modules" }` |
@@ -122,8 +122,7 @@ O opencode pode escrever o código de uma execução, no lugar do Claude Code, c
     "tester": { "program": "claude-code", "model": "claude-opus-5-6", "effort": "high" },
     "implementer": { "program": "opencode", "model": "opencode/deepseek-v4.1-flash-free" },
     "reviewer": { "program": "claude-code", "model": "claude-opus-5-6", "effort": "high" }
-  },
-  "limits": { "usd": 2, "minutes": 30 }
+  }
 }
 ```
 

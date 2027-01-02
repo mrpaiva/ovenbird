@@ -21,6 +21,8 @@ stop() {
 [ ! -e "$dir" ] || { echo "a pasta $dir já existe; apague ou passe outra"; exit 2; }
 mkdir -p "$dir"
 cp -R "$here/repo" "$here/flow" "$here/project.json" "$here/claude.json" "$here/ticket.md" "$dir/"
+# O exemplo não traz limite: este é o máximo prometido antes do Enter.
+node -e 'const fs = require("node:fs"); const [, file] = process.argv; const runtime = JSON.parse(fs.readFileSync(file, "utf8")); fs.writeFileSync(file, JSON.stringify({ ...runtime, limits: { usd: 0.45, minutes: 15 } }));' "$dir/claude.json"
 git -C "$dir/repo" init -q
 git -C "$dir/repo" add .
 git -C "$dir/repo" -c user.name=teste -c user.email=teste@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -m 'exemplo'

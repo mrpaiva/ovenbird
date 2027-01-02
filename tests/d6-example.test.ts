@@ -60,8 +60,9 @@ test('D22, C7: o fluxo do exemplo é o da Prova, com as diferenças que a spec d
 
 test('D22: o teste com o Claude de verdade diz o gasto máximo e pede Enter antes de chamar qualquer coisa', () => {
   const script = fs.readFileSync(path.join(EXAMPLES, 'entrega', 'testar.sh'), 'utf8');
-  const { limits } = JSON.parse(fs.readFileSync(path.join(EXAMPLES, 'entrega', 'claude.json'), 'utf8'));
-  assert.ok(limits.usd <= 2);
+  // O exemplo não traz limite: o que põe é o testar.sh, na cópia dele.
+  const usd = Number(/limits: \{ usd: ([\d.]+), minutes: \d+ \}/.exec(script)![1]);
+  assert.ok(usd <= 2);
   const [ask, wait, run] = ['até cerca de US$ 2. Enter para continuar', 'read -r _', 'ovenbird run '].map((text) => script.indexOf(text));
   assert.ok(ask! > 0 && ask! < wait! && wait! < run!);
   assert.doesNotMatch(script, /publish|gh |push/);
