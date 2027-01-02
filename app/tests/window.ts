@@ -10,8 +10,9 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ELECTRON } from '../src/start.ts';
-import { AgentWorld } from '../../tests/agents.ts';
+import { agentSteps, AgentWorld, EDIT } from '../../tests/agents.ts';
 import { ticket } from '../../tests/tickets.ts';
+import { person as personStep } from '../../tests/world.ts';
 import { ASKED, CODING, conduct, DELIVERED, isConducted, lines, REPOSITORY, runsOf, snapshot, writeRun } from './runs.ts';
 
 const APP = path.join(import.meta.dirname, '..');
@@ -541,7 +542,7 @@ function readersOf(home: string): number[] {
 }
 
 /** `click` é o código que acha o elemento na página, e `press`, os nomes das teclas. */
-type Request = { page?: string; size?: [number, number]; press?: string[]; click?: string; drag?: string; send?: unknown; stranger?: string; close?: true };
+type Request = { page?: string; size?: [number, number]; press?: string[]; write?: string; click?: string; drag?: string; send?: unknown; stranger?: string; close?: true };
 /** Como pedir algo à janela aberta com `probe-follow.cjs`, um pedido por vez. */
 function asker(dir: string): (request: Request) => Promise<unknown> {
   let asked = 0;
@@ -1011,7 +1012,7 @@ test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquan
   mode('calado');
   await fake.until(`${cardNamed('Outra')} !== undefined`);
   await ask({ click: cardNamed('Leitor 1') });
-  await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?')`);
+  await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?') && ${FREE} !== 0`);
 
   await t.test('critério 17: um pedido que não cabe no painel, ou de outra página, é recusado sem abrir programa', async () => {
     const fits = { run: 'aaaaa1', seen: 3, verb: 'answer', option: 'approved' };
@@ -1025,7 +1026,7 @@ test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquan
     assert.deepEqual(await ask({ page: `window.ovenbird.ask(${JSON.stringify(fits)})` }), (said as unknown[])[0]);
     assert.deepEqual(orders(), []);
     await ask({ click: cardNamed('Leitor 1') });
-    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?')`);
+    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?') && ${FREE} !== 0`);
   });
   await t.test('critério 19: o clique manda o caminho marcado, a caixa se desliga com Enviando…, e o segundo clique não abre outro programa', async () => {
     assert.equal(await ask({ page: FREE }), 4);
@@ -1091,13 +1092,15 @@ test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquan
   });
   await t.test('critério 21: a execução muda por fora: a caixa antiga fica desligada, e só Ver o que mudou traz a nova', async () => {
     await ask({ click: cardNamed('Leitor 1') });
-    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?')`);
+    await fake.until(`${TURN_TEXT}.includes('Aprova no evento 3?') && ${FREE} !== 0`);
     fake.turn('aprova-5', 'painel-');
     await fake.until(`${TURN_TEXT}.includes('A execução mudou.')`);
     await sleep(1500);
     assert.match(await ask({ page: TURN_TEXT }) as string, /Aprova no evento 3\?/);
     assert.equal(await ask({ page: FREE }), 1);
-    await ask({ click: turnButton('Ver o que mudou') });
+    // O segundo clique de um clique duplo cairia num botão da caixa nova: ela começa desligada.
+    const firstSight = `new Promise((done) => { ${turnButton('Ver o que mudou')}.click(); const look = () => ${TURN_TEXT}.includes('Aprova no evento 5?') ? done(${FREE}) : requestAnimationFrame(look); look(); })`;
+    assert.equal(await ask({ page: firstSight }), 0);
     await fake.until(`${TURN_TEXT}.includes('Aprova no evento 5?') && ${FREE} === 4`);
     assert.equal(orders().length, 4);
   });
@@ -1107,7 +1110,7 @@ test('janela, critérios 17 a 21: um pedido por clique, o que a caixa diz enquan
     fake.turn('erro-5', 'painel-');
     await fake.until(`${TURN_TEXT}.includes('o arquivo mudou')`);
     fake.turn('aprova-5', 'painel-');
-    await fake.until(`${TURN}.querySelectorAll('input').length === 2`);
+    await fake.until(`${TURN}.querySelectorAll('input').length === 2 && ${FREE} !== 0`);
     assert.equal(await ask({ page: suggested }), true);
   });
   await t.test('critério 12: em 960 × 600, a caixa com os dois caminhos não fica por cima dos casos', async () => {
@@ -1262,4 +1265,99 @@ test('janela, critérios 15, 16 e 21 a 25: com o motor de verdade, a janela apro
     process.kill(again.starter.pid, 'SIGTERM');
     await closing;
   });
+});
+
+/** Um agente que não consegue seguir, e diz o motivo e o que já tentou. */
+const STUCK = `answer('contradiction', { summary: 'O aviso do topo diz o contrário.', stop: { reason: 'ticket_conflict', tried: ['li o aviso', 'procurei no ticket'] } });`;
+const FIXED = `${EDIT} answer('done', { summary: 'troquei a cor' });`;
+
+// Passa de 5 s pelo que prova: a janela de verdade, com o condutor de verdade, até a pergunta e depois dela.
+test('janela, critérios 26 a 30: com o motor de verdade, a janela responde a uma pergunta, pelo mouse e pelo teclado', { timeout: 120_000 }, async (t) => {
+  const world = new AgentWorld(t, { script: { implementer: [STUCK, `await sleep(1500); ${STUCK}`, `await sleep(1500); ${STUCK}`, FIXED] }, steps: agentSteps({ ask: personStep({ recheck: 'prove', continue: 'plan', change_ticket: 'approve', cancel: 'cancelled' }) }) });
+  fs.writeFileSync(world.path('ticket.md'), ticket({ title: 'Com dúvida' }));
+  const id = world.run();
+  await until(() => world.status(id).state === 'waiting' || undefined, 'a aprovação');
+  assert.equal(world.cli('answer', id, 'approved').code, 0);
+  const asks = (count: number): Promise<unknown> => until(() => world.story(id).filter((line) => line === 'asked ask').length === count || undefined, `a pergunta ${count}`);
+  await asks(1);
+  const dir = folder(t);
+  const { screen, starter } = await opened(t, [process.execPath, OPEN, USED, FOLLOW], world.home, { PATH: world.env.PATH!, PROBE_DIR: dir });
+  const ask = asker(dir);
+  const shows = async (code: string): Promise<number> =>
+    await ask({ page: `new Promise((done, fail) => { const end = Date.now() + 15000; const look = () => (${code}) ? done(Date.now()) : Date.now() > end ? fail(new Error(document.body.innerText)) : setTimeout(look, 10); look(); })` }) as number;
+  const option = (title: string): string => `[...${PANEL}.querySelectorAll('.run-option')].find((one) => one.innerText.startsWith('${title}'))`;
+  const FIELD = `${TURN}.querySelector('textarea')`;
+  const isFree = `${option('Continuar')}?.disabled === false`;
+  const answers = (): string[] => world.events(id).filter(({ type }) => type === 'answered').slice(1).map((event) => { const { verdict, text } = event as unknown as { verdict: string; text: string }; return `${verdict}: ${text}`; });
+  await shows(`${cardNamed('Com dúvida')} !== undefined`);
+  await ask({ click: cardNamed('Com dúvida') });
+  await shows(isFree);
+
+  await t.test('critérios 26 e 27: o que o agente disse, o que tentou e as respostas do motor', async () => {
+    const said = (await ask({ page: `${PANEL}.querySelector('.run-main').innerText.replace(/\\s+/g, ' ')` })) as string;
+    for (const part of ['Decidir o que apareceu', 'O aviso do topo diz o contrário.', 'Já tentei:', 'li o aviso', 'procurei no ticket']) assert.ok(said.includes(part), `${part}: ${said}`);
+    assert.deepEqual(await ask({ page: `[...${PANEL}.querySelectorAll('.run-option-title')].map((one) => one.textContent)` }), ['Seguir para prove', 'Continuar', 'Mudar o ticket']);
+  });
+  await t.test('critério 12: em 960 × 600, a caixa da pergunta não fica por cima dos casos', async () => {
+    const position = `getComputedStyle(${TURN}).position`;
+    await ask({ size: [1440, 900] });
+    await shows(`${position} === 'sticky'`);
+    await ask({ size: [960, 600] });
+    await shows(`${position} === 'static'`);
+    await ask({ size: [1440, 900] });
+    await shows(`${position} === 'sticky'`);
+  });
+  await t.test('critério 28: a tecla só leva o foco à resposta; no campo, ela é texto', async () => {
+    await ask({ press: ['3'] });
+    await shows(`document.activeElement === ${option('Mudar o ticket')}`);
+    await ask({ click: FIELD });
+    await ask({ press: ['1'] });
+    assert.equal(await ask({ page: `document.activeElement === ${FIELD}` }), true);
+    assert.deepEqual(answers(), []);
+  });
+  await t.test('critério 30: a resposta que não aceita texto é recusada pelo motor, e o texto fica', async () => {
+    await ask({ click: FIELD });
+    await ask({ write: 'mude o aviso' });
+    await shows(`${FIELD}.value === 'mude o aviso'`);
+    await ask({ click: option('Mudar o ticket') });
+    await shows(`${TURN_TEXT}.includes('O Ovenbird não aceitou:') && ${isFree}`);
+    assert.equal(await ask({ page: `${FIELD}.value` }), 'mude o aviso');
+    assert.equal(await ask({ page: `document.activeElement === ${FIELD}` }), true, 'o foco volta ao texto');
+    assert.deepEqual(answers(), []);
+  });
+  await t.test('critério 29: Enter quebra a linha, e Ctrl+Enter envia o texto a quem planeja', async () => {
+    await ask({ click: FIELD });
+    await ask({ press: ['End', 'Enter'] });
+    await ask({ write: 'e o rodapé' });
+    await shows(`${FIELD}.value.includes('\\n')`);
+    assert.deepEqual(answers(), []);
+    await ask({ press: ['Control+Enter'] });
+    const at = await shows(`${PANEL}.querySelector('.run-step[data-state="now"]') !== null`);
+    await until(() => answers().length === 1 || undefined, 'a resposta');
+    assert.match(answers()[0]!, /^continue: mude o aviso\n ?e o rodapé$/);
+    const { at: saved } = world.events(id).findLast(({ type }) => type === 'answered') as unknown as { at: string };
+    t.diagnostic(`responde: ${at - Date.parse(saved)} ms`);
+    assert.ok(at - Date.parse(saved) <= CHANGE + DRAW);
+  });
+  await t.test('critério 28: o clique numa resposta vai com o texto do campo, que começa vazio na pergunta seguinte', async () => {
+    await asks(2);
+    await shows(isFree);
+    assert.equal(await ask({ page: `${FIELD}.value` }), '');
+    await ask({ click: FIELD });
+    await ask({ write: 'agora vai' });
+    await ask({ click: option('Continuar') });
+    await until(() => answers().length === 2 || undefined, 'a segunda resposta');
+    assert.equal(answers()[1], 'continue: agora vai');
+    await asks(3);
+    await shows(isFree);
+    await ask({ click: FIELD });
+    await ask({ write: '  ' });
+    await ask({ click: option('Continuar') });
+    await until(() => answers().length === 3 || undefined, 'a terceira resposta');
+    assert.equal(answers()[2], 'continue: ', 'só espaços não vão como texto');
+    await until(() => world.status(id).state === 'delivered' || undefined, 'a entrega');
+  });
+  const ended = finish(screen);
+  process.kill(starter.pid, 'SIGTERM');
+  await ended;
 });

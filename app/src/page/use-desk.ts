@@ -6,19 +6,19 @@ import { type Desk, type DeskEvent, EMPTY_DESK, nextDesk } from './desk.ts';
 /** Quanto a caixa espera a resposta do motor antes de dizer que ainda espera. */
 const SLOW_MS = 10_000;
 
-/** O que a caixa faz com os cliques: manda uma das respostas oferecidas, ou mostra o que mudou. */
-export type Send = (box: Box, option: string) => void;
+/** O que um clique numa resposta faz: manda a oferecida, com o texto da pessoa, se houver. */
+export type Send = (box: Box, option: string, text?: string) => void;
 
 export function useDesk(): { desk: Desk; tell: (event: DeskEvent) => void; send: Send } {
   const [desk, tell] = useReducer(nextDesk, EMPTY_DESK);
   // Dois cliques no mesmo instante chegam antes de a caixa se desenhar desligada: o segundo não faz nada.
   const asking = useRef(new Set<string>());
-  const send = useCallback<Send>(({ run: { run, seen } }, option) => {
+  const send = useCallback<Send>(({ run: { run, seen } }, option, text = '') => {
     if (asking.current.has(run)) return;
     asking.current.add(run);
     tell({ type: 'sent', run, option });
     const slow = setTimeout(() => tell({ type: 'slow', run }), SLOW_MS);
-    window.ovenbird.ask({ run, seen, verb: 'answer', option })
+    window.ovenbird.ask({ run, seen, verb: 'answer', option, ...(text.trim() === '' ? {} : { text }) })
       .catch((error: unknown) => ({ unknown: error instanceof Error ? error.message : String(error) }))
       .then((outcome) => {
         clearTimeout(slow);

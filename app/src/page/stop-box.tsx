@@ -1,18 +1,39 @@
 // A caixa de "Sua vez": a pergunta, as respostas que o motor aceita e o que houve com o pedido. Só desenha: o estado vem de `box.ts`.
-import { useId, useState } from 'react';
+import { type KeyboardEvent as Press, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { PanelStop } from '../../../src/panel.ts';
 import type { Box } from './box.ts';
-import { clean } from './view.ts';
+import type { Draft } from './desk.ts';
+import { clean, cleanLines } from './view.ts';
 
-/** O que a caixa precisa para responder: o estado dela e o que os botões fazem. */
-export type Turn = { box: Box; send: (option: string) => void; look: () => void };
+/** O que a caixa precisa para responder: o estado dela, o que a pessoa já escreveu e o que os botões e o campo fazem. */
+export type Turn = { box: Box; draft: Draft; type: (text: string) => void; send: (option: string, text?: string) => void; look: () => void };
 
 /** As duas respostas que aprovam. As outras leem o ticket de novo. */
 const APPROVING: readonly string[] = ['approved', 'approved_short'];
 /** A cor de `Sua vez` vai no elemento, e não no CSS: um teste só a aceita em regras de `.you `. */
 const YOURS = { color: 'var(--you)' };
+/** O máximo de caracteres do texto, como o motor o confere. */
+const TEXT_LIMIT = 10_000;
 const LOCK = 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM7 11V7a5 5 0 0 1 10 0v4';
 const SENDING = 'Enviando…';
+
+/** Por quanto tempo uma caixa nova não aceita cliques. */
+const SETTLE_MS = 500;
+
+/**
+ * Diz se a caixa acabou de aparecer. Ela entra no lugar de outra, e o segundo clique de um clique duplo em "Ver o que mudou" cairia
+ * num botão dela, respondendo ao que a pessoa ainda não leu.
+ */
+function useFresh(): boolean {
+  const [isFresh, setFresh] = useState(false);
+  // Antes de a janela desenhar: um efeito comum deixaria a caixa ligada por um instante.
+  useLayoutEffect(() => {
+    setFresh(true);
+    const settle = setTimeout(() => setFresh(false), SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, []);
+  return isFresh;
+}
 
 /** As frases do pedido. O lugar fica sempre na página: o leitor de tela só anuncia o texto que entra num lugar que ele já conhece. */
 export function Notes({ box: { notes, canLook }, look }: Pick<Turn, 'box' | 'look'>) {
@@ -68,8 +89,20 @@ function Paths({ paths, approving, chosen, isOff, choose }: PathsProps) {
   );
 }
 
+/** O alto da caixa: a espera e a pergunta. */
+function Question({ stop }: { stop: PanelStop }) {
+  const ago = clean(stop.ago ?? '');
+  return (
+    <div className="run-question">
+      <p className="run-ago" style={YOURS}><span aria-hidden="true" />{ago === '' ? 'Sua vez' : `Sua vez, ${ago}`}</p>
+      <h3>{clean(stop.question)}</h3>
+    </div>
+  );
+}
+
 /** A caixa de uma aprovação. Com erros, ela não oferece aprovar. Quem a chama troca a `key` a cada pergunta, e a escolha recomeça na sugerida. */
-export function ApprovalBox({ stop, box, send, look }: Turn & { stop: PanelStop }) {
+export function ApprovalBox({ stop, box, draft, send, look }: Omit<Turn, 'type'> & { stop: PanelStop }) {
+  const isOff = useFresh() || box.isOff;
   const approving = stop.options.filter(({ verdict }) => APPROVING.includes(verdict));
   const rest = stop.options.filter(({ verdict }) => !APPROVING.includes(verdict));
   const suggested = stop.paths?.chosen === 'short' ? 'approved_short' : 'approved';
@@ -78,27 +111,103 @@ export function ApprovalBox({ stop, box, send, look }: Turn & { stop: PanelStop 
   // Com um pedido a caminho, vale o que foi mandado, também se o painel fechou e voltou.
   const wanted = box.sending !== null && APPROVING.includes(box.sending) ? box.sending : picked ?? suggested;
   const chosen = (approving.find(({ verdict }) => verdict === wanted) ?? approving[0])?.verdict;
-  const ago = clean(stop.ago ?? '');
   return (
     <div className="run-turn" role="group" aria-label="Sua vez">
-      <div className="run-question">
-        <p className="run-ago" style={YOURS}><span aria-hidden="true" />{ago === '' ? 'Sua vez' : `Sua vez, ${ago}`}</p>
-        <h3>{clean(stop.question)}</h3>
-      </div>
+      <Question stop={stop} />
       {stop.errors === undefined || stop.errors.length === 0 ? null : <div className="run-errors">{stop.errors.map((error, index) => <p key={index}>{clean(error)}</p>)}</div>}
-      {stop.paths === undefined || chosen === undefined ? null : <Paths paths={stop.paths} approving={approving} chosen={chosen} isOff={box.isOff} choose={pick} />}
+      {stop.paths === undefined || chosen === undefined ? null : <Paths paths={stop.paths} approving={approving} chosen={chosen} isOff={isOff} choose={pick} />}
+      <Before draft={draft} />
       <Notes box={box} look={look} />
       {chosen === undefined ? null : (
         <div className="run-go">
-          <button type="button" className="run-act" disabled={box.isOff} onClick={() => send(chosen)}>{box.sending === chosen ? SENDING : 'Aprovar e começar'}</button>
+          <button type="button" className="run-act" disabled={isOff} onClick={() => send(chosen)}>{box.sending === chosen ? SENDING : 'Aprovar e começar'}</button>
         </div>
       )}
       {rest.map(({ verdict, title, help }) => (
         <div className="run-other" key={verdict}>
           <p title={clean(help ?? '') || undefined}>{clean(help ?? '')}</p>
-          <button type="button" className="run-plain" disabled={box.isOff} onClick={() => send(verdict)}>{box.sending === verdict ? SENDING : clean(title)}</button>
+          <button type="button" className="run-plain" disabled={isOff} onClick={() => send(verdict)}>{box.sending === verdict ? SENDING : clean(title)}</button>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** O que a pessoa escreveu para uma pergunta anterior, para copiar. */
+function Before({ draft }: Pick<Turn, 'draft'>) {
+  const text = cleanLines(draft.before ?? '');
+  return text === '' ? null : (
+    <div className="run-before">
+      <p>Você tinha escrito:</p>
+      <pre>{text}</pre>
+    </div>
+  );
+}
+
+/** O campo do texto livre, que vai com a resposta em que a pessoa clicar. `usual` é a que "Enviar" usa. */
+function Words({ usual, isOff, draft, type, submit, isSending }: Pick<Turn, 'draft' | 'type'> & { usual: string; isOff: boolean; submit: () => void; isSending: boolean }) {
+  const canSend = !isOff && draft.text.trim() !== '';
+  const press = (event: Press): void => {
+    if (event.key !== 'Enter' || !event.ctrlKey || !canSend) return;
+    event.preventDefault();
+    submit();
+  };
+  const help = useId();
+  return (
+    <div className="run-words">
+      <div className="run-field">
+        {/* Com o pedido a caminho ou a caixa travada, o texto não muda, e ainda dá para copiar. */}
+        <textarea rows={1} maxLength={TEXT_LIMIT} placeholder="Ou escreva do seu jeito" aria-label="Ou escreva do seu jeito" aria-describedby={help} value={draft.text} readOnly={isOff} onChange={({ target }) => type(target.value)} onKeyDown={press} />
+        <button type="button" className="run-plain" disabled={!canSend} onClick={submit}>{isSending ? SENDING : 'Enviar'}</button>
+      </div>
+      <p id={help}>{`O texto vai junto com a opção que você clicar. Enviar usa “${usual}”.${draft.text.length < TEXT_LIMIT ? '' : ' O texto chegou ao limite de 10.000 caracteres, e o resto não entra.'}`}</p>
+    </div>
+  );
+}
+
+/** A caixa de uma pergunta: uma linha por resposta que o motor aceita, com a tecla que leva até ela, e o campo do texto livre. */
+export function AnswerBox({ stop, box, draft, type, send, look }: Turn & { stop: PanelStop }) {
+  const list = useRef<HTMLDivElement>(null);
+  // Diz qual botão mostra "Enviando…": o da resposta, ou "Enviar", que usa a mesma.
+  const [isTyped, setTyped] = useState(false);
+  const isOff = useFresh() || box.isOff;
+  const options = stop.options ?? [];
+  const usual = options.find(({ verdict }) => verdict === stop.textGoesTo);
+  const go = (verdict: string, isFromField: boolean): void => {
+    setTyped(isFromField);
+    send(verdict, draft.text);
+  };
+  useEffect(() => {
+    // As teclas só levam o foco à opção: quem responde é Enter ou Espaço. Num campo, são texto.
+    const press = (event: KeyboardEvent): void => {
+      if (!/^[1-9]$/.test(event.key) || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.target instanceof Element && event.target.closest('textarea, input') !== null) return;
+      list.current?.querySelectorAll('button')[Number(event.key) - 1]?.focus();
+    };
+    document.addEventListener('keydown', press);
+    return () => document.removeEventListener('keydown', press);
+  }, []);
+  const wasOff = useRef(false);
+  useEffect(() => {
+    // Recusada a resposta, o foco volta ao texto que a pessoa vai acertar. No painel, a tecla 1 e um espaço responderiam.
+    if (wasOff.current && !box.isOff && draft.text !== '') list.current?.parentElement?.querySelector('textarea')?.focus({ preventScroll: true });
+    wasOff.current = box.isOff;
+  }, [box.isOff, draft.text]);
+  return (
+    <div className="run-turn" role="group" aria-label="Sua vez">
+      <Question stop={stop} />
+      <div className="run-options" ref={list}>
+        {options.map(({ verdict, title, help }, index) => (
+          <button type="button" className="run-option" key={verdict} disabled={isOff} onClick={() => go(verdict, false)}>
+            <span className="run-option-title">{box.sending === verdict && !isTyped ? SENDING : clean(title)}</span>
+            <span className="run-option-help">{clean(help ?? '')}</span>
+            {index < 9 ? <kbd aria-hidden="true">{index + 1}</kbd> : null}
+          </button>
+        ))}
+      </div>
+      <Notes box={box} look={look} />
+      <Before draft={draft} />
+      {usual === undefined ? null : <Words usual={clean(usual.title)} isOff={isOff} draft={draft} type={type} submit={() => go(usual.verdict, true)} isSending={box.sending !== null && isTyped} />}
     </div>
   );
 }

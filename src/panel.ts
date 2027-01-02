@@ -244,8 +244,8 @@ function headingOf(flow: Flow, state: RunState): string | undefined {
 
 /**
  * A caixa de uma nova prova abandonada pela metade, que vale antes de todas as outras, também a de um limite. Só vale com a conferência
- * do disco (`halfAbandoned`) e numa execução que espera a pessoa. Não tem o botão de retomar, porque o motor a recusa: o comando
- * do terminal a termina. Um erro não dá caixa.
+ * do disco (`halfAbandoned`) e numa execução que espera a pessoa. Não tem o botão de retomar, porque o motor a recusa: o `cancel` dela
+ * a termina. Um erro não dá caixa.
  */
 function abandonedBox(one: Seen, flow: Flow, state: RunState, at: string, disk: PanelDisk): HaltBox | undefined {
   try {

@@ -512,6 +512,8 @@ test('janela, critério 17: a caixa com a forma certa é aceita, e a mensagem sa
       accepted(withPaths({ chosen, locked, why: 'w' }), `caminho ${chosen} trancado ${locked} com porquê`);
     }
   }
+  accepted(withStop({ act: 'answer', why: 'w', reason: 'r', tried: ['t'], textGoesTo: 'v' }), 'pergunta completa');
+  accepted(withStop({ act: 'answer', tried: [] }), 'nada tentado');
   accepted(withStop({ errors: [] }), 'erros vazios');
   accepted(withStop({ errors: ['e'] }), 'erro com texto');
   accepted(withStop({ novo: 1, options: [{ ...GOOD_OPTION, novo: 1 }], paths: { ...STOP.paths, novo: 1 } }), 'campos que a janela não conhece');
@@ -537,6 +539,8 @@ test('janela, critério 17: a caixa com outra forma recusa a linha inteira', () 
     ['trancado ausente', withPaths({ locked: undefined })], ['trancado texto', withPaths({ locked: 'false' })],
     ['linha ausente', withPaths({ line: undefined })], ['linha número', withPaths({ line: 1 })],
     ['porquê número', withPaths({ why: 1 })], ['porquê nulo', withPaths({ why: null })],
+    ['resumo número', withStop({ why: 1 })], ['motivo nulo', withStop({ reason: null })], ['destino do texto lista', withStop({ textGoesTo: ['v'] })],
+    ['tentativas texto', withStop({ tried: 't' })], ['tentativa número', withStop({ tried: ['t', 1] })],
     ['erros texto', withStop({ errors: 'e' })], ['erros nulos', withStop({ errors: null })],
     ['erro número', withStop({ errors: [1] })], ['erro nulo entre textos', withStop({ errors: ['e', null] })],
   ];

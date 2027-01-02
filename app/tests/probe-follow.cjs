@@ -17,15 +17,22 @@ app.on('browser-window-created', (_, window) => {
     for (let i = 0; !window.isDestroyed(); i++) {
       const file = path.join(dir, `pedido-${i}.json`);
       while (!fs.existsSync(file)) await sleep(10);
-      /** @type {{ page?: string, size?: [number, number], press?: string[], click?: string, drag?: string, send?: unknown, stranger?: string, close?: true }} */
-      const { page, size, press, click, drag, send, stranger, close } = JSON.parse(fs.readFileSync(file, 'utf8'));
+      /** @type {{ page?: string, size?: [number, number], press?: string[], write?: string, click?: string, drag?: string, send?: unknown, stranger?: string, close?: true }} */
+      const { page, size, press, write, click, drag, send, stranger, close } = JSON.parse(fs.readFileSync(file, 'utf8'));
       if (size !== undefined) window.setSize(...size);
       // O teclado e o mouse passam pelo Chromium, como os da pessoa, e não por um evento que a página cria.
       if (press !== undefined || click !== undefined || drag !== undefined) window.webContents.focus();
-      for (const keyCode of press ?? []) {
-        for (const type of /** @type {const} */ (['rawKeyDown', 'char', 'keyUp'])) if (type !== 'char' || keyCode === 'Enter') window.webContents.sendInputEvent({ type, keyCode: type === 'char' ? '\r' : keyCode });
+      for (const keys of press ?? []) {
+        // `Control+Enter` aperta as duas juntas.
+        const keyCode = keys.replace('Control+', '');
+        const modifiers = keys === keyCode ? [] : [/** @type {const} */ ('control')];
+        for (const type of /** @type {const} */ (['rawKeyDown', 'char', 'keyUp'])) if (type !== 'char' || keyCode === 'Enter') window.webContents.sendInputEvent({ type, keyCode: type === 'char' ? '\r' : keyCode, modifiers });
       }
+      // No campo que tem o foco, como quem escreve.
+      if (write !== undefined) await window.webContents.insertText(write);
       if (click !== undefined) {
+        // Uma caixa recém-aberta começa desligada, e a pessoa espera o botão.
+        await window.webContents.executeJavaScript(`new Promise((done) => { const end = Date.now() + 2000; const look = () => (${click})?.disabled !== true || Date.now() > end ? done(true) : setTimeout(look, 10); look(); })`);
         // No canto de cima do elemento, e não no meio: outro elemento pode estar por cima dele.
         const { x, y } = await window.webContents.executeJavaScript(`(() => { const { x, y } = (${click}).getBoundingClientRect(); return { x: Math.round(x + 5), y: Math.round(y + 5) }; })()`);
         for (const type of /** @type {const} */ (['mouseDown', 'mouseUp'])) window.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });

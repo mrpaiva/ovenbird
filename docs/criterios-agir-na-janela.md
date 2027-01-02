@@ -210,9 +210,21 @@ Da [issue 247](https://github.com/mrpaiva/ovenbird/issues/247). O painel de uma 
 | 23 | o pedido termina sozinho se a janela morre no meio, e não deixa trava | passou | `app/tests/window.ts`, `janela, critérios 15, 16 e 21 a 25` |
 | 25 | "Ler o ticket de novo" traz a versão nova, ou os erros dela | passou | `app/tests/window.ts`, `janela, critérios 15, 16 e 21 a 25` |
 
+## Parte 3-2: responder pela janela
+
+Da [issue 248](https://github.com/mrpaiva/ovenbird/issues/248). O painel de uma pergunta ganha a caixa com as respostas do motor e o campo do texto livre. Os testes que abrem o Electron usam o condutor de verdade, com um agente de mentira.
+
+| # | Critério | Resultado | Onde olhar |
+| --- | --- | --- | --- |
+| 21 | o texto escrito para uma pergunta não passa para o campo da seguinte: fica acima dele, em "Você tinha escrito:", também numa aprovação; toda caixa nova começa desligada por meio segundo, e um clique duplo em "Ver o que mudou" não responde | passou | `app/tests/desk.test.ts` e `app/tests/stop-box.test.ts`, `janela, critério 21`; `app/tests/window.ts`, `janela, critérios 17 a 21` |
+| 26 | embaixo do título, os casos que passaram; depois, o resumo do último passo, o motivo e "Já tentei:" | passou; visto no Electron em 1440 × 900, no escuro, igual à tela aprovada, menos o que a spec lista | `app/tests/stop-box.test.ts` e `app/tests/window.ts`, `janela, critério 26` |
+| 27 | uma linha por resposta do motor, na ordem dele, com o título, o apoio e a tecla | passou | `app/tests/stop-box.test.ts`, `janela, critério 27` |
+| 28 | o clique grava a resposta com o texto do campo, e o passo seguinte aparece em cerca de 0,5 s; as teclas de 1 a 9 só levam o foco, e no campo são texto | passou | `app/tests/window.ts`, `janela, critérios 26 a 30` |
+| 29 | "Enviar" e Ctrl+Enter gravam o texto com a resposta que o motor indica; Enter quebra a linha; sem texto, "Enviar" fica desligado; sem resposta para o texto, não há campo | passou | `app/tests/window.ts` e `app/tests/stop-box.test.ts`, `janela, critério 29` |
+| 30 | a recusa do motor aparece na caixa, e o texto fica, também com o painel fechado | passou | `app/tests/window.ts`, `app/tests/stop-box.test.ts` e `app/tests/desk.test.ts`, `janela, critério 30` |
+
 ## O que falta
 
-- Na parte 3-2: a caixa da pergunta na janela, com o desenho, as teclas de 1 a 9, o clique, o campo "Ou escreva do seu jeito" e a conferência dos campos novos (`reason`, `tried`, `textGoesTo` e `intro`), critérios 26, 27 e 29 da spec.
-- O desenho da aprovação foi visto numa tela virtual, e ainda não na tela da pessoa.
+- O desenho da aprovação e o da pergunta foram vistos numa tela virtual, e ainda não na tela da pessoa.
 - Da parte 4-1, falta só a janela: a parte 4-2 faz o desenho, o botão de retomar (critérios 31 a 34), as linhas do terminal (critério 35) e a conferência na janela dos campos novos, `usage`, `resume` e `cancel`. O botão que cancela a nova prova é da parte 5-2.
 - O programa já aceita `cancel`, e o leitor já traz os textos da confirmação (critérios 36 e 38). `app/src/order.ts` ainda não manda `cancel` nem aceita `kept`; falta, na parte 5-2, a confirmação na janela, com o desenho, o foco em "Voltar", o clique e a conferência do campo `cancel`.
