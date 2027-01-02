@@ -158,3 +158,13 @@ Revisado: `20c840e`, da execução `55vzmr`, sobre `a454122`, em 2027-01-02, por
 - **Consertos errados:** de 36, 14 passavam pelos testes; dois não mudam nada, e os outros 12 ganharam teste na junção.
 
 **Fica, por ser raro:** num repositório corrompido, em que a branch `onda` aponta para um commit que não existe, o comando diz `válido`.
+
+## Issue 115, parte 7: uma execução da onda só anda pela onda
+
+Revisado: `f42c879`, da execução `vyk6zn`, sobre `fd4750b`, em 2027-01-02, por quem não escreveu o código. **Veredito: passa, sem defeito.**
+
+- **Critérios 1 e 2:** conferidos pelos comandos, com execuções escritas à mão.
+- **Fora da onda:** 896 comparações de comandos iguais às de antes, e 166 testes passam.
+- **Consertos errados:** de 27, os testes pegaram 25; os outros dois ganharam teste na junção, e o pedido que vem da janela também.
+
+**Fica para quando a onda gravar execuções:** um campo `wave` malformado no registro dá o erro do JavaScript, em inglês.

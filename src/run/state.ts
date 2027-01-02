@@ -1,6 +1,6 @@
 import { type BaselineCheck, itemsBy, type Kept, type NewResult, type OldResult, type Pending, type PlanRule, type Prefixes, type Proof, type ReviewResult } from './results.ts';
 import { APPROVED_SHORT, AS_IS, approvalStep, type Flow, hasProof, isApproval, isApproving, isDeliver, isProve, isRecord, isTerminal, offersShort, own, proveStep, type Terminal, usesCopy } from './flow.ts';
-import { AFTER_END, type CaseRecord, type PointingRole, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage, type WaitsOn } from './journal.ts';
+import { AFTER_END, type CaseRecord, type PointingRole, type Slot, type Compared, type Pause, type RunEvent, type TicketVersion, UnreadableJournal, type Usage, type WaitsOn, type WaveOfRun } from './journal.ts';
 import { STOP_REASONS, type StopReason } from './runtime.ts';
 
 /** Por que a fábrica chamou a pessoa: um motivo com nome, ou o passo e o que ele respondeu, ou o limite que ele esgotou. */
@@ -120,6 +120,8 @@ export type Replied = { session: string; base?: string; proof?: number; path?: P
 export type RunState = {
   project: string;
   createdAt: string;
+  /** A onda e a parte de que a execução é. Ausente fora de uma onda. */
+  wave?: WaveOfRun;
   /** Algum passo que não é de pessoa já começou, ou a execução pausou no pedido mínimo, que vem antes dele. */
   worked: boolean;
   /** Toda vez que chamou a pessoa, fora a aprovação do ticket. */
@@ -431,6 +433,7 @@ function apply(flow: Flow, state: RunState, event: RunEvent): void {
     case 'run_created':
       state.project = event.project;
       state.createdAt = event.at;
+      if (event.wave !== undefined) state.wave = event.wave;
       if (event.ticket !== undefined) state.ticket = { ...event.ticket, approved: false };
       if (event.base !== undefined) state.base = event.base;
       if (event.from !== undefined) state.from = event.from;

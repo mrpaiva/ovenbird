@@ -83,3 +83,9 @@ projeto loja, na branch onda/n, a partir de main
 - O identificador vale antes do nome: se o nome é de mais de uma onda, o comando pede o identificador.
 
 Nenhum comando cria uma onda ainda: ela só aparece quando o `wave start`, que vem depois, grava os eventos. `--json` também vem depois, e até lá sai com 2.
+
+## Uma execução que é da onda
+
+Uma execução que é de uma onda só anda pela onda. `answer`, `resume` (também com `--now`), `cancel`, `reprove` e `publish` (com e sem destino) saem com 1 e dizem `esta execução é da onda n; use ovenbird wave`, sem gravar nem enviar nada. A recusa vem antes da máquina, de `--seen` e do estado. `review` e `stats` valem como nas outras execuções.
+
+`ovenbird status <execução>` mostra `onda: n, parte 46` logo depois de `estado:`, e o `--json` traz `wave`, com `id`, `name` e `part`. Fora da onda, nem a linha nem o campo aparecem. Nenhum comando cria uma execução assim ainda.

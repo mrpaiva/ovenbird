@@ -84,6 +84,8 @@ type Details = Row & {
   seen?: number;
   /** O caminho inteiro da pasta da execução. */
   dir?: string;
+  /** A onda e a parte de que a execução é. Ausente fora de uma onda. */
+  wave?: RunState['wave'];
   /** Quanto cada etapa levou, em segundos. Ausente antes da primeira. */
   times?: Times;
   /** Só numa entrega. */
@@ -148,6 +150,7 @@ function toDetails(view: RunView, awaited?: Awaited): Details {
     ...base,
     seen: state.lastSeq,
     dir: run.dir,
+    ...(state.wave === undefined ? {} : { wave: state.wave }),
     ...(releases === undefined ? {} : { releases }),
     ...(state.path === undefined || state.ticket?.approved !== true ? {} : { path: { now: state.path, ...(state.widened === undefined ? {} : { left_short: state.widened }) } }),
     ...(times.stages.length === 0 && times.waiting_dependency === undefined ? {} : { times }),
@@ -457,6 +460,7 @@ export function printRun(view: RunView, json: boolean): void {
   console.log(`execução: ${row.id}`);
   console.log(`ticket: ${row.title}`);
   console.log(`estado: ${stateText(row)}`);
+  if (row.wave !== undefined) console.log(`onda: ${oneLine(row.wave.name)}, parte ${oneLine(row.wave.part)}`);
   for (const line of awaited?.lines ?? []) console.log(line);
   if (row.queue !== undefined) console.log(`esperando: ${queueText(row.queue)}`);
   if (row.detail) for (const [i, line] of (row.reason === CHECKS_FAILING ? row.detail.split('\n') : [row.detail]).entries()) console.log(`${i === 0 ? 'detalhe: ' : '  '}${oneLine(line)}`);

@@ -264,7 +264,7 @@ None - nenhuma rota de rede. Comandos novos, de quem tem acesso à conta na máq
 - `ovenbird wave review <onda> <aceitaria|recusaria> [motivo]`: avalia a onda
 - `ovenbird wave publish <onda> [<dono/repositório>]`: abre o PR; sem destino, só mostra
 
-Comandos que mudam: `setup` e `run` (critério 1), `check` e `ticket` (8), `status` (1 a 4), `pending` e `stats` (44, 45), `answer`, `cancel` e `publish` (20).
+Comandos que mudam: `setup` e `run` (critério 1), `check` e `ticket` (8), `status` (1 a 4, 20), `pending` e `stats` (44, 45), `answer`, `resume`, `cancel`, `reprove` e `publish` (20).
 
 ## Landing
 
@@ -275,7 +275,7 @@ Comandos que mudam: `setup` e `run` (critério 1), `check` e `ticket` (8), `stat
 | 3. Divisão em campos fixos | veredito `split`, com `{ "parts": [{ "title": "…", "items": ["T9-C1"], "after": [1], "why": "…" }] }`; cada item em exatamente uma parte. A de conserto fica fora desta regra: não tem itens, não se divide, e há uma só | item em mais de uma parte: a soma cresceria a cada divisão, e nada garantiria o fim |
 | 4. Uma branch por onda | `refs/heads/onda/<nome>`, só com avanço direto, um commit por entrega com `Ovenbird-Run: <id>` | juntar cada entrega na `main` (Q1): o erro chegaria antes de a pessoa ver |
 | 5. O ticket diz o que cobre | `- covers: T9-C1, T9-C3` em `## Scope`, e cada critério termina com `[T9-C1]` | comparar os textos: uma frase reescrita pareceria um critério novo |
-| 6. Quem respondeu fica no evento | `answered` ganha `"by": "wave"`, e `run_created` ganha `"wave": { "id": "…", "part": "46.1" }` | adivinhar pelo texto da resposta: a pessoa pode escrever o mesmo texto |
+| 6. Quem respondeu fica no evento | `answered` ganha `"by": "wave"`, e `run_created` ganha `"wave": { "id": "…", "name": "…", "part": "46.1" }`; o nome vai junto para a recusa não depender de outra pasta | adivinhar pelo texto da resposta: a pessoa pode escrever o mesmo texto |
 | 7. A onda tem fluxo próprio | em `project.json`, `"wave": { "flow": "onda/flow.json" }`; o exemplo novo tem `review: clean → audit → deliver` e `plan: split → ask_split` | o condutor enfiar passos no fluxo de hoje: contraria a D1, e o fluxo que roda não seria o do arquivo |
 
 Os campos da decisão 2, nos eventos que a issue 115, parte 6, já lê:
@@ -380,8 +380,10 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
 19. IF o condutor da onda cai THEN `wave status` SHALL mostrar `failed (interrupted)`, e `wave resume` SHALL continuar sem repetir execução nem entrega
     - a issue 115, parte 6, cobre a primeira metade: `wave status` mostra `failed (interrupted)` quando ninguém segura a trava; `wave resume` fica para uma parte seguinte
     - caiu entre criar a execução e gravar → acha a execução pelo campo `wave` dela
-20. WHEN a pessoa roda `answer`, `resume`, `cancel` ou `publish` numa execução da onda THEN the system SHALL recusar com 1: `esta execução é da onda <nome>; use ovenbird wave`
-    - `wave cancel` encerra as execuções, e guarda a branch da onda e as entregas
+20. WHEN a pessoa roda `answer`, `resume`, `cancel`, `reprove` ou `publish` numa execução da onda THEN the system SHALL recusar com 1: `esta execução é da onda <nome>; use ovenbird wave`
+    - `wave cancel` encerra as execuções, e guarda a branch da onda e as entregas; fica para uma parte seguinte
+    - vale também para `resume --now` e para `publish` com e sem destino, sem gravar nem enviar nada, e é a primeira recusa: vem antes da máquina, de `--seen` e do estado
+    - `status <execução>` mostra `onda: <nome>, parte <parte>` logo depois de `estado:`, e o `--json` traz `wave`; a issue 115, parte 7, cobre tudo isso
 
 ### S3: Nenhuma parada à toa (P1)
 
