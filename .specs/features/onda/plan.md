@@ -92,7 +92,7 @@ flowchart TD
   ] }
 ```
 
-`criteria` são números da spec. `after` e `allows` podem faltar. `allows` aceita `dados`, `login ou permissão`, `dinheiro`, `dependência`, `roda sozinho`, `atualização automática` e `regra do repositório`. `ticket` é um ticket que a pessoa já leu, e dispensa a escrita. Não há campo de gasto nem de tempo da onda.
+`criteria` são números da spec. `after` e `allows` podem faltar. `allows` aceita `dados`, `login ou permissão`, `dinheiro`, `dependência`, `roda sozinho`, `atualização automática` e `regra do repositório`. `ticket` é um ticket que a pessoa já leu, e dispensa a escrita; na S2 ele é obrigatório, e o exemplo acima só vale inteiro depois dela. Não há campo de gasto nem de tempo da onda.
 
 **Item:** a unidade que se cobre e se divide. É cada linha `- [ ] T9-C1 [critério 22] …` da issue. Se a issue não tem linhas assim, é cada critério da spec. **Parte:** o que vira um ticket e uma execução. Uma issue começa com uma parte, `46`; dividida, vira `46.1`, `46.2`.
 
@@ -336,7 +336,7 @@ A pessoa entrega a lista, e as entregas se juntam sozinhas na branch da onda. Ne
 12. IF o arquivo, a spec ou uma issue não serve THEN `wave check` e `wave start` SHALL sair com 1 e um erro por linha
     - o critério pedido é um número inteiro; um com letra, como `4a`, não pode ser pedido numa onda
     - o arquivo que não pode ser lido (issue 115, parte 1, critério 3 do ticket), e aí só sai este erro: `não consegui ler a onda: <arquivo> não existe`; `a onda <arquivo> não é um JSON válido: <motivo>`; `a onda precisa ser um objeto JSON`
-    - o formato, com uma linha por erro, e aí só saem os erros dele: `campo desconhecido: <campo>`; `falta o campo <campo>`; `version precisa ser 1`; `project precisa ser um texto`; `name só aceita letras minúsculas sem acento, números e hífen`; `spec precisa ser um caminho relativo dentro do repositório`; `issues precisa ser uma lista com ao menos uma issue`
+    - o formato, com uma linha por erro, e aí só saem os erros dele: `campo desconhecido: <campo>`, e em `model` com a dica que os outros arquivos já dão; `falta o campo <campo>`; `version precisa ser 1`; `project precisa ser um texto`; `name só aceita letras minúsculas sem acento, números e hífen`; `spec precisa ser um caminho relativo dentro do repositório`; `issues precisa ser uma lista com ao menos uma issue`
     - o formato de cada issue, com `#46: ` antes do erro, ou `issues: o item 2: ` quando a issue não é certa, contando a partir de 1: `precisa ser um objeto`; `issue precisa ser como "#46"`; `criteria precisa ser uma lista de números inteiros a partir de 1, sem repetir`; `after precisa ser uma lista de issues como "#46", sem repetir`; `ticket precisa ser um texto`; `allows só aceita, sem repetir: dados, login ou permissão, dinheiro, dependência, roda sozinho, atualização automática, regra do repositório`
     - a lista (issue 115, parte 1, critério 4 do ticket): `#46 aparece mais de uma vez em issues`; `#47: #45 não está nesta onda`; `#46 e #47 esperam uma pela outra`; `#46, #47 e #48 esperam umas pelas outras`; `#46 espera por ela mesma`; nesta ordem, e com issue repetida as voltas não são procuradas
     - a spec (issue 115, parte 1, critério 5 do ticket): `a spec <arquivo> não está aprovada`; `#46: a spec <arquivo> não tem o critério 99`; `#46: o critério 2 aparece mais de uma vez na spec <arquivo>`; `a spec <arquivo> não tem critérios numerados em ## Criteria`; `a spec <arquivo> não existe no commit <os 12 primeiros> de <repositório>`

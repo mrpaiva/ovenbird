@@ -42,7 +42,7 @@ Dentro de uma caixa que encerra tudo ao fechar, como a do `bwrap` ou a do sandbo
 | --- | --- |
 | `version` | `1`, o formato do arquivo |
 | `name` | o nome da onda: letras minúsculas sem acento, números e hífen |
-| `project` | o nome que o `setup` deu, ou o caminho do `projeto.json`; um caminho parte da pasta do arquivo da onda |
+| `project` | o nome que o `setup` deu, ou o caminho do `projeto.json`; um caminho tem `/` ou termina em `.json`, e parte da pasta do arquivo da onda |
 | `spec` | a spec, como caminho dentro do repositório; ela é lida do commit de partida do projeto, e precisa estar aprovada |
 | `issues` | a lista, com ao menos uma issue |
 | `issue` | o número da issue, como `"#46"` |

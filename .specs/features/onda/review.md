@@ -87,3 +87,17 @@ Revisado: `4bf52d5`, da execução `cwocan`, sobre `90aaa7e`, em 2027-01-01, por
 - **Consertos errados:** de 17, os testes pegaram 12. Os outros cinco eram nos `testar.sh`, e quatro deixariam o teste gastar além do prometido ou sem limite. Ganharam teste na junção.
 
 **Acertado na junção:** `docs/situacao.md` não dizia que um projeto novo começa sem limite, e o exemplo inteiro do opencode, em `docs/fluxo.md`, ainda trazia um.
+
+## Issue 115, parte 1: conferir o arquivo da onda e a spec
+
+Revisado: `56dd576`, da execução `729urj`, sobre `5ca628f`, em 2027-01-02, por quem não escreveu o código. **Veredito: os sete critérios passam, sem defeito que mude o resultado.**
+
+- **Ordem e voltas:** iguais às de uma conta feita à parte em 40 mil listas sorteadas.
+- **Entradas estranhas:** `__proto__`, `null`, caractere nulo, CRLF, BOM, blocos de código abertos e links simbólicos são aceitos ou recusados sem queda.
+- **Comandos de hoje:** em 45 chamadas de `check`, `run` e `stats`, antes e depois, só muda o caminho escrito nas recusas, que agora sai numa linha só e sem espaço nas pontas.
+- **Fora do Scope:** `src/preparation/configured.ts` ganhou `findConfigured`, porque `findProject` aceita um arquivo da pasta atual e o critério 2 não.
+- **Consertos errados:** de 39, os testes pegaram 12. Dos 27 que escaparam, 4 não mudam nada do que o ticket pede; para os outros entraram seis testes na junção, e 21 deles, refeitos, caem.
+
+**Fica para a parte 2:** uma aprovação dentro de um comentário HTML ainda vale, uma data que não existe também, e um `repository` que não é a raiz do repositório só é recusado no `run`.
+
+**Acertado na junção:** a spec não dizia que `ticket` é obrigatório nesta fase, nem a dica que sai com um campo `model`.

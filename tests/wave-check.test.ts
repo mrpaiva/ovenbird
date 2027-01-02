@@ -327,6 +327,59 @@ test('issue 115, parte 1, critério 6: uma base que não é commit sai depois do
   assert.equal(err.length, 2, 'sem a mensagem de spec');
 });
 
+test('issue 115, parte 1, critério 6: repetida, fora da onda e voltas saem nesta ordem, cada grupo na ordem do arquivo', () => {
+  assert.deepEqual(listProblems([issue('#1', [1], { after: ['#9'] }), issue('#2', [1]), issue('#2', [1])]), ['#2 aparece mais de uma vez em issues', '#1: #9 não está nesta onda']);
+  // `#1` espera por `#3`, que não está na volta; a volta sai na ordem do arquivo, e não na da espera.
+  assert.deepEqual(listProblems([
+    issue('#1', [1], { after: ['#3', '#4'] }), issue('#2', [1], { after: ['#1'] }), issue('#3', [1]), issue('#4', [1], { after: ['#2', '#8'] }),
+  ]), ['#4: #8 não está nesta onda', '#1, #2 e #4 esperam umas pelas outras']);
+});
+
+test('issue 115, parte 1, critério 3: o comando mostra todos os erros do formato, e só eles', (t) => {
+  const mundo = world(t, { spec: 'nada\n', onda: { ...EXAMPLE, version: 2, teto: 5, issues: [issue('#1', [0]), issue('#1', [9])] } });
+  const result = mundo.cli('wave', 'check', 'onda.json');
+  assert.deepEqual([result.code, result.out, lines(result.err)], [1, '', ['campo desconhecido: teto', 'version precisa ser 1', `#1: ${PRECISA_CRITERIA}`]]);
+});
+
+test('issue 115, parte 1, critério 3: .git e um caractere nulo em spec, e um inteiro grande demais, são recusados', () => {
+  const base = withIssue({});
+  for (const spec of ['.git/config', 'a\0b']) assert.deepEqual(checkFormat({ ...base, spec }), [PRECISA_SPEC]);
+  assert.deepEqual(checkFormat(withIssue({ criteria: [2 ** 53] })), [`#46: ${PRECISA_CRITERIA}`]);
+});
+
+test('issue 115, parte 1, critério 5: as bordas da aprovação e da seção de critérios', () => {
+  const onda = wave([issue('#46', [1])]);
+  const refused = ['a spec docs/spec.md não está aprovada'];
+  const body = ['', '## Criteria', '', '1. um'];
+  const errors = (...rows: string[]): string[] => specProblems(onda, rows.join('\n'));
+  assert.deepEqual(errors('**Approved**: 2026-12-30 - user: "  "', ...body), refused, 'aspas só com espaço');
+  assert.deepEqual(errors('**Approved**: 2026-12-30-user: "pode"', ...body), refused, 'hífen sem espaços');
+  assert.deepEqual(errors('# Loja', '### Nota', APPROVED, ...body), [], 'um título de nível 3 não fecha o cabeçalho');
+  assert.deepEqual(specProblems(onda, `\uFEFF${[APPROVED, ...body].join('\n')}`), [], 'com BOM');
+  assert.deepEqual(specProblems(onda, [APPROVED, ...body].join('\r\n')), [], 'com CRLF');
+  assert.deepEqual(errors('**Approved**: pendente'), [...refused, 'a spec docs/spec.md não tem critérios numerados em ## Criteria']);
+  assert.deepEqual(errors(APPROVED, '', '## Criteria', '', '2. dois', '1. '), ['#46: a spec docs/spec.md não tem o critério 1'], 'número sem texto');
+  assert.deepEqual(errors(APPROVED, '', '## Criteria', '', '2. dois', '', '# Outra', '', '1. um'), ['#46: a spec docs/spec.md não tem o critério 1'], 'um título de nível 1 fecha a seção');
+});
+
+test('issue 115, parte 1, decisões: o que vem do arquivo sai numa linha só', (t) => {
+  const mundo = world(t, { onda: { ...EXAMPLE, spec: 'a\nb.md' } });
+  assert.match(mundo.cli('wave', 'check', 'onda.json').err, /^a spec a b\.md não existe no commit .*\n$/);
+  assert.deepEqual(specProblems({ ...EXAMPLE, spec: 'a\nb.md' }, ''), ['a spec a b.md não está aprovada', 'a spec a b.md não tem critérios numerados em ## Criteria']);
+  assert.equal(waveLines({ ...EXAMPLE, spec: 'a\nb.md' })[0], 'onda paralelo-3: 2 issues, da spec a b.md');
+  write(mundo.path('on\nda.json'), '{');
+  assert.match(mundo.cli('wave', 'check', 'on\nda.json').err, /^a onda on da\.json não é um JSON válido: /);
+  write(mundo.path('.config/ovenbird/loja/project.json'), { version: 1, name: 'loja', repository: mundo.path('repo'), flow: 'flow.json', base: 'na\nda' });
+  assert.match(mundo.cli('wave', 'check', 'onda.json').err, /^projeto: base: na da não é um commit de /);
+});
+
+test('issue 115, parte 1, critério 2: as recusas do projeto continuam, e check ainda aceita um arquivo sem barra nem .json', (t) => {
+  const mundo = world(t, { project: { repository: '/nao-existe' } });
+  assert.deepEqual(lines(mundo.cli('wave', 'check', 'onda.json').err), ['projeto: repository não é uma pasta que existe: /nao-existe']);
+  write(mundo.path('projeto'), '{}');
+  assert.ok(mundo.cli('check', 'projeto', 'x.md').err.startsWith('projeto: falta o campo version'));
+});
+
 test('issue 115, parte 1, critério 7: argumentos errados saem com 2 e a mensagem de hoje', (t) => {
   const mundo = world(t);
   // Um erro de uso mostra a mensagem e depois o uso: aqui, só a primeira linha importa.
