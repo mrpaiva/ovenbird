@@ -74,6 +74,8 @@ export type Project = {
   checks?: ProjectCheck[];
   /** Liga o revisor, quando o fluxo tem um. */
   review?: boolean;
+  /** O fluxo que as ondas deste projeto usam: só `wave check` o lê. */
+  wave?: { flow: string };
 };
 /** Com `junit`, o comando grava `/out/junit.xml`, e a comparação é teste a teste. Sem ele, só pelo código de saída. */
 export type ProjectCheck = { name: string; command: string[]; junit?: boolean };
@@ -389,11 +391,12 @@ export function checkProject(value: unknown): string[] {
     ...checkFields(
       value,
       { version, name: text, repository: text, flow: text },
-      { runtime: text, base: text, protected: texts, readonly: record, tools: texts, checks: list, review: flag },
+      { runtime: text, base: text, protected: texts, readonly: record, tools: texts, checks: list, review: flag, wave: record },
     ),
     ...(Array.isArray(value.protected) ? value.protected.filter((item) => typeof item === 'string').flatMap(checkPattern) : []),
     ...(isRecord(value.readonly) ? Object.entries(value.readonly).flatMap(([inside, source]) => checkReadonly(inside, source)) : []),
     ...(Array.isArray(value.checks) ? checkChecks(value.checks) : []),
+    ...(isRecord(value.wave) ? checkFields(value.wave, { flow: text }).map((error) => `wave: ${error}`) : []),
   ];
 }
 

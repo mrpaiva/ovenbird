@@ -20,7 +20,7 @@ const EXAMPLE_LINES = [
   'onda paralelo-3: 2 issues, da spec docs/spec.md',
   '1. #46: critério 1',
   '2. #47, depois de #46: critérios 3 e 2; libera: dados, login ou permissão',
-  'o arquivo e a spec estão certos; ainda não foram conferidos o fluxo da onda, os tickets e as branches',
+  'o arquivo, a spec e o fluxo estão certos; ainda não foram conferidos os tickets, as branches e a máquina',
 ];
 
 /** As linhas de um texto, sem a última vazia. */
@@ -35,7 +35,9 @@ function write(file: string, value: unknown): void {
 function world(t: TestContext, { spec = SPEC, project = {}, onda = EXAMPLE }: { spec?: string; project?: Record<string, unknown>; onda?: unknown } = {}): World {
   const mundo = new World(t);
   commit(mundo, { 'docs/spec.md': spec });
-  write(mundo.path('.config/ovenbird/loja/project.json'), { version: 1, name: 'loja', repository: mundo.path('repo'), flow: 'flow.json', ...project });
+  // O fluxo da onda é o de `examples/entrega`, por caminho inteiro: os testes que movem o `project.json` de pasta continuam achando o mesmo arquivo.
+  const waveFlow = path.join(ROOT, 'examples', 'entrega', 'flow', 'flow.json');
+  write(mundo.path('.config/ovenbird/loja/project.json'), { version: 1, name: 'loja', repository: mundo.path('repo'), flow: 'flow.json', wave: { flow: waveFlow }, ...project });
   write(mundo.path('onda.json'), onda);
   return mundo;
 }

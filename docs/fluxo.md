@@ -10,6 +10,8 @@ O fluxo é o arquivo que diz os passos de uma execução e para onde cada result
 { "version": 1, "name": "demo", "repository": ".", "flow": "fluxo/flow.json" }
 ```
 
+O campo opcional `wave`, como `"wave": { "flow": "onda/flow.json" }`, diz que fluxo as ondas do projeto usam; só `ovenbird wave check` o lê, e as execuções seguem o de `flow`.
+
 `fluxo/flow.json`:
 
 ```json

@@ -64,7 +64,7 @@ export async function loadProject(projectPath: string): Promise<{ project: Proje
   return { project, flow, flowText, work: needsCopy(flow) ? await prepareWork(project, flow) : {} };
 }
 
-/** O `projeto.json` lido e conferido, com os caminhos dele resolvidos. Não lê o fluxo nem a máquina: a onda usa só isto. */
+/** O `projeto.json` lido e conferido, com os caminhos dele resolvidos. Não lê nenhum dos fluxos nem a máquina. */
 export function readProjectFile(projectPath: string): Project {
   const given = parse(readText(projectPath, 'o projeto'), `o projeto ${projectPath}`);
   const errors = checkProject(given);
@@ -77,6 +77,7 @@ export function readProjectFile(projectPath: string): Project {
   project.flow = path.resolve(base, project.flow);
   if (project.runtime !== undefined) project.runtime = path.resolve(base, project.runtime);
   if (project.tools !== undefined) project.tools = project.tools.map((tool) => path.resolve(base, tool));
+  if (project.wave !== undefined) project.wave = { flow: path.resolve(base, project.wave.flow) };
   if (project.readonly !== undefined) {
     project.readonly = Object.fromEntries(Object.entries(project.readonly).map(([inside, source]) => [inside, path.resolve(base, source)]));
   }
@@ -93,6 +94,11 @@ export function findStart(project: Project): string {
   } catch (error) {
     throw new Refused(`projeto: base: ${oneLine(project.base ?? 'HEAD')} não é um commit de ${project.repository} (${(error as Error).message})`);
   }
+}
+
+/** A raiz do repositório, que a execução e `wave check` exigem. Só vale depois de `findStart`, que já mostrou que ali há um repositório. */
+export function checkRoot(repository: string): string[] {
+  return isRoot(repository) ? [] : [`projeto: repository precisa ser a raiz do repositório, e não uma pasta de dentro dele: ${repository}`];
 }
 
 /** Lê e confere tudo o que uma execução precisa. Recusa antes de criar qualquer coisa. */
@@ -175,9 +181,7 @@ async function prepareWork(project: Project, flow: Flow): Promise<Work> {
   } catch (error) {
     errors.push((error as Error).message);
   }
-  if (base !== '' && !isRoot(project.repository)) {
-    errors.push(`projeto: repository precisa ser a raiz do repositório, e não uma pasta de dentro dele: ${project.repository}`);
-  }
+  if (base !== '') errors.push(...checkRoot(project.repository));
   if (base !== '' && hasProof(flow) && hasEntry(project.repository, base, PROOF_DIR)) {
     errors.push(`projeto: o commit de partida já tem ${PROOF_DIR}, que é o lugar da prova; tire do repositório ou parta de outro commit`);
   }

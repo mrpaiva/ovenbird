@@ -1,5 +1,5 @@
 import { scan } from '../repository/index.ts';
-import { checkFields, isInside, isRecord, joinItems, reach, text, type Check, type Fields, version } from '../run/index.ts';
+import { approvalStep, checkFields, deliverStep, type Flow, isInside, isRecord, joinItems, reach, text, type Check, type Fields, version } from '../run/index.ts';
 import { oneLine } from '../system/index.ts';
 
 /** Uma issue da onda, como o arquivo a diz. `after` e `allows` podem faltar. */
@@ -121,6 +121,14 @@ export function specProblems({ spec: file, issues: list }: Pick<Wave, 'spec' | '
   return [...new Set(errors)];
 }
 
+/** Os dois passos que a onda exige do fluxo dela: um que aprova o ticket e um que entrega numa branch. O prefixo `fluxo da onda: ` é de quem chama. */
+export function flowProblems(flow: Flow): string[] {
+  return [
+    ...(approvalStep(flow) === undefined ? ['precisa de um passo que aprova o ticket'] : []),
+    ...(deliverStep(flow) === undefined ? ['precisa de um passo que entrega numa branch'] : []),
+  ];
+}
+
 /** A onda na ordem em que as issues vão andar, com o que cada uma libera, e o aviso do que ainda não foi conferido. */
 export function waveLines({ name: label, spec: file, issues: list }: Wave): string[] {
   const done = new Set<string>();
@@ -143,6 +151,6 @@ export function waveLines({ name: label, spec: file, issues: list }: Wave): stri
   return [
     `onda ${oneLine(label)}: ${list.length} ${list.length === 1 ? 'issue' : 'issues'}, da spec ${oneLine(file)}`,
     ...lines,
-    'o arquivo e a spec estão certos; ainda não foram conferidos o fluxo da onda, os tickets e as branches',
+    'o arquivo, a spec e o fluxo estão certos; ainda não foram conferidos os tickets, as branches e a máquina',
   ];
 }
