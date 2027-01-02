@@ -144,7 +144,7 @@ Você lê a branch e diz se [aceitaria a entrega](docs/entrega.md#avaliar-uma-en
 
 ### Na janela
 
-A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Nela você lê tudo e aprova os tickets. As outras respostas, retomar e cancelar ainda são no terminal.
+A janela junta as execuções de todos os projetos e acompanha sozinha o que muda. Nela você lê tudo, aprova os tickets e responde às perguntas. Retomar e cancelar ainda são no terminal.
 
 <img src="docs/imagens/cartoes.webp" alt="Dois pedaços do quadro. Em Conferência, um cartão mostra que a primeira tentativa voltou: esperado 4,5, veio 4,1. Em Sua vez, dois cartões mostram a pergunta, há quanto tempo ela espera e o botão que abre o painel" width="457">
 
@@ -157,6 +157,10 @@ Um clique num cartão abre o painel da execução: o que foi pedido, em que pass
 <img src="docs/imagens/aprovar.webp" alt="O painel de um ticket que espera aprovação: a tabela com quatro casos e o que cada um tem que dar, o que fica de fora e a caixa Sua vez, com a pergunta Aprova estes 4 casos?, o botão Aprovar e começar e o botão Ler o ticket de novo" width="100%">
 
 Quando um ticket espera o seu sim, o painel mostra o que cada caso tem que dar, e o botão **Aprovar e começar** fica logo abaixo. Para mudar o ticket, edite o arquivo e clique em **Ler o ticket de novo**. Depois do sim, a execução segue mesmo com a janela fechada.
+
+<img src="docs/imagens/responder.webp" alt="O painel de uma execução com uma pergunta: o que o agente disse, a tabela dos casos e a caixa Sua vez, com as respostas Continuar, Provar de novo, Escrever a prova de novo e Mudar o ticket, e o campo Ou escreva do seu jeito" width="100%">
+
+Se um agente para com uma dúvida, o painel mostra o que ele disse, por que parou e as respostas possíveis. Você escolhe uma, ou escreve com as suas palavras, e o texto chega a quem vai continuar.
 
 <img src="docs/imagens/projeto.webp" alt="O quadro no tema claro, só com as execuções do projeto loja" width="100%">
 

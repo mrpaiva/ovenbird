@@ -4,7 +4,9 @@ Um quadro com as execuções de todos os projetos, cada uma na etapa em que est�
 
 Um clique num cartão, ou Enter com o foco nele, abre o painel da execução sobre o quadro: o resumo do ticket, os passos, a tabela dos casos com o que cada prova viu, o que fica de fora e o ticket inteiro. Um texto cortado em quatro linhas abre com um clique. "Fechar o painel", Esc ou um clique no quadro escurecido voltam ao quadro como ele estava; em "Sua vez", as setas levam à pergunta anterior e à próxima. O painel também acompanha sozinho e avisa quando pode estar velho.
 
-Num ticket que espera aprovação, o painel traz a caixa "Sua vez", com "Aprovar e começar", a escolha do caminho, quando há, e "Ler o ticket de novo", para depois de editar o arquivo. Quem grava é o motor, que recusa se a execução mudou desde o que você leu; a caixa mostra a recusa com as palavras dele. Depois do sim, a execução segue sem a janela. Nas outras paradas, o painel ainda mostra o comando do terminal: responder, retomar e cancelar vêm nas próximas partes da [spec](../.specs/features/agir-na-janela/plan.md).
+Num ticket que espera aprovação, o painel traz a caixa "Sua vez", com "Aprovar e começar", a escolha do caminho, quando há, e "Ler o ticket de novo", para depois de editar o arquivo. Quem grava é o motor, que recusa se a execução mudou desde o que você leu; a caixa mostra a recusa com as palavras dele. Depois do sim, a execução segue sem a janela.
+
+Numa pergunta, a caixa traz uma linha por resposta que o motor aceita. As teclas de 1 a 9 levam o foco a ela, e Enter ou um clique responde. O que você escreve em "Ou escreva do seu jeito" vai com a resposta escolhida; "Enviar", ou Ctrl+Enter, usa a que a linha debaixo do campo diz. O texto fica até o motor o gravar, também com o painel fechado, mas não com a janela fechada. Nas outras paradas, o painel ainda mostra o comando do terminal: retomar e cancelar vêm nas próximas partes da [spec](../.specs/features/agir-na-janela/plan.md).
 
 ## Abrir
 
@@ -84,6 +86,6 @@ A variável só vale para os testes. O `npm start` abre sempre o de `/opt`, e ne
 | `src/preload.ts`, `src/controls.ts` | o que passa entre a página e a janela: os botões da barra, o pedido de abrir uma execução, a resposta da pessoa, e o quadro e a execução, só de ida |
 | `src/package.ts` | que endereço é do pacote, e que arquivo sai dele |
 | `src/page/` | a página |
-| `src/page/desk.ts` | de cada execução, o que a caixa "Sua vez" mostra: pedido a caminho, recusa, sem resposta ou uma leitura que mudou por fora |
-| `src/page/stop-box.tsx` | a caixa da aprovação |
+| `src/page/desk.ts` | de cada execução, o que a caixa "Sua vez" mostra: pedido a caminho, recusa, sem resposta ou uma leitura que mudou por fora, e o texto que a pessoa ainda não mandou |
+| `src/page/stop-box.tsx` | a caixa da aprovação e a da pergunta |
 | `instalar-electron.sh` | o passo do administrador |

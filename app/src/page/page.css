@@ -1205,6 +1205,23 @@ h3,
   line-height: 20px;
 }
 
+/* O que houve antes da pergunta. */
+.run-found {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--icon);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.run-found ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 14px;
+  list-style: disc outside;
+}
+
 /* A caixa de "Sua vez": presa embaixo, com o que rola sumindo atrás dela. */
 .run-turn {
   position: sticky;
@@ -1376,11 +1393,133 @@ h3,
   overflow-y: auto;
 }
 
-/* Numa janela baixa, a caixa com os dois caminhos cobriria os casos que a pessoa aprova: ela fica no fim da coluna. */
+/* Numa janela baixa, a caixa com os dois caminhos, ou com as respostas de uma pergunta, cobriria os casos: ela fica no fim da coluna. */
 @media (max-height: 799px) {
-  .run-turn:has(.run-paths) {
+  .run-turn:has(.run-paths, .run-options) {
     position: static;
   }
+}
+
+/* As respostas de uma pergunta, uma por linha, com a tecla no fim. */
+.run-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px 8px;
+}
+
+.run-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--option);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+
+.run-option:focus-visible {
+  outline: 2px solid var(--text);
+}
+
+.run-option:disabled {
+  opacity: 0.6;
+}
+
+.run-option-title {
+  flex: none;
+  max-width: 60%;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.run-option-help {
+  flex: 1;
+  min-width: 0;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.run-option kbd {
+  flex: none;
+  min-width: 20px;
+  border: 1px solid var(--card-edge-you);
+  border-radius: 4px;
+  color: var(--support);
+  font: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.run-words {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--card-edge);
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.run-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* O campo cresce com o texto, até seis linhas, e depois rola. */
+.run-field textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 128px;
+  padding: 4px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  resize: none;
+  field-sizing: content;
+}
+
+.run-field textarea::placeholder {
+  color: var(--support);
+}
+
+.run-field:has(textarea:focus-visible) {
+  border-radius: 6px;
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.run-before {
+  padding: 0 16px 8px;
+  color: var(--support);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.run-before pre {
+  max-height: 96px;
+  overflow-y: auto;
+  color: var(--icon);
+  font: inherit;
+  white-space-collapse: preserve;
+  text-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 
 .run-go {

@@ -60,7 +60,7 @@ function readAnswer(bytes: Buffer): Outcome | undefined {
  * O pedido que a página manda, conferido contra a última mensagem que ela recebeu: devolve um pedido novo, montado campo a campo, ou
  * nada. Nada é copiado inteiro do que veio da página. Confere, nesta ordem: que é um objeto, que a última mensagem é uma execução
  * com caixa de aprovação ou resposta, que só tem campos conhecidos, que a execução, o número e o verbo batem, que o texto tem até
- * `TEXT_LIMIT` caracteres, e que a resposta é uma das oferecidas na caixa. Nada a chama ainda: a conferência liga na parte 2-4.
+ * `TEXT_LIMIT` caracteres, e que a resposta é uma das oferecidas na caixa.
  */
 export function orderFrom(asked: unknown, shown: RunPanel | PanelProblem | undefined): Order | undefined {
   if (!isRecord(asked) || shown?.type !== 'run' || shown.stop === undefined) return undefined;
